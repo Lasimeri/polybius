@@ -7,7 +7,7 @@
 
 import { readFileSync } from "node:fs";
 
-const TOOLS = "/media/1TB-NVMe/zcode-TUI_RustPort/ZCodium/apps/zcode-cli/packages/contracts/src/tools";
+const TOOLS = "/path/to/polybius-dev/ZCodium/apps/zcode-cli/packages/contracts/src/tools";
 
 function splitStatements(text) {
   const lines = text.split("\n");

@@ -1,7 +1,7 @@
 // Observes JavaScript own-key ordering through the reference evaluator (integer-like keys first).
 // Run: ./x js lanes/f12/probe-keys.ts
-import { compileRestrictedCel } from "/media/1TB-NVMe/zcode-TUI_RustPort/ZCodium/packages/model-option-map/src/index.ts";
-import { applyOrderedJsonMergePatches } from "/media/1TB-NVMe/zcode-TUI_RustPort/ZCodium/packages/model-option-map/src/index.ts";
+import { compileRestrictedCel } from "/path/to/polybius-dev/ZCodium/packages/model-option-map/src/index.ts";
+import { applyOrderedJsonMergePatches } from "/path/to/polybius-dev/ZCodium/packages/model-option-map/src/index.ts";
 
 for (const src of [
   "{'a': 3, '4294967295': 2, '4294967294': 1}",

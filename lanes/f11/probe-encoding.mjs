@@ -1,7 +1,7 @@
 // Observes iconv-lite decode and encode behaviour on malformed input so that encoding.rs can pin
 // the same results. Run: ./x js lanes/f11/probe-encoding.mjs
 import { createRequire } from "node:module";
-const require = createRequire("/media/1TB-NVMe/zcode-TUI_RustPort/ref/ZCodium-build/node_modules/iconv-lite/");
+const require = createRequire("/path/to/polybius-dev/ref/ZCodium-build/node_modules/iconv-lite/");
 const iconv = require("./lib/index.js");
 const hex = (b) => Buffer.from(b).toString("hex");
 const cps = (s) => Array.from(s).map((c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")).join(" ");

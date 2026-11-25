@@ -25,7 +25,8 @@
 //! Proxies come from `crate::proxy`: [`ProxyConfig::decide`] chooses the route; a tunnelled
 //! route runs `ProxyEndpoint::tunnel` on the connected (and for `https://` proxies TLS-wrapped)
 //! stream, a plain `http` target through an HTTP proxy gets an absolute-form request line and
-//! `Proxy-Authorization`.
+//! `Proxy-Authorization`. A WebSocket handshake (`ws:`/`wss:` URL or `Upgrade: websocket`) is
+//! always tunnelled, as `proxy-agent` does: a proxy does not forward an upgrade in absolute form.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -264,6 +265,8 @@ struct PoolKey {
     host: String,
     port: u16,
     via: Option<String>,
+    /// A `CONNECT` tunnel to the origin (never shared with absolute-form proxy connections).
+    tunnel: bool,
 }
 
 struct IdleConn {
@@ -334,6 +337,8 @@ struct Route {
     key: PoolKey,
     proxy: Option<ProxyEndpoint>,
     absolute_form: bool,
+    /// Open a tunnel through the proxy (`ProxyEndpoint::tunnel`) before talking to the origin.
+    tunnel: bool,
     host: String,
     port: u16,
     secure: bool,
@@ -482,7 +487,11 @@ impl Client {
         Ok(self.inner.default_tls.get_or_init(|| built))
     }
 
-    fn route(&self, url: &Url) -> NetResult<Route> {
+    /// Where and how a request goes. `upgrade` is the `Upgrade` request header: like
+    /// `proxy-agent`, a WebSocket handshake (`ws:`/`wss:` URL or `Upgrade: websocket`) goes
+    /// through an HTTP proxy in a `CONNECT` tunnel, because a proxy does not forward an upgrade
+    /// sent in absolute form.
+    fn route(&self, url: &Url, upgrade: Option<&str>) -> NetResult<Route> {
         if !matches!(url.scheme(), "http" | "https" | "ws" | "wss") {
             return Err(NetError::Unsupported(format!(
                 "unsupported URL protocol {:?}; only http, https, ws and wss can be requested",
@@ -521,18 +530,22 @@ impl Client {
                 )),
             ),
         };
-        let absolute_form = proxy
+        let websocket = matches!(url.scheme(), "ws" | "wss") || upgrade == Some("websocket");
+        let tunnel = proxy
             .as_ref()
-            .is_some_and(|endpoint| !secure && !endpoint.needs_tunnel(false));
+            .is_some_and(|endpoint| endpoint.needs_tunnel(secure || websocket));
+        let absolute_form = proxy.is_some() && !tunnel;
         Ok(Route {
             key: PoolKey {
                 secure,
                 host: host.clone(),
                 port,
                 via,
+                tunnel,
             },
             proxy,
             absolute_form,
+            tunnel,
             host,
             port,
             secure,
@@ -589,7 +602,7 @@ impl Client {
         let mut redirects: u8 = 0;
         loop {
             ctl.check()?;
-            let route = self.route(&url)?;
+            let route = self.route(&url, headers.get("upgrade"))?;
             let prepared = self.prepare(&method, &url, &headers, &body, &route)?;
             let (head, conn, force_close) = self.attempt(&prepared, &route, ctl, connect)?;
             let followed = match (redirect, head.headers.get("location")) {
@@ -749,7 +762,7 @@ impl Client {
                 ctl.set_phase(Phase::Tls);
                 stream = Box::new(self.tls()?.connect(stream, &endpoint.host)?);
             }
-            if endpoint.needs_tunnel(route.secure) {
+            if route.tunnel {
                 ctl.set_phase(Phase::Connect);
                 let target_host = if endpoint.resolves_locally() {
                     let found = dns::resolve(&route.host, route.port, &token, lookup_limit)?;
@@ -1999,6 +2012,129 @@ mod tests {
             matches!(err, NetError::Tls { .. } | NetError::Io(_)),
             "the TLS handshake with a closing peer fails: {err}"
         );
+    }
+
+    /// A fake HTTP proxy: answers one `CONNECT` with `200` and relays bytes both ways to
+    /// `origin` (whatever host the request names). Every request head it saw goes to `heads`.
+    fn connect_proxy(origin: SocketAddr, heads: std::sync::mpsc::Sender<String>) -> TestServer {
+        let heads = Mutex::new(heads);
+        TestServer::start(move |mut peer| {
+            let Some((head, _)) = peer.read_request() else {
+                return;
+            };
+            let _ = heads.lock().unwrap().send(head.clone());
+            if !head.starts_with("CONNECT ") {
+                peer.send(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n");
+                return;
+            }
+            let upstream = TcpStream::connect(origin).unwrap();
+            peer.send(b"HTTP/1.1 200 Connection established\r\n\r\n");
+            let limit = Some(Duration::from_secs(5));
+            peer.stream.set_read_timeout(limit).unwrap();
+            upstream.set_read_timeout(limit).unwrap();
+            let (mut down_read, mut up_write) = (
+                peer.stream.try_clone().unwrap(),
+                upstream.try_clone().unwrap(),
+            );
+            let uplink = std::thread::spawn(move || {
+                let _ = io::copy(&mut down_read, &mut up_write);
+                let _ = up_write.shutdown(std::net::Shutdown::Write);
+            });
+            let (mut up_read, mut down_write) = (upstream, peer.stream.try_clone().unwrap());
+            let _ = io::copy(&mut up_read, &mut down_write);
+            let _ = down_write.shutdown(std::net::Shutdown::Write);
+            uplink.join().unwrap();
+        })
+    }
+
+    #[test]
+    fn a_websocket_through_an_http_proxy_uses_a_connect_tunnel() {
+        use crate::server::{IncomingRequest, ResponseWriter, Server};
+        use crate::ws::{self, Message, WsOptions};
+        let server = Server::bind("127.0.0.1:0").unwrap();
+        let origin = server.local_addr();
+        let stop = CancelToken::new();
+        let token = stop.clone();
+        let origin_thread = std::thread::spawn(move || {
+            server.serve(
+                |request: &mut IncomingRequest<'_>, response: &mut ResponseWriter<'_>| {
+                    let socket = ws::accept(request, response, &WsOptions::default())?;
+                    loop {
+                        match socket.recv(request.cancel())? {
+                            Message::Text(text) => socket.send_text(&format!("echo {text}"))?,
+                            Message::Close(_) => return Ok(()),
+                            _ => {}
+                        }
+                    }
+                },
+                &token,
+            )
+        });
+        let (heads_tx, heads_rx) = std::sync::mpsc::channel();
+        let proxy = connect_proxy(origin, heads_tx);
+        let settings = format!("http://alice:secret@127.0.0.1:{}", proxy.addr.port());
+        let client = Client::new(ClientOptions {
+            proxy: Some(ProxyConfig::from_settings(Some(&settings), None)),
+            ..ClientOptions::default()
+        });
+        let url = format!("ws://origin.invalid:{}/chat", origin.port());
+        let socket = ws::connect(&client, &url, &WsOptions::default(), &never()).unwrap();
+        let head = heads_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(
+            head.starts_with(&format!(
+                "CONNECT origin.invalid:{} HTTP/1.1\r\n",
+                origin.port()
+            )),
+            "{head}"
+        );
+        assert!(
+            head.contains("Proxy-Authorization: Basic YWxpY2U6c2VjcmV0\r\n"),
+            "{head}"
+        );
+        socket.send_text("over the tunnel").unwrap();
+        assert_eq!(
+            socket.recv(&never()).unwrap(),
+            Message::Text("echo over the tunnel".to_string())
+        );
+        socket.close(1000, "done").unwrap();
+        drop(socket);
+        assert!(
+            heads_rx.try_recv().is_err(),
+            "one CONNECT, no other request"
+        );
+        stop.cancel(CancelReason::Shutdown);
+        let served = origin_thread.join().unwrap();
+        assert!(
+            matches!(served, Err(NetError::Cancelled(_))),
+            "serve ends with Cancelled once every connection is over: {served:?}"
+        );
+    }
+
+    #[test]
+    fn websocket_handshakes_tunnel_and_plain_requests_keep_the_absolute_form() {
+        let proxied = Client::new(ClientOptions {
+            proxy: Some(ProxyConfig::from_settings(Some("http://127.0.0.1:9"), None)),
+            ..ClientOptions::default()
+        });
+        let cases = [
+            ("http://h.invalid/", None, false),
+            ("http://h.invalid/", Some("websocket"), true),
+            ("http://h.invalid/", Some("h2c"), false),
+            ("ws://h.invalid/", None, true),
+            ("wss://h.invalid/", None, true),
+            ("https://h.invalid/", None, true),
+        ];
+        for (url, upgrade, tunnel) in cases {
+            let route = proxied.route(&Url::parse(url).unwrap(), upgrade).unwrap();
+            assert_eq!(
+                (route.tunnel, route.absolute_form, route.key.tunnel),
+                (tunnel, !tunnel, tunnel),
+                "{url} upgrade {upgrade:?}"
+            );
+        }
+        let direct = client().route(&Url::parse("ws://h.invalid/").unwrap(), None);
+        let direct = direct.unwrap();
+        assert!(!direct.tunnel && !direct.absolute_form && direct.proxy.is_none());
     }
 
     #[test]

@@ -1,0 +1,29 @@
+//! Lane o2 test harness: compiles lane o2 files with rustc directly while files of other lanes
+//! that they import are still one-line stubs (an unresolved import stops the whole crate before
+//! type checking). Stand-ins live beside this file. Not part of the workspace.
+#![allow(dead_code)]
+
+#[path = "/path/to/polybius-dev/Rust-Port/lanes/o2/harness/stub_foreign.rs"]
+mod stub_foreign;
+pub use stub_foreign::conversation_share_tool_presentation;
+
+#[path = "/path/to/polybius-dev/Rust-Port/crates/zc-shared/src/conversation_share_content.rs"]
+pub mod conversation_share_content;
+
+pub mod zcode_protocol_v4 {
+    pub use crate::stub_foreign::create_workflow_display;
+
+    #[path = "/path/to/polybius-dev/Rust-Port/lanes/o2/harness/stub_workflow_artifacts.rs"]
+    pub mod workflow_artifacts;
+    #[path = "/path/to/polybius-dev/Rust-Port/lanes/o2/harness/stub_workflow_runs_unlisted.rs"]
+    pub mod workflow_runs_unlisted;
+
+    #[path = "/path/to/polybius-dev/Rust-Port/crates/zc-shared/src/zcode_protocol_v4/workflow_runs.rs"]
+    pub mod workflow_runs;
+    #[path = "/path/to/polybius-dev/Rust-Port/crates/zc-shared/src/zcode_protocol_v4/workflow_runs_caps.rs"]
+    pub mod workflow_runs_caps;
+    #[path = "/path/to/polybius-dev/Rust-Port/crates/zc-shared/src/zcode_protocol_v4/workflow_runs_holes.rs"]
+    pub mod workflow_runs_holes;
+    #[path = "/path/to/polybius-dev/Rust-Port/crates/zc-shared/src/zcode_protocol_v4/workflow_runs_eviction.rs"]
+    pub mod workflow_runs_eviction;
+}

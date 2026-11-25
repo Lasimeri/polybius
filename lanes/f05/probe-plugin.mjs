@@ -1,5 +1,5 @@
 // Lane f05 probe: does a Bun.plugin onLoad hook see the contracts TypeScript files?
-const REF = "/media/1TB-NVMe/zcode-TUI_RustPort/ref/ZCodium-build/node_modules";
+const REF = "/path/to/polybius-dev/ref/ZCodium-build/node_modules";
 const ZOD3 = `${REF}/@jimp/plugin-blit/node_modules/zod/index.js`;
 
 Bun.plugin({
@@ -13,6 +13,6 @@ Bun.plugin({
   },
 });
 
-const mod = await import("/media/1TB-NVMe/zcode-TUI_RustPort/ZCodium/apps/zcode-cli/packages/contracts/src/tools/glob.ts");
+const mod = await import("/path/to/polybius-dev/ZCodium/apps/zcode-cli/packages/contracts/src/tools/glob.ts");
 console.log("typeName =", mod.GlobInputSchema?._def?.typeName);
 console.log("GlobInputJsonSchema:", JSON.stringify(mod.GlobInputJsonSchema));

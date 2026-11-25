@@ -27,5 +27,5 @@ encoding.rs: done (1700 lines, 9 tests). See the scope notes below.
 ## Unverified
 
 - Everything ran on this machine (Linux, glibc, tzdata present). The DOS time zone tests use UTC; the local-time path (`localtime_r`, `mktime`) is only checked for the year.
-- Nothing here was run on the GPU rack or the Phi cards; none of it depends on them.
+- Nothing here was run on the model server; none of it depends on it.
 - Lock behaviour between a Rust process and a Node process was not tried (the protocol is ported from the source and tested between Rust threads and with hand-built lock directories).

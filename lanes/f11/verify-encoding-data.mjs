@@ -2,7 +2,7 @@
 // the first difference of each constant. Run: ./x js lanes/f11/verify-encoding-data.mjs
 import { readFileSync } from "node:fs";
 
-const root = "/media/1TB-NVMe/zcode-TUI_RustPort/Rust-Port";
+const root = "/path/to/polybius-dev/Rust-Port";
 const generated = Bun.spawnSync([process.execPath, `${root}/lanes/f11/gen-encoding-data.mjs`, "gb"], { env: process.env }).stdout.toString();
 const rust = readFileSync(`${root}/crates/zc-libs/src/encoding.rs`, "utf8");
 

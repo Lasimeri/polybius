@@ -396,9 +396,10 @@ impl Emitter<'_> {
         let id = describe::identity(schema);
         let seen_path = self.seen.borrow().get(&id).cloned();
         if let (Some(path), false) = (&seen_path, force_resolution)
-            && let Some(reference) = self.get_ref(path, refs) {
-                return Some(reference);
-            }
+            && let Some(reference) = self.get_ref(path, refs)
+        {
+            return Some(reference);
+        }
         self.seen.borrow_mut().insert(id, refs.current.clone());
         let mut json = self.select_parser(schema, refs);
         if let Some(json) = &mut json {
@@ -701,9 +702,10 @@ impl Emitter<'_> {
     fn parse_array(&self, element: &Schema, bounds: Bounds, refs: &Refs) -> JsonMap {
         let mut res = type_object("array");
         if !matches!(element.kind(), Kind::Any)
-            && let Some(items) = self.parse_def(element, &refs.child(&["items"]), false) {
-                res.insert("items".to_string(), Value::Object(items));
-            }
+            && let Some(items) = self.parse_def(element, &refs.child(&["items"]), false)
+        {
+            res.insert("items".to_string(), Value::Object(items));
+        }
         if let Some(min) = bounds.min {
             res.insert("minItems".to_string(), Value::from(min));
         }
@@ -732,9 +734,10 @@ impl Emitter<'_> {
         }
         res.insert("items".to_string(), Value::Array(parsed));
         if let Some(rest) = rest
-            && let Some(json) = self.parse_def(rest, &refs.child(&["additionalItems"]), false) {
-                res.insert("additionalItems".to_string(), Value::Object(json));
-            }
+            && let Some(json) = self.parse_def(rest, &refs.child(&["additionalItems"]), false)
+        {
+            res.insert("additionalItems".to_string(), Value::Object(json));
+        }
         res
     }
 
@@ -776,6 +779,9 @@ impl Emitter<'_> {
                 .parse_def(catchall, &refs.child(&["additionalProperties"]), false)
                 .map(Value::Object),
             UnknownKeys::Strict => Some(Value::Bool(self.options.rejected_additional_properties)),
+            UnknownKeys::Passthrough => {
+                Some(Value::Bool(self.options.allowed_additional_properties))
+            }
             UnknownKeys::Strip => {
                 Some(Value::Bool(match self.options.remove_additional_strategy {
                     RemoveAdditionalStrategy::Strict => self.options.allowed_additional_properties,
@@ -790,9 +796,10 @@ impl Emitter<'_> {
     fn parse_record(&self, key: &Schema, value: &Schema, refs: &Refs) -> JsonMap {
         let key_shape = describe::shape(key);
         if self.options.target == Target::OpenApi3
-            && let Shape::Enum(values) = &key_shape {
-                return self.record_over_enum(values, value, refs);
-            }
+            && let Shape::Enum(values) = &key_shape
+        {
+            return self.record_over_enum(values, value, refs);
+        }
         let mut schema = type_object("object");
         let additional = self
             .parse_def(value, &refs.child(&["additionalProperties"]), false)
@@ -853,9 +860,10 @@ impl Emitter<'_> {
             let mut types: Vec<&str> = Vec::new();
             for shape in &shapes {
                 if let Some(name) = primitive_name(shape)
-                    && !types.contains(&name) {
-                        types.push(name);
-                    }
+                    && !types.contains(&name)
+                {
+                    types.push(name);
+                }
             }
             let mut json = JsonMap::new();
             match types.as_slice() {
@@ -1382,15 +1390,18 @@ fn normalize_record(map: &mut JsonMap) {
         }
     }
 
-    if map.get("anyOf").is_some_and(Value::is_array) && !map.contains_key("oneOf")
-        && let Some(any_of) = map.shift_remove("anyOf") {
-            map.insert("oneOf".to_string(), any_of);
-        }
+    if map.get("anyOf").is_some_and(Value::is_array)
+        && !map.contains_key("oneOf")
+        && let Some(any_of) = map.shift_remove("anyOf")
+    {
+        map.insert("oneOf".to_string(), any_of);
+    }
 
     if !map.contains_key("type")
-        && let Some(inferred) = infer_schema_type(map) {
-            map.insert("type".to_string(), Value::String(inferred.to_string()));
-        }
+        && let Some(inferred) = infer_schema_type(map)
+    {
+        map.insert("type".to_string(), Value::String(inferred.to_string()));
+    }
 
     let has_type = |map: &JsonMap, name: &str| match map.get("type") {
         Some(Value::String(t)) => t == name,

@@ -8,7 +8,7 @@ import {
   compileModelOptionMap,
   compileRestrictedCel,
   tokenizeRestrictedCel,
-} from "/media/1TB-NVMe/zcode-TUI_RustPort/ZCodium/packages/model-option-map/src/index.ts";
+} from "/path/to/polybius-dev/ZCodium/packages/model-option-map/src/index.ts";
 
 type Variable = "reasoningLevel" | "maxOutputTokens";
 type Input = string | number | boolean | undefined;

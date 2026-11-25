@@ -11,8 +11,8 @@
 //
 // usage: ./x js lanes/f05/obs-tools.mjs [list|dump|dump-input|lines|lines-input]
 
-const REF = "/media/1TB-NVMe/zcode-TUI_RustPort/ref/ZCodium-build/node_modules";
-const TOOLS = "/media/1TB-NVMe/zcode-TUI_RustPort/ZCodium/apps/zcode-cli/packages/contracts/src/tools";
+const REF = "/path/to/polybius-dev/ref/ZCodium-build/node_modules";
+const TOOLS = "/path/to/polybius-dev/ZCodium/apps/zcode-cli/packages/contracts/src/tools";
 const ZOD3 = `${REF}/@jimp/plugin-blit/node_modules/zod/index.js`;
 
 // packages/shared/src/zcode-media-policy.ts: VIDEO_INPUT_MAX_BYTES = 30 * 1024 * 1024

@@ -1,6 +1,6 @@
 // Runs ZCodium's own uuidv7 / createUuid (TypeScript, executed directly by bun) at fixed times
 // to pin the deterministic part of the layout. Run: ./x js lanes/f11/probe-ids.mjs
-import { uuidv7, createUuid } from "/media/1TB-NVMe/zcode-TUI_RustPort/ZCodium/packages/shared/src/uuid.ts";
+import { uuidv7, createUuid } from "/path/to/polybius-dev/ZCodium/packages/shared/src/uuid.ts";
 
 const times = [0, 1, 1700000000000, 281474976710655, 281474976710656, 281474976710657, -1, 1.9];
 for (const t of times) {

@@ -3,7 +3,7 @@
 # or, without the coordinator's merge token, change a guard file. Installed to .git/hooks, which
 # every worktree shares. BAN_RS applies to Rust files, BAN_RS and BAN_TOML to manifests and the lock.
 set -eu
-STATE=/media/1TB-NVMe/zcode-TUI_RustPort/guard-manifest
+STATE=/path/to/polybius-dev/guard-manifest
 BAN_RS='(?<![A-Za-z0-9_-])(ratatui|crossterm|termion|termwiz)|(?<![A-Za-z0-9_-])termina(?![A-Za-z])|(?<![A-Za-z0-9_-])(cursive|tui|tui_[a-z0-9_]+)::'
 BAN_TOML='(?<![A-Za-z0-9_/.-])(tui-[a-z0-9-]*|tui|cursive[a-z0-9_-]*)"?\s*=|"(tui|tui-[a-z0-9-]*|cursive[a-z0-9_-]*)"'
 

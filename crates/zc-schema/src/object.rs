@@ -26,6 +26,11 @@ pub struct ObjectDef {
     /// `None` strips unknown keys, `Some(never)` rejects them (strict), `Some(unknown)` keeps
     /// them (passthrough), any other schema validates them.
     pub catchall: Option<Schema>,
+    /// True when the catchall came from `.passthrough()` / `z.looseObject` rather than from
+    /// `.catchall(z.unknown())`. Parsing treats both alike; zod 3's JSON Schema emitter does not
+    /// (`additionalProperties: true` versus `{}`). Cleared by `strict`, `strip` and `catchall`,
+    /// kept by `extend`, `pick`, `omit`, `partial`, `required`, taken from the argument of `merge`.
+    pub passthrough: bool,
 }
 
 impl ObjectDef {
@@ -141,10 +146,15 @@ fn ordered_shape(fields: Vec<(String, Schema)>) -> Vec<(String, Schema)> {
     sorted
 }
 
-fn object_schema(fields: Vec<(String, Schema)>, catchall: Option<Schema>) -> Schema {
+fn object_schema(
+    fields: Vec<(String, Schema)>,
+    catchall: Option<Schema>,
+    passthrough: bool,
+) -> Schema {
     Schema::new(Kind::Object(ObjectDef {
         shape: ordered_shape(fields),
         catchall,
+        passthrough,
     }))
 }
 
@@ -156,6 +166,7 @@ pub fn object<K: Into<String>>(fields: impl IntoIterator<Item = (K, Schema)>) ->
             .map(|(key, schema)| (key.into(), schema))
             .collect(),
         None,
+        false,
     )
 }
 
@@ -167,6 +178,7 @@ pub fn strict_object<K: Into<String>>(fields: impl IntoIterator<Item = (K, Schem
             .map(|(key, schema)| (key.into(), schema))
             .collect(),
         Some(never()),
+        false,
     )
 }
 
@@ -178,6 +190,7 @@ pub fn loose_object<K: Into<String>>(fields: impl IntoIterator<Item = (K, Schema
             .map(|(key, schema)| (key.into(), schema))
             .collect(),
         Some(unknown()),
+        true,
     )
 }
 
@@ -255,12 +268,13 @@ impl Schema {
         Schema::from_node(node)
     }
 
-    fn with_catchall(&self, method: &str, catchall: Option<Schema>) -> Schema {
+    fn with_catchall(&self, method: &str, catchall: Option<Schema>, passthrough: bool) -> Schema {
         let def = self.object_def(method);
         self.derived_object(
             ObjectDef {
                 shape: def.shape.clone(),
                 catchall,
+                passthrough,
             },
             None,
         )
@@ -268,22 +282,22 @@ impl Schema {
 
     /// `.strict()`: unknown keys are an `unrecognized_keys` issue.
     pub fn strict(&self) -> Schema {
-        self.with_catchall("strict", Some(never()))
+        self.with_catchall("strict", Some(never()), false)
     }
 
     /// `.passthrough()` / `.loose()`: unknown keys are kept.
     pub fn passthrough(&self) -> Schema {
-        self.with_catchall("passthrough", Some(unknown()))
+        self.with_catchall("passthrough", Some(unknown()), true)
     }
 
     /// `.strip()`: unknown keys are dropped (the default).
     pub fn strip(&self) -> Schema {
-        self.with_catchall("strip", None)
+        self.with_catchall("strip", None, false)
     }
 
     /// `.catchall(schema)`: unknown keys must satisfy `schema`.
     pub fn catchall(&self, schema: Schema) -> Schema {
-        self.with_catchall("catchall", Some(schema))
+        self.with_catchall("catchall", Some(schema), false)
     }
 
     /// `.extend({...})`: adds or replaces fields.
@@ -304,6 +318,7 @@ impl Schema {
             ObjectDef {
                 shape: ordered_shape(shape),
                 catchall: def.catchall.clone(),
+                passthrough: def.passthrough,
             },
             None,
         )
@@ -324,6 +339,7 @@ impl Schema {
             ObjectDef {
                 shape: ordered_shape(shape),
                 catchall: right.catchall.clone(),
+                passthrough: right.passthrough,
             },
             Some(other.checks().to_vec()),
         )
@@ -354,6 +370,7 @@ impl Schema {
             ObjectDef {
                 shape: ordered_shape(shape),
                 catchall: def.catchall.clone(),
+                passthrough: def.passthrough,
             },
             Some(Vec::new()),
         )
@@ -373,6 +390,7 @@ impl Schema {
             ObjectDef {
                 shape,
                 catchall: def.catchall.clone(),
+                passthrough: def.passthrough,
             },
             Some(Vec::new()),
         )
@@ -407,6 +425,7 @@ impl Schema {
             ObjectDef {
                 shape,
                 catchall: def.catchall.clone(),
+                passthrough: def.passthrough,
             },
             if clear_checks { Some(Vec::new()) } else { None },
         )

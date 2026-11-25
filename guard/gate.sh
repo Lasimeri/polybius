@@ -13,7 +13,7 @@
 # Rust file is in the port ledger; main is where the coordinator left it.
 # Exit status: 0 when every check passes, 1 otherwise. Prints one line per check.
 set -eu
-BASE=/media/1TB-NVMe/zcode-TUI_RustPort
+BASE=/path/to/polybius-dev
 MAIN=$BASE/Rust-Port
 STATE=$BASE/guard-manifest
 HOOKBIN=$HOME/.claude/hooks/rustport-guard

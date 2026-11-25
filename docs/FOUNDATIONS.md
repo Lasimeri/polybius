@@ -2,7 +2,7 @@
 
 These crates have no TypeScript file to port; they replace npm packages and Node APIs that the ZCodium code leans on. Every later lane builds on them, so their public API below is a contract: implement at least these items with these names and signatures. You may add items. `docs/PORTING.md` applies in full (sections 1, 5, 6, 8 above all).
 
-Reference sources (read-only): the npm packages actually used by ZCodium are unpacked under `REF = /media/1TB-NVMe/zcode-TUI_RustPort/ref/ZCodium-build/node_modules/<package>`; the ZCodium code that calls them is under `/media/1TB-NVMe/zcode-TUI_RustPort/ZCodium`. Behaviour must match the package as ZCodium uses it; grep the callers first, then read the package source. Do not run package scripts; you may run `bun <file>` on a script you wrote in `lanes/<lane>/` to observe the reference behaviour and copy results into tests.
+Reference sources (read-only): the npm packages actually used by ZCodium are unpacked under `REF = /path/to/polybius-dev/ref/ZCodium-build/node_modules/<package>`; the ZCodium code that calls them is under `/path/to/polybius-dev/ZCodium`. Behaviour must match the package as ZCodium uses it; grep the callers first, then read the package source. Do not run package scripts; you may run `bun <file>` on a script you wrote in `lanes/<lane>/` to observe the reference behaviour and copy results into tests.
 
 Already written (coordinator): `zc_rt::{CancelToken, CancelGuard, CancelReason, RtError, RtResult, Clock, SystemClock, FakeClock, Scheduled, Mailbox, Sender, mailbox}`. Read `crates/zc-rt/src` before you start.
 

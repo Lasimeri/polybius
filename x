@@ -14,7 +14,7 @@
 #
 # ZC_LANE selects the lane (default "main"): target directory target/<lane>, 2 build jobs.
 set -eu
-BASE=/media/1TB-NVMe/zcode-TUI_RustPort
+BASE=/path/to/polybius-dev
 STATE=$BASE/guard-manifest
 lane=${ZC_LANE:-main}
 case $lane in '' | *[!a-z0-9-]*) echo "x: ZC_LANE must be a lane name (a-z, 0-9, -)" >&2; exit 64 ;; esac
@@ -53,7 +53,7 @@ case $cmd in
     js)
         # Runs a script of yours under bun to observe reference behaviour of the npm packages in ref/.
         # No network (jailed to localhost); packages resolve from the reference tree.
-        exec env LD_PRELOAD=/media/1TB-NVMe/zcode/netjail/zcode-netjail.so ZCODE_NETJAIL_HOSTS=localhost \
+        exec env LD_PRELOAD=/path/to/netjail.so ZCODE_NETJAIL_HOSTS=localhost \
             ZCODE_NETJAIL_LOG="$BASE/ref/netjail-deny-lanes.log" TMPDIR="$BASE/ref/tmp" \
             NODE_PATH="$BASE/ref/ZCodium-build/node_modules" bun "$@"
         ;;

@@ -5,7 +5,7 @@ import {
   compileModelOptionMap,
   compileModelOptionMaps,
   compileRestrictedCel,
-} from "/media/1TB-NVMe/zcode-TUI_RustPort/ZCodium/packages/model-option-map/src/index.ts";
+} from "/path/to/polybius-dev/ZCodium/packages/model-option-map/src/index.ts";
 
 function outcome(run: () => unknown): string {
   try {

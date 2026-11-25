@@ -2,7 +2,7 @@
 // what it ignores, so that zc-libs ignore.rs can pin the same results.
 // Run: ./x js lanes/f11/probe-ignore.mjs [rust|multi|errors]
 import { createRequire } from "node:module";
-const require = createRequire("/media/1TB-NVMe/zcode-TUI_RustPort/ref/ZCodium-build/node_modules/");
+const require = createRequire("/path/to/polybius-dev/ref/ZCodium-build/node_modules/");
 const ignore = require("ignore");
 
 const part = process.argv[2] ?? "rust";

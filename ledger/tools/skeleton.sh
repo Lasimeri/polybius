@@ -8,7 +8,7 @@
 # Usage: ledger/tools/skeleton.sh        (run from anywhere; works on the main worktree)
 # Self-check: counts are printed; the number of leaf files must equal the ledger's Rust paths.
 set -eu
-ROOT=/media/1TB-NVMe/zcode-TUI_RustPort/Rust-Port
+ROOT=/path/to/polybius-dev/Rust-Port
 cd "$ROOT"
 created=0
 existing=0

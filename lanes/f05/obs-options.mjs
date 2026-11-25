@@ -4,7 +4,7 @@
 //
 // usage: ./x js lanes/f05/obs-options.mjs
 
-const REF = "/media/1TB-NVMe/zcode-TUI_RustPort/ref/ZCodium-build/node_modules";
+const REF = "/path/to/polybius-dev/ref/ZCodium-build/node_modules";
 const ZOD3 = `${REF}/@jimp/plugin-blit/node_modules/zod/index.js`;
 const { z } = await import(ZOD3);
 const { zodToJsonSchema } = await import("zod-to-json-schema");

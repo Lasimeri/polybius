@@ -19,6 +19,7 @@ serde.workspace = true
 serde_json.workspace = true
 zc-option-map = { path = "../zc-option-map" }
 zc-libs = { path = "../zc-libs" }
+zc-net = { path = "../zc-net" }
 ring.workspace = true
 libc.workspace = true
 

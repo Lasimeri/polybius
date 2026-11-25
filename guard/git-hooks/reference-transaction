@@ -2,7 +2,7 @@
 # Layer 4 of the guard (see guard/README.md): the branch `main` moves only while the
 # coordinator's merge token exists. Lanes commit on their own branches.
 set -eu
-STATE=/media/1TB-NVMe/zcode-TUI_RustPort/guard-manifest
+STATE=/path/to/polybius-dev/guard-manifest
 [ "${1:-}" = prepared ] || exit 0
 [ -f "$STATE/merge.token" ] && exit 0
 while read -r _old _new ref; do

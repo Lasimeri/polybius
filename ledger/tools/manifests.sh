@@ -4,7 +4,7 @@
 # external crates come from the closed allowlist only. Coordinator tool: manifests are guard files.
 # Usage: ledger/tools/manifests.sh    Self-check: every crate in ledger/crates.tsv gets a manifest.
 set -eu
-cd /media/1TB-NVMe/zcode-TUI_RustPort/Rust-Port
+cd /path/to/polybius-dev/Rust-Port
 gen() { # $1 crate, $2 description, $3 space-separated dependencies
     mkdir -p "crates/$1/src"
     {
@@ -32,7 +32,7 @@ gen zc-option-map "Port of @zcode/model-option-map." "$F"
 gen zc-shared-types "Port of @zcode/shared-types." "serde serde_json"
 gen zc-cua "Port of @zcode/zcode-cua (placeholder: Computer Use is unavailable in this build)." "serde serde_json"
 gen zc-dwf "Types and host RPC for dynamic workflows; the engine itself stays JavaScript under bun." "$F"
-gen zc-shared "Port of @zcode/shared." "$F zc-option-map zc-libs ring libc"
+gen zc-shared "Port of @zcode/shared." "$F zc-option-map zc-libs zc-net ring libc"
 gen zc-contracts "Port of @zcode/contracts." "$F zc-shared"
 gen zc-provider "Port of @zcode/provider." "$F zc-shared zc-option-map"
 gen zc-provider-node "Port of @zcode/provider-node." "$F zc-shared zc-provider zc-libs"
@@ -43,6 +43,8 @@ gen zc-bootstrap "Port of @zcode/bootstrap: composition root and the app-server 
 gen zc-tui "Port of @zcode/tui plus the terminal screens that replace the desktop UI." "$F zc-shared zc-contracts zc-i18n zc-term unicode-width unicode-segmentation libc"
 gen zc-cli "Port of @zcode/cli." "$F zc-shared zc-contracts zc-shared-types zc-provider-node zc-adapters zc-core zc-i18n zc-bootstrap zc-tui zc-term zc-libs libc"
 gen zc-services "Port of the real features of @zcode/services." "$F zc-shared zc-provider zc-provider-node zc-libs zc-net rusqlite libc"
+# dev-dependencies (tests that span crates)
+printf '\n[dev-dependencies]\nzc-term = { path = "../zc-term" }\n' >> crates/zc-testkit/Cargo.toml
 missing=$(cut -f1 ledger/crates.tsv | while IFS= read -r c; do [ -f "crates/$c/Cargo.toml" ] || echo "$c"; done)
 [ -z "$missing" ] || { echo "MANIFEST CHECK FAILED: no manifest for: $missing" >&2; exit 1; }
 echo "manifests: $(ls crates/*/Cargo.toml | wc -l) crates"

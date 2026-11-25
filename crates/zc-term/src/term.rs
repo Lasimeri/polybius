@@ -11,7 +11,9 @@
 //! escape timeout) and for the `SIGWINCH` self-pipe, so a resize arrives as [`Event::Resize`].
 //! The wait goes through `zc_rt::poll::poll_fds`.
 //!
-//! Dropping the terminal restores it (see [`crate::raw`]).
+//! Dropping the terminal restores it, and so do `SIGINT`, `SIGTERM` and `SIGHUP` unless
+//! [`TerminalOptions::restore_on_signals`] is off (see [`crate::raw`]). After the process
+//! continues from a stop, the next event is [`Event::Resize`] with a full repaint due.
 
 use std::collections::VecDeque;
 use std::io;
@@ -27,7 +29,7 @@ use crate::diff::{DiffOptions, diff_with, full_with};
 use crate::event::{Event, Reply};
 use crate::grid::Grid;
 use crate::input::{Decoder, ESCAPE_TIMEOUT};
-use crate::raw::{MouseMode, RawMode, read_fd, seq, write_all_fd};
+use crate::raw::{self, MouseMode, RawMode, read_fd, seq, write_all_fd};
 use crate::size::terminal_size;
 
 /// What [`Terminal::open_with`] switches on.
@@ -47,6 +49,10 @@ pub struct TerminalOptions {
     pub sync_output: bool,
     /// The colour depth to write; `None` detects it from `ZC_COLOR`, `COLORTERM` and `TERM`.
     pub color: Option<ColorDepth>,
+    /// Restore the terminal when `SIGINT`, `SIGTERM` or `SIGHUP` ends the process, and handle
+    /// `SIGTSTP` / `SIGCONT` (see [`crate::raw`]). `false` for programs that handle these signals
+    /// themselves.
+    pub restore_on_signals: bool,
 }
 
 impl Default for TerminalOptions {
@@ -59,6 +65,7 @@ impl Default for TerminalOptions {
             kitty_keyboard: true,
             sync_output: true,
             color: None,
+            restore_on_signals: true,
         }
     }
 }
@@ -85,6 +92,8 @@ pub struct Terminal {
     sync_output: bool,
     out: Vec<u8>,
     read_buf: Vec<u8>,
+    /// [`raw::resume_count`] as of the last repaint decision.
+    resumes: u64,
 }
 
 fn rt_to_io(error: RtError) -> io::Error {
@@ -155,7 +164,7 @@ impl Terminal {
         tty: Option<OwnedFd>,
         options: &TerminalOptions,
     ) -> io::Result<Terminal> {
-        let mut raw = RawMode::enter_split(in_fd, out_fd)?;
+        let mut raw = RawMode::enter_split_with(in_fd, out_fd, options.restore_on_signals)?;
         let winch = SignalPipe::install(&[libc::SIGWINCH]).map_err(rt_to_io)?;
         if options.alt_screen {
             raw.set_alt_screen(true)?;
@@ -190,7 +199,15 @@ impl Terminal {
             sync_output: options.sync_output,
             out: Vec::new(),
             read_buf: vec![0u8; 8192],
+            resumes: raw::resume_count(),
         })
+    }
+
+    /// Suspends the process like Ctrl+Z in a cooked terminal (see [`raw::suspend`]): the
+    /// terminal is restored, the process stops, and after it continues the modes are set again
+    /// and the next [`Terminal::poll_event`] reports [`Event::Resize`] with a full repaint due.
+    pub fn suspend(&mut self) {
+        raw::suspend();
     }
 
     /// The terminal size `(cols, rows)` as of the last resize event.
@@ -380,15 +397,19 @@ impl Terminal {
         Ok(())
     }
 
-    /// Reads the `SIGWINCH` pipe; when the size really changed, resizes both grids, schedules a
-    /// full repaint and queues [`Event::Resize`].
+    /// Reads the `SIGWINCH` pipe; when the size really changed, or the process continued after a
+    /// stop ([`raw::resume_count`] moved), resizes both grids, schedules a full repaint and
+    /// queues [`Event::Resize`].
     fn handle_signals(&mut self) {
         let resized = self.winch.drain().contains(&libc::SIGWINCH);
         if !resized {
             return;
         }
+        let resumes = raw::resume_count();
+        let resumed = resumes != self.resumes;
+        self.resumes = resumes;
         let size = terminal_size(self.out_fd);
-        if size == self.size {
+        if size == self.size && !resumed {
             return;
         }
         self.size = size;
@@ -507,6 +528,7 @@ mod tests {
         assert!(options.kitty_keyboard && options.sync_output);
         assert_eq!(options.mouse, MouseMode::Motion);
         assert_eq!(options.color, None);
+        assert!(options.restore_on_signals);
     }
 
     #[test]
@@ -556,6 +578,7 @@ mod tests {
             kitty_keyboard: false,
             sync_output: false,
             color: Some(ColorDepth::Ansi16),
+            restore_on_signals: false,
         };
         let terminal = Terminal::open_fds(pty.slave_fd(), pty.slave_fd(), &options).expect("open");
         assert_eq!(
@@ -834,6 +857,32 @@ mod tests {
         terminal.flush().expect("flush");
         let text = String::from_utf8_lossy(&pty.output(WAIT)).to_string();
         assert!(text.contains("\x1b[2J") && text.contains("abc"), "{text:?}");
+    }
+
+    #[test]
+    fn a_resume_becomes_a_resize_event_and_a_full_repaint_at_the_same_size() {
+        let Some(pty) = Pty::open() else { return };
+        let mut terminal = open(&pty, &quiet());
+        terminal.draw(|grid| {
+            grid.put(0, 0, "abc", Style::DEFAULT);
+        });
+        terminal.flush().expect("flush");
+        let _ = pty.output(WAIT);
+        // What the signal guard does after the process continued from a stop.
+        crate::raw::mark_resumed();
+        assert_eq!(
+            terminal.poll_event(WAIT).expect("poll"),
+            Some(Event::Resize(20, 5))
+        );
+        terminal.draw(|grid| {
+            grid.put(0, 0, "abc", Style::DEFAULT);
+        });
+        terminal.flush().expect("flush");
+        let text = String::from_utf8_lossy(&pty.output(WAIT)).to_string();
+        assert!(
+            text.contains("\x1b[2J") && text.contains("abc"),
+            "an unchanged frame is repainted in full: {text:?}"
+        );
     }
 
     #[test]

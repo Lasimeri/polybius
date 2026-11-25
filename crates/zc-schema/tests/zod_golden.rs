@@ -289,9 +289,10 @@ fn ask_user_question_input() -> Schema {
 fn tool_ask_user_question_input() {
     let mut json = to_tool_json_schema(&ask_user_question_input());
     if let Some(Value::Array(required)) = json.pointer_mut("/properties/questions/items/required")
-        && !required.iter().any(|name| name == "multiSelect") {
-            required.push(Value::from("multiSelect"));
-        }
+        && !required.iter().any(|name| name == "multiSelect")
+    {
+        required.push(Value::from("multiSelect"));
+    }
     assert_golden(
         "tool_ask_user_question_input",
         &json,
@@ -1906,13 +1907,68 @@ fn lib_object_unknown_keys_and_partial() {
     );
 }
 
-/// DEVIATION (reported to f04, `lanes/f05/REQUESTS.md`): the tree stores `.passthrough()` as
-/// `catchall(unknown)`, so it emits what `.catchall(z.unknown())` emits (`{}`), where zod 3
-/// emits `true` for a passthrough object.
+/// `.passthrough()` emits `additionalProperties: true`, `.catchall(z.unknown())` emits `{}`; a later
+/// `strict`, `strip` or `catchall` replaces the passthrough, `extend`, `partial`, `pick` and `omit`
+/// keep it, `merge` takes it from its argument. Observed with `./x js lanes/o6/passthrough_probe.mjs`
+/// (lane o6; this was f05's request 1).
 #[test]
-fn lib_passthrough_is_emitted_like_a_catchall_of_unknown() {
-    let json = to_json_schema(&object([("x", string())]).passthrough(), &lib_options());
-    assert_eq!(json["additionalProperties"], serde_json::json!({}));
+fn lib_passthrough_differs_from_a_catchall_of_unknown() {
+    let empty = || object(Vec::<(&str, Schema)>::new());
+    let xy = || object([("x", string()), ("y", number())]).passthrough();
+    check_same(
+        "lib_passthrough",
+        &object([("x", string())]).passthrough(),
+        r##"{"type":"object","properties":{"x":{"type":"string"}},"required":["x"],"additionalProperties":true,"$schema":"http://json-schema.org/draft-07/schema#"}"##,
+    );
+    check_same(
+        "lib_catchall_unknown",
+        &object([("x", string())]).catchall(unknown()),
+        r##"{"type":"object","properties":{"x":{"type":"string"}},"required":["x"],"additionalProperties":{},"$schema":"http://json-schema.org/draft-07/schema#"}"##,
+    );
+    check_same(
+        "lib_passthrough_nested",
+        &object([
+            ("a", object([("y", number())]).passthrough()),
+            ("b", empty().catchall(unknown())),
+        ])
+        .strict(),
+        r##"{"type":"object","properties":{"a":{"type":"object","properties":{"y":{"type":"number"}},"required":["y"],"additionalProperties":true},"b":{"type":"object","properties":{},"additionalProperties":{}}},"required":["a","b"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"}"##,
+    );
+    check_same(
+        "lib_passthrough_then_strict",
+        &object([("x", string())]).passthrough().strict(),
+        r##"{"type":"object","properties":{"x":{"type":"string"}},"required":["x"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"}"##,
+    );
+    check_same(
+        "lib_passthrough_then_strip",
+        &object([("x", string())]).passthrough().strip(),
+        r##"{"type":"object","properties":{"x":{"type":"string"}},"required":["x"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"}"##,
+    );
+    check_same(
+        "lib_passthrough_then_catchall",
+        &object([("x", string())]).passthrough().catchall(number()),
+        r##"{"type":"object","properties":{"x":{"type":"string"}},"required":["x"],"additionalProperties":{"type":"number"},"$schema":"http://json-schema.org/draft-07/schema#"}"##,
+    );
+    check_same(
+        "lib_passthrough_extend_partial",
+        &object([("x", string())])
+            .passthrough()
+            .extend([("y", number())])
+            .partial(),
+        r##"{"type":"object","properties":{"x":{"type":"string"},"y":{"type":"number"}},"additionalProperties":true,"$schema":"http://json-schema.org/draft-07/schema#"}"##,
+    );
+    check_same(
+        "lib_merge_into_passthrough",
+        &object([("x", string())])
+            .strict()
+            .merge(&object([("y", number())]).passthrough()),
+        r##"{"type":"object","properties":{"x":{"type":"string"},"y":{"type":"number"}},"required":["x","y"],"additionalProperties":true,"$schema":"http://json-schema.org/draft-07/schema#"}"##,
+    );
+    check_same(
+        "lib_pick_omit_passthrough",
+        &object([("a", xy().pick(&["x"])), ("b", xy().omit(&["x"]))]).strict(),
+        r##"{"type":"object","properties":{"a":{"type":"object","properties":{"x":{"type":"string"}},"required":["x"],"additionalProperties":true},"b":{"type":"object","properties":{"y":{"type":"number"}},"required":["y"],"additionalProperties":true}},"required":["a","b"],"additionalProperties":false,"$schema":"http://json-schema.org/draft-07/schema#"}"##,
+    );
 }
 
 #[test]

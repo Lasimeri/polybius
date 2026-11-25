@@ -4,7 +4,7 @@
 //        aliases (Rust source of the alias list), sbcs (Rust source of the single-byte tables),
 //        gb (Rust source for GBK and GB18030), check (verifies the compact GB format).
 import { createRequire } from "node:module";
-const require = createRequire("/media/1TB-NVMe/zcode-TUI_RustPort/ref/ZCodium-build/node_modules/iconv-lite/");
+const require = createRequire("/path/to/polybius-dev/ref/ZCodium-build/node_modules/iconv-lite/");
 const iconv = require("./lib/index.js");
 const generated = require("./encodings/sbcs-data-generated.js");
 const manual = require("./encodings/sbcs-data.js");

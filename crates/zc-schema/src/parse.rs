@@ -108,7 +108,7 @@ static NULL: Value = Value::Null;
 
 /// Which keys of a zod issue come in which order for a user supplied issue.
 #[derive(Debug, Clone)]
-enum SpecKey {
+pub(crate) enum SpecKey {
     Message,
     Path,
     Extra,
@@ -122,13 +122,13 @@ enum SpecKey {
 /// `code, path, message`. A missing message is zod's default for the code.
 #[derive(Debug, Clone)]
 pub struct IssueSpec {
-    code: IssueCode,
-    message: Option<String>,
-    path: Vec<PathSegment>,
-    extra: Map<String, Value>,
-    fatal: bool,
-    code_pos: usize,
-    order: Vec<SpecKey>,
+    pub(crate) code: IssueCode,
+    pub(crate) message: Option<String>,
+    pub(crate) path: Vec<PathSegment>,
+    pub(crate) extra: Map<String, Value>,
+    pub(crate) fatal: bool,
+    pub(crate) code_pos: usize,
+    pub(crate) order: Vec<SpecKey>,
 }
 
 impl IssueSpec {
@@ -220,6 +220,8 @@ impl IssueSpec {
 #[derive(Debug)]
 pub struct RefineCtx {
     pub(crate) issues: Vec<Raw>,
+    /// The specs as given, before zod 4 finalizes them (`zod3.rs` builds zod 3 issues from them).
+    pub(crate) specs: Vec<IssueSpec>,
     received: &'static str,
     default_cont: Option<bool>,
 }
@@ -228,6 +230,7 @@ impl RefineCtx {
     pub(crate) fn new(input: Option<&Value>, default_cont: Option<bool>) -> RefineCtx {
         RefineCtx {
             issues: Vec::new(),
+            specs: Vec::new(),
             received: parsed_type(input),
             default_cont,
         }
@@ -235,6 +238,7 @@ impl RefineCtx {
 
     /// `ctx.addIssue({ ... })`.
     pub fn add_issue(&mut self, spec: IssueSpec) {
+        self.specs.push(spec.clone());
         self.issues
             .push(spec.into_raw(self.received, self.default_cont));
     }

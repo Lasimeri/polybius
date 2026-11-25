@@ -12,6 +12,7 @@ pub mod schema;
 pub mod string;
 pub mod typed;
 pub mod union;
+pub mod zod3;
 
 // Re-exports requested by lane f04 (lanes/f04/REQUESTS.md).
 pub use issue::{Issue, IssueCode, PathSegment, SchemaError};

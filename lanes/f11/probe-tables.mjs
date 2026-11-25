@@ -1,7 +1,7 @@
 // Looks at the iconv-lite double-byte tables to decide how to embed them compactly.
 // Run: ./x js lanes/f11/probe-tables.mjs
 import { createRequire } from "node:module";
-const require = createRequire("/media/1TB-NVMe/zcode-TUI_RustPort/ref/ZCodium-build/node_modules/iconv-lite/");
+const require = createRequire("/path/to/polybius-dev/ref/ZCodium-build/node_modules/iconv-lite/");
 const names = ["cp936", "gbk-added", "gb18030-ranges", "shiftjis", "cp949", "cp950", "eucjp", "big5-added"];
 for (const name of names) {
   const table = require(`./encodings/tables/${name}.json`);

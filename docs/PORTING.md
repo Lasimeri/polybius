@@ -1,17 +1,17 @@
 # Porting conventions (binding for every lane)
 
-The TypeScript reference is `/media/1TB-NVMe/zcode-TUI_RustPort/ZCodium` (read-only). This file says how its code becomes Rust. Where a rule here and your instinct disagree, the rule wins: 12 lanes can only fit together if they all translate the same way.
+The TypeScript reference is `/path/to/polybius-dev/ZCodium` (read-only). This file says how its code becomes Rust. Where a rule here and your instinct disagree, the rule wins: 12 lanes can only fit together if they all translate the same way.
 
 ## 1. How a lane works
 
 1. `./x claim <lane>` once, first thing. Your writes are refused until you do.
-2. Your files are listed in `/media/1TB-NVMe/zcode-TUI_RustPort/guard-manifest/lanes/<lane>.files` (also given in your brief). You write those files and `lanes/<lane>/` (your notes), nothing else. Use the Write and Edit tools; shell commands cannot change files.
+2. Your files are listed in `/path/to/polybius-dev/guard-manifest/lanes/<lane>.files` (also given in your brief). You write those files and `lanes/<lane>/` (your notes), nothing else. Use the Write and Edit tools; shell commands cannot change files.
 3. Work bottom-up: your brief lists your files in dependency order. Port one file completely, then check it: `ZC_LANE=<lane> ./x mine -p <crate>` prints the diagnostics in your files plus the totals of the whole build. Other lanes work in the same tree at the same time, so the whole build will show their unfinished state; only your own lines are yours to fix.
 4. A file is done when it has no `todo!()`, no `unimplemented!()`, no placeholder, your diagnostics for it are zero, and its unit tests pass (`ZC_LANE=<lane> ./x test -p <crate> <module path>`; always wrap test runs in `timeout 300`).
 5. Keep `lanes/<lane>/STATUS.md` current: one line per file, `done`, `unverified: <why>` or `not ported: <why>`.
 6. When a file you need from another lane is not written yet, do not wait and do not write it yourself: code against what it will be (section 3 makes every name predictable), mark your file `unverified`, and re-check before you finish.
 7. No new files, no new dependencies, no manifest edits. Requests go into `lanes/<lane>/REQUESTS.md`.
-8. Never: a terminal-UI crate, Python, `/tmp`, `rm`, network access, the GPU rack, git writes.
+8. Never: a terminal-UI crate, Python, `/tmp`, `rm`, network access, the model server, git writes.
 
 ## 2. One TS file, one Rust file
 

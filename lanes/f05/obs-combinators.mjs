@@ -10,8 +10,8 @@
 //
 // usage: ./x js lanes/f05/obs-combinators.mjs [name-filter]
 
-const REF = "/media/1TB-NVMe/zcode-TUI_RustPort/ref/ZCodium-build/node_modules";
-const CONTRACTS = "/media/1TB-NVMe/zcode-TUI_RustPort/ZCodium/apps/zcode-cli/packages/contracts/src/tools";
+const REF = "/path/to/polybius-dev/ref/ZCodium-build/node_modules";
+const CONTRACTS = "/path/to/polybius-dev/ZCodium/apps/zcode-cli/packages/contracts/src/tools";
 const ZOD3 = `${REF}/@jimp/plugin-blit/node_modules/zod/index.js`;
 
 Bun.plugin({

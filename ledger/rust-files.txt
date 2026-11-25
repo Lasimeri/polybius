@@ -1471,6 +1471,7 @@ crates/zc-schema/src/schema.rs
 crates/zc-schema/src/string.rs
 crates/zc-schema/src/typed.rs
 crates/zc-schema/src/union.rs
+crates/zc-schema/src/zod3.rs
 crates/zc-schema/tests/zod_golden.rs
 crates/zc-services/src/data_root/initializer.rs
 crates/zc-services/src/data_root/migration.rs
@@ -1818,6 +1819,7 @@ crates/zc-term/src/wrap.rs
 crates/zc-testkit/src/golden.rs
 crates/zc-testkit/src/lib.rs
 crates/zc-testkit/src/pty_driver.rs
+crates/zc-testkit/tests/term_screen.rs
 crates/zc-tui/src/app.rs
 crates/zc-tui/src/app_approval.rs
 crates/zc-tui/src/app_approval_panel.rs

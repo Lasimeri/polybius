@@ -1,7 +1,7 @@
 // Observes REF/eventsource-parser (3.1.0, the package the AI SDK transport uses) on fixed fixtures.
 // Run: bun lanes/f08/sse_probe.mjs
 // Output is Rust source (table rows) for the test module of crates/zc-net/src/sse.rs.
-import { createParser } from "/media/1TB-NVMe/zcode-TUI_RustPort/ref/ZCodium-build/node_modules/eventsource-parser/dist/index.js";
+import { createParser } from "/path/to/polybius-dev/ref/ZCodium-build/node_modules/eventsource-parser/dist/index.js";
 
 function rs(text) {
   let out = '"';

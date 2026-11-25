@@ -971,6 +971,7 @@ dependencies = [
  "serde_json",
  "zc-json",
  "zc-libs",
+ "zc-net",
  "zc-option-map",
  "zc-regex",
  "zc-rt",
@@ -1005,6 +1006,7 @@ dependencies = [
  "zc-json",
  "zc-net",
  "zc-rt",
+ "zc-term",
 ]
 
 [[package]]

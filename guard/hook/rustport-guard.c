@@ -12,7 +12,7 @@
  *           not from a subagent); everyone else is a lane.
  *             rule A (everyone):  no banned crate token written into a .rs or Cargo.toml file.
  *             rule B (lanes):     no writes to guard paths, no manifest/lock/build-script edits,
- *                                 no dependency, network, rack, git-plumbing or cleanup commands.
+ *                                 no dependency, network, model-server, git-plumbing or cleanup commands.
  * Modes     no argument: hook mode.   --selftest: run the built-in decision table and report.
  * Build     tcc -Wall -Werror -o rustport-guard rustport-guard.c   (also clean under gcc -Wextra)
  */
@@ -22,8 +22,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#define PORT_ROOT "/media/1TB-NVMe/zcode-TUI_RustPort/Rust-Port"
-#define STATE_DIR "/media/1TB-NVMe/zcode-TUI_RustPort/guard-manifest"
+#define PORT_ROOT "/path/to/polybius-dev/Rust-Port"
+#define STATE_DIR "/path/to/polybius-dev/guard-manifest"
 #define TOKEN_FILE STATE_DIR "/coordinator.token"
 #define LOG_FILE STATE_DIR "/hook.log"
 #define MAX_INPUT (16u << 20)
@@ -384,7 +384,7 @@ static const char *const LANE_DENIED_COMMANDS[] = {
     "git checkout main", "git switch main", "git branch -", "git remote", "git clone", "git fetch",
     "git pull", "coordinator.token", "merge.token", ".claude/", "settings.json", "python",
     "pip ", "/tmp/", "curl ", "wget ", "npm ", "pnpm ", "npx ", "bun install", "bun add", "bunx",
-    "ssh ", "scp ", "rsync ", "18098", "rm -r", "sudo ", "chmod ", "chown ", "ln -s", NULL,
+    "ssh ", "scp ", "rsync ", "<model-port>", "rm -r", "sudo ", "chmod ", "chown ", "ln -s", NULL,
 };
 
 static const char *const GUARD_PATH_TOKENS[] = {
@@ -621,7 +621,7 @@ static int selftest(void)
         {"Bash", PORT_ROOT "/.wt/l1", "", "cargo build --config net.offline=false", 0, 2, NULL, NULL},
         {"Bash", PORT_ROOT "/.wt/l1", "", "git commit --no-verify -m x", 0, 2, NULL, NULL},
         {"Bash", PORT_ROOT "/.wt/l1", "", "echo 'x = 1' >> crates/zc-net/Cargo.toml", 0, 2, NULL, NULL},
-        {"Bash", PORT_ROOT "/.wt/l1", "", "curl http://127.0.0.1:18098/v1/models", 0, 2, NULL, NULL},
+        {"Bash", PORT_ROOT "/.wt/l1", "", "curl http://127.0.0.1:<model-port>/v1/models", 0, 2, NULL, NULL},
         {"Bash", PORT_ROOT "/.wt/l1", "", "git add -A && git commit -m 'port http.ts'", 0, 0, NULL, NULL},
         {"Bash", "/home/u", "", "cd " PORT_ROOT " && cargo update", 0, 2, NULL, NULL},
         {"Bash", PORT_ROOT, "", "cargo vendor --locked vendor", 1, 0, NULL, NULL},

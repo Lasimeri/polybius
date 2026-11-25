@@ -89,7 +89,9 @@ pub enum UnknownKeys {
     Strip,
     /// Rejected (`.strict()`).
     Strict,
-    /// Validated by a schema (`.catchall(schema)`, and `.passthrough()` as `catchall(unknown)`).
+    /// Kept (`.passthrough()`, `z.looseObject`).
+    Passthrough,
+    /// Validated by a schema (`.catchall(schema)`, `.catchall(z.unknown())` included).
     Catchall(Schema),
 }
 
@@ -220,6 +222,7 @@ pub fn shape(schema: &Schema) -> Shape {
             unknown: match &def.catchall {
                 None => UnknownKeys::Strip,
                 Some(catchall) if matches!(catchall.kind(), Kind::Never) => UnknownKeys::Strict,
+                Some(_) if def.passthrough => UnknownKeys::Passthrough,
                 Some(catchall) => UnknownKeys::Catchall(catchall.clone()),
             },
         },
@@ -495,5 +498,42 @@ mod tests {
         assert!(
             matches!(shape(&resolved), Shape::Lazy(inner) if matches!(inner.kind(), Kind::String))
         );
+    }
+
+    #[test]
+    fn passthrough_and_a_catchall_of_unknown_stay_apart() {
+        let unknown_keys = |schema: &Schema| match shape(schema) {
+            Shape::Object { unknown, .. } => unknown,
+            other => panic!("not an object: {other:?}"),
+        };
+        let base = || crate::schema::object([("x", string())]);
+        assert!(matches!(
+            unknown_keys(&base().passthrough()),
+            UnknownKeys::Passthrough
+        ));
+        assert!(matches!(
+            unknown_keys(&crate::schema::loose_object([("x", string())])),
+            UnknownKeys::Passthrough
+        ));
+        assert!(matches!(
+            unknown_keys(&base().catchall(crate::schema::unknown())),
+            UnknownKeys::Catchall(_)
+        ));
+        assert!(matches!(
+            unknown_keys(&base().passthrough().strict()),
+            UnknownKeys::Strict
+        ));
+        assert!(matches!(
+            unknown_keys(&base().passthrough().extend([("y", number())]).partial()),
+            UnknownKeys::Passthrough
+        ));
+        assert!(matches!(
+            unknown_keys(&base().merge(&base().passthrough())),
+            UnknownKeys::Passthrough
+        ));
+        assert!(matches!(
+            unknown_keys(&base().passthrough().merge(&base())),
+            UnknownKeys::Strip
+        ));
     }
 }

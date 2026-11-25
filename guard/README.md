@@ -10,7 +10,7 @@ dependency set is the closed list `allow.txt`.
 | 2 | The build refuses any lock file outside the allowlist | `lockcheck.rs`, included by the build scripts of `zc-term` and `polybius` |
 | 3 | Claude Code `PreToolUse` hook denies banned names and lane writes to guard files | `hook/rustport-guard.c`, installed as `~/.claude/hooks/rustport-guard` |
 | 4 | Git hooks refuse banned names, guard-file commits and moves of `main` without the merge token | `git-hooks/`, installed in `.git/hooks` |
-| 5 | Coordinator gate before every merge, against a manifest kept outside the repo | `gate.sh`, manifest in `/media/1TB-NVMe/zcode-TUI_RustPort/guard-manifest/` |
+| 5 | Coordinator gate before every merge, against a manifest kept outside the repo | `gate.sh`, manifest in `/path/to/polybius-dev/guard-manifest/` |
 
 Caller classes of layer 3: a subagent call (it carries `agent_id`) is a lane agent. It binds itself to
 a lane with `./x claim <lane>` (first claim wins) and from then on writes only the files listed in
