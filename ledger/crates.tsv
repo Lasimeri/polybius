@@ -1,0 +1,15 @@
+zc-cli	81	81	10860	zc-shared(21) zc-contracts(18) zc-shared-types(17) zc-provider-node(1) zc-adapters(9) zc-core(9) zc-i18n(11) zc-bootstrap(13) zc-tui(30) 
+zc-services	7	7	1292	zc-shared(7) 
+zc-shared	294	294	53361	zc-option-map(1) 
+zc-contracts	117	117	23039	zc-shared(16) 
+zc-shared-types	1	1	51	
+zc-provider-node	18	18	2158	zc-shared(9) zc-provider(11) 
+zc-adapters	219	219	55109	zc-shared(47) zc-contracts(136) zc-option-map(2) zc-provider(3) zc-dwf(7) zc-cua(1) 
+zc-core	554	554	106156	zc-shared(46) zc-contracts(320) zc-shared-types(2) zc-dwf(8) zc-cua(7) 
+zc-i18n	6	6	1512	zc-contracts(3) 
+zc-bootstrap	264	264	71481	zc-shared(173) zc-contracts(166) zc-provider-node(4) zc-adapters(93) zc-core(48) zc-i18n(2) zc-provider(9) zc-dwf(52) 
+zc-tui	91	91	13807	zc-shared(12) zc-contracts(28) zc-i18n(28) 
+zc-option-map	8	8	867	
+zc-provider	24	24	4983	zc-shared(10) 
+zc-dwf	116	3	24502	
+zc-cua	2	2	47	

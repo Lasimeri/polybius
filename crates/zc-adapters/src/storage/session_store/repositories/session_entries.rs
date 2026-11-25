@@ -1,0 +1,1 @@
+//! Port of `apps/zcode-cli/packages/adapters/src/storage/session-store/repositories/session-entries.ts` (79 lines). Not yet ported.

@@ -1,0 +1,41 @@
+# polybius: workspace root of the Rust port of ZCodium.
+# HARD RULE: no terminal-UI or terminal-backend crate, ever. The banned names are in
+# guard/banned.txt and the dependency set is the closed allowlist in guard/allow.txt; this
+# file is a guard file and is changed by the coordinator only.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT AND Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pki-types = { version = "1", features = ["std"] }
+ring = "0.17"
+webpki-roots = "1"
+regex = "1"
+unicode-width = "0.2"
+unicode-segmentation = "1"
+miniz_oxide = "0.8"
+pulldown-cmark = { version = "0.13", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+
+[workspace.lints.rust]
+warnings = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 16

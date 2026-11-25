@@ -1,0 +1,33 @@
+[package]
+name = "zc-bootstrap"
+description = "Port of @zcode/bootstrap: composition root and the app-server protocol."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+autobins = false
+autoexamples = false
+autobenches = false
+
+[dependencies]
+zc-rt = { path = "../zc-rt" }
+zc-json = { path = "../zc-json" }
+zc-schema = { path = "../zc-schema" }
+zc-regex = { path = "../zc-regex" }
+serde.workspace = true
+serde_json.workspace = true
+zc-shared = { path = "../zc-shared" }
+zc-contracts = { path = "../zc-contracts" }
+zc-provider = { path = "../zc-provider" }
+zc-provider-node = { path = "../zc-provider-node" }
+zc-adapters = { path = "../zc-adapters" }
+zc-core = { path = "../zc-core" }
+zc-i18n = { path = "../zc-i18n" }
+zc-dwf = { path = "../zc-dwf" }
+zc-libs = { path = "../zc-libs" }
+zc-net = { path = "../zc-net" }
+libc.workspace = true
+
+[lints]
+workspace = true

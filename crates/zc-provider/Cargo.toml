@@ -1,0 +1,24 @@
+[package]
+name = "zc-provider"
+description = "Port of @zcode/provider."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+autobins = false
+autoexamples = false
+autobenches = false
+
+[dependencies]
+zc-rt = { path = "../zc-rt" }
+zc-json = { path = "../zc-json" }
+zc-schema = { path = "../zc-schema" }
+zc-regex = { path = "../zc-regex" }
+serde.workspace = true
+serde_json.workspace = true
+zc-shared = { path = "../zc-shared" }
+zc-option-map = { path = "../zc-option-map" }
+
+[lints]
+workspace = true

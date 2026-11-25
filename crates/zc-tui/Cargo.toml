@@ -1,0 +1,29 @@
+[package]
+name = "zc-tui"
+description = "Port of @zcode/tui plus the terminal screens that replace the desktop UI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+autobins = false
+autoexamples = false
+autobenches = false
+
+[dependencies]
+zc-rt = { path = "../zc-rt" }
+zc-json = { path = "../zc-json" }
+zc-schema = { path = "../zc-schema" }
+zc-regex = { path = "../zc-regex" }
+serde.workspace = true
+serde_json.workspace = true
+zc-shared = { path = "../zc-shared" }
+zc-contracts = { path = "../zc-contracts" }
+zc-i18n = { path = "../zc-i18n" }
+zc-term = { path = "../zc-term" }
+unicode-width.workspace = true
+unicode-segmentation.workspace = true
+libc.workspace = true
+
+[lints]
+workspace = true

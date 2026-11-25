@@ -1,0 +1,62 @@
+#!/bin/sh
+# Build wrapper for the ZCodium Rust port. Every cargo call in this repo goes through it: it pins
+# the private cargo home, gives each lane its own target directory, runs from the workspace
+# root (so diagnostic paths are repo-relative) and always builds offline against the locked,
+# vendored allowlist.
+#
+#   ./x build|check|test|clippy [cargo arguments]
+#   ZC_LANE=<lane> ./x mine [cargo check arguments]   your lane's diagnostics only, plus crate totals
+#   ZC_LANE=<lane> ./x clippy-mine [cargo arguments]   clippy findings in your lane's files only
+#   ZC_LANE=<lane> ./x fmt-mine                        rustfmt on your lane's files only
+#   ./x claim <lane>                                   bind this agent to a lane (done by the hook)
+#   ./x js <script> [args]                             run your script under bun (no network) to observe the npm reference
+#   ./x fmt [cargo fmt arguments]                      coordinator only (formats whole crates)
+#
+# ZC_LANE selects the lane (default "main"): target directory target/<lane>, 2 build jobs.
+set -eu
+BASE=/media/1TB-NVMe/zcode-TUI_RustPort
+STATE=$BASE/guard-manifest
+lane=${ZC_LANE:-main}
+case $lane in '' | *[!a-z0-9-]*) echo "x: ZC_LANE must be a lane name (a-z, 0-9, -)" >&2; exit 64 ;; esac
+if [ "$lane" = main ]; then jobs=12; else jobs=2; fi
+export CARGO_HOME="$BASE/cargo-home" CARGO_TARGET_DIR="$BASE/target/$lane"
+cd "$BASE/Rust-Port"
+[ $# -ge 1 ] || { echo "usage: ./x build|check|test|clippy|mine|clippy-mine|fmt-mine|claim|js|fmt [args]" >&2; exit 64; }
+cmd=$1
+shift
+list=$STATE/lanes/$lane.files
+case $cmd in
+    build | check | test | clippy) exec cargo "$cmd" --offline --locked -j "$jobs" "$@" ;;
+    mine)
+        [ -f "$list" ] || { echo "x mine: set ZC_LANE to your lane name" >&2; exit 64; }
+        out=$(cargo check --offline --locked -j "$jobs" --all-targets --message-format short "$@" 2>&1) || true
+        printf '%s\n' "$out" | grep -F -f "$list" || echo "(no diagnostics in lane $lane's files)"
+        printf '%s\n' "$out" | awk -v lane="$lane" '/^crates\/.*: error/ { e++ } /^crates\/.*: warning/ { w++ }
+            END { printf "whole build: %d errors and %d warnings in all files (lane %s lines are above)\n", e, w, lane }'
+        ;;
+    clippy-mine)
+        [ -f "$list" ] || { echo "x clippy-mine: set ZC_LANE to your lane name" >&2; exit 64; }
+        out=$(cargo clippy --offline --locked -j "$jobs" --all-targets --message-format short "$@" 2>&1) || true
+        printf '%s\n' "$out" | grep -F -f "$list" || echo "(no clippy findings in lane $lane's files)"
+        ;;
+    fmt-mine)
+        [ -f "$list" ] || { echo "x fmt-mine: set ZC_LANE to your lane name" >&2; exit 64; }
+        while IFS= read -r file; do
+            case $file in *.rs) [ -f "$file" ] && rustfmt --edition 2024 "$file" ;; esac
+        done < "$list"
+        ;;
+    claim)
+        [ $# -eq 1 ] || { echo "usage: ./x claim <lane>" >&2; exit 64; }
+        if [ -f "$STATE/claims/$1" ]; then echo "lane $1 is claimed by agent $(cat "$STATE/claims/$1")"
+        else echo "lane $1 is NOT claimed (unknown lane, or you are not a lane agent)"; exit 1; fi
+        ;;
+    js)
+        # Runs a script of yours under bun to observe reference behaviour of the npm packages in ref/.
+        # No network (jailed to localhost); packages resolve from the reference tree.
+        exec env LD_PRELOAD=/media/1TB-NVMe/zcode/netjail/zcode-netjail.so ZCODE_NETJAIL_HOSTS=localhost \
+            ZCODE_NETJAIL_LOG="$BASE/ref/netjail-deny-lanes.log" TMPDIR="$BASE/ref/tmp" \
+            NODE_PATH="$BASE/ref/ZCodium-build/node_modules" bun "$@"
+        ;;
+    fmt) exec cargo fmt "$@" ;;
+    *) echo "x: unknown command '$cmd'" >&2; exit 64 ;;
+esac

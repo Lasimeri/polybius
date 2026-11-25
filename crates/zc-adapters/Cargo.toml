@@ -1,0 +1,35 @@
+[package]
+name = "zc-adapters"
+description = "Port of @zcode/adapters: model clients, storage, MCP, exec, fs, config."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+autobins = false
+autoexamples = false
+autobenches = false
+
+[dependencies]
+zc-rt = { path = "../zc-rt" }
+zc-json = { path = "../zc-json" }
+zc-schema = { path = "../zc-schema" }
+zc-regex = { path = "../zc-regex" }
+serde.workspace = true
+serde_json.workspace = true
+zc-shared = { path = "../zc-shared" }
+zc-contracts = { path = "../zc-contracts" }
+zc-option-map = { path = "../zc-option-map" }
+zc-provider = { path = "../zc-provider" }
+zc-dwf = { path = "../zc-dwf" }
+zc-cua = { path = "../zc-cua" }
+zc-libs = { path = "../zc-libs" }
+zc-net = { path = "../zc-net" }
+rusqlite.workspace = true
+ring.workspace = true
+libc.workspace = true
+image.workspace = true
+miniz_oxide.workspace = true
+
+[lints]
+workspace = true

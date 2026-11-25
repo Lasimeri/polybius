@@ -1,0 +1,19 @@
+[package]
+name = "zc-term"
+description = "Hand-written terminal engine: raw mode, cell grid, diffed output, input decoding, layout, widgets."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+zc-rt = { path = "../zc-rt" }
+libc.workspace = true
+unicode-width.workspace = true
+unicode-segmentation.workspace = true
+pulldown-cmark.workspace = true
+
+[lints]
+workspace = true

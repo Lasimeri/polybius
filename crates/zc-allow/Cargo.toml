@@ -1,0 +1,27 @@
+[package]
+name = "zc-allow"
+description = "Dependency anchor: depends on every allowlisted crate so Cargo.lock always holds the complete allowlist and no lane ever changes the lock."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+libc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+rustls.workspace = true
+rustls-pki-types.workspace = true
+ring.workspace = true
+webpki-roots.workspace = true
+regex.workspace = true
+unicode-width.workspace = true
+unicode-segmentation.workspace = true
+miniz_oxide.workspace = true
+pulldown-cmark.workspace = true
+image.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,9 @@
+# Guard file (coordinator only). Closed supply: crates resolve from vendor/ and nowhere else.
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "vendor"
+
+[net]
+offline = true

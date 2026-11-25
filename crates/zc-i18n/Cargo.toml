@@ -1,0 +1,23 @@
+[package]
+name = "zc-i18n"
+description = "Port of @zcode/i18n."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+autobins = false
+autoexamples = false
+autobenches = false
+
+[dependencies]
+zc-rt = { path = "../zc-rt" }
+zc-json = { path = "../zc-json" }
+zc-schema = { path = "../zc-schema" }
+zc-regex = { path = "../zc-regex" }
+serde.workspace = true
+serde_json.workspace = true
+zc-contracts = { path = "../zc-contracts" }
+
+[lints]
+workspace = true

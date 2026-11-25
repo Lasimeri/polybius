@@ -1,0 +1,188 @@
+scc 68	7 files	3736 lines
+	454	packages/shared/src/protocol.ts
+	1216	packages/shared/src/zcode-task-types-core.ts
+	50	packages/shared/src/zcode-agent-policy.ts
+	942	packages/shared/src/bots.ts
+	530	packages/shared/src/zcode-protocol-v4/snapshot.ts
+	444	packages/shared/src/zcode-protocol-v4/rows.ts
+	100	packages/shared/src/zcode-protocol-v4/input-intent.ts
+scc 112	2 files	4865 lines
+	4387	packages/shared/src/zcode-protocol/index.ts
+	478	packages/shared/src/usage-stats.ts
+scc 118	2 files	2324 lines
+	1258	packages/shared/src/platform.ts
+	1066	packages/shared/src/web-remote-control.ts
+scc 237	2 files	1648 lines
+	361	packages/shared/src/index.ts
+	1287	packages/shared/src/channels.ts
+scc 263	21 files	8487 lines
+	433	apps/zcode-cli/packages/contracts/src/hooks/index.ts
+	114	apps/zcode-cli/packages/contracts/src/interfaces/permission.port.ts
+	483	apps/zcode-cli/packages/contracts/src/interfaces/session.port.ts
+	1273	apps/zcode-cli/packages/contracts/src/interfaces/session-store.port.ts
+	1363	apps/zcode-cli/packages/contracts/src/events/session.events.ts
+	142	apps/zcode-cli/packages/contracts/src/events/stream-recovery.events.ts
+	1095	apps/zcode-cli/packages/contracts/src/model/index.ts
+	391	apps/zcode-cli/packages/contracts/src/telemetry/index.ts
+	437	apps/zcode-cli/packages/contracts/src/tools/target.ts
+	442	apps/zcode-cli/packages/contracts/src/tools/tool-result-metadata.ts
+	64	apps/zcode-cli/packages/contracts/src/model/model.ts
+	166	apps/zcode-cli/packages/contracts/src/tools/todo.ts
+	116	apps/zcode-cli/packages/contracts/src/model/invocation-context.ts
+	187	apps/zcode-cli/packages/contracts/src/tools/contract.ts
+	76	apps/zcode-cli/packages/contracts/src/tools/tool-search.ts
+	287	apps/zcode-cli/packages/contracts/src/telemetry/agent-execution.ts
+	133	apps/zcode-cli/packages/contracts/src/tools/json-schema.ts
+	603	apps/zcode-cli/packages/contracts/src/tools/create-workflow.ts
+	121	apps/zcode-cli/packages/contracts/src/tools/list-workflow-runs.ts
+	279	apps/zcode-cli/packages/contracts/src/tools/get-workflow-run.ts
+	282	apps/zcode-cli/packages/contracts/src/tools/workflow-observation-display.ts
+scc 385	2 files	1224 lines
+	1147	apps/zcode-cli/packages/contracts/src/interfaces/dynamic-workflow-run.port.ts
+	77	apps/zcode-cli/packages/contracts/src/interfaces/dynamic-workflow-run-workspace.port.ts
+scc 460	3 files	1014 lines
+	528	apps/zcode-cli/packages/dynamic-workflow/src/analysis/sites.ts
+	269	apps/zcode-cli/packages/dynamic-workflow/src/analysis/hole-sites.ts
+	217	apps/zcode-cli/packages/dynamic-workflow/src/analysis/sites-labels.ts
+scc 463	12 files	3692 lines
+	139	apps/zcode-cli/packages/dynamic-workflow/src/analysis/causality-order.ts
+	362	apps/zcode-cli/packages/dynamic-workflow/src/analysis/core.ts
+	640	apps/zcode-cli/packages/dynamic-workflow/src/analysis/domain.ts
+	616	apps/zcode-cli/packages/dynamic-workflow/src/analysis/state.ts
+	189	apps/zcode-cli/packages/dynamic-workflow/src/analysis/causality-order-types.ts
+	133	apps/zcode-cli/packages/dynamic-workflow/src/analysis/causality-order-functions.ts
+	310	apps/zcode-cli/packages/dynamic-workflow/src/analysis/causality-order-state.ts
+	313	apps/zcode-cli/packages/dynamic-workflow/src/analysis/causality-order-walk.ts
+	212	apps/zcode-cli/packages/dynamic-workflow/src/analysis/causality-order-strands.ts
+	319	apps/zcode-cli/packages/dynamic-workflow/src/analysis/causality-order-calls.ts
+	169	apps/zcode-cli/packages/dynamic-workflow/src/analysis/causality-order-loops.ts
+	290	apps/zcode-cli/packages/dynamic-workflow/src/analysis/causality-order-settle.ts
+scc 470	11 files	2610 lines
+	655	apps/zcode-cli/packages/dynamic-workflow/src/analysis/taint.ts
+	581	apps/zcode-cli/packages/dynamic-workflow/src/analysis/calls.ts
+	144	apps/zcode-cli/packages/dynamic-workflow/src/analysis/promise-ops.ts
+	260	apps/zcode-cli/packages/dynamic-workflow/src/analysis/classes.ts
+	288	apps/zcode-cli/packages/dynamic-workflow/src/analysis/assign.ts
+	128	apps/zcode-cli/packages/dynamic-workflow/src/analysis/control-flow.ts
+	130	apps/zcode-cli/packages/dynamic-workflow/src/analysis/literals.ts
+	114	apps/zcode-cli/packages/dynamic-workflow/src/analysis/patterns.ts
+	150	apps/zcode-cli/packages/dynamic-workflow/src/analysis/array-methods.ts
+	73	apps/zcode-cli/packages/dynamic-workflow/src/analysis/heap-ops.ts
+	87	apps/zcode-cli/packages/dynamic-workflow/src/analysis/relays.ts
+scc 477	2 files	951 lines
+	570	apps/zcode-cli/packages/dynamic-workflow/src/analysis/causality-graph.ts
+	381	apps/zcode-cli/packages/dynamic-workflow/src/analysis/phase-graph.ts
+scc 479	3 files	749 lines
+	552	apps/zcode-cli/packages/dynamic-workflow/src/analysis/flow-graph.ts
+	119	apps/zcode-cli/packages/dynamic-workflow/src/analysis/flow-phase.ts
+	78	apps/zcode-cli/packages/dynamic-workflow/src/analysis/flow-strands.ts
+scc 492	3 files	1267 lines
+	1068	apps/zcode-cli/packages/dynamic-workflow/src/engine/types.ts
+	92	apps/zcode-cli/packages/dynamic-workflow/src/engine/journal-read-types.ts
+	107	apps/zcode-cli/packages/dynamic-workflow/src/engine/imported-cache-types.ts
+scc 629	2 files	538 lines
+	432	apps/zcode-cli/packages/adapters/src/model/runner-status.ts
+	106	apps/zcode-cli/packages/adapters/src/model/runner-attribution.ts
+scc 679	2 files	957 lines
+	491	apps/zcode-cli/packages/adapters/src/config/index.ts
+	466	apps/zcode-cli/packages/adapters/src/config/config-factory.ts
+scc 774	3 files	785 lines
+	532	apps/zcode-cli/packages/core/src/tool/types.ts
+	161	apps/zcode-cli/packages/core/src/tool/read-file-state-metadata.ts
+	92	apps/zcode-cli/packages/core/src/tool/read-file-state.ts
+scc 821	2 files	789 lines
+	417	apps/zcode-cli/packages/core/src/runtime-task/notification.ts
+	372	apps/zcode-cli/packages/core/src/runtime-task/workflow-notification-copy.ts
+scc 939	2 files	1307 lines
+	1166	apps/zcode-cli/packages/core/src/browser-client/facade.ts
+	141	apps/zcode-cli/packages/core/src/browser-client/selection.ts
+scc 1036	2 files	700 lines
+	543	apps/zcode-cli/packages/core/src/mcp/index.ts
+	157	apps/zcode-cli/packages/core/src/mcp/app-tools.ts
+scc 1057	43 files	8572 lines
+	2	apps/zcode-cli/packages/core/src/tool/executor.ts
+	267	apps/zcode-cli/packages/core/src/runtime/helpers/turn-errors.ts
+	191	apps/zcode-cli/packages/core/src/tool/executor/impl.ts
+	982	apps/zcode-cli/packages/core/src/runtime/types.ts
+	323	apps/zcode-cli/packages/core/src/runtime/deps.ts
+	175	apps/zcode-cli/packages/core/src/runtime/internal.ts
+	325	apps/zcode-cli/packages/core/src/runtime/helpers/model-errors.ts
+	821	apps/zcode-cli/packages/core/src/tool/executor/call-runner.ts
+	249	apps/zcode-cli/packages/core/src/runtime/command-queue.ts
+	484	apps/zcode-cli/packages/core/src/runtime/methods/background.ts
+	182	apps/zcode-cli/packages/core/src/runtime/methods/dynamic-workflow-activation.ts
+	312	apps/zcode-cli/packages/core/src/runtime/helpers/project-memory-recall.ts
+	173	apps/zcode-cli/packages/core/src/runtime/helpers/project-memory-extraction.ts
+	252	apps/zcode-cli/packages/core/src/runtime/helpers/project-memory-dream.ts
+	72	apps/zcode-cli/packages/core/src/runtime/methods/model-runtime-headers.ts
+	107	apps/zcode-cli/packages/core/src/runtime/methods/runtime-model.ts
+	9	apps/zcode-cli/packages/core/src/tool/index.ts
+	377	apps/zcode-cli/packages/core/src/runtime/internal-methods.ts
+	445	apps/zcode-cli/packages/core/src/runtime/internal-turn-methods.ts
+	32	apps/zcode-cli/packages/core/src/runtime/internal-hook-methods.ts
+	27	apps/zcode-cli/packages/core/src/runtime/helpers/data.ts
+	207	apps/zcode-cli/packages/core/src/runtime/helpers/provider-business-error.ts
+	51	apps/zcode-cli/packages/core/src/tool/executor/model-status-sink.ts
+	156	apps/zcode-cli/packages/core/src/runtime/off-peak/model-binding.ts
+	73	apps/zcode-cli/packages/core/src/runtime/methods/background-stop-dynamic-workflow.ts
+	64	apps/zcode-cli/packages/core/src/runtime/methods/background-stop-types.ts
+	53	apps/zcode-cli/packages/core/src/runtime/methods/embedded-search-branch.ts
+	226	apps/zcode-cli/packages/core/src/runtime/methods/session-shell-environment.ts
+	132	apps/zcode-cli/packages/core/src/runtime/helpers/tool-allowlist.ts
+	27	apps/zcode-cli/packages/core/src/runtime/helpers/project-memory.ts
+	298	apps/zcode-cli/packages/core/src/memory/memory-agent-loop.ts
+	133	apps/zcode-cli/packages/core/src/runtime/helpers/project-memory-agent.ts
+	138	apps/zcode-cli/packages/core/src/runtime/helpers/conversation.ts
+	114	apps/zcode-cli/packages/core/src/runtime/helpers/tool-result.ts
+	281	apps/zcode-cli/packages/core/src/runtime/helpers/media-budget.ts
+	161	apps/zcode-cli/packages/core/src/runtime/helpers/media-capability.ts
+	78	apps/zcode-cli/packages/core/src/runtime/helpers/runtime-provider-request-messages.ts
+	211	apps/zcode-cli/packages/core/src/runtime/methods/turn-loop-state.ts
+	50	apps/zcode-cli/packages/core/src/runtime/methods/context-refresh.ts
+	16	apps/zcode-cli/packages/core/src/runtime/methods/context-history-entries.ts
+	213	apps/zcode-cli/packages/core/src/runtime/methods/bash-shell-snapshot.ts
+	55	apps/zcode-cli/packages/core/src/runtime/methods/shell-environment.ts
+	28	apps/zcode-cli/packages/core/src/runtime/helpers/official-cua-media.ts
+scc 1155	2 files	442 lines
+	405	apps/zcode-cli/packages/core/src/runtime/methods/target-completion-verification.ts
+	37	apps/zcode-cli/packages/core/src/runtime/methods/target-completion-verification-telemetry.ts
+scc 1242	3 files	2177 lines
+	743	apps/zcode-cli/packages/core/src/runtime/agent-runtime.ts
+	395	apps/zcode-cli/packages/core/src/runtime/methods/index.ts
+	1039	apps/zcode-cli/packages/core/src/runtime/methods/subagent.ts
+scc 1270	2 files	302 lines
+	99	apps/zcode-cli/packages/bootstrap/src/app/provider-registry-model-runtime.ts
+	203	apps/zcode-cli/packages/bootstrap/src/app/provider-registry-selection.ts
+scc 1332	3 files	725 lines
+	265	apps/zcode-cli/packages/bootstrap/src/app/workflow-driver-types.ts
+	196	apps/zcode-cli/packages/bootstrap/src/app/workflow-driver-quiescence.ts
+	264	apps/zcode-cli/packages/bootstrap/src/app/workflow-driver-helpers.ts
+scc 1334	2 files	975 lines
+	666	apps/zcode-cli/packages/bootstrap/src/app/dynamic-workflow-run-observation.ts
+	309	apps/zcode-cli/packages/bootstrap/src/app/dynamic-workflow-run-holes.ts
+scc 1358	7 files	2894 lines
+	713	apps/zcode-cli/packages/bootstrap/src/app/dynamic-workflow-run-service.ts
+	619	apps/zcode-cli/packages/bootstrap/src/app/dynamic-workflow-run-launch.ts
+	178	apps/zcode-cli/packages/bootstrap/src/app/dynamic-workflow-run-replay.ts
+	327	apps/zcode-cli/packages/bootstrap/src/app/dynamic-workflow-run-introspection.ts
+	602	apps/zcode-cli/packages/bootstrap/src/app/dynamic-workflow-run-submit.ts
+	324	apps/zcode-cli/packages/bootstrap/src/app/dynamic-workflow-run-fill.ts
+	131	apps/zcode-cli/packages/bootstrap/src/app/dynamic-workflow-run-compile.ts
+scc 1433	13 files	2627 lines
+	166	apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/commands/input-intent.ts
+	93	apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/commands/executor.ts
+	371	apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/commands/handlers/queue.ts
+	30	apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/commands/handlers/index.ts
+	500	apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/commands/handlers/goal-compact.ts
+	436	apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/commands/handlers/session-flow.ts
+	414	apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/commands/handlers/fork-edit-retry.ts
+	39	apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/commands/handlers/file-rewind.ts
+	225	apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/commands/handlers/session-mgmt.ts
+	84	apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/commands/handlers/selection-side-session.ts
+	35	apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/commands/handlers/assistant-feedback.ts
+	46	apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/commands/handlers/highspeed-metrics.ts
+	188	apps/zcode-cli/packages/bootstrap/src/zcode-protocol-v4/commands/handlers/canonical-intent-replay.ts
+scc 1637	3 files	451 lines
+	32	apps/zcode-cli/packages/cli/src/command-center.ts
+	402	apps/zcode-cli/packages/cli/src/command-center/create.ts
+	17	apps/zcode-cli/packages/cli/src/tui-login-state.ts

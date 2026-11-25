@@ -1,0 +1,22 @@
+#!/bin/sh
+# Layer 4 of the guard (see guard/README.md): refuses commits that add a banned terminal crate
+# or, without the coordinator's merge token, change a guard file. Installed to .git/hooks, which
+# every worktree shares. BAN_RS applies to Rust files, BAN_RS and BAN_TOML to manifests and the lock.
+set -eu
+STATE=/media/1TB-NVMe/zcode-TUI_RustPort/guard-manifest
+BAN_RS='(?<![A-Za-z0-9_-])(ratatui|crossterm|termion|termwiz)|(?<![A-Za-z0-9_-])termina(?![A-Za-z])|(?<![A-Za-z0-9_-])(cursive|tui|tui_[a-z0-9_]+)::'
+BAN_TOML='(?<![A-Za-z0-9_/.-])(tui-[a-z0-9-]*|tui|cursive[a-z0-9_-]*)"?\s*=|"(tui|tui-[a-z0-9-]*|cursive[a-z0-9_-]*)"'
+
+added() { git diff --cached -U0 -- "$@" ':!vendor' | grep -P '^\+(?!\+\+)' || true; }
+if added '*.rs' | grep -nP "$BAN_RS" || added '*.toml' 'Cargo.lock' | grep -nP "$BAN_RS|$BAN_TOML"; then
+    echo "pre-commit: REFUSED: a banned terminal crate name is being added (lines above)" >&2
+    exit 1
+fi
+[ -f "$STATE/merge.token" ] && exit 0
+guarded=$(git diff --cached --name-only | grep -P '^(vendor/|\.cargo/|guard/|ledger/|Cargo\.lock$|Cargo\.toml$|x$|AGENTS\.md$|CLAUDE\.md$|\.gitignore$)|(^|/)Cargo\.toml$|(^|/)build\.rs$|(^|/)(mod|lib)\.rs$' || true)
+if [ -n "$guarded" ]; then
+    echo "pre-commit: REFUSED: guard files are changed by the coordinator only:" >&2
+    echo "$guarded" >&2
+    exit 1
+fi
+exit 0

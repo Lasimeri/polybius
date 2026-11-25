@@ -1,0 +1,22 @@
+[package]
+name = "zc-dwf"
+description = "Types and host RPC for dynamic workflows; the engine itself stays JavaScript under bun."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+autobins = false
+autoexamples = false
+autobenches = false
+
+[dependencies]
+zc-rt = { path = "../zc-rt" }
+zc-json = { path = "../zc-json" }
+zc-schema = { path = "../zc-schema" }
+zc-regex = { path = "../zc-regex" }
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

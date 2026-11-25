@@ -1,0 +1,22 @@
+[package]
+name = "zc-libs"
+description = "Replacements for small npm helpers: diff, YAML subset, zip, ignore and glob, semver, cron, time zones, encodings, images."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+autobins = false
+autoexamples = false
+autobenches = false
+
+[dependencies]
+zc-rt = { path = "../zc-rt" }
+zc-regex = { path = "../zc-regex" }
+miniz_oxide.workspace = true
+image.workspace = true
+libc.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

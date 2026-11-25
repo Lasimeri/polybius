@@ -1,0 +1,34 @@
+[package]
+name = "zc-cli"
+description = "Port of @zcode/cli."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+autobins = false
+autoexamples = false
+autobenches = false
+
+[dependencies]
+zc-rt = { path = "../zc-rt" }
+zc-json = { path = "../zc-json" }
+zc-schema = { path = "../zc-schema" }
+zc-regex = { path = "../zc-regex" }
+serde.workspace = true
+serde_json.workspace = true
+zc-shared = { path = "../zc-shared" }
+zc-contracts = { path = "../zc-contracts" }
+zc-shared-types = { path = "../zc-shared-types" }
+zc-provider-node = { path = "../zc-provider-node" }
+zc-adapters = { path = "../zc-adapters" }
+zc-core = { path = "../zc-core" }
+zc-i18n = { path = "../zc-i18n" }
+zc-bootstrap = { path = "../zc-bootstrap" }
+zc-tui = { path = "../zc-tui" }
+zc-term = { path = "../zc-term" }
+zc-libs = { path = "../zc-libs" }
+libc.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,18 @@
+[package]
+name = "polybius"
+description = "polybius: a Rust port of ZCodium, one binary with a hand-written terminal UI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+zc-term = { path = "../zc-term" }
+zc-net = { path = "../zc-net" }
+zc-rt = { path = "../zc-rt" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

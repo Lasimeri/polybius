@@ -1,0 +1,13 @@
+# Terminal-UI and terminal-backend crates: banned permanently, in every form.
+# Format: <kind> <name>   kind = exact (the crate name equals it) | prefix (the crate name starts with it)
+prefix ratatui
+prefix crossterm
+prefix termion
+prefix termwiz
+exact termina
+prefix termina-
+prefix termina_
+exact tui
+prefix tui-
+prefix tui_
+prefix cursive
