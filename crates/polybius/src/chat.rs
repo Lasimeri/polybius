@@ -23,7 +23,9 @@ use zc_term::theme::Theme;
 use zc_term::widgets::scroll::ScrollState;
 use zc_term::widgets::textarea::{Outcome, TextArea, TextAreaStyles};
 
+use zc_contracts::interfaces::session_port::CollaborationMode;
 use zc_tui::app_approval::handle_approval_key;
+use zc_tui::app_mode::{TuiSetModeResult, switch_tui_mode};
 use zc_tui::app_model::ApprovalPrompt;
 use zc_tui::app_permission::apply_approval_queue_update;
 
@@ -31,12 +33,13 @@ use crate::chat_agent::{TurnSpec, spawn_turn};
 use crate::chat_approval::{self, ApprovalEvent, ScreenPrompter};
 use crate::chat_client::{Endpoint, NetEvent, Sampling, fetch_models, spawn_models};
 use crate::chat_home;
+use crate::chat_memory::Memory;
 use crate::chat_session::{self, ChatSession, PrefixInput};
 use crate::chat_state::{Conversation, Item};
 use crate::chat_tools::ChatTools;
 use crate::chat_view::{
     COMMANDS, Frame, GLOW_LETTERS, SPINNER_FRAME_MS, SPINNER_FRAMES, SuggestAction, TRANSCRIPT, Ui,
-    build, metrics, panel_content_width, suggestion_action, thought_row_at,
+    build, metrics, panel_content_width, screen_mode_label, suggestion_action, thought_row_at,
 };
 
 /// The endpoint used when neither the flag nor the environment names one: the one the build
@@ -68,12 +71,24 @@ pub struct ChatOptions {
     pub home_file: bool,
     /// Only ask the endpoint for its models, print them and leave.
     pub check: bool,
+    /// The permission mode the session starts in (`--mode`, `POLYBIUS_MODE`; build by default).
+    pub mode: CollaborationMode,
+    /// Start with the yolo toggle on (`--yolo`): guarded mode, returning to `mode` when off.
+    pub yolo: bool,
+    /// The built-in memory (XKS-Memory); off with `--no-memory` or `POLYBIUS_MEMORY=off`.
+    pub memory: bool,
 }
 
 /// The usage text of the subcommand.
 pub const USAGE: &str = "usage: polybius chat [--base-url URL] [--model ID] [--system TEXT] \
-[--temperature N] [--top-p N] [--max-tokens N] [--theme dark|light] [--thinking shown|folded] [--no-home-file] [--check]\n\
-environment: POLYBIUS_BASE_URL, POLYBIUS_MODEL, POLYBIUS_SYSTEM, POLYBIUS_API_KEY\n\
+[--temperature N] [--top-p N] [--max-tokens N] [--theme dark|light] [--thinking shown|folded] \
+[--mode build|edit|plan|yolo|guarded] [--yolo] [--no-memory] [--no-home-file] [--check]\n\
+environment: POLYBIUS_BASE_URL, POLYBIUS_MODEL, POLYBIUS_SYSTEM, POLYBIUS_API_KEY, POLYBIUS_MODE,\n\
+POLYBIUS_MEMORY=off\n\
+--yolo (also f5 and /yolo on the screen): tool calls run without asking, dangerous commands still ask\n\
+(the original's guarded mode); --mode: the permission mode (build asks before changes; plan only reads;\n\
+yolo, shown as Unrestricted, asks for nothing); shift+tab cycles plan, build, guarded, yolo; /mode switches\n\
+--no-memory: no built-in memory (XKS-Memory) for this run\n\
 the system prompt is ZCodium's; ~/CLAUDE.md or ~/AGENTS.md is sent with it as your default instructions;\n\
 --system TEXT is ZCodium's custom system prompt: it replaces the prompt's body and the instruction file is not sent";
 
@@ -90,6 +105,12 @@ pub fn parse_args(
     let (mut light, mut check) = (false, false);
     let mut home_file = true;
     let mut thinking_shown = false;
+    let mut mode = match set("POLYBIUS_MODE") {
+        Some(value) => parse_mode(&value)?,
+        None => CollaborationMode::Build,
+    };
+    let mut yolo = false;
+    let mut memory = set("POLYBIUS_MEMORY").is_none_or(|value| value.trim() != "off");
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
         let mut value = || {
@@ -126,6 +147,9 @@ pub fn parse_args(
                     _ => return Err(format!("--thinking: {name:?} is neither shown nor folded")),
                 };
             }
+            "--mode" => mode = parse_mode(&value()?)?,
+            "--yolo" => yolo = true,
+            "--no-memory" => memory = false,
             "--no-home-file" => home_file = false,
             "--check" => check = true,
             _ => return Err(format!("unknown argument {flag:?}\n{USAGE}")),
@@ -140,7 +164,54 @@ pub fn parse_args(
         light,
         home_file,
         check,
+        mode,
+        yolo,
+        memory,
     })
+}
+
+/// The `/mode` command (command-center/handlers/mode.ts): without an argument the current mode
+/// and the ones on offer; with one of plan, build, edit, guarded, yolo (any case) the switch.
+pub fn mode_command(session: &ChatSession, args: &str) -> String {
+    const AVAILABLE: &str = "plan, build, guarded, yolo";
+    let current = session.mode().mode;
+    if args.is_empty() {
+        return format!(
+            "Current mode: {}. Available modes: {AVAILABLE}.",
+            current.as_str()
+        );
+    }
+    let requested = match args.to_lowercase().as_str() {
+        "plan" => CollaborationMode::Plan,
+        "build" => CollaborationMode::Build,
+        "edit" => CollaborationMode::Edit,
+        "guarded" => CollaborationMode::Guarded,
+        "yolo" => CollaborationMode::Yolo,
+        _ => return format!("Unsupported mode: {args}. Available modes: {AVAILABLE}."),
+    };
+    session.set_mode(requested);
+    // The original's text, and for the two modes the screen renames, its name here.
+    let shown = match requested {
+        CollaborationMode::Guarded => " On this screen: yolo, dangerous commands still ask.",
+        CollaborationMode::Yolo => " On this screen: Unrestricted, nothing asks.",
+        _ => "",
+    };
+    format!("Mode switched to {}.{shown}", requested.as_str())
+}
+
+/// The `--mode` value as the original CLI reads it (`run.ts`): build, edit, plan, yolo or
+/// guarded, with its error text for anything else.
+fn parse_mode(value: &str) -> Result<CollaborationMode, String> {
+    match value {
+        "build" => Ok(CollaborationMode::Build),
+        "edit" => Ok(CollaborationMode::Edit),
+        "plan" => Ok(CollaborationMode::Plan),
+        "yolo" => Ok(CollaborationMode::Yolo),
+        "guarded" => Ok(CollaborationMode::Guarded),
+        _ => Err(format!(
+            "Unsupported --mode value: {value}. Supported modes: build, edit, plan, yolo, guarded."
+        )),
+    }
 }
 
 fn number(flag: &str, text: &str) -> Result<f64, String> {
@@ -266,7 +337,16 @@ impl App {
             .map(|dir| dir.display().to_string())
             .unwrap_or_else(|_| "/".to_string());
         let thinking_shown = options.thinking_shown;
-        let session = ChatSession::new(&working_directory);
+        let memory = if options.memory {
+            Memory::start()
+        } else {
+            Memory::off("turned off at start")
+        };
+        let session = ChatSession::new(&working_directory).with_memory(memory);
+        session.set_mode(options.mode);
+        if options.yolo {
+            session.set_yolo(Some(true));
+        }
         let tools = ChatTools::new(session.clone()).names();
         App {
             options,
@@ -338,6 +418,8 @@ impl App {
             }
         }
         self.interrupt();
+        // The turns sent to the memory are stored before the screen leaves.
+        self.session.memory.flush();
         let prompts = self
             .chat
             .items
@@ -425,6 +507,8 @@ impl App {
 
     fn draw(&mut self) -> Result<(), String> {
         let (cols, rows) = self.terminal.size();
+        self.ui.mode = self.session.mode().mode;
+        self.ui.memory = self.session.memory.status_line();
         self.ui.panel = self.approvals.first().map(|approval| {
             chat_approval::bottom_panel(
                 approval,
@@ -523,6 +607,28 @@ impl App {
     fn key(&mut self, key: KeyEvent) -> Result<Flow, String> {
         if !self.approvals.is_empty() {
             self.approval_key(&key);
+            return Ok(Flow::Continue);
+        }
+        // Shift+Tab cycles the permission mode (`isModeSwitchKey`): plan, build, guarded, yolo.
+        // The status names the mode with the screen's label (`yolo` for guarded, `Unrestricted`
+        // for the original's yolo).
+        if key.code == KeyCode::BackTab {
+            let session = self.session.clone();
+            let mut set_mode = |mode: CollaborationMode| {
+                session.set_mode(mode);
+                Ok(TuiSetModeResult {
+                    mode,
+                    response: Some(format!("Mode switched to {}.", screen_mode_label(mode))),
+                })
+            };
+            let (_, status) = switch_tui_mode(self.session.mode().mode, Some(&mut set_mode));
+            self.flash(status);
+            return Ok(Flow::Continue);
+        }
+        // THE USER'S ORDER: F5 toggles yolo (guarded mode) on and off.
+        if key.code == KeyCode::F(5) {
+            let status = self.session.set_yolo(None);
+            self.flash(status);
             return Ok(Flow::Continue);
         }
         if let Some(flow) = self.suggestion_key(&key)? {
@@ -776,6 +882,51 @@ with the command list open, up and down pick a command, tab fills it in, enter r
                 self.chat.notice(text, false);
                 self.follow_tail();
             }
+            "/mode" => {
+                let text = mode_command(&self.session, argument);
+                self.chat.notice(text, false);
+                self.follow_tail();
+            }
+            "/memory" => {
+                if argument == "last" {
+                    let text = match &self.chat.last_recall {
+                        Some(block) => block.clone(),
+                        None => "the memory recalled nothing for the last prompt".to_string(),
+                    };
+                    self.chat.notice(text, false);
+                } else {
+                    // `command` can wait (0.15 s typical, 30 s at worst): it runs on its own
+                    // thread and its answer comes back as a notice.
+                    let memory = self.session.memory.clone();
+                    let tx = self.tx.clone();
+                    let args = argument.to_string();
+                    drop(zc_rt::registry::spawn(
+                        "polybius-memory-command",
+                        move || {
+                            let _ = tx.send(NetEvent::Notice {
+                                text: memory.command(&args),
+                            });
+                        },
+                    ));
+                }
+                self.follow_tail();
+            }
+            "/yolo" => {
+                let on = match argument {
+                    "" => None,
+                    "on" => Some(true),
+                    "off" => Some(false),
+                    other => {
+                        self.chat
+                            .notice(format!("/yolo takes on or off, not {other:?}"), true);
+                        return Ok(Flow::Continue);
+                    }
+                };
+                let status = self.session.set_yolo(on);
+                self.flash(status.clone());
+                self.chat.notice(status, false);
+                self.follow_tail();
+            }
             "/model" => {
                 if argument.is_empty() {
                     let listed = if self.chat.models.is_empty() {
@@ -963,5 +1114,72 @@ mod tests {
         assert!(error(&["--max-tokens", "1.5"]).contains("is not a whole number"));
         assert!(error(&["--theme", "blue"]).contains("neither dark nor light"));
         assert!(error(&["--nope"]).starts_with("unknown argument \"--nope\""));
+        assert_eq!(
+            error(&["--mode", "fast"]),
+            "Unsupported --mode value: fast. Supported modes: build, edit, plan, yolo, guarded."
+        );
+    }
+
+    /// `--mode` and `POLYBIUS_MODE`; the `/mode` command's texts as the original's command
+    /// center answers them (lanes/t3/mode_probe.ts, `command` lines).
+    #[test]
+    fn the_mode_starts_from_the_flag_and_the_command_switches_it() {
+        let none = |_: &str| None;
+        assert_eq!(
+            parse_args(&[], none).unwrap().mode,
+            CollaborationMode::Build
+        );
+        assert_eq!(
+            parse_args(&args(&["--mode", "guarded"]), none)
+                .unwrap()
+                .mode,
+            CollaborationMode::Guarded
+        );
+        let yolo = |name: &str| (name == "POLYBIUS_MODE").then(|| "yolo".to_string());
+        assert_eq!(parse_args(&[], yolo).unwrap().mode, CollaborationMode::Yolo);
+        let session = ChatSession::new("/nonexistent-polybius-mode");
+        let texts: Vec<String> = ["", "Guarded", "edit", "auto", "nope", ""]
+            .iter()
+            .map(|args| mode_command(&session, args))
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                "Current mode: build. Available modes: plan, build, guarded, yolo.",
+                "Mode switched to guarded. On this screen: yolo, dangerous commands still ask.",
+                "Mode switched to edit.",
+                "Unsupported mode: auto. Available modes: plan, build, guarded, yolo.",
+                "Unsupported mode: nope. Available modes: plan, build, guarded, yolo.",
+                "Current mode: edit. Available modes: plan, build, guarded, yolo."
+            ]
+        );
+        assert_eq!(session.mode().mode, CollaborationMode::Edit);
+    }
+
+    /// The user's yolo toggle: `--yolo` at start; on goes to guarded and remembers the mode, off
+    /// returns to it; the memory switch.
+    #[test]
+    fn the_yolo_toggle_and_the_memory_switch() {
+        let none = |_: &str| None;
+        let options = parse_args(&args(&["--yolo", "--mode", "plan"]), none).unwrap();
+        assert!(options.yolo);
+        assert_eq!(options.mode, CollaborationMode::Plan);
+        assert!(options.memory);
+        assert!(!parse_args(&args(&["--no-memory"]), none).unwrap().memory);
+        let off = |name: &str| (name == "POLYBIUS_MEMORY").then(|| "off".to_string());
+        assert!(!parse_args(&[], off).unwrap().memory);
+        let session = ChatSession::new("/nonexistent-polybius-yolo");
+        session.set_mode(CollaborationMode::Plan);
+        assert!(session.set_yolo(None).starts_with("yolo ON:"));
+        assert_eq!(session.mode().mode, CollaborationMode::Guarded);
+        assert!(session.yolo_on());
+        assert!(
+            session
+                .set_yolo(Some(true))
+                .starts_with("yolo is already on")
+        );
+        assert_eq!(session.set_yolo(None), "yolo off: back to Plan.");
+        assert_eq!(session.mode().mode, CollaborationMode::Plan);
+        assert_eq!(session.set_yolo(Some(false)), "yolo is already off.");
     }
 }

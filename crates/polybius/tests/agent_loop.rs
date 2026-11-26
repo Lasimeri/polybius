@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use polybius::chat_agent::{TurnSpec, run_turn};
 use polybius::chat_client::{Delta, Endpoint, ModelInfo, NetEvent, Sampling, TurnEnd};
+use polybius::chat_memory::Memory;
 use polybius::chat_parts::PartKind;
 use polybius::chat_session::{ChatSession, user_message};
 use polybius::chat_state::{Conversation, Item, Phase};
@@ -447,4 +448,155 @@ fn escape_stops_a_turn_that_is_waiting_on_the_model() {
         vec![user_message("think"), user_message("again")]
     );
     let _ = fs::remove_dir_all(&dir);
+}
+
+/// A scratch memory root beside the test executable (never the user's store).
+fn memory_root(name: &str) -> PathBuf {
+    std::env::current_exe()
+        .expect("the test executable has a path")
+        .parent()
+        .expect("the test executable lives in a directory")
+        .join(format!("agent-loop-memory-{}-{name}", std::process::id()))
+        .join("root")
+}
+
+/// One turn of `session` with a scripted model; returns the conversation after it and the
+/// requests the model got.
+fn memory_turn(
+    session: &ChatSession,
+    prompt: &str,
+    steps: Vec<Canned>,
+) -> (Conversation, Vec<Value>) {
+    let fetch = CannedFetch::new(steps);
+    let shared: SharedFetch = fetch.clone();
+    let (tx, rx) = mailbox();
+    let mut chat = Conversation::new(Some("m".to_string()), None);
+    let (turn, messages) = chat.begin_turn(prompt, &[]);
+    let end = run_turn(TurnSpec {
+        turn,
+        endpoint: Endpoint::new("http://127.0.0.1:9/v1", None),
+        model: "m".to_string(),
+        sampling: Sampling::default(),
+        live_stats: false,
+        messages,
+        tools: ChatTools::new(session.clone()),
+        fetch: Some(shared),
+        cancel: CancelToken::new(),
+        tx,
+    });
+    assert_eq!(end, TurnEnd::Complete);
+    while let Some(event) = rx.try_recv() {
+        chat.apply(event);
+    }
+    let requests = fetch
+        .requests()
+        .iter()
+        .map(|request| serde_json::from_str(request.body.as_deref().unwrap()).unwrap())
+        .collect();
+    (chat, requests)
+}
+
+/// The built-in memory on a scratch store: a turn of session one (with a Read call) is
+/// stored with its trace; a prompt of session two (`/clear`) recalls it: the request holds the
+/// reminder before the prompt and the transcript draws one dim row; the trace turns are found by
+/// MemorySearch with scope `all`. The memory tools are offered after the others.
+#[test]
+fn the_memory_recalls_an_earlier_session_and_keeps_its_trace() {
+    let root = memory_root("recall");
+    let memory = Memory::start_at(&root, &root.join(".index").join("agents.xksm"));
+    assert!(memory.is_on(), "{:?}", memory.state());
+    let dir = scratch("memory");
+    fs::write(dir.join("notes.txt"), "the lattice rotation table\n").unwrap();
+    let file = dir.join("notes.txt").display().to_string();
+    let session = ChatSession::new(dir.to_str().unwrap()).with_memory(memory.clone());
+    let names = ChatTools::new(session.clone()).names();
+    let memory_names = [
+        "MemoryRecall",
+        "MemorySearch",
+        "MemoryRemember",
+        "MemorySessions",
+        "MemoryStats",
+    ];
+    for name in memory_names {
+        assert!(names.contains(&name.to_string()), "{name} in {names:?}");
+    }
+    let read_args = json!({"file_path": file}).to_string();
+    let (_, first_requests) = memory_turn(
+        &session,
+        "How is the lattice code of a vector rotated?",
+        vec![
+            sse([
+                delta(json!({"tool_calls": [{"index": 0, "id": "call_r", "type": "function", "function": {"name": "Read", "arguments": read_args}}]})),
+                finish("tool_calls", 10, 5, json!(null)),
+            ]
+            .concat()),
+            sse([
+                delta(json!({"content": "The kernel table rotates the lattice code."})),
+                finish("stop", 20, 5, json!(null)),
+            ]
+            .concat()),
+        ],
+    );
+    // Nothing was stored before the first turn: no reminder in session one's request.
+    assert!(
+        !first_requests[0]
+            .to_string()
+            .contains("XKS-Memory (local store)")
+    );
+    memory.flush();
+
+    let mut next = session.clone();
+    next.reset();
+    let (chat, requests) = memory_turn(
+        &next,
+        "lattice code rotation",
+        vec![sse([
+            delta(json!({"content": "Recalled."})),
+            finish("stop", 30, 2, json!(null)),
+        ]
+        .concat())],
+    );
+    let messages = requests[0]["messages"].as_array().unwrap();
+    let heading = &xksm::harness::RECALL_HEADER[..40];
+    let reminder = messages
+        .iter()
+        .find(|message| message.to_string().contains(heading))
+        .unwrap_or_else(|| panic!("the reminder is in the request: {messages:?}"));
+    assert_eq!(reminder["role"], "user");
+    assert!(reminder.to_string().contains("<system-reminder>"));
+    assert!(
+        reminder
+            .to_string()
+            .contains("How is the lattice code of a vector rotated?")
+    );
+    let block = chat
+        .last_recall
+        .clone()
+        .expect("the block is kept for /memory last");
+    let expected = block.lines().count() - 1;
+    let rows = screen(&chat, &Ui::default(), 120, 30).join("\n");
+    let noun = if expected == 1 { "turn" } else { "turns" };
+    assert!(
+        rows.contains(&format!("memory: {expected} earlier {noun} recalled")),
+        "{rows}"
+    );
+    memory.flush();
+    // The trace of session one: the tool's result and the call itself.
+    let tools = ChatTools::new(next.clone());
+    let found = tools.execute(
+        &zc_core::tool::types::ExecutableToolCall {
+            id: "m".to_string(),
+            name: "MemorySearch".to_string(),
+            input: json!({"query": "rotation table", "scope": "all"}),
+        },
+        &CancelToken::new(),
+        None,
+    );
+    assert!(
+        found.result.content.contains("tool_result"),
+        "{}",
+        found.result.content
+    );
+    let _ = fs::remove_dir_all(&dir);
+    let _ = fs::remove_dir_all(root.parent().unwrap());
 }

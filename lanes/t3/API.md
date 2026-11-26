@@ -1,0 +1,105 @@
+# Seams of `polybius chat` owned by lane t3 (replaces lanes/t1/API.md sections 4 to 6)
+
+Files: `crates/polybius/src/chat_tools.rs`, `chat_approval.rs`, `chat_session.rs`, `chat_view.rs`,
+`chat.rs`; the permission core in `crates/zc-core/src/permission/` and
+`tool/executor/permission_*.rs`.
+
+## 1. Registering a tool
+
+- A tool is a `zc_core::tool::types::ToolEntry` (contract, metadata, handler, optional
+  `resolve_model_contract`, `validate_input`, `format_model_content`, `runtime_input_schema`).
+  Models: `read_tool_entry()`, `write_tool_entry()`, `edit_tool_entry()`.
+- `ChatTools::new(session)` offers, in this order of registration: Read, Write, Edit,
+  `chat_tools_exec::entries()` (lane t2: Bash, Glob, Grep), `session.memory.entries()` (the five
+  memory tools while the memory is on). The request lists them in ZCodium's provider-visible order
+  (`zc_core::tool::provider_visible_order`): the known names sorted, every other name (the memory
+  tools) after them in registration order. `ChatTools::register(entry)` adds or replaces one.
+- The definition sent to the model must equal `ref/golden/req-001.json`; pattern:
+  `chat_tools::tests::assert_golden_definition("Write")`.
+
+## 2. The call path (`ChatTools::execute`)
+
+Order: registry miss (`Tool not found: <name>`), cancelled (`Tool execution cancelled`), runtime
+schema (`<tool_use_error>InputValidationError: ...`), `validate_input`
+(`<tool_use_error>message</tool_use_error>`), PERMISSION (section 3), handler, then:
+- a handler result that arrives after the cancel token fired: the entry's
+  `cancellation.user_visible_message`, error result (the executor's race with the signal);
+- a handler output `{ result: false, errorCode, message }`: `<tool_use_error>message</tool_use_error>`
+  for the model, `message` on the row (Edit's failures);
+- otherwise `format_model_content` (empty: `(<tool> completed with no output)`), `is_error` by
+  `isErrorForToolResult` (explicit `isError`/`is_error`, else Bash's provider error or
+  `interrupted`), and the row's `result_display` from `create_tool_result_display` (file diffs
+  only, as the terminal UI draws them; section 5).
+
+## 3. Permission
+
+```rust
+pub struct PermissionAsk {
+    pub reason: Option<String>,          // "Tool has side effects and requires approval"
+    pub rule_id: String,                 // "mode.build.sideEffect", "safety.bash.<rule>", ...
+    pub risk_level: RiskLevel,
+    pub side_effect_scope: ToolSideEffectScope,
+    pub approval_mode: Option<PermissionApprovalMode>,   // user-once: no "Always allow"
+    pub options_policy: Option<PermissionOptionsPolicy>,
+}
+pub enum ToolPermissionAnswer { Allow, Deny { message: String }, Ask(PermissionAsk) }
+pub trait ToolPermissionGate: Send + Sync { fn decide(&self, request: &ToolPermissionRequest<'_>) -> ToolPermissionAnswer; }
+pub trait ApprovalPrompter: Send + Sync {
+    fn ask(&self, request: &ToolPermissionRequest<'_>, ask: &PermissionAsk, cancel: &CancelToken) -> ToolPermissionAnswer;
+}
+```
+
+- `ChatTools::new` installs `SessionGate` (`ChatTools::set_gate` replaces it): the ported
+  `PermissionService::check_permission` in the session's mode (`ChatSession::mode()`: plan, build,
+  edit, guarded, yolo; plan mode on top), over `resolve_runtime_permission_capability(entry,
+  runtime)` where `runtime` is lane t2's `resolve_bash_permission_capability` for Bash, and over
+  the project's rules (`ChatSession::project_permission`). On top, the user's order: under a
+  tool-wide project rule, a Bash command the dangerous-command matcher flags still gets the
+  single-use question.
+- No prompter: a call that asks is denied (`Permission denied for <tool>`). Tests that need an
+  allowing prompter: `AllowAll` in `tests/file_tools.rs`.
+- The screen installs `chat_approval::ScreenPrompter::new(tx, turn, session)` per turn. It builds
+  the broker request (`chat_approval::broker_request`: reason, rule, risk, scope, the session's
+  mode, options policy, and the user's tool-wide rule `tool_wide_permission_updates(tool)`; none
+  for a single-use ask) and waits for the screen through `zc_tui::app_permission`. Answers the
+  model reads: the tool's result, `Denied in TUI`, `Permission request cancelled`. "Always allow
+  in this project" adds the rule to `ChatSession::project_permission` (kept for the screen's run).
+
+## 4. Modes and the yolo toggle
+
+- `ChatSession::set_mode(mode)`, `ChatSession::mode()`; the screen: Shift+Tab (plan, build,
+  guarded, yolo), `/mode [id]`, `--mode`, `POLYBIUS_MODE`.
+- The user's yolo toggle = guarded mode: `ChatSession::set_yolo(None | Some(bool)) -> status text`,
+  F5, `/yolo [on|off]`, `--yolo`. Screen labels (`chat_view::screen_mode_label`): guarded is
+  `yolo`, the original's yolo is `Unrestricted`.
+
+## 5. The approval panel and other bottom panels
+
+- `chat_view::BottomPanel { title, border: Role, rows: Vec<PanelRow>, status: Option<String> }`,
+  `PanelRow { text, role, height }` (rows are word-wrapped to `panel_content_width(cols,
+  sidebar)` and given `height` rows; the box adds 4: border and padding). `Ui::panel` set means the
+  input box is replaced; `status` is shown on the status row.
+- `chat_approval::bottom_panel(prompt, content_width, status)` builds the approval panel from
+  `zc_tui::app_approval_panel::approval_panel` (the original's rows), plus the tool-wide scope row
+  (`tool_wide_scope_row`), with Bash's whole command in the input row.
+- Keys while a prompt is queued: every key goes to `zc_tui::app_approval::handle_approval_key`
+  (`chat_approval::key_name`: up, down, return, escape).
+
+## 6. The tool row
+
+- A result's diff: `ToolPartPatch.result_display` from `zc_tui::app_tool_diff_display::
+  format_file_diff_display` of the `file_diff` payload (`create_tool_result_display`): 12 rows with
+  one column of line numbers and diff tones, `... diff truncated`.
+- Progress: `tool_call_progress` events through `chat_agent::progress_sink` (`outputPreview.text`,
+  else the tails).
+
+## 7. Memory (coordinator's `chat_memory`)
+
+- `ChatSession::with_memory(memory)`; `ChatSession::new` keeps it off (no test can open the user's
+  store). The screen: `Memory::start()` unless `--no-memory` or `POLYBIUS_MEMORY=off`.
+- `chat_agent::run_turn`: before the first request, `memory.context(prompt, session_id)`; a block
+  goes in front of the prompt as a user message `Memory::reminder(&block)` for this turn's requests
+  and as `NetEvent::Recalled { turn, block }` (one dim row; `/memory last`); then the prompt is
+  recorded; after the turn every thought, call (`<Tool>\n<compact JSON>`), result and answer text.
+- `/memory ...` runs `memory.command` on its own thread; the answer comes back as
+  `NetEvent::Notice`. Sidebar row `memory`; `memory.flush()` when the screen leaves.

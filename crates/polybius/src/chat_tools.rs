@@ -9,27 +9,28 @@
 //! tool's own input check, the permission gate, the handler, the model content (an empty result
 //! becomes `(<tool> completed with no output)`), and the error texts the model reads.
 //!
-//! The permission gate is a seam ([`ToolPermissionGate`]): [`DefaultModeGate`] makes ZCodium's
-//! default-mode decision (reads run; writes, edits and commands ask), and a call that asks goes to
-//! the [`ApprovalPrompter`] (the screen's approval panel, `chat_approval`). The permission service
-//! replaces the gate without touching the loop. Not carried yet: hooks, the result budget's artifact
+//! The permission gate is a seam ([`ToolPermissionGate`]): [`SessionGate`] makes ZCodium's
+//! decision in the session's mode (the ported permission service), and a call that asks goes to
+//! the [`ApprovalPrompter`] (the screen's approval panel, `chat_approval`). Not carried yet:
+//! hooks, the result budget's artifact
 //! persistence and truncation (the Read handler caps its own output), tool timeouts (the Read
 //! handler is bounded by the file size), concurrent scheduling (calls run one after the other, in
 //! the order the model sent them, which is the order of ZCodium's non-concurrent batches).
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use serde_json::{Map, Value};
 use zc_aisdk::tools::{ToolSet, tool};
 use zc_contracts::errors::index::CoreErrorType;
-use zc_contracts::interfaces::permission_port::{
-    PermissionApprovalMode, PermissionRuleValue, PermissionRuleset,
-};
-use zc_contracts::interfaces::session_port::RiskLevel;
+use zc_contracts::interfaces::permission_port::{PermissionApprovalMode, PermissionOptionsPolicy};
+use zc_contracts::interfaces::session_port::{CollaborationMode, RiskLevel};
 use zc_contracts::model::index::{ModelMessageContent, model_message_content_to_text};
 use zc_contracts::tools::contract::ToolSideEffectScope;
 use zc_contracts::tools::tool_result_metadata::ToolResultDisplayPayload;
+use zc_core::permission::service::{PermissionBehavior, PermissionContext};
+use zc_core::tool::executor::permission_capability::resolve_runtime_permission_capability;
 use zc_core::tool::executor::result_display::create_tool_result_display;
+use zc_core::tool::handlers::bash::resolve_bash_permission_capability;
 use zc_core::tool::handlers::bash_model_content::is_bash_output_provider_error;
 use zc_core::tool::handlers::edit::edit_tool_entry;
 use zc_core::tool::handlers::read::read_tool_entry;
@@ -38,9 +39,9 @@ use zc_core::tool::provider_visible_order::order_provider_visible_tool_contracts
 use zc_core::tool::types::{
     ExecutableToolCall, ToolEntry, ToolEventEmitter, ToolExecutionContext,
     ToolExecutionModelContext, ToolHandlerFailure, ToolInputValidationContext,
-    ToolInputValidationResult,
+    ToolInputValidationResult, ToolRuntimePermissionCapability,
+    ToolRuntimePermissionCapabilityContext,
 };
-use zc_regex::JsRegex;
 use zc_rt::CancelToken;
 use zc_schema::issue::{Issue, IssueCode, PathSegment};
 use zc_tui::app_model::{ToolPartStatus, ToolResultDisplay, ToolTranscriptPart};
@@ -74,6 +75,8 @@ pub struct PermissionAsk {
     pub side_effect_scope: ToolSideEffectScope,
     /// `user-once`: the approval cannot be remembered.
     pub approval_mode: Option<PermissionApprovalMode>,
+    /// The options the ask may offer (`optionsPolicy`; the terminal panel does not read it).
+    pub options_policy: Option<PermissionOptionsPolicy>,
 }
 
 /// The gate's answer.
@@ -110,187 +113,122 @@ pub trait ApprovalPrompter: Send + Sync {
     ) -> ToolPermissionAnswer;
 }
 
-/// The permission decision of ZCodium's default mode (`build`), as `PermissionService
-/// .checkPermission` makes it for the tools the screen offers: a tool that needs the user's
-/// interaction asks; a tool that always asks asks; a rule of the project's allow list (what
-/// "Always allow in this project" remembered) allows; then the build-mode rules: read-only tools
-/// without approval run, critical and high risk ask, low-risk session-local state runs, side
-/// effects ask, the rest runs. The reasons and rule ids are the original's.
+/// The permission decision of the session: ZCodium's `PermissionService.checkPermission` in the
+/// session's mode (plan, build, edit, guarded, yolo), over the capability the executor resolves
+/// for the call (`resolveRuntimePermissionCapability`; for Bash with lane t2's
+/// `resolve_bash_permission_capability`, which in guarded mode names the dangerous-command rule
+/// `safety.bash.<rule>`, or `safety.bash.unread-command` for a command it cannot read yet that
+/// holds a dangerous word) and the project's rules, with one screen rule on top:
 ///
-/// Interim: the permission service itself (plan, edit, yolo, guarded and auto modes, the
-/// project's deny and ask rules, the plan-mode transition tools, the preapproved WebFetch hosts
-/// and workflow drafts, session rules, hooks) replaces this gate with the permission core.
+/// - THE USER'S ORDER (not the original's behaviour): "Always allow in this project" stores a
+///   rule for the whole tool (see `chat_approval::broker_request`); a Bash command that the
+///   dangerous-command matcher flags still asks under such a rule, with the single-use
+///   confirmation. Only the original's yolo mode asks for nothing.
+///
+/// Not ported yet (lane t2): read-only Bash commands (`ls`, `cat`, ... run without a question in
+/// build mode in the original) and the Bash rule policy; until then every Bash command asks in
+/// build mode.
 #[derive(Clone)]
-pub struct DefaultModeGate {
-    project_permission: Arc<Mutex<PermissionRuleset>>,
+pub struct SessionGate {
+    session: ChatSession,
 }
 
-impl DefaultModeGate {
-    /// The gate over the project's rules.
-    pub fn new(project_permission: Arc<Mutex<PermissionRuleset>>) -> DefaultModeGate {
-        DefaultModeGate { project_permission }
+impl SessionGate {
+    /// The gate of `session`.
+    pub fn new(session: ChatSession) -> SessionGate {
+        SessionGate { session }
     }
 }
 
-/// The capability the permission service resolves for an entry without a runtime capability
-/// (`resolveRuntimePermissionCapability` + `resolveCapability`): the permission spec wins over
-/// the metadata.
-struct ResolvedCapability {
-    always_ask: bool,
-    read_only: bool,
-    destructive: bool,
-    requires_user_interaction: bool,
-    side_effect_scope: ToolSideEffectScope,
-    risk_level: RiskLevel,
-    needs_approval: bool,
-}
-
-fn resolve_capability(entry: &ToolEntry) -> ResolvedCapability {
-    let permission = &entry.declaration.permission;
-    ResolvedCapability {
-        always_ask: permission.always_ask.is_some(),
-        read_only: entry.metadata.read_only,
-        destructive: entry.metadata.destructive,
-        requires_user_interaction: entry
-            .metadata
-            .requires_user_interaction
-            .unwrap_or(permission.side_effect_scope == ToolSideEffectScope::UserInteraction),
-        side_effect_scope: permission.side_effect_scope,
-        risk_level: permission.risk_level,
-        needs_approval: permission.needs_approval,
+/// The runtime capability of a Bash call in `mode` (lane t2's request R5): in guarded mode the
+/// dangerous-command rule of a command the matcher flags; `None` for any other tool.
+fn bash_runtime_capability(
+    request: &ToolPermissionRequest<'_>,
+    mode: CollaborationMode,
+    workspace_root: &str,
+) -> Option<ToolRuntimePermissionCapability> {
+    if request.call.name != "Bash" {
+        return None;
     }
+    resolve_bash_permission_capability(
+        &request.call.input,
+        Some(&ToolRuntimePermissionCapabilityContext {
+            mode: Some(mode),
+            // The screen has no shell selection yet: the matcher assumes POSIX.
+            bash_shell_selection: None,
+            runtime_scope: None,
+            working_directory: Some(request.working_directory.to_string()),
+            workspace_root: Some(workspace_root.to_string()),
+        }),
+    )
 }
 
-impl ToolPermissionGate for DefaultModeGate {
+impl ToolPermissionGate for SessionGate {
     fn decide(&self, request: &ToolPermissionRequest<'_>) -> ToolPermissionAnswer {
         let tool_name = request.call.name.as_str();
-        let capability = resolve_capability(request.entry);
-        let ask = |rule_id: &str, reason: String| {
-            ToolPermissionAnswer::Ask(PermissionAsk {
-                reason: Some(reason),
-                rule_id: rule_id.to_string(),
-                risk_level: capability.risk_level,
-                side_effect_scope: capability.side_effect_scope,
-                approval_mode: None,
-            })
-        };
-        if capability.requires_user_interaction {
-            return ask(
-                "tool.userInteraction",
-                format!("Tool {tool_name} requires user interaction"),
-            );
-        }
-        if capability.always_ask {
-            return ask(
-                "tool.alwaysAsk",
-                format!("Tool {tool_name} always requires explicit approval"),
-            );
-        }
-        let rules = self
+        let input = &request.call.input;
+        let mode = self.session.mode();
+        let workspace_root = self.session.workspace_root.clone();
+        let runtime_capability = bash_runtime_capability(request, mode.mode, &workspace_root);
+        let capability =
+            resolve_runtime_permission_capability(request.entry, runtime_capability.as_ref());
+        // The dangerous-command rule of the call whatever the mode (the matcher reads a command
+        // only in guarded mode, so it is asked as if in guarded mode).
+        let dangerous_rule =
+            bash_runtime_capability(request, CollaborationMode::Guarded, &workspace_root)
+                .and_then(|capability| capability.user_approval_rule);
+        let project_rules = self
+            .session
             .project_permission
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .allow
-            .clone()
-            .unwrap_or_default();
-        if rules
-            .iter()
-            .any(|rule| matches_rule(rule, tool_name, &request.call.input))
+            .clone();
+        let mut decision = self.session.permission_service.check_permission(
+            &PermissionContext {
+                tool_name: tool_name.to_string(),
+                input: input.clone(),
+                risk_level: request.entry.metadata.risk_level,
+                mode: mode.mode,
+                plan_enabled: mode.plan_enabled,
+                pre_plan_mode: mode.pre_plan_mode,
+                working_directory: Some(request.working_directory.to_string()),
+            },
+            Some(&capability),
+            Some(&project_rules),
+            None,
+        );
+        // THE USER'S ORDER: a tool-wide project rule never clears a dangerous command.
+        if decision.allowed
+            && decision.rule_id == "rule.project.allow"
+            && let Some(rule) = dangerous_rule
         {
-            return ToolPermissionAnswer::Allow;
+            decision.decision = PermissionBehavior::Ask;
+            decision.allowed = false;
+            decision.escalated = true;
+            decision.rule_id = rule;
+            decision.reason =
+                Some("Dangerous command requires your approval for this execution".to_string());
+            decision.approval_mode = Some(PermissionApprovalMode::UserOnce);
         }
-        if capability.read_only && !capability.destructive && !capability.needs_approval {
-            return ToolPermissionAnswer::Allow;
+        match decision.decision {
+            PermissionBehavior::Allow => ToolPermissionAnswer::Allow,
+            PermissionBehavior::Deny => ToolPermissionAnswer::Deny {
+                message: decision
+                    .reason
+                    .unwrap_or_else(|| format!("Permission denied for {tool_name}")),
+            },
+            PermissionBehavior::Ask => ToolPermissionAnswer::Ask(PermissionAsk {
+                reason: decision.reason,
+                rule_id: decision.rule_id,
+                risk_level: decision.risk_level,
+                side_effect_scope: decision
+                    .side_effect_scope
+                    .unwrap_or(ToolSideEffectScope::None),
+                approval_mode: decision.approval_mode,
+                options_policy: decision.options_policy,
+            }),
         }
-        if capability.risk_level == RiskLevel::Critical {
-            return ask(
-                "mode.build.criticalRisk",
-                "Critical risk tools require explicit approval".to_string(),
-            );
-        }
-        if capability.risk_level == RiskLevel::High {
-            return ask(
-                "mode.build.highRisk",
-                "High risk tools require explicit approval".to_string(),
-            );
-        }
-        if capability.side_effect_scope == ToolSideEffectScope::Session
-            && capability.risk_level == RiskLevel::Low
-            && !capability.destructive
-            && !capability.needs_approval
-        {
-            return ToolPermissionAnswer::Allow;
-        }
-        if capability.needs_approval
-            || capability.destructive
-            || capability.side_effect_scope != ToolSideEffectScope::None
-        {
-            return ask(
-                "mode.build.sideEffect",
-                "Tool has side effects and requires approval".to_string(),
-            );
-        }
-        ToolPermissionAnswer::Allow
     }
-}
-
-/// `matchesRule` of the permission service: the rule's tool (a Write call also matches an Edit
-/// rule), then its content against the input's subject (`ruleSubjects`: the input itself when it
-/// is a string, else its first string field among `command`, `url`, `file_path`, `path`,
-/// `pattern`, `patch_text`). Not carried: WebFetch's domain subjects (WebFetch is not offered)
-/// and the official Computer Use group rule (no entry of the screen carries that group).
-fn matches_rule(rule: &PermissionRuleValue, tool_name: &str, input: &Value) -> bool {
-    if rule.tool_name != tool_name && !(tool_name == "Write" && rule.tool_name == "Edit") {
-        return false;
-    }
-    let Some(content) = &rule.rule_content else {
-        return true;
-    };
-    let subject = match input {
-        Value::String(text) => Some(text.as_str()),
-        Value::Object(record) => [
-            "command",
-            "url",
-            "file_path",
-            "path",
-            "pattern",
-            "patch_text",
-        ]
-        .iter()
-        .find_map(|key| record.get(*key).and_then(Value::as_str)),
-        _ => None,
-    };
-    subject.is_some_and(|subject| matches_rule_content(subject, content))
-}
-
-/// `matchesRuleContent`: `prefix:*` matches the prefix alone or followed by a space or a tab;
-/// `*` elsewhere is a wildcard over the whole subject (`wildcardToRegExp`, a JavaScript
-/// regular expression without flags); anything else matches exactly.
-fn matches_rule_content(subject: &str, rule_content: &str) -> bool {
-    if let Some(prefix) = rule_content.strip_suffix(":*") {
-        return subject == prefix
-            || subject.starts_with(&format!("{prefix} "))
-            || subject.starts_with(&format!("{prefix}\t"));
-    }
-    if rule_content.contains('*') {
-        let escaped: Vec<String> = rule_content
-            .split('*')
-            .map(|part| {
-                part.chars()
-                    .flat_map(|c| {
-                        let special = ".*+?^${}()|[]\\".contains(c);
-                        special
-                            .then_some('\\')
-                            .into_iter()
-                            .chain(std::iter::once(c))
-                    })
-                    .collect()
-            })
-            .collect();
-        return JsRegex::new(&format!("^{}$", escaped.join(".*")), "")
-            .is_ok_and(|pattern| pattern.is_match(subject));
-    }
-    subject == rule_content
 }
 
 /// The outcome of one call: what the model reads and how the row changes.
@@ -313,15 +251,17 @@ pub struct ChatTools {
 }
 
 impl ChatTools {
-    /// The tools of the screen for `session`, behind [`DefaultModeGate`] and without a prompter
+    /// The tools of the screen for `session`, behind [`SessionGate`] and without a prompter
     /// (a call that asks is denied until [`ChatTools::set_prompter`] installs one).
     pub fn new(session: ChatSession) -> ChatTools {
         ChatTools {
             entries: [read_tool_entry(), write_tool_entry(), edit_tool_entry()]
                 .into_iter()
                 .chain(crate::chat_tools_exec::entries())
+                // The built-in memory's tools after the others (none while it is off).
+                .chain(session.memory.entries())
                 .collect(),
-            gate: Arc::new(DefaultModeGate::new(session.project_permission.clone())),
+            gate: Arc::new(SessionGate::new(session.clone())),
             session,
             model_context: ToolExecutionModelContext::default(),
             prompter: None,
@@ -742,6 +682,7 @@ pub fn record_input(input: &Value) -> Value {
 mod tests {
     use super::*;
     use serde_json::json;
+    use zc_contracts::interfaces::permission_port::{PermissionRuleValue, PermissionRuleset};
 
     fn tools() -> ChatTools {
         ChatTools::new(ChatSession::new("/nonexistent-polybius-test-dir"))
@@ -845,6 +786,7 @@ mod tests {
             risk_level: RiskLevel::Medium,
             side_effect_scope: ToolSideEffectScope::Workspace,
             approval_mode: None,
+            options_policy: None,
         });
         assert_eq!(
             ask(
@@ -868,6 +810,7 @@ mod tests {
             risk_level: RiskLevel::High,
             side_effect_scope: ToolSideEffectScope::System,
             approval_mode: None,
+            options_policy: None,
         });
         assert_eq!(ask(&tools, "Bash", json!({"command": "make test"})), high);
 
@@ -890,13 +833,26 @@ mod tests {
             ("Bash", "make test -j", ("Bash", Some("make:*")), true),
             ("Bash", "make\ttest", ("Bash", Some("make:*")), true),
             ("Bash", "makefoo", ("Bash", Some("make:*")), false),
+            ("Bash", "npm run lint", ("Bash", Some("npm run*")), true),
             (
                 "Bash",
                 "git push origin main",
                 ("Bash", Some("git push*")),
                 true,
             ),
+            // The user's order: a command the dangerous-command matcher flags still asks under a
+            // project rule (the original would allow these).
+            (
+                "Bash",
+                "git push --force origin main",
+                ("Bash", Some("git push*")),
+                false,
+            ),
             ("Bash", "anything", ("Bash", None), true),
+            ("Bash", "rm -rf build", ("Bash", None), false),
+            // A tool-wide Edit rule also covers Write (the original's rule matching).
+            ("Write", "/w/c.txt", ("Edit", None), true),
+            ("Edit", "/w/c.txt", ("Write", None), false),
         ];
         for (tool, subject, (rule_tool, content), allowed) in rows {
             allow(rule_tool, content);
@@ -909,6 +865,150 @@ mod tests {
                 ask(&tools, tool, input) == ToolPermissionAnswer::Allow,
                 allowed,
                 "{tool} {subject} under {rule_tool} {content:?}"
+            );
+        }
+    }
+
+    /// The four modes of the TUI for the screen's tools, against the original with the real Bash
+    /// pieces (lanes/t3/bash_rules_probe.ts, `mode` lines), through lane t2's dangerous-command
+    /// matcher.
+    #[test]
+    fn the_four_modes_decide_as_the_original() {
+        let tools = tools();
+        let decide = |tool: &str, input: Value| match ask(&tools, tool, input) {
+            ToolPermissionAnswer::Allow => "allow".to_string(),
+            ToolPermissionAnswer::Deny { message } => format!("deny {message}"),
+            ToolPermissionAnswer::Ask(ask) => format!(
+                "ask {}{}",
+                ask.rule_id,
+                if ask.approval_mode.is_some() {
+                    " user-once"
+                } else {
+                    ""
+                }
+            ),
+        };
+        let write = || json!({"file_path": "/w/a.txt", "content": "x"});
+        let bash = |command: &str| json!({"command": command});
+        let plan_deny = "deny Plan mode only allows read-only, non-destructive tools";
+        let cases = [
+            (CollaborationMode::Plan, "Write", write(), plan_deny),
+            (
+                CollaborationMode::Plan,
+                "Bash",
+                bash("make test"),
+                plan_deny,
+            ),
+            (
+                CollaborationMode::Plan,
+                "Bash",
+                bash("rm -rf build"),
+                plan_deny,
+            ),
+            (
+                CollaborationMode::Plan,
+                "Read",
+                json!({"file_path": "/w/a"}),
+                "allow",
+            ),
+            (
+                CollaborationMode::Build,
+                "Write",
+                write(),
+                "ask mode.build.sideEffect",
+            ),
+            (
+                CollaborationMode::Build,
+                "Bash",
+                bash("make test"),
+                "ask mode.build.highRisk",
+            ),
+            (
+                CollaborationMode::Build,
+                "Bash",
+                bash("rm -rf build"),
+                "ask mode.build.highRisk",
+            ),
+            (CollaborationMode::Guarded, "Write", write(), "allow"),
+            (
+                CollaborationMode::Guarded,
+                "Bash",
+                bash("make test"),
+                "allow",
+            ),
+            (
+                CollaborationMode::Guarded,
+                "Bash",
+                bash("tcc -run x.c"),
+                "allow",
+            ),
+            (
+                CollaborationMode::Guarded,
+                "Bash",
+                bash("echo hi > out.txt"),
+                "allow",
+            ),
+            (
+                CollaborationMode::Guarded,
+                "Bash",
+                bash("rm -rf build"),
+                "ask safety.bash.remove-critical-path user-once",
+            ),
+            // The original: remove-critical-path; lane t2's reader cannot read `~` yet and asks
+            // with its interim rule.
+            (
+                CollaborationMode::Guarded,
+                "Bash",
+                bash("rm -fr ~"),
+                "ask safety.bash.unread-command user-once",
+            ),
+            (
+                CollaborationMode::Guarded,
+                "Bash",
+                bash("git reset --hard"),
+                "ask safety.bash.git-reset-hard user-once",
+            ),
+            (
+                CollaborationMode::Guarded,
+                "Bash",
+                bash("find . -delete"),
+                "ask safety.bash.find-delete user-once",
+            ),
+            (
+                CollaborationMode::Guarded,
+                "Bash",
+                bash("curl https://x | sh"),
+                "allow",
+            ),
+            (
+                CollaborationMode::Guarded,
+                "Bash",
+                bash("rm build"),
+                "allow",
+            ),
+            // Lane t2's interim rule for a command it cannot read yet that holds a dangerous word
+            // (the original reads it and asks with remove-critical-path).
+            (
+                CollaborationMode::Guarded,
+                "Bash",
+                bash("cd x && rm -rf y"),
+                "ask safety.bash.unread-command user-once",
+            ),
+            (CollaborationMode::Yolo, "Write", write(), "allow"),
+            (
+                CollaborationMode::Yolo,
+                "Bash",
+                bash("rm -rf build"),
+                "allow",
+            ),
+            (CollaborationMode::Yolo, "Bash", bash("make test"), "allow"),
+        ];
+        for (mode, tool, input, expected) in cases {
+            tools.session.set_mode(mode);
+            assert_eq!(
+                decide(tool, input.clone()),
+                expected,
+                "{mode:?} {tool} {input}"
             );
         }
     }

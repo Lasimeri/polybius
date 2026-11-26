@@ -65,6 +65,9 @@ pub struct Reply {
     pub last_ms: Option<u64>,
     /// The finish reason of the server.
     pub finish: Option<String>,
+    /// Earlier turns the built-in memory recalled for this prompt (one dim row above the
+    /// answer).
+    pub recalled: Option<usize>,
 }
 
 impl Reply {
@@ -88,6 +91,7 @@ impl Reply {
             pieces: 0,
             last_ms: None,
             finish: None,
+            recalled: None,
         }
     }
 
@@ -272,6 +276,8 @@ pub struct Conversation {
     pub offline: Option<String>,
     /// The last part id handed out (thought rows fold by id).
     pub part_ids: u64,
+    /// The block the built-in memory recalled for the latest prompt (`/memory last`).
+    pub last_recall: Option<String>,
 }
 
 impl Conversation {
@@ -481,6 +487,15 @@ impl Conversation {
             }
             // The approval queue is the screen's (`chat::App`), not the conversation's.
             NetEvent::Approval { .. } => false,
+            NetEvent::Recalled { turn, block } => {
+                let count = block.lines().count().saturating_sub(1);
+                self.last_recall = Some(block);
+                self.with_reply(turn, |reply, _| reply.recalled = Some(count))
+            }
+            NetEvent::Notice { text } => {
+                self.notice(text, false);
+                true
+            }
         }
     }
 

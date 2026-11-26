@@ -2,26 +2,97 @@
 
 A Rust port of [ZCodium](https://github.com/ZCodium-project/ZCodium) (itself a fork of ZCode), an AI coding agent, as one program with a hand-written terminal interface.
 
-**Status: work in progress. What runs today is a chat screen that drives one model through the agent's turn loop with four tools: Read, Write, Edit and Bash. A tool that writes or runs something asks for approval first. The other tools, the full permission service and saved sessions are not ported yet.**
+**Status: work in progress.** What runs today is `polybius chat`: a terminal chat screen that drives one model through the agent's turn loop, with file, shell and search tools, permission modes and a built-in long-term memory. Of the 17 tools of the original, four are ported (Read, Write, Edit, Bash); Glob and Grep come from its alternate tool set. The other 13 tools, saved sessions, subagents and the remaining screens are not ported yet.
 
-**The first porting wave is in:** the shared types and wire schemas, the contracts, the provider configuration and the string tables are ported, and the whole workspace builds. On 2026-11-26 `cargo clippy --workspace --all-targets` was clean and `cargo test --workspace` gave 2,861 passed, 0 failed, 2 ignored.
+Verified on 2026-11-26: `cargo clippy --workspace --all-targets` is clean and `cargo test --workspace` gives 2,896 passed, 0 failed, 2 ignored.
 
 ## The chat screen
 
 ```
-cargo run --offline --locked -p polybius -- chat --base-url http://127.0.0.1:8080/v1
+cargo run --offline --locked --release -p polybius -- chat --base-url http://127.0.0.1:8080/v1
 ```
 
-`polybius chat` is a terminal chat with one model over the OpenAI chat-completions wire format (a local llama.cpp server, for example), drawn with the hand-written terminal engine in the layout of the original TUI. It runs the agent's turn loop: the model can call a tool, reads the result and goes on until it answers. Four tools are wired: Read, Write, Edit and Bash. Saved sessions are not there yet.
+`polybius chat` talks to one model over the OpenAI chat-completions wire format (a local llama.cpp server, for example). It is drawn with the hand-written terminal engine in the layout of the original's terminal interface.
 
-- Streaming answers as markdown. Every step of a turn has its own thinking row, with the tool calls drawn between them; the rows fold and unfold (F3 for all, a click for one).
-- Escape stops the request and a running tool.
-- A tool that writes a file or runs a command asks first: a panel takes the place of the input box (allow once, always allow in this project, deny).
-- Bash runs in your own shell, in the directory the screen was started in; a `cd` inside the project carries over to the next command, and Escape stops the command with everything it started.
-- Live numbers: tokens and tokens per second while generating, prompt speed, context use. With a llama.cpp server it reads the server's own timings.
-- `/` at the start of a message opens the command list: up and down select, tab fills, enter runs.
-- The system prompt is the ported one of the original. The text of `~/CLAUDE.md` or `~/AGENTS.md` goes with it as the user's default instructions; `--system` replaces the body of the prompt.
-- `polybius chat --check` asks the endpoint for its models and prints them, without opening the screen.
+### The agent loop
+
+- A turn is a chain of steps: the model answers or calls tools, reads their results and goes on until it answers without a tool.
+- Every step has its own thinking row, with the tool calls drawn between them. The rows fold and unfold (F3 for all, a click for one).
+- Escape stops the request and a running tool, together with everything the tool started.
+- Live numbers: tokens and tokens per second while generating, prompt speed, context use. With a llama.cpp server the screen reads the server's own timings.
+- The system prompt is the ported one of the original. The text of `~/CLAUDE.md` or `~/AGENTS.md` goes with it as your default instructions; `--system` replaces the body of the prompt.
+
+### Tools
+
+| Tool | What it does | Asks first in build mode |
+|---|---|---|
+| Read | reads a text file, with line numbers, offset and limit | no |
+| Glob | finds files by pattern, newest first | no |
+| Grep | searches file contents; runs `rg` when it is installed, a built-in engine otherwise | no |
+| Write | writes a file | yes |
+| Edit | replaces text in a file; the diff is shown in the tool row | yes |
+| Bash | runs a command in your own shell, in the directory the screen was started in; a `cd` inside the project carries over to the next command | yes |
+| MemoryRecall, MemorySearch, MemoryRemember, MemorySessions, MemoryStats | the built-in memory (below) | no |
+
+### Permission modes and the yolo switch
+
+- **Build** (the default): reads run; a tool that writes a file or runs a command asks first. A panel takes the place of the input box: allow once, always allow in this project, deny. "Always allow in this project" grants the whole tool until the screen exits. That is a deliberate difference from the original, which stores a command or path pattern, and it is not saved to disk.
+- **Yolo** (F5, `/yolo`, or `--yolo` at start; each press switches it on or off): tool calls run without asking, except dangerous commands, which still ask once per call: `rm` with recursive and force options, the destructive `git` subcommands, `find -delete`, `dd`, `mkfs`, `mount`, `rsync --delete` and their kind. This is the original's `guarded` mode.
+- **Plan**: only reads.
+- **Unrestricted** (the original's `yolo`): nothing asks.
+- Shift+Tab cycles through the modes, `/mode` lists and switches them, `--mode` and `POLYBIUS_MODE` set the mode at start.
+
+A limit to know: command lines are read by a parser that so far understands only simple commands (plain words, no quotes, pipes or substitutions). A command it cannot read asks whenever it contains a dangerous word; other unreadable commands run in yolo mode, as in the original. In build mode every Bash command asks, where the original lets read-only commands such as `ls` through.
+
+### Memory
+
+[XKS-Memory](https://github.com/Lasimeri/XKS-Memory) is built in (crate `xksm`).
+
+- Every turn of a conversation is stored in the local XKS-Memory store (`~/XKS-memories`, or `XKSM_HOME`) under the harness name `polybius`. Nothing leaves the machine.
+- Earlier turns of other sessions that fit a new prompt are recalled and given to the model with the prompt; a dim row says how many.
+- The model has five memory tools: recall by words and meaning, exact word search, storing a note, the list of sessions, the state of the store.
+- You reach the same with `/memory` (state), `/memory WORDS` (recall), `/memory search WORDS`, `/memory all WORDS` (every harness of the store), `/memory sessions`, `/memory remember TEXT` and `/memory last` (what was recalled for the last prompt).
+- `--no-memory` or `POLYBIUS_MEMORY=off` turns it off for a run.
+- The store is the one the command line tool and the Claude Code plugin of XKS-Memory use, so its other harnesses and its viewer see these turns too.
+
+### Commands and keys
+
+| Command | |
+|---|---|
+| `/clear` | clear the conversation (a new session) |
+| `/model [ID]` | show the models, or switch |
+| `/mode [ID]` | show the permission modes, or switch |
+| `/yolo [on\|off]` | yolo on or off |
+| `/system [TEXT]` | show or set the custom system prompt; `/system reload` reads the instruction file again |
+| `/memory ...` | the built-in memory |
+| `/copy`, `/retry` | copy the last answer; send the last prompt again |
+| `/help`, `/quit` | list commands and keys; leave |
+
+`/` at the start of a message opens the command list: up and down select, tab fills, enter runs.
+
+| Key | |
+|---|---|
+| Enter | send |
+| Shift+Enter, Ctrl+J | new line |
+| Esc | stop the request and the running tool |
+| PgUp, PgDn | scroll |
+| Up, Down | earlier prompts |
+| F2 | mouse: wheel scrolls, or the terminal's own selection |
+| F3 | thinking rows folded or shown |
+| F4 | sidebar |
+| F5 | yolo on or off |
+| Shift+Tab | next permission mode |
+| Ctrl+C | quit |
+
+### Options
+
+```
+polybius chat [--base-url URL] [--model ID] [--system TEXT] [--temperature N] [--top-p N]
+              [--max-tokens N] [--theme dark|light] [--thinking shown|folded]
+              [--mode build|edit|plan|yolo|guarded] [--yolo] [--no-memory] [--no-home-file] [--check]
+```
+
+Environment: `POLYBIUS_BASE_URL`, `POLYBIUS_MODEL`, `POLYBIUS_SYSTEM`, `POLYBIUS_API_KEY`, `POLYBIUS_MODE`, `POLYBIUS_MEMORY=off`. `polybius chat --check` asks the endpoint for its models and prints them, without opening the screen.
 
 ## What is here
 
@@ -39,15 +110,16 @@ cargo run --offline --locked -p polybius -- chat --base-url http://127.0.0.1:808
 | `crates/zc-contracts` | ported: port traits, events and their reducer, tool input shapes, stored message shapes |
 | `crates/zc-provider`, `zc-provider-node`, `zc-i18n` | ported: provider configuration and registry, built-in provider cache, string tables |
 | `crates/zc-aisdk` | replacement of the AI SDK subset the model adapters call: language model interface, OpenAI-compatible chat provider, the text stream loop, tools, retries; the Anthropic and OpenAI responses providers are still to come |
-| `crates/polybius` | the binary: the chat screen with the agent loop (`chat*.rs`) and three verification commands |
-| `crates/zc-adapters` | partly ported: session storage on SQLite (41 modules), the device, network and file-system adapters, the command execution adapter (shell selection, output files, time limits, stopping the whole process group); the rest is skeleton |
-| `crates/zc-core` | partly ported: the Read, Write, Edit and Bash tools, the system prompt builder; the rest is skeleton |
-| `crates/zc-tui` | partly ported: the transcript model, the tool and thought rows the chat screen draws, the approval panel; the rest is skeleton |
+| `crates/polybius` | the binary: the chat screen with the agent loop, the approval panel, the permission modes and the memory (`chat*.rs`), and three verification commands |
+| `crates/xksm` | XKS-Memory built in: its C core (vendored under `c/`, compiled by the build script against the bundled SQLite), Rust bindings with a generated layout check, and the agent-harness logic (store a turn, recall for a prompt, search, notes, sessions) |
+| `crates/zc-core` | partly ported: the Read, Write, Edit, Bash, Glob and Grep tools, the permission service, the dangerous-command matcher, the system prompt builder; the rest is skeleton |
+| `crates/zc-adapters` | partly ported: session storage on SQLite (41 modules), the device, network and file-system adapters with file and text search, the command execution adapter (shell selection, output files, time limits, stopping the whole process group); the rest is skeleton |
+| `crates/zc-tui` | partly ported: the transcript model, the tool and thought rows, the approval panel, the mode switch; the rest is skeleton |
 | `crates/zc-dwf` | ported: the workflow journal and run types |
 | `crates/zc-bootstrap`, `zc-cli`, `zc-services` | generated skeleton: one empty Rust module per TypeScript file still to port |
 | `lanes/` | working notes of the porting lanes (status, decisions, requests, scripts that pin values against the original) |
 
-The port is driven by a ledger (`ledger/port.tsv`): one row per TypeScript file with its Rust path, measured from the import graph of the original.
+The port is driven by a ledger (`ledger/port.tsv`): one row per TypeScript file with its Rust path, measured from the import graph of the original. Expected values in tests are pinned by running the original, not by reading it.
 
 ## Rules of this repository
 
@@ -57,15 +129,17 @@ The port is driven by a ledger (`ledger/port.tsv`): one row per TypeScript file 
 
 ## Building
 
-Rust 1.99 or newer.
+Rust 1.99 or newer and a C compiler (the build compiles the bundled SQLite and the C core of XKS-Memory).
 
 ```
 cargo build --offline --locked
 cargo test --offline --locked --workspace
 ```
 
+Some tests compare with a reference build of the original that is not part of this repository; without it they skip with a note. One test compares the `xksm` crate with the `xksm` command line tool of XKS-Memory and is skipped where that tool is not installed.
+
 The `x` script, the files under `guard/` and `ledger/tools/`, and the scripts under `lanes/` are development tooling tied to the machine the port is developed on. In the published copy their machine-specific paths are replaced by placeholders (`/path/to/polybius-dev` and similar), so they do not run as published; none of them is needed for a build.
 
 ## Licence
 
-Code translated from upstream ZCode is under the Apache License 2.0 (`LICENSE-APACHE`, notices in `NOTICE.md`). Code translated from ZCodium's own changes and the code written for this port are under the MIT License (`LICENSE`). See `NOTICE-PORT.md`. Vendored crates keep their own licences.
+Code translated from upstream ZCode is under the Apache License 2.0 (`LICENSE-APACHE`, notices in `NOTICE.md`). Code translated from ZCodium's own changes and the code written for this port are under the MIT License (`LICENSE`). See `NOTICE-PORT.md`. The C core of XKS-Memory under `crates/xksm/c` is under the MIT License (`crates/xksm/c/LICENSE`). Vendored crates keep their own licences.

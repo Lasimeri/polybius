@@ -20,16 +20,41 @@ use zc_contracts::interfaces::context_source_port::{
 };
 use zc_contracts::interfaces::file_system_port::FileSystemPort;
 use zc_contracts::interfaces::permission_port::PermissionRuleset;
+use zc_contracts::interfaces::session_port::CollaborationMode;
 use zc_contracts::model::index::model_message_content_to_text;
 use zc_core::context::builder::ContextBuilder;
 use zc_core::context::types::{
     ContextBuilderConfig, ContextMetaUserAttachmentSource, ContextModel, EnvInfo,
 };
+use zc_core::permission::service::PermissionService;
+
+use crate::chat_memory::Memory;
 use zc_core::tool::types::ReadFileStateMap;
 
 /// The provider id the screen's endpoint is known by (the provider options key of the request
 /// and the `<provider>/<model>` name in the environment block).
 pub const PROVIDER_ID: &str = "polybius";
+
+/// The permission mode of a session: the collaboration mode, and plan mode on top of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionMode {
+    /// The collaboration mode (`build` by default, as the TUI starts).
+    pub mode: CollaborationMode,
+    /// Plan mode on top of the mode (`None`: on exactly when the mode is `plan`).
+    pub plan_enabled: Option<bool>,
+    /// The mode plan mode returns to.
+    pub pre_plan_mode: Option<CollaborationMode>,
+}
+
+impl Default for SessionMode {
+    fn default() -> SessionMode {
+        SessionMode {
+            mode: CollaborationMode::Build,
+            plan_enabled: None,
+            pre_plan_mode: None,
+        }
+    }
+}
 
 /// The session state the tools share.
 #[derive(Clone)]
@@ -56,6 +81,15 @@ pub struct ChatSession {
     /// The date of the context prefix, taken when the session starts (ZCodium keeps the
     /// prefix it built for the whole session).
     pub current_date: String,
+    /// The built-in memory (XKS-Memory). Off unless the screen turns it on with
+    /// [`ChatSession::with_memory`], so that no test can write into the user's store.
+    pub memory: Memory,
+    /// The session's permission mode (Shift+Tab, `/mode`, `--mode`).
+    pub mode: Arc<Mutex<SessionMode>>,
+    /// The mode the yolo toggle returns to when it is turned off.
+    pub yolo_return: Arc<Mutex<Option<CollaborationMode>>>,
+    /// The permission service of the session (its session rules live as long as it does).
+    pub permission_service: Arc<PermissionService>,
     /// The project's permission rules: what "Always allow in this project" remembered. ZCodium
     /// keeps them in its session store; the port has none yet, so they last as long as the
     /// chat screen runs (a cleared conversation keeps them: they belong to the project).
@@ -77,8 +111,75 @@ impl ChatSession {
             read_file_state: Arc::new(Mutex::new(ReadFileStateMap::new())),
             env_info: env_info(working_directory),
             current_date: current_date(),
+            memory: Memory::off("not turned on for this session"),
+            mode: Arc::new(Mutex::new(SessionMode::default())),
+            yolo_return: Arc::new(Mutex::new(None)),
+            permission_service: Arc::new(PermissionService::default()),
             project_permission: Arc::new(Mutex::new(PermissionRuleset::default())),
         }
+    }
+
+    /// The session with `memory` (the screen's `Memory::start()`, a test's scratch store).
+    pub fn with_memory(mut self, memory: Memory) -> ChatSession {
+        self.memory = memory;
+        self
+    }
+
+    /// The permission mode now.
+    pub fn mode(&self) -> SessionMode {
+        *self
+            .mode
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Whether the yolo toggle is on: the session is in the original's `guarded` mode (every
+    /// tool call runs without a question, a dangerous command asks once).
+    pub fn yolo_on(&self) -> bool {
+        self.mode().mode == CollaborationMode::Guarded
+    }
+
+    /// THE USER'S ORDER (an addition to the original's mode switch): the yolo toggle (F5,
+    /// `/yolo`, `--yolo`). On switches to `guarded` and remembers the mode it left; off returns
+    /// to that mode (build when there is none). `None` toggles. Returns the status text.
+    pub fn set_yolo(&self, on: Option<bool>) -> String {
+        let on = on.unwrap_or(!self.yolo_on());
+        let mut back = self
+            .yolo_return
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if on {
+            if self.yolo_on() {
+                return "yolo is already on: tool calls run without asking; dangerous commands still ask.".to_string();
+            }
+            *back = Some(self.mode().mode);
+            drop(back);
+            self.set_mode(CollaborationMode::Guarded);
+            return "yolo ON: tool calls run without asking; dangerous commands (rm -rf and its kind) still ask. F5 or /yolo turns it off.".to_string();
+        }
+        if !self.yolo_on() {
+            return "yolo is already off.".to_string();
+        }
+        let mode = back.take().unwrap_or(CollaborationMode::Build);
+        drop(back);
+        self.set_mode(mode);
+        format!(
+            "yolo off: back to {}.",
+            zc_tui::app_mode::format_tui_mode_label(mode.as_str())
+        )
+    }
+
+    /// Switches the collaboration mode (plan mode on top of it is cleared, as a mode switch of
+    /// the TUI does).
+    pub fn set_mode(&self, mode: CollaborationMode) {
+        *self
+            .mode
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = SessionMode {
+            mode,
+            plan_enabled: None,
+            pre_plan_mode: None,
+        };
     }
 
     /// Forgets what the tools have read (a cleared conversation starts a new session state,

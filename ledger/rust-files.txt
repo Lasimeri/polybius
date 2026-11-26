@@ -4,6 +4,7 @@ crates/polybius/src/chat_agent.rs
 crates/polybius/src/chat_approval.rs
 crates/polybius/src/chat_client.rs
 crates/polybius/src/chat_home.rs
+crates/polybius/src/chat_memory.rs
 crates/polybius/src/chat_parts.rs
 crates/polybius/src/chat_session.rs
 crates/polybius/src/chat_state.rs
@@ -20,6 +21,13 @@ crates/polybius/tests/bash_tool.rs
 crates/polybius/tests/file_tools.rs
 crates/polybius/tests/home_file.rs
 crates/polybius/tests/tools.rs
+crates/xksm/build.rs
+crates/xksm/src/ffi.rs
+crates/xksm/src/harness.rs
+crates/xksm/src/layout.rs
+crates/xksm/src/lib.rs
+crates/xksm/src/store.rs
+crates/xksm/tests/against_the_cli.rs
 crates/zc-adapters/src/auth/bigmodel_oauth.rs
 crates/zc-adapters/src/auth/browser.rs
 crates/zc-adapters/src/auth/cli_oauth.rs

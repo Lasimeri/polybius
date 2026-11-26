@@ -26,7 +26,7 @@ fn zc_judge(name: &str, source: Option<&str>, allow: &[&str], banned: &[(bool, &
         return Some(format!("{name}: banned terminal crate"));
     }
     match source {
-        None if name.starts_with("zc-") || name == "polybius" => None,
+        None if name.starts_with("zc-") || name == "polybius" || name == "xksm" => None,
         None => Some(format!("{name}: path package that is not a workspace crate")),
         Some(src) if src != ZC_REGISTRY => Some(format!("{name}: source {src} is not crates.io")),
         Some(_) if !allow.contains(&name) => Some(format!("{name}: not in guard/allow.txt")),

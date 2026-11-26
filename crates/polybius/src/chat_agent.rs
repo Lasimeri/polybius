@@ -43,8 +43,9 @@ use zc_tui::app_model::ToolPartStatus;
 use zc_tui::app_tool_transcript::ToolPartPatch;
 
 use crate::chat_client::{Delta, Endpoint, NetEvent, Sampling, TurnEnd, parse_chunk};
-use crate::chat_parts::{ModelToolResult, PartChange, PartList};
-use crate::chat_session::PROVIDER_ID;
+use crate::chat_memory::{Memory, Role};
+use crate::chat_parts::{ModelToolResult, PartChange, PartKind, PartList};
+use crate::chat_session::{PROVIDER_ID, user_message};
 use crate::chat_tools::ChatTools;
 
 /// Everything one turn needs.
@@ -79,14 +80,92 @@ pub fn spawn_turn(spec: TurnSpec) {
 
 /// Runs a turn on this thread (blocking) and returns how it ended.
 pub fn run_turn(spec: TurnSpec) -> TurnEnd {
+    let mut spec = spec;
+    let session = spec.tools.session().clone();
+    let memory = session.memory.clone();
+    let cwd = session.current_directory();
+    // The built-in memory, on this worker thread before the first request: earlier turns of
+    // other sessions that fit the prompt go in front of it as a meta user message (as the
+    // context prefix is attached), and the prompt is stored.
+    if memory.is_on()
+        && let Some(prompt) = last_user_text(&spec.messages)
+    {
+        if let Some(block) = memory.context(&prompt, &session.session_id) {
+            let at = spec.messages.len().saturating_sub(1);
+            spec.messages
+                .insert(at, user_message(&Memory::reminder(&block)));
+            post(
+                &spec,
+                NetEvent::Recalled {
+                    turn: spec.turn,
+                    block,
+                },
+            );
+        }
+        memory.record(Role::User, &session.session_id, &cwd, &prompt);
+    }
     let mut step_started = Instant::now();
-    let end = turn_loop(&spec, &mut step_started);
+    let mut record = PartList::new();
+    let end = turn_loop(&spec, &mut step_started, &mut record);
+    if memory.is_on() {
+        record_trace(&memory, &session.session_id, &cwd, &record);
+    }
     let _ = spec.tx.send(NetEvent::Ended {
         turn: spec.turn,
         millis: millis_since(step_started),
         end: end.clone(),
     });
     end
+}
+
+/// The text of the turn's prompt: the last user message.
+fn last_user_text(messages: &[ModelMessage]) -> Option<String> {
+    match messages.last()? {
+        ModelMessage::User { content, .. } => Some(match content {
+            Content::Text(text) => text.clone(),
+            Content::Parts(parts) => parts
+                .iter()
+                .filter_map(|part| match part {
+                    UserContentPart::Text(text) => Some(text.text.as_str()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+        }),
+        _ => None,
+    }
+}
+
+/// Stores what the turn produced, in the order it happened, also for a stopped turn: each
+/// thought as thinking, each call as `<Tool>\n<input as compact JSON>` and the text the model
+/// read as its result, each text part as the answer.
+fn record_trace(memory: &Memory, session_id: &str, cwd: &str, record: &PartList) {
+    for part in &record.parts {
+        match &part.kind {
+            PartKind::Thought(thought) if !thought.text.trim().is_empty() => {
+                memory.record(Role::Thinking, session_id, cwd, &thought.text);
+            }
+            PartKind::Tool(call) => {
+                memory.record(
+                    Role::ToolUse,
+                    session_id,
+                    cwd,
+                    &format!(
+                        "{}\n{}",
+                        call.view.tool_name,
+                        zc_json::stringify::to_string(&call.input)
+                    ),
+                );
+                if let Some(result) = &call.result {
+                    memory.record(Role::ToolResult, session_id, cwd, &result.content);
+                }
+            }
+            PartKind::Text(text) if !text.text.trim().is_empty() => {
+                memory.record(Role::Assistant, session_id, cwd, &text.text);
+            }
+            _ => {}
+        }
+    }
 }
 
 fn post(spec: &TurnSpec, event: NetEvent) {
@@ -98,8 +177,7 @@ fn millis_since(started: Instant) -> u64 {
 }
 
 /// The loop of steps.
-fn turn_loop(spec: &TurnSpec, step_started: &mut Instant) -> TurnEnd {
-    let mut record = PartList::new();
+fn turn_loop(spec: &TurnSpec, step_started: &mut Instant, record: &mut PartList) -> TurnEnd {
     let mut ids = 0u64;
     let mut continuations = 0u32;
     let fetch: SharedFetch = spec.fetch.clone().unwrap_or_else(|| {
@@ -127,7 +205,7 @@ fn turn_loop(spec: &TurnSpec, step_started: &mut Instant) -> TurnEnd {
                 },
             );
         }
-        let step = run_step(spec, request, &fetch, *step_started, &mut record, &mut ids);
+        let step = run_step(spec, request, &fetch, *step_started, record, &mut ids);
         match step {
             StepEnd::Stopped => return TurnEnd::Stopped,
             StepEnd::Failed(message) => return TurnEnd::Failed(message),

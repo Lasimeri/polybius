@@ -1,7 +1,42 @@
-# Lane t2 status (stage 1: foreground Bash) -- 2026-11-26
+# Lane t2 status -- 2026-11-26
 
-Stage 1 is done and stopped there. Stages 2 (background, TaskOutput, TaskStop) and 3 (shell
-parser, read-only policy) are not started.
+Stage 1 (foreground Bash) is done and installed. Then, by the user's order, the guarded block
+and the search tools (Glob, Grep; below) are done. Stages 2 and 3 not started.
+
+## Guarded block (simple analysis, guarded matcher, runtime capability)
+- bash_command_parser.rs: real analysis for the simple subset (one command of literal words:
+  ASCII letters/digits, `- _ . / , : = @ % + ^`, non-ASCII alphanumerics; spaces/tabs between
+  words; leading/trailing spaces, tabs, line feeds; first word without `=` and not a reserved
+  word). Proven against unbash by a differential table: 446 generated inputs
+  (lanes/t2/parser_subset_probe.ts, mirrored in the Rust test); 370 are a single plain command
+  in the original, the port reads 287 of them, and all 287 equal the original's analysis byte
+  for byte (SHA-256 of JSON.stringify, positions included). Everything else stays unparseable.
+- guarded/command.rs, options.rs, wrappers.rs, git.rs, find.rs: done (POSIX and Git Bash).
+  121 probed simple commands give the original's verdict, rule and range; the 16 probed
+  commands beyond the subset answer Unsupported here (the original matches 12 of them).
+  guarded/cmd.rs, windows_delete.rs: not ported (Windows; CMD dialect and Git Bash robocopy
+  answer Unsupported).
+- bash.rs `resolve_bash_permission_capability`: guarded branch done + interim rule; read-only
+  branch is stage 3. The call lane t3 must make: lanes/t2/REQUESTS.md R5.
+- Unlocked on the result path (pinned by bash_core_probe.ts): `No matches found` etc. for exit
+  status 1 of simple commands, silent commands (`mkdir a`, `cd /`), `sed -i` as Update.
+  Still not (beyond the subset): `[ -f x ]`, `cat f | grep x`, `mkdir a && cd a`.
+
+### What guarded mode does with a command the analysis cannot read
+- ORIGINAL (permission/service.ts, probed with lanes/t2/guarded_probe.ts): only a `Matched`
+  result yields `userApprovalRule`; `Unsupported` (the original's matcher could not read the
+  command: a parse error, a subshell, an `if` block, an unknown wrapper option, an interpreter
+  like `bash -c`) yields nothing, and guarded mode then ALLOWS the call without a question
+  (`mode.yolo`, "Yolo mode bypasses permission prompts").
+- THIS PORT (interim, until the full parser): the analysis reads far fewer commands, so
+  Unsupported also covers commands the original matches (`rm -rf "build"`, `rm -rf $X`,
+  `cd x && rm -rf y`, `rm -rf *`, `x=1 rm -rf y`, `rm -rf x &`). Therefore
+  `resolve_bash_permission_capability` returns the interim rule `safety.bash.unread-command`
+  for an unreadable command whose words could name a dangerous command (see R5), so guarded
+  mode asks (single use). Unreadable commands without such a word (`ls | wc -l`) run without a
+  question, as in the original. Net effect: every command the original asks about in guarded
+  mode is asked about here too; a few more are asked about (`echo rm -rf x | cat`,
+  `bash -c "rm -rf x"`).
 
 ## Files
 
@@ -9,6 +44,10 @@ parser, read-only policy) are not started.
 - tool_perf.rs: done. Hand-written SHA-256 (zc-core has no hash dependency) gives the
   original's 13 probed `commandHash` values. Not ported (stage 3): the BASH_COMMAND_REGISTRY
   lookup of a single parsed command name (unreachable with the interim parser; answers "other").
+- bash_command_parser.rs: interim, the simple subset read exactly (see the guarded block);
+  the unbash port is stage 3.
+- guarded/command.rs, options.rs, wrappers.rs, git.rs, find.rs, word.rs: done (POSIX, Git
+  Bash); cmd.rs, windows_delete.rs: not ported (Windows).
 - bash_semantics.rs: partial. Ported: permission matcher, isSedInPlaceBashCommand,
   isSilentBashCommand, extractBashSearchText, isBashResultTruncated, stripClaudeCodeHintLines,
   interpretBashReturnCode, isSemanticNonErrorInterpretation, isBashProviderErrorStatus.
@@ -69,7 +108,56 @@ parser, read-only policy) are not started.
 - Generic (non-Bash) child stop: zc_rt supervisor kill_tree with 750 ms SIGKILL delay (signals
   descendants too, not only the group).
 
-## Checks (2026-11-26)
+## Checks of the guarded block (2026-11-26, after 10:30)
+- `ZC_LANE=t2 ./x mine -p zc-core`: 0 errors, 0 warnings; `clippy-mine -p zc-core`: none.
+- `ZC_LANE=t2 ./x test -p zc-core --lib`: 102 passed, 0 failed (new: parser differential
+  446 rows, guarded table 121 + 16 rows, capability, options, updated semantics/metadata/perf).
+- `ZC_LANE=t2 ./x test -p polybius --no-fail-fast`: bash_tool 7/7, agent_loop 3/3,
+  file_tools 3/3, home_file 3/3, tools 3/3 pass; 3 lib tests (chat_view x2, chat_tools
+  `the_default_mode_decides_as_the_original`) and 2 approval.rs tests fail in lane t3's files,
+  which t3 is editing at this moment (none of them calls lane t2 code).
+
+## Search tools (Glob, Grep) -- done
+- THE SWITCH: `polybius::chat_tools_exec::EMBEDDED_SEARCH_BRANCH_ENABLED` (const, false).
+  false = the original's configuration with the embedded-search branch off: Bash (description
+  "Avoid ... `find`, `grep`, `cat`, ..."), Glob, Grep. true = Bash alone with the golden
+  description. `entries_for(bool)` builds either.
+- Model's tool list now (provider order): Bash, Edit, Glob, Grep, Read, Write (plus whatever
+  else the screen registers in its own lane).
+- handlers/glob.rs, handlers/grep.rs: done; definitions equal the original (description and
+  parameters pinned), every result text pinned by lanes/t2/search_probe.ts. Read-only, no
+  approval, `permission: read` with `path`/`input` pattern sources, as Read.
+- zc-adapters fs/index.rs `search` module: searchFiles (walk + glob matcher, newest first),
+  searchText via `rg` from PATH (original's arguments + `-j1`, `--no-ignore-parent`,
+  `--no-ignore-vcs` when the root has no `.git`) and the JavaScript engine as fallback when
+  `rg` is absent or cannot start (ported: about 470 TypeScript lines of the fallback engine and
+  its helpers). The bundled WASM engine and its worker seams are not ported.
+- Grep numeric inputs are truncated to integers (the original passes `String(1.5)` to rg).
+- tool/search/*.rs (description, exposure, history, local_projection, search): NOT ported;
+  they are the deferred-tool search (ToolSearch, DeferredToolCall), not file search, and the
+  screen offers no deferred tools.
+
+## Search tools -- findings (probes)
+- The original's decision (core/src/embedded-search/capability.ts, runtime/methods/
+  embedded-search-branch.ts, handlers/index.ts registerBuiltInTools): the embedded-search
+  branch is ON whenever Bash is available (constant ENABLE_EMBEDDED_SEARCH_BRANCH = true); it
+  never depends on the search binaries. Then Glob and Grep are NOT registered and the Bash
+  description allows find/grep. Its default backend (bootstrap/src/app/embedded-search-
+  backend.ts) is native-binaries bfs/ugrep/rg (env overrides), and the injected shell functions
+  fall back to the system find/grep when bfs/ugrep are absent. The only original configuration
+  with Bash + Glob + Grep is the branch turned off by that global flag ("disabled_by_global_
+  flag"): Bash with the embedded-off description + Glob + Grep, order Bash, Edit, Glob, Grep,
+  Read, Write (probed). That is the configuration to build, per the coordinator's order.
+- searchFiles: JavaScript walk + glob-to-regex, mtime order. searchText: the bundled ripgrep
+  WASM (npm ripgrep 0.3.1 = ripgrep 15.1.0) in a worker, the JavaScript engine as fallback when
+  the WASM cannot run. Under bun the worker cannot resolve "ripgrep"; the probe runs the same
+  call in-process through setRipgrepWorkerFactoryForTests. Real-engine answers differ from the
+  JS fallback (honours .ignore, rg walk order for content/count, multiline lines).
+  Plan: rg on PATH (15.2.0 here) with the original's arguments plus `-j1` and
+  `--no-ignore-parent` (the single-threaded order and the preopen boundary of the WASM build),
+  JS engine when rg is absent; fixture and expected texts in lanes/t2/search_probe.ts.
+
+## Checks of stage 1 (2026-11-26)
 - `ZC_LANE=t2 ./x mine -p zc-core -p zc-adapters -p polybius`: 0 errors, 0 warnings (whole build).
 - `ZC_LANE=t2 ./x clippy-mine -p zc-core -p zc-adapters -p polybius`: no findings.
 - `ZC_LANE=t2 ./x fmt-mine`: applied.

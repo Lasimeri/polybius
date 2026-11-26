@@ -1,0 +1,23 @@
+[package]
+name = "xksm"
+description = "XKS-Memory built into polybius: its C core (vendored and compiled here), a safe Rust interface, and the agent-harness logic (store every turn, recall earlier turns for a prompt, search, notes, sessions)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+publish.workspace = true
+build = "build.rs"
+autobins = false
+autoexamples = false
+autobenches = false
+
+[dependencies]
+libc.workspace = true
+# The C core links to SQLite; this is the SQLite the workspace already bundles for rusqlite.
+libsqlite3-sys = { version = "0.40", features = ["bundled"] }
+
+[build-dependencies]
+cc = "1.11"
+
+[lints]
+workspace = true

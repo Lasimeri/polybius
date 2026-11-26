@@ -122,12 +122,18 @@ struct Driven {
 /// paints the screen and presses the next key sequence of `answers` (`None`: cancel the turn
 /// instead).
 fn drive(dir: &Path, steps: Vec<Canned>, answers: Vec<Option<Vec<&str>>>) -> Driven {
+    let session = ChatSession::new(dir.to_str().unwrap());
+    drive_in(&session, steps, answers)
+}
+
+/// [`drive`] in a session the caller prepared (its mode, its project rules).
+fn drive_in(session: &ChatSession, steps: Vec<Canned>, answers: Vec<Option<Vec<&str>>>) -> Driven {
     let fetch = CannedFetch::new(steps);
     let shared: SharedFetch = fetch.clone();
     let (tx, rx) = mailbox();
     let mut chat = Conversation::new(Some("m".to_string()), None);
     let (turn, messages) = chat.begin_turn("write the file", &[]);
-    let session = ChatSession::new(dir.to_str().unwrap());
+    let session = session.clone();
     let mut tools = ChatTools::new(session.clone());
     tools.set_prompter(Arc::new(ScreenPrompter::new(tx.clone(), turn, session)));
     let cancel = CancelToken::new();
@@ -316,42 +322,159 @@ fn deny_and_escape_tell_the_model_denied_in_tui() {
 }
 
 #[test]
-fn always_allow_in_this_project_remembers_the_path() {
+fn always_allow_in_this_project_grants_the_whole_tool() {
+    // The user's order: "Always allow in this project" on one Write grants every later Write in
+    // this project (the original would grant only a.txt), and the panel says so.
     let dir = scratch("project");
     let path = dir.join("a.txt").display().to_string();
     let other = dir.join("b.txt").display().to_string();
-    // a.txt is approved for the project; the second Write of a.txt runs without a prompt, the
-    // Write of b.txt asks again.
-    let driven = drive(
-        &dir,
+    let session = ChatSession::new(dir.to_str().unwrap());
+    let driven = drive_in(
+        &session,
         vec![
             write_step("call_1", &path, "one\n"),
             write_step("call_2", &path, "two\n"),
             write_step("call_3", &other, "b\n"),
             answer_step("Done."),
         ],
-        vec![Some(vec!["up", "return"]), Some(vec!["return"])],
+        vec![Some(vec!["up", "return"])],
     );
     assert_eq!(driven.end, TurnEnd::Complete);
-    assert_eq!(driven.screens.len(), 2);
-    find(&driven.screens[1], "b.txt");
+    assert_eq!(driven.screens.len(), 1);
+    find(
+        &driven.screens[0],
+        "Always allow grants: every Write call in this project",
+    );
+    assert!(
+        !driven.screens[0]
+            .iter()
+            .any(|row| row.contains("Exact command only"))
+    );
     assert_eq!(
         driven.statuses,
-        [
-            "Permission approved for this project for Write.",
-            "Permission denied for Write."
-        ]
+        ["Permission approved for this project for Write."]
     );
     assert_eq!(fs::read_to_string(dir.join("a.txt")).unwrap(), "two\n");
-    assert!(!dir.join("b.txt").exists());
+    assert_eq!(fs::read_to_string(dir.join("b.txt")).unwrap(), "b\n");
     assert_eq!(
         tool_rows(&driven.chat),
         [
             (ToolPartStatus::Completed, None),
             (ToolPartStatus::Completed, None),
-            (ToolPartStatus::Failed, Some("Denied in TUI".to_string()))
+            (ToolPartStatus::Completed, None)
         ]
     );
+    // The rule holds for the next turn of the session.
+    let third = dir.join("c.txt").display().to_string();
+    let next = drive_in(
+        &session,
+        vec![write_step("call_4", &third, "c\n"), answer_step("Done.")],
+        Vec::new(),
+    );
+    assert!(next.screens.is_empty());
+    assert_eq!(fs::read_to_string(dir.join("c.txt")).unwrap(), "c\n");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// The user's order for Bash: "Always allow in this project" on one command lets a different
+/// Bash command run without the panel; a Write still asks; a dangerous command still asks, with
+/// the single-use confirmation (Allow once, Deny).
+#[test]
+fn always_allow_on_bash_covers_other_commands_but_not_dangerous_ones_or_writes() {
+    let dir = scratch("bash-tool-rule");
+    let session = ChatSession::new(dir.to_str().unwrap());
+    let path = dir.join("w.txt").display().to_string();
+    let driven = drive_in(
+        &session,
+        vec![
+            bash_step("call_1", "echo one > one.txt"),
+            bash_step("call_2", "echo two > two.txt"),
+            write_step("call_3", &path, "w\n"),
+            bash_step("call_4", "rm -rf one.txt"),
+            answer_step("Done."),
+        ],
+        vec![
+            Some(vec!["up", "return"]),
+            Some(vec!["return"]),
+            Some(vec!["return"]),
+        ],
+    );
+    assert_eq!(driven.end, TurnEnd::Complete);
+    // Three panels: the first Bash command, the Write, the dangerous command.
+    assert_eq!(driven.screens.len(), 3);
+    // (Rows wrap at the panel's width: the needles are the first rows' words.)
+    find(
+        &driven.screens[0],
+        "Always allow grants: every Bash command in this project",
+    );
+    find(&driven.screens[0], "(dangerous commands still ask)");
+    find(&driven.screens[1], "Approval required: Write");
+    let dangerous = &driven.screens[2];
+    find(dangerous, "Approval required: Bash");
+    find(
+        dangerous,
+        "Dangerous command requires your approval for this",
+    );
+    assert!(
+        !dangerous
+            .iter()
+            .any(|row| row.contains("Always allow in this project"))
+    );
+    assert_eq!(
+        driven.statuses,
+        [
+            "Permission approved for this project for Bash.",
+            "Permission denied for Write.",
+            "Permission denied for Bash."
+        ]
+    );
+    assert_eq!(fs::read_to_string(dir.join("two.txt")).unwrap(), "two\n");
+    assert!(dir.join("one.txt").exists(), "the denied rm did not run");
+    assert!(!dir.join("w.txt").exists());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// Guarded mode (the user's "yolo"): commands run without the panel; a dangerous one asks once
+/// (Allow once, Deny); yolo mode asks for nothing at all.
+#[test]
+fn guarded_mode_asks_only_before_dangerous_commands_and_yolo_never_asks() {
+    let dir = scratch("guarded");
+    let session = ChatSession::new(dir.to_str().unwrap());
+    session.set_mode(zc_contracts::interfaces::session_port::CollaborationMode::Guarded);
+    let path = dir.join("g.txt").display().to_string();
+    let driven = drive_in(
+        &session,
+        vec![
+            bash_step("call_1", "echo hi > hi.txt"),
+            write_step("call_2", &path, "g\n"),
+            bash_step("call_3", "rm -rf hi.txt"),
+            answer_step("Done."),
+        ],
+        vec![Some(vec!["return"])],
+    );
+    assert_eq!(driven.end, TurnEnd::Complete);
+    assert_eq!(driven.screens.len(), 1);
+    let panel = &driven.screens[0];
+    find(panel, "Dangerous command requires your approval for this");
+    find(panel, "  Allow once");
+    assert!(
+        !panel
+            .iter()
+            .any(|row| row.contains("Always allow in this project"))
+    );
+    // The input box's title is the mode while it is drawn; here the panel replaced it.
+    assert_eq!(driven.statuses, ["Permission denied for Bash."]);
+    assert_eq!(fs::read_to_string(dir.join("g.txt")).unwrap(), "g\n");
+    assert!(dir.join("hi.txt").exists());
+
+    session.set_mode(zc_contracts::interfaces::session_port::CollaborationMode::Yolo);
+    let yolo = drive_in(
+        &session,
+        vec![bash_step("call_4", "rm -rf hi.txt"), answer_step("Done.")],
+        Vec::new(),
+    );
+    assert!(yolo.screens.is_empty());
+    assert!(!dir.join("hi.txt").exists());
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -381,10 +504,11 @@ fn a_turn_stopped_while_the_panel_is_open_cancels_the_request() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// A long multi-line Bash command before it runs: as in the original
-/// (lanes/t3/approval_long_command_probe.ts), the input row shows the command itself (not JSON)
-/// cut at 120 cells with a visible `...`, and the scope row `Exact command only: <command>`
-/// shows the whole command; on the screen every line of it is painted, none is cut off.
+/// A long multi-line Bash command before it runs. The original
+/// (lanes/t3/approval_long_command_probe.ts) cuts the input row at 120 cells with `...` and
+/// shows the whole command in its scope row `Exact command only: <command>`; with the user's
+/// tool-wide "always allow" that scope row is gone, so the input row carries the whole command,
+/// uncut, and every line of it is painted.
 #[test]
 fn a_long_multi_line_command_is_shown_whole_before_it_runs() {
     let dir = scratch("long-command");
@@ -405,13 +529,12 @@ fn a_long_multi_line_command_is_shown_whole_before_it_runs() {
     let screen = &driven.screens[0];
     let top = find(screen, "Approval required: Bash");
     find(screen, "High risk tools require explicit approval");
-    // The input row: the command's first lines, then the cut marked with `...` (the original's
-    // 120 cells: `line 3: printf 'value %d\n' 2 >> out....`).
-    let input_end = find(screen, "2 >> out....");
-    assert!(input_end > top);
-    // The scope row: every line of the command, in order, the first after the label.
-    let scope = find(screen, "Exact command only: line 1:");
-    let mut at = scope;
+    // The input row: every line of the command, in order, nothing cut.
+    assert!(!screen.iter().any(|row| row.contains("out....")));
+    assert!(!screen.iter().any(|row| row.contains("Exact command only")));
+    // (The transcript's tool row above the panel shows the command too: look below the title.)
+    let first = top + find(&screen[top..], "line 1: printf");
+    let mut at = first;
     for (index, line) in lines.iter().enumerate().skip(1) {
         let row = screen[at + 1..]
             .iter()
@@ -434,7 +557,73 @@ fn a_long_multi_line_command_is_shown_whole_before_it_runs() {
             .take(2)
             .any(|row| row.contains("7 >> out.txt"))
     );
-    assert!(find(screen, "> Deny") > at);
+    // Then what "Always allow" grants, then the choices.
+    let grants = find(screen, "Always allow grants: every Bash command");
+    assert!(grants > at);
+    assert!(find(screen, "> Deny") > grants);
     assert_eq!(driven.statuses, ["Permission denied for Bash."]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// The input box's title of `session`'s mode, as the screen draws it.
+fn input_title(session: &ChatSession) -> String {
+    let chat = Conversation::new(Some("m".to_string()), None);
+    let ui = Ui {
+        mode: session.mode().mode,
+        ..Ui::default()
+    };
+    paint_screen(&chat, &ui)
+        .into_iter()
+        .find(|row| row.contains("\u{256d}\u{2500} ") && !row.contains("Approval"))
+        .unwrap_or_default()
+}
+
+/// THE USER'S YOLO TOGGLE (F5, `/yolo`): on, a plain Bash command and a Write run without the
+/// panel and `rm -rf x` asks once; off, the plain command asks again; the input box's title
+/// changes each time.
+#[test]
+fn the_yolo_toggle_turns_questions_off_except_for_dangerous_commands() {
+    let dir = scratch("yolo-toggle");
+    let session = ChatSession::new(dir.to_str().unwrap());
+    assert!(input_title(&session).contains(" Build "));
+    assert!(session.set_yolo(None).starts_with("yolo ON:"));
+    assert!(
+        input_title(&session).contains("YOLO ON: dangerous commands still ask (f5 off)"),
+        "{}",
+        input_title(&session)
+    );
+    let path = dir.join("y.txt").display().to_string();
+    let on = drive_in(
+        &session,
+        vec![
+            bash_step("call_1", "echo y > plain.txt"),
+            write_step("call_2", &path, "y\n"),
+            bash_step("call_3", "rm -rf x"),
+            answer_step("Done."),
+        ],
+        vec![Some(vec!["return"])],
+    );
+    assert_eq!(on.end, TurnEnd::Complete);
+    assert_eq!(on.screens.len(), 1, "only the dangerous command asks");
+    find(
+        &on.screens[0],
+        "Dangerous command requires your approval for this",
+    );
+    assert_eq!(fs::read_to_string(dir.join("plain.txt")).unwrap(), "y\n");
+    assert_eq!(fs::read_to_string(dir.join("y.txt")).unwrap(), "y\n");
+
+    assert_eq!(session.set_yolo(None), "yolo off: back to Build.");
+    assert!(input_title(&session).contains(" Build "));
+    let off = drive_in(
+        &session,
+        vec![
+            bash_step("call_4", "echo z > plain.txt"),
+            answer_step("Done."),
+        ],
+        vec![Some(vec!["return"])],
+    );
+    assert_eq!(off.screens.len(), 1, "the plain command asks again");
+    find(&off.screens[0], "High risk tools require explicit approval");
+    assert_eq!(fs::read_to_string(dir.join("plain.txt")).unwrap(), "y\n");
     let _ = fs::remove_dir_all(&dir);
 }

@@ -102,6 +102,57 @@ pub enum ToolRuntimeScope {
     Subagent,
 }
 
+/// What a tool's runtime permission resolvers see besides the input
+/// (`ToolRuntimePermissionCapabilityContext`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ToolRuntimePermissionCapabilityContext {
+    /// The session's collaboration mode (guarded mode looks for dangerous commands).
+    pub mode: Option<zc_contracts::interfaces::session_port::CollaborationMode>,
+    /// The shell the command will run in.
+    pub bash_shell_selection: Option<ExecutionShellSelection>,
+    /// Main agent or subagent.
+    pub runtime_scope: Option<ToolRuntimeScope>,
+    /// The directory the call starts in.
+    pub working_directory: Option<String>,
+    /// The workspace root.
+    pub workspace_root: Option<String>,
+}
+
+/// What a tool's runtime reading of one input changes in its declared capability
+/// (`ToolRuntimePermissionCapability`; Bash: a read-only command, a dangerous command's guarded
+/// rule).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolRuntimePermissionCapability {
+    /// The guarded-mode rule of a dangerous command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_approval_rule: Option<String>,
+    /// Allowed in plan mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_in_plan_mode: Option<bool>,
+    /// Destructive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destructive: Option<bool>,
+    /// Asks by default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs_approval: Option<bool>,
+    /// Read-only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_only: Option<bool>,
+    /// Needs the user's interaction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires_user_interaction: Option<bool>,
+    /// The risk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub risk_level: Option<RiskLevel>,
+    /// What the call may touch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_effect_scope: Option<ModelToolSideEffectScope>,
+    /// Overrides of the permission spec.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission: Option<crate::permission::service::PermissionCapabilitySpec>,
+}
+
 /// Receives the session events a handler publishes while it runs.
 pub type ToolEventEmitter = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 
@@ -331,6 +382,22 @@ pub type ToolError = Box<CoreError>;
 
 /// `setWorkingDirectory`.
 pub type WorkingDirectorySetter = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// A tool's own reading of the permission rules that name it (`ToolPermissionRulePolicy`,
+/// returned by `resolvePermissionRulePolicy`): whether the rules of one behaviour apply to the
+/// call, and the rules an approval offers to remember.
+pub trait ToolPermissionRulePolicy: Send + Sync {
+    /// True when `rules` (all of `behavior`, all naming the tool) apply to the call.
+    fn evaluate_rules(
+        &self,
+        behavior: zc_contracts::interfaces::permission_port::PermissionRuleBehavior,
+        rules: &[zc_contracts::interfaces::permission_port::PermissionRuleValue],
+    ) -> bool;
+    /// The rules an approval of the call offers to remember.
+    fn suggested_permission_updates(
+        &self,
+    ) -> Vec<zc_contracts::interfaces::permission_port::PermissionUpdate>;
+}
 
 /// A semantic input check that runs before hooks and permissions.
 pub type ToolInputValidator =

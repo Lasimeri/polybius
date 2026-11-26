@@ -27,6 +27,18 @@ pub fn reply_rows(
     let inner = width.saturating_sub(2).max(1);
     let muted = theme.style(Role::TextMuted);
     let streaming = reply.phase == Phase::Streaming;
+    // One dim row when the built-in memory recalled earlier turns for this prompt.
+    if let Some(count) = reply.recalled {
+        let noun = if count == 1 { "turn" } else { "turns" };
+        indented(
+            out,
+            vec![Line::plain(
+                format!("memory: {count} earlier {noun} recalled"),
+                muted,
+            )],
+        );
+        out.push(Line::empty());
+    }
     for part in &reply.parts.parts {
         match &part.kind {
             PartKind::Thought(thought) => {

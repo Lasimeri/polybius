@@ -11,11 +11,13 @@
 //!   yet; the request therefore never carries `bashPrelude` (the original's answer when embedded
 //!   search is off). The tool description is the caller's choice
 //!   ([`CreateBashToolEntryOptions::embedded_search_enabled`]).
-//! - NOT YET PORTED (lane t2, stage 3, they need the read-only policy and the guarded matcher):
-//!   `isBashInputReadOnly`, `isBashInputConcurrencySafe`, `checkBashInputPermissions`,
-//!   `resolveBashPermissionCapability`, the entry's `resolvePermissionCapability` and
-//!   `resolvePermissionRulePolicy` (the Rust `ToolEntry` has no such fields yet), and
-//!   `applyBashReadFileStateEffects` (`bash-read-file-state.ts`, which reads the parsed command).
+//! - `resolveBashPermissionCapability` is [`resolve_bash_permission_capability`]: its guarded
+//!   branch is ported, with one interim addition (see the function); its read-only branch
+//!   (`isRuntimeReadOnlyBashCommand`) needs the read-only policy and answers nothing yet. The
+//!   Rust `ToolEntry` has no resolver field, so the screen's permission gate calls the function.
+//! - NOT YET PORTED (lane t2, stage 3, they need the read-only policy): `isBashInputReadOnly`,
+//!   `isBashInputConcurrencySafe`, `checkBashInputPermissions`, `resolvePermissionRulePolicy`,
+//!   and `applyBashReadFileStateEffects` (`bash-read-file-state.ts`).
 //! - `formatPersistedModelContent` and `outputSchema` have no `ToolEntry` field; the output
 //!   schema is the declaration's.
 
@@ -48,6 +50,7 @@ use super::bash_background_lifecycle::{
     BashBackgroundLifecycleMode, BashBackgroundLifecycleResult,
 };
 use super::bash_background_policy::is_bash_auto_background_eligible;
+use super::bash_command_parser::analyze_bash_command;
 use super::bash_cwd_policy::{BashCwdPolicyInput, decide_bash_cwd_policy};
 use super::bash_metadata::read_string_property;
 pub use super::bash_metadata::{
@@ -61,6 +64,7 @@ use super::bash_output::{
 };
 use super::bash_prompt::{BashProviderDescriptionInput, create_bash_provider_description};
 use super::bash_semantics::{BashPermissionMatcher, prepare_bash_permission_matcher_for_command};
+use super::guarded::command::{DangerousCommandResult, match_dangerous_command};
 use super::tool_perf::attach_tool_execution_telemetry;
 use crate::tool::bash_timeout_policy::{
     BashTimeoutPolicy, DEFAULT_BASH_TIMEOUT_POLICY, resolve_bash_timeout_ms,
@@ -68,8 +72,19 @@ use crate::tool::bash_timeout_policy::{
 use crate::tool::path_policy::{ToolPathOperation, resolve_tool_working_directory};
 use crate::tool::types::{
     ToolEntry, ToolError, ToolExecutionContext, ToolExecutionModelContext, ToolHandler,
-    ToolMetadata,
+    ToolMetadata, ToolRuntimePermissionCapability, ToolRuntimePermissionCapabilityContext,
 };
+use zc_contracts::interfaces::execution_port::ExecutionShellSelectionDialect;
+use zc_contracts::interfaces::session_port::CollaborationMode;
+
+/// The dialect the guarded matcher reads a command in while the session's shell selection is
+/// not set yet: POSIX, as the read-only reading assumes (`GUARDED_DEFAULT_DIALECT`).
+const GUARDED_DEFAULT_DIALECT: ExecutionShellSelectionDialect =
+    ExecutionShellSelectionDialect::Posix;
+
+/// The rule id of the port's interim guarded question (see
+/// [`resolve_bash_permission_capability`]); not a rule of the original.
+pub const INTERIM_UNREAD_DANGEROUS_RULE: &str = "safety.bash.unread-command";
 
 const MAX_INLINE_OUTPUT_BYTES: i64 = 30_000;
 const MAX_RUNTIME_PERSISTED_OUTPUT_BYTES: i64 = 5 * 1024 * 1024 * 1024;
@@ -81,6 +96,94 @@ pub fn get_bash_prompt(timeout_policy: &BashTimeoutPolicy) -> String {
         embedded_search_enabled: false,
         max_timeout_ms: timeout_policy.max_timeout_ms,
     })
+}
+
+/// What one Bash input changes in the tool's permission capability
+/// (`resolveBashPermissionCapability`).
+///
+/// - Guarded mode: a dangerous command (`guarded::command::match_dangerous_command` answers
+///   `Matched`) carries its rule (`user_approval_rule`, for example
+///   `safety.bash.remove-critical-path`), which the permission service turns into a single-use
+///   question. The original asks for nothing else: a command its matcher cannot read
+///   (`Unsupported`, a real parse error there) runs without a question (`mode.yolo`).
+/// - INTERIM (until the full shell parser, lane t2 stage 3): the port reads only the simple
+///   subset of commands, so `Unsupported` also covers commands the original reads and may
+///   match (`rm -rf "build"`, `cd x && rm -rf y`). For such a command (POSIX or Git Bash shell,
+///   unparseable here) whose text could hold a dangerous command (a word, after quote and
+///   backslash removal, named `rm`, `find`, `dd`, `mount`, `umount`, `mkfs`, `mkfs.<type>`,
+///   `rsync` or `robocopy`, or `git` together with `reset`, `clean`, `push`, `checkout`,
+///   `restore`, `stash` or `worktree`), the capability carries [`INTERIM_UNREAD_DANGEROUS_RULE`]
+///   so that the question is asked. Every command the original asks about is therefore asked
+///   about here too; some it lets through are asked about as well.
+/// - Read-only commands (`isRuntimeReadOnlyBashCommand`, which needs the read-only policy) are
+///   not ported yet: no capability.
+pub fn resolve_bash_permission_capability(
+    input: &Value,
+    context: Option<&ToolRuntimePermissionCapabilityContext>,
+) -> Option<ToolRuntimePermissionCapability> {
+    let command = read_string_property(input, "command").filter(|command| !command.is_empty())?;
+    let context = context?;
+    if context.mode != Some(CollaborationMode::Guarded) {
+        return None;
+    }
+    let dialect = context
+        .bash_shell_selection
+        .as_ref()
+        .map_or(GUARDED_DEFAULT_DIALECT, |selection| selection.dialect);
+    let rule = match match_dangerous_command(command, dialect) {
+        DangerousCommandResult::Matched { rule_id, .. } => Some(rule_id),
+        DangerousCommandResult::Unsupported
+            if matches!(
+                dialect,
+                ExecutionShellSelectionDialect::Posix | ExecutionShellSelectionDialect::GitBash
+            ) && analyze_bash_command(command).has_parse_errors
+                && may_hold_dangerous_command(command) =>
+        {
+            Some(INTERIM_UNREAD_DANGEROUS_RULE.to_string())
+        }
+        _ => None,
+    };
+    rule.map(|rule| ToolRuntimePermissionCapability {
+        user_approval_rule: Some(rule),
+        ..ToolRuntimePermissionCapability::default()
+    })
+}
+
+/// Whether the words of an unreadable command could name a dangerous command (see
+/// [`resolve_bash_permission_capability`]).
+fn may_hold_dangerous_command(command: &str) -> bool {
+    let joined = command.replace("\\\n", "");
+    let unquoted: String = joined
+        .chars()
+        .filter(|character| !matches!(character, '\'' | '"' | '\\'))
+        .collect();
+    let tokens: Vec<&str> = unquoted
+        .split(|character: char| {
+            character.is_whitespace()
+                || matches!(
+                    character,
+                    ';' | '&' | '|' | '(' | ')' | '<' | '>' | '`' | '$' | '{' | '}' | '=' | ','
+                )
+        })
+        .filter(|token| !token.is_empty())
+        .map(|token| token.rsplit('/').next().unwrap_or(token))
+        .collect();
+    let named = |name: &str| tokens.iter().any(|token| token.eq_ignore_ascii_case(name));
+    let mkfs = tokens
+        .iter()
+        .any(|token| token.len() > 5 && token[..5].eq_ignore_ascii_case("mkfs."));
+    let dangerous_names = [
+        "rm", "find", "dd", "mount", "umount", "mkfs", "rsync", "robocopy",
+    ];
+    let git_subcommands = [
+        "reset", "clean", "push", "checkout", "restore", "stash", "worktree",
+    ];
+    dangerous_names.iter().any(|name| named(name))
+        || mkfs
+        || tokens
+            .iter()
+            .any(|token| token.eq_ignore_ascii_case("rm.exe"))
+        || (named("git") && git_subcommands.iter().any(|name| named(name)))
 }
 
 /// The permission matcher of a call's command; `None` when the input has no string `command`.
@@ -831,5 +934,74 @@ mod tests {
             Some(get_bash_prompt(&DEFAULT_BASH_TIMEOUT_POLICY))
         );
         assert!(prepare_bash_permission_matcher(&json!({ "command": 1 })).is_none());
+    }
+
+    #[test]
+    fn guarded_mode_asks_for_dangerous_commands() {
+        // Original (lanes/t2/guarded_probe.ts, `capability` rows): guarded `rm -rf x` and
+        // `rm -rf "x"` carry safety.bash.remove-critical-path, `git push -f` carries
+        // safety.bash.git-push-force; build mode and a missing mode carry nothing; a legacy
+        // shell carries nothing. `ls -la` gets the read-only capability there (stage 3 here).
+        let mode = |mode: Option<CollaborationMode>| ToolRuntimePermissionCapabilityContext {
+            mode,
+            ..ToolRuntimePermissionCapabilityContext::default()
+        };
+        let rule = |command: &str, context: &ToolRuntimePermissionCapabilityContext| {
+            resolve_bash_permission_capability(&json!({ "command": command }), Some(context))
+                .and_then(|capability| capability.user_approval_rule)
+        };
+        let guarded = mode(Some(CollaborationMode::Guarded));
+        assert_eq!(
+            rule("rm -rf x", &guarded).as_deref(),
+            Some("safety.bash.remove-critical-path")
+        );
+        assert_eq!(
+            rule("git push -f", &guarded).as_deref(),
+            Some("safety.bash.git-push-force")
+        );
+        assert_eq!(
+            rule("rm -rf x", &mode(Some(CollaborationMode::Build))),
+            None
+        );
+        assert_eq!(rule("ls -la", &guarded), None);
+        assert_eq!(rule("rm x", &guarded), None);
+        assert!(
+            resolve_bash_permission_capability(&json!({ "command": "rm -rf x" }), None).is_none()
+        );
+        assert!(resolve_bash_permission_capability(&json!({}), Some(&guarded)).is_none());
+        // Interim: commands this port cannot read yet but the original matches.
+        for command in [
+            "rm -rf \"x\"",
+            "cd x && rm -rf y",
+            "x=1 rm -rf y",
+            "r''m -rf x",
+            "git push origin '+main'",
+            "/sbin/mkfs.ext4 \"/dev/x\"",
+        ] {
+            assert_eq!(
+                rule(command, &guarded).as_deref(),
+                Some(INTERIM_UNREAD_DANGEROUS_RULE),
+                "{command}"
+            );
+        }
+        // Unreadable commands without a dangerous word pass, as the original lets any
+        // unreadable or harmless command pass in guarded mode.
+        for command in [
+            "ls | wc -l",
+            "cat \"a b\"",
+            "echo $HOME",
+            "git log --oneline | head",
+        ] {
+            assert_eq!(rule(command, &guarded), None, "{command}");
+        }
+        let legacy = ToolRuntimePermissionCapabilityContext {
+            mode: Some(CollaborationMode::Guarded),
+            bash_shell_selection: Some(serde_json::from_value(json!({
+                "dialect": "legacy-shell", "source": "legacy-fallback", "display": { "name": "system shell" }
+            })).unwrap()),
+            ..ToolRuntimePermissionCapabilityContext::default()
+        };
+        assert_eq!(rule("rm -rf x", &legacy), None);
+        assert_eq!(rule("rm -rf \"x\"", &legacy), None);
     }
 }

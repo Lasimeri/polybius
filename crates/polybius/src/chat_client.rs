@@ -178,6 +178,19 @@ pub enum NetEvent {
         /// How it ended.
         end: TurnEnd,
     },
+    /// The built-in memory recalled earlier turns for the turn's prompt (the block XKS-Memory
+    /// hands to a harness; its first line is its heading).
+    Recalled {
+        /// The turn the event belongs to.
+        turn: u64,
+        /// The block.
+        block: String,
+    },
+    /// A text for the transcript that the model does not see (a `/memory` answer).
+    Notice {
+        /// The text.
+        text: String,
+    },
     /// A tool call of the turn waits for the user, or stopped waiting (the approval queue and
     /// status of the permission requester, `chat_approval`).
     Approval {

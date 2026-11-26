@@ -1,9 +1,9 @@
 //! `chat_approval`: approving tool calls on the chat screen, as ZCodium's TUI does it.
 //!
-//! A call the gate answers with "ask" (`chat_tools::DefaultModeGate`) goes to the
+//! A call the gate answers with "ask" (`chat_tools::SessionGate`) goes to the
 //! [`ScreenPrompter`] on the turn's worker thread. It builds the permission request the executor
-//! builds (`permission-request.ts`: the decision's reason, rule, risk and scope, the suggested
-//! rules of `permission-suggestions.ts`) and hands it to the TUI's requester
+//! builds (`permission-request.ts`: the decision's reason, rule, risk and scope, the session's
+//! mode, the options policy, the suggested rules) and hands it to the TUI's requester
 //! (`zc_tui::app_permission`), which queues an approval prompt for the screen and waits. The
 //! screen (`chat::App`) keeps the queue, draws the first prompt as the approval panel in place of
 //! the input box ([`bottom_panel`], from `zc_tui::app_approval_panel`) and routes every key to it
@@ -14,29 +14,38 @@
 //! adds the request's rules to the project's ruleset (`apply_permission_updates`), which the gate
 //! consults on every later call.
 //!
+//! THE USER'S ORDER (a deliberate deviation): "Always allow in this project" grants the whole tool
+//! ([`tool_wide_permission_updates`]), and the panel says so in a row under the input
+//! ([`tool_wide_scope_row`]); the original suggests a rule for the call's subject (path, command,
+//! command prefix from the tool's rule policy) and shows Bash's scope rows.
+//!
 //! Differences: the project's rules live in the chat session (ZCodium persists them in its
-//! session store, which the port does not have yet); the request's `optionsPolicy` is not set
-//! (the TUI panel does not read it); the TUI answers allow or deny only, so `modify` (an input the
+//! session store, which the port does not have yet; they last until the screen exits); the TUI
+//! answers allow or deny only, so `modify` (an input the
 //! user edited) and `escalate` cannot arrive from it: `modify` would run the call unchanged and
 //! `escalate` is denied with its reason, as the executor does.
 
 use std::sync::Arc;
 
 use zc_contracts::events::session_events::PermissionDecision;
-use zc_contracts::interfaces::permission_port::{PermissionApprovalMode, PermissionBrokerRequest};
-use zc_contracts::interfaces::session_port::CollaborationMode;
+use zc_contracts::interfaces::permission_port::{
+    PermissionApprovalMode, PermissionBrokerRequest, PermissionRuleBehavior, PermissionRuleValue,
+    PermissionUpdate, PermissionUpdateType,
+};
 use zc_core::tool::executor::permission_rules::apply_permission_updates;
-use zc_core::tool::executor::permission_suggestions::build_default_permission_updates;
 use zc_rt::{CancelToken, Sender};
 use zc_term::event::{KeyCode, KeyEvent};
 use zc_term::theme::Role;
 use zc_term::wrap::{self, Span};
+use zc_tui::app_approval::{decisions_for_approval, preview_permission_input};
 use zc_tui::app_approval_panel::{ApprovalRowTone, approval_panel};
+use zc_tui::app_model::ApprovalDecision;
 use zc_tui::app_model::ApprovalPrompt;
 use zc_tui::app_permission::{
     ApprovalQueueUpdate, TuiPermissionRequesterInput, TuiRequestPermission,
     create_tui_permission_requester,
 };
+use zc_tui::app_terminal_width::word_wrapped_line_count;
 
 use crate::chat_client::NetEvent;
 use crate::chat_session::ChatSession;
@@ -142,7 +151,7 @@ pub fn broker_request(
     let suggested = if ask.approval_mode == Some(PermissionApprovalMode::UserOnce) {
         Vec::new()
     } else {
-        build_default_permission_updates(&call.name, &call.input, None)
+        tool_wide_permission_updates(&call.name)
     };
     PermissionBrokerRequest {
         approval_mode: ask.approval_mode,
@@ -153,7 +162,7 @@ pub fn broker_request(
         tool_call_id: call.id.clone(),
         tool_name: call.name.clone(),
         input: call.input.clone(),
-        mode: CollaborationMode::Build,
+        mode: session.mode().mode,
         rule_id: ask.rule_id.clone(),
         reason: ask
             .reason
@@ -162,9 +171,38 @@ pub fn broker_request(
         risk_level: ask.risk_level,
         side_effect_scope: Some(ask.side_effect_scope),
         suggested_permission_updates: Some(suggested),
-        options_policy: None,
+        options_policy: ask.options_policy,
         requested_at: now_ms,
         origin: None,
+    }
+}
+
+/// THE USER'S ORDER (a deliberate deviation from the original, which suggests the call's
+/// subject: the path, the command or a command prefix): "Always allow in this project" grants
+/// the whole tool, a rule without content. The permission service then allows every later call
+/// of the tool in this project (a rule for Edit also covers Write, as the original's rule
+/// matching has it); a dangerous Bash command still asks (`chat_tools::SessionGate`).
+pub fn tool_wide_permission_updates(tool_name: &str) -> Vec<PermissionUpdate> {
+    vec![PermissionUpdate {
+        type_: PermissionUpdateType::AddRules,
+        behavior: PermissionRuleBehavior::Allow,
+        rules: vec![PermissionRuleValue {
+            tool_name: tool_name.to_string(),
+            rule_content: None,
+        }],
+    }]
+}
+
+/// The panel row that says what "Always allow in this project" grants (the user's order; the
+/// original shows `Exact command only: ...` or `Command prefix: ...` for Bash and nothing else).
+pub fn tool_wide_scope_row(tool_name: &str) -> String {
+    match tool_name {
+        "Bash" => {
+            "Always allow grants: every Bash command in this project (dangerous commands still ask)"
+                .to_string()
+        }
+        "Edit" => "Always allow grants: every Edit and Write call in this project".to_string(),
+        other => format!("Always allow grants: every {other} call in this project"),
     }
 }
 
@@ -175,25 +213,44 @@ pub fn bottom_panel(
     status: Option<String>,
 ) -> BottomPanel {
     let view = approval_panel(approval, Some(content_width as f64));
+    let width = content_width.max(1);
+    let row_of = |text: String, role: Role, height: usize| {
+        // The original's height (`wordWrappedLineCount`), or more when the screen's wrapping
+        // needs more rows (it keeps indentation the count trims): a row is never cut, so the
+        // whole command stays readable.
+        let drawn = wrap::wrap(&[Span::plain(text.clone())], width).len();
+        PanelRow {
+            height: u16::try_from(height.max(drawn)).unwrap_or(u16::MAX),
+            text,
+            role,
+        }
+    };
+    let mut rows = Vec::new();
+    for row in view.rows {
+        let key = row.key.clone();
+        // The whole command, never cut: the original cuts the input row at 120 cells but shows
+        // the whole command in its scope row (`Exact command only: <command>`); with the user's
+        // tool-wide rule that row is gone, so the input row carries the whole command instead.
+        let text = if key == "input" && approval.request.tool_name == "Bash" {
+            preview_permission_input(&approval.request.input)
+        } else {
+            row.text
+        };
+        let height = word_wrapped_line_count(&text, width as f64);
+        rows.push(row_of(text, role_of(row.fg), height));
+        // The user's order: say what "Always allow in this project" grants, under the input.
+        if key == "input"
+            && decisions_for_approval(&approval.request).contains(&ApprovalDecision::AllowProject)
+        {
+            let text = tool_wide_scope_row(&approval.request.tool_name);
+            let height = word_wrapped_line_count(&text, width as f64);
+            rows.push(row_of(text, Role::TextMuted, height));
+        }
+    }
     BottomPanel {
         title: view.title,
         border: role_of(view.border),
-        rows: view
-            .rows
-            .into_iter()
-            .map(|row| {
-                // The original's height (`wordWrappedLineCount`), or more when the screen's
-                // wrapping needs more rows (it keeps indentation the count trims): a row is never
-                // cut, so the whole command of the scope row stays readable.
-                let drawn =
-                    wrap::wrap(&[Span::plain(row.text.clone())], content_width.max(1)).len();
-                PanelRow {
-                    height: u16::try_from(row.height.max(drawn)).unwrap_or(u16::MAX),
-                    text: row.text,
-                    role: role_of(row.fg),
-                }
-            })
-            .collect(),
+        rows,
         status,
     }
 }
@@ -256,8 +313,9 @@ mod tests {
         assert_eq!(name(KeyCode::Tab), "");
     }
 
-    /// The request carries the decision's fields and the default rule of the call's subject; a
-    /// single-use approval suggests none; a decision without a reason gets the executor's text.
+    /// The request carries the decision's fields, the session's mode and the tool-wide rule (the
+    /// user's order); a single-use approval suggests none; a decision without a reason gets the
+    /// executor's text; the panel says what "Always allow" grants.
     #[test]
     fn the_broker_request_is_the_executors() {
         let session = ChatSession::new("/w");
@@ -278,8 +336,14 @@ mod tests {
             risk_level: RiskLevel::Medium,
             side_effect_scope: ToolSideEffectScope::Workspace,
             approval_mode: None,
+            options_policy: None,
         };
+        session.set_mode(zc_contracts::interfaces::session_port::CollaborationMode::Guarded);
         let broker = broker_request(&request, &ask, &session, 3, 7);
+        assert_eq!(
+            broker.mode,
+            zc_contracts::interfaces::session_port::CollaborationMode::Guarded
+        );
         assert!(broker.request_id.starts_with("perm_"));
         assert_eq!(broker.reason, "Tool has side effects and requires approval");
         assert_eq!(broker.rule_id, "mode.build.sideEffect");
@@ -288,7 +352,7 @@ mod tests {
         assert_eq!(broker.requested_at, 7);
         assert_eq!(
             serde_json::to_value(&broker.suggested_permission_updates).unwrap(),
-            json!([{"type": "addRules", "behavior": "allow", "rules": [{"toolName": "Write", "ruleContent": "/w/a.txt"}]}])
+            json!([{"type": "addRules", "behavior": "allow", "rules": [{"toolName": "Write"}]}])
         );
         ask.reason = None;
         ask.approval_mode = Some(PermissionApprovalMode::UserOnce);
@@ -314,12 +378,25 @@ mod tests {
             [
                 Role::Warning,
                 Role::TextMuted,
+                Role::TextMuted,
                 Role::Text,
                 Role::Text,
                 Role::Accent,
                 Role::TextMuted
             ]
         );
-        assert_eq!(panel.height(), 10);
+        assert_eq!(
+            panel.rows[2].text,
+            "Always allow grants: every Write call in this project"
+        );
+        assert_eq!(panel.height(), 11);
+        assert_eq!(
+            tool_wide_scope_row("Bash"),
+            "Always allow grants: every Bash command in this project (dangerous commands still ask)"
+        );
+        assert_eq!(
+            tool_wide_scope_row("Edit"),
+            "Always allow grants: every Edit and Write call in this project"
+        );
     }
 }

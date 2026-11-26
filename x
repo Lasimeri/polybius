@@ -12,13 +12,14 @@
 #   ./x js <script> [args]                             run your script under bun (no network) to observe the npm reference
 #   ./x fmt [cargo fmt arguments]                      coordinator only (formats whole crates)
 #
-# ZC_LANE selects the lane (default "main"): target directory target/<lane>, 2 build jobs.
+# ZC_LANE selects the lane (default "main"): target directory target/<lane>, up to 8 build jobs.
 set -eu
 BASE=/path/to/polybius-dev
 STATE=$BASE/guard-manifest
 lane=${ZC_LANE:-main}
 case $lane in '' | *[!a-z0-9-]*) echo "x: ZC_LANE must be a lane name (a-z, 0-9, -)" >&2; exit 64 ;; esac
-if [ "$lane" = main ]; then jobs=12; else jobs=2; fi
+# Up to 8 build jobs for every lane (ZC_JOBS overrides).
+jobs=${ZC_JOBS:-8}
 export CARGO_HOME="$BASE/cargo-home" CARGO_TARGET_DIR="$BASE/target/$lane"
 # Tests that compare with the reference tree beside the repository skip when it is missing (a
 # public clone has none); here it must exist, so its absence is a failure.

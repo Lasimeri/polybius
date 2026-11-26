@@ -14,10 +14,11 @@
 //! `isBashReadOnlyCommand`, `isSimpleReadOnlyBashCommand`, `isRuntimeReadOnlyBashCommand`,
 //! `hasBestEffortWritePattern`.
 //!
-//! Until the shell parser lands every command that is not blank reads as unparseable
-//! (`bash_command_parser`), so the functions here give the original's answers for an
-//! unparseable command: exit status 1 gets no semantic reading, no command is silent, `sed -i`
-//! is not recognised, and the permission matcher matches every pattern.
+//! Until the full shell parser lands, `bash_command_parser` reads the simple commands (one
+//! command of literal words) exactly as the original does and reports every other command as
+//! unparseable; the functions here give the original's answers for both: for a simple command
+//! the same reading, for an unparseable one no semantic reading of exit status 1, not silent,
+//! no `sed -i`, and a permission matcher that matches every pattern.
 //!
 //! `interpretBashReturnCode` takes a `Pick<ExecutionResult, ...>`; here that is
 //! [`BashReturnCodeFacts`]. `isBashProviderErrorStatus` reads an untyped record, here a JSON
@@ -432,16 +433,33 @@ mod tests {
                 "{command}"
             );
         }
-        // Stage 3 (parser) rows of the probe: `grep x f` exit 1 reads "No matches found" there;
-        // with the interim parser it is a plain exit code.
-        assert_eq!(
-            interpret_bash_return_code(
-                "grep x f",
-                facts(ExecutionStatus::Failed, Some(1), None, None)
-            )
-            .as_deref(),
-            Some("Command exited with code 1")
-        );
+        // Exit status 1 of the probe's rows, read by the simple-command analysis exactly as
+        // the original reads it. `[ -f x ]` and `cat f | grep x` are beyond that subset until
+        // the full parser (stage 3): there they read "Condition is false" and "No matches
+        // found", here a plain exit code.
+        let exit_one = [
+            ("grep x f", "No matches found"),
+            ("rg x", "No matches found"),
+            ("find / -name x", "Some directories were inaccessible"),
+            ("diff a b", "Files differ"),
+            ("test -f x", "Condition is false"),
+            ("git diff --quiet", "Files differ"),
+            ("git -C /r grep x", "No matches found"),
+            ("rg x; exit 1", "Command exited with code 1"),
+            ("[ -f x ]", "Command exited with code 1"),
+            ("cat f | grep x", "Command exited with code 1"),
+        ];
+        for (command, expected) in exit_one {
+            assert_eq!(
+                interpret_bash_return_code(
+                    command,
+                    facts(ExecutionStatus::Failed, Some(1), None, None)
+                )
+                .as_deref(),
+                Some(expected),
+                "{command}"
+            );
+        }
         assert_eq!(
             semantic_exit_one_interpretation("rg"),
             Some("No matches found")
@@ -523,11 +541,25 @@ mod tests {
     }
 
     #[test]
-    fn unparseable_commands_are_not_silent_and_not_sed_edits() {
-        for command in ["mkdir a", "mkdir a && cd a", "ls", "", "rm -rf $X"] {
+    fn silent_commands_and_sed_edits_equal_the_original_in_the_simple_subset() {
+        // Original: mkdir a, `mkdir a && cd a` and `mkdir a || true` are silent; the two lists
+        // are beyond the simple subset here (stage 3) and read as not silent.
+        assert!(is_silent_bash_command("mkdir a"));
+        assert!(is_silent_bash_command("cd /"));
+        for command in [
+            "mkdir a && cd a",
+            "mkdir a || true",
+            "ls",
+            "cp a b; echo done",
+            "",
+            "rm -rf $X",
+            "touch a | cat",
+        ] {
             assert!(!is_silent_bash_command(command), "{command}");
         }
-        assert!(!is_sed_in_place_bash_command("sed -i s/a/b/ f"));
+        assert!(is_sed_in_place_bash_command("sed -i s/a/b/ f"));
+        assert!(is_sed_in_place_bash_command("sed --in-place=.bak s/a/b/ f"));
+        assert!(!is_sed_in_place_bash_command("sed s/a/b/ f"));
         assert!(is_semantic_non_error_interpretation(Some("Files differ")));
         assert!(!is_semantic_non_error_interpretation(None));
     }
@@ -535,9 +567,11 @@ mod tests {
     #[test]
     fn the_permission_matcher_and_its_patterns() {
         assert!(!prepare_bash_permission_matcher_for_command("   ")("ls:*"));
-        assert!(prepare_bash_permission_matcher_for_command("ls -la")(
+        assert!(prepare_bash_permission_matcher_for_command("ls | wc")(
             "anything"
         ));
+        let simple = prepare_bash_permission_matcher_for_command("git log --oneline");
+        assert!(simple("git log:*") && simple("git *") && !simple("git status:*"));
         assert!(matches_bash_permission_pattern(
             "git log:*",
             "git log --oneline"

@@ -10,6 +10,7 @@
 
 use std::collections::BTreeSet;
 
+use zc_contracts::interfaces::session_port::CollaborationMode;
 use zc_term::cell::{Color, Style};
 use zc_term::event::{KeyCode, Mods};
 use zc_term::node::{Border, Edges, Node, NodeId, Size};
@@ -17,6 +18,7 @@ use zc_term::theme::{Role, Theme};
 use zc_term::widgets::scroll::ScrollState;
 use zc_term::widgets::textarea::TextArea;
 use zc_term::wrap::{self, Line, Span};
+use zc_tui::app_mode_command::{filter_mode_options, mode_command_query, mode_description};
 
 use crate::chat_state::{Conversation, Item, Phase, Reply, compact_count, seconds};
 use crate::chat_tool_view::reply_rows;
@@ -41,15 +43,27 @@ pub const SPINNER_FRAMES: [&str; 10] = [
 pub const SPINNER_FRAME_MS: u64 = 80;
 
 /// The slash commands of the chat screen: name and what it does.
-pub const COMMANDS: [(&str, &str); 7] = [
+pub const COMMANDS: [(&str, &str); 10] = [
     ("/clear", "clear the conversation"),
     ("/model", "show the models, or switch: /model <id>"),
+    (
+        "/mode",
+        "Show or switch permission mode: build, edit, plan, yolo, or guarded",
+    ),
+    (
+        "/yolo",
+        "yolo on or off (f5): tool calls run without asking, dangerous commands still ask",
+    ),
     (
         "/system",
         "show the instructions; /system reload, or a custom system prompt: /system <text>",
     ),
     ("/copy", "copy the last answer to the clipboard"),
     ("/retry", "send the last prompt again"),
+    (
+        "/memory",
+        "the built-in memory: /memory, WORDS, search WORDS, all WORDS, sessions, remember TEXT, last",
+    ),
     ("/help", "list commands and keys"),
     ("/quit", "leave"),
 ];
@@ -86,6 +100,10 @@ pub struct Ui {
     pub panel: Option<BottomPanel>,
     /// The names of the tools the model is offered (named on the empty screen).
     pub tools: Vec<String>,
+    /// The session's permission mode (the input box's title, the sidebar, the mode list).
+    pub mode: CollaborationMode,
+    /// The built-in memory's state for the sidebar (`on, N memories` or `off: <reason>`).
+    pub memory: String,
 }
 
 /// A panel in place of the input box, drawn as the original's approval panel: a rounded box
@@ -148,6 +166,8 @@ impl Default for Ui {
             flash: None,
             panel: None,
             tools: Vec::new(),
+            mode: CollaborationMode::Build,
+            memory: "off".to_string(),
         }
     }
 }
@@ -288,8 +308,10 @@ pub fn build(frame: &Frame<'_>) -> Node {
     let bar_rows = panel_rows + box_rows + 1;
     let mut bar = vec![Node::spacer().height(Size::Fixed(1))];
     if !suggestions.is_empty() {
+        let current_mode = mode_command_query(&frame.composer.text()).map(|_| frame.ui.mode);
         bar.push(
-            command_panel(&suggestions, selected, m.bottom, theme).height(Size::Fixed(panel_rows)),
+            command_panel(&suggestions, selected, m.bottom, theme, current_mode)
+                .height(Size::Fixed(panel_rows)),
         );
     }
     match &frame.ui.panel {
@@ -654,6 +676,55 @@ pub fn command_suggestions(text: &str) -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
+/// How the screen names a mode. The original's labels, except the two the user's word "yolo"
+/// would confuse: `guarded` is the user's yolo (every tool call runs, a dangerous command asks
+/// once; F5 and `/yolo` toggle it), so it is shown as `yolo`; the original's `yolo` (nothing
+/// asks at all) is shown as `Unrestricted`.
+pub fn screen_mode_label(mode: CollaborationMode) -> &'static str {
+    match mode {
+        CollaborationMode::Plan => "Plan",
+        CollaborationMode::Build => "Build",
+        CollaborationMode::Edit => "Edit",
+        CollaborationMode::Guarded => "yolo",
+        CollaborationMode::Yolo => "Unrestricted",
+        CollaborationMode::Auto => "Auto",
+    }
+}
+
+/// The mode list's text of a mode: the original's description, with the screen's label in
+/// front for the two modes it renames.
+fn mode_row_description(mode: CollaborationMode) -> &'static str {
+    match mode {
+        CollaborationMode::Guarded => {
+            "yolo: Full access with single-use confirmation for explicit dangerous commands."
+        }
+        CollaborationMode::Yolo => "Unrestricted: Edit and run commands with fewer confirmations.",
+        other => mode_description(other),
+    }
+}
+
+/// The `/mode <id>` command of each switchable mode, as the mode list runs it.
+const MODE_COMMANDS: [(&str, CollaborationMode); 4] = [
+    ("/mode plan", CollaborationMode::Plan),
+    ("/mode build", CollaborationMode::Build),
+    ("/mode guarded", CollaborationMode::Guarded),
+    ("/mode yolo", CollaborationMode::Yolo),
+];
+
+/// The modes a `/mode` draft lists (`filterModeOptions` of app-mode-command.ts), as command
+/// rows: `/mode <id>` and the mode's description.
+pub fn mode_suggestions(text: &str) -> Vec<(&'static str, &'static str)> {
+    filter_mode_options(text)
+        .iter()
+        .filter_map(|option| {
+            MODE_COMMANDS
+                .iter()
+                .find(|(_, mode)| *mode == option.id)
+                .map(|(command, mode)| (*command, mode_row_description(*mode)))
+        })
+        .collect()
+}
+
 /// Rows the command panel shows at most, as in the original.
 pub const COMMAND_VISIBLE: usize = 6;
 
@@ -663,7 +734,10 @@ pub fn open_suggestions(text: &str, ui: &Ui) -> (Vec<(&'static str, &'static str
     if ui.command_dismissed {
         return (Vec::new(), 0);
     }
-    let all = command_suggestions(text);
+    let all = match mode_command_query(text) {
+        Some(_) => mode_suggestions(text),
+        None => command_suggestions(text),
+    };
     let selected = ui.command_index.min(all.len().saturating_sub(1));
     (all, selected)
 }
@@ -717,6 +791,7 @@ fn command_panel(
     selected: usize,
     inner: usize,
     theme: &Theme,
+    current_mode: Option<CollaborationMode>,
 ) -> Node {
     let width = inner.saturating_sub(4);
     let (start, end) = command_window(suggestions.len(), selected);
@@ -730,15 +805,32 @@ fn command_panel(
                 ("  ", theme.style(Role::Text))
             };
             let head = format!("{marker}{name:<9}");
-            let rest = wrap::truncate_with_ellipsis(summary, width.saturating_sub(head.len()));
+            // The mode list marks the session's mode as the original's (`<description>  current`).
+            let is_current = current_mode.is_some_and(|mode| {
+                MODE_COMMANDS
+                    .iter()
+                    .any(|(command, listed)| command == name && *listed == mode)
+            });
+            // The marker stays visible when the description is cut.
+            let marker_text = if is_current { "  current" } else { "" };
+            let room = width.saturating_sub(head.len() + marker_text.len());
+            let rest = format!(
+                "{}{marker_text}",
+                wrap::truncate_with_ellipsis(summary, room)
+            );
             Line::new(vec![
                 Span::new(head, name_style),
                 Span::new(rest, theme.style(Role::TextMuted)),
             ])
         })
         .collect();
+    let title = if current_mode.is_some() {
+        " Modes "
+    } else {
+        " Commands "
+    };
     Node::boxed(Border::Rounded, Node::lines(lines).pad_xy(1, 0))
-        .title(vec![Span::new(" Commands ", theme.style(Role::Border))])
+        .title(vec![Span::new(title, theme.style(Role::Border))])
         .border_style(theme.style(Role::Border))
         .fill(theme.style(Role::BackgroundMenu))
 }
@@ -764,19 +856,31 @@ fn input_box(frame: &Frame<'_>, m: &Metrics, editor_rows: u16) -> Node {
     let theme = frame.theme;
     let border = theme.style(Role::BorderActive);
     let model = frame.chat.model.as_deref().unwrap_or("no model");
-    let host = format!(" {} | ", frame.host);
-    let mode = "direct";
+    let host = format!(" {}", frame.host);
     let room = m
         .editor
-        .saturating_sub(wrap::natural_width(&[Span::plain(host.clone())], 1) + mode.len());
+        .saturating_sub(wrap::natural_width(&[Span::plain(host.clone())], 1));
     let model_line = Line::new(vec![
         Span::new(
             wrap::truncate_with_ellipsis(model, room.max(1)),
             theme.style(Role::Text),
         ),
         Span::new(host, theme.style(Role::TextMuted)),
-        Span::new(mode, theme.style(Role::Warning)),
     ]);
+    // The box's title is the permission mode, as the original's input pane titles itself
+    // (`inputPaneTitle`); the user's yolo toggle (guarded) and the original's yolo carry marked
+    // titles that cannot be missed or confused.
+    let (title, title_style) = match frame.ui.mode {
+        CollaborationMode::Guarded => (
+            " YOLO ON: dangerous commands still ask (f5 off) ".to_string(),
+            theme.style(Role::Warning).bold(),
+        ),
+        CollaborationMode::Yolo => (
+            " UNRESTRICTED: nothing asks ".to_string(),
+            theme.style(Role::Error).bold(),
+        ),
+        mode => (format!(" {} ", screen_mode_label(mode)), border),
+    };
     Node::boxed(
         Border::Rounded,
         Node::column(vec![
@@ -788,7 +892,7 @@ fn input_box(frame: &Frame<'_>, m: &Metrics, editor_rows: u16) -> Node {
         ])
         .pad_xy(1, 0),
     )
-    .title(vec![Span::new(" Input ", border)])
+    .title(vec![Span::new(title, title_style)])
     .border_style(border)
     .fill(theme.style(Role::BackgroundPanel))
     .height(Size::Fixed(editor_rows + 3))
@@ -1007,6 +1111,12 @@ fn sidebar(frame: &Frame<'_>) -> Node {
     ];
     let (word, role) = status_word(chat);
     lines.push(row("status", word.to_string(), theme.style(role)));
+    lines.push(row(
+        "mode",
+        screen_mode_label(frame.ui.mode).to_string(),
+        theme.style(Role::Warning),
+    ));
+    lines.push(row("memory", frame.ui.memory.clone(), text));
     let prompts = chat
         .items
         .iter()
@@ -1148,6 +1258,11 @@ fn sidebar(frame: &Frame<'_>) -> Node {
     } else {
         "thinking: folded"
     };
+    let yolo = if frame.ui.mode == CollaborationMode::Guarded {
+        "yolo: ON"
+    } else {
+        "yolo: off"
+    };
     for (key, what) in [
         ("enter", "send"),
         ("shift+enter", "newline (or ctrl+j)"),
@@ -1156,6 +1271,8 @@ fn sidebar(frame: &Frame<'_>) -> Node {
         ("f2", mouse),
         ("f3", thinking),
         ("f4", "sidebar"),
+        ("f5", yolo),
+        ("shift+tab", "permission mode"),
         ("ctrl+c", "quit"),
     ] {
         lines.push(row(key, what.to_string(), text));
@@ -1344,13 +1461,15 @@ mod tests {
         assert!(find(&screen, "5x5 grid").contains("A 5x5 grid of letters."));
         // The square sits right of the input box: its first row beside the box's top border,
         // the name beside the status row, which is the last row inside the shell padding.
-        let top = find(&screen, " Input ");
+        // The box is titled with the permission mode, as the original's input pane.
+        let top = find(&screen, " Build ");
         assert!(
             top.contains('\u{256d}') && top.trim_end().ends_with("A B C D E"),
             "{top}"
         );
         let model = find(&screen, "test-model");
-        assert!(model.contains("127.0.0.1:9 | direct"), "{model}");
+        assert!(model.contains("test-model 127.0.0.1:9"), "{model}");
+        assert!(!model.contains("direct"), "{model}");
         assert!(model.trim_end().ends_with("Q R S T U"), "{model}");
         // 90 tokens over the 1.8 s between the first piece and the end; context 1,290 of 8,000.
         let status = &screen[22];
@@ -1703,13 +1822,74 @@ mod tests {
         let first = screen_for(0);
         assert!(find(&first, "/clear").contains("> /clear"));
         assert!(find(&first, "/model").contains("  /model"));
-        // Six rows are shown: the seventh command is below the window.
+        // Six rows are shown: the seventh and eighth commands are below the window.
         assert!(!first.iter().any(|line| line.contains("/quit")));
-        let third = screen_for(2);
-        assert!(find(&third, "/system").contains("> /system"));
-        assert!(find(&third, "/clear").contains("  /clear"));
-        let last = screen_for(6);
+        let fifth = screen_for(4);
+        assert!(find(&fifth, "/system").contains("> /system"));
+        assert!(find(&fifth, "/clear").contains("  /clear"));
+        let last = screen_for(9);
         assert!(find(&last, "/quit").contains("> /quit"));
         assert!(!last.iter().any(|line| line.contains("/clear")));
+    }
+
+    /// `/mode` lists the four modes with the original's descriptions, marks the current one, and
+    /// the input box and the sidebar name the mode.
+    #[test]
+    fn the_mode_list_the_input_title_and_the_sidebar_show_the_mode() {
+        let theme = Theme::dark();
+        let chat = Conversation::new(Some("m".to_string()), None);
+        let scroll = ScrollState::following();
+        let ui = Ui {
+            mode: CollaborationMode::Guarded,
+            ..Ui::default()
+        };
+        let draw = |composer: &TextArea| {
+            let frame = Frame {
+                chat: &chat,
+                composer,
+                scroll: &scroll,
+                theme: &theme,
+                ui: &ui,
+                host: "h",
+                cols: 140,
+                rows: 60,
+            };
+            let tree = layout(&build(&frame), Rect::from_size(140, 60));
+            let mut grid = Grid::new(140, 60);
+            paint(&tree, &mut grid);
+            grid.text_lines()
+        };
+        let listed = draw(&TextArea::with_text("/mode"));
+        find(&listed, " Modes ");
+        assert!(find(&listed, "/mode plan").contains("> /mode plan"));
+        // The original's descriptions, with the screen's names for the two renamed modes.
+        let guarded = find(&listed, "/mode guarded");
+        assert!(
+            guarded.contains("yolo: Full access with single-use"),
+            "{guarded}"
+        );
+        assert!(guarded.contains("  current"), "{guarded}");
+        assert!(!find(&listed, "/mode build").contains("current"));
+        assert!(find(&listed, "/mode yolo").contains("Unrestricted: Edit and run commands"));
+        // Filtered as the original filters (its descriptions and ids).
+        assert_eq!(
+            mode_suggestions("/mode y"),
+            [(
+                "/mode yolo",
+                "Unrestricted: Edit and run commands with fewer confirmations."
+            )]
+        );
+        // The yolo toggle's marked title in the input box, its key and the mode in the sidebar.
+        let idle = draw(&TextArea::new());
+        assert!(
+            idle.iter().any(|row| row.contains(
+                "\u{256d}\u{2500} YOLO ON: dangerous commands still ask (f5 off) \u{2500}"
+            )),
+            "{}",
+            idle.join("\n")
+        );
+        assert!(find(&idle, "mode  ").contains("yolo"));
+        assert!(find(&idle, "f5  ").contains("yolo: ON"));
+        assert!(find(&idle, "memory  ").contains("off"));
     }
 }

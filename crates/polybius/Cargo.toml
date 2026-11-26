@@ -22,6 +22,7 @@ zc-contracts = { path = "../zc-contracts" }
 zc-core = { path = "../zc-core" }
 zc-adapters = { path = "../zc-adapters" }
 zc-tui = { path = "../zc-tui" }
+xksm = { path = "../xksm" }
 serde.workspace = true
 serde_json.workspace = true
 

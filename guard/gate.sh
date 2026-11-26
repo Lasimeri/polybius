@@ -20,7 +20,7 @@ HOOKBIN=$HOME/.claude/hooks/rustport-guard
 SETTINGS=$HOME/.claude/settings.json
 BAN_RS='(?<![A-Za-z0-9_-])(ratatui|crossterm|termion|termwiz)|(?<![A-Za-z0-9_-])termina(?![A-Za-z])|(?<![A-Za-z0-9_-])(cursive|tui|tui_[a-z0-9_]+)::'
 BAN_TOML='(?<![A-Za-z0-9_/.-])(tui-[a-z0-9-]*|tui|cursive[a-z0-9_-]*)"?\s*=|"(tui|tui-[a-z0-9-]*|cursive[a-z0-9_-]*)"'
-COORD_CRATES='zc-term polybius'
+COORD_CRATES='zc-term polybius xksm'
 
 guard_hashes() { # $1 = tree; prints "<sha256>  <relative path>" for every guard file, sorted
     (cd "$1" && {
@@ -64,7 +64,7 @@ lockbad=$(awk -v allowfile="$tree/guard/allow.txt" -v banfile="$tree/guard/banne
         n++
         for (i = 1; i <= nb; i++) { split(ban[i], p, " ")
             if ((p[1] == "exact" && name == p[2]) || (p[1] == "prefix" && index(name, p[2]) == 1)) { print name ": banned"; return } }
-        if (src == "") { if (name !~ /^zc-/ && name != "polybius") print name ": path package outside the workspace"; return }
+        if (src == "") { if (name !~ /^zc-/ && name != "polybius" && name != "xksm") print name ": path package outside the workspace"; return }
         if (src != "registry+https://github.com/rust-lang/crates.io-index") { print name ": source " src; return }
         if (!(name in allow)) print name ": not in allow.txt"
     }
@@ -79,7 +79,7 @@ vnames=$(for d in "$tree"/vendor/*/; do awk '/^\[package\]/{p=1} p && /^name = /
 if [ "$vnames" = "$(LC_ALL=C sort -u "$tree/guard/allow.txt")" ]; then ok "vendor/ crate names equal allow.txt ($(echo "$vnames" | wc -l) names)"; else bad "vendor/ crate names differ from allow.txt"; fi
 
 # 4. manifests: no git, patch, replace, rename, alternate registry or outside path
-manbad=$(cd "$tree" && grep -nHP '^\s*\[(patch|replace)|\bgit\s*=|\bpackage\s*=|\bregistry\s*=|\bpath\s*=\s*"(?!\.\./zc-[a-z0-9-]+"|\.\./polybius")' Cargo.toml crates/*/Cargo.toml || true)
+manbad=$(cd "$tree" && grep -nHP '^\s*\[(patch|replace)|\bgit\s*=|\bpackage\s*=|\bregistry\s*=|\bpath\s*=\s*"(?!\.\./zc-[a-z0-9-]+"|\.\./polybius"|\.\./xksm")' Cargo.toml crates/*/Cargo.toml || true)
 if [ -z "$manbad" ]; then ok "manifests: no git, patch, replace, rename or outside-path dependency"; else bad "manifests:"; echo "$manbad"; fi
 
 # 5. no banned terminal crate name in manifests or Rust files

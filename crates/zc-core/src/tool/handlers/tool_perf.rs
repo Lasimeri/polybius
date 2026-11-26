@@ -11,9 +11,10 @@
 //!   and the dependency set is closed. It is checked against the original's hashes.
 //! - `elapsedMsSince` reads the clock it is given instead of `Date.now()`.
 //! - NOT YET PORTED (lane t2, stage 3): the lookup of a single safe command name in
-//!   `BASH_COMMAND_REGISTRY` (`generated/bash-command-registry.ts`). Until the shell parser
-//!   lands, `analyze_bash_command` never reports exactly one parsed command, so
-//!   [`classify_safe_command_identity`] cannot reach that lookup; the branch answers `"other"`.
+//!   `BASH_COMMAND_REGISTRY` (`generated/bash-command-registry.ts`). Until then a single
+//!   parsed command (the simple subset of `bash_command_parser`) gets its count and the name
+//!   `"other"` where the original names a registered executable (`echo`, `ls`, ...). Telemetry
+//!   only; nothing the model reads.
 
 use std::sync::OnceLock;
 
@@ -246,6 +247,17 @@ pub fn attach_tool_execution_telemetry<T: ToolTelemetryCarrier>(
         output.set_tool_execution_telemetry(perf);
     }
     output
+}
+
+/// The lowercase hex SHA-256 of `data` (the crate's tests compare digests the original printed).
+#[cfg(test)]
+pub(crate) fn sha256_hex(data: &[u8]) -> String {
+    let mut hash = Sha256::new();
+    hash.update(data);
+    hash.finish()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 // ---- SHA-256 (FIPS 180-4) ----

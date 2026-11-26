@@ -1,9 +1,11 @@
-//! The command tools of the chat screen (Bash, TaskOutput, TaskStop): which of them the model
-//! is offered and which ports run their commands. This file is the whole contact surface
-//! between the screen and the command lane: `chat_tools` and `chat_session` call these two
-//! functions and nothing else of it.
+//! The command and search tools of the chat screen (Bash, Glob, Grep; TaskOutput and TaskStop
+//! later): which of them the model is offered and which ports run their commands. This file is
+//! the whole contact surface between the screen and the command lane: `chat_tools` and
+//! `chat_session` call these two functions and nothing else of it.
 //!
-//! State (lane t2, stage 1): Bash runs in the foreground through the ported execution adapter
+//! Which search tools are offered is one switch, [`EMBEDDED_SEARCH_BRANCH_ENABLED`].
+//!
+//! State (lane t2): Bash runs in the foreground through the ported execution adapter
 //! (`zc_adapters::exec`). TaskOutput and TaskStop and the background lifecycle come with
 //! stage 2, so `bash_background` stays empty (the Bash tool then reports `run_in_background` as
 //! unsupported, as ZCodium does for a foreground-only port).
@@ -13,9 +15,8 @@
 //! there too. Difference: ZCodium uses `os.tmpdir()` for both, which is `/tmp` when `TMPDIR` is
 //! unset; this screen never writes to `/tmp` (the user's rule): it uses `TMPDIR` when that is
 //! set and not under `/tmp`, else `<storage>/cli/tmp`.
-//! The Bash description is the one with embedded search on, equal to ZCodium's request
-//! (ref/golden/req-001.json); the screen injects no embedded-search shell functions, so `find`
-//! and `grep` run the system's programs.
+//! Glob and Grep search through the session's file-system port (`zc_adapters::fs`: its own
+//! walk for Glob, `rg` from `PATH` or the JavaScript engine for Grep).
 //! The adapter is made on the first command, so that a session that never runs one starts no
 //! thread and touches no file.
 
@@ -31,6 +32,8 @@ use zc_contracts::interfaces::session_port::PortError;
 use zc_core::tool::bash_timeout_policy::resolve_bash_timeout_policy;
 use zc_core::tool::handlers::bash::{CreateBashToolEntryOptions, create_bash_tool_entry};
 use zc_core::tool::handlers::bash_background_lifecycle::BashBackgroundLifecycleExecutionPort;
+use zc_core::tool::handlers::glob::glob_tool_entry;
+use zc_core::tool::handlers::grep::grep_tool_entry;
 use zc_core::tool::types::ToolEntry;
 use zc_rt::CancelToken;
 use zc_shared::runtime_env::EnvRecord;
@@ -46,11 +49,32 @@ pub struct ExecPorts {
 
 /// The command tools offered to the model, in registration order.
 pub fn entries() -> Vec<ToolEntry> {
+    entries_for(EMBEDDED_SEARCH_BRANCH_ENABLED)
+}
+
+/// THE SEARCH SWITCH of the screen. ZCodium's embedded-search branch
+/// (`ENABLE_EMBEDDED_SEARCH_BRANCH` in core/src/embedded-search/capability.ts) is on whenever
+/// Bash is available: then no Glob and no Grep are offered, the Bash description allows `find`
+/// and `grep`, and shell functions route them to bundled bfs/ugrep/rg. This port ships none of
+/// those programs and the user asked for search tools, so the screen runs the original's
+/// configuration with the branch off: Bash with the description that discourages `find` and
+/// `grep`, plus the dedicated Glob and Grep tools. Set to `true` for the other configuration
+/// (Bash alone, the description of ref/golden/req-001.json).
+pub const EMBEDDED_SEARCH_BRANCH_ENABLED: bool = false;
+
+/// The command and search tools for either configuration of the search switch, in
+/// registration order (`registerBuiltInTools` skips Glob and Grep when the branch is on).
+pub fn entries_for(embedded_search_branch_enabled: bool) -> Vec<ToolEntry> {
     let policy = resolve_bash_timeout_policy(|key| std::env::var(key).ok());
-    vec![create_bash_tool_entry(CreateBashToolEntryOptions {
+    let mut entries = vec![create_bash_tool_entry(CreateBashToolEntryOptions {
         bash_timeout_policy: Some(policy),
-        embedded_search_enabled: Some(true),
-    })]
+        embedded_search_enabled: Some(embedded_search_branch_enabled),
+    })];
+    if !embedded_search_branch_enabled {
+        entries.push(glob_tool_entry());
+        entries.push(grep_tool_entry());
+    }
+    entries
 }
 
 /// The ports of a new session.
@@ -168,7 +192,12 @@ mod tests {
             .iter()
             .map(|entry| entry.metadata.name.clone())
             .collect();
-        assert_eq!(names, ["Bash"]);
+        assert_eq!(names, ["Bash", "Glob", "Grep"]);
+        let embedded: Vec<String> = entries_for(true)
+            .iter()
+            .map(|entry| entry.metadata.name.clone())
+            .collect();
+        assert_eq!(embedded, ["Bash"]);
         let port = LazyExecutionAdapter::new(screen_adapter_options);
         assert!(port.adapter.get().is_none());
         assert!(port.close().is_ok());

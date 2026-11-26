@@ -190,6 +190,12 @@ fn contents(turn: &Turn) -> Vec<&str> {
 
 #[test]
 fn the_bash_definition_is_the_golden_one() {
+    // The golden request ran with the embedded-search branch on; the screen's search switch
+    // (`EMBEDDED_SEARCH_BRANCH_ENABLED`) is off, so the golden text is checked on the entry of
+    // the other configuration, and the parameters on the screen's entry (they do not depend on
+    // the switch).
+    let embedded = polybius::chat_tools_exec::entries_for(true);
+    let definition_description = embedded[0].metadata.description.clone();
     let dir = scratch("definition");
     let set = tools(&dir).tool_set();
     let (_, definition) = set
@@ -219,13 +225,336 @@ fn the_bash_definition_is_the_golden_one() {
         .find(|tool| tool["function"]["name"] == "Bash")
         .expect("Bash is in the golden request");
     assert_eq!(
-        definition.description.as_deref(),
+        definition_description.as_deref(),
         bash["function"]["description"].as_str()
     );
     assert_eq!(
         zc_json::stringify::to_string(&definition.input_schema),
         zc_json::stringify::to_string(&bash["function"]["parameters"])
     );
+}
+
+// ---- search tools (Glob, Grep), the original's configuration with embedded search off ----
+
+/// The Bash description of the screen, printed by the original for
+/// `createBashToolEntry({ embeddedSearchEnabled: false })` (lanes/t2/search_probe.ts).
+const BASH_EMBEDDED_SEARCH_OFF: &str = "Executes a bash command and returns its output.\n\n- Working directory persists between calls, but prefer absolute paths \u{2014} `cd` in a compound command can trigger a permission prompt. Shell state (env vars, functions) does not persist; the shell is initialized from the user's profile.\n- IMPORTANT: Avoid using this tool to run `find`, `grep`, `cat`, `head`, `tail`, `sed`, `awk`, or `echo` commands, unless explicitly instructed or after you have verified that a dedicated tool cannot accomplish your task. Instead, use the appropriate dedicated tool as this will provide a much better experience for the user.\n- `timeout` is in milliseconds: default 120000, max 600000.\n- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed.\n\n# Git\n- Interactive flags (`-i`, e.g. `git rebase -i`, `git add -i`) are not supported in this environment.\n- Use the `gh` CLI for GitHub operations (PRs, issues, API).\n- Commit or push only when the user asks. If on the default branch, branch first.";
+
+const GLOB_DESCRIPTION: &str = "Fast file pattern matching. Supports glob patterns like \"**/*.js\" or \"src/**/*.ts\". Returns matching file paths sorted by modification time.";
+const GLOB_SCHEMA: &str = r#"{"type":"object","properties":{"pattern":{"type":"string","description":"The glob pattern to match files against"},"path":{"type":"string","description":"The directory to search in. If not specified, the current working directory will be used. IMPORTANT: Omit this field to use the default directory. DO NOT enter \"undefined\" or \"null\" - simply omit it for the default behavior. Must be a valid directory path if provided."}},"required":["pattern"],"additionalProperties":false,"$schema":"https://json-schema.org/draft/2020-12/schema"}"#;
+
+fn grep_description() -> String {
+    "Content search built on ripgrep. Prefer this over `grep`/`rg` via Bash \u{2014} results integrate with the permission UI and file links.\n\n- Full regex syntax (e.g. \"log.*Error\", \"function\\s+\\w+\"). Ripgrep, not grep \u{2014} escape literal braces (`interface\\{\\}`).\n- Filter with `glob` (e.g. \"**/*.tsx\") or `type` (e.g. \"js\", \"py\", \"rust\").\n- `output_mode`: \"content\" (matching lines), \"files_with_matches\" (paths only, default), or \"count\".\n- `multiline: true` for patterns that span lines.".to_string()
+}
+
+fn grep_schema() -> String {
+    concat!(
+        r#"{"type":"object","properties":{"pattern":{"type":"string","description":"The regular expression pattern to search for in file contents"},"path":{"type":"string","description":"File or directory to search in (rg PATH). Defaults to current working directory."},"glob":{"type":"string","description":"Glob pattern to filter files (e.g. \"*.js\", \"*.{ts,tsx}\") - maps to rg --glob"},"output_mode":{"type":"string","enum":["content","files_with_matches","count"],"description":"Output mode: \"content\" shows matching lines (supports -A/-B/-C context, -n line numbers, head_limit), \"files_with_matches\" shows file paths (supports head_limit), \"count\" shows match counts (supports head_limit). Defaults to \"files_with_matches\"."},"-B":{"type":"number","description":"Number of lines to show before each match (rg -B). Requires output_mode: \"content\", ignored otherwise."},"-A":{"type":"number","description":"Number of lines to show after each match (rg -A). Requires output_mode: \"content\", ignored otherwise."},"-C":{"type":"number","description":"Alias for context."},"context":{"type":"number","description":"Number of lines to show before and after each match (rg -C). Requires output_mode: \"content\", ignored otherwise."},"-n":{"type":"boolean","description":"Show line numbers in output (rg -n). Requires output_mode: \"content\", ignored otherwise. Defaults to true."},"-i":{"type":"boolean","description":"Case insensitive search (rg -i)"},"-o":{"type":"boolean","description":"Print only the matched (non-empty) parts of each matching line, one match per output line (rg -o / --only-matching). Requires output_mode: \"content\", ignored otherwise. Defaults to false."},"type":{"type":"string","description":"File type to search (rg --type). Common types: js, py, rust, go, java, etc. More efficient than include for standard file types."},"head_limit":{"type":"number","description":"Limit output to first N lines/entries, equivalent to \"| head -N\". Works across all output modes: content (limits output lines), files_with_matches (limits file paths), count (limits count entries). Defaults to 250 when unspecified. Pass 0 for unlimited (use sparingly "#,
+        "\u{2014}",
+        r#" large result sets waste context)."},"offset":{"type":"number","description":"Skip first N lines/entries before applying head_limit, equivalent to \"| tail -n +N | head -N\". Works across all output modes. Defaults to 0."},"multiline":{"type":"boolean","description":"Enable multiline mode where . matches newlines and patterns can span lines (rg -U --multiline-dotall). Default: false."}},"required":["pattern"],"additionalProperties":false,"$schema":"https://json-schema.org/draft/2020-12/schema"}"#
+    )
+    .to_string()
+}
+
+#[test]
+fn the_screen_offers_bash_glob_and_grep_with_the_original_definitions() {
+    let dir = scratch("search-definitions");
+    let set = tools(&dir).tool_set();
+    let names: Vec<&str> = set.iter().map(|(name, _)| name.as_str()).collect();
+    let position = |name: &str| names.iter().position(|n| *n == name);
+    let order: Vec<Option<usize>> = ["Bash", "Edit", "Glob", "Grep", "Read", "Write"]
+        .iter()
+        .map(|name| position(name))
+        .collect();
+    assert!(order.iter().all(Option::is_some), "{names:?}");
+    assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{names:?}");
+    let definition = |name: &str| {
+        set.iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, d)| {
+                (
+                    d.description.clone().unwrap_or_default(),
+                    zc_json::stringify::to_string(&d.input_schema),
+                )
+            })
+            .expect("offered")
+    };
+    assert_eq!(definition("Bash").0, BASH_EMBEDDED_SEARCH_OFF);
+    assert_eq!(
+        definition("Glob"),
+        (GLOB_DESCRIPTION.to_string(), GLOB_SCHEMA.to_string())
+    );
+    assert_eq!(definition("Grep"), (grep_description(), grep_schema()));
+}
+
+/// The probe's fixture (lanes/t2/search_probe.ts), created in the same order with the same
+/// modification times: the ripgrep engine reports files in directory order, which on this
+/// file system (XFS) is creation order, as for the original's bundled engine.
+fn search_fixture(name: &str) -> (PathBuf, PathBuf) {
+    let base = scratch(name);
+    let root = base.join("fixture");
+    let outside = base.join("search-outside");
+    let set_mtime = |path: &Path, seconds: u64| {
+        let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+        file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(seconds))
+            .unwrap();
+    };
+    if !root.exists() {
+        let files: [(&str, &str, u64); 9] = [
+            (
+                "a.ts",
+                "const x = 1;\nfunction foo() {\n  return x;\n}\n",
+                1_700_000_005,
+            ),
+            ("b.js", "foo bar\nFOO baz\nqux foo foo\n", 1_700_000_004),
+            ("sub/c.ts", "let y = foo();\n", 1_700_000_003),
+            ("sub/deep/d.md", "# Foo\nno match here\n", 1_700_000_002),
+            (".git/hidden.ts", "foo\n", 1_700_000_009),
+            (".hidden/e.ts", "foo hidden\n", 1_700_000_001),
+            ("crlf.txt", "one\r\nfoo two\r\nthree\r\n", 1_700_000_000),
+            (".ignore", "ignored.txt\n", 1_600_000_001),
+            ("ignored.txt", "foo ignored\n", 1_600_000_001),
+        ];
+        for (file, content, mtime) in files {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, content).unwrap();
+            set_mtime(&path, mtime);
+        }
+        for index in 0..105 {
+            let path = root.join("many").join(format!("f{index:03}.log"));
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "x\n").unwrap();
+            set_mtime(&path, 1_600_000_000);
+        }
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("z.ts"), "foo outside\n").unwrap();
+        set_mtime(&outside.join("z.ts"), 1_700_000_000);
+    }
+    (root, outside)
+}
+
+fn search_tools(
+    root: &Path,
+    engine: Option<zc_adapters::fs::index::TextSearchEngine>,
+) -> ChatTools {
+    let mut session = ChatSession::new(root.to_str().unwrap());
+    if let Some(engine) = engine {
+        session.file_system = Arc::new(zc_adapters::fs::index::NodeFileSystemAdapter::new(
+            zc_adapters::fs::index::NodeFileSystemAdapterOptions {
+                text_search_engine: Some(engine),
+            },
+        ));
+    }
+    // No prompter: Glob and Grep only read and must run without a question.
+    ChatTools::new(session)
+}
+
+fn call(tools: &ChatTools, name: &str, input: Value) -> (String, bool) {
+    let outcome = tools.execute(
+        &zc_core::tool::types::ExecutableToolCall {
+            id: "call_search".to_string(),
+            name: name.to_string(),
+            input,
+        },
+        &CancelToken::new(),
+        None,
+    );
+    (outcome.result.content, outcome.result.is_error)
+}
+
+#[test]
+fn glob_finds_files_newest_first_as_the_original() {
+    let (root, outside) = search_fixture("glob");
+    let tools = search_tools(&root, None);
+    let root_text = root.display().to_string();
+    let cases = [
+        (
+            json!({"pattern": "**/*.ts"}),
+            "a.ts\nsub/c.ts\n.hidden/e.ts".to_string(),
+        ),
+        (
+            json!({"pattern": "*.ts"}),
+            "a.ts\nsub/c.ts\n.hidden/e.ts".to_string(),
+        ),
+        (
+            json!({"pattern": "*.{ts,js}"}),
+            "a.ts\nb.js\nsub/c.ts\n.hidden/e.ts".to_string(),
+        ),
+        (json!({"pattern": "nomatch*"}), "No files found".to_string()),
+        (
+            json!({"pattern": "*.ts", "path": "sub"}),
+            "sub/c.ts".to_string(),
+        ),
+        (
+            json!({"pattern": "sub/**"}),
+            "sub/c.ts\nsub/deep/d.md".to_string(),
+        ),
+        (json!({"pattern": "./a.ts"}), "a.ts".to_string()),
+        (json!({"pattern": "**/d.md"}), "sub/deep/d.md".to_string()),
+        (json!({"pattern": "[a-c].ts"}), "No files found".to_string()),
+        (
+            json!({"pattern": "*.ts", "path": "../search-outside"}),
+            format!("{}/z.ts", outside.display()),
+        ),
+    ];
+    for (input, expected) in cases {
+        assert_eq!(
+            call(&tools, "Glob", input.clone()),
+            (expected, false),
+            "{input}"
+        );
+    }
+    let mut many: Vec<String> = (0..100)
+        .map(|index| format!("many/f{index:03}.log"))
+        .collect();
+    many.push(
+        "(Results are truncated. Consider using a more specific path or pattern.)".to_string(),
+    );
+    assert_eq!(
+        call(&tools, "Glob", json!({"pattern": "**/*.log"})),
+        (many.join("\n"), false)
+    );
+    assert_eq!(
+        call(&tools, "Glob", json!({"pattern": "  "})),
+        ("Glob pattern must not be empty".to_string(), true)
+    );
+    assert_eq!(
+        call(&tools, "Glob", json!({"pattern": "*", "path": "missing"})),
+        (format!("File not found: {root_text}/missing"), true)
+    );
+}
+
+fn ripgrep_on_path() -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join("rg").is_file()))
+}
+
+/// The rows both engines answer alike.
+fn common_grep_rows(root: &Path, outside: &Path) -> Vec<(Value, String, bool)> {
+    vec![
+        (
+            json!({"pattern": "foo", "glob": "*.ts"}),
+            "Found 3 files\na.ts\nsub/c.ts\n.hidden/e.ts".to_string(),
+            false,
+        ),
+        (
+            json!({"pattern": "foo", "type": "js", "output_mode": "content"}),
+            "b.js:1:foo bar\nb.js:3:qux foo foo".to_string(),
+            false,
+        ),
+        (
+            json!({"pattern": "return", "output_mode": "content", "-C": 1}),
+            "a.ts:2:function foo() {\na.ts:3:  return x;\na.ts:4:}".to_string(),
+            false,
+        ),
+        (
+            json!({"pattern": "foo", "head_limit": 1}),
+            "Found 1 file limit: 1\na.ts".to_string(),
+            false,
+        ),
+        (
+            json!({"pattern": "("}),
+            "Invalid grep regular expression: (".to_string(),
+            true,
+        ),
+        (
+            json!({"pattern": "zzz"}),
+            "No files found".to_string(),
+            false,
+        ),
+        (
+            json!({"pattern": "zzz", "output_mode": "content"}),
+            "No matches found".to_string(),
+            false,
+        ),
+        (
+            json!({"pattern": "zzz", "output_mode": "count"}),
+            "No matches found\n\nFound 0 total occurrences across 0 files.".to_string(),
+            false,
+        ),
+        (
+            json!({"pattern": "foo", "path": "sub"}),
+            "Found 1 file\nsub/c.ts".to_string(),
+            false,
+        ),
+        (
+            json!({"pattern": "foo", "path": "b.js", "output_mode": "content"}),
+            "b.js:1:foo bar\nb.js:3:qux foo foo".to_string(),
+            false,
+        ),
+        (
+            json!({"pattern": "foo", "path": "missing"}),
+            format!("File not found: {}/missing", root.display()),
+            true,
+        ),
+        (
+            json!({"pattern": "two", "output_mode": "content"}),
+            "crlf.txt:2:foo two".to_string(),
+            false,
+        ),
+        (
+            json!({"pattern": "foo", "path": "../search-outside", "output_mode": "content"}),
+            format!("{}/z.ts:1:foo outside", outside.display()),
+            false,
+        ),
+    ]
+}
+
+#[test]
+fn grep_through_ripgrep_answers_as_the_originals_bundled_engine() {
+    if !ripgrep_on_path() {
+        eprintln!("skipped: no rg on PATH (the JavaScript engine test covers this host)");
+        return;
+    }
+    let (root, outside) = search_fixture("grep-rg");
+    let tools = search_tools(&root, None);
+    let mut rows = common_grep_rows(&root, &outside);
+    rows.extend([
+        // ripgrep honours the `.ignore` file: ignored.txt is not found.
+        (json!({"pattern": "foo"}), "Found 5 files\na.ts\nb.js\nsub/c.ts\n.hidden/e.ts\ncrlf.txt".to_string(), false),
+        (json!({"pattern": "foo", "output_mode": "content"}), "a.ts:2:function foo() {\nb.js:1:foo bar\nb.js:3:qux foo foo\nsub/c.ts:1:let y = foo();\n.hidden/e.ts:1:foo hidden\ncrlf.txt:2:foo two".to_string(), false),
+        (json!({"pattern": "foo", "output_mode": "content", "-n": false}), "a.ts:function foo() {\nb.js:foo bar\nb.js:qux foo foo\nsub/c.ts:let y = foo();\n.hidden/e.ts:foo hidden\ncrlf.txt:foo two".to_string(), false),
+        (json!({"pattern": "foo", "-i": true, "output_mode": "count"}), "a.ts:1\nb.js:3\nsub/c.ts:1\nsub/deep/d.md:1\n.hidden/e.ts:1\ncrlf.txt:1\n\nFound 8 total occurrences across 6 files.".to_string(), false),
+        (json!({"pattern": "foo", "output_mode": "content", "-B": 1}), "a.ts:1:const x = 1;\na.ts:2:function foo() {\nb.js:1:foo bar\nb.js:2:FOO baz\nb.js:3:qux foo foo\nsub/c.ts:1:let y = foo();\n.hidden/e.ts:1:foo hidden\ncrlf.txt:1:one\ncrlf.txt:2:foo two".to_string(), false),
+        (json!({"pattern": "foo", "offset": 1}), "Found 4 files offset: 1\nb.js\nsub/c.ts\n.hidden/e.ts\ncrlf.txt".to_string(), false),
+        (json!({"pattern": "foo", "output_mode": "content", "head_limit": 2, "offset": 1}), "b.js:1:foo bar\nb.js:3:qux foo foo\n\n[Showing results with pagination = limit: 2, offset: 1]".to_string(), false),
+        (json!({"pattern": "foo\\(\\) \\{\\n  return", "multiline": true, "output_mode": "content"}), "a.ts:2:function foo() {\n  return x;".to_string(), false),
+        (json!({"pattern": "fo+", "-o": true, "output_mode": "content"}), "a.ts:2:foo\nb.js:1:foo\nb.js:3:foo\nb.js:3:foo\nsub/c.ts:1:foo\n.hidden/e.ts:1:foo\ncrlf.txt:2:foo".to_string(), false),
+    ]);
+    for (input, expected, is_error) in rows {
+        assert_eq!(
+            call(&tools, "Grep", input.clone()),
+            (expected, is_error),
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn grep_through_the_javascript_engine_answers_as_the_originals_fallback() {
+    let (root, outside) = search_fixture("grep-js");
+    let tools = search_tools(
+        &root,
+        Some(zc_adapters::fs::index::TextSearchEngine::Javascript),
+    );
+    let mut rows = common_grep_rows(&root, &outside);
+    rows.extend([
+        // The JavaScript engine reads no ignore files and lists content by path.
+        (json!({"pattern": "foo"}), "Found 6 files\na.ts\nb.js\nsub/c.ts\n.hidden/e.ts\ncrlf.txt\nignored.txt".to_string(), false),
+        (json!({"pattern": "foo", "output_mode": "content"}), ".hidden/e.ts:1:foo hidden\na.ts:2:function foo() {\nb.js:1:foo bar\nb.js:3:qux foo foo\ncrlf.txt:2:foo two\nignored.txt:1:foo ignored\nsub/c.ts:1:let y = foo();".to_string(), false),
+        (json!({"pattern": "foo", "-i": true, "output_mode": "count"}), ".hidden/e.ts:1\na.ts:1\nb.js:3\ncrlf.txt:1\nignored.txt:1\nsub/c.ts:1\nsub/deep/d.md:1\n\nFound 9 total occurrences across 7 files.".to_string(), false),
+        (json!({"pattern": "foo", "output_mode": "content", "head_limit": 2, "offset": 1}), "a.ts:2:function foo() {\nb.js:1:foo bar\n\n[Showing results with pagination = limit: 2, offset: 1]".to_string(), false),
+        (json!({"pattern": "foo\\(\\) \\{\\n  return", "multiline": true, "output_mode": "content"}), "a.ts:2:foo() {".to_string(), false),
+        (json!({"pattern": "fo+", "-o": true, "output_mode": "content"}), ".hidden/e.ts:1:foo\na.ts:2:foo\nb.js:1:foo\nb.js:3:foo\nb.js:3:foo\ncrlf.txt:2:foo\nignored.txt:1:foo\nsub/c.ts:1:foo".to_string(), false),
+    ]);
+    for (input, expected, is_error) in rows {
+        assert_eq!(
+            call(&tools, "Grep", input.clone()),
+            (expected, is_error),
+            "{input}"
+        );
+    }
 }
 
 #[test]

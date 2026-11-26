@@ -7,7 +7,7 @@
 //! - `polybius __probe-chat <base-url> <model> <prompt>`: one streamed chat completion
 //!   (OpenAI chat-completions wire format) through `zc-net`'s client and SSE parser; prints
 //!   the text as it arrives, then time to first token, event count and total time.
-//! - `polybius chat`: the interim chat screen, a direct conversation with one model over the
+//! - `polybius chat`: the chat screen: the agent loop and tools of ZCodium over the
 //!   OpenAI chat-completions wire format (see `chat.rs`).
 //! - `polybius __demo-term`: a full-screen frame drawn with `zc-term` (see `demo_term.rs`).
 
@@ -34,7 +34,7 @@ fn main() -> ExitCode {
             demo_term::run(std::time::Duration::from_secs(20)).map(|summary| println!("{summary}"))
         }
         Some("--version" | "-v") => {
-            println!("polybius {} (Rust port of ZCodium: foundations and the interim chat screen)", env!("CARGO_PKG_VERSION"));
+            println!("polybius {} (Rust port of ZCodium: the chat screen with ZCodium's agent loop and tools)", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         _ => Err("usage: polybius chat [options] | --version | __probe-http <url> | __probe-chat <base-url> <model> <prompt> | __demo-term".to_string()),

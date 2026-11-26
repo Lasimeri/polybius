@@ -70,4 +70,19 @@ mod tests {
         ));
         assert!(description.contains("default 30000, max 900000.5."));
     }
+
+    /// The Bash description with embedded search off and the default limits, printed by the
+    /// original (`createBashToolEntry({ embeddedSearchEnabled: false })`,
+    /// lanes/t2/search_probe.ts `bash description`).
+    const EMBEDDED_SEARCH_OFF: &str = "Executes a bash command and returns its output.\n\n- Working directory persists between calls, but prefer absolute paths \u{2014} `cd` in a compound command can trigger a permission prompt. Shell state (env vars, functions) does not persist; the shell is initialized from the user's profile.\n- IMPORTANT: Avoid using this tool to run `find`, `grep`, `cat`, `head`, `tail`, `sed`, `awk`, or `echo` commands, unless explicitly instructed or after you have verified that a dedicated tool cannot accomplish your task. Instead, use the appropriate dedicated tool as this will provide a much better experience for the user.\n- `timeout` is in milliseconds: default 120000, max 600000.\n- `run_in_background` runs the command detached: it keeps running across turns and re-invokes you when it exits. No `&` needed.\n\n# Git\n- Interactive flags (`-i`, e.g. `git rebase -i`, `git add -i`) are not supported in this environment.\n- Use the `gh` CLI for GitHub operations (PRs, issues, API).\n- Commit or push only when the user asks. If on the default branch, branch first.";
+
+    #[test]
+    fn the_embedded_search_off_description_equals_the_original() {
+        let description = create_bash_provider_description(BashProviderDescriptionInput {
+            default_timeout_ms: 120_000.0,
+            embedded_search_enabled: false,
+            max_timeout_ms: 600_000.0,
+        });
+        assert_eq!(description, EMBEDDED_SEARCH_OFF);
+    }
 }

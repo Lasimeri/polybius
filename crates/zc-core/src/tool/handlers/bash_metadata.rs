@@ -65,8 +65,7 @@ mod tests {
     use super::*;
 
     // Expected values printed by the original: ./x js lanes/coord/bash_core_probe.ts
-    // (`# bash-metadata`). The `sed -i` row reads `Update` from stage 3 on; with the interim
-    // parser the command is unparseable and reads `Bash`.
+    // (`# bash-metadata`).
 
     #[test]
     fn the_texts_equal_the_original() {
@@ -116,6 +115,16 @@ mod tests {
             (
                 json!({ "command": 5 }),
                 ("Run shell command", "Bash", None, "Running command", None),
+            ),
+            (
+                json!({ "command": "sed -i s/a/b/ f" }),
+                (
+                    "Run shell command",
+                    "Update",
+                    Some("sed -i s/a/b/ f"),
+                    "Running sed -i s/a/b/ f",
+                    Some("sed -i s/a/b/ f"),
+                ),
             ),
         ];
         for (input, (description, name, summary, activity, classifier)) in cases {

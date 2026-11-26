@@ -350,10 +350,11 @@ mod tests {
                 "stdoutBytes":6,"stderrBytes":0,"interrupted":false,"isImage":false,
                 "noOutputExpected":false})
         );
-        // The original names the command "echo" (count 1) once its parser reads it (stage 3).
+        // The original names the command "echo" (in the public command registry); the registry
+        // lookup comes with stage 3 and reports "other" until then.
         assert_eq!(
             perf(&output),
-            r#"{"detail":{"kind":"command","command":{"runMs":12,"noOutputMs":12,"exitCode":0,"timedOut":false,"outputBytes":6,"category":"other","name":"other","count":0,"status":"completed","hash":"5924c5a73954bba4"}}}"#
+            r#"{"detail":{"kind":"command","command":{"runMs":12,"noOutputMs":12,"exitCode":0,"timedOut":false,"outputBytes":6,"category":"other","name":"other","count":1,"status":"completed","hash":"5924c5a73954bba4"}}}"#
         );
     }
 
@@ -398,7 +399,7 @@ mod tests {
         );
         assert_eq!(
             perf(&output),
-            r#"{"detail":{"kind":"command","command":{"runMs":12,"noOutputMs":12,"timedOut":true,"outputBytes":4,"category":"other","name":"other","count":0,"status":"timed_out","hash":"84f6b8dbad952359"}}}"#
+            r#"{"detail":{"kind":"command","command":{"runMs":12,"noOutputMs":12,"timedOut":true,"outputBytes":4,"category":"other","name":"other","count":1,"status":"timed_out","hash":"84f6b8dbad952359"}}}"#
         );
 
         let cancelled = ExecutionResult {
@@ -472,9 +473,10 @@ mod tests {
         let output = to_bash_output(&suffix, &cd, &options);
         assert_eq!(output.stderr, "warn\nShell cwd was reset to /w");
         assert_eq!(output.dangerously_disable_sandbox, Some(true));
+        assert_eq!(output.no_output_expected, Some(true));
         assert_eq!(
             perf(&output),
-            r#"{"detail":{"kind":"command","command":{"runMs":12,"firstOutputMs":3,"noOutputMs":3,"exitCode":0,"timedOut":false,"outputBytes":11,"category":"other","name":"other","count":0,"status":"completed","hash":"95a1fac76bc5ba37"}}}"#
+            r#"{"detail":{"kind":"command","command":{"runMs":12,"firstOutputMs":3,"noOutputMs":3,"exitCode":0,"timedOut":false,"outputBytes":11,"category":"other","name":"other","count":1,"status":"completed","hash":"95a1fac76bc5ba37"}}}"#
         );
 
         let hints = ExecutionResult {
