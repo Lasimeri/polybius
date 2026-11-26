@@ -52,7 +52,10 @@ pub struct AccountProviderResolution {
 
 /// The injected account resolver (login, entitlement and team connection queries).
 pub type AccountProviderResolver = Arc<
-    dyn Fn(&AccountProviderResolveInput, &CancelToken) -> Result<AccountProviderResolution, ProviderConfigError>
+    dyn Fn(
+            &AccountProviderResolveInput,
+            &CancelToken,
+        ) -> Result<AccountProviderResolution, ProviderConfigError>
         + Send
         + Sync,
 >;
@@ -171,9 +174,9 @@ impl AccountProviderService {
         if let Some(subscription) = subscription {
             subscription.unsubscribe();
         }
-        self.inner
-            .cancel
-            .cancel(CancelReason::Other("AccountProviderService 已 dispose".to_string()));
+        self.inner.cancel.cancel(CancelReason::Other(
+            "AccountProviderService 已 dispose".to_string(),
+        ));
         for waiter in waiters {
             waiter.resolver.resolve(Err(disposed_error()));
         }
@@ -251,15 +254,17 @@ impl Inner {
             state.started = true;
         }
         let weak: Weak<Inner> = Arc::downgrade(this);
-        let subscription = this.config_source.on_did_change(Arc::new(move |reason: &str| {
-            let Some(inner) = weak.upgrade() else {
-                return;
-            };
-            let reason = if reason.is_empty() { "changed" } else { reason };
-            // A background failure driven by the source is reported through
-            // `on_did_refresh_error`; the last successful snapshot stays.
-            drop(Inner::request_refresh(&inner, &format!("config:{reason}")));
-        }));
+        let subscription = this
+            .config_source
+            .on_did_change(Arc::new(move |reason: &str| {
+                let Some(inner) = weak.upgrade() else {
+                    return;
+                };
+                let reason = if reason.is_empty() { "changed" } else { reason };
+                // A background failure driven by the source is reported through
+                // `on_did_refresh_error`; the last successful snapshot stays.
+                drop(Inner::request_refresh(&inner, &format!("config:{reason}")));
+            }));
         let mut state = this.lock();
         if state.disposed {
             drop(state);
@@ -284,7 +289,11 @@ impl Inner {
             }
             state.requested_generation += 1;
             let generation = state.requested_generation;
-            if !state.pending_reasons.iter().any(|existing| existing == reason) {
+            if !state
+                .pending_reasons
+                .iter()
+                .any(|existing| existing == reason)
+            {
                 state.pending_reasons.push(reason.to_string());
             }
             state.refresh_waiters.push(RefreshWaiter {
@@ -297,9 +306,10 @@ impl Inner {
         };
         if start {
             let inner = this.clone();
-            drop(zc_rt::registry::spawn("account-provider-refresh", move || {
-                Inner::refresh_thread(&inner)
-            }));
+            drop(zc_rt::registry::spawn(
+                "account-provider-refresh",
+                move || Inner::refresh_thread(&inner),
+            ));
         }
         pending
     }
@@ -344,7 +354,9 @@ impl Inner {
                         .iter()
                         .any(|reason| reason == "superseded-resolution")
                     {
-                        state.pending_reasons.push("superseded-resolution".to_string());
+                        state
+                            .pending_reasons
+                            .push("superseded-resolution".to_string());
                     }
                 }
                 Ok(RoundOutcome::Unchanged) => {
@@ -362,16 +374,18 @@ impl Inner {
                     }
                 }
                 Err(error) => {
-                    self.error_listeners.emit(&AccountProviderServiceRefreshErrorEvent {
-                        error: error.clone(),
-                        reasons: reasons.clone(),
-                    });
+                    self.error_listeners
+                        .emit(&AccountProviderServiceRefreshErrorEvent {
+                            error: error.clone(),
+                            reasons: reasons.clone(),
+                        });
                     if let (None, Some(config)) = (&latest, &config) {
                         // A failed first network/credential resolution was treated as the ready
                         // barrier of the whole registry, so even API and personal providers that
                         // do not depend on the account could not start. An unknown account must
                         // only fail closed explicitly.
-                        let fallback = Arc::new(create_fail_closed_account_provider_config_snapshot(config));
+                        let fallback =
+                            Arc::new(create_fail_closed_account_provider_config_snapshot(config));
                         latest = Some(fallback.clone());
                         self.lock().snapshot = Some(fallback.clone());
                         self.resolve_refresh_waiters(generation, &fallback);
@@ -448,7 +462,11 @@ impl Inner {
         settled
     }
 
-    fn resolve_refresh_waiters(&self, generation: u64, snapshot: &Arc<AccountProviderConfigSnapshot>) {
+    fn resolve_refresh_waiters(
+        &self,
+        generation: u64,
+        snapshot: &Arc<AccountProviderConfigSnapshot>,
+    ) {
         for waiter in self.take_waiters(generation) {
             waiter.resolver.resolve(Ok(snapshot.clone()));
         }
@@ -479,7 +497,10 @@ mod tests {
     }
 
     impl ProviderSource<Arc<ProviderConfigSnapshot>> for FixedConfigSource {
-        fn read(&self, _cancel: &CancelToken) -> Result<Arc<ProviderConfigSnapshot>, ProviderConfigError> {
+        fn read(
+            &self,
+            _cancel: &CancelToken,
+        ) -> Result<Arc<ProviderConfigSnapshot>, ProviderConfigError> {
             Ok(self.snapshot.clone())
         }
 
@@ -514,14 +535,16 @@ mod tests {
         let counter = calls.clone();
         let service = AccountProviderService::new(AccountProviderServiceDependencies {
             config_source: config_source(),
-            resolve: Arc::new(move |input: &AccountProviderResolveInput, _cancel: &CancelToken| {
-                counter.fetch_add(1, Ordering::SeqCst);
-                assert_eq!(input.config_revision, "b1");
-                Ok(AccountProviderResolution {
-                    providers: ProviderConfigMap::empty(),
-                    states: AccountProviderStates::new(),
-                })
-            }),
+            resolve: Arc::new(
+                move |input: &AccountProviderResolveInput, _cancel: &CancelToken| {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    assert_eq!(input.config_revision, "b1");
+                    Ok(AccountProviderResolution {
+                        providers: ProviderConfigMap::empty(),
+                        states: AccountProviderStates::new(),
+                    })
+                },
+            ),
         });
         let cancel = CancelToken::new();
         let first = service.read(&cancel).expect("the first read resolves");
@@ -531,7 +554,9 @@ mod tests {
         assert_eq!(calls.load(Ordering::SeqCst), 2);
         service.dispose();
         assert_eq!(
-            service.read(&cancel).expect_err("a disposed service refuses"),
+            service
+                .read(&cancel)
+                .expect_err("a disposed service refuses"),
             disposed_error()
         );
     }
@@ -552,7 +577,9 @@ mod tests {
                 seen.fetch_add(1, Ordering::SeqCst);
             },
         ));
-        let snapshot = service.read(&CancelToken::new()).expect("the read fails closed");
+        let snapshot = service
+            .read(&CancelToken::new())
+            .expect("the read fails closed");
         assert_eq!(snapshot.based_on_zcode_builtin_revision, "b1");
         assert_eq!(errors.load(Ordering::SeqCst), 1);
     }

@@ -143,9 +143,7 @@ impl OfficialMcpAuthFailureReason {
     pub fn as_str(self) -> &'static str {
         match self {
             OfficialMcpAuthFailureReason::OfficialAuthUnavailable => "official_auth_unavailable",
-            OfficialMcpAuthFailureReason::OfficialAuthPlanRequired => {
-                "official_auth_plan_required"
-            }
+            OfficialMcpAuthFailureReason::OfficialAuthPlanRequired => "official_auth_plan_required",
         }
     }
 }
@@ -372,7 +370,9 @@ pub fn is_official_mcp_origin_trusted(
 /// local process, and any local program can read the same credential anyway, so the trust
 /// surface does not grow. Unset, the behaviour is exactly as if the switch did not exist.
 fn parse_dev_trusted_origins(raw: Option<&str>) -> Vec<&str> {
-    let value = raw.map(|raw| raw.trim_matches(is_js_whitespace)).unwrap_or("");
+    let value = raw
+        .map(|raw| raw.trim_matches(is_js_whitespace))
+        .unwrap_or("");
     if value.is_empty() {
         return Vec::new();
     }
@@ -452,7 +452,12 @@ mod tests {
     const OFFICIAL_PLUGIN: &str = "zcode-tools@zcode-plugins-official";
     const ZCODE_ORIGIN: &str = "https://zcode.z.ai";
 
-    fn check(dev: Option<&str>, origin: &str, plugin: &str, api: Option<&str>) -> OfficialMcpTrustResult {
+    fn check(
+        dev: Option<&str>,
+        origin: &str,
+        plugin: &str,
+        api: Option<&str>,
+    ) -> OfficialMcpTrustResult {
         is_official_mcp_origin_trusted(&IsOfficialMcpOriginTrustedInput {
             dev_trusted_origins_raw: dev.map(str::to_owned),
             origin: origin.to_owned(),
@@ -468,7 +473,10 @@ mod tests {
     // From test/officialMcpTrust.test.ts.
     #[test]
     fn trusts_only_the_zcode_api_origin() {
-        assert_eq!(simple(ZCODE_ORIGIN), decision(true, OfficialMcpTrustDetail::Ok));
+        assert_eq!(
+            simple(ZCODE_ORIGIN),
+            decision(true, OfficialMcpTrustDetail::Ok)
+        );
         assert!(simple(&format!("{ZCODE_ORIGIN}/api/v1/mcp/server/image_search")).trusted);
         for plugin in [
             "official-tools@zcode-plugins-local",
@@ -493,7 +501,15 @@ mod tests {
         }
         assert!(!simple("http://zcode.z.ai").trusted);
         assert!(!simple("https://user:pass@zcode.z.ai").trusted);
-        assert!(!check(None, ZCODE_ORIGIN, OFFICIAL_PLUGIN, Some("https://user:pass@zcode.z.ai")).trusted);
+        assert!(
+            !check(
+                None,
+                ZCODE_ORIGIN,
+                OFFICIAL_PLUGIN,
+                Some("https://user:pass@zcode.z.ai")
+            )
+            .trusted
+        );
     }
 
     #[test]
@@ -506,7 +522,10 @@ mod tests {
             check(None, ZCODE_ORIGIN, OFFICIAL_PLUGIN, Some("not-a-url")),
             decision(false, OfficialMcpTrustDetail::ZcodeOriginUnresolved)
         );
-        assert_eq!(simple(""), decision(false, OfficialMcpTrustDetail::InvalidInput));
+        assert_eq!(
+            simple(""),
+            decision(false, OfficialMcpTrustDetail::InvalidInput)
+        );
         assert!(!simple("not-a-url").trusted);
     }
 
@@ -521,11 +540,43 @@ mod tests {
             assert!(!check(Some(entry), entry, OFFICIAL_PLUGIN, Some(ZCODE_ORIGIN)).trusted);
         }
         let raw = " http://127.0.0.1:3999 , ,http://localhost:4010 ";
-        assert!(check(Some(raw), "http://localhost:4010", OFFICIAL_PLUGIN, Some(ZCODE_ORIGIN)).trusted);
-        assert!(!check(Some(raw), "http://127.0.0.1:5000", OFFICIAL_PLUGIN, Some(ZCODE_ORIGIN)).trusted);
-        assert!(check(Some(local), local, "dev-official-mcp@inline", Some(ZCODE_ORIGIN)).trusted);
+        assert!(
+            check(
+                Some(raw),
+                "http://localhost:4010",
+                OFFICIAL_PLUGIN,
+                Some(ZCODE_ORIGIN)
+            )
+            .trusted
+        );
+        assert!(
+            !check(
+                Some(raw),
+                "http://127.0.0.1:5000",
+                OFFICIAL_PLUGIN,
+                Some(ZCODE_ORIGIN)
+            )
+            .trusted
+        );
+        assert!(
+            check(
+                Some(local),
+                local,
+                "dev-official-mcp@inline",
+                Some(ZCODE_ORIGIN)
+            )
+            .trusted
+        );
         assert!(!simple(local).trusted);
-        assert!(!check(Some(local), "http://127.0.0.1:9999", OFFICIAL_PLUGIN, Some(ZCODE_ORIGIN)).trusted);
+        assert!(
+            !check(
+                Some(local),
+                "http://127.0.0.1:9999",
+                OFFICIAL_PLUGIN,
+                Some(ZCODE_ORIGIN)
+            )
+            .trusted
+        );
     }
 
     fn query(origin: &str, mcp_key: &str) -> OfficialMcpTrustQuery {
@@ -544,16 +595,34 @@ mod tests {
             CreateOfficialMcpTrustedOriginRegistryOptions {
                 dev_trusted_origins_raw: None,
                 resolve_zcode_api_origin: Box::new(move || {
-                    Ok(Some(source.lock().unwrap_or_else(|p| p.into_inner()).clone()))
+                    Ok(Some(
+                        source.lock().unwrap_or_else(|p| p.into_inner()).clone(),
+                    ))
                 }),
             },
         );
-        assert!(registry.is_trusted(&query(ZCODE_ORIGIN, "image-search")).trusted);
+        assert!(
+            registry
+                .is_trusted(&query(ZCODE_ORIGIN, "image-search"))
+                .trusted
+        );
         *current.lock().unwrap_or_else(|p| p.into_inner()) = "https://zcode-test.z.ai".to_owned();
-        assert!(!registry.is_trusted(&query(ZCODE_ORIGIN, "image-search")).trusted);
-        assert!(registry.is_trusted(&query("https://zcode-test.z.ai", "image-search")).trusted);
+        assert!(
+            !registry
+                .is_trusted(&query(ZCODE_ORIGIN, "image-search"))
+                .trusted
+        );
+        assert!(
+            registry
+                .is_trusted(&query("https://zcode-test.z.ai", "image-search"))
+                .trusted
+        );
         for key in ["image-search", "brand-new-mcp", ""] {
-            assert!(registry.is_trusted(&query("https://zcode-test.z.ai", key)).trusted);
+            assert!(
+                registry
+                    .is_trusted(&query("https://zcode-test.z.ai", key))
+                    .trusted
+            );
         }
         let failing = create_official_mcp_trusted_origin_registry(
             CreateOfficialMcpTrustedOriginRegistryOptions {
@@ -584,7 +653,10 @@ mod tests {
         .collect();
         assert_eq!(
             find_official_mcp_reserved_headers(Some(&headers)),
-            vec!["authorization".to_owned(), "x-coding-plan-api-key".to_owned()]
+            vec![
+                "authorization".to_owned(),
+                "x-coding-plan-api-key".to_owned()
+            ]
         );
         assert!(find_official_mcp_reserved_headers(None).is_empty());
         let identity: Vec<(String, String)> = [

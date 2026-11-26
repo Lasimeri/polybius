@@ -176,7 +176,10 @@ mod tests {
     #[test]
     fn every_old_selector_is_a_simplified_selector_with_a_suffix_group() {
         for entry in LEGACY_REASONING_LEVEL_RENAMES {
-            assert!(entry.model_match.ends_with(r"(?:[.\-:/\[].*)?"), "{entry:?}");
+            assert!(
+                entry.model_match.ends_with(r"(?:[.\-:/\[].*)?"),
+                "{entry:?}"
+            );
             assert!(entry.simplified_model_match.ends_with(".*"), "{entry:?}");
             assert!(entry.model_match.starts_with(".*"), "{entry:?}");
         }

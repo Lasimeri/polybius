@@ -1226,11 +1226,11 @@ tagged_union! {
     /// The payload of a pending interaction.
     pub enum PendingInteractionPayload("kind") {
         /// A permission request.
-        Permission(PermissionRequestPayload) = "permission",
+        Permission(Box<PermissionRequestPayload>) = "permission",
         /// A user input request.
-        UserInput(UserInputRequestPayload) = "userInput",
+        UserInput(Box<UserInputRequestPayload>) = "userInput",
         /// A workspace hook review.
-        WorkspaceHookReview(WorkspaceHookReviewRequestPayload) = "workspaceHookReview",
+        WorkspaceHookReview(Box<WorkspaceHookReviewRequestPayload>) = "workspaceHookReview",
     }
 }
 
@@ -2012,6 +2012,30 @@ mod tests {
             runtime_initialization_schema()
                 .parse(&json!({"status": "ready", "attemptId": ""}))
                 .is_err()
+        );
+    }
+
+    // From test/zcodeProtocolV4CommandQuery.test.ts: QueueItem reuses the intent and narrows
+    // dispatch to the queue lifecycle.
+    #[test]
+    fn queue_items_reuse_the_intent() {
+        let schema = queue_item_schema();
+        let mut item = crate::zcode_protocol_v4::input_intent::tests::base_intent();
+        item["attachments"] = json!([]);
+        item["dispatch"] = json!({"state": "queued"});
+        let parsed = schema.parse(&item).expect("valid queue item");
+        assert_eq!(parsed["sourceCommandId"], json!("cmd-input-1"));
+        assert_eq!(parsed["queueItemId"], json!("queue-1"));
+        assert_eq!(parsed["clientId"], json!("client-a"));
+        assert_eq!(parsed["attachments"], json!([]));
+        item["dispatch"] = json!({"state": "drained"});
+        assert!(!schema.safe_parse(&item).success);
+        assert!(
+            !schema
+                .safe_parse(&json!({"queueItemId": "queue-legacy", "kind": "sendText",
+                    "text": "lost fields", "sourceCommandId": "cmd-legacy",
+                    "submittedByClientId": "legacy", "enqueuedAt": 1}))
+                .success
         );
     }
 }

@@ -9,7 +9,9 @@
 use std::path::Path;
 
 use serde_json::Value;
-use zc_libs::fsx::{FileLockOptions, atomic_write_private, read_to_string_if_exists, with_file_lock};
+use zc_libs::fsx::{
+    FileLockOptions, atomic_write_private, read_to_string_if_exists, with_file_lock,
+};
 use zc_rt::CancelToken;
 
 use crate::provider_config_file_codec::ProviderNodeError;
@@ -61,7 +63,9 @@ mod tests {
 
     fn scratch_dir(name: &str) -> std::path::PathBuf {
         let exe = std::env::current_exe().expect("the test executable has a path");
-        let base = exe.parent().expect("the test executable lives in a directory");
+        let base = exe
+            .parent()
+            .expect("the test executable lives in a directory");
         base.join(format!("q3-materializer-{name}-{}", std::process::id()))
     }
 

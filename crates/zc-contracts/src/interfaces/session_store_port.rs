@@ -319,7 +319,7 @@ pub enum StableForkGoalBoundaryMetadata {
     #[serde(rename = "snapshot", rename_all = "camelCase")]
     Snapshot {
         /// The goal.
-        target: SessionGoal,
+        target: Box<SessionGoal>,
         /// Its verification entries.
         verification_entry_ids: Vec<String>,
     },

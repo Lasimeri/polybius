@@ -1,8 +1,8 @@
 //! Time as a capability: every sleep, deadline and timestamp goes through a [`Clock`], so the
 //! TypeScript tests that use fake timers have a Rust equivalent ([`FakeClock`]).
 
-use std::collections::{BinaryHeap, HashMap};
 use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -31,7 +31,9 @@ pub struct Scheduled {
 
 impl Scheduled {
     fn new(cancel: Task) -> Self {
-        Scheduled { cancel: Some(cancel) }
+        Scheduled {
+            cancel: Some(cancel),
+        }
     }
 
     /// Lets the task run even after this handle is gone.
@@ -49,7 +51,9 @@ impl Drop for Scheduled {
 }
 
 fn relock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 // ---- the real clock ----
@@ -69,7 +73,11 @@ fn timer_queue() -> &'static Arc<TimerQueue> {
     static QUEUE: OnceLock<Arc<TimerQueue>> = OnceLock::new();
     QUEUE.get_or_init(|| {
         let queue = Arc::new(TimerQueue {
-            state: Mutex::new(TimerState { heap: BinaryHeap::new(), tasks: HashMap::new(), next_id: 0 }),
+            state: Mutex::new(TimerState {
+                heap: BinaryHeap::new(),
+                tasks: HashMap::new(),
+                next_id: 0,
+            }),
             wake: Condvar::new(),
         });
         let worker = queue.clone();
@@ -95,7 +103,11 @@ fn timer_loop(queue: &TimerQueue) {
                 }
             }
             Some(Reverse((due, _))) => {
-                state = queue.wake.wait_timeout(state, due - now).unwrap_or_else(|p| p.into_inner()).0;
+                state = queue
+                    .wake
+                    .wait_timeout(state, due - now)
+                    .unwrap_or_else(|p| p.into_inner())
+                    .0;
             }
             None => state = queue.wake.wait(state).unwrap_or_else(|p| p.into_inner()),
         }
@@ -117,7 +129,9 @@ impl Default for SystemClock {
 impl SystemClock {
     /// A clock whose monotonic origin is now.
     pub fn new() -> Self {
-        SystemClock { origin: Instant::now() }
+        SystemClock {
+            origin: Instant::now(),
+        }
     }
 }
 
@@ -135,7 +149,9 @@ impl Clock for SystemClock {
 
     fn sleep(&self, duration: Duration, cancel: &CancelToken) -> RtResult<()> {
         if cancel.wait(duration) {
-            return Err(RtError::Cancelled(cancel.reason().unwrap_or(CancelReason::Shutdown)));
+            return Err(RtError::Cancelled(
+                cancel.reason().unwrap_or(CancelReason::Shutdown),
+            ));
         }
         Ok(())
     }
@@ -182,7 +198,12 @@ impl FakeClock {
     pub fn new(wall_ms: i64) -> Self {
         FakeClock {
             inner: Arc::new(FakeInner {
-                state: Mutex::new(FakeState { now_ms: 0, wall_ms, tasks: Vec::new(), next_id: 0 }),
+                state: Mutex::new(FakeState {
+                    now_ms: 0,
+                    wall_ms,
+                    tasks: Vec::new(),
+                    next_id: 0,
+                }),
                 moved: Condvar::new(),
             }),
         }
@@ -257,7 +278,11 @@ impl Clock for FakeClock {
             if state.now_ms >= target {
                 return Ok(());
             }
-            state = self.inner.moved.wait(state).unwrap_or_else(|p| p.into_inner());
+            state = self
+                .inner
+                .moved
+                .wait(state)
+                .unwrap_or_else(|p| p.into_inner());
         }
     }
 
@@ -272,7 +297,9 @@ impl Clock for FakeClock {
             id
         };
         Scheduled::new(Box::new(move || {
-            relock(&inner.state).tasks.retain(|(_, task_id, _)| *task_id != id);
+            relock(&inner.state)
+                .tasks
+                .retain(|(_, task_id, _)| *task_id != id);
         }))
     }
 }
@@ -287,14 +314,22 @@ mod tests {
         let clock = SystemClock::new();
         let fired = Arc::new(AtomicU64::new(0));
         let hit = fired.clone();
-        let keep = clock.schedule(Duration::from_millis(20), Box::new(move || {
-            hit.fetch_add(1, Ordering::SeqCst);
-        }));
+        let keep = clock.schedule(
+            Duration::from_millis(20),
+            Box::new(move || {
+                hit.fetch_add(1, Ordering::SeqCst);
+            }),
+        );
         let hit = fired.clone();
-        drop(clock.schedule(Duration::from_millis(20), Box::new(move || {
-            hit.fetch_add(100, Ordering::SeqCst);
-        })));
-        clock.sleep(Duration::from_millis(120), &CancelToken::new()).unwrap();
+        drop(clock.schedule(
+            Duration::from_millis(20),
+            Box::new(move || {
+                hit.fetch_add(100, Ordering::SeqCst);
+            }),
+        ));
+        clock
+            .sleep(Duration::from_millis(120), &CancelToken::new())
+            .unwrap();
         assert_eq!(fired.load(Ordering::SeqCst), 1);
         drop(keep);
         assert!(clock.wall_ms() > 1_600_000_000_000);
@@ -317,14 +352,20 @@ mod tests {
         let mut handles = Vec::new();
         for (label, after) in [("b", 200u64), ("a", 100), ("c", 900)] {
             let order = order.clone();
-            handles.push(clock.schedule(Duration::from_millis(after), Box::new(move || {
-                order.lock().unwrap().push(label);
-            })));
+            handles.push(clock.schedule(
+                Duration::from_millis(after),
+                Box::new(move || {
+                    order.lock().unwrap().push(label);
+                }),
+            ));
         }
         assert_eq!(clock.now_ms(), 0);
         clock.advance(Duration::from_millis(250));
         assert_eq!(*order.lock().unwrap(), vec!["a", "b"]);
-        assert_eq!((clock.now_ms(), clock.wall_ms(), clock.pending_tasks()), (250, 1_250, 1));
+        assert_eq!(
+            (clock.now_ms(), clock.wall_ms(), clock.pending_tasks()),
+            (250, 1_250, 1)
+        );
         handles.clear();
         clock.advance(Duration::from_secs(5));
         assert_eq!(order.lock().unwrap().len(), 2);
@@ -334,7 +375,9 @@ mod tests {
     fn fake_sleep_wakes_on_advance_and_on_cancel() {
         let clock = FakeClock::new(0);
         let sleeper = clock.clone();
-        let worker = std::thread::spawn(move || sleeper.sleep(Duration::from_millis(500), &CancelToken::new()));
+        let worker = std::thread::spawn(move || {
+            sleeper.sleep(Duration::from_millis(500), &CancelToken::new())
+        });
         // The sleeper's target depends on when its thread starts, so advance until it returns.
         while !worker.is_finished() {
             clock.advance(Duration::from_millis(100));

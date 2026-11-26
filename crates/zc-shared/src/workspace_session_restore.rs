@@ -27,8 +27,11 @@ pub fn resolve_startup_local_workspace_session_index(
 
     let last = persisted_sessions.len() - 1;
     let start_index = (last_active_tab_index.unwrap_or(0).max(0) as usize).min(last);
-    let next_local_index =
-        find_local_workspace_session_index(persisted_sessions, start_index, persisted_sessions.len());
+    let next_local_index = find_local_workspace_session_index(
+        persisted_sessions,
+        start_index,
+        persisted_sessions.len(),
+    );
     if next_local_index.is_some() {
         return next_local_index;
     }

@@ -106,7 +106,10 @@ mod tests {
             (ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV, "  "),
             (ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV, ""),
         ];
-        assert_eq!(resolve_node_provider_runtime_paths(&lookup(&blank)), Ok(None));
+        assert_eq!(
+            resolve_node_provider_runtime_paths(&lookup(&blank)),
+            Ok(None)
+        );
     }
 
     #[test]

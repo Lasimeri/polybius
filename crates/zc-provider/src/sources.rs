@@ -236,8 +236,8 @@ pub fn create_fail_closed_account_provider_config_snapshot(
             )
         })
         .collect();
-    let providers = ProviderConfigMap::from_entries(unentitled)
-        .expect("the ids of a provider map are unique");
+    let providers =
+        ProviderConfigMap::from_entries(unentitled).expect("the ids of a provider map are unique");
     create_account_provider_config_snapshot(&config.zcode_builtin_revision, providers, None)
 }
 
@@ -356,7 +356,9 @@ mod tests {
         let next = create_account_provider_config_snapshot("r2", ProviderConfigMap::empty(), None);
         assert!(source.replace(next, None));
         assert_eq!(calls.load(Ordering::SeqCst), 1);
-        let read = source.read(&CancelToken::new()).expect("reading never fails");
+        let read = source
+            .read(&CancelToken::new())
+            .expect("reading never fails");
         assert_eq!(read.based_on_zcode_builtin_revision, "r2");
     }
 }

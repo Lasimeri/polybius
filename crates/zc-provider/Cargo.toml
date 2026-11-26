@@ -19,6 +19,7 @@ serde.workspace = true
 serde_json.workspace = true
 zc-shared = { path = "../zc-shared" }
 zc-option-map = { path = "../zc-option-map" }
+zc-net = { path = "../zc-net" }
 
 [lints]
 workspace = true

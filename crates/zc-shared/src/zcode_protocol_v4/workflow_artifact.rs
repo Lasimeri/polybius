@@ -52,7 +52,10 @@ mod tests {
             serialize_workflow_artifact(Some(&json!("plain \"text\"\n"))),
             Some("plain \"text\"\n".to_owned())
         );
-        assert_eq!(serialize_workflow_artifact(Some(&json!(""))), Some(String::new()));
+        assert_eq!(
+            serialize_workflow_artifact(Some(&json!(""))),
+            Some(String::new())
+        );
     }
 
     #[test]

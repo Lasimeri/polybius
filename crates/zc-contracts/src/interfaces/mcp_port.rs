@@ -11,14 +11,14 @@
 //! - Optional methods follow lane o4's rule (default `PortError::Unsupported`,
 //!   [`McpPort::implements`]); the optional synchronous getter `toolListRevision` returns
 //!   `Option<i64>` (default `None`).
-//! - `Record<string, McpServerStatus>` is a `BTreeMap` keyed by server name (only looked up by
-//!   name); `connectConfiguredServers(servers)` takes the configured servers as an ordered list
+//! - `Record<string, McpServerStatus>` is a `JsRecord` keyed by server name (JavaScript key
+//!   order, lanes/q3/API.md decision C2); `connectConfiguredServers(servers)` takes the
+//!   configured servers as an ordered list
 //!   (their order is the order of the configuration).
 //! - `resolveMcpToolVisibility(descriptor: Pick<...>)` takes the two picked fields.
 //! - The shared types come from `zc_shared` (`zcode_protocol`, `official_mcp_auth`, `mcp_apps`;
 //!   lanes o1-o3, `official_mcp_auth.rs` not ported yet: unverified).
 
-use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
@@ -32,6 +32,7 @@ use zc_shared::official_mcp_auth::OfficialMcpAuthPortFailureReason;
 use zc_shared::zcode_protocol::index::McpServerFailureKind;
 
 use super::session_port::PortError;
+use super::shared::JsRecord;
 use crate::model::index::JsonSchema;
 use crate::tracing::tracer::TraceContext;
 
@@ -622,7 +623,7 @@ pub trait McpNotificationPort: Send + Sync {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct McpConnectionSnapshot {
     /// Server name -> status.
-    pub statuses: BTreeMap<String, McpServerStatus>,
+    pub statuses: JsRecord<McpServerStatus>,
     pub tools: Vec<McpToolDescriptor>,
 }
 
@@ -1006,7 +1007,7 @@ pub trait McpPort: Send + Sync {
         })
     }
 
-    fn status(&self) -> Result<BTreeMap<String, McpServerStatus>, PortError>;
+    fn status(&self) -> Result<JsRecord<McpServerStatus>, PortError>;
 
     fn list_tools(&self) -> Result<Vec<McpToolDescriptor>, PortError>;
 

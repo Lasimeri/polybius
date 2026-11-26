@@ -1,11 +1,8 @@
 //! Port of `apps/zcode-cli/packages/contracts/src/model/media-policy.ts`: which input media blocks
 //! reach the provider, and the placeholder text for media a model does not support.
 //!
-//! `ModelInputFormat` is `zc_shared::model_config::ModelInputFormatData` (a sparse shape: every
-//! capability is optional, and an absent one counts as unsupported, as `!format.supportsX`
-//! does in the TypeScript). That file belongs to lanes o1-o3 and is not ported yet: the field
-//! names used here (`supports_image`, `supports_pdf`, `supports_video` as `Option<bool>`) are
-//! unverified.
+//! `ModelInputFormat` is `zc_shared::model_config::ModelInputFormatData`, whose capabilities are
+//! required booleans; `!format.supports_x` is the TypeScript `!inputFormat.supportsX`.
 
 use zc_json::number::is_js_whitespace;
 
@@ -77,17 +74,13 @@ pub fn get_unsupported_model_input_media_kind(
     block: &ModelMessageContentBlock,
     input_format: &ModelInputFormat,
 ) -> Option<UnsupportedModelInputMediaKind> {
-    if matches!(block, ModelMessageContentBlock::Image(_))
-        && input_format.supports_image != Some(true)
-    {
+    if matches!(block, ModelMessageContentBlock::Image(_)) && !input_format.supports_image {
         return Some(UnsupportedModelInputMediaKind::ImageInput);
     }
-    if is_provider_visible_pdf_model_input_block(block) && input_format.supports_pdf != Some(true) {
+    if is_provider_visible_pdf_model_input_block(block) && !input_format.supports_pdf {
         return Some(UnsupportedModelInputMediaKind::PdfInput);
     }
-    if is_provider_visible_video_model_input_block(block)
-        && input_format.supports_video != Some(true)
-    {
+    if is_provider_visible_video_model_input_block(block) && !input_format.supports_video {
         return Some(UnsupportedModelInputMediaKind::VideoInput);
     }
     None

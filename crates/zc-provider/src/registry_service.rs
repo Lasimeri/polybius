@@ -249,9 +249,9 @@ impl ProviderRegistryService {
         for subscription in subscriptions {
             subscription.unsubscribe();
         }
-        self.inner
-            .cancel
-            .cancel(CancelReason::Other("ProviderRegistryService 已 dispose".to_string()));
+        self.inner.cancel.cancel(CancelReason::Other(
+            "ProviderRegistryService 已 dispose".to_string(),
+        ));
         for waiter in waiters {
             waiter.resolver.resolve(Err(disposed_error()));
         }
@@ -272,7 +272,10 @@ fn source_listener(inner: &Arc<Inner>, source: &'static str) -> crate::sources::
         let reason = if reason.is_empty() { "changed" } else { reason };
         // A background refresh driven by a source is reported through
         // `on_did_refresh_error`; nobody waits for its result.
-        drop(Inner::request_refresh(&inner, &format!("{source}:{reason}")));
+        drop(Inner::request_refresh(
+            &inner,
+            &format!("{source}:{reason}"),
+        ));
     })
 }
 
@@ -303,7 +306,11 @@ impl Inner {
             let mut state = this.lock();
             state.requested_generation += 1;
             let generation = state.requested_generation;
-            if !state.pending_reasons.iter().any(|existing| existing == reason) {
+            if !state
+                .pending_reasons
+                .iter()
+                .any(|existing| existing == reason)
+            {
                 state.pending_reasons.push(reason.to_string());
             }
             state.refresh_waiters.push(RefreshWaiter {
@@ -318,9 +325,10 @@ impl Inner {
         };
         if start {
             let inner = this.clone();
-            drop(zc_rt::registry::spawn("provider-registry-refresh", move || {
-                Inner::refresh_thread(&inner)
-            }));
+            drop(zc_rt::registry::spawn(
+                "provider-registry-refresh",
+                move || Inner::refresh_thread(&inner),
+            ));
         }
         pending
     }
@@ -409,12 +417,15 @@ impl Inner {
 
         let same = {
             let state = self.lock();
-            state.snapshot.as_ref().is_some_and(|snapshot| {
-                snapshot.source_revisions.config == config.revision
-                    && snapshot.source_revisions.account == account.revision
-            })
-            .then(|| state.snapshot.clone())
-            .flatten()
+            state
+                .snapshot
+                .as_ref()
+                .is_some_and(|snapshot| {
+                    snapshot.source_revisions.config == config.revision
+                        && snapshot.source_revisions.account == account.revision
+                })
+                .then(|| state.snapshot.clone())
+                .flatten()
         };
         if let Some(snapshot) = same {
             self.lock().completed_generation = generation;
@@ -427,7 +438,9 @@ impl Inner {
             .resolver
             .resolve(&ProviderConfigResolverInput {
                 zcode_builtin_providers: config.zcode_builtin_providers.clone(),
-                zcode_builtin_provider_templates: Some(config.zcode_builtin_provider_templates.clone()),
+                zcode_builtin_provider_templates: Some(
+                    config.zcode_builtin_provider_templates.clone(),
+                ),
                 personal_providers: config.personal_providers.clone(),
                 zcode_builtin_model_rules: config.zcode_builtin_model_rules.clone(),
                 personal_models: config.personal_models.clone(),
@@ -458,10 +471,11 @@ impl Inner {
                     state.completed_generation = generation;
                 }
                 self.resolve_refresh_waiters(generation, &snapshot);
-                self.change_listeners.emit(&ProviderRegistryServiceChangedEvent {
-                    snapshot,
-                    reasons: reasons.clone(),
-                });
+                self.change_listeners
+                    .emit(&ProviderRegistryServiceChangedEvent {
+                        snapshot,
+                        reasons: reasons.clone(),
+                    });
                 reasons.clear();
                 Ok(RoundOutcome::Continue)
             }
@@ -484,7 +498,11 @@ impl Inner {
         settled
     }
 
-    fn resolve_refresh_waiters(&self, generation: u64, snapshot: &Arc<ProviderRegistryServiceSnapshot>) {
+    fn resolve_refresh_waiters(
+        &self,
+        generation: u64,
+        snapshot: &Arc<ProviderRegistryServiceSnapshot>,
+    ) {
         for waiter in self.take_waiters(generation) {
             waiter.resolver.resolve(Ok(snapshot.clone()));
         }
@@ -497,10 +515,11 @@ impl Inner {
     }
 
     fn emit_refresh_error(&self, error: &ProviderConfigError, reasons: &[String]) {
-        self.error_listeners.emit(&ProviderRegistryServiceRefreshErrorEvent {
-            error: error.clone(),
-            reasons: reasons.to_vec(),
-        });
+        self.error_listeners
+            .emit(&ProviderRegistryServiceRefreshErrorEvent {
+                error: error.clone(),
+                reasons: reasons.to_vec(),
+            });
     }
 }
 
@@ -510,12 +529,17 @@ mod tests {
     use crate::account_provider_state::AccountProviderStates;
     use crate::config::model_config::ModelConfigRules;
     use crate::config::provider_config::{ProviderConfigMap, ProviderTemplateMap};
-    use crate::sources::{ChangeListener, MutableAccountProviderConfigSource, create_account_provider_config_snapshot};
+    use crate::sources::{
+        ChangeListener, MutableAccountProviderConfigSource, create_account_provider_config_snapshot,
+    };
 
     struct FixedConfigSource(Arc<ProviderConfigSnapshot>);
 
     impl ProviderSource<Arc<ProviderConfigSnapshot>> for FixedConfigSource {
-        fn read(&self, _cancel: &CancelToken) -> Result<Arc<ProviderConfigSnapshot>, ProviderConfigError> {
+        fn read(
+            &self,
+            _cancel: &CancelToken,
+        ) -> Result<Arc<ProviderConfigSnapshot>, ProviderConfigError> {
             Ok(self.0.clone())
         }
 
@@ -542,7 +566,11 @@ mod tests {
     fn start_publishes_once_the_account_layer_matches_the_builtin_revision() {
         let account = Arc::new(MutableAccountProviderConfigSource::new());
         account.replace(
-            create_account_provider_config_snapshot("b1", ProviderConfigMap::empty(), Some(AccountProviderStates::new())),
+            create_account_provider_config_snapshot(
+                "b1",
+                ProviderConfigMap::empty(),
+                Some(AccountProviderStates::new()),
+            ),
             None,
         );
         let service = ProviderRegistryService::new(ProviderRegistryServiceDependencies {

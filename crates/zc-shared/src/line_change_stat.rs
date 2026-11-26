@@ -126,7 +126,11 @@ mod tests {
             (Some("x\ny"), "", stat(0, 2)),
         ];
         for (before, after, expected) in cases {
-            assert_eq!(compute_line_change_stat(before, after), expected, "{before:?}");
+            assert_eq!(
+                compute_line_change_stat(before, after),
+                expected,
+                "{before:?}"
+            );
         }
     }
 

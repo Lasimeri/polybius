@@ -358,7 +358,7 @@ pub struct ConversationInputIntent {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use serde_json::{Value, json};
 
     use super::*;
@@ -404,5 +404,43 @@ mod tests {
         assert!(conversation_input_intent_schema().parse(&plugin).is_ok());
         plugin["source"]["extra"] = json!(true);
         assert!(conversation_input_intent_schema().parse(&plugin).is_err());
+    }
+
+    /// The `baseIntent` of test/zcodeProtocolV4CommandQuery.test.ts.
+    pub(crate) fn base_intent() -> Value {
+        json!({
+            "sourceCommandId": "cmd-input-1", "queueItemId": "queue-1", "clientId": "client-a",
+            "kind": "sendText", "text": "原文",
+            "delivery": {"requested": "guide", "admitted": "queue"},
+            "order": {"admissionSeq": 3, "queuePosition": 1},
+            "steer": {"state": "fellBack", "reasonCode": "guide.attachmentsUnsupported"},
+            "dispatch": {"state": "queued"}, "admittedAt": 1000
+        })
+    }
+
+    // From test/zcodeProtocolV4CommandQuery.test.ts (authoritative input intent).
+    #[test]
+    fn authoritative_intent_defaults_and_strictness() {
+        let schema = conversation_input_intent_schema();
+        let mut expected = base_intent();
+        expected["attachments"] = json!([]);
+        assert_eq!(schema.parse(&base_intent()).expect("valid"), expected);
+        let mut with_attachment = base_intent();
+        with_attachment["attachments"] = json!([{"ref": "artifact:1", "fileName": "note.txt",
+            "mime": "text/plain", "bytes": 4}]);
+        with_attachment["dispatch"] = json!({"state": "reserved",
+            "reservationId": "reservation-1"});
+        let parsed = schema.parse(&with_attachment).expect("valid");
+        assert_eq!(parsed["attachments"].as_array().map(Vec::len), Some(1));
+        assert_eq!(
+            parsed["dispatch"],
+            json!({"state": "reserved", "reservationId": "reservation-1"})
+        );
+        let mut extra = base_intent();
+        extra["unknownField"] = json!(true);
+        assert!(!schema.safe_parse(&extra).success);
+        let mut order = base_intent();
+        order["order"] = json!({"admissionSeq": -1});
+        assert!(!schema.safe_parse(&order).success);
     }
 }

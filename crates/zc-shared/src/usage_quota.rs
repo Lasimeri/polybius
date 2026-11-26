@@ -57,22 +57,46 @@ pub struct UsageQuotaLimit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_id: Option<String>,
     /// The unit.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub unit: Option<f64>,
     /// The number.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub number: Option<f64>,
     /// The usage.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub usage: Option<f64>,
     /// The current value.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub current_value: Option<f64>,
     /// The remaining amount.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub remaining: Option<f64>,
     /// The percentage.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub percentage: Option<f64>,
     /// The next reset time (ms).
     #[serde(default, skip_serializing_if = "Option::is_none")]

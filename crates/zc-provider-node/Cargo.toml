@@ -20,6 +20,8 @@ serde_json.workspace = true
 zc-shared = { path = "../zc-shared" }
 zc-provider = { path = "../zc-provider" }
 zc-libs = { path = "../zc-libs" }
+zc-net = { path = "../zc-net" }
+ring.workspace = true
 
 [lints]
 workspace = true

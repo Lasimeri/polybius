@@ -927,18 +927,9 @@ fn check_tool_result_display(result: &Value, context: &mut RefineCtx) {
     for issue in error.issues {
         let mut path = vec![PathSegment::Key("display".to_string())];
         path.extend(issue.path.iter().cloned());
-        let mut spec = IssueSpec::new(issue.code);
-        if let Value::Object(fields) = issue.to_json() {
-            for (key, value) in fields {
-                match key.as_str() {
-                    "code" => {}
-                    "path" => spec = spec.path(path.clone()),
-                    "message" => spec = spec.message(issue.message.clone()),
-                    _ => spec = spec.with(&key, value),
-                }
-            }
-        }
-        context.add_issue(spec.path(path));
+        // `ctx.addIssue({ ...issue, path: ["display", ...issue.path] })`: the spread keeps the
+        // issue's own key order (`expected` before `code`).
+        context.add_issue(IssueSpec::from_issue(&issue).path(path));
     }
 }
 
@@ -1627,6 +1618,7 @@ pub struct ZCodeMcpTelemetryProcessCrash {
     /// The signal.
     pub signal: Option<String>,
     /// The uptime.
+    #[serde(with = "crate::zcode_task_types_core::js_number")]
     pub uptime_ms: f64,
 }
 
@@ -11839,7 +11831,7 @@ pub fn zcode_protocol_empty_result_schema() -> Schema {
 }
 
 /// The parameter and result schemas of one method (`ZCodeProtocolSessionMethodContract`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 pub struct ZCodeProtocolSessionMethodContract {
     /// The schema of the parameters.
     pub params: fn() -> Schema,

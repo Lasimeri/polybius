@@ -157,7 +157,10 @@ mod tests {
 
         let absent: McpAppsToolResultPayload = serde_json::from_value(json!({})).expect("typed");
         assert_eq!(absent.structured_content, Maybe::Absent);
-        assert_eq!(serde_json::to_value(&absent).expect("serializes"), json!({}));
+        assert_eq!(
+            serde_json::to_value(&absent).expect("serializes"),
+            json!({})
+        );
     }
 
     #[test]

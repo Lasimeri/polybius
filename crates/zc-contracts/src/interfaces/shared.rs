@@ -155,6 +155,173 @@ fn to_base36(mut n: u64) -> String {
     String::from_utf8(out).expect("base-36 digits are ASCII")
 }
 
+/// True for a canonical array index (`"0"`, `"17"`, not `"01"`), which a JavaScript object
+/// enumerates before every other key, in numeric order.
+fn is_array_index(key: &str) -> bool {
+    match key.as_bytes() {
+        [b'0'] => true,
+        [first, rest @ ..] if (b'1'..=b'9').contains(first) => {
+            rest.iter().all(u8::is_ascii_digit) && key.parse::<u32>().is_ok_and(|n| n != u32::MAX)
+        }
+        _ => false,
+    }
+}
+
+/// A `Record<string, T>` with JavaScript key order: canonical array-index keys first in numeric
+/// order, then the other keys in insertion order (an existing key keeps its place). It reads and
+/// writes as a JSON object, so name-keyed records that are serialized, sent to the model or
+/// written to disk keep the order the TypeScript produces (a `BTreeMap` would sort them).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JsRecord<T>(Vec<(String, T)>);
+
+impl<T> Default for JsRecord<T> {
+    fn default() -> Self {
+        JsRecord(Vec::new())
+    }
+}
+
+impl<T> JsRecord<T> {
+    /// An empty record.
+    pub fn new() -> Self {
+        JsRecord(Vec::new())
+    }
+
+    /// The value of `key`.
+    pub fn get(&self, key: &str) -> Option<&T> {
+        self.0
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value)
+    }
+
+    /// The value of `key`, mutable.
+    pub fn get_mut(&mut self, key: &str) -> Option<&mut T> {
+        self.0
+            .iter_mut()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value)
+    }
+
+    /// Whether `key` is present.
+    pub fn contains_key(&self, key: &str) -> bool {
+        self.get(key).is_some()
+    }
+
+    /// `record[key] = value`; returns the previous value.
+    pub fn insert(&mut self, key: impl Into<String>, value: T) -> Option<T> {
+        let key = key.into();
+        if let Some(slot) = self.get_mut(&key) {
+            return Some(std::mem::replace(slot, value));
+        }
+        let position = if is_array_index(&key) {
+            let number: u32 = key.parse().unwrap_or(u32::MAX);
+            self.0
+                .iter()
+                .position(|(name, _)| {
+                    !is_array_index(name) || name.parse::<u32>().unwrap_or(u32::MAX) > number
+                })
+                .unwrap_or(self.0.len())
+        } else {
+            self.0.len()
+        };
+        self.0.insert(position, (key, value));
+        None
+    }
+
+    /// `delete record[key]`; returns the removed value.
+    pub fn remove(&mut self, key: &str) -> Option<T> {
+        let position = self.0.iter().position(|(name, _)| name == key)?;
+        Some(self.0.remove(position).1)
+    }
+
+    /// The keys in order (`Object.keys`).
+    pub fn keys(&self) -> impl Iterator<Item = &String> {
+        self.0.iter().map(|(name, _)| name)
+    }
+
+    /// The values in order (`Object.values`).
+    pub fn values(&self) -> impl Iterator<Item = &T> {
+        self.0.iter().map(|(_, value)| value)
+    }
+
+    /// The pairs in order (`Object.entries`).
+    pub fn iter(&self) -> impl Iterator<Item = (&String, &T)> {
+        self.0.iter().map(|(name, value)| (name, value))
+    }
+
+    /// The pairs in order, values mutable.
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (&String, &mut T)> {
+        self.0.iter_mut().map(|(name, value)| (&*name, value))
+    }
+
+    /// The number of keys.
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// True when there is no key.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl<T> FromIterator<(String, T)> for JsRecord<T> {
+    fn from_iter<I: IntoIterator<Item = (String, T)>>(iter: I) -> Self {
+        let mut record = JsRecord::new();
+        for (key, value) in iter {
+            record.insert(key, value);
+        }
+        record
+    }
+}
+
+impl<T> IntoIterator for JsRecord<T> {
+    type Item = (String, T);
+    type IntoIter = std::vec::IntoIter<(String, T)>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.into_iter()
+    }
+}
+
+impl<T: Serialize> Serialize for JsRecord<T> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(Some(self.0.len()))?;
+        for (key, value) in &self.0 {
+            map.serialize_entry(key, value)?;
+        }
+        map.end()
+    }
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for JsRecord<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct RecordVisitor<T>(std::marker::PhantomData<T>);
+
+        impl<'de, T: Deserialize<'de>> serde::de::Visitor<'de> for RecordVisitor<T> {
+            type Value = JsRecord<T>;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+                formatter.write_str("an object")
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut access: A,
+            ) -> Result<Self::Value, A::Error> {
+                let mut record = JsRecord::new();
+                while let Some((key, value)) = access.next_entry::<String, T>()? {
+                    record.insert(key, value);
+                }
+                Ok(record)
+            }
+        }
+
+        deserializer.deserialize_map(RecordVisitor(std::marker::PhantomData))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -231,6 +398,26 @@ mod tests {
                 "parentSessionId": "p"
             }))
             .is_err()
+        );
+    }
+
+    #[test]
+    fn js_records_keep_javascript_key_order() {
+        let record: JsRecord<i64> =
+            serde_json::from_value(json!({"b": 1, "a": 2, "10": 3, "2": 4}))
+                .expect("an object decodes");
+        assert_eq!(
+            serde_json::to_string(&record).expect("a record encodes"),
+            r#"{"2":4,"10":3,"b":1,"a":2}"#
+        );
+        let mut record = record;
+        assert_eq!(record.insert("a", 5), Some(2));
+        record.insert("1", 6);
+        record.insert("01", 7);
+        assert_eq!(record.remove("b"), Some(1));
+        assert_eq!(
+            record.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["1", "2", "10", "a", "01"]
         );
     }
 }

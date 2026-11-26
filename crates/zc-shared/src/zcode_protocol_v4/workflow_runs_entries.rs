@@ -128,8 +128,14 @@ mod tests {
             Some(128)
         );
         assert_eq!(bounded_session_id(Some(&json!("x".repeat(257)))), None);
-        assert_eq!(bounded_session_id(Some(&json!("abc"))), Some("abc".to_string()));
-        assert_eq!(workflow_instance_ref(Some(&json!({"siteId": "", "ordinal": 1}))), None);
+        assert_eq!(
+            bounded_session_id(Some(&json!("abc"))),
+            Some("abc".to_string())
+        );
+        assert_eq!(
+            workflow_instance_ref(Some(&json!({"siteId": "", "ordinal": 1}))),
+            None
+        );
         assert_eq!(workflow_instance_ref(Some(&json!(["s", 1]))), None);
         assert_eq!(non_empty_string(Some(&json!(""))), None);
     }

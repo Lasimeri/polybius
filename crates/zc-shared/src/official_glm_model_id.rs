@@ -75,7 +75,10 @@ mod tests {
 
     #[test]
     fn an_upper_case_id_returns_the_canonical_spelling() {
-        assert_eq!(normalize_official_glm_model_id("GLM-4.6V-FLASHX"), "GLM-4.6V-FlashX");
+        assert_eq!(
+            normalize_official_glm_model_id("GLM-4.6V-FLASHX"),
+            "GLM-4.6V-FlashX"
+        );
         assert_eq!(normalize_official_glm_model_id(""), "");
     }
 }

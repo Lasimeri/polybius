@@ -228,10 +228,10 @@ pub struct TopicWireFragmentCandidate {
 pub enum TopicWireFrameCandidate {
     /// `kind: "complete"`
     #[serde(rename = "complete")]
-    Complete(TopicWireCompleteCandidate),
+    Complete(Box<TopicWireCompleteCandidate>),
     /// `kind: "fragment"`
     #[serde(rename = "fragment")]
-    Fragment(TopicWireFragmentCandidate),
+    Fragment(Box<TopicWireFragmentCandidate>),
 }
 
 fn custom_issue(message: &str, key: &str) -> IssueSpec {

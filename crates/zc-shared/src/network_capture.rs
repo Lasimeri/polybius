@@ -26,10 +26,7 @@ pub fn network_capture_control_schema() -> Schema {
 pub fn network_request_record_schema() -> Schema {
     object([
         ("timestamp", number().int().nonnegative()),
-        (
-            "processType",
-            enum_(&["main", "host", "renderer", "cli"]),
-        ),
+        ("processType", enum_(&["main", "host", "renderer", "cli"])),
         ("pid", number().int().nonnegative()),
         ("method", string().min(1).max(32)),
         ("url", string().max(2_048)),
@@ -207,7 +204,8 @@ mod tests {
             "dropped": 0
         });
         let parsed = network_capture_batch_schema().parse(&value).expect("valid");
-        let typed: NetworkCaptureBatch = zc_schema::typed::from_value(parsed.clone()).expect("typed");
+        let typed: NetworkCaptureBatch =
+            zc_schema::typed::from_value(parsed.clone()).expect("typed");
         assert_eq!(serde_json::to_value(&typed).expect("serializes"), parsed);
         assert!(
             network_capture_control_schema()

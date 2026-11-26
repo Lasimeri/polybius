@@ -146,7 +146,9 @@ mod tests {
     #[test]
     fn accepts_the_legacy_title_only_state() {
         let schema = shared_context_import_state_schema();
-        let parsed = schema.parse(&json!({"title": "  padded  "})).expect("legacy");
+        let parsed = schema
+            .parse(&json!({"title": "  padded  "}))
+            .expect("legacy");
         assert_eq!(parsed, json!({"title": "padded"}));
         let typed: SharedContextImportState = zc_schema::typed::from_value(parsed).expect("typed");
         assert_eq!(
@@ -175,7 +177,15 @@ mod tests {
         let mut extra = v2("https://zcode.z.ai/cn/share/code-1", "pending");
         extra["markdown"] = json!("must-not-cross-projection");
         assert!(!schema.safe_parse(&extra).success);
-        assert!(schema.safe_parse(&v2("http://localhost:3000/cn/share/x", "pending")).success);
-        assert!(!schema.safe_parse(&v2("https://zcode.z.ai/cn/share/code-1", "other")).success);
+        assert!(
+            schema
+                .safe_parse(&v2("http://localhost:3000/cn/share/x", "pending"))
+                .success
+        );
+        assert!(
+            !schema
+                .safe_parse(&v2("https://zcode.z.ai/cn/share/code-1", "other"))
+                .success
+        );
     }
 }

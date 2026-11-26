@@ -35,7 +35,10 @@ fn backup_schema() -> Schema {
 }
 
 fn join(directory: &str, name: &str) -> String {
-    Path::new(directory).join(name).to_string_lossy().into_owned()
+    Path::new(directory)
+        .join(name)
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn read_metadata(backup_path: &str) -> Result<MigrationBackup, SharedError> {

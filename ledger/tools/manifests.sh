@@ -28,14 +28,15 @@ gen zc-schema "Schema combinators that validate values and emit JSON Schema from
 gen zc-net "Hand-written HTTP/1.1 client and server, TLS, SSE, WebSocket, proxies." "zc-rt zc-json rustls rustls-pki-types webpki-roots ring libc serde_json"
 gen zc-libs "Replacements for small npm helpers: diff, YAML subset, zip, ignore and glob, semver, cron, time zones, encodings, images." "zc-rt zc-regex miniz_oxide image libc serde_json"
 gen zc-testkit "Test support: mock provider server, null implementations of every port, pty driver." "zc-rt zc-json zc-net libc serde_json"
+gen zc-aisdk "Hand-written replacement of the Vercel AI SDK subset ZCodium uses: three wire APIs, stream parts, tools, retries." "zc-rt zc-json zc-schema zc-net serde serde_json"
 gen zc-option-map "Port of @zcode/model-option-map." "$F"
 gen zc-shared-types "Port of @zcode/shared-types." "serde serde_json"
 gen zc-cua "Port of @zcode/zcode-cua (placeholder: Computer Use is unavailable in this build)." "serde serde_json"
 gen zc-dwf "Types and host RPC for dynamic workflows; the engine itself stays JavaScript under bun." "$F"
 gen zc-shared "Port of @zcode/shared." "$F zc-option-map zc-libs zc-net ring libc"
 gen zc-contracts "Port of @zcode/contracts." "$F zc-shared"
-gen zc-provider "Port of @zcode/provider." "$F zc-shared zc-option-map"
-gen zc-provider-node "Port of @zcode/provider-node." "$F zc-shared zc-provider zc-libs"
+gen zc-provider "Port of @zcode/provider." "$F zc-shared zc-option-map zc-net"
+gen zc-provider-node "Port of @zcode/provider-node." "$F zc-shared zc-provider zc-libs zc-net ring"
 gen zc-i18n "Port of @zcode/i18n." "$F zc-contracts"
 gen zc-core "Port of @zcode/core: the agent runtime." "$F zc-shared zc-contracts zc-shared-types zc-dwf zc-cua zc-libs zc-net libc pulldown-cmark"
 gen zc-adapters "Port of @zcode/adapters: model clients, storage, MCP, exec, fs, config." "$F zc-shared zc-contracts zc-option-map zc-provider zc-dwf zc-cua zc-libs zc-net rusqlite ring libc image miniz_oxide"
@@ -45,6 +46,8 @@ gen zc-cli "Port of @zcode/cli." "$F zc-shared zc-contracts zc-shared-types zc-p
 gen zc-services "Port of the real features of @zcode/services." "$F zc-shared zc-provider zc-provider-node zc-libs zc-net rusqlite libc"
 # dev-dependencies (tests that span crates)
 printf '\n[dev-dependencies]\nzc-term = { path = "../zc-term" }\n' >> crates/zc-testkit/Cargo.toml
+printf '\n[dev-dependencies]\nzc-testkit = { path = "../zc-testkit" }\n' >> crates/zc-aisdk/Cargo.toml
+printf '\n[dev-dependencies]\nzc-testkit = { path = "../zc-testkit" }\n' >> crates/zc-adapters/Cargo.toml
 missing=$(cut -f1 ledger/crates.tsv | while IFS= read -r c; do [ -f "crates/$c/Cargo.toml" ] || echo "$c"; done)
 [ -z "$missing" ] || { echo "MANIFEST CHECK FAILED: no manifest for: $missing" >&2; exit 1; }
 echo "manifests: $(ls crates/*/Cargo.toml | wc -l) crates"

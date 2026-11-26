@@ -32,10 +32,11 @@ pub enum SharedError {
         /// The message text.
         message: String,
     },
-    /// A schema rejected a value (zod's `ZodError`).
-    Schema(SchemaError),
+    /// A schema rejected a value (zod's `ZodError`). Boxed, like `Api`, so every
+    /// `Result<_, SharedError>` stays small (clippy `result_large_err`).
+    Schema(Box<SchemaError>),
     /// A failed API request (`ApiError` of `api.ts`).
-    Api(crate::api::ApiError),
+    Api(Box<crate::api::ApiError>),
 }
 
 impl SharedError {
@@ -68,7 +69,7 @@ impl std::error::Error for SharedError {}
 
 impl From<SchemaError> for SharedError {
     fn from(error: SchemaError) -> Self {
-        SharedError::Schema(error)
+        SharedError::Schema(Box::new(error))
     }
 }
 

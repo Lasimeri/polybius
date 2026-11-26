@@ -242,7 +242,11 @@ pub struct WorkflowNotificationTerminalMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifacts_truncated: Option<bool>,
     /// The run duration.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub duration_ms: Option<f64>,
 }
 
@@ -262,7 +266,11 @@ pub struct WorkflowNotificationEscalationMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<String>,
     /// When it was asked.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub asked_at: Option<f64>,
 }
 
@@ -297,7 +305,11 @@ pub struct WorkflowNotificationHoleMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
     /// When it was reached.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub reached_at: Option<f64>,
 }
 
@@ -372,10 +384,7 @@ pub fn background_result_origin_meta_schema() -> Schema {
         // The three values stay in sync with BackgroundResultOriginMeta of the contracts.
         // "workflow" is a dynamic-workflow run (workId equals runId), reusing the whole
         // background notification pipeline.
-        (
-            "backgroundSource",
-            enum_(&["bash", "subagent", "workflow"]),
-        ),
+        ("backgroundSource", enum_(&["bash", "subagent", "workflow"])),
         ("workId", string().min(1)),
         ("title", string().min(1)),
         // Present only on single-notification turns with backgroundSource === "workflow"; zod
@@ -390,7 +399,9 @@ pub fn background_result_origin_meta_schema() -> Schema {
         // treats it as absent (a bare title row) instead of dropping the whole frame.
         (
             "workflowBlocked",
-            workflow_blocked_meta_schema().optional().catch_(Value::Null),
+            workflow_blocked_meta_schema()
+                .optional()
+                .catch_(Value::Null),
         ),
     ])
 }
@@ -664,8 +675,10 @@ mod tests {
     #[test]
     fn origin_meta_catches_a_bad_reminder_and_launch_bounds_args() {
         let parsed = background_result_origin_meta_schema()
-            .parse(&json!({"backgroundSource": "workflow", "workId": "w", "title": "t",
-                "workflowBlocked": {"questions": -1}}))
+            .parse(
+                &json!({"backgroundSource": "workflow", "workId": "w", "title": "t",
+                "workflowBlocked": {"questions": -1}}),
+            )
             .expect("valid");
         let typed: BackgroundResultOriginMeta =
             zc_schema::typed::from_value(parsed).expect("deserializes");
@@ -675,14 +688,21 @@ mod tests {
         let error = workflow_launch_meta_schema()
             .parse(&launch)
             .expect_err("args too large");
-        assert!(error.to_string().contains("workflowLaunch.args JSON must be"));
+        assert!(
+            error
+                .to_string()
+                .contains("workflowLaunch.args JSON must be")
+        );
         let ok = json!({"runId": "r", "toolCallId": "launch-1", "display": {"bogus": 1},
             "amend": {"maxConcurrency": {"to": 4}, "ceiling": 13}});
         let parsed = workflow_launch_meta_schema().parse(&ok).expect("valid");
         let typed: WorkflowLaunchMeta = zc_schema::typed::from_value(parsed).expect("typed");
         assert_eq!(typed.display, None);
         assert_eq!(
-            typed.amend.and_then(|amend| amend.max_concurrency).and_then(|bound| bound.to),
+            typed
+                .amend
+                .and_then(|amend| amend.max_concurrency)
+                .and_then(|bound| bound.to),
             Some(4)
         );
     }

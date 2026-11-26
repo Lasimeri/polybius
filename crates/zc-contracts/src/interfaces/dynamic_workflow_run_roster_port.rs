@@ -341,7 +341,10 @@ mod tests {
             "enteredAt": 1_700_000_000_000_i64
         });
         let phase: DynamicWorkflowRunPhaseView = round_trip(&value);
-        assert_eq!((phase.entered_at, phase.exited_at), (Some(1_700_000_000_000), None));
+        assert_eq!(
+            (phase.entered_at, phase.exited_at),
+            (Some(1_700_000_000_000), None)
+        );
     }
 
     #[test]
@@ -394,7 +397,15 @@ mod tests {
             .collect();
         assert_eq!(
             subagents,
-            ["idle", "executing", "waiting", "parked", "done", "failed", "unfinished"]
+            [
+                "idle",
+                "executing",
+                "waiting",
+                "parked",
+                "done",
+                "failed",
+                "unfinished"
+            ]
         );
     }
 }

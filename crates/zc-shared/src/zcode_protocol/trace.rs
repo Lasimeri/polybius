@@ -46,15 +46,21 @@ mod tests {
             "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
         });
         let parsed = zcode_protocol_trace_schema().parse(&sample).expect("valid");
-        let typed: ZCodeProtocolTrace = zc_schema::typed::from_value(parsed.clone()).expect("typed");
+        let typed: ZCodeProtocolTrace =
+            zc_schema::typed::from_value(parsed.clone()).expect("typed");
         let back = serde_json::to_value(&typed).expect("serializes");
         assert_eq!(
             zc_json::stringify::to_string(&back),
             zc_json::stringify::to_string(&sample)
         );
-        let empty = zcode_protocol_trace_schema().parse(&json!({})).expect("all optional");
+        let empty = zcode_protocol_trace_schema()
+            .parse(&json!({}))
+            .expect("all optional");
         assert_eq!(empty, json!({}));
-        assert_eq!(serde_json::to_value(ZCodeProtocolTrace::default()).expect("serializes"), json!({}));
+        assert_eq!(
+            serde_json::to_value(ZCodeProtocolTrace::default()).expect("serializes"),
+            json!({})
+        );
     }
 
     #[test]

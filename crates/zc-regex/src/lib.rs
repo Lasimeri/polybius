@@ -2,6 +2,7 @@
 //!
 //! Written for the ZCodium Rust port; the public contract is in docs/FOUNDATIONS.md.
 
+pub mod backtrack;
 pub mod js_regex;
 pub mod replace;
 pub mod translate;

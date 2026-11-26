@@ -198,7 +198,10 @@ mod tests {
         }))
         .expect("deserializes");
         assert!(matches!(request.targets[0], IntranetProbeTarget::Tcp(_)));
-        assert!(matches!(request.targets[1], IntranetProbeTarget::Service(_)));
+        assert!(matches!(
+            request.targets[1],
+            IntranetProbeTarget::Service(_)
+        ));
     }
 
     #[test]

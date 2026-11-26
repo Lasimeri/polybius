@@ -45,7 +45,7 @@ use zc_json::number::to_js_string;
 use zc_regex::js_regex::JsRegex;
 
 use crate::issue::{IssueCode, PathSegment, js_number, parsed_type};
-use crate::object::{ObjectDef, RecordDef, TupleDef, finish_object, js_key_order};
+use crate::object::{ObjectDef, RecordDef, TupleDef, finish_object, js_key_order, js_value};
 use crate::parse::{CatchCtx, IssueSpec, RefineCtx, SpecKey};
 use crate::schema::{
     CatchValue, Check, CheckKind, Kind, Refine, Schema, SuperRefineFn, TransformFn,
@@ -552,7 +552,7 @@ impl Run {
                 None => Res::ok(None),
                 Some(_) => self.type_issue(schema, "undefined", input),
             },
-            Kind::Any | Kind::Unknown | Kind::Custom => Res::ok(input.cloned()),
+            Kind::Any | Kind::Unknown | Kind::Custom => Res::ok(input.map(js_value)),
             Kind::Never => self.type_issue(schema, "never", input),
             Kind::NaN => self.type_issue(schema, "nan", input),
             Kind::Date { coerce } => self.parse_date(schema, *coerce, input),

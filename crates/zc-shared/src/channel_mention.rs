@@ -40,11 +40,7 @@ pub fn channel_mention_schema() -> Schema {
 /// A text part or a mention.
 pub fn channel_content_part_schema() -> Schema {
     union(vec![
-        object([
-            ("type", literal("text")),
-            ("text", string().max(100_000)),
-        ])
-        .strict(),
+        object([("type", literal("text")), ("text", string().max(100_000))]).strict(),
         channel_mention_schema(),
     ])
 }
@@ -454,7 +450,9 @@ pub fn resolve_channel_reply_parts(
         if let Some((_, previous)) = targets.get(&target.ref_id)
             && *previous != text
         {
-            return Err(SharedError::message("Conflicting channel mention reference"));
+            return Err(SharedError::message(
+                "Conflicting channel mention reference",
+            ));
         }
         targets.insert(target.ref_id.clone(), (target, text));
     }
@@ -512,7 +510,9 @@ mod tests {
         assert_eq!(channel_content_text(&parts), "hi @Ann");
         let value = to_value(&parts);
         assert_eq!(
-            channel_content_parts_schema().parse(&value).expect("accepted"),
+            channel_content_parts_schema()
+                .parse(&value)
+                .expect("accepted"),
             value
         );
     }
@@ -537,7 +537,10 @@ mod tests {
             &source,
         )
         .expect_err("name");
-        assert_eq!(error.to_string(), "Channel mention name must be resolved by Host");
+        assert_eq!(
+            error.to_string(),
+            "Channel mention name must be resolved by Host"
+        );
         let error =
             resolve_channel_reply_parts(&reply(json!([{"type": "text", "text": "  "}])), &source)
                 .expect_err("blank");
@@ -563,7 +566,11 @@ mod tests {
         let clarification = json!({"status": "needs_clarification", "unresolved": [
             {"name": "Ann", "reason": "ambiguous", "truncated": false, "candidates": [
                 {"ref": "c1", "name": "Ann", "label": "Ann (Sales)", "kind": "user"}]}]});
-        assert!(channel_reply_result_schema().safe_parse(&clarification).success);
+        assert!(
+            channel_reply_result_schema()
+                .safe_parse(&clarification)
+                .success
+        );
         let typed: ChannelReplyResult =
             serde_json::from_value(clarification).expect("deserializes");
         assert!(matches!(typed, ChannelReplyResult::Clarification(_)));
@@ -575,12 +582,18 @@ mod tests {
             "taskId": "t", "inputId": "i", "toolCallId": "c",
             "parts": [{"type": "text", "text": "x"}], "workspacePath": "/w"
         });
-        let parsed = channel_reply_host_request_schema().parse(&value).expect("accepted");
+        let parsed = channel_reply_host_request_schema()
+            .parse(&value)
+            .expect("accepted");
         let typed: ChannelReplyHostRequest =
             zc_schema::typed::from_value(parsed).expect("deserializes");
         assert_eq!(serde_json::to_value(&typed).expect("serializes"), value);
         let mut extra = value;
         extra["other"] = json!(1);
-        assert!(!channel_reply_host_request_schema().safe_parse(&extra).success);
+        assert!(
+            !channel_reply_host_request_schema()
+                .safe_parse(&extra)
+                .success
+        );
     }
 }

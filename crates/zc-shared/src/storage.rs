@@ -264,7 +264,7 @@ pub fn group_storage_roots_by_volume(roots: &[StorageRootUsage]) -> Vec<StorageV
             bytes: root.bytes,
         });
     }
-    groups.sort_by(|a, b| b.bytes.cmp(&a.bytes));
+    groups.sort_by_key(|group| std::cmp::Reverse(group.bytes));
     groups
 }
 

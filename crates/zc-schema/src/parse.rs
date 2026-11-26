@@ -150,6 +150,32 @@ impl IssueSpec {
         IssueSpec::new(IssueCode::Custom).message(message)
     }
 
+    /// `{ ...issue }`: every key of a finalized issue, in the issue's own JSON key order (the
+    /// spread that `ctx.addIssue({ ...issue, path: [...] })` re-raises). A later `.path(p)` or
+    /// `.message(m)` replaces the value and keeps the key's place, like a key written after the
+    /// spread in the object literal.
+    pub fn from_issue(issue: &Issue) -> IssueSpec {
+        let mut spec = IssueSpec::new(issue.code);
+        if let Value::Object(fields) = issue.to_json() {
+            for (key, value) in fields {
+                match key.as_str() {
+                    "code" => spec.code_pos = spec.order.len(),
+                    "path" => spec = spec.path(issue.path.clone()),
+                    "message" => spec = spec.message(issue.message.clone()),
+                    _ => spec = spec.with(&key, value),
+                }
+            }
+        }
+        spec
+    }
+
+    /// Places `code` after the first `pos` keys given so far (default: first), for an object
+    /// literal that writes `code` after other keys.
+    pub fn code_at(mut self, pos: usize) -> IssueSpec {
+        self.code_pos = pos;
+        self
+    }
+
     /// Sets the message.
     pub fn message(mut self, message: impl Into<String>) -> IssueSpec {
         if self.message.is_none() {
@@ -243,11 +269,15 @@ impl RefineCtx {
             .push(spec.into_raw(self.received, self.default_cont));
     }
 
-    /// `ctx.addIssue("message")`: a `custom` issue printed as `message, code, path`.
+    /// `ctx.addIssue("message")`: a `custom` issue printed as `message, code, path`. zod builds
+    /// it with `util.issue(message, ...)`, which sets no `continue` flag, so the issue aborts
+    /// (an enclosing union reports it nested under `invalid_union` instead of passing it
+    /// through), unlike the object form whose `continue` defaults to `!abort`.
     pub fn add_message(&mut self, message: &str) {
         let mut spec = IssueSpec::new(IssueCode::Custom).message(message);
         spec.code_pos = 1;
-        self.add_issue(spec);
+        self.specs.push(spec.clone());
+        self.issues.push(spec.into_raw(self.received, None));
     }
 }
 
@@ -472,7 +502,7 @@ impl Schema {
                 Some(_) => self.type_error(payload, "undefined", input),
             },
             Kind::Any | Kind::Unknown | Kind::Custom => {
-                payload.value = input.cloned();
+                payload.value = input.map(crate::object::js_value);
                 payload
             }
             Kind::Never => self.type_error(payload, "never", input),

@@ -372,7 +372,7 @@ pub fn task_output_tool_result_display_payload_schema() -> Schema {
 
 /// How a task output retrieval ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum TaskOutputRetrievalStatus {
+pub enum TaskOutputDisplayRetrievalStatus {
     /// Success.
     #[serde(rename = "success")]
     Success,
@@ -389,7 +389,7 @@ pub enum TaskOutputRetrievalStatus {
 #[serde(rename_all = "camelCase")]
 pub struct TaskOutputToolResultDisplayPayload {
     /// How the retrieval ended.
-    pub retrieval_status: TaskOutputRetrievalStatus,
+    pub retrieval_status: TaskOutputDisplayRetrievalStatus,
     /// The task status.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_status: Option<String>,

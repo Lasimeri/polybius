@@ -29,7 +29,10 @@ mod tests {
     fn this_edition_has_no_request_security() {
         assert!(request_security_sensitive_headers().is_empty());
         let codes = [Some("auth"), None];
-        assert!(!is_request_security_failure(&json!({"code": "auth"}), &codes));
+        assert!(!is_request_security_failure(
+            &json!({"code": "auth"}),
+            &codes
+        ));
         assert!(!is_request_security_failure(&Value::Null, &[]));
     }
 }

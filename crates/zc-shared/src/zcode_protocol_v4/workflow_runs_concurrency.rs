@@ -49,7 +49,10 @@ pub fn reduce_concurrency_changed(
     });
     let key = non_empty_string(payload.get("key"))
         .filter(|key| utf16::len(key) <= WORKFLOW_RUNS_LIMITS.max_concurrency_key_length);
-    let limit = run.concurrency.as_ref().and_then(|concurrency| concurrency.limit);
+    let limit = run
+        .concurrency
+        .as_ref()
+        .and_then(|concurrency| concurrency.limit);
     let cooldown_ms =
         if payload.get("reason").and_then(Value::as_str) == Some(CONCURRENCY_IDLE_RESET_REASON) {
             None
@@ -168,17 +171,16 @@ pub fn reduce_run_caps_changed(
     if max_concurrency != ceiling {
         // Without a shared-bucket reading the cap starts at D, the same basis as
         // reduce_run_started_concurrency.
-        let mut concurrency =
-            with_ceiling
-                .concurrency
-                .take()
-                .unwrap_or(WorkflowRunConcurrency {
-                    key: None,
-                    cap: ceiling,
-                    ceiling,
-                    limit: None,
-                    cooldown_ms: None,
-                });
+        let mut concurrency = with_ceiling
+            .concurrency
+            .take()
+            .unwrap_or(WorkflowRunConcurrency {
+                key: None,
+                cap: ceiling,
+                ceiling,
+                limit: None,
+                cooldown_ms: None,
+            });
         concurrency.ceiling = ceiling;
         concurrency.limit = Some(max_concurrency);
         with_ceiling.concurrency = Some(concurrency);
@@ -291,10 +293,8 @@ mod tests {
         );
         assert_eq!(default_run.concurrency, None);
 
-        let lifted = reduce_run_caps_changed(
-            started,
-            &payload(json!({"caps": {"maxConcurrency": 4}})),
-        );
+        let lifted =
+            reduce_run_caps_changed(started, &payload(json!({"caps": {"maxConcurrency": 4}})));
         assert_eq!(lifted.concurrency, None);
         let cooled = without_cooldown(run(json!({"concurrency": {"cap": 1, "ceiling": 4,
             "cooldownMs": 7}})));

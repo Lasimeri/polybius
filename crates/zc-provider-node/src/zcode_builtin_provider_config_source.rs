@@ -102,10 +102,14 @@ fn resolve_path(path: &str) -> String {
 
 impl NodeZCodeBuiltinProviderConfigSource {
     /// A source; fails when the bundled path is blank.
-    pub fn new(options: NodeZCodeBuiltinProviderConfigSourceOptions) -> Result<Self, ProviderNodeError> {
+    pub fn new(
+        options: NodeZCodeBuiltinProviderConfigSourceOptions,
+    ) -> Result<Self, ProviderNodeError> {
         let bundled_file_path = options.bundled_file_path.trim().to_string();
         if bundled_file_path.is_empty() {
-            return Err(ProviderNodeError::failed("ZCode Built-in bundledFilePath 不能为空"));
+            return Err(ProviderNodeError::failed(
+                "ZCode Built-in bundledFilePath 不能为空",
+            ));
         }
         let active_file_path = options
             .active_file_path
@@ -155,7 +159,9 @@ impl NodeZCodeBuiltinProviderConfigSource {
                 return Ok(ApplyZCodeBuiltinReleaseResult::Stale);
             }
             if release.revision == current.revision {
-                if serialize_zcode_builtin_release(release)? == serialize_zcode_builtin_release(&current)? {
+                if serialize_zcode_builtin_release(release)?
+                    == serialize_zcode_builtin_release(&current)?
+                {
                     return Ok(ApplyZCodeBuiltinReleaseResult::Unchanged);
                 }
                 return Err(ProviderNodeError::failed(format!(
@@ -182,9 +188,9 @@ impl NodeZCodeBuiltinProviderConfigSource {
             }
             state.disposed = true;
         }
-        self.inner
-            .cancel
-            .cancel(CancelReason::Other("NodeZCodeBuiltinProviderConfigSource 已 dispose".to_string()));
+        self.inner.cancel.cancel(CancelReason::Other(
+            "NodeZCodeBuiltinProviderConfigSource 已 dispose".to_string(),
+        ));
         self.inner.listeners.clear();
     }
 }
@@ -197,7 +203,10 @@ pub fn create_node_zcode_builtin_provider_config_source(
 }
 
 impl ProviderSource<Arc<ProviderConfigLayerSnapshot>> for NodeZCodeBuiltinProviderConfigSource {
-    fn read(&self, cancel: &CancelToken) -> Result<Arc<ProviderConfigLayerSnapshot>, ProviderConfigError> {
+    fn read(
+        &self,
+        cancel: &CancelToken,
+    ) -> Result<Arc<ProviderConfigLayerSnapshot>, ProviderConfigError> {
         let inner = &self.inner;
         inner.assert_not_disposed()?;
         let locked = Inner::ensure_watcher(inner).and_then(|()| {
@@ -217,7 +226,9 @@ impl ProviderSource<Arc<ProviderConfigLayerSnapshot>> for NodeZCodeBuiltinProvid
             // atomic materialization must not block the bundled baseline. When the cache
             // boundary is unusable the active file is bypassed; an invalid bundled file still
             // fails here.
-            Err(_) => select_release_candidate(read_release_candidate(&inner.bundled_file_path), None)?,
+            Err(_) => {
+                select_release_candidate(read_release_candidate(&inner.bundled_file_path), None)?
+            }
         };
         let signature = signature_of(&release)?;
         {
@@ -252,7 +263,10 @@ impl Inner {
         }
     }
 
-    fn read_and_materialize_locked(&self, cancel: &CancelToken) -> Result<ZCodeBuiltinRelease, ProviderNodeError> {
+    fn read_and_materialize_locked(
+        &self,
+        cancel: &CancelToken,
+    ) -> Result<ZCodeBuiltinRelease, ProviderNodeError> {
         let same_file = self.active_file_path == self.bundled_file_path;
         let bundled = read_release_candidate(&self.bundled_file_path);
         let active = if same_file {
@@ -260,7 +274,10 @@ impl Inner {
         } else {
             read_release_candidate(&self.active_file_path)
         };
-        let active_signature = match active.as_ref().and_then(|candidate| candidate.release.as_ref()) {
+        let active_signature = match active
+            .as_ref()
+            .and_then(|candidate| candidate.release.as_ref())
+        {
             Some(release) => Some(signature_of(release)?),
             None => None,
         };
@@ -271,7 +288,11 @@ impl Inner {
         Ok(selected)
     }
 
-    fn write_active_locked(&self, release: &ZCodeBuiltinRelease, cancel: &CancelToken) -> Result<(), ProviderNodeError> {
+    fn write_active_locked(
+        &self,
+        release: &ZCodeBuiltinRelease,
+        cancel: &CancelToken,
+    ) -> Result<(), ProviderNodeError> {
         self.assert_not_disposed()?;
         let text = zc_json::stringify::to_string_pretty(&encode_zcode_builtin_release(release)?, 2);
         atomic_write_private(Path::new(&self.active_file_path), text.as_bytes(), cancel)?;
@@ -322,7 +343,9 @@ impl Inner {
             Ok(signature) => {
                 {
                     let mut state = self.lock();
-                    if state.disposed || state.observed_signature.as_deref() == Some(signature.as_str()) {
+                    if state.disposed
+                        || state.observed_signature.as_deref() == Some(signature.as_str())
+                    {
                         return;
                     }
                     state.observed_signature = Some(signature);
@@ -390,11 +413,16 @@ fn select_release_candidate(
     bundled: Option<ReleaseCandidate>,
     active: Option<ReleaseCandidate>,
 ) -> Result<ZCodeBuiltinRelease, ProviderNodeError> {
-    let bundled_release = bundled.as_ref().and_then(|candidate| candidate.release.as_ref());
-    let active_release = active.as_ref().and_then(|candidate| candidate.release.as_ref());
+    let bundled_release = bundled
+        .as_ref()
+        .and_then(|candidate| candidate.release.as_ref());
+    let active_release = active
+        .as_ref()
+        .and_then(|candidate| candidate.release.as_ref());
     if let (Some(bundled_release), Some(active_release)) = (bundled_release, active_release)
         && bundled_release.revision == active_release.revision
-        && serialize_zcode_builtin_release(bundled_release)? != serialize_zcode_builtin_release(active_release)?
+        && serialize_zcode_builtin_release(bundled_release)?
+            != serialize_zcode_builtin_release(active_release)?
     {
         // A conflict at the same revision means the active cache is stale; it must not keep the
         // trusted bundled release from starting. The caller replaces the active file atomically
@@ -417,7 +445,10 @@ fn select_release_candidate(
     }
 }
 
-fn snapshot_from_release(release: &ZCodeBuiltinRelease, source_key: &str) -> ProviderConfigLayerSnapshot {
+fn snapshot_from_release(
+    release: &ZCodeBuiltinRelease,
+    source_key: &str,
+) -> ProviderConfigLayerSnapshot {
     ProviderConfigLayerSnapshot {
         revision: format!("zcode-builtin:{}:{source_key}", release.revision),
         providers: release.config.providers.clone(),
@@ -443,7 +474,9 @@ mod tests {
 
     fn scratch_dir(name: &str) -> std::path::PathBuf {
         let exe = std::env::current_exe().expect("the test executable has a path");
-        let base = exe.parent().expect("the test executable lives in a directory");
+        let base = exe
+            .parent()
+            .expect("the test executable lives in a directory");
         base.join(format!("q3-builtin-source-{name}-{}", std::process::id()))
     }
 
@@ -468,11 +501,13 @@ mod tests {
         let bundled = dir.join("bundled.json");
         let active = dir.join("cache").join("active.json");
         fs::write(&bundled, release_text(5)).expect("the bundled file is written");
-        let source = NodeZCodeBuiltinProviderConfigSource::new(NodeZCodeBuiltinProviderConfigSourceOptions {
-            bundled_file_path: bundled.to_string_lossy().into_owned(),
-            active_file_path: Some(active.to_string_lossy().into_owned()),
-            watch: Some(false),
-        })
+        let source = NodeZCodeBuiltinProviderConfigSource::new(
+            NodeZCodeBuiltinProviderConfigSourceOptions {
+                bundled_file_path: bundled.to_string_lossy().into_owned(),
+                active_file_path: Some(active.to_string_lossy().into_owned()),
+                watch: Some(false),
+            },
+        )
         .expect("the source builds");
         let cancel = CancelToken::new();
         let snapshot = source.read(&cancel).expect("the bundled release is read");
@@ -483,20 +518,33 @@ mod tests {
         )
         .expect("the release decodes");
         assert_eq!(
-            source.apply_remote_release(&newer, &cancel).expect("the release applies"),
+            source
+                .apply_remote_release(&newer, &cancel)
+                .expect("the release applies"),
             ApplyZCodeBuiltinReleaseResult::Updated
         );
         assert_eq!(
-            source.apply_remote_release(&newer, &cancel).expect("the release applies"),
+            source
+                .apply_remote_release(&newer, &cancel)
+                .expect("the release applies"),
             ApplyZCodeBuiltinReleaseResult::Unchanged
         );
-        assert!(source.read(&cancel).expect("the cache is read").revision.starts_with("zcode-builtin:6:"));
+        assert!(
+            source
+                .read(&cancel)
+                .expect("the cache is read")
+                .revision
+                .starts_with("zcode-builtin:6:")
+        );
         source.dispose();
     }
 
     #[test]
     fn a_missing_bundled_and_active_release_fails() {
         let error = select_release_candidate(None, None).expect_err("nothing to select");
-        assert_eq!(error.to_string(), "Bundled 与 Active ZCode Built-in Release 均不可用");
+        assert_eq!(
+            error.to_string(),
+            "Bundled 与 Active ZCode Built-in Release 均不可用"
+        );
     }
 }

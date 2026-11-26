@@ -175,7 +175,10 @@ mod tests {
             states.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(),
             ["zeta", "alpha"]
         );
-        assert_eq!(states.get("zeta").and_then(|state| state.current), Some(true));
+        assert_eq!(
+            states.get("zeta").and_then(|state| state.current),
+            Some(true)
+        );
         assert_eq!(
             serde_json::to_string(&states).expect("states encode"),
             serde_json::to_string(&input).expect("input encodes")

@@ -79,7 +79,8 @@ pub fn create_retired_zhipu_provider_migration_update(
 ) -> Option<ProviderConfigLayerUpdate> {
     let (providers, providers_changed) = drop_retired_providers(&current.providers);
     let (models, models_changed) = drop_retired_model_rules(&current.models);
-    let (provider_order, order_changed) = drop_retired_from_order(current.provider_order.as_deref());
+    let (provider_order, order_changed) =
+        drop_retired_from_order(current.provider_order.as_deref());
     // The personal file stores no templates today (the codec's encode only writes providerOrder,
     // providerConfigRules, modelConfigRules and defaultModelSelection); the same list filters
     // them anyway, so the memory snapshot and a future storage path share one rule.
@@ -90,7 +91,12 @@ pub fn create_retired_zhipu_provider_migration_update(
         current,
         zcode_builtin,
     );
-    if !(providers_changed || models_changed || order_changed || templates_changed || selection_changed) {
+    if !(providers_changed
+        || models_changed
+        || order_changed
+        || templates_changed
+        || selection_changed)
+    {
         return None;
     }
     Some(ProviderConfigLayerUpdate {
@@ -133,10 +139,10 @@ fn drop_retired_model_rules(models: &ModelConfigRules) -> (ModelConfigRules, boo
 }
 
 fn has_exact_model_rule_for_provider(models: &ModelConfigRules, provider_id: &str) -> bool {
-    models
-        .rules()
-        .iter()
-        .any(|rule| rule.as_exact().is_some_and(|exact| exact.provider_id == provider_id))
+    models.rules().iter().any(|rule| {
+        rule.as_exact()
+            .is_some_and(|exact| exact.provider_id == provider_id)
+    })
 }
 
 fn drop_retired_from_order(provider_order: Option<&[String]>) -> (Option<Vec<String>>, bool) {
@@ -161,7 +167,9 @@ fn drop_retired_templates(
     let kept: Vec<_> = provider_templates
         .entries()
         .into_iter()
-        .filter(|(template_id, _)| !RETIRED_ZHIPU_PROVIDER_TEMPLATE_IDS.contains(&template_id.as_str()))
+        .filter(|(template_id, _)| {
+            !RETIRED_ZHIPU_PROVIDER_TEMPLATE_IDS.contains(&template_id.as_str())
+        })
         .collect();
     if kept.len() == provider_templates.keys().len() {
         return (Some(provider_templates.clone()), false);
@@ -183,7 +191,8 @@ fn resolve_migrated_default_model_selection(
     // unusable as before the migration and would keep blocking a new choice. The old options
     // are not inherited: the reasoning level belongs to the account plan's model list, and
     // putting it on a model of the same name of another provider would forge a fact.
-    let fallback = resolve_retired_provider_fallback(&selection.provider_id, current, zcode_builtin);
+    let fallback =
+        resolve_retired_provider_fallback(&selection.provider_id, current, zcode_builtin);
     (
         fallback.map(|(provider_id, model_id)| ModelSelection {
             provider_id,
@@ -239,7 +248,10 @@ mod tests {
     use super::*;
     use zc_provider::config::provider_config::ProviderConfig;
 
-    fn snapshot(providers: ProviderConfigMap, selection: Option<ModelSelection>) -> ProviderConfigLayerSnapshot {
+    fn snapshot(
+        providers: ProviderConfigMap,
+        selection: Option<ModelSelection>,
+    ) -> ProviderConfigLayerSnapshot {
         ProviderConfigLayerSnapshot {
             revision: "r".to_string(),
             providers,
@@ -256,7 +268,10 @@ mod tests {
     #[test]
     fn retired_entries_are_dropped_and_the_selection_moves_to_the_family_preset() {
         let providers = ProviderConfigMap::from_entries([
-            ("account:zai-start-plan".to_string(), ProviderConfig::empty()),
+            (
+                "account:zai-start-plan".to_string(),
+                ProviderConfig::empty(),
+            ),
             (
                 "zai-standard-api".to_string(),
                 ProviderConfig::empty()
@@ -277,9 +292,14 @@ mod tests {
         let update = create_retired_zhipu_provider_migration_update(&current, &empty)
             .expect("the retired entries change the layer");
         assert_eq!(update.providers.keys(), ["zai-standard-api"]);
-        assert_eq!(update.provider_order, Some(vec!["zai-standard-api".to_string()]));
         assert_eq!(
-            update.default_model_selection.map(|selection| (selection.provider_id, selection.model_id)),
+            update.provider_order,
+            Some(vec!["zai-standard-api".to_string()])
+        );
+        assert_eq!(
+            update
+                .default_model_selection
+                .map(|selection| (selection.provider_id, selection.model_id)),
             Some(("zai-standard-api".to_string(), "glm-5".to_string()))
         );
         let migrated = ProviderConfigLayerSnapshot {

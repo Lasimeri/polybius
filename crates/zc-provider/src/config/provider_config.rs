@@ -374,7 +374,9 @@ impl ProviderAccessConfig {
 impl From<ProviderAccessConfigObject> for ProviderAccessConfig {
     fn from(object: ProviderAccessConfigObject) -> Self {
         match object {
-            ProviderAccessConfigObject::ApiKey(access) => ProviderAccessConfig::ApiKey(access.into()),
+            ProviderAccessConfigObject::ApiKey(access) => {
+                ProviderAccessConfig::ApiKey(access.into())
+            }
             ProviderAccessConfigObject::ZhipuAccount(access) => {
                 ProviderAccessConfig::ZhipuAccount(access.into())
             }
@@ -990,10 +992,15 @@ pub struct ProviderConfigMap {
 
 impl ProviderConfigMap {
     /// `new ProviderConfigMap(rules)`: fails on a repeated provider id.
-    pub fn new(rules: impl IntoIterator<Item = ProviderConfigRule>) -> Result<Self, ProviderConfigError> {
+    pub fn new(
+        rules: impl IntoIterator<Item = ProviderConfigRule>,
+    ) -> Result<Self, ProviderConfigError> {
         let mut values: Vec<ProviderConfigRule> = Vec::new();
         for rule in rules {
-            if values.iter().any(|existing| existing.provider_id == rule.provider_id) {
+            if values
+                .iter()
+                .any(|existing| existing.provider_id == rule.provider_id)
+            {
                 return Err(ProviderConfigError::Failed(format!(
                     "重复 Provider key: {}",
                     rule.provider_id
@@ -1064,7 +1071,10 @@ impl ProviderConfigMap {
             }
         }
         for rule in &self.values {
-            if !result.iter().any(|kept| kept.provider_id == rule.provider_id) {
+            if !result
+                .iter()
+                .any(|kept| kept.provider_id == rule.provider_id)
+            {
                 result.push(rule.clone());
             }
         }
@@ -1106,7 +1116,9 @@ impl ProviderConfigMap {
 
     /// The rule of `provider_id`.
     pub fn get_rule(&self, provider_id: &str) -> Option<&ProviderConfigRule> {
-        self.values.iter().find(|rule| rule.provider_id == provider_id)
+        self.values
+            .iter()
+            .find(|rule| rule.provider_id == provider_id)
     }
 
     /// Whether `provider_id` is present.
@@ -1116,7 +1128,10 @@ impl ProviderConfigMap {
 
     /// The ids in order.
     pub fn keys(&self) -> Vec<ProviderId> {
-        self.values.iter().map(|rule| rule.provider_id.clone()).collect()
+        self.values
+            .iter()
+            .map(|rule| rule.provider_id.clone())
+            .collect()
     }
 
     /// The rules in order.
@@ -1144,7 +1159,10 @@ impl ProviderConfigMap {
 
     /// `toJSON()`.
     pub fn to_json(&self) -> Vec<ProviderConfigRuleData> {
-        self.values.iter().map(ProviderConfigRule::to_json).collect()
+        self.values
+            .iter()
+            .map(ProviderConfigRule::to_json)
+            .collect()
     }
 }
 
@@ -1189,9 +1207,10 @@ fn overlay_provider_access(
 ) -> Maybe<ProviderAccessConfig> {
     match (current, next) {
         (_, Maybe::Absent) => current.clone(),
-        (Maybe::Value(ProviderAccessConfig::ApiKey(current)), Maybe::Value(ProviderAccessConfig::ApiKey(next)))
-            if current.type_ == next.type_ =>
-        {
+        (
+            Maybe::Value(ProviderAccessConfig::ApiKey(current)),
+            Maybe::Value(ProviderAccessConfig::ApiKey(next)),
+        ) if current.type_ == next.type_ => {
             Maybe::Value(ProviderAccessConfig::ApiKey(current.overlay(next)))
         }
         (
@@ -1268,7 +1287,10 @@ mod tests {
             ..ProviderConfig::empty()
         };
         let merged = base.overlay(&next);
-        let access = merged.access.value_ref().and_then(ProviderAccessConfig::as_api_key);
+        let access = merged
+            .access
+            .value_ref()
+            .and_then(ProviderAccessConfig::as_api_key);
         assert_eq!(
             access.map(|access| access.api_key.clone()),
             Some(Maybe::Value("sk-test".to_string()))
@@ -1295,7 +1317,11 @@ mod tests {
             rendered,
             [
                 json!(["required-field-missing", "p.group", "缺少必填配置 p.group"]),
-                json!(["required-field-missing", "p.access", "缺少必填配置 p.access"]),
+                json!([
+                    "required-field-missing",
+                    "p.access",
+                    "缺少必填配置 p.access"
+                ]),
                 json!(["required-field-missing", "p.api", "缺少必填配置 p.api"]),
             ]
         );
@@ -1337,7 +1363,11 @@ mod tests {
             "OpenRouter"
         );
         assert_eq!(
-            resolve_provider_template_name("t", &ProviderTemplateNameMap::default(), ProviderTemplateLocale::FaIr),
+            resolve_provider_template_name(
+                "t",
+                &ProviderTemplateNameMap::default(),
+                ProviderTemplateLocale::FaIr
+            ),
             "t"
         );
     }
@@ -1349,9 +1379,9 @@ mod tests {
             ..ApiKeyAccessConfigInput::default()
         }));
         assert!(is_api_key_access(Some(&plan)));
-        assert!(!is_api_key_access(Some(&ProviderAccessConfig::ZhipuAccount(
-            ZhipuAccountAccessConfig::default()
-        ))));
+        assert!(!is_api_key_access(Some(
+            &ProviderAccessConfig::ZhipuAccount(ZhipuAccountAccessConfig::default())
+        )));
         assert!(!is_api_key_access::<ProviderAccessConfig>(None));
     }
 }

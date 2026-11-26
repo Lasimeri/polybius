@@ -112,7 +112,9 @@ mod tests {
             json!(["user-1", "assistant-tool", "tool-1", "assistant-final"]),
             "assistant-final",
         );
-        let parsed = stable_fork_target_schema().parse(&sample).expect("valid target");
+        let parsed = stable_fork_target_schema()
+            .parse(&sample)
+            .expect("valid target");
         assert_eq!(parsed, sample);
         let typed: StableForkTarget = zc_schema::typed::from_value(parsed).expect("typed");
         assert_eq!(typed.ordered_message_ids.len(), 4);
@@ -125,9 +127,16 @@ mod tests {
     #[test]
     fn rejects_an_empty_list_and_a_boundary_that_is_not_the_last_message() {
         let schema = stable_fork_target_schema();
-        assert!(!schema.safe_parse(&target(json!([]), "assistant-final")).success);
+        assert!(
+            !schema
+                .safe_parse(&target(json!([]), "assistant-final"))
+                .success
+        );
         let error = schema
-            .parse(&target(json!(["user-1", "assistant-other"]), "assistant-final"))
+            .parse(&target(
+                json!(["user-1", "assistant-other"]),
+                "assistant-final",
+            ))
             .expect_err("boundary is not final");
         assert!(error.message().contains("boundaryMessageId"));
         assert_eq!(

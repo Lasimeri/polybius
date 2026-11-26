@@ -51,7 +51,10 @@ impl NodeModelSelectionConfigRepository {
     }
 
     /// The configured default selection.
-    pub fn read(&self, cancel: &CancelToken) -> Result<Option<ModelSelection>, ProviderConfigError> {
+    pub fn read(
+        &self,
+        cancel: &CancelToken,
+    ) -> Result<Option<ModelSelection>, ProviderConfigError> {
         self.assert_not_disposed()?;
         Ok(self.personal.read(cancel)?.default_model_selection.clone())
     }
@@ -79,7 +82,10 @@ impl NodeModelSelectionConfigRepository {
     }
 
     /// Calls `listener` after every change of the personal file.
-    pub fn on_did_change(&self, listener: ChangeListener) -> Result<Subscription, ProviderConfigError> {
+    pub fn on_did_change(
+        &self,
+        listener: ChangeListener,
+    ) -> Result<Subscription, ProviderConfigError> {
         self.assert_not_disposed()?;
         let inner = self.personal.on_did_change(listener);
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);

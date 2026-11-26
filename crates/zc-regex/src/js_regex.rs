@@ -20,6 +20,7 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::backtrack;
 use crate::translate::{Flags, translate};
 
 /// Why a pattern could not become a [`JsRegex`].
@@ -175,17 +176,31 @@ impl<'t> Match<'t> {
 #[derive(Debug)]
 pub struct Captures<'t> {
     text: &'t str,
-    inner: regex::Captures<'t>,
+    inner: Groups<'t>,
     names: Arc<[Option<String>]>,
+}
+
+/// The group spans of a match, as the engine that found it reports them.
+#[derive(Debug)]
+enum Groups<'t> {
+    Automaton(regex::Captures<'t>),
+    Backtrack(backtrack::Spans),
 }
 
 impl<'t> Captures<'t> {
     /// Group `index` (0 is the whole match), or `None` when it did not participate or does not
     /// exist.
     pub fn get(&self, index: usize) -> Option<Match<'t>> {
-        self.inner
-            .get(index)
-            .map(|m| Match::new(self.text, m.start(), m.end()))
+        match &self.inner {
+            Groups::Automaton(inner) => inner
+                .get(index)
+                .map(|m| Match::new(self.text, m.start(), m.end())),
+            Groups::Backtrack(spans) => spans
+                .get(index)
+                .copied()
+                .flatten()
+                .map(|(start, end)| Match::new(self.text, start, end)),
+        }
     }
 
     /// The named group, like `match.groups[name]`.
@@ -208,7 +223,10 @@ impl<'t> Captures<'t> {
 
     /// Number of groups including group 0.
     pub fn len(&self) -> usize {
-        self.inner.len()
+        match &self.inner {
+            Groups::Automaton(inner) => inner.len(),
+            Groups::Backtrack(spans) => spans.len(),
+        }
     }
 
     /// Always false: group 0 exists in every match.
@@ -259,8 +277,17 @@ pub struct JsRegex {
     source: String,
     flags: Flags,
     flags_text: String,
-    regex: regex::Regex,
+    engine: Engine,
     names: Arc<[Option<String>]>,
+}
+
+/// The engine behind a [`JsRegex`].
+#[derive(Debug, Clone)]
+enum Engine {
+    /// The `regex` crate (every pattern it can express).
+    Automaton(regex::Regex),
+    /// [`crate::backtrack`] (lookahead, lookbehind, backreferences).
+    Backtrack(Arc<backtrack::Program>),
 }
 
 impl PartialEq for JsRegex {
@@ -341,27 +368,48 @@ pub(crate) fn advance_one(text: &str, at: usize) -> Option<usize> {
 impl JsRegex {
     /// Compiles `new RegExp(pattern, flags)`.
     ///
-    /// Flags are `d g i m s u y` (`v` is `RegexError::Unsupported`). Lookahead, lookbehind and
-    /// backreferences are `RegexError::Unsupported` whose `feature` is `lookahead`,
-    /// `lookbehind` or `backreference`.
+    /// Flags are `d g i m s u y` (`v` is `RegexError::Unsupported`). A pattern the `regex`
+    /// crate can express runs on it; a pattern with lookahead, lookbehind or a backreference
+    /// runs on the backtracking matcher of [`crate::backtrack`] ([`JsRegex::uses_backtracking`]).
     pub fn new(pattern: &str, flags: &str) -> Result<JsRegex, RegexError> {
         let parsed = Flags::parse(flags)?;
-        let translation = translate(pattern, &parsed)?;
-        let regex =
-            regex::Regex::new(&translation.pattern).map_err(|error| RegexError::Engine {
-                message: error.to_string(),
-            })?;
-        let mut names: Vec<Option<String>> = Vec::with_capacity(translation.group_names.len() + 1);
+        let (engine, group_names) = match translate(pattern, &parsed) {
+            Ok(translation) => {
+                let regex = regex::Regex::new(&translation.pattern).map_err(|error| {
+                    RegexError::Engine {
+                        message: error.to_string(),
+                    }
+                })?;
+                (Engine::Automaton(regex), translation.group_names)
+            }
+            Err(RegexError::Unsupported { feature })
+                if matches!(
+                    feature.as_str(),
+                    "lookahead" | "lookbehind" | "backreference"
+                ) =>
+            {
+                let (program, group_names) = backtrack::compile(pattern, &parsed)?;
+                (Engine::Backtrack(Arc::new(program)), group_names)
+            }
+            Err(error) => return Err(error),
+        };
+        let mut names: Vec<Option<String>> = Vec::with_capacity(group_names.len() + 1);
         names.push(None);
-        names.extend(translation.group_names);
+        names.extend(group_names);
         Ok(JsRegex {
             pattern: pattern.to_owned(),
             source: escape_source(pattern),
             flags_text: parsed.canonical(),
             flags: parsed,
-            regex,
+            engine,
             names: names.into(),
         })
+    }
+
+    /// True when the pattern runs on the backtracking matcher (it has lookahead, lookbehind or
+    /// a backreference); false when it runs on the `regex` crate.
+    pub fn uses_backtracking(&self) -> bool {
+        matches!(self.engine, Engine::Backtrack(_))
     }
 
     /// `regex.source`: the pattern as it would sit between slashes.
@@ -439,10 +487,29 @@ impl JsRegex {
     /// `regex.test(text)` from index 0: true when the expression matches somewhere in `text`
     /// (for a sticky expression, at the start).
     pub fn is_match(&self, text: &str) -> bool {
-        if self.flags.sticky {
-            self.find_at(text, 0).is_some()
-        } else {
-            self.regex.is_match(text)
+        match &self.engine {
+            Engine::Automaton(regex) if !self.flags.sticky => regex.is_match(text),
+            _ => self.find_at(text, 0).is_some(),
+        }
+    }
+
+    /// [`JsRegex::is_match`], with the step budget of the backtracking matcher reported as
+    /// `RegexError::Engine` instead of "no match".
+    pub fn try_is_match(&self, text: &str) -> Result<bool, RegexError> {
+        Ok(self.try_find_at(text, 0)?.is_some())
+    }
+
+    /// The backtracking search behind every search method: the spans of the first match at or
+    /// after `start` (only at `start` when `sticky`).
+    fn backtrack_at(
+        program: &backtrack::Program,
+        text: &str,
+        start: usize,
+        sticky: bool,
+    ) -> Result<Option<backtrack::Spans>, RegexError> {
+        match boundary_from(text, start) {
+            Some(start) => program.exec(text, start, sticky),
+            None => Ok(None),
         }
     }
 
@@ -455,13 +522,36 @@ impl JsRegex {
     /// UTF-16 offset of `start`. `^`, `\b` and the other context-sensitive assertions see the
     /// whole text. A sticky expression only matches at `start` itself. An offset inside a
     /// character is moved to the next character boundary; one past the end finds nothing.
+    ///
+    /// On the backtracking matcher a search that exhausts the step budget finds nothing; the
+    /// `try_` methods report it as an error.
     pub fn find_at<'t>(&self, text: &'t str, start: usize) -> Option<Match<'t>> {
-        let start = boundary_from(text, start)?;
-        let found = self.regex.find_at(text, start)?;
-        if self.flags.sticky && found.start() != start {
-            return None;
+        self.try_find_at(text, start).ok().flatten()
+    }
+
+    /// [`JsRegex::find_at`], with an exhausted step budget as `RegexError::Engine`.
+    pub fn try_find_at<'t>(
+        &self,
+        text: &'t str,
+        start: usize,
+    ) -> Result<Option<Match<'t>>, RegexError> {
+        match &self.engine {
+            Engine::Automaton(regex) => {
+                let Some(start) = boundary_from(text, start) else {
+                    return Ok(None);
+                };
+                Ok(regex
+                    .find_at(text, start)
+                    .filter(|found| !self.flags.sticky || found.start() == start)
+                    .map(|found| Match::new(text, found.start(), found.end())))
+            }
+            Engine::Backtrack(program) => {
+                let spans = Self::backtrack_at(program, text, start, self.flags.sticky)?;
+                Ok(spans
+                    .and_then(|spans| spans.first().copied().flatten())
+                    .map(|(start, end)| Match::new(text, start, end)))
+            }
         }
-        Some(Match::new(text, found.start(), found.end()))
     }
 
     /// The first match with its groups.
@@ -471,28 +561,53 @@ impl JsRegex {
 
     /// [`JsRegex::find_at`] with the groups.
     pub fn captures_at<'t>(&self, text: &'t str, start: usize) -> Option<Captures<'t>> {
-        let start = boundary_from(text, start)?;
-        let inner = self.regex.captures_at(text, start)?;
-        if self.flags.sticky && inner.get(0).is_some_and(|whole| whole.start() != start) {
-            return None;
-        }
-        Some(Captures {
-            text,
-            inner,
-            names: self.names(),
-        })
+        self.try_captures_at(text, start).ok().flatten()
+    }
+
+    /// [`JsRegex::captures_at`], with an exhausted step budget as `RegexError::Engine`.
+    pub fn try_captures_at<'t>(
+        &self,
+        text: &'t str,
+        start: usize,
+    ) -> Result<Option<Captures<'t>>, RegexError> {
+        self.captures_with(text, start, self.flags.sticky)
     }
 
     /// The same as [`JsRegex::captures_at`] but a sticky expression may match later than
     /// `start` (the search `String.prototype.split` runs).
     pub(crate) fn search_at<'t>(&self, text: &'t str, start: usize) -> Option<Captures<'t>> {
-        let start = boundary_from(text, start)?;
-        let inner = self.regex.captures_at(text, start)?;
-        Some(Captures {
+        self.captures_with(text, start, false).ok().flatten()
+    }
+
+    fn captures_with<'t>(
+        &self,
+        text: &'t str,
+        start: usize,
+        sticky: bool,
+    ) -> Result<Option<Captures<'t>>, RegexError> {
+        let inner = match &self.engine {
+            Engine::Automaton(regex) => {
+                let Some(start) = boundary_from(text, start) else {
+                    return Ok(None);
+                };
+                let Some(inner) = regex.captures_at(text, start) else {
+                    return Ok(None);
+                };
+                if sticky && inner.get(0).is_some_and(|whole| whole.start() != start) {
+                    return Ok(None);
+                }
+                Groups::Automaton(inner)
+            }
+            Engine::Backtrack(program) => match Self::backtrack_at(program, text, start, sticky)? {
+                Some(spans) => Groups::Backtrack(spans),
+                None => return Ok(None),
+            },
+        };
+        Ok(Some(Captures {
             text,
             inner,
             names: self.names(),
-        })
+        }))
     }
 
     /// All matches in order with the semantics of `String.prototype.matchAll` (and of the loop
@@ -1449,30 +1564,28 @@ mod tests {
             JsRegex::new("a", "gg"),
             Err(RegexError::InvalidFlags { .. })
         ));
-        for (pattern, feature) in [
-            ("(?=a)", "lookahead"),
-            ("(?!a)", "lookahead"),
-            ("(?<=a)", "lookbehind"),
-            ("(?<!a)", "lookbehind"),
-            ("(a)\\1", "backreference"),
-            ("(?<n>a)\\k<n>", "backreference"),
+        // The features the automaton cannot express run on the backtracking matcher.
+        for pattern in [
+            "(?=a)",
+            "(?!a)",
+            "(?<=a)",
+            "(?<!a)",
+            "(a)\\1",
+            "(?<n>a)\\k<n>",
         ] {
-            match JsRegex::new(pattern, "") {
-                Err(RegexError::Unsupported { feature: found }) => {
-                    assert_eq!(found, feature, "/{pattern}/")
-                }
-                other => panic!("/{pattern}/ should be unsupported, got {other:?}"),
-            }
+            let regex = JsRegex::new(pattern, "").expect("compiles on the backtracking matcher");
+            assert!(regex.uses_backtracking(), "/{pattern}/");
         }
+        assert!(!compile("a(b)c", "").uses_backtracking());
         let message = JsRegex::new("a**", "g").err().map(|e| e.to_string());
         assert_eq!(
             message.as_deref(),
             Some("Invalid regular expression: /a**/g: Nothing to repeat")
         );
-        let message = JsRegex::new("(?=a)", "").err().map(|e| e.to_string());
+        let message = JsRegex::new("a", "v").err().map(|e| e.to_string());
         assert_eq!(
             message.as_deref(),
-            Some("Unsupported regular expression feature: lookahead")
+            Some("Unsupported regular expression feature: v flag (unicode sets)")
         );
         let message = JsRegex::new("a", "q").err().map(|e| e.to_string());
         assert_eq!(
@@ -1742,6 +1855,11 @@ mod tests {
             }
             let line = match JsRegex::new(&pattern, flags) {
                 Err(_) => "ERR".to_owned(),
+                Ok(regex) if regex.uses_backtracking() => {
+                    // The generator writes no lookaround and no backreference: every case must
+                    // stay on the automaton engine it was observed with.
+                    format!("BACKTRACKING {pattern}")
+                }
                 Ok(regex) => match regex.captures(text) {
                     None => "NONE".to_owned(),
                     Some(found) => {
@@ -1923,9 +2041,16 @@ mod tests {
         // (JavaScript: false), and a lone surrogate escape can never match.
         assert!(compile("^.$", "").is_match("\u{1f600}"));
         assert!(!compile("\\ud83d", "").is_match("\u{1f600}"));
-        // `i` without `u` still uses Unicode simple case folding (JavaScript: no match).
-        assert!(compile("k", "i").is_match("\u{212a}"));
-        assert!(compile("\\w", "i").is_match("\u{17f}"));
+        // Not a difference any more: `i` without `u` follows the uppercase Canonicalize of
+        // JavaScript (U+212A and U+017F keep themselves); with `iu`, simple case folding.
+        assert!(!compile("k", "i").is_match("\u{212a}"));
+        assert!(!compile("\\w", "i").is_match("\u{17f}"));
+        assert!(compile("k", "iu").is_match("\u{212a}"));
+        // `\b` sees the ASCII word set even with `iu` (JavaScript adds U+017F and U+212A).
+        assert_eq!(
+            compile("\\bS", "iu").find("\u{17f}S").map(|m| m.start()),
+            Some(2)
+        );
         // `m` treats a CRLF as one line break, so there is no line start between CR and LF
         // (JavaScript: `^` also matches there), and U+2028 is not a line break.
         assert_eq!(

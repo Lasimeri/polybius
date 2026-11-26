@@ -135,13 +135,16 @@ fn is_migration_applied(
 /// migration only takes over the structure and the journal. A branch merge once shared 0023
 /// with the soft-delete migration; before release it became 0024 with SQL and checksum
 /// unchanged.
-pub static SESSION_DATABASE_IDENTITY_MIGRATION: LazyLock<SqliteSchemaMigration> =
-    LazyLock::new(|| SqliteSchemaMigration {
+pub static SESSION_DATABASE_IDENTITY_MIGRATION: LazyLock<SqliteSchemaMigration> = LazyLock::new(
+    || {
+        SqliteSchemaMigration {
         id: "0024_session_database_identity".to_owned(),
         app_version: "0.16.9".to_owned(),
         sql: "\n    CREATE TABLE IF NOT EXISTS zcode_database_identity (\n      scope TEXT PRIMARY KEY,\n      identity TEXT NOT NULL\n    );\n    SELECT scope, identity FROM zcode_database_identity WHERE 0;\n  "
             .to_owned(),
-    });
+    }
+    },
+);
 
 /// The source server may start before the agent; it only takes over the separate attached
 /// table and never runs the agent's historical business conversions.
@@ -164,7 +167,9 @@ pub fn run_session_database_identity_migration(
     }
     db.exec("BEGIN IMMEDIATE")?;
     let outcome = ensure_sqlite_schema_migration_table(db)
-        .and_then(|()| apply_sqlite_schema_migration(db, &SESSION_DATABASE_IDENTITY_MIGRATION, None))
+        .and_then(|()| {
+            apply_sqlite_schema_migration(db, &SESSION_DATABASE_IDENTITY_MIGRATION, None)
+        })
         .and_then(|()| db.exec("COMMIT"));
     if let Err(error) = outcome {
         if db.is_transaction() {

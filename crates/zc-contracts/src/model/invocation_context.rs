@@ -5,14 +5,14 @@
 //! the provider or the model identity. The runtime sets it only at the unified model call
 //! boundary; the adapter reads it within the same call chain.
 //!
-//! Differences from the TypeScript: `AsyncLocalStorage` becomes a thread-local stack (the port's
-//! call chains are threads, docs/PORTING.md section 5). `run_with_model_invocation_context` makes
-//! the context current while its closure runs on this thread; a stream returned from such a call
-//! is wrapped with [`ModelInvocationContextStream`], which re-enters the context around every
-//! `next`, as the TS wrapper re-enters the store around every iterator step. New code should pass
-//! the context explicitly where it can.
+//! Differences from the TypeScript: the `AsyncLocalStorage` (`getCurrentModelInvocationContext`
+//! / `runWithModelInvocationContext`) is an explicit parameter (docs/PORTING.md section 5,
+//! lanes/q3/API.md decision C1): `Model::generate_text` / `stream_text` take the context, and a
+//! wrapper that added its part with `{ ...current, ...own }` uses
+//! [`ModelInvocationContext::merged`] and passes the result to the model it wraps. A thread-local
+//! stack would silently lose the context on every thread hop (parallel tools, sidecars, stream
+//! consumers on other threads), which an `AsyncLocalStorage` never does.
 
-use std::cell::RefCell;
 use std::fmt;
 use std::sync::Arc;
 
@@ -22,10 +22,9 @@ use zc_shared::request_security_edition::verification_policy::RequestVerificatio
 use zc_shared::zcode_protocol::index::ZCodeProviderAccountAccess;
 
 use super::index::{
-    ModelProtocolError, ModelRequestAdmission, ModelRequestSessionType, ModelRetryBudget,
-    ModelStatusSink, ModelStreamRecoveryStatus,
+    ModelRequestAdmission, ModelRequestSessionType, ModelRetryBudget, ModelStatusSink,
+    ModelStreamRecoveryStatus,
 };
-use super::model::{ModelEvent, ModelEventStream};
 use crate::interfaces::session_port::PortError;
 use crate::telemetry::index::ModelApiCallObservation;
 use crate::tracing::tracer::TraceContext;
@@ -196,144 +195,70 @@ impl fmt::Debug for ModelRequestDependencies {
     }
 }
 
-thread_local! {
-    static MODEL_INVOCATION_STORAGE: RefCell<Vec<Arc<ModelInvocationContext>>> =
-        const { RefCell::new(Vec::new()) };
-}
-
-/// Pops the context pushed by `enter` when dropped, also when the closure panics.
-struct StorageScope;
-
-impl StorageScope {
-    fn enter(context: Arc<ModelInvocationContext>) -> StorageScope {
-        MODEL_INVOCATION_STORAGE.with(|stack| stack.borrow_mut().push(context));
-        StorageScope
+impl ModelInvocationContext {
+    /// `{ ...self, ...overlay }`: every field `overlay` sets replaces the one of `self`; the
+    /// fields it leaves unset keep `self`'s. This is how a wrapper adds its part to the context
+    /// it received (`runWithModelInvocationContext({ ...getCurrentModelInvocationContext(),
+    /// ...createContext(request) }, ...)`) before passing it on to the model it wraps.
+    pub fn merged(&self, overlay: &ModelInvocationContext) -> ModelInvocationContext {
+        fn pick<T: Clone>(base: &Option<T>, next: &Option<T>) -> Option<T> {
+            next.clone().or_else(|| base.clone())
+        }
+        ModelInvocationContext {
+            metadata: pick(&self.metadata, &overlay.metadata),
+            model_call: pick(&self.model_call, &overlay.model_call),
+            model_request_session_type: pick(
+                &self.model_request_session_type,
+                &overlay.model_request_session_type,
+            ),
+            model_retry_budget: pick(&self.model_retry_budget, &overlay.model_retry_budget),
+            model_request_admission: pick(
+                &self.model_request_admission,
+                &overlay.model_request_admission,
+            ),
+            status_sink: pick(&self.status_sink, &overlay.status_sink),
+            trace_context: pick(&self.trace_context, &overlay.trace_context),
+            stream_idle_timeout_retry_number: pick(
+                &self.stream_idle_timeout_retry_number,
+                &overlay.stream_idle_timeout_retry_number,
+            ),
+            stream_recovery: pick(&self.stream_recovery, &overlay.stream_recovery),
+            preserve_provider_stream_boundaries: pick(
+                &self.preserve_provider_stream_boundaries,
+                &overlay.preserve_provider_stream_boundaries,
+            ),
+            refresh_runtime_headers_before_attempt: pick(
+                &self.refresh_runtime_headers_before_attempt,
+                &overlay.refresh_runtime_headers_before_attempt,
+            ),
+        }
     }
-}
-
-impl Drop for StorageScope {
-    fn drop(&mut self) {
-        MODEL_INVOCATION_STORAGE.with(|stack| {
-            stack.borrow_mut().pop();
-        });
-    }
-}
-
-/// The context of the innermost `run_with_model_invocation_context` on this thread
-/// (`getCurrentModelInvocationContext`).
-pub fn get_current_model_invocation_context() -> Option<Arc<ModelInvocationContext>> {
-    MODEL_INVOCATION_STORAGE.with(|stack| stack.borrow().last().cloned())
-}
-
-/// Runs `run` with `context` current on this thread (`runWithModelInvocationContext`).
-pub fn run_with_model_invocation_context<T>(
-    context: Arc<ModelInvocationContext>,
-    run: impl FnOnce() -> T,
-) -> T {
-    let _scope = StorageScope::enter(context);
-    run()
-}
-
-/// A stream that makes its context current around every step (the async iterator wrapper of
-/// `runWithModelInvocationContext`).
-pub struct ModelInvocationContextStream {
-    context: Arc<ModelInvocationContext>,
-    inner: Box<dyn ModelEventStream>,
-}
-
-impl ModelInvocationContextStream {
-    /// Wraps `inner`.
-    pub fn new(context: Arc<ModelInvocationContext>, inner: Box<dyn ModelEventStream>) -> Self {
-        ModelInvocationContextStream { context, inner }
-    }
-}
-
-impl ModelEventStream for ModelInvocationContextStream {
-    fn next(&mut self, cancel: &CancelToken) -> Result<Option<ModelEvent>, ModelProtocolError> {
-        let _scope = StorageScope::enter(Arc::clone(&self.context));
-        self.inner.next(cancel)
-    }
-}
-
-/// Runs a stream-producing call with `context` current and wraps the stream it returns so the
-/// context stays current while it is consumed.
-pub fn run_stream_with_model_invocation_context<E>(
-    context: Arc<ModelInvocationContext>,
-    run: impl FnOnce() -> Result<Box<dyn ModelEventStream>, E>,
-) -> Result<Box<dyn ModelEventStream>, E> {
-    let stream = run_with_model_invocation_context(Arc::clone(&context), run)?;
-    Ok(Box::new(ModelInvocationContextStream::new(context, stream)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::index::ModelStreamEvent;
 
-    /// Yields `remaining` events, and fails a step that does not see retry number 7.
-    struct Probe {
-        remaining: usize,
-    }
-
-    impl ModelEventStream for Probe {
-        fn next(
-            &mut self,
-            _cancel: &CancelToken,
-        ) -> Result<Option<ModelEvent>, ModelProtocolError> {
-            let seen = get_current_model_invocation_context()
-                .and_then(|context| context.stream_idle_timeout_retry_number);
-            if seen != Some(7) {
-                return Err(ModelProtocolError::new(
-                    crate::model::index::ModelErrorCode::InvalidModelRequest,
-                    format!("step saw {seen:?}"),
-                    None,
-                ));
-            }
-            if self.remaining == 0 {
-                return Ok(None);
-            }
-            self.remaining -= 1;
-            Ok(Some(ModelStreamEvent::Start))
-        }
-    }
-
-    fn context(number: i64) -> Arc<ModelInvocationContext> {
-        Arc::new(ModelInvocationContext {
+    fn context(number: i64) -> ModelInvocationContext {
+        ModelInvocationContext {
             stream_idle_timeout_retry_number: Some(number),
             ..ModelInvocationContext::default()
-        })
-    }
-
-    #[test]
-    fn context_is_scoped_and_nested() {
-        assert!(get_current_model_invocation_context().is_none());
-        let inner = run_with_model_invocation_context(context(1), || {
-            let outer = get_current_model_invocation_context().unwrap();
-            let nested = run_with_model_invocation_context(context(2), || {
-                get_current_model_invocation_context()
-                    .unwrap()
-                    .stream_idle_timeout_retry_number
-            });
-            (outer.stream_idle_timeout_retry_number, nested)
-        });
-        assert_eq!(inner, (Some(1), Some(2)));
-        assert!(get_current_model_invocation_context().is_none());
-    }
-
-    #[test]
-    fn wrapped_stream_sees_its_context_on_every_step() {
-        let cancel = CancelToken::new();
-        let mut stream = run_stream_with_model_invocation_context(context(7), || {
-            Ok::<_, ModelProtocolError>(
-                Box::new(Probe { remaining: 2 }) as Box<dyn ModelEventStream>
-            )
-        })
-        .unwrap();
-        let mut count = 0;
-        while stream.next(&cancel).unwrap().is_some() {
-            count += 1;
-            assert!(get_current_model_invocation_context().is_none());
         }
-        assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn nested_layers_override_only_what_they_set() {
+        // The nesting that the TypeScript scopes give: an inner layer sees its own value where
+        // it sets one and the outer value everywhere else; the outer context is unchanged.
+        let outer = ModelInvocationContext {
+            preserve_provider_stream_boundaries: Some(true),
+            ..context(1)
+        };
+        let inner = outer.merged(&context(2));
+        assert_eq!(inner.stream_idle_timeout_retry_number, Some(2));
+        assert_eq!(inner.preserve_provider_stream_boundaries, Some(true));
+        assert_eq!(outer.stream_idle_timeout_retry_number, Some(1));
+        let unchanged = outer.merged(&ModelInvocationContext::default());
+        assert_eq!(unchanged.stream_idle_timeout_retry_number, Some(1));
     }
 }

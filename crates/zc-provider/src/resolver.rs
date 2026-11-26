@@ -416,13 +416,15 @@ impl ProviderConfigResolver {
                     None => concrete.clone(),
                 }
             });
-        let personal_providers = input.personal_providers.map_configs(|config, provider_id, _| {
-            if effective_builtin_providers.has(provider_id) {
-                config.without_group()
-            } else {
-                config.clone()
-            }
-        });
+        let personal_providers = input
+            .personal_providers
+            .map_configs(|config, provider_id, _| {
+                if effective_builtin_providers.has(provider_id) {
+                    config.without_group()
+                } else {
+                    config.clone()
+                }
+            });
         let template_personal_providers =
             personal_providers.map_configs(|personal, provider_id, rule| {
                 if effective_builtin_providers.has(provider_id) {
@@ -477,7 +479,11 @@ impl ProviderConfigResolver {
                 });
             }
             issues.extend(provider_issues.iter().cloned());
-            let builtin_model_ids = config.builtin_model_ids.value_ref().cloned().unwrap_or_default();
+            let builtin_model_ids = config
+                .builtin_model_ids
+                .value_ref()
+                .cloned()
+                .unwrap_or_default();
             let personal_model_ids = config
                 .personal_model_ids
                 .value_ref()
@@ -534,11 +540,11 @@ impl ProviderConfigResolver {
                 let mut model_path = provider_path.clone();
                 model_path.push("models".to_string());
                 model_path.push(model_id.clone());
-                let model_issues = match create_registry_model_config(&model_config, Some(&model_path))
-                {
-                    Ok(_) => Vec::new(),
-                    Err(issues) => issues,
-                };
+                let model_issues =
+                    match create_registry_model_config(&model_config, Some(&model_path)) {
+                        Ok(_) => Vec::new(),
+                        Err(issues) => issues,
+                    };
                 issues.extend(model_issues.iter().cloned());
                 let model_enabled = model_config.enabled == Maybe::Value(true);
                 let executable = provider_executable && model_enabled && model_issues.is_empty();
@@ -654,7 +660,8 @@ fn resolve_provider_order(
         .keys()
         .into_iter()
         .filter(|provider_id| {
-            !builtin_set.contains(provider_id.as_str()) && !family_set.contains(provider_id.as_str())
+            !builtin_set.contains(provider_id.as_str())
+                && !family_set.contains(provider_id.as_str())
         })
         .collect();
     let requested = input.personal_provider_order.clone().unwrap_or_default();
@@ -666,7 +673,9 @@ fn resolve_provider_order(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::schema::{parse_personal_provider_config_map, parse_zcode_builtin_model_config_rules};
+    use crate::config::schema::{
+        parse_personal_provider_config_map, parse_zcode_builtin_model_config_rules,
+    };
     use serde_json::json;
 
     fn complete_model_rules() -> ModelConfigRules {
@@ -736,7 +745,11 @@ mod tests {
         let provider = &resolution.registry_providers[0];
         assert_eq!(provider.provider_id, "personal:a");
         assert_eq!(
-            provider.models.iter().map(|model| model.model_id.as_str()).collect::<Vec<_>>(),
+            provider
+                .models
+                .iter()
+                .map(|model| model.model_id.as_str())
+                .collect::<Vec<_>>(),
             ["m1", "m2"]
         );
         let serialized = serialize_registry_provider_config(&provider.config);

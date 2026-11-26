@@ -63,11 +63,7 @@ pub fn provider_visibility_data_schema() -> Schema {
 
 /// `ProviderLogoRef`.
 pub fn provider_logo_data_schema() -> Schema {
-    object([
-        ("type", literal("builtin")),
-        ("key", string().min(1)),
-    ])
-    .strict()
+    object([("type", literal("builtin")), ("key", string().min(1))]).strict()
 }
 
 fn non_blank_required_string() -> Schema {
@@ -112,10 +108,11 @@ pub fn complete_zhipu_account_access_data_schema() -> Schema {
 /// The sparse account access: every field but `type` may be absent or `null`.
 pub fn zhipu_account_access_data_schema() -> Schema {
     let complete = complete_zhipu_account_access_data_schema();
-    object(sparse_shape(shape_of(&complete).to_vec()).into_iter().chain([(
-        "type".to_string(),
-        field_of(&complete, "type"),
-    )]))
+    object(
+        sparse_shape(shape_of(&complete).to_vec())
+            .into_iter()
+            .chain([("type".to_string(), field_of(&complete, "type"))]),
+    )
     .strict()
 }
 
@@ -145,10 +142,7 @@ pub fn complete_provider_access_data_schema() -> Schema {
 pub fn complete_provider_api_data_schema() -> Schema {
     object([
         ("type", provider_api_type_data_schema()),
-        (
-            "baseUrl",
-            non_blank_required_string().pipe(string().url()),
-        ),
+        ("baseUrl", non_blank_required_string().pipe(string().url())),
         (
             "headers",
             record(string(), string()).readonly().nullable().optional(),
@@ -160,10 +154,11 @@ pub fn complete_provider_api_data_schema() -> Schema {
 /// The sparse API of a provider.
 pub fn provider_api_data_schema() -> Schema {
     let complete = complete_provider_api_data_schema();
-    object(sparse_shape(shape_of(&complete).to_vec()).into_iter().chain([(
-        "baseUrl".to_string(),
-        string().url().nullable().optional(),
-    )]))
+    object(
+        sparse_shape(shape_of(&complete).to_vec())
+            .into_iter()
+            .chain([("baseUrl".to_string(), string().url().nullable().optional())]),
+    )
     .strict()
 }
 
@@ -221,10 +216,7 @@ pub fn provider_template_name_map_data_schema() -> Schema {
 pub fn provider_template_data_schema() -> Schema {
     object([
         ("templateId", string().min(1)),
-        (
-            "templateNameMap",
-            provider_template_name_map_data_schema(),
-        ),
+        ("templateNameMap", provider_template_name_map_data_schema()),
         ("config", provider_config_data_schema()),
     ])
     .strict()

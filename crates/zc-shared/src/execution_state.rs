@@ -101,16 +101,21 @@ pub fn resolve_execution_state(
     current: Option<ExecutionState>,
 ) -> ExecutionState {
     let current = current.unwrap_or_default();
-    let mode = input.mode.as_deref().and_then(ExecutionPermissionMode::parse);
+    let mode = input
+        .mode
+        .as_deref()
+        .and_then(ExecutionPermissionMode::parse);
     ExecutionState {
         mode: mode.unwrap_or(current.mode),
-        plan_enabled: input.plan_enabled.unwrap_or(if input.mode.as_deref() == Some("plan") {
-            true
-        } else if mode.is_some() {
-            false
-        } else {
-            current.plan_enabled
-        }),
+        plan_enabled: input
+            .plan_enabled
+            .unwrap_or(if input.mode.as_deref() == Some("plan") {
+                true
+            } else if mode.is_some() {
+                false
+            } else {
+                current.plan_enabled
+            }),
     }
 }
 
@@ -186,9 +191,11 @@ mod tests {
         let parsed = execution_state_schema().parse(&value).expect("accepted");
         let typed: ExecutionState = zc_schema::typed::from_value(parsed).expect("deserializes");
         assert_eq!(serde_json::to_value(typed).expect("serializes"), value);
-        assert!(!execution_permission_mode_schema()
-            .safe_parse(&json!("plan"))
-            .success);
+        assert!(
+            !execution_permission_mode_schema()
+                .safe_parse(&json!("plan"))
+                .success
+        );
         assert_eq!(
             execution_state_input_from_value(&json!({"mode": 3, "planEnabled": true})),
             input(None, Some(true))

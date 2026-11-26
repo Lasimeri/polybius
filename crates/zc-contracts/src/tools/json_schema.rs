@@ -51,7 +51,7 @@ mod tests {
     fn tool_schema_has_draft_2020_12_last() {
         let schema = object([("a", string().min(1))]).strict();
         let json = to_tool_json_schema(&schema);
-        assert_eq!(json.keys().last().map(String::as_str), Some("$schema"));
+        assert_eq!(json.keys().next_back().map(String::as_str), Some("$schema"));
         assert_eq!(json["$schema"], json!(TOOL_JSON_SCHEMA_VERSION));
         assert_eq!(json["type"], json!("object"));
     }

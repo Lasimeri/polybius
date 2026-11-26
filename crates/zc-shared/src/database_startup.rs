@@ -233,7 +233,10 @@ pub fn startup_disk_summary_schema() -> Schema {
             "observedAvailableDropPeakBytes",
             number().finite().nonnegative().nullable(),
         ),
-        ("minAvailableBytes", number().finite().nonnegative().nullable()),
+        (
+            "minAvailableBytes",
+            number().finite().nonnegative().nullable(),
+        ),
         ("quality", enum_(&["complete", "partial", "unknown"])),
         ("sampledAt", number().finite().nonnegative().nullable()),
     ])
@@ -322,7 +325,10 @@ pub fn database_migration_facts_schema() -> Schema {
     ])
     .strict()
     .super_refine(|facts, context| {
-        let executed = facts.get("executedCount").and_then(Value::as_f64).unwrap_or(0.0);
+        let executed = facts
+            .get("executedCount")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
         let committed = facts
             .get("committedCount")
             .and_then(Value::as_f64)
@@ -586,7 +592,9 @@ pub fn can_retry_database_startup(state: DatabaseStartupRetryInput) -> bool {
     state.phase == DatabaseStartupPhase::Failed
         && state.failed_phase != Some(DatabaseStartupPhase::StartingServices)
         && !matches!(
-            state.error_code.unwrap_or(DatabaseStartupErrorCode::SqlFailed),
+            state
+                .error_code
+                .unwrap_or(DatabaseStartupErrorCode::SqlFailed),
             DatabaseStartupErrorCode::Corrupt
                 | DatabaseStartupErrorCode::ChecksumMismatch
                 | DatabaseStartupErrorCode::TransportClosed
@@ -604,9 +612,15 @@ mod tests {
     #[test]
     fn classifies_structured_causes() {
         let cases = [
-            (json!({"errcode": 13}), DatabaseStartupErrorCode::StorageFull),
+            (
+                json!({"errcode": 13}),
+                DatabaseStartupErrorCode::StorageFull,
+            ),
             (json!({"errcode": 3338}), DatabaseStartupErrorCode::IoError),
-            (json!({"code": "EPERM"}), DatabaseStartupErrorCode::PermissionDenied),
+            (
+                json!({"code": "EPERM"}),
+                DatabaseStartupErrorCode::PermissionDenied,
+            ),
             (json!({"errcode": 266}), DatabaseStartupErrorCode::IoError),
             (json!({"errcode": 11}), DatabaseStartupErrorCode::Corrupt),
             (json!({"errcode": 5}), DatabaseStartupErrorCode::LockTimeout),
@@ -614,8 +628,14 @@ mod tests {
                 json!({"message": "wrap", "cause": {"errcode": 14, "cause": {"code": "ENOMEM"}}}),
                 DatabaseStartupErrorCode::OutOfMemory,
             ),
-            (json!({"kind": "checksum_mismatch"}), DatabaseStartupErrorCode::ChecksumMismatch),
-            (json!({"kind": "sql_failed", "errcode": 14}), DatabaseStartupErrorCode::OpenFailed),
+            (
+                json!({"kind": "checksum_mismatch"}),
+                DatabaseStartupErrorCode::ChecksumMismatch,
+            ),
+            (
+                json!({"kind": "sql_failed", "errcode": 14}),
+                DatabaseStartupErrorCode::OpenFailed,
+            ),
             (json!("disk full"), DatabaseStartupErrorCode::SqlFailed),
         ];
         for (error, expected) in cases {
@@ -640,16 +660,24 @@ mod tests {
     #[test]
     fn migration_facts_are_consistent() {
         let schema = database_migration_facts_schema();
-        assert!(schema
-            .safe_parse(&json!({"kind": "upgrade", "executedCount": 2, "committedCount": 2,
-                "lastAppliedMigrationId": null}))
-            .success);
-        assert!(!schema
-            .safe_parse(&json!({"kind": "upgrade", "executedCount": 1, "committedCount": 2}))
-            .success);
-        assert!(!schema
-            .safe_parse(&json!({"kind": "none", "executedCount": 1, "committedCount": 0}))
-            .success);
+        assert!(
+            schema
+                .safe_parse(
+                    &json!({"kind": "upgrade", "executedCount": 2, "committedCount": 2,
+                "lastAppliedMigrationId": null})
+                )
+                .success
+        );
+        assert!(
+            !schema
+                .safe_parse(&json!({"kind": "upgrade", "executedCount": 1, "committedCount": 2}))
+                .success
+        );
+        assert!(
+            !schema
+                .safe_parse(&json!({"kind": "none", "executedCount": 1, "committedCount": 0}))
+                .success
+        );
     }
 
     #[test]
@@ -661,7 +689,9 @@ mod tests {
             "sqliteCode": 5, "disk": [{"scopeId": "home", "observedAvailableDropPeakBytes": null,
                 "minAvailableBytes": 1024, "quality": "partial", "sampledAt": null}]
         });
-        let parsed = database_startup_state_schema().parse(&value).expect("accepted");
+        let parsed = database_startup_state_schema()
+            .parse(&value)
+            .expect("accepted");
         let typed: DatabaseStartupState = zc_schema::typed::from_value(parsed).expect("typed");
         assert_eq!(
             zc_json::stringify::to_string(&serde_json::to_value(&typed).expect("serializes")),
@@ -679,8 +709,10 @@ mod tests {
                 attempt_id: "a2".to_owned()
             }
         );
-        assert!(database_startup_control_schema()
-            .safe_parse(&json!({"action": "exit"}))
-            .success);
+        assert!(
+            database_startup_control_schema()
+                .safe_parse(&json!({"action": "exit"}))
+                .success
+        );
     }
 }

@@ -290,7 +290,7 @@ fn atob(text: &str) -> Option<Vec<u8>> {
         .chars()
         .filter(|char| !matches!(char, '\t' | '\n' | '\u{c}' | '\r' | ' '))
         .collect();
-    if data.len() % 4 == 0 {
+    if data.len().is_multiple_of(4) {
         for _ in 0..2 {
             if data.ends_with('=') {
                 data.pop();

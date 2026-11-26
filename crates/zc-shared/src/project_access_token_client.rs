@@ -220,18 +220,20 @@ impl From<LocationStoreError> for ProjectAccessTokenFailure {
     fn from(error: LocationStoreError) -> Self {
         match error {
             LocationStoreError::Token(error) => ProjectAccessTokenFailure::Token(error),
-            LocationStoreError::Other(error) => ProjectAccessTokenFailure::Issue(SharedError::Error {
-                name: error
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .unwrap_or("Error")
-                    .to_owned(),
-                message: error
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned(),
-            }),
+            LocationStoreError::Other(error) => {
+                ProjectAccessTokenFailure::Issue(SharedError::Error {
+                    name: error
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("Error")
+                        .to_owned(),
+                    message: error
+                        .get("message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned(),
+                })
+            }
         }
     }
 }
@@ -251,8 +253,11 @@ pub trait ProjectAccessTokenLocationStore: Send + Sync {
         assert_current: AssertCurrent<'_>,
     ) -> Result<(), LocationStoreError>;
     /// Deletes `key`.
-    fn delete(&self, key: &str, assert_current: AssertCurrent<'_>)
-    -> Result<(), LocationStoreError>;
+    fn delete(
+        &self,
+        key: &str,
+        assert_current: AssertCurrent<'_>,
+    ) -> Result<(), LocationStoreError>;
     /// Whether [`ProjectAccessTokenLocationStore::recover_unreadable`] exists.
     fn can_recover_unreadable(&self) -> bool {
         false
@@ -471,10 +476,8 @@ impl ProjectAccessTokenClient {
         if login_token.is_empty() || input.account_id.trim_matches(is_js_whitespace).is_empty() {
             return Err(SharedError::message("project_token_login_required"));
         }
-        let session_key = zc_json::stringify::to_string(&json!([
-            origin,
-            family_name(input.family)
-        ]));
+        let session_key =
+            zc_json::stringify::to_string(&json!([origin, family_name(input.family)]));
         let current = self.session_for(&session_key, &login_token, input.family);
         match self.resolve_in_session(input, &origin, &login_token, &session_key, &current) {
             Ok(material) => Ok(material),
@@ -556,11 +559,8 @@ impl ProjectAccessTokenClient {
             .expect("a selection always serializes"),
         };
         let team = serde_json::to_value(&input.team).expect("a team always serializes");
-        let location_key = zc_json::stringify::to_string(&json!([
-            input.account_id,
-            team,
-            selection
-        ]));
+        let location_key =
+            zc_json::stringify::to_string(&json!([input.account_id, team, selection]));
         let storage_key = format!(
             "project-key-location:v1:{}",
             encode_uri_component(&zc_json::stringify::to_string(&json!([
@@ -584,8 +584,14 @@ impl ProjectAccessTokenClient {
             }
         };
         if owner {
-            let outcome =
-                self.load_location(input, origin, login_token, session_key, current, &storage_key);
+            let outcome = self.load_location(
+                input,
+                origin,
+                login_token,
+                session_key,
+                current,
+                &storage_key,
+            );
             if outcome.is_err() {
                 let mut locations = current.locations();
                 if locations
@@ -762,31 +768,30 @@ impl ProjectAccessTokenClient {
                 (team.organization_id.clone(), team.project_id.clone())
             }
             None => {
-                let personal: Vec<(Value, Vec<Value>)> =
-                    if input.personal_project_selection == Some(PersonalProjectSelection::Default)
-                    {
-                        organizations
-                            .iter()
-                            .map(|org| (org.clone(), projects(org)))
-                            .collect()
-                    } else {
-                        organizations
-                            .iter()
-                            .map(|org| {
-                                let kept = projects(org)
-                                    .into_iter()
-                                    .filter(|project| {
-                                        project_type_text(project).trim_matches(is_js_whitespace)
-                                            != "2"
-                                    })
-                                    .collect::<Vec<_>>();
-                                (org.clone(), kept)
-                            })
-                            .filter(|(org, kept)| {
-                                !str_field(org, "organizationId").is_empty() && !kept.is_empty()
-                            })
-                            .collect()
-                    };
+                let personal: Vec<(Value, Vec<Value>)> = if input.personal_project_selection
+                    == Some(PersonalProjectSelection::Default)
+                {
+                    organizations
+                        .iter()
+                        .map(|org| (org.clone(), projects(org)))
+                        .collect()
+                } else {
+                    organizations
+                        .iter()
+                        .map(|org| {
+                            let kept = projects(org)
+                                .into_iter()
+                                .filter(|project| {
+                                    project_type_text(project).trim_matches(is_js_whitespace) != "2"
+                                })
+                                .collect::<Vec<_>>();
+                            (org.clone(), kept)
+                        })
+                        .filter(|(org, kept)| {
+                            !str_field(org, "organizationId").is_empty() && !kept.is_empty()
+                        })
+                        .collect()
+                };
                 let org = personal
                     .iter()
                     .find(|(org, _)| {
@@ -1090,8 +1095,11 @@ mod tests {
             *self
                 .observed_before_recover
                 .lock()
-                .unwrap_or_else(|p| p.into_inner()) =
-                self.observed.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                .unwrap_or_else(|p| p.into_inner()) = self
+                .observed
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .clone();
             if self.failure == "recovery-io" {
                 return Err(LocationStoreError::Other(
                     json!({"name": "Error", "message": "private storage error"}),
@@ -1123,7 +1131,9 @@ mod tests {
                 observe: Some(Arc::new(move |event| {
                     assert_eq!(event.family, "bigmodel");
                     assert_eq!(event.stage, "resolve");
-                    sink.lock().unwrap_or_else(|p| p.into_inner()).push(event.code.clone());
+                    sink.lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .push(event.code.clone());
                 })),
                 location_store: Some(store.clone()),
                 now: None,
@@ -1190,11 +1200,22 @@ mod tests {
         assert_eq!(client.resolve(&recovery).expect("again").token, "pat-2");
         assert_eq!(issues.load(Ordering::SeqCst), 2);
         let log = log.lock().unwrap_or_else(|p| p.into_inner());
-        assert_eq!(log.iter().filter(|(url, _)| url.ends_with("/api_keys")).count(), 1);
-        let fingerprint = recovery.rejected_project_token_fingerprint.as_deref().unwrap_or("");
+        assert_eq!(
+            log.iter()
+                .filter(|(url, _)| url.ends_with("/api_keys"))
+                .count(),
+            1
+        );
+        let fingerprint = recovery
+            .rejected_project_token_fingerprint
+            .as_deref()
+            .unwrap_or("");
         assert!(log.iter().all(|(url, init)| {
             !url.contains(fingerprint)
-                && init.body.as_deref().is_none_or(|body| !body.contains(fingerprint))
+                && init
+                    .body
+                    .as_deref()
+                    .is_none_or(|body| !body.contains(fingerprint))
         }));
     }
 
@@ -1215,9 +1236,11 @@ mod tests {
             assert_eq!(issues.len(), 1);
             assert!(!log.iter().any(|(url, _)| url.contains("/copy/")));
             let (_, issue) = issues[0];
-            assert!(issue
-                .headers
-                .contains(&header("Authorization", "Bearer login")));
+            assert!(
+                issue
+                    .headers
+                    .contains(&header("Authorization", "Bearer login"))
+            );
             let body: Value =
                 serde_json::from_str(issue.body.as_deref().unwrap_or("")).expect("json body");
             assert_eq!(body["clientType"], json!("zcode"));
@@ -1295,24 +1318,31 @@ mod tests {
         let calls: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let sink = calls.clone();
         let request: ProjectAccessTokenRequest = Arc::new(move |url, _| {
-            sink.lock().unwrap_or_else(|p| p.into_inner()).push(url.to_owned());
+            sink.lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push(url.to_owned());
             if url.ends_with("getCustomerInfo") {
                 return Ok(json!({"code": 200, "data": {"organizations": [
                     {"organizationId": "org", "projects": [{"projectId": "project"}]}]}}));
             }
             if url.ends_with("api_keys") {
-                return Ok(json!({"code": 200, "data": [{"apiKey": "key", "name": "zcode-api-key"}]}));
+                return Ok(
+                    json!({"code": 200, "data": [{"apiKey": "key", "name": "zcode-api-key"}]}),
+                );
             }
-            Ok(json!({"code": 200, "data": {"accessToken": "private-token", "tokenType": "Bearer",
-                "expiresIn": 600, "expiresAt": now_seconds() + 600.0}}))
+            Ok(
+                json!({"code": 200, "data": {"accessToken": "private-token", "tokenType": "Bearer",
+                "expiresIn": 600, "expiresAt": now_seconds() + 600.0}}),
+            )
         });
-        let client_options = |request: &ProjectAccessTokenRequest| ProjectAccessTokenClientOptions {
-            request: request.clone(),
-            observe: None,
-            location_store: Some(store.clone()),
-            now: None,
-            random: None,
-        };
+        let client_options =
+            |request: &ProjectAccessTokenRequest| ProjectAccessTokenClientOptions {
+                request: request.clone(),
+                observe: None,
+                location_store: Some(store.clone()),
+                now: None,
+                random: None,
+            };
         let mut scope = input();
         scope.origin = "https://bigmodel.cn".to_owned();
         scope.login_token = "private-login".to_owned();
@@ -1329,13 +1359,19 @@ mod tests {
             assert_eq!(calls.len(), 1);
             assert!(calls[0].contains("/api_keys/key/access_tokens"));
         }
-        let stored = format!("{:?}", store.values.lock().unwrap_or_else(|p| p.into_inner()));
+        let stored = format!(
+            "{:?}",
+            store.values.lock().unwrap_or_else(|p| p.into_inner())
+        );
         assert!(!stored.contains("private-token") && !stored.contains("private-login"));
         scope.account_id = "account-b".to_owned();
         ProjectAccessTokenClient::new(client_options(&request))
             .resolve(&scope)
             .expect("other account");
-        assert_eq!(store.values.lock().unwrap_or_else(|p| p.into_inner()).len(), 2);
+        assert_eq!(
+            store.values.lock().unwrap_or_else(|p| p.into_inner()).len(),
+            2
+        );
     }
 
     #[test]

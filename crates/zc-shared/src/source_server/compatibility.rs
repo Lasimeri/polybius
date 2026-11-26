@@ -100,9 +100,9 @@ static VERSION_PATTERN: LazyLock<JsRegex> = LazyLock::new(|| {
 
 fn parse_version(value: &str) -> Result<ParsedVersion, SharedError> {
     let trimmed = value.trim_matches(zc_json::number::is_js_whitespace);
-    let captures = VERSION_PATTERN.captures(trimmed).ok_or_else(|| {
-        SharedError::message(format!("Invalid compatibility version: {value}"))
-    })?;
+    let captures = VERSION_PATTERN
+        .captures(trimmed)
+        .ok_or_else(|| SharedError::message(format!("Invalid compatibility version: {value}")))?;
     let number = |index: usize| {
         captures
             .get(index)
@@ -367,10 +367,12 @@ mod tests {
                 "minCompatibleVersion": "1.0.0"}))
             .expect("accepted");
         assert_eq!(parsed["productVersion"], json!("1.0.0"));
-        assert!(!compatibility_manifest_schema()
-            .safe_parse(&json!({"schemaVersion": 1, "productVersion": "1",
+        assert!(
+            !compatibility_manifest_schema()
+                .safe_parse(&json!({"schemaVersion": 1, "productVersion": "1",
                 "minCompatibleVersion": "1", "x": 1}))
-            .success);
+                .success
+        );
         assert_eq!(ZCODE_COMPATIBILITY_MANIFEST.product_version, ZCODE_VERSION);
         assert!(create_compatibility_manifest(Some("  "), None).is_err());
     }

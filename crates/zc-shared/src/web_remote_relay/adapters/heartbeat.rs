@@ -61,11 +61,14 @@ impl Inner {
             .timing
             .interval_ms
             .unwrap_or(WEB_REMOTE_CONTROL_V2_HEARTBEAT_INTERVAL_MS as f64);
-        let jitter_ms = self.timing.jitter_ms.or(if self.timing.interval_ms.is_none() {
-            Some(WEB_REMOTE_CONTROL_V2_HEARTBEAT_JITTER_MS as f64)
-        } else {
-            None
-        });
+        let jitter_ms = self
+            .timing
+            .jitter_ms
+            .or(if self.timing.interval_ms.is_none() {
+                Some(WEB_REMOTE_CONTROL_V2_HEARTBEAT_JITTER_MS as f64)
+            } else {
+                None
+            });
         let delay = get_web_remote_control_heartbeat_delay_ms(Some(interval_ms), jitter_ms, None);
         let weak: Weak<Inner> = Arc::downgrade(self);
         // The lock is held while scheduling so a timer that fires at once cannot run before its
@@ -131,7 +134,10 @@ impl WebRemoteControlV2Heartbeat {
             .schedule(millis(ack_timeout_ms), Box::new(move || expired()));
         let (previous, running) = {
             let mut timers = self.inner.lock();
-            (timers.watchdog.replace(watchdog), timers.heartbeat.is_some())
+            (
+                timers.watchdog.replace(watchdog),
+                timers.heartbeat.is_some(),
+            )
         };
         drop(previous);
         if !running {

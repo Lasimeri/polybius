@@ -217,6 +217,21 @@ impl AppliedAtColumn {
     }
 }
 
+/// A hook called with a migration name that may abort the run.
+pub type MigrationNameHook = Box<dyn Fn(&str) -> Result<(), SharedError> + Send + Sync>;
+
+/// A hook called before the commit that may abort the run.
+pub type MigrationCommitHook = Box<dyn Fn() -> Result<(), SharedError> + Send + Sync>;
+
+/// A hook called with a migration name.
+pub type MigrationNameObserver = Box<dyn Fn(&str) + Send + Sync>;
+
+/// A hook called when the backup was skipped.
+pub type BackupSkippedObserver = Box<dyn Fn(&MigrationBackup) + Send + Sync>;
+
+/// A probe of the fallback backup directories.
+pub type BackupDirectoriesProbe = Box<dyn Fn() -> Vec<String> + Send + Sync>;
+
 /// The options of a migration run. Hooks that may return a promise in TypeScript return a
 /// `Result` here; an error aborts the run like a rejected promise.
 #[derive(Default)]
@@ -226,11 +241,11 @@ pub struct MigrationOptions {
     /// Whether the caller already holds the transaction.
     pub transaction_open: Option<bool>,
     /// Called before each migration runs.
-    pub on_before_apply: Option<Box<dyn Fn(&str) -> Result<(), SharedError> + Send + Sync>>,
+    pub on_before_apply: Option<MigrationNameHook>,
     /// Called after each migration ran.
-    pub on_applied: Option<Box<dyn Fn(&str) + Send + Sync>>,
+    pub on_applied: Option<MigrationNameObserver>,
     /// Called before the commit.
-    pub on_committing: Option<Box<dyn Fn() -> Result<(), SharedError> + Send + Sync>>,
+    pub on_committing: Option<MigrationCommitHook>,
     /// Keeps the three-column bookkeeping of the released host task database; the default is
     /// the four-column CLI / project layout.
     pub journal_table: Option<MigrationJournalTable>,
@@ -238,14 +253,14 @@ pub struct MigrationOptions {
     pub backup_directories: Vec<String>,
     /// Probed after the preferred volumes fail; by default the platform's mounted volumes,
     /// tests inject controlled temporary directories.
-    pub fallback_backup_directories: Option<Box<dyn Fn() -> Vec<String> + Send + Sync>>,
+    pub fallback_backup_directories: Option<BackupDirectoriesProbe>,
     /// Compatible with the column name of the existing CLI `schema_migration`; the app uses
     /// `applied_at`.
     pub applied_at_column: Option<AppliedAtColumn>,
     /// The clock (`Date.now`).
     pub now: Option<Box<dyn Fn() -> i64 + Send + Sync>>,
     /// Called when the backup was skipped.
-    pub on_backup_skipped: Option<Box<dyn Fn(&MigrationBackup) + Send + Sync>>,
+    pub on_backup_skipped: Option<BackupSkippedObserver>,
 }
 
 /// The result of a migration run.
@@ -338,7 +353,11 @@ mod tests {
     fn report_schema_and_backup_metadata() {
         let report = json!({"version": 1, "kind": "storage-migrated", "applied": ["0020"],
             "backupSkipped": false});
-        assert!(storage_migration_report_schema().safe_parse(&report).success);
+        assert!(
+            storage_migration_report_schema()
+                .safe_parse(&report)
+                .success
+        );
         let mut extra = report;
         extra["x"] = json!(1);
         assert!(!storage_migration_report_schema().safe_parse(&extra).success);

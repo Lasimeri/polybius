@@ -2,20 +2,18 @@
 //! workflow launch boundary.
 //!
 //! Differences from the TypeScript:
-//! - `WorkflowStartRequest extends WorkflowInput`: the input fields of the Workflow tool are
-//!   kept as the flattened JSON object `input`, and `WorkflowOutput` is a JSON value, because
-//!   `tools/workflow.rs` (the port of tools/workflow.ts, which declares both) belongs to no lane
-//!   of wave 1. Once it is ported, `input` becomes `WorkflowInput` and the outputs
-//!   `WorkflowOutput`; the JSON shape does not change.
+//! - `WorkflowStartRequest extends WorkflowInput`: the input fields of the Workflow tool are the
+//!   flattened `input` (`tools::workflow::WorkflowInput`); the outputs are
+//!   `tools::workflow::WorkflowOutput`.
 //! - `options.signal` is the `cancel` parameter; the optional methods follow lane o4's rule.
 //! - Dates are epoch milliseconds, ISO strings in JSON.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
 use zc_rt::CancelToken;
 
 use super::session_port::PortError;
 use super::shared::{SessionId, ToolCallId, TurnId};
+use crate::tools::workflow::{WorkflowInput, WorkflowOutput};
 use crate::tracing::tracer::TraceContext;
 
 /// What [`WorkflowPort::start`] launches.
@@ -24,7 +22,7 @@ use crate::tracing::tracer::TraceContext;
 pub struct WorkflowStartRequest {
     /// The Workflow tool input (`WorkflowInput`).
     #[serde(flatten)]
-    pub input: Map<String, Value>,
+    pub input: WorkflowInput,
     pub parent_tool_call_id: ToolCallId,
     pub session_id: SessionId,
     pub trace: TraceContext,
@@ -73,7 +71,7 @@ pub struct WorkflowTaskSnapshot {
     pub name: Option<String>,
     /// The `WorkflowOutput` of the task.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub output: Option<Value>,
+    pub output: Option<WorkflowOutput>,
     pub run_id: String,
     /// Epoch milliseconds.
     #[serde(with = "crate::events::session_events::iso_date")]
@@ -102,7 +100,7 @@ pub trait WorkflowPort: Send + Sync {
         &self,
         request: &WorkflowStartRequest,
         cancel: &CancelToken,
-    ) -> Result<Value, PortError>;
+    ) -> Result<WorkflowOutput, PortError>;
 
     /// Optional.
     fn get_task(&self, task_id: &str) -> Result<Option<WorkflowTaskSnapshot>, PortError> {
@@ -141,8 +139,13 @@ mod tests {
             "workspaceRoot": "/w"
         });
         let request: WorkflowStartRequest = serde_json::from_value(value).expect("reads");
-        assert_eq!(request.input.get("name"), Some(&json!("review")));
+        assert_eq!(request.input.name.as_deref(), Some("review"));
+        assert_eq!(request.input.args, Some(json!({ "target": "src" })));
         assert_eq!(request.parent_tool_call_id, "tool_1");
-        assert!(!request.input.contains_key("sessionId"));
+        assert_eq!(request.session_id, "sess_1");
+        assert_eq!(
+            serde_json::to_value(&request).expect("writes")["sessionId"],
+            json!("sess_1")
+        );
     }
 }

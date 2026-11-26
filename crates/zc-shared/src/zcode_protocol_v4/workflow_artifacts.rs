@@ -630,7 +630,7 @@ fn decoded_base64_byte_length(value: &str) -> Option<usize> {
     if value.is_empty() {
         return Some(0);
     }
-    if zc_json::utf16::len(value) % 4 != 0 {
+    if !zc_json::utf16::len(value).is_multiple_of(4) {
         return None;
     }
     let pattern = PATTERN.get_or_init(|| {

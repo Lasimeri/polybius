@@ -212,7 +212,9 @@ mod tests {
         let typed: PluginSyncRemoteStatusResult =
             serde_json::from_value(value.clone()).expect("deserializes");
         assert_eq!(serde_json::to_value(&typed).expect("serializes"), value);
-        assert!(serde_json::from_value::<PluginSyncMarketplaceSourceImportStatus>(json!("failed"))
-            .is_err());
+        assert!(
+            serde_json::from_value::<PluginSyncMarketplaceSourceImportStatus>(json!("failed"))
+                .is_err()
+        );
     }
 }

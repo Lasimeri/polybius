@@ -28,8 +28,8 @@ use zc_net::url::Url;
 use zc_regex::JsRegex;
 
 use crate::media_preview::{MEDIA_PREVIEW_FORMATS, MediaPreviewKind};
-pub use crate::zcode_protocol_v4::rows::conversation_artifact_type_schema;
 use crate::zcode_protocol_v4::rows::ConversationArtifactType;
+pub use crate::zcode_protocol_v4::rows::conversation_artifact_type_schema;
 
 crate::wire_string_enum! {
     /// The kind of a previewable file.
@@ -273,9 +273,7 @@ fn markdown_link_re() -> &'static JsRegex {
 fn delimited_file_path_re() -> &'static JsRegex {
     static PATTERN: OnceLock<JsRegex> = OnceLock::new();
     PATTERN.get_or_init(|| {
-        let body = format!(
-            r#"[^`"'\r\n]+?\.(?:{PREVIEW_EXTENSIONS})(?::\d+(?::\d+)?)?"#
-        );
+        let body = format!(r#"[^`"'\r\n]+?\.(?:{PREVIEW_EXTENSIONS})(?::\d+(?::\d+)?)?"#);
         compile(&format!("`({body})`|\"({body})\"|'({body})'"), "giu")
     })
 }
@@ -492,11 +490,16 @@ pub fn resolve_conversation_preview_path(workspace_path: &str, raw_path: &str) -
     }
     let relative = normalize_relative_path(&file_path)?;
     let workspace = normalize_absolute_path(workspace_path);
-    Some(format!("{}/{relative}", strip_one_trailing_slash(&workspace)))
+    Some(format!(
+        "{}/{relative}",
+        strip_one_trailing_slash(&workspace)
+    ))
 }
 
 /// The preview file type of a path by its extension.
-pub fn get_conversation_preview_file_type(path: &str) -> Option<&'static PreviewFileTypeDefinition> {
+pub fn get_conversation_preview_file_type(
+    path: &str,
+) -> Option<&'static PreviewFileTypeDefinition> {
     let normalized = clean_path(path).to_lowercase();
     preview_file_types().iter().find(|definition| {
         definition
@@ -585,9 +588,7 @@ pub fn extract_conversation_preview_file_references(
         let artifact_kind =
             read_directive_parameter(parameters, "artifact_kind").map(|kind| kind.to_lowercase());
         let path = resolve_conversation_preview_path(workspace_path, &raw_path);
-        let definition = path
-            .as_deref()
-            .and_then(get_conversation_preview_file_type);
+        let definition = path.as_deref().and_then(get_conversation_preview_file_type);
         let citation_kind = definition.map(|definition| definition.kind).filter(|kind| {
             matches!(
                 kind,
@@ -844,12 +845,14 @@ mod tests {
         text: &str,
         changes: Option<&[ConversationPreviewFileChange]>,
     ) -> Vec<ConversationPreviewArtifactCandidate> {
-        build_conversation_preview_artifact_candidates(&ConversationPreviewArtifactCandidatesInput {
-            assistant_text: text,
-            product_turn_id: "turn-1",
-            workspace_path: WORKSPACE,
-            file_changes: changes,
-        })
+        build_conversation_preview_artifact_candidates(
+            &ConversationPreviewArtifactCandidatesInput {
+                assistant_text: text,
+                product_turn_id: "turn-1",
+                workspace_path: WORKSPACE,
+                file_changes: changes,
+            },
+        )
     }
 
     fn names(list: &[ConversationPreviewArtifactCandidate]) -> Vec<&str> {
@@ -959,26 +962,14 @@ mod tests {
                 "file://host/share/a.pdf",
                 Some("/host/share/a.pdf"),
             ),
-            (
-                WORKSPACE,
-                "file://localhost/tmp/a.pdf",
-                Some("/tmp/a.pdf"),
-            ),
-            (
-                WORKSPACE,
-                "file:///C:/Users/a.pdf",
-                Some("C:/Users/a.pdf"),
-            ),
+            (WORKSPACE, "file://localhost/tmp/a.pdf", Some("/tmp/a.pdf")),
+            (WORKSPACE, "file:///C:/Users/a.pdf", Some("C:/Users/a.pdf")),
             (
                 WORKSPACE,
                 "file:///tmp/%E4%B8%AD.pdf",
                 Some("/tmp/\u{4e2d}.pdf"),
             ),
-            (
-                WORKSPACE,
-                "file:///tmp/%E4%B8.pdf",
-                Some("/tmp/%E4%B8.pdf"),
-            ),
+            (WORKSPACE, "file:///tmp/%E4%B8.pdf", Some("/tmp/%E4%B8.pdf")),
             (
                 WORKSPACE,
                 "file:///tmp/a%3Fb%23c.pdf",
@@ -990,21 +981,13 @@ mod tests {
                 Some("/tmp/a%2fb%3b.pdf"),
             ),
             (WORKSPACE, "C:\\Users\\a.pdf", Some("C:/Users/a.pdf")),
-            (
-                WORKSPACE,
-                "C:/Users/./x/../a.pdf",
-                Some("C:/Users/a.pdf"),
-            ),
+            (WORKSPACE, "C:/Users/./x/../a.pdf", Some("C:/Users/a.pdf")),
             (
                 WORKSPACE,
                 "\\\\server\\share\\a.pdf",
                 Some("/server/share/a.pdf"),
             ),
-            (
-                WORKSPACE,
-                "/abs//dir/./x/../a.pdf",
-                Some("/abs/dir/a.pdf"),
-            ),
+            (WORKSPACE, "/abs//dir/./x/../a.pdf", Some("/abs/dir/a.pdf")),
             (WORKSPACE, "   a.pdf!!!  ", Some("/workspace/a.pdf")),
             (WORKSPACE, "", None),
             (WORKSPACE, ".", None),
@@ -1079,12 +1062,24 @@ mod tests {
         let cases: Vec<(&str, Vec<ConversationPreviewFileReference>)> = vec![
             (
                 "已生成 报告.md",
-                vec![reference(4, 9, K::Markdown, "/workspace/报告.md", "报告.md")],
+                vec![reference(
+                    4,
+                    9,
+                    K::Markdown,
+                    "/workspace/报告.md",
+                    "报告.md",
+                )],
             ),
             (
                 "see ./out/Report.PDF and `docs/My File.docx` plus 'a b/c.xlsx:12:3'.",
                 vec![
-                    reference(4, 20, K::Pdf, "/workspace/out/Report.PDF", "./out/Report.PDF"),
+                    reference(
+                        4,
+                        20,
+                        K::Pdf,
+                        "/workspace/out/Report.PDF",
+                        "./out/Report.PDF",
+                    ),
                     reference(
                         26,
                         43,
@@ -1131,7 +1126,13 @@ mod tests {
             ),
             (
                 "x ::zcode-file-citation{path=\"/workspace/a.docx\" artifact_kind=\"document\"} y",
-                vec![reference(2, 74, K::Docx, "/workspace/a.docx", "/workspace/a.docx")],
+                vec![reference(
+                    2,
+                    74,
+                    K::Docx,
+                    "/workspace/a.docx",
+                    "/workspace/a.docx",
+                )],
             ),
             (
                 "x :zcode-file-citation{path=\"/workspace/a.docx\" artifact_kind=\"workbook\"} y",
@@ -1139,7 +1140,13 @@ mod tests {
             ),
             (
                 "::zcode-file-citation{path='out/z.mp3'} ::zcode-file-citation{nothing}",
-                vec![reference(0, 39, K::Audio, "/workspace/out/z.mp3", "out/z.mp3")],
+                vec![reference(
+                    0,
+                    39,
+                    K::Audio,
+                    "/workspace/out/z.mp3",
+                    "out/z.mp3",
+                )],
             ),
             (
                 "a.pdf a.pdf ./a.pdf /workspace/a.pdf b.pdf",
@@ -1195,7 +1202,13 @@ mod tests {
             ),
             (
                 "[l](file:///workspace/a.pdf) file:///workspace/a.pdf `/workspace/a.pdf` /workspace/a.pdf",
-                vec![reference(72, 88, K::Pdf, "/workspace/a.pdf", "/workspace/a.pdf")],
+                vec![reference(
+                    72,
+                    88,
+                    K::Pdf,
+                    "/workspace/a.pdf",
+                    "/workspace/a.pdf",
+                )],
             ),
             (
                 "README.md,index.html and LICENSE.md.",
@@ -1246,7 +1259,10 @@ mod tests {
     fn candidates_follow_the_original() {
         let list = candidates(
             "README.md and index.html and a.pdf",
-            Some(&[file_change("README.md"), file_change("/workspace/index.html")]),
+            Some(&[
+                file_change("README.md"),
+                file_change("/workspace/index.html"),
+            ]),
         );
         assert_eq!(
             tuples(&list),
@@ -1257,7 +1273,10 @@ mod tests {
             ]
         );
         let list = candidates("a.pdf ../b.pdf /tmp/c.pdf", None);
-        assert_eq!(tuples(&list), [("pdf", "a.pdf", "pdf", "/workspace/a.pdf", false)]);
+        assert_eq!(
+            tuples(&list),
+            [("pdf", "a.pdf", "pdf", "/workspace/a.pdf", false)]
+        );
 
         let many: Vec<String> = (0..20).map(|i| format!("f{i}.pdf")).collect();
         let list = candidates(&many.join(" "), None);
@@ -1270,7 +1289,10 @@ mod tests {
             state: None,
         };
         let list = candidates("x.md", Some(&[no_state]));
-        assert_eq!(tuples(&list), [("md", "x.md", "markdown", "/workspace/x.md", true)]);
+        assert_eq!(
+            tuples(&list),
+            [("md", "x.md", "markdown", "/workspace/x.md", true)]
+        );
 
         let list = candidates("x.md", Some(&[file_change("x.md"), reverted("./x.md")]));
         assert!(list.is_empty());
@@ -1293,7 +1315,10 @@ mod tests {
         };
         let list = build_conversation_preview_artifact_candidates_from_references(&lifted);
         assert_eq!(names(&list), ["c.pdf"]);
-        assert_eq!(list[0].source_kind, ConversationPreviewSourceKind::AssistantPreviewCard);
+        assert_eq!(
+            list[0].source_kind,
+            ConversationPreviewSourceKind::AssistantPreviewCard
+        );
     }
 
     #[test]
@@ -1312,7 +1337,10 @@ mod tests {
 
     #[test]
     fn decode_uri_keeps_reserved_escapes() {
-        assert_eq!(decode_uri("a%20b%2Fc%3B%3b%e4%b8%ad").as_deref(), Some("a b%2Fc%3B%3b\u{4e2d}"));
+        assert_eq!(
+            decode_uri("a%20b%2Fc%3B%3b%e4%b8%ad").as_deref(),
+            Some("a b%2Fc%3B%3b\u{4e2d}")
+        );
         assert_eq!(decode_uri("%E4%B8"), None);
         assert_eq!(decode_uri("%zz"), None);
         assert_eq!(decode_uri("plain").as_deref(), Some("plain"));

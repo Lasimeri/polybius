@@ -11,21 +11,13 @@
 //! The structured failure shape stays in the main file (two fields of this group refer to it),
 //! so a type is imported back from there: type only, no run-time edge; each file describes only
 //! its own group.
-//!
-//! Difference from the TypeScript: the main file (dynamic_workflow_run_port.rs, which declares
-//! `DynamicWorkflowRunError { code, message, providerStop? }`) is not ported yet, so the two
-//! `error` fields hold that JSON object as a value; they become `DynamicWorkflowRunError` once
-//! it is ported, with the same JSON shape.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zc_json::Maybe;
 
+use super::dynamic_workflow_run_port::DynamicWorkflowRunError;
 use crate::tools::contract::True;
-
-/// `DynamicWorkflowRunError` of dynamic-workflow-run.port.ts, as JSON (`{ code, message,
-/// providerStop? }`).
-pub type DynamicWorkflowRunErrorValue = Value;
 
 /// The kind of a workspace node: the two world values of journal `dwf_node.kind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -97,7 +89,7 @@ pub struct DynamicWorkflowRunWorkspaceNode {
     /// The structured failure of a failed row (code + message of journal `error_json`; the other
     /// fields do not leave the port).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<DynamicWorkflowRunErrorValue>,
+    pub error: Option<DynamicWorkflowRunError>,
     /// Only rows that settled successfully have it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<DynamicWorkflowRunWorkspaceNodeSummary>,
@@ -130,7 +122,7 @@ pub struct DynamicWorkflowRunWorkspaceNodeResult {
     #[serde(default, skip_serializing_if = "Maybe::is_absent")]
     pub result: Maybe<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<DynamicWorkflowRunErrorValue>,
+    pub error: Option<DynamicWorkflowRunError>,
     pub truncated: bool,
     pub total_bytes: i64,
 }

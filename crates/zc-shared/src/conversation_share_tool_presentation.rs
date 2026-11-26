@@ -10,8 +10,8 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use zc_regex::JsRegex;
-use zc_schema::schema::{Kind, array, object, string, union};
 use zc_schema::Schema;
+use zc_schema::schema::{Kind, array, object, string, union};
 
 use crate::zcode_protocol_v4::tool_display::tool_result_display_schema;
 
@@ -144,7 +144,9 @@ pub fn project_share_tool_display(value: &Value) -> Option<Value> {
         .options()
         .unwrap_or(&[])
         .iter()
-        .find(|member| member_kind(member).is_some_and(|name| kind.and_then(Value::as_str) == Some(name)))
+        .find(|member| {
+            member_kind(member).is_some_and(|name| kind.and_then(Value::as_str) == Some(name))
+        })
         .cloned()?;
     if !kind
         .and_then(Value::as_str)
@@ -174,7 +176,8 @@ mod tests {
 
     #[test]
     fn payload_accepts_a_typed_tool_snapshot() {
-        let payload = json!({"display": {"kind": "bash_output", "output": "hello", "truncated": false}});
+        let payload =
+            json!({"display": {"kind": "bash_output", "output": "hello", "truncated": false}});
         let parsed = share_tool_presentation_payload_schema()
             .parse(&payload)
             .expect("accepted");
@@ -225,7 +228,10 @@ mod tests {
         assert_eq!(projected.get("outputPath"), None);
         assert_eq!(projected.get("legacy"), None);
         assert_eq!(projected["output"], json!("hello"));
-        assert_eq!(project_share_tool_display(&json!({"kind": "unknown"})), None);
+        assert_eq!(
+            project_share_tool_display(&json!({"kind": "unknown"})),
+            None
+        );
         assert_eq!(project_share_tool_display(&json!([1])), None);
     }
 }

@@ -41,7 +41,10 @@ pub fn background_bash_output_result_schema() -> Schema {
     union(vec![
         background_bash_output_schema(),
         strict_object([
-            ("kind", enum_(&["unavailable", "unsupported", "read_failed"])),
+            (
+                "kind",
+                enum_(&["unavailable", "unsupported", "read_failed"]),
+            ),
             ("workId", string().min(1)),
             ("code", string().optional()),
         ]),

@@ -22,7 +22,10 @@ struct Queue<T> {
 }
 
 fn relock<T>(shared: &Shared<T>) -> MutexGuard<'_, Queue<T>> {
-    shared.queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    shared
+        .queue
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// The sending half; cloneable, usable from any thread.
@@ -38,17 +41,27 @@ pub struct Mailbox<T> {
 /// Creates an unbounded mailbox.
 pub fn mailbox<T>() -> (Sender<T>, Mailbox<T>) {
     let shared = Arc::new(Shared {
-        queue: Mutex::new(Queue { items: VecDeque::new(), receiver_alive: true }),
+        queue: Mutex::new(Queue {
+            items: VecDeque::new(),
+            receiver_alive: true,
+        }),
         ready: Condvar::new(),
         senders: AtomicUsize::new(1),
     });
-    (Sender { shared: shared.clone() }, Mailbox { shared })
+    (
+        Sender {
+            shared: shared.clone(),
+        },
+        Mailbox { shared },
+    )
 }
 
 impl<T> Clone for Sender<T> {
     fn clone(&self) -> Self {
         self.shared.senders.fetch_add(1, Ordering::SeqCst);
-        Sender { shared: self.shared.clone() }
+        Sender {
+            shared: self.shared.clone(),
+        }
     }
 }
 
@@ -120,8 +133,16 @@ impl<T: Send + 'static> Mailbox<T> {
             drop(queue);
             let waker = self.cancel_waker(cancel);
             queue = relock(&self.shared);
-            if queue.items.is_empty() && !cancel.is_cancelled() && self.shared.senders.load(Ordering::SeqCst) > 0 {
-                queue = self.shared.ready.wait_timeout(queue, deadline - now).unwrap_or_else(|p| p.into_inner()).0;
+            if queue.items.is_empty()
+                && !cancel.is_cancelled()
+                && self.shared.senders.load(Ordering::SeqCst) > 0
+            {
+                queue = self
+                    .shared
+                    .ready
+                    .wait_timeout(queue, deadline - now)
+                    .unwrap_or_else(|p| p.into_inner())
+                    .0;
             }
             drop(waker);
         }
@@ -142,7 +163,11 @@ impl<T: Send + 'static> Mailbox<T> {
             if self.shared.senders.load(Ordering::SeqCst) == 0 {
                 return Ok(None);
             }
-            queue = self.shared.ready.wait(queue).unwrap_or_else(|p| p.into_inner());
+            queue = self
+                .shared
+                .ready
+                .wait(queue)
+                .unwrap_or_else(|p| p.into_inner());
         }
     }
 
@@ -193,9 +218,17 @@ mod tests {
     #[test]
     fn timeout_and_dead_receiver() {
         let (tx, rx) = mailbox::<u8>();
-        assert!(rx.recv_timeout(Duration::from_millis(10), &CancelToken::new()).unwrap().is_none());
+        assert!(
+            rx.recv_timeout(Duration::from_millis(10), &CancelToken::new())
+                .unwrap()
+                .is_none()
+        );
         tx.send(7).unwrap();
-        assert_eq!(rx.recv_timeout(Duration::from_secs(5), &CancelToken::new()).unwrap(), Some(7));
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5), &CancelToken::new())
+                .unwrap(),
+            Some(7)
+        );
         assert_eq!(rx.try_recv(), None);
         drop(rx);
         assert_eq!(tx.send(9), Err(9));

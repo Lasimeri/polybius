@@ -21,7 +21,10 @@ static ARTIFACT_IMAGE_PATTERN: LazyLock<JsRegex> = LazyLock::new(|| {
     .expect("ARTIFACT_IMAGE_PATTERN is a valid pattern")
 });
 
-fn map_outside_markdown_fences(markdown: &str, mut transform: impl FnMut(&str) -> String) -> String {
+fn map_outside_markdown_fences(
+    markdown: &str,
+    mut transform: impl FnMut(&str) -> String,
+) -> String {
     let mut active_marker: Option<char> = None;
     let mut active_length = 0usize;
     markdown
@@ -134,8 +137,9 @@ mod tests {
 
     #[test]
     fn rewrites_to_a_relative_source_that_decodes_back() {
-        let rewritten =
-            rewrite_markdown_artifact_image_sources("before ![shot](zcode-artifact://session/shot-1) after");
+        let rewritten = rewrite_markdown_artifact_image_sources(
+            "before ![shot](zcode-artifact://session/shot-1) after",
+        );
         assert!(!rewritten.contains("zcode-artifact://"));
         assert_eq!(
             rewritten,
@@ -146,7 +150,10 @@ mod tests {
             decode_markdown_artifact_image_source(source).as_deref(),
             Some("zcode-artifact://session/shot-1")
         );
-        assert_eq!(decode_markdown_artifact_image_source("/__zcode_artifact_image__/%E0"), None);
+        assert_eq!(
+            decode_markdown_artifact_image_source("/__zcode_artifact_image__/%E0"),
+            None
+        );
         assert_eq!(
             decode_markdown_artifact_image_source("/__zcode_artifact_image__/https%3A%2F%2Fx"),
             None

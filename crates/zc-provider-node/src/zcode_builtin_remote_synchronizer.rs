@@ -16,7 +16,9 @@ use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use zc_libs::fsx::{FileLockOptions, atomic_write_private, read_to_string_if_exists, with_file_lock};
+use zc_libs::fsx::{
+    FileLockOptions, atomic_write_private, read_to_string_if_exists, with_file_lock,
+};
 use zc_rt::{CancelReason, CancelToken, Clock, Resolver, SystemClock, deferred};
 
 use crate::provider_config_file_codec::ProviderNodeError;
@@ -94,7 +96,9 @@ pub type ResolveEndpointKey =
 
 /// Downloads the release of an endpoint; `None` when the endpoint publishes none.
 pub type FetchRelease = Arc<
-    dyn Fn(&str, &CancelToken) -> Result<Option<ZCodeBuiltinRelease>, ProviderNodeError> + Send + Sync,
+    dyn Fn(&str, &CancelToken) -> Result<Option<ZCodeBuiltinRelease>, ProviderNodeError>
+        + Send
+        + Sync,
 >;
 
 /// Receives refresh reports.
@@ -236,14 +240,21 @@ impl ZCodeBuiltinRemoteSynchronizer {
         }
     }
 
-    fn run_refresh(&self, force: bool, signal: &CancelToken, cancel: &CancelToken) -> RefreshOutcome {
+    fn run_refresh(
+        &self,
+        force: bool,
+        signal: &CancelToken,
+        cancel: &CancelToken,
+    ) -> RefreshOutcome {
         let settings = &self.options.settings;
         let endpoint_key = (settings.resolve_endpoint_key)(cancel)?.trim().to_string();
         if self.is_disposed() {
             return Ok(ZCodeBuiltinRefreshResult::Disposed);
         }
         if endpoint_key.is_empty() {
-            return Err(ProviderNodeError::failed("ZCode Built-in 远端 Endpoint 不能为空"));
+            return Err(ProviderNodeError::failed(
+                "ZCode Built-in 远端 Endpoint 不能为空",
+            ));
         }
         let lease_id = zc_libs::ids::uuid_v4();
         let control_path = Path::new(&settings.control_file_path);
@@ -263,8 +274,16 @@ impl ZCodeBuiltinRemoteSynchronizer {
                     endpoint_key: endpoint_key.clone(),
                     lease_id: Some(lease_id.clone()),
                     lease_until: now + settings.lease_duration_ms.unwrap_or(30_000.0),
-                    next_eligible_at: if same_endpoint { current.next_eligible_at } else { 0.0 },
-                    failure_count: if same_endpoint { current.failure_count } else { 0 },
+                    next_eligible_at: if same_endpoint {
+                        current.next_eligible_at
+                    } else {
+                        0.0
+                    },
+                    failure_count: if same_endpoint {
+                        current.failure_count
+                    } else {
+                        0
+                    },
                 },
                 cancel,
             )?;
@@ -322,7 +341,11 @@ impl ZCodeBuiltinRemoteSynchronizer {
             return Ok(ZCodeBuiltinRefreshResult::Skipped);
         }
         let result = match &release {
-            Some(release) => self.options.source.apply_remote_release(release, cancel)?.into(),
+            Some(release) => self
+                .options
+                .source
+                .apply_remote_release(release, cancel)?
+                .into(),
             None => ZCodeBuiltinRefreshResult::Missing,
         };
         self.finish_lease(endpoint_key, lease_id, LeaseOutcome::Success, cancel)?;
@@ -356,7 +379,8 @@ impl ZCodeBuiltinRemoteSynchronizer {
         let control_path = Path::new(&settings.control_file_path);
         with_file_lock(control_path, cancel, &FileLockOptions::default(), || {
             let current = read_control(control_path)?;
-            if current.endpoint_key != endpoint_key || current.lease_id.as_deref() != Some(lease_id) {
+            if current.endpoint_key != endpoint_key || current.lease_id.as_deref() != Some(lease_id)
+            {
                 return Ok(());
             }
             let failure_count = match outcome {
@@ -414,16 +438,29 @@ fn js_number(value: f64) -> Value {
     zc_json::number::canonical(value).map_or(Value::Null, Value::Number)
 }
 
-fn write_control(file_path: &Path, control: &RefreshControl, cancel: &CancelToken) -> Result<(), ProviderNodeError> {
+fn write_control(
+    file_path: &Path,
+    control: &RefreshControl,
+    cancel: &CancelToken,
+) -> Result<(), ProviderNodeError> {
     let mut map = Map::new();
     map.insert("schemaVersion".to_string(), Value::from(1));
-    map.insert("endpointKey".to_string(), Value::String(control.endpoint_key.clone()));
+    map.insert(
+        "endpointKey".to_string(),
+        Value::String(control.endpoint_key.clone()),
+    );
     if let Some(lease_id) = &control.lease_id {
         map.insert("leaseId".to_string(), Value::String(lease_id.clone()));
     }
     map.insert("leaseUntil".to_string(), js_number(control.lease_until));
-    map.insert("nextEligibleAt".to_string(), js_number(control.next_eligible_at));
-    map.insert("failureCount".to_string(), Value::from(control.failure_count));
+    map.insert(
+        "nextEligibleAt".to_string(),
+        js_number(control.next_eligible_at),
+    );
+    map.insert(
+        "failureCount".to_string(),
+        Value::from(control.failure_count),
+    );
     let text = zc_json::stringify::to_string_pretty(&Value::Object(map), 2);
     atomic_write_private(file_path, text.as_bytes(), cancel)?;
     Ok(())

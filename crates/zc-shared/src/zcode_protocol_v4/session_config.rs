@@ -19,7 +19,10 @@ pub fn session_config_state_schema() -> Schema {
         // The thinking levels are a capability of the current model, not a workspace / UI
         // preference. The default only serves old snapshots; a new agent must project the
         // actual set from the runtime.
-        ("thoughtLevels", array(string()).default_(serde_json::json!([]))),
+        (
+            "thoughtLevels",
+            array(string()).default_(serde_json::json!([])),
+        ),
         ("followupMode", enum_(&["queue", "guide"])),
         // Additive (evolution of a frozen surface, judged like meta): the agent collaboration
         // mode (core CollaborationMode). It must carry a default so old snapshots and old

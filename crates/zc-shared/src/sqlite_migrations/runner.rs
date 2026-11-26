@@ -74,7 +74,9 @@ pub fn migrate(
         .entry(location)
         .or_default()
         .clone();
-    let _turn = flight.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _turn = flight
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     migrate_exclusive(db, migrations, options)
 }
 
@@ -131,7 +133,11 @@ fn run_migrations(
             .applied_at_column
             .map_or("applied_at", |column| column.as_str())
     })?;
-    let version_definition = if task_journal { "" } else { "app_version text," };
+    let version_definition = if task_journal {
+        ""
+    } else {
+        "app_version text,"
+    };
     let version_column = if task_journal { "" } else { "app_version," };
     db.exec(&format!(
         "create table if not exists {journal} (id text primary key, checksum text not null, {version_definition} {applied_at} integer not null)"
@@ -210,7 +216,10 @@ fn run_migrations(
     }
     db.exec("commit")?;
     Ok(MigrationResult {
-        applied: pending.iter().map(|migration| migration.id.clone()).collect(),
+        applied: pending
+            .iter()
+            .map(|migration| migration.id.clone())
+            .collect(),
         backup_path: backup.path,
         backup_skipped: backup.skipped,
     })
@@ -219,7 +228,8 @@ fn run_migrations(
 fn checksum(sql: &str) -> String {
     let digest = ring::digest::digest(
         &ring::digest::SHA256,
-        sql.trim_matches(zc_json::number::is_js_whitespace).as_bytes(),
+        sql.trim_matches(zc_json::number::is_js_whitespace)
+            .as_bytes(),
     );
     zc_libs::codec::hex_encode(digest.as_ref())
 }

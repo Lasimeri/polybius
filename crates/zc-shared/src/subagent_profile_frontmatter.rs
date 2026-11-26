@@ -127,11 +127,7 @@ fn parse_loose_frontmatter(frontmatter: &str) -> LooseFrontmatter {
 
     for raw_line in split_lines(frontmatter) {
         let line = raw_line.trim_end_matches(is_js_whitespace);
-        if js_trim(line).is_empty()
-            || line
-                .trim_start_matches(is_js_whitespace)
-                .starts_with('#')
-        {
+        if js_trim(line).is_empty() || line.trim_start_matches(is_js_whitespace).starts_with('#') {
             continue;
         }
 

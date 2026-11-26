@@ -65,7 +65,9 @@ pub fn is_provider_provisioning_account_credential_key(key: &str) -> bool {
         && normalized
             .strip_prefix("account-provider:")
             .and_then(|rest| rest.strip_suffix(":api-key"))
-            .is_some_and(|middle| !middle.is_empty() && !middle.contains(['\n', '\r', '\u{2028}', '\u{2029}']))
+            .is_some_and(|middle| {
+                !middle.is_empty() && !middle.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
+            })
 }
 
 /// The envelope of the personal config; @zcode/provider validates the concrete fields again in
@@ -364,7 +366,8 @@ mod tests {
         assert!(schema.safe_parse(&result).success);
         result["errorCode"] = json!("target-refresh-failed");
         let parsed = schema.parse(&result).expect("accepted");
-        let typed: ProviderProvisioningResult = zc_schema::typed::from_value(parsed).expect("typed");
+        let typed: ProviderProvisioningResult =
+            zc_schema::typed::from_value(parsed).expect("typed");
         assert_eq!(serde_json::to_value(&typed).expect("serializes"), result);
         result["errorCode"] = json!("token=fixture-secret");
         assert!(!schema.safe_parse(&result).success);
@@ -390,19 +393,35 @@ mod tests {
         let rejected = schema.safe_parse(&envelope(2, "account-provider"));
         assert!(!rejected.success);
         let issue = &rejected.error.expect("an error").issues[0];
-        assert_eq!(issue.message, "Provisioning v2 only accepts OAuth credentials");
+        assert_eq!(
+            issue.message,
+            "Provisioning v2 only accepts OAuth credentials"
+        );
         let typed: ProviderProvisioningEnvelope = zc_schema::typed::from_value(
-            schema.parse(&envelope(2, "oauth-session")).expect("accepted"),
+            schema
+                .parse(&envelope(2, "oauth-session"))
+                .expect("accepted"),
         )
         .expect("typed");
-        assert_eq!(typed.credentials[0].scope, ProviderProvisioningCredentialScope::OauthSession);
+        assert_eq!(
+            typed.credentials[0].scope,
+            ProviderProvisioningCredentialScope::OauthSession
+        );
     }
 
     #[test]
     fn account_credential_keys() {
-        assert!(is_provider_provisioning_account_credential_key("account-provider:zai:api-key"));
-        assert!(!is_provider_provisioning_account_credential_key(" account-provider:zai:api-key"));
-        assert!(!is_provider_provisioning_account_credential_key("account-provider::api-key"));
-        assert!(!is_provider_provisioning_account_credential_key("oauth:zai"));
+        assert!(is_provider_provisioning_account_credential_key(
+            "account-provider:zai:api-key"
+        ));
+        assert!(!is_provider_provisioning_account_credential_key(
+            " account-provider:zai:api-key"
+        ));
+        assert!(!is_provider_provisioning_account_credential_key(
+            "account-provider::api-key"
+        ));
+        assert!(!is_provider_provisioning_account_credential_key(
+            "oauth:zai"
+        ));
     }
 }

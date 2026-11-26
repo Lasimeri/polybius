@@ -155,7 +155,10 @@ pub fn build_remote_model_list_request(
             })
         }
         ProviderApiType::AnthropicMessages => {
-            let path = format!("{}/models", normalize_anthropic_base_pathname(url.pathname()));
+            let path = format!(
+                "{}/models",
+                normalize_anthropic_base_pathname(url.pathname())
+            );
             url.set_path(&path);
             let mut pairs = url.query_pairs();
             set_search_param(&mut pairs, "limit", ANTHROPIC_PAGE_LIMIT);
@@ -264,7 +267,11 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn request(api_type: ProviderApiType, base_url: &str, headers: Option<Value>) -> RemoteModelCatalogRequest {
+    fn request(
+        api_type: ProviderApiType,
+        base_url: &str,
+        headers: Option<Value>,
+    ) -> RemoteModelCatalogRequest {
         RemoteModelCatalogRequest {
             api_type,
             base_url: base_url.to_string(),
@@ -293,7 +300,10 @@ mod tests {
             Some(json!({"X-Api-Key": "explicit"})),
         ))
         .expect("the request builds");
-        assert_eq!(built.url, "https://example.com/anthropic/v1/models?x=1&limit=1000");
+        assert_eq!(
+            built.url,
+            "https://example.com/anthropic/v1/models?x=1&limit=1000"
+        );
         assert_eq!(
             serde_json::to_string(&built.headers).expect("headers encode"),
             r#"{"anthropic-version":"2023-06-01","Authorization":"Bearer sk","X-Api-Key":"explicit"}"#

@@ -1717,7 +1717,7 @@ pub enum ZCodeMessagePart {
     },
     /// `type: "timeline"`
     #[serde(rename = "timeline")]
-    Timeline(ZCodeTimelinePart),
+    Timeline(Box<ZCodeTimelinePart>),
     /// `type: "subagent"`
     #[serde(rename = "subagent")]
     Subagent {
@@ -1778,12 +1778,66 @@ pub fn zcode_message_with_parts_schema() -> Schema {
 }
 
 /// The type inferred from [`zcode_message_with_parts_schema`].
+///
+/// Serialized in the key order a parse of the schema outputs: the discriminators `role` and
+/// `type` sit at their place in the shape (after `sessionId` / `messageId`), not first as a serde
+/// tag would put them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ZCodeMessageWithParts {
     /// The message information.
+    #[serde(serialize_with = "serialize_message_info")]
     pub info: ZCodeMessageInfo,
     /// The parts.
+    #[serde(serialize_with = "serialize_message_parts")]
     pub parts: Vec<ZCodeMessagePart>,
+}
+
+/// Moves `key` of a serialized object right after `after` (when both exist).
+fn move_key_after(value: Value, key: &str, after: &str) -> Value {
+    let Value::Object(map) = value else {
+        return value;
+    };
+    let Some(moved) = map.get(key).cloned() else {
+        return Value::Object(map);
+    };
+    if !map.contains_key(after) {
+        return Value::Object(map);
+    }
+    let mut ordered = Map::new();
+    for (name, entry) in map {
+        if name == key {
+            continue;
+        }
+        let is_anchor = name == after;
+        ordered.insert(name, entry);
+        if is_anchor {
+            ordered.insert(key.to_string(), moved.clone());
+        }
+    }
+    Value::Object(ordered)
+}
+
+fn serialize_message_info<S: serde::Serializer>(
+    info: &ZCodeMessageInfo,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let value = serde_json::to_value(info).map_err(serde::ser::Error::custom)?;
+    move_key_after(value, "role", "sessionId").serialize(serializer)
+}
+
+fn serialize_message_parts<S: serde::Serializer>(
+    parts: &[ZCodeMessagePart],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let values = parts
+        .iter()
+        .map(|part| {
+            serde_json::to_value(part)
+                .map(|value| move_key_after(value, "type", "messageId"))
+                .map_err(serde::ser::Error::custom)
+        })
+        .collect::<Result<Vec<Value>, S::Error>>()?;
+    values.serialize(serializer)
 }
 
 /// The status of an API retry.

@@ -43,7 +43,10 @@ pub struct ZCodeBuiltinRelease {
 
 fn release_schema() -> Schema {
     object([
-        ("schemaVersion", literal(ZCODE_BUILTIN_RELEASE_SCHEMA_VERSION)),
+        (
+            "schemaVersion",
+            literal(ZCODE_BUILTIN_RELEASE_SCHEMA_VERSION),
+        ),
         (
             "revision",
             number().int().nonnegative().max(9_007_199_254_740_991_i64),
@@ -61,7 +64,9 @@ fn release_schema() -> Schema {
 }
 
 /// Decodes and validates a release.
-pub fn decode_zcode_builtin_release(input: &Value) -> Result<ZCodeBuiltinRelease, ProviderNodeError> {
+pub fn decode_zcode_builtin_release(
+    input: &Value,
+) -> Result<ZCodeBuiltinRelease, ProviderNodeError> {
     let parsed = release_schema().parse(input)?;
     let config = parsed.get("config").cloned().unwrap_or(Value::Null);
     let field = |key: &str| config.get(key).cloned().unwrap_or(Value::Null);
@@ -91,14 +96,18 @@ pub fn decode_zcode_builtin_release(input: &Value) -> Result<ZCodeBuiltinRelease
 }
 
 /// The JSON envelope of a release.
-pub fn encode_zcode_builtin_release(release: &ZCodeBuiltinRelease) -> Result<Value, ProviderNodeError> {
+pub fn encode_zcode_builtin_release(
+    release: &ZCodeBuiltinRelease,
+) -> Result<Value, ProviderNodeError> {
     let json = |value: Result<Value, serde_json::Error>| {
         value.map_err(|error| ProviderNodeError::failed(error.to_string()))
     };
     let mut provider_config_rules = Map::new();
     provider_config_rules.insert(
         "templateRules".to_string(),
-        json(serde_json::to_value(release.config.provider_templates.to_json()))?,
+        json(serde_json::to_value(
+            release.config.provider_templates.to_json(),
+        ))?,
     );
     provider_config_rules.insert(
         "providerRules".to_string(),
@@ -126,8 +135,12 @@ pub fn encode_zcode_builtin_release(release: &ZCodeBuiltinRelease) -> Result<Val
 }
 
 /// `JSON.stringify(encodeZCodeBuiltinRelease(release))`.
-pub fn serialize_zcode_builtin_release(release: &ZCodeBuiltinRelease) -> Result<String, ProviderNodeError> {
-    Ok(zc_json::stringify::to_string(&encode_zcode_builtin_release(release)?))
+pub fn serialize_zcode_builtin_release(
+    release: &ZCodeBuiltinRelease,
+) -> Result<String, ProviderNodeError> {
+    Ok(zc_json::stringify::to_string(
+        &encode_zcode_builtin_release(release)?,
+    ))
 }
 
 #[cfg(test)]
@@ -162,7 +175,10 @@ mod tests {
 
     #[test]
     fn retired_providers_and_bad_envelopes_are_refused() {
-        let retired = release(1, json!([{"providerId": "builtin:zapi", "config": {"group": "zai-family"}}]));
+        let retired = release(
+            1,
+            json!([{"providerId": "builtin:zapi", "config": {"group": "zai-family"}}]),
+        );
         assert_eq!(
             decode_zcode_builtin_release(&retired)
                 .expect_err("the retired provider is refused")

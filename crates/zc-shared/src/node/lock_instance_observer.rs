@@ -30,7 +30,10 @@ pub(crate) fn mtime_ms(stat: &Metadata) -> f64 {
 /// `stat.birthtimeMs`: the creation time in epoch milliseconds, `0` when the file system does not
 /// report one.
 pub(crate) fn birthtime_ms(stat: &Metadata) -> f64 {
-    match stat.created().map(|created| created.duration_since(UNIX_EPOCH)) {
+    match stat
+        .created()
+        .map(|created| created.duration_since(UNIX_EPOCH))
+    {
         Ok(Ok(elapsed)) => elapsed.as_secs_f64() * 1000.0,
         _ => 0.0,
     }

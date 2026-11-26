@@ -1,1 +1,3 @@
-//! Port of `packages/shared/src/gen-ui/index.ts` (1 lines). Not yet ported.
+//! Port of `packages/shared/src/gen-ui/index.ts`: the barrel of the generated UI contract.
+
+pub use super::contract::*;

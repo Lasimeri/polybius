@@ -270,7 +270,11 @@ mod tests {
     use crate::zcode_protocol_v4::wire_binary::encode_wire_bytes_base64;
 
     fn schema() -> Schema {
-        object([("topic", string()), ("subscriptionId", string()), ("body", string())])
+        object([
+            ("topic", string()),
+            ("subscriptionId", string()),
+            ("body", string()),
+        ])
     }
 
     fn fragments(frame: &Value, chunk: usize) -> Vec<TopicWireFrame<Value>> {

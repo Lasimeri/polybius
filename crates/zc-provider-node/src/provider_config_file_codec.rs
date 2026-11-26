@@ -13,6 +13,7 @@
 use std::fmt;
 
 use serde_json::{Map, Value};
+use zc_libs::fsx::FsxError;
 use zc_provider::config::manual_model_config::{
     extract_manual_model_config, manual_model_config_schema,
 };
@@ -21,7 +22,6 @@ use zc_provider::config::schema::{
 };
 use zc_provider::config::schema_validation::ProviderConfigError;
 use zc_provider::config_service::ProviderConfigLayerUpdate;
-use zc_libs::fsx::FsxError;
 use zc_rt::{CancelReason, RtError};
 use zc_schema::{Schema, SchemaError, array, literal, object, string, union, unknown};
 use zc_shared::model_config::{complete_model_config_data_schema, model_config_data_schema};
@@ -173,14 +173,22 @@ fn migration_for(_version: i64) -> Option<ProviderConfigFileMigration> {
 }
 
 /// Decodes a personal configuration file into a layer update.
-pub fn decode_provider_config_file(input: &Value) -> Result<ProviderConfigLayerUpdate, ProviderNodeError> {
+pub fn decode_provider_config_file(
+    input: &Value,
+) -> Result<ProviderConfigLayerUpdate, ProviderNodeError> {
     let mut candidate = input.clone();
     let Some(mut version) = read_schema_version(&candidate)? else {
-        return Err(UnsupportedProviderConfigVersionError::new("Provider Config 缺少 schemaVersion", None).into());
+        return Err(UnsupportedProviderConfigVersionError::new(
+            "Provider Config 缺少 schemaVersion",
+            None,
+        )
+        .into());
     };
     if version > CURRENT_SCHEMA_VERSION {
         return Err(UnsupportedProviderConfigVersionError::new(
-            format!("Provider Config schemaVersion {version} 高于当前支持的 {CURRENT_SCHEMA_VERSION}"),
+            format!(
+                "Provider Config schemaVersion {version} 高于当前支持的 {CURRENT_SCHEMA_VERSION}"
+            ),
             Some(version),
         )
         .into());
@@ -213,7 +221,8 @@ pub fn decode_provider_config_file(input: &Value) -> Result<ProviderConfigLayerU
         Some(order) => Some(zc_schema::typed::from_value(order.clone())?),
         None => None,
     };
-    let default_model_selection: Option<ModelSelection> = match config.get("defaultModelSelection") {
+    let default_model_selection: Option<ModelSelection> = match config.get("defaultModelSelection")
+    {
         Some(selection) => Some(zc_schema::typed::from_value(selection.clone())?),
         None => None,
     };
@@ -237,8 +246,10 @@ fn object_field(schema: &Schema, name: &str) -> Schema {
 }
 
 fn legacy_complete_manual_schema() -> Schema {
-    complete_model_config_data_schema()
-        .extend([("enabled", object_field(&model_config_data_schema(), "enabled"))])
+    complete_model_config_data_schema().extend([(
+        "enabled",
+        object_field(&model_config_data_schema(), "enabled"),
+    )])
 }
 
 // The old editor treated MFJS as a required manual leaf; now that it is hidden, only the old
@@ -265,7 +276,10 @@ fn normalize_legacy_manual_rules(input: &Value) -> Result<Value, ProviderNodeErr
         return Ok(input.clone());
     };
     let manual = manual_model_config_schema();
-    let legacy = union(vec![legacy_complete_manual_schema(), legacy_editable_manual_schema()]);
+    let legacy = union(vec![
+        legacy_complete_manual_schema(),
+        legacy_editable_manual_schema(),
+    ]);
     let mut normalized_rules = Vec::with_capacity(rules.len());
     for rule in rules {
         let Some(rule_record) = rule.as_object() else {
@@ -304,7 +318,9 @@ fn normalize_legacy_manual_rules(input: &Value) -> Result<Value, ProviderNodeErr
 }
 
 /// Encodes a layer update as the personal configuration file.
-pub fn encode_provider_config_file(update: &ProviderConfigLayerUpdate) -> Result<Value, ProviderNodeError> {
+pub fn encode_provider_config_file(
+    update: &ProviderConfigLayerUpdate,
+) -> Result<Value, ProviderNodeError> {
     let mut config = Map::new();
     if let Some(order) = &update.provider_order {
         config.insert(
@@ -317,16 +333,25 @@ pub fn encode_provider_config_file(update: &ProviderConfigLayerUpdate) -> Result
         "providerRules".to_string(),
         to_json_value(&update.providers.to_json())?,
     );
-    config.insert("providerConfigRules".to_string(), Value::Object(provider_rules));
+    config.insert(
+        "providerConfigRules".to_string(),
+        Value::Object(provider_rules),
+    );
     config.insert(
         "modelConfigRules".to_string(),
         to_json_value(&update.models.to_personal_json()?)?,
     );
     if let Some(selection) = &update.default_model_selection {
-        config.insert("defaultModelSelection".to_string(), to_json_value(selection)?);
+        config.insert(
+            "defaultModelSelection".to_string(),
+            to_json_value(selection)?,
+        );
     }
     let mut file = Map::new();
-    file.insert("schemaVersion".to_string(), Value::from(CURRENT_SCHEMA_VERSION));
+    file.insert(
+        "schemaVersion".to_string(),
+        Value::from(CURRENT_SCHEMA_VERSION),
+    );
     file.insert("config".to_string(), Value::Object(config));
     Ok(Value::Object(file))
 }
@@ -336,7 +361,10 @@ fn to_json_value<T: serde::Serialize>(value: &T) -> Result<Value, ProviderNodeEr
 }
 
 fn read_schema_version(input: &Value) -> Result<Option<i64>, ProviderNodeError> {
-    let Some(version) = input.as_object().and_then(|record| record.get("schemaVersion")) else {
+    let Some(version) = input
+        .as_object()
+        .and_then(|record| record.get("schemaVersion"))
+    else {
         return Ok(None);
     };
     let integer = version
@@ -371,11 +399,31 @@ mod tests {
     #[test]
     fn versions_are_checked_before_the_content() {
         let cases = [
-            (json!({"config": {}}), "Provider Config 缺少 schemaVersion", None),
-            (json!({"schemaVersion": 2}), "Provider Config schemaVersion 2 高于当前支持的 1", Some(2)),
-            (json!({"schemaVersion": -1}), "Provider Config schemaVersion 必须是非负整数", None),
-            (json!({"schemaVersion": 1.5}), "Provider Config schemaVersion 必须是非负整数", None),
-            (json!({"schemaVersion": 0}), "缺少 Provider Config schemaVersion 0 到 1 的迁移器", Some(0)),
+            (
+                json!({"config": {}}),
+                "Provider Config 缺少 schemaVersion",
+                None,
+            ),
+            (
+                json!({"schemaVersion": 2}),
+                "Provider Config schemaVersion 2 高于当前支持的 1",
+                Some(2),
+            ),
+            (
+                json!({"schemaVersion": -1}),
+                "Provider Config schemaVersion 必须是非负整数",
+                None,
+            ),
+            (
+                json!({"schemaVersion": 1.5}),
+                "Provider Config schemaVersion 必须是非负整数",
+                None,
+            ),
+            (
+                json!({"schemaVersion": 0}),
+                "缺少 Provider Config schemaVersion 0 到 1 的迁移器",
+                Some(0),
+            ),
         ];
         for (input, message, version) in cases {
             match decode_provider_config_file(&input) {

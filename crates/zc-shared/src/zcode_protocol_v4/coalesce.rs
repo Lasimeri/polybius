@@ -131,14 +131,8 @@ fn merge_state_patches(earlier: StatePatch, later: &StatePatch) -> StatePatch {
             .pending_interactions
             .clone()
             .or(earlier.pending_interactions),
-        pending_commands: later
-            .pending_commands
-            .clone()
-            .or(earlier.pending_commands),
-        background_works: later
-            .background_works
-            .clone()
-            .or(earlier.background_works),
+        pending_commands: later.pending_commands.clone().or(earlier.pending_commands),
+        background_works: later.background_works.clone().or(earlier.background_works),
         subagents: later.subagents.clone().or(earlier.subagents),
         workflow_runs: later.workflow_runs.clone().or(earlier.workflow_runs),
         goal: later.goal.clone().or(earlier.goal),
@@ -377,9 +371,7 @@ mod tests {
                 ConversationDelta::RowDelta(_) => "row.delta",
                 ConversationDelta::StateUpdated(_) => "state.updated",
                 ConversationDelta::PluginUiResourceUpdated(_) => "pluginUi.resourceUpdated",
-                ConversationDelta::PluginUiResourceListChanged(_) => {
-                    "pluginUi.resourceListChanged"
-                }
+                ConversationDelta::PluginUiResourceListChanged(_) => "pluginUi.resourceListChanged",
                 ConversationDelta::PluginUiInstanceClosed(_) => "pluginUi.instanceClosed",
                 ConversationDelta::PluginUiAppToolCall(_) => "pluginUi.appToolCall",
                 ConversationDelta::WorkflowRunUpdated(_) => "workflowRun.updated",
@@ -535,8 +527,16 @@ mod tests {
     fn row_upserted_does_not_swallow_deltas_of_the_previous_generation() {
         // Row 1 streams a part, is replaced whole, streams again, is replaced again: the second
         // upserted may swallow only the second delta, never cross the first upserted.
-        let generation_one = with(make_assistant_row(1, "\u{7b2c}\u{4e00}\u{4ee3}"), "state", json!("streaming"));
-        let generation_two = with(make_assistant_row(1, "\u{7b2c}\u{4e8c}\u{4ee3}"), "state", json!("complete"));
+        let generation_one = with(
+            make_assistant_row(1, "\u{7b2c}\u{4e00}\u{4ee3}"),
+            "state",
+            json!("streaming"),
+        );
+        let generation_two = with(
+            make_assistant_row(1, "\u{7b2c}\u{4e8c}\u{4ee3}"),
+            "state",
+            json!("complete"),
+        );
         let deltas = deltas_of(vec![
             json!({"op": "row.appended", "row": make_assistant_row(1, "")}),
             json!({"op": "row.delta", "rowId": 1, "path": "text", "append": "x"}),
@@ -606,7 +606,11 @@ mod tests {
     fn rule_6_collapses_the_deltas_of_one_run_into_one_op() {
         let mut values = vec![make_run_birth("dwfrun-1", 1)];
         for index in 0..30u64 {
-            let phase = if index % 2 == 0 { "executing" } else { "queued" };
+            let phase = if index % 2 == 0 {
+                "executing"
+            } else {
+                "queued"
+            };
             values.push(make_node_phase("dwfrun-1", index + 2, 1, phase));
         }
         let deltas = deltas_of(values);
@@ -724,7 +728,11 @@ mod tests {
         // Each side of the barrier collapses into one, the barrier itself stays in the middle.
         assert_eq!(
             ops(&result),
-            ["workflowRun.updated", "state.updated", "workflowRun.updated"]
+            [
+                "workflowRun.updated",
+                "state.updated",
+                "workflowRun.updated"
+            ]
         );
         expect_semantics_preserved(&deltas);
     }
@@ -756,7 +764,11 @@ mod tests {
         revived.extend(deltas_of(vec![make_run_birth("dwfrun-1", 7)]));
         assert_eq!(
             ops(&coalesce_conversation_deltas(&revived, None)),
-            ["workflowRun.updated", "workflowRun.removed", "workflowRun.updated"]
+            [
+                "workflowRun.updated",
+                "workflowRun.removed",
+                "workflowRun.updated"
+            ]
         );
         expect_semantics_preserved(&revived);
     }
@@ -837,13 +849,7 @@ mod tests {
 
     #[test]
     fn conflation_keeps_only_the_latest_item_per_key_in_last_occurrence_order() {
-        let items = [
-            ("a", 1),
-            ("b", 1),
-            ("a", 2),
-            ("c", 1),
-            ("b", 2),
-        ];
+        let items = [("a", 1), ("b", 1), ("a", 2), ("c", 1), ("b", 2)];
         let kept = conflate_by_key(&items, |item| item.0.to_string());
         assert_eq!(kept, [("a", 2), ("c", 1), ("b", 2)]);
     }

@@ -191,7 +191,10 @@ pub struct ResolveRewardsOriginOptions {
 pub fn resolve_rewards_origin(options: &ResolveRewardsOriginOptions) -> String {
     // An invalid configured value falls back to the trusted environment address, so a menu
     // click never throws.
-    if let Some(override_) = options.override_.as_deref().filter(|value| !value.is_empty())
+    if let Some(override_) = options
+        .override_
+        .as_deref()
+        .filter(|value| !value.is_empty())
         && let Some(url) = build_rewards_url(override_, "en-US", RewardsTheme::ZaiDark)
         && is_trusted_rewards_url(
             &url,
@@ -230,15 +233,30 @@ mod tests {
     #[test]
     fn trusts_only_embedded_rewards_pages() {
         let cases = [
-            ("https://zcode.z.ai/cn/rewards?embedded=app", [true, true, true]),
+            (
+                "https://zcode.z.ai/cn/rewards?embedded=app",
+                [true, true, true],
+            ),
             (
                 "https://zcode.z.ai/en/rewards/?embedded=app&theme=x",
                 [true, true, true],
             ),
-            ("https://zcode.z.ai/en/rewards?embedded=no", [false, false, false]),
-            ("https://u@zcode.z.ai/en/rewards?embedded=app", [false, false, false]),
-            ("http://localhost:3000/en/rewards?embedded=app", [false, true, true]),
-            ("http://127.0.0.1:9/cn/rewards?embedded=app", [false, false, true]),
+            (
+                "https://zcode.z.ai/en/rewards?embedded=no",
+                [false, false, false],
+            ),
+            (
+                "https://u@zcode.z.ai/en/rewards?embedded=app",
+                [false, false, false],
+            ),
+            (
+                "http://localhost:3000/en/rewards?embedded=app",
+                [false, true, true],
+            ),
+            (
+                "http://127.0.0.1:9/cn/rewards?embedded=app",
+                [false, false, true],
+            ),
         ];
         for (url, expected) in cases {
             let actual = [
@@ -265,7 +283,8 @@ mod tests {
     #[test]
     fn builds_urls_and_resolves_origins() {
         assert_eq!(
-            build_rewards_url("http://localhost:3000/x", "zh-CN", RewardsTheme::ZaiLight).as_deref(),
+            build_rewards_url("http://localhost:3000/x", "zh-CN", RewardsTheme::ZaiLight)
+                .as_deref(),
             Some("http://localhost:3000/cn/rewards?embedded=app&theme=zai-light")
         );
         let resolve = |env, dev, override_: &str| {

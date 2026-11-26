@@ -25,13 +25,25 @@ struct Inner {
 
 fn lock(inner: &Inner) -> MutexGuard<'_, State> {
     // A panic inside a callback never happens under this lock, so poisoning carries no meaning.
-    inner.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    inner
+        .state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// A cloneable handle to one cancellation state.
 #[derive(Clone)]
 pub struct CancelToken {
     inner: Arc<Inner>,
+}
+
+impl std::fmt::Debug for CancelToken {
+    /// Prints the observable state only: whether the token is cancelled.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CancelToken")
+            .field("cancelled", &self.is_cancelled())
+            .finish()
+    }
 }
 
 /// Unregisters an `on_cancel` callback when dropped (if it has not run yet).
@@ -59,7 +71,11 @@ impl CancelToken {
     pub fn new() -> Self {
         CancelToken {
             inner: Arc::new(Inner {
-                state: Mutex::new(State { reason: None, callbacks: Vec::new(), next_id: 0 }),
+                state: Mutex::new(State {
+                    reason: None,
+                    callbacks: Vec::new(),
+                    next_id: 0,
+                }),
                 changed: Condvar::new(),
             }),
         }
@@ -108,12 +124,18 @@ impl CancelToken {
         if let Some(reason) = state.reason.clone() {
             drop(state);
             callback(&reason);
-            return CancelGuard { inner: Weak::new(), id: 0 };
+            return CancelGuard {
+                inner: Weak::new(),
+                id: 0,
+            };
         }
         let id = state.next_id;
         state.next_id += 1;
         state.callbacks.push((id, Box::new(callback)));
-        CancelGuard { inner: Arc::downgrade(&self.inner), id }
+        CancelGuard {
+            inner: Arc::downgrade(&self.inner),
+            id,
+        }
     }
 
     /// A token that is cancelled when this one is, and can also be cancelled on its own.
@@ -152,9 +174,12 @@ impl CancelToken {
     pub fn with_deadline(&self, clock: &dyn Clock, after: Duration) -> (CancelToken, Scheduled) {
         let child = self.child();
         let target = child.clone();
-        let timer = clock.schedule(after, Box::new(move || {
-            target.cancel(CancelReason::Timeout);
-        }));
+        let timer = clock.schedule(
+            after,
+            Box::new(move || {
+                target.cancel(CancelReason::Timeout);
+            }),
+        );
         (child, timer)
     }
 
@@ -176,6 +201,14 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Instant;
+
+    #[test]
+    fn debug_prints_the_cancelled_flag() {
+        let token = CancelToken::new();
+        assert_eq!(format!("{token:?}"), "CancelToken { cancelled: false }");
+        token.cancel(CancelReason::User);
+        assert_eq!(format!("{token:?}"), "CancelToken { cancelled: true }");
+    }
 
     #[test]
     fn first_reason_wins_and_callbacks_run_once() {

@@ -123,7 +123,9 @@ pub struct ManualModelConfig {
 
 /// Extracting from a draft or an old complete rule reuses the schema structure, so no second
 /// list of editable fields is kept.
-pub fn extract_manual_model_config(input: &Value) -> Result<ManualModelConfig, ProviderConfigError> {
+pub fn extract_manual_model_config(
+    input: &Value,
+) -> Result<ManualModelConfig, ProviderConfigError> {
     let schema = manual_model_config_schema();
     let parsed = schema.parse(&pick_schema_fields(&schema, input))?;
     Ok(zc_schema::typed::from_value(parsed)?)

@@ -183,8 +183,12 @@ mod tests {
             resolve_intranet_deps_base_url(Some(&env(Some("h"), None, None))).expect("resolved"),
             "http://h:12345/zcode/deps"
         );
-        let error = resolve_intranet_deps_base_url(Some(&env(None, None, None)))
-            .expect_err("no host");
-        assert!(error.to_string().starts_with("Configure ZCODE_DEPS_BASE_URL"));
+        let error =
+            resolve_intranet_deps_base_url(Some(&env(None, None, None))).expect_err("no host");
+        assert!(
+            error
+                .to_string()
+                .starts_with("Configure ZCODE_DEPS_BASE_URL")
+        );
     }
 }

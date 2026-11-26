@@ -544,11 +544,13 @@ impl ProviderSettingsFacade {
             .resolve(&resolution_input)?;
         let mut personal_rules = snapshot.config.personal_models.clone();
         if original_model_id != model_id {
-            personal_rules = personal_rules.rename_exact_model(provider_id, original_model_id, model_id);
+            personal_rules =
+                personal_rules.rename_exact_model(provider_id, original_model_id, model_id);
         }
         // This entry previews a smart configuration draft; the fixed mode asks for no
         // recommendation, and turning it on again must not keep the old fixed mark.
-        personal_rules = personal_rules.set_exact(provider_id, model_id, personal_config, Some(true))?;
+        personal_rules =
+            personal_rules.set_exact(provider_id, model_id, personal_config, Some(true))?;
         let config = ModelConfigRules::compose_effective(
             &snapshot.config.zcode_builtin_model_rules,
             &personal_rules,
@@ -567,11 +569,13 @@ impl ProviderSettingsFacade {
         listener: Arc<dyn Fn(&ProviderSettingsView) + Send + Sync>,
     ) -> Subscription {
         let source = self.source.clone();
-        self.source.on_did_change(Arc::new(move |_event: &ProviderRegistryServiceChangedEvent| {
-            if let Ok(view) = settings_view_of(source.as_ref()) {
-                listener(&view);
-            }
-        }))
+        self.source.on_did_change(Arc::new(
+            move |_event: &ProviderRegistryServiceChangedEvent| {
+                if let Ok(view) = settings_view_of(source.as_ref()) {
+                    listener(&view);
+                }
+            },
+        ))
     }
 
     /// Creates a personal provider and returns its id with the new view.
@@ -612,7 +616,13 @@ impl ProviderSettingsFacade {
         self.mutate_provider(provider_id, "save-provider", cancel, |target| {
             let parsed = parse_provider_config(&json_of(config))?;
             let membership = self.model_membership(provider_id, None)?;
-            target.save_personal_provider_overlay(provider_id, &parsed, Some(&membership), metadata, cancel)
+            target.save_personal_provider_overlay(
+                provider_id,
+                &parsed,
+                Some(&membership),
+                metadata,
+                cancel,
+            )
         })
     }
 
@@ -748,7 +758,13 @@ impl ProviderSettingsFacade {
     ) -> Result<ProviderSettingsView, ProviderConfigError> {
         self.mutate_provider(provider_id, "set-model-enabled", cancel, |target| {
             let membership = self.model_membership(provider_id, None)?;
-            target.set_personal_model_enabled(provider_id, model_id, enabled, Some(&membership), cancel)
+            target.set_personal_model_enabled(
+                provider_id,
+                model_id,
+                enabled,
+                Some(&membership),
+                cancel,
+            )
         })
     }
 
@@ -796,7 +812,10 @@ impl ProviderSettingsFacade {
             personal_revision: snapshot.config.personal_revision.clone(),
             assert_current: Arc::new(move || {
                 let current = source.get_snapshot();
-                if current.as_ref().is_some_and(|current| Arc::ptr_eq(current, &expected)) {
+                if current
+                    .as_ref()
+                    .is_some_and(|current| Arc::ptr_eq(current, &expected))
+                {
                     Ok(())
                 } else {
                     Err(failed("Provider Settings snapshot revision conflict"))
@@ -893,13 +912,20 @@ impl ModelSelectionFacade {
         let source = self.source.clone();
         let classify = self.classify_provider.clone();
         let legacy = self.resolve_legacy_reasoning_level.clone();
-        self.source.on_did_change(Arc::new(move |_event: &ProviderRegistryServiceChangedEvent| {
-            if let Ok(view) =
-                selection_view_of(source.as_ref(), classify.as_ref(), legacy.as_ref(), None, None, None)
-            {
-                listener(&view);
-            }
-        }))
+        self.source.on_did_change(Arc::new(
+            move |_event: &ProviderRegistryServiceChangedEvent| {
+                if let Ok(view) = selection_view_of(
+                    source.as_ref(),
+                    classify.as_ref(),
+                    legacy.as_ref(),
+                    None,
+                    None,
+                    None,
+                ) {
+                    listener(&view);
+                }
+            },
+        ))
     }
 }
 
@@ -921,11 +947,14 @@ fn selection_view_of(
         Some(snapshot) => snapshot.registry.clone(),
         None => source.get_view(),
     };
-    let legacy_closure = snapshot.as_ref().zip(resolve_legacy).map(|(snapshot, resolve)| {
-        let snapshot = snapshot.clone();
-        let resolve = resolve.clone();
-        move |selection: &ModelSelection| resolve(&snapshot, selection)
-    });
+    let legacy_closure = snapshot
+        .as_ref()
+        .zip(resolve_legacy)
+        .map(|(snapshot, resolve)| {
+            let snapshot = snapshot.clone();
+            let resolve = resolve.clone();
+            move |selection: &ModelSelection| resolve(&snapshot, selection)
+        });
     let legacy: Option<LegacyReasoningLevelLookup<'_>> = legacy_closure
         .as_ref()
         .map(|closure| closure as LegacyReasoningLevelLookup<'_>);
@@ -968,7 +997,9 @@ fn selection_view_of(
         let resolved = resolve_effective_model_selection(&ResolveEffectiveModelSelectionInput {
             selection: input.selection.as_ref(),
             registry: &registry,
-            account_states: snapshot.as_ref().and_then(|snapshot| snapshot.account.states.as_ref()),
+            account_states: snapshot
+                .as_ref()
+                .and_then(|snapshot| snapshot.account.states.as_ref()),
             classify_provider: classify,
             resolve_legacy_reasoning_level: legacy,
         });
@@ -1075,7 +1106,10 @@ fn project_provider(
             .and_then(|states| states.get(&provider.provider_id))
             .cloned(),
         executable,
-        template_config: provider.template_config.as_ref().map(ProviderConfig::to_json),
+        template_config: provider
+            .template_config
+            .as_ref()
+            .map(ProviderConfig::to_json),
         effective_builtin_config: provider
             .effective_builtin_config
             .as_ref()
@@ -1135,7 +1169,9 @@ fn create_provider_settings_view(input: &ProviderSettingsViewInput<'_>) -> Provi
             .collect(),
         provider_order: configured_providers
             .iter()
-            .filter(|provider| provider.config.group == Maybe::Value(ProviderGroup::StandardPersonal))
+            .filter(|provider| {
+                provider.config.group == Maybe::Value(ProviderGroup::StandardPersonal)
+            })
             .map(|provider| provider.provider_id.clone())
             .collect(),
         providers: configured_providers
@@ -1182,7 +1218,10 @@ mod tests {
             effective_selection: Maybe::Absent,
             selection_issue: None,
         };
-        assert_eq!(serde_json::to_value(&view).expect("view encodes"), json!({"revision": 1, "providers": []}));
+        assert_eq!(
+            serde_json::to_value(&view).expect("view encodes"),
+            json!({"revision": 1, "providers": []})
+        );
         let unusable = ModelSelectionView {
             effective_selection: Maybe::Null,
             selection_issue: Some(SelectionIssue::ProviderNotFound),

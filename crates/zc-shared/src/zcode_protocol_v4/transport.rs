@@ -2266,7 +2266,7 @@ fn decoded_base64_byte_length(value: &str) -> Option<u64> {
         return Some(0);
     }
     // JavaScript measures UTF-16 units; any non-ASCII text is invalid base64 either way.
-    if !value.is_ascii() || bytes.len() % 4 != 0 {
+    if !value.is_ascii() || !bytes.len().is_multiple_of(4) {
         return None;
     }
     let padding = if value.ends_with("==") {

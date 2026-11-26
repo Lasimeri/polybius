@@ -191,7 +191,9 @@ fn redact_url(raw: &str, diagnostic: bool) -> String {
     };
     // URL credentials are not only in the userinfo and query: webhooks and reset links often
     // put the secret in the path.
-    if should_redact_url_path(&url, diagnostic) && !url.pathname().is_empty() && url.pathname() != "/"
+    if should_redact_url_path(&url, diagnostic)
+        && !url.pathname().is_empty()
+        && url.pathname() != "/"
     {
         url.set_path(&format!("/{REDACTED}"));
     }
@@ -324,7 +326,9 @@ fn redact_text(text: &str, diagnostic: bool, depth: usize) -> String {
     let mut cursor = 0usize;
     let mut index = 0usize;
     while index < bytes.len() {
-        if source[index..].starts_with(REDACTED) {
+        // Byte comparison: the cursor steps over single bytes, so `index` may sit inside a
+        // multi-byte character, where a `str` slice would panic.
+        if bytes[index..].starts_with(REDACTED.as_bytes()) {
             index += REDACTED.len();
             continue;
         }
@@ -404,21 +408,36 @@ mod tests {
     #[test]
     fn hides_path_credentials_in_text_and_nested_json() {
         let urls = [
-            ("https://hooks.slack.com/services/T000/B000/slack-canary", "hooks.slack.com"),
+            (
+                "https://hooks.slack.com/services/T000/B000/slack-canary",
+                "hooks.slack.com",
+            ),
             (
                 "https://example.webhook.office.com/webhookb2/teams-canary/IncomingWebhook/key",
                 "example.webhook.office.com",
             ),
-            ("https://example.com/password-reset/reset-canary", "example.com"),
+            (
+                "https://example.com/password-reset/reset-canary",
+                "example.com",
+            ),
             ("https://example.com/invite/invite-canary", "example.com"),
-            ("https://example.com/callback/callback-canary", "example.com"),
-            ("https://example.com/download/download-canary", "example.com"),
+            (
+                "https://example.com/callback/callback-canary",
+                "example.com",
+            ),
+            (
+                "https://example.com/download/download-canary",
+                "example.com",
+            ),
             ("https://example.com/%72eset/encoded-canary", "example.com"),
             (
                 "https://files.example.com/object-canary?X-Amz-Signature=signature-canary",
                 "files.example.com",
             ),
-            ("https://files.example.com/object-canary?sig=signature-canary", "files.example.com"),
+            (
+                "https://files.example.com/object-canary?sig=signature-canary",
+                "files.example.com",
+            ),
         ];
         for diagnostic in [false, true] {
             for (url, host) in urls {
@@ -428,7 +447,10 @@ mod tests {
                 ];
                 for source in sources {
                     let output = redact(&source, diagnostic);
-                    assert!(!output.contains("canary"), "{diagnostic} {source} -> {output}");
+                    assert!(
+                        !output.contains("canary"),
+                        "{diagnostic} {source} -> {output}"
+                    );
                     assert!(output.contains(host), "{output}");
                     assert_eq!(redact(&output, diagnostic), output);
                 }
@@ -444,7 +466,10 @@ mod tests {
             redact_feedback_text(url, RedactFeedbackTextOptions::default()),
             "https://example.com:8443/project/opaque-canary"
         );
-        assert_eq!(redact("https://example.com/", false), "https://example.com/");
+        assert_eq!(
+            redact("https://example.com/", false),
+            "https://example.com/"
+        );
         assert!(!redact("https://example.com/%invalid/opaque-canary", false).contains("canary"));
     }
 
@@ -459,7 +484,12 @@ mod tests {
             "status": 401
         }));
         let output = redact(&source, true);
-        for secret in ["nested-canary", "embedded-canary", "private-prompt", "private-file"] {
+        for secret in [
+            "nested-canary",
+            "embedded-canary",
+            "private-prompt",
+            "private-file",
+        ] {
             assert!(!output.contains(secret), "{output}");
         }
         assert!(output.contains("failure"));
@@ -493,7 +523,8 @@ mod tests {
     fn plain_text_stays_and_basic_auth_is_cleaned() {
         assert_eq!(redact("1.0", false), "1.0");
         assert!(!redact("Authorization: Basic basic-canary", false).contains("basic-canary"));
-        let text = "\u{6211}\u{7684} content \u{5b57}\u{6bb5}\u{574f}\u{4e86}\u{ff0c}API_KEY=user-canary";
+        let text =
+            "\u{6211}\u{7684} content \u{5b57}\u{6bb5}\u{574f}\u{4e86}\u{ff0c}API_KEY=user-canary";
         let output = redact(text, false);
         assert!(output.contains("\u{6211}\u{7684} content \u{5b57}\u{6bb5}\u{574f}\u{4e86}"));
         assert!(!output.contains("user-canary"));
@@ -521,7 +552,14 @@ mod tests {
 
     #[test]
     fn multi_line_and_truncated_structures_stay_redacted() {
-        let keys = ["cookie", "passwd", "passphrase", "privateKey", "access_key", "api\\u004bey"];
+        let keys = [
+            "cookie",
+            "passwd",
+            "passphrase",
+            "privateKey",
+            "access_key",
+            "api\\u004bey",
+        ];
         for key in keys {
             let sources = [
                 format!("[info] config {{\n  \"{key}\": \"pretty-canary\"\n}}"),
@@ -537,7 +575,9 @@ mod tests {
 
     #[test]
     fn bodies_are_cleaned_only_in_diagnostic_mode() {
-        let keys = ["input", "output", "args", "env", "headers", "stdout", "data", "params"];
+        let keys = [
+            "input", "output", "args", "env", "headers", "stdout", "data", "params",
+        ];
         for key in keys {
             let sources = [
                 format!("[info] details {{\n \"{key}\": {{\"value\":\"body-canary\"}}\n}}"),

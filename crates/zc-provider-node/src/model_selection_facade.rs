@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use zc_provider::effective_model_selection::ModelSelectionProviderKind;
 use zc_provider::facades::{ModelSelectionFacade, ProviderRegistryFacadeSource};
-use zc_shared::model_provider_types::{is_builtin_model_provider_id, is_start_plan_model_provider_id};
+use zc_shared::model_provider_types::{
+    is_builtin_model_provider_id, is_start_plan_model_provider_id,
+};
 use zc_shared::off_peak_types::OFF_PEAK_PROVIDER_IDS;
 
 use crate::legacy_reasoning_level::resolve_legacy_reasoning_level;

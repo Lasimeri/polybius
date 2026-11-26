@@ -75,7 +75,9 @@ impl ModelSelectionValidation {
             ModelSelectionValidation::Ok => None,
             ModelSelectionValidation::ProviderNotFound { .. } => Some("provider-not-found"),
             ModelSelectionValidation::ModelNotFound { .. } => Some("model-not-found"),
-            ModelSelectionValidation::ReasoningLevelMissing { .. } => Some("reasoning-level-missing"),
+            ModelSelectionValidation::ReasoningLevelMissing { .. } => {
+                Some("reasoning-level-missing")
+            }
             ModelSelectionValidation::ReasoningLevelNotSupported { .. } => {
                 Some("reasoning-level-not-supported")
             }
@@ -95,8 +97,14 @@ impl ModelSelectionValidation {
             ModelSelectionValidation::ProviderNotFound { provider_id } => {
                 map.insert("providerId".to_string(), text(provider_id));
             }
-            ModelSelectionValidation::ModelNotFound { provider_id, model_id }
-            | ModelSelectionValidation::ReasoningLevelMissing { provider_id, model_id } => {
+            ModelSelectionValidation::ModelNotFound {
+                provider_id,
+                model_id,
+            }
+            | ModelSelectionValidation::ReasoningLevelMissing {
+                provider_id,
+                model_id,
+            } => {
                 map.insert("providerId".to_string(), text(provider_id));
                 map.insert("modelId".to_string(), text(model_id));
             }
@@ -202,7 +210,10 @@ impl ProviderRegistry {
 
     /// Checks a selection against the registry.
     pub fn validate_selection(&self, selection: &ModelSelection) -> ModelSelectionValidation {
-        let known_provider = self.lock().provider_by_id.contains_key(&selection.provider_id);
+        let known_provider = self
+            .lock()
+            .provider_by_id
+            .contains_key(&selection.provider_id);
         if !known_provider {
             return ModelSelectionValidation::ProviderNotFound {
                 provider_id: selection.provider_id.clone(),
@@ -221,7 +232,11 @@ impl ProviderRegistry {
     }
 
     /// Publishes new providers at the next revision.
-    pub fn replace(&self, providers: Vec<Provider>, reason: &str) -> Result<(), ProviderConfigError> {
+    pub fn replace(
+        &self,
+        providers: Vec<Provider>,
+        reason: &str,
+    ) -> Result<(), ProviderConfigError> {
         let event = {
             let mut state = self.lock();
             let view = Arc::new(ProviderRegistryView {
@@ -253,7 +268,10 @@ impl ProviderRegistry {
     }
 }
 
-type Indexes = (HashMap<String, usize>, HashMap<String, HashMap<String, usize>>);
+type Indexes = (
+    HashMap<String, usize>,
+    HashMap<String, HashMap<String, usize>>,
+);
 
 fn build_indexes(view: &ProviderRegistryView) -> Result<Indexes, ProviderConfigError> {
     let mut provider_by_id: HashMap<String, usize> = HashMap::new();
@@ -352,12 +370,15 @@ mod tests {
         );
         let seen = Arc::new(Mutex::new(Vec::new()));
         let sink = seen.clone();
-        let _subscription = registry.on_did_change(Arc::new(move |event: &ProviderRegistryChangedEvent| {
-            sink.lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .push((event.revision, event.reason.clone()));
-        }));
-        registry.replace(Vec::new(), "reload").expect("an empty replacement succeeds");
+        let _subscription =
+            registry.on_did_change(Arc::new(move |event: &ProviderRegistryChangedEvent| {
+                sink.lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .push((event.revision, event.reason.clone()));
+            }));
+        registry
+            .replace(Vec::new(), "reload")
+            .expect("an empty replacement succeeds");
         assert_eq!(registry.get_view().revision, 1);
         assert_eq!(
             *seen.lock().unwrap_or_else(|poisoned| poisoned.into_inner()),

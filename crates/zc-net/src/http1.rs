@@ -1256,11 +1256,12 @@ pub(crate) mod testutil {
             // One last connection unblocks the accept loop so that the acceptor can end.
             let _ = TcpStream::connect(self.addr);
             if let Some(acceptor) = self.acceptor.take()
-                && let Ok(handlers) = acceptor.join() {
-                    for handler in handlers {
-                        let _ = handler.join();
-                    }
+                && let Ok(handlers) = acceptor.join()
+            {
+                for handler in handlers {
+                    let _ = handler.join();
                 }
+            }
         }
     }
 

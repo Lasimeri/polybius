@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zc_json::Maybe;
 use zc_regex::JsRegex;
-use zc_schema::{IssueCode, IssueSpec, PathSegment, RefineCtx, Schema, array, boolean, enum_, object, string};
+use zc_schema::{
+    IssueCode, IssueSpec, PathSegment, RefineCtx, Schema, array, boolean, enum_, object, string,
+};
 use zc_shared::model_config::model_config_data_schema;
 
 pub use super::manual_model_config::{ManualModelConfig, manual_model_config_schema};
@@ -206,10 +208,7 @@ pub fn personal_provider_config_rule_schema() -> Schema {
             provider_config_data_schema()
                 .omit(&["builtinModelIds"])
                 .extend([
-                    (
-                        "group",
-                        enum_(&["standard-personal"]).nullable().optional(),
-                    ),
+                    ("group", enum_(&["standard-personal"]).nullable().optional()),
                     (
                         "api",
                         personal_provider_api_data_schema().nullable().optional(),
@@ -232,7 +231,9 @@ pub fn personal_provider_config_rule_schema() -> Schema {
                             PathSegment::Key("config".to_string()),
                             PathSegment::Key("access".to_string()),
                         ])
-                        .message("固定 Account Provider 的 Access 只能由 ZCode Built-in Config 声明"),
+                        .message(
+                            "固定 Account Provider 的 Access 只能由 ZCode Built-in Config 声明",
+                        ),
                 );
             }
         })
@@ -257,7 +258,10 @@ pub fn builtin_provider_config_rules_schema() -> Schema {
             "templateRules",
             array(provider_template_config_rule_schema()),
         ),
-        ("providerRules", array(builtin_provider_config_rule_schema())),
+        (
+            "providerRules",
+            array(builtin_provider_config_rule_schema()),
+        ),
     ])
     .strict()
     .super_refine(|rules: &Value, context: &mut RefineCtx| {
@@ -510,7 +514,9 @@ mod tests {
         });
         assert_eq!(
             issues(&builtin_provider_config_rules_schema(), input),
-            [json!({"path": "providerRules.1.providerId", "message": "重复 providerId: builtin:a"})]
+            [
+                json!({"path": "providerRules.1.providerId", "message": "重复 providerId: builtin:a"})
+            ]
         );
     }
 

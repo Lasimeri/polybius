@@ -108,7 +108,10 @@ mod tests {
 
     #[test]
     fn decodes_only_three_digit_octal_escapes() {
-        assert_eq!(decode_octal_escapes("a\\040b\\134c\\08d\\1"), "a b\\c\\08d\\1");
+        assert_eq!(
+            decode_octal_escapes("a\\040b\\134c\\08d\\1"),
+            "a b\\c\\08d\\1"
+        );
     }
 
     #[test]

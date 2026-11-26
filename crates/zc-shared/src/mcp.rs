@@ -676,11 +676,10 @@ fn convert_for_platform(
                 let unwrapped_command = args.get(1).filter(|c| !c.is_empty()).cloned();
                 if (lower_cmd == "cmd" || lower_cmd == "cmd.exe")
                     && args.first().map(String::as_str) == Some("/c")
+                    && let Some(unwrapped) = unwrapped_command
                 {
-                    if let Some(unwrapped) = unwrapped_command {
-                        command = unwrapped;
-                        args = args.split_off(2);
-                    }
+                    command = unwrapped;
+                    args = args.split_off(2);
                 }
             }
             Some(ZCodeAgentMcpServer::Stdio(ZCodeAgentMcpStdioServer {

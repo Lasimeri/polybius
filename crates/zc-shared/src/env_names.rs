@@ -145,15 +145,24 @@ mod tests {
             read_external_env_var(&only_legacy, "ZCODE_DATA_BASE_DIR").as_deref(),
             Some("/legacy")
         );
-        assert_eq!(read_external_env_var(&env(&[]), "ZCODE_DATA_BASE_DIR"), None);
+        assert_eq!(
+            read_external_env_var(&env(&[]), "ZCODE_DATA_BASE_DIR"),
+            None
+        );
     }
 
     #[test]
     fn write_sets_and_removes_both_names() {
         let mut record = EnvRecord::new();
         write_external_env_var(&mut record, "ZCODE_DATA_BASE_DIR", Some("/isolated"));
-        assert_eq!(record.get("ZCODIUM_DATA_BASE_DIR").map(String::as_str), Some("/isolated"));
-        assert_eq!(record.get("ZCODE_DATA_BASE_DIR").map(String::as_str), Some("/isolated"));
+        assert_eq!(
+            record.get("ZCODIUM_DATA_BASE_DIR").map(String::as_str),
+            Some("/isolated")
+        );
+        assert_eq!(
+            record.get("ZCODE_DATA_BASE_DIR").map(String::as_str),
+            Some("/isolated")
+        );
         write_external_env_var(&mut record, "ZCODE_DATA_BASE_DIR", None);
         assert!(record.is_empty());
     }

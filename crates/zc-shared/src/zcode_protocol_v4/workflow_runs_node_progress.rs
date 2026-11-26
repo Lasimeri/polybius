@@ -33,7 +33,7 @@ use super::workflow_runs::{
 use super::workflow_runs_entries::WorkflowInstanceRef;
 
 /// The task and progress readings of one ask, the four keys this module is responsible for.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct NodeProgressFields {
     /// The head of the instructions.
     pub instructions_head: Option<String>,
@@ -216,6 +216,12 @@ mod tests {
         );
         assert_eq!(run.nodes[0].turn, Some(3));
         assert_eq!(run.nodes[0].tool_calls, Some(0));
-        assert_eq!(run.nodes[0].last_tool.as_ref().map(|tool| tool.name.as_str()), Some("Read"));
+        assert_eq!(
+            run.nodes[0]
+                .last_tool
+                .as_ref()
+                .map(|tool| tool.name.as_str()),
+            Some("Read")
+        );
     }
 }

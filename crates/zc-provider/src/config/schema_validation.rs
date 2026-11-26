@@ -86,9 +86,10 @@ pub fn validate_config_schema(
                     },
                     Some(Value::Array(items)) => match key {
                         PathSegment::Index(index) => items.get(*index),
-                        PathSegment::Key(name) => {
-                            name.parse::<usize>().ok().and_then(|index| items.get(index))
-                        }
+                        PathSegment::Key(name) => name
+                            .parse::<usize>()
+                            .ok()
+                            .and_then(|index| items.get(index)),
                     },
                     _ => None,
                 };

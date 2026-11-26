@@ -1,15 +1,8 @@
 //! Port of `packages/shared/src/source-server/connectionLog.ts`: the redaction boundary of every
 //! user-visible remote connection log.
 //!
-//! Differences from the TypeScript (the `regex` engine has no lookaround):
-//! - The secret token pattern `(?<!\w)secret(?!\w)` is a hand-written scan with the same rule
-//!   ([`replace_secret_tokens`]): a literal, non-overlapping, leftmost search where an ASCII word
-//!   character at either edge of the secret must not touch another ASCII word character.
-//! - The quoted header key rule ends its first alternative with the lookahead
-//!   `\[redacted\](?=[,}\]\r\n]|$)`. Here the rule captures the rest of the line and the
-//!   replacement closure decides: a value that starts with `[redacted]` followed by one of those
-//!   characters (or the end of the line) keeps the text after it, which is then redacted by the
-//!   same rule again, exactly where the global JavaScript search would continue.
+//! The patterns are the TypeScript ones, lookaround included (zc-regex runs lookahead and
+//! lookbehind on its backtracking matcher).
 
 use std::sync::OnceLock;
 
@@ -46,7 +39,7 @@ fn patterns() -> &'static Patterns {
         ),
         pem_block: compile(r"-----BEGIN [\s\S]*?-----END [^-]+-----", "g"),
         quoted_header: compile(
-            r#"(["'](?:authorization|(?:set-)?cookie)["'][ \t]*[:=][ \t]*)(?:("(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')|([^\r\n]*))"#,
+            r#"(["'](?:authorization|(?:set-)?cookie)["'][ \t]*[:=][ \t]*)(?:\[redacted\](?=[,}\]\r\n]|$)|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\r\n]*)"#,
             "gi",
         ),
         header: compile(
@@ -99,60 +92,26 @@ fn is_ascii_word(char: char) -> bool {
 /// A secret must match as a whole token: when its first or last character is an ASCII word
 /// character, the neighbouring character must not be one too; Chinese and other non-ASCII
 /// characters still count as boundaries.
-fn replace_secret_tokens(text: &str, secret: &str) -> String {
-    let check_before = secret.chars().next().is_some_and(is_ascii_word);
-    let check_after = secret.chars().next_back().is_some_and(is_ascii_word);
-    let mut out = String::with_capacity(text.len());
-    let mut position = 0;
-    while position < text.len() {
-        let rest = &text[position..];
-        let before_ok = !check_before
-            || !text[..position]
-                .chars()
-                .next_back()
-                .is_some_and(is_ascii_word);
-        if before_ok && rest.starts_with(secret) {
-            let after_ok = !check_after
-                || !rest[secret.len()..]
-                    .chars()
-                    .next()
-                    .is_some_and(is_ascii_word);
-            if after_ok {
-                out.push_str("[redacted]");
-                position += secret.len();
-                continue;
-            }
+fn secret_token_pattern(secret: &str) -> JsRegex {
+    // `secret.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")`
+    let mut escaped = String::with_capacity(secret.len() * 2);
+    for char in secret.chars() {
+        if ".*+?^${}()|[]\\".contains(char) {
+            escaped.push('\\');
         }
-        let char = rest
-            .chars()
-            .next()
-            .expect("position is a char boundary inside the text");
-        out.push(char);
-        position += char.len_utf8();
+        escaped.push(char);
     }
-    out
-}
-
-fn redact_quoted_headers(text: &str) -> String {
-    patterns()
-        .quoted_header
-        .replace_all_with(text, |captures: &Captures<'_>| {
-            let prefix = captures.get(1).map(|m| m.as_str()).unwrap_or_default();
-            if captures.get(2).is_some() {
-                return format!("{prefix}[redacted]");
-            }
-            let rest = captures.get(3).map(|m| m.as_str()).unwrap_or_default();
-            if let Some(after) = rest.strip_prefix("[redacted]") {
-                let boundary = match after.chars().next() {
-                    None => true,
-                    Some(next) => matches!(next, ',' | '}' | ']'),
-                };
-                if boundary {
-                    return format!("{prefix}[redacted]{}", redact_quoted_headers(after));
-                }
-            }
-            format!("{prefix}[redacted]")
-        })
+    let before = if secret.chars().next().is_some_and(is_ascii_word) {
+        r"(?<!\w)"
+    } else {
+        ""
+    };
+    let after = if secret.chars().next_back().is_some_and(is_ascii_word) {
+        r"(?!\w)"
+    } else {
+        ""
+    };
+    compile(&format!("{before}{escaped}{after}"), "g")
 }
 
 /// The filtering boundary shared by every user-visible connection log (feedback attachments
@@ -167,14 +126,14 @@ pub fn sanitize_remote_connection_log(message: &str, secrets: &[&str]) -> String
     ordered.sort_by_key(|secret| std::cmp::Reverse(zc_json::utf16::len(secret)));
     let mut result = message.to_owned();
     for secret in ordered {
-        result = replace_secret_tokens(&result, secret);
+        result = secret_token_pattern(secret).replace(&result, "[redacted]");
     }
     let result = patterns.pem_block.replace(&result, "[redacted]");
     // Basic and Cookie header values may contain spaces and semicolons, so cutting at one token
     // would leak the remaining credentials. Only quoted keys are treated as structured fields;
     // an ordinary header is masked to the end of the line, including whatever follows a quoted
     // value.
-    let result = redact_quoted_headers(&result);
+    let result = patterns.quoted_header.replace(&result, "$1[redacted]");
     let result = patterns.header.replace(&result, "$1[redacted]");
     let result = patterns.auth_scheme.replace(&result, "$1 [redacted]");
     let result = patterns.credential_field.replace(&result, "$1[redacted]");

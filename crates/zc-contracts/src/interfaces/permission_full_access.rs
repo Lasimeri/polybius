@@ -97,8 +97,7 @@ pub fn permission_full_access_receipt_schema() -> Schema {
     .refine(
         |receipt| {
             receipt.get("interactionId")
-                == receipt
-                    .pointer("/event/payload/permissionGrant/interactionId")
+                == receipt.pointer("/event/payload/permissionGrant/interactionId")
         },
         "Permission grant identity mismatch",
     )
@@ -203,7 +202,10 @@ mod tests {
         assert_eq!(parsed, receipt());
         let typed: PermissionFullAccessReceipt = serde_json::from_value(parsed).unwrap();
         assert_eq!(typed.event.timestamp, 1_778_457_600_000);
-        assert_eq!(typed.event.payload.previous_mode, CollaborationMode::Guarded);
+        assert_eq!(
+            typed.event.payload.previous_mode,
+            CollaborationMode::Guarded
+        );
         assert_eq!(serde_json::to_value(&typed).unwrap(), receipt());
     }
 
@@ -223,7 +225,10 @@ mod tests {
         assert!(!failure.success);
         let error = failure.error.unwrap();
         assert_eq!(error.issues.len(), 1);
-        assert_eq!(error.issues[0].message, "Permission grant identity mismatch");
+        assert_eq!(
+            error.issues[0].message,
+            "Permission grant identity mismatch"
+        );
         assert!(error.issues[0].path.is_empty());
         // Pinned by lanes/s01/probe_permission_full_access.ts (zod 3.25.76).
         assert_eq!(

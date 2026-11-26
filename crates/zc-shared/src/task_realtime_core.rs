@@ -15,8 +15,8 @@ use serde_json::Value;
 use zc_json::number::is_js_whitespace;
 use zc_regex::JsRegex;
 use zc_schema::{
-    IssueSpec, PathSegment, RefineCtx, Schema, array, boolean, discriminated_union, enum_,
-    literal, number, object, record, string, unknown,
+    IssueSpec, PathSegment, RefineCtx, Schema, array, boolean, discriminated_union, enum_, literal,
+    number, object, record, string, unknown,
 };
 
 use crate::zcode_agent_policy::legacy_zcode_provider_schema;
@@ -85,7 +85,10 @@ fn task_meta_realtime_schema() -> Schema {
         ),
         ("forkedFromTaskId", non_empty_string().optional()),
         ("unreadAt", number().int().nonnegative().optional()),
-        ("status", enum_(&["running", "completed", "error"]).optional()),
+        (
+            "status",
+            enum_(&["running", "completed", "error"]).optional(),
+        ),
         (
             "lastError",
             object([
@@ -702,16 +705,15 @@ mod tests {
         let base = json!({"commandRequestId": "c", "workspacePath": "/w", "workspaceKey": "/w",
             "taskId": "t", "runId": "r"});
         let mut review = base.clone();
-        review
-            .as_object_mut()
-            .expect("object")
-            .extend(json!({"type": "respond_workspace_hook_review", "remoteSessionId": "rs",
+        review.as_object_mut().expect("object").extend(
+            json!({"type": "respond_workspace_hook_review", "remoteSessionId": "rs",
                 "sessionId": "s", "bundleDigest": "a".repeat(64), "reviewFlowId": "f",
                 "generation": 1, "interactionId": "i",
                 "decision": {"action": "trust_selected", "reviewItemIds": ["a"]}})
             .as_object()
             .expect("object")
-            .clone());
+            .clone(),
+        );
         let identity_issue = json!([{"code": "custom", "path": ["workspaceIdentity"],
             "message": "remote workspace Hook review response requires workspaceIdentity"}]);
         assert_eq!(
@@ -748,7 +750,10 @@ mod tests {
         );
         let lease = json!({"leaseRequestId": "l", "acquired": false, "ownerHostId": "h",
             "reason": "owned_by_other_host"});
-        assert_eq!(issues(&task_run_lease_result_schema(), &lease), (true, lease));
+        assert_eq!(
+            issues(&task_run_lease_result_schema(), &lease),
+            (true, lease)
+        );
         assert!(
             !task_run_lease_result_schema()
                 .safe_parse(&json!({"leaseRequestId": "l", "acquired": "yes", "ownerHostId": "h"}))

@@ -86,11 +86,7 @@ impl ApiError {
         ApiError {
             message: options.message,
             url: options.url,
-            method: options
-                .method
-                .as_deref()
-                .unwrap_or("GET")
-                .to_uppercase(),
+            method: options.method.as_deref().unwrap_or("GET").to_uppercase(),
             status: options.status,
             response_headers: options.response_headers,
             cause: options.cause,
@@ -108,7 +104,7 @@ impl std::error::Error for ApiError {}
 
 impl From<ApiError> for SharedError {
     fn from(error: ApiError) -> Self {
-        SharedError::Api(error)
+        SharedError::Api(Box::new(error))
     }
 }
 

@@ -420,7 +420,7 @@ mod tests {
         let contract = websearch_tool_contract();
         assert_eq!(contract.input_schema, web_search_input_json_schema());
         assert_eq!(
-            serde_json::to_value(&contract.timeout).expect("writes"),
+            serde_json::to_value(contract.timeout).expect("writes"),
             json!({ "defaultMs": 60000, "maxMs": 120000, "allowCallOverride": true })
         );
         assert_eq!(

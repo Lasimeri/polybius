@@ -26,6 +26,40 @@ pub mod model_selection;
 #[path = "/path/to/polybius-dev/Rust-Port/crates/zc-shared/src/config_schema.rs"]
 pub mod config_schema;
 
+pub mod official_platform_policy {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum OfficialServiceKey {
+        Marketplace,
+        ClientConfig,
+    }
+
+    pub fn is_official_service_enabled(_key: OfficialServiceKey) -> bool {
+        false
+    }
+}
+
+pub mod model_provider_types {
+    pub fn is_builtin_model_provider_id(id: &str) -> bool {
+        id.starts_with("account:")
+    }
+
+    pub fn is_start_plan_model_provider_id(id: &str) -> bool {
+        id.ends_with("-start-plan")
+    }
+}
+
+pub mod off_peak_types {
+    pub struct OffPeakProviderIds {
+        pub zai: &'static str,
+        pub bigmodel: &'static str,
+    }
+
+    pub const OFF_PEAK_PROVIDER_IDS: OffPeakProviderIds = OffPeakProviderIds {
+        zai: "account:zai-offpeak-idle-plan",
+        bigmodel: "account:bigmodel-offpeak-idle-plan",
+    };
+}
+
 pub mod account_provider_state {
     use serde::{Deserialize, Serialize};
     use zc_schema::{Schema, enum_};

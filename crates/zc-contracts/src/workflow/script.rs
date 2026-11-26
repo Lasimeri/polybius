@@ -27,7 +27,9 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use zc_json::Maybe;
-use zc_schema::{IssueSpec, PathSegment, Schema, array, enum_, number, object, record, string, unknown};
+use zc_schema::{
+    IssueSpec, PathSegment, Schema, array, enum_, number, object, record, string, unknown,
+};
 
 use crate::interfaces::session_port::PortError;
 use crate::interfaces::shared::SessionId;
@@ -78,7 +80,10 @@ pub fn workflow_script_meta_schema() -> Schema {
             .map(Vec::as_slice)
             .unwrap_or_default();
         for (index, phase) in phases.iter().enumerate() {
-            let title = phase.get("title").and_then(Value::as_str).unwrap_or_default();
+            let title = phase
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             if seen.insert(title) {
                 continue;
             }
@@ -860,7 +865,10 @@ mod tests {
         match (result.data, result.error) {
             (Some(data), _) => format!("ok\t{}", zc_json::stringify::to_string(&data)),
             (None, Some(error)) => {
-                format!("err\t{}", zc_json::stringify::to_string(&error.issues_json()))
+                format!(
+                    "err\t{}",
+                    zc_json::stringify::to_string(&error.issues_json())
+                )
             }
             (None, None) => "neither data nor error".to_string(),
         }
@@ -1025,7 +1033,8 @@ mod tests {
             "agentType": "explore", "isolation": "worktree", "maxTurns": 5, "schema": { "a": 1 },
             "skills": ["s"], "timeoutMs": 1000, "tools": ["Read"]
         });
-        let parsed = zod3::parse(&workflow_agent_options_schema(), &options).expect("valid options");
+        let parsed =
+            zod3::parse(&workflow_agent_options_schema(), &options).expect("valid options");
         let typed: WorkflowAgentOptions = zc_schema::typed::from_value(parsed).expect("reads");
         assert_eq!(typed.isolation, Some(WorkflowAgentIsolation::Worktree));
         assert_eq!(serde_json::to_value(&typed).expect("writes"), options);
@@ -1045,10 +1054,13 @@ mod tests {
         let record: ScriptWorkflowRunRecord = serde_json::from_value(run.clone()).expect("reads");
         assert_eq!(record.args, Maybe::Null);
         assert_eq!(record.failure, Maybe::Absent);
-        assert_eq!(serde_json::to_value(&record).expect("writes"), json!({
-            "args": null, "budgetSpent": 3, "createdAt": 1, "cwd": "/w", "id": "r", "kind": "script",
-            "name": "n", "scriptHash": "h", "status": "running", "updatedAt": 2
-        }));
+        assert_eq!(
+            serde_json::to_value(&record).expect("writes"),
+            json!({
+                "args": null, "budgetSpent": 3, "createdAt": 1, "cwd": "/w", "id": "r", "kind": "script",
+                "name": "n", "scriptHash": "h", "status": "running", "updatedAt": 2
+            })
+        );
 
         let update: UpdateScriptWorkflowRunInput =
             serde_json::from_value(json!({ "id": "r", "completedAt": null, "currentPhase": "p" }))

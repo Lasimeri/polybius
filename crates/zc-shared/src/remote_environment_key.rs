@@ -28,7 +28,11 @@ pub fn build_remote_environment_key(target: &RemoteTarget) -> String {
             let user = options.user.as_deref().map(trim).unwrap_or("");
             format!(
                 "wsl:{}\0{}",
-                if distro.is_empty() { "<default>" } else { distro },
+                if distro.is_empty() {
+                    "<default>"
+                } else {
+                    distro
+                },
                 if user.is_empty() { "<default>" } else { user }
             )
         }
@@ -107,7 +111,9 @@ mod tests {
             "wsl:Ubuntu\0dev"
         );
         assert_eq!(
-            build_remote_environment_key(&target(json!({"kind": "docker", "container": " zcode-dev "}))),
+            build_remote_environment_key(&target(
+                json!({"kind": "docker", "container": " zcode-dev "})
+            )),
             "docker:zcode-dev"
         );
         assert_eq!(

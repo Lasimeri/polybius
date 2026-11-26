@@ -4,7 +4,7 @@ A Rust port of [ZCodium](https://github.com/ZCodium-project/ZCodium) (itself a f
 
 **Status: work in progress. The foundation crates exist and are tested; the agent itself (turn loop, tools, CLI, chat screen) is not ported yet, so there is nothing to use.**
 
-**This snapshot is taken in the middle of the first porting wave.** The crates `zc-shared`, `zc-contracts`, `zc-provider`, `zc-provider-node` and `zc-i18n` are partly written and do not compile yet, so a build of the whole workspace fails. The twelve packages named under "Building" compile, and their tests pass (1,248 passed, 0 failed, 1 ignored on 2026-11-25).
+**The first porting wave is in:** the shared types and wire schemas, the contracts, the provider configuration and the string tables are ported, and the whole workspace builds. On 2026-11-25 `cargo clippy --workspace --all-targets` was clean and `cargo test --workspace` gave 2,524 passed, 0 failed, 2 ignored.
 
 ## What is here
 
@@ -18,8 +18,11 @@ A Rust port of [ZCodium](https://github.com/ZCodium-project/ZCodium) (itself a f
 | `crates/zc-libs` | diff, YAML, TOML, semver, cron, time zones, zip, glob, ignore rules, encodings, images |
 | `crates/zc-option-map`, `zc-shared-types`, `zc-cua` | the first three packages ported from TypeScript |
 | `crates/zc-testkit` | pty driver, terminal screen model, golden files |
-| `crates/zc-shared`, `zc-contracts`, `zc-provider`, `zc-provider-node`, `zc-i18n` | first porting wave, in progress: partly written, not compiling yet |
-| the other `crates/zc-*` | generated skeleton: one empty Rust module per TypeScript file still to port |
+| `crates/zc-shared` | ported: shared types, settings, both versions of the app-server wire protocol schemas |
+| `crates/zc-contracts` | ported: port traits, events and their reducer, tool input shapes, stored message shapes |
+| `crates/zc-provider`, `zc-provider-node`, `zc-i18n` | ported: provider configuration and registry, built-in provider cache, string tables |
+| `crates/zc-aisdk` | empty slots: replacement of the AI SDK subset the model adapters call (in progress) |
+| `crates/zc-adapters`, `zc-core`, `zc-bootstrap`, `zc-cli`, `zc-tui`, `zc-dwf`, `zc-services` | generated skeleton: one empty Rust module per TypeScript file still to port |
 | `lanes/` | working notes of the porting lanes (status, decisions, requests, scripts that pin values against the original) |
 
 The port is driven by a ledger (`ledger/port.tsv`): one row per TypeScript file with its Rust path, measured from the import graph of the original.
@@ -35,8 +38,8 @@ The port is driven by a ledger (`ledger/port.tsv`): one row per TypeScript file 
 Rust 1.99 or newer.
 
 ```
-cargo test --offline --locked -p zc-rt -p zc-json -p zc-regex -p zc-schema -p zc-term -p zc-net \
-    -p zc-libs -p zc-testkit -p zc-option-map -p zc-shared-types -p zc-cua -p polybius
+cargo build --offline --locked
+cargo test --offline --locked --workspace
 ```
 
 The `x` script, the files under `guard/` and `ledger/tools/`, and the scripts under `lanes/` are development tooling tied to the machine the port is developed on. In the published copy their machine-specific paths are replaced by placeholders (`/path/to/polybius-dev` and similar), so they do not run as published; none of them is needed for a build.

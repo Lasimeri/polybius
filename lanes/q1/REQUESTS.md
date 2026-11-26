@@ -1,6 +1,7 @@
 # Lane q1 requests
 
-## To lane q2
+## Open clean-ups in former q2 files (now owned by q1; not blocking: the crate builds, clippy and
+## tests are clean with the explicit re-exports in index.rs)
 
 1. `validation.rs`: `ProcessResourceCliLane` is defined a second time there (the
    `crate::wire_string_enum!` at the `process_resource_cli_lane_schema` block). TypeScript has one
@@ -17,4 +18,12 @@
 
 ## To the coordinator
 
-(none yet)
+1. A safe free-space helper in zc-libs (for example
+   `zc_libs::fsx::available_space(path: &Path) -> io::Result<u64>` over `libc::statvfs`,
+   `f_bavail * f_frsize`). `sqlite_migrations/backup.rs` needs it for the `statfs` pre-check of
+   `backup.ts` (skip a volume whose free space is below the size estimate); zc-shared may not
+   use `unsafe`. Without it the port relies on `ENOSPC` while writing, which reaches the same
+   fallback.
+2. Optional: `rusqlite` as a dev-dependency of zc-shared, so the TS tests of
+   `src/sqlite-migrations/contract.test.ts` (real SQLite) can run against a test implementation
+   of `sqlite_migrations::contract::SqliteConnection` inside the crate.

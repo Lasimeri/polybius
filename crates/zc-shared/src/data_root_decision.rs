@@ -35,12 +35,13 @@ pub struct DataRootDecisionChannelNames {
 }
 
 /// The IPC channel names of the decision window (`DataRootDecisionChannels`).
-pub const DATA_ROOT_DECISION_CHANNELS: DataRootDecisionChannelNames = DataRootDecisionChannelNames {
-    get_state: "zcodium:data-root-decision:get-state",
-    decide: "zcodium:data-root-decision:decide",
-    progress: "zcodium:data-root-decision:progress",
-    state_changed: "zcodium:data-root-decision:state-changed",
-};
+pub const DATA_ROOT_DECISION_CHANNELS: DataRootDecisionChannelNames =
+    DataRootDecisionChannelNames {
+        get_state: "zcodium:data-root-decision:get-state",
+        decide: "zcodium:data-root-decision:decide",
+        progress: "zcodium:data-root-decision:progress",
+        state_changed: "zcodium:data-root-decision:state-changed",
+    };
 
 crate::wire_string_enum! {
     /// Why the decision window opens.
@@ -192,10 +193,8 @@ pub trait DataRootDecisionBridge: Send + Sync {
     fn get_state(&self) -> Result<DataRootDecisionState, SharedError>;
 
     /// Submits the user's choice.
-    fn decide(
-        &self,
-        action: DataRootDecisionAction,
-    ) -> Result<DataRootDecisionResult, SharedError>;
+    fn decide(&self, action: DataRootDecisionAction)
+    -> Result<DataRootDecisionResult, SharedError>;
 
     /// Subscribes to migration progress; the disposer unsubscribes.
     fn on_progress(&self, listener: Handler<DataRootDecisionProgress>) -> Disposer;
@@ -333,6 +332,9 @@ mod tests {
             )
             .is_err()
         );
-        assert_eq!(DataRootDecisionAction::VALUES, &["migrate", "fresh", "quit"]);
+        assert_eq!(
+            DataRootDecisionAction::VALUES,
+            &["migrate", "fresh", "quit"]
+        );
     }
 }

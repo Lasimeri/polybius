@@ -177,7 +177,12 @@ pub fn apply_conversation_delta(
             let target = row_id(&delta.row);
             // Section 4.3: a rowId that is not loaded is a no-op (evicted rows can only be fetched
             // back through rows/range).
-            if let Some(index) = next.rows.window.iter().position(|row| row_id(row) == target) {
+            if let Some(index) = next
+                .rows
+                .window
+                .iter()
+                .position(|row| row_id(row) == target)
+            {
                 next.rows.window[index] = delta.row.clone();
             }
         }

@@ -197,7 +197,11 @@ mod tests {
             ("a/b//", "a/b"),
         ];
         for (input, expected) in cases {
-            assert_eq!(normalize_supplier_base_url(input), expected, "input {input:?}");
+            assert_eq!(
+                normalize_supplier_base_url(input),
+                expected,
+                "input {input:?}"
+            );
         }
     }
 
@@ -225,6 +229,9 @@ mod tests {
     #[test]
     fn prefixes_and_keys() {
         assert_eq!(build_native_supplier_key(ZCodeProvider::Glm), "native:glm");
-        assert_eq!(build_custom_supplier_key("  my-provider "), "custom:my-provider");
+        assert_eq!(
+            build_custom_supplier_key("  my-provider "),
+            "custom:my-provider"
+        );
     }
 }

@@ -357,7 +357,10 @@ mod tests {
         ));
         let small = json!({"topic": "t", "subscriptionId": "s", "body": "b"});
         let single = encode_topic_wire_frames(&small, &options).expect("encodes");
-        assert!(matches!(single.as_slice(), [TopicWireFrame::Complete { .. }]));
+        assert!(matches!(
+            single.as_slice(),
+            [TopicWireFrame::Complete { .. }]
+        ));
         assert_eq!(vql_byte_length(127), 1);
         assert_eq!(vql_byte_length(128), 2);
     }

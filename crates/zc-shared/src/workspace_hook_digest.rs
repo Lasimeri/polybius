@@ -18,8 +18,8 @@ use crate::workspace_hook_config::{
     ResolveWorkspaceHookConfiguredGatesOptions, WORKSPACE_HOOK_DIGEST_SCHEMA_VERSION,
     WorkspaceHookCommandShell, WorkspaceHookConfigFileKind, WorkspaceHookDefinition,
     WorkspaceHookEventName, WorkspaceHookEvents, WorkspaceHookMatcherConfig,
-    WorkspaceHookRuntimeRoot, WorkspaceHookSourceInput, basename,
-    resolve_workspace_hook_configured_gates, resolve_workspace_hook_timeout_ms, resolve_path,
+    WorkspaceHookRuntimeRoot, WorkspaceHookSourceInput, basename, resolve_path,
+    resolve_workspace_hook_configured_gates, resolve_workspace_hook_timeout_ms,
 };
 use crate::zcode_task_types_core::{js_number_opt, literal_tag};
 
@@ -101,10 +101,18 @@ pub struct WorkspaceHookBundleHooksRoot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
     /// The default timeout.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub timeout_ms: Option<f64>,
     /// The output limit.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub max_output_bytes: Option<f64>,
 }
 
@@ -163,9 +171,15 @@ const EVENTS: [(WorkspaceHookEventName, &str); 7] = [
     (WorkspaceHookEventName::SessionStart, "SessionStart"),
     (WorkspaceHookEventName::UserPromptSubmit, "UserPromptSubmit"),
     (WorkspaceHookEventName::PreToolUse, "PreToolUse"),
-    (WorkspaceHookEventName::PermissionRequest, "PermissionRequest"),
+    (
+        WorkspaceHookEventName::PermissionRequest,
+        "PermissionRequest",
+    ),
     (WorkspaceHookEventName::PostToolUse, "PostToolUse"),
-    (WorkspaceHookEventName::PostToolUseFailure, "PostToolUseFailure"),
+    (
+        WorkspaceHookEventName::PostToolUseFailure,
+        "PostToolUseFailure",
+    ),
     (WorkspaceHookEventName::Stop, "Stop"),
 ];
 
@@ -229,16 +243,19 @@ pub fn resolve_workspace_hook_entries(
             let matchers = matchers_for(source.hooks.events.as_ref(), event);
             for (matcher_index, matcher) in matchers.iter().enumerate() {
                 for (hook_index, hook) in matcher.hooks.iter().enumerate() {
-                    let gates =
-                        resolve_workspace_hook_configured_gates(ResolveWorkspaceHookConfiguredGatesOptions {
+                    let gates = resolve_workspace_hook_configured_gates(
+                        ResolveWorkspaceHookConfiguredGatesOptions {
                             source_enabled: source.hooks.enabled,
                             declaration_enabled: hook_enabled(hook),
                             runtime_hooks_enabled: input.runtime_root.enabled,
-                        });
-                    let resolved_timeout_ms =
-                        resolve_workspace_hook_timeout_ms(hook, input.runtime_root.timeout_ms as f64);
-                    let hook_declaration_digest =
-                        create_workspace_hook_declaration_digest(CreateWorkspaceHookDeclarationDigestInput {
+                        },
+                    );
+                    let resolved_timeout_ms = resolve_workspace_hook_timeout_ms(
+                        hook,
+                        input.runtime_root.timeout_ms as f64,
+                    );
+                    let hook_declaration_digest = create_workspace_hook_declaration_digest(
+                        CreateWorkspaceHookDeclarationDigestInput {
                             source_relative_path: &source_relative_path,
                             source_discovery_order: source.discovery_order,
                             event,
@@ -248,7 +265,8 @@ pub fn resolve_workspace_hook_entries(
                             hook,
                             default_timeout_ms: input.runtime_root.timeout_ms as f64,
                             resolved_max_output_bytes: input.runtime_root.max_output_bytes,
-                        });
+                        },
+                    );
                     let (type_, args, async_, shell) = match hook {
                         WorkspaceHookDefinition::Process(process) => (
                             CanonicalWorkspaceHookType::Process,
@@ -424,7 +442,8 @@ pub struct CreateWorkspaceHookDeclarationDigestInput<'a> {
 pub fn create_workspace_hook_declaration_digest(
     input: CreateWorkspaceHookDeclarationDigestInput<'_>,
 ) -> String {
-    let resolved_timeout_ms = resolve_workspace_hook_timeout_ms(input.hook, input.default_timeout_ms);
+    let resolved_timeout_ms =
+        resolve_workspace_hook_timeout_ms(input.hook, input.default_timeout_ms);
     sha256(&canonical_declaration_payload(&input, resolved_timeout_ms))
 }
 
@@ -483,8 +502,11 @@ fn relative_path(from: &str, to: &str) -> String {
 }
 
 fn normalize_relative_source_path(workspace_path: &str, source_path: &str) -> String {
-    let value = relative_path(&resolve_path(&[workspace_path]), &resolve_path(&[source_path]))
-        .replace('\\', "/");
+    let value = relative_path(
+        &resolve_path(&[workspace_path]),
+        &resolve_path(&[source_path]),
+    )
+    .replace('\\', "/");
     if value.is_empty() {
         basename(source_path)
     } else {
@@ -552,14 +574,15 @@ mod tests {
             timeout_ms: 60_000,
             max_output_bytes: 32_768,
         };
-        let snapshot = build_workspace_hook_bundle_snapshot(BuildWorkspaceHookBundleSnapshotInput {
-            workspace_identity: "id",
-            workspace_path: "/w",
-            sources: &sources,
-            runtime_root,
-            discovered_at: Some("2026-01-01T00:00:00.000Z"),
-        })
-        .expect("hooks exist");
+        let snapshot =
+            build_workspace_hook_bundle_snapshot(BuildWorkspaceHookBundleSnapshotInput {
+                workspace_identity: "id",
+                workspace_path: "/w",
+                sources: &sources,
+                runtime_root,
+                discovered_at: Some("2026-01-01T00:00:00.000Z"),
+            })
+            .expect("hooks exist");
         assert_eq!(snapshot.hooks.len(), 3);
         assert_eq!(
             snapshot.hooks[0].review_item_id,
@@ -601,7 +624,10 @@ mod tests {
             .is_none()
         );
         assert_eq!(relative_path("/a/b", "/a/c/d"), "../c/d");
-        assert_eq!(normalize_relative_source_path("/w/x.json", "/w/x.json"), "x.json");
+        assert_eq!(
+            normalize_relative_source_path("/w/x.json", "/w/x.json"),
+            "x.json"
+        );
     }
 
     const PINNED_DECLARATION_DIGESTS: [&str; 3] = [

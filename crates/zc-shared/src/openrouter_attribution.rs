@@ -59,8 +59,12 @@ mod tests {
     // From test/openrouterAttribution.test.ts.
     #[test]
     fn recognises_https_open_router_base_urls() {
-        assert!(is_open_router_base_url(Some("https://openrouter.ai/api/v1")));
-        assert!(is_open_router_base_url(Some(" https://openrouter.ai/api/v1/ ")));
+        assert!(is_open_router_base_url(Some(
+            "https://openrouter.ai/api/v1"
+        )));
+        assert!(is_open_router_base_url(Some(
+            " https://openrouter.ai/api/v1/ "
+        )));
         assert!(is_open_router_base_url(Some(
             "https://gateway.openrouter.ai/api/v1"
         )));
@@ -69,7 +73,9 @@ mod tests {
     #[test]
     fn rejects_other_hosts_and_plain_http() {
         assert!(!is_open_router_base_url(Some("https://api.openai.com/v1")));
-        assert!(!is_open_router_base_url(Some("http://openrouter.ai/api/v1")));
+        assert!(!is_open_router_base_url(Some(
+            "http://openrouter.ai/api/v1"
+        )));
         assert!(!is_open_router_base_url(Some(
             "https://example.com/https://openrouter.ai"
         )));

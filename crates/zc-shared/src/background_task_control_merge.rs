@@ -87,7 +87,10 @@ mod tests {
             std::slice::from_ref(&completed),
         );
         assert_eq!(merged, vec![completed, agent]);
-        assert_eq!(merged[0].status, ZCodeBackgroundTaskControlStatus::Completed);
+        assert_eq!(
+            merged[0].status,
+            ZCodeBackgroundTaskControlStatus::Completed
+        );
         assert_eq!(merged[0].output_tail.as_deref(), Some("done"));
         assert_eq!(merged[1].status, ZCodeBackgroundTaskControlStatus::Running);
     }

@@ -182,11 +182,16 @@ mod tests {
         .expect("summary");
         assert_eq!(summary.version, 16);
         assert_eq!(summary.primary, Some(true));
-        assert!(workflow_artifact_summary(Some(&json!({"id": "a", "kind": "x", "version": 1})))
-            .is_none());
-        assert!(workflow_artifact_summary(Some(&json!({"id": "a", "kind": "file", "version": 0})))
-            .is_none());
-        let counted = count_tagged_report(Some(&[summary.clone()]), "a").expect("counted");
+        assert!(
+            workflow_artifact_summary(Some(&json!({"id": "a", "kind": "x", "version": 1})))
+                .is_none()
+        );
+        assert!(
+            workflow_artifact_summary(Some(&json!({"id": "a", "kind": "file", "version": 0})))
+                .is_none()
+        );
+        let counted =
+            count_tagged_report(Some(std::slice::from_ref(&summary)), "a").expect("counted");
         assert_eq!(counted[0].item_count, Some(1));
         assert_eq!(count_tagged_report(Some(&counted), "missing"), None);
         let republished = upsert_bounded_by_artifact_id(&counted, summary, 1);

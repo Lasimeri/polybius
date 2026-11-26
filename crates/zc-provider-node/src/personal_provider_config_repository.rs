@@ -33,8 +33,11 @@ use crate::provider_config_file_codec::{
 use crate::zcode_builtin_cache_paths::sha256_hex;
 
 /// Imports a legacy configuration when the file does not exist yet.
-pub type ImportLegacy =
-    Arc<dyn Fn(&CancelToken) -> Result<Option<ProviderConfigLayerUpdate>, ProviderNodeError> + Send + Sync>;
+pub type ImportLegacy = Arc<
+    dyn Fn(&CancelToken) -> Result<Option<ProviderConfigLayerUpdate>, ProviderNodeError>
+        + Send
+        + Sync,
+>;
 
 /// The polling interval of the file (`number | false`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -52,6 +55,12 @@ pub struct PersonalProviderConfigRecoveryEvent {
     pub error: ProviderNodeError,
 }
 
+/// Observes a recovery from an invalid file.
+pub type RecoveryListener = Arc<dyn Fn(&PersonalProviderConfigRecoveryEvent) + Send + Sync>;
+
+/// Observes the first failure of a polling streak.
+pub type PollingErrorListener = Arc<dyn Fn(&ProviderNodeError) + Send + Sync>;
+
 /// The options of [`NodePersonalProviderConfigRepository`].
 #[derive(Clone, Default)]
 pub struct NodePersonalProviderConfigRepositoryOptions {
@@ -60,9 +69,9 @@ pub struct NodePersonalProviderConfigRepositoryOptions {
     /// Imports a legacy configuration when the file is missing.
     pub import_legacy: Option<ImportLegacy>,
     /// Observes a recovery from an invalid file.
-    pub on_recovery: Option<Arc<dyn Fn(&PersonalProviderConfigRecoveryEvent) + Send + Sync>>,
+    pub on_recovery: Option<RecoveryListener>,
     /// Observes the first failure of a polling streak.
-    pub on_polling_error: Option<Arc<dyn Fn(&ProviderNodeError) + Send + Sync>>,
+    pub on_polling_error: Option<PollingErrorListener>,
     /// The polling interval (1 000 ms when absent).
     pub polling_interval_ms: Option<PollingIntervalMs>,
 }
@@ -79,8 +88,8 @@ struct State {
 struct Inner {
     file_path: String,
     import_legacy: Option<ImportLegacy>,
-    on_recovery: Option<Arc<dyn Fn(&PersonalProviderConfigRecoveryEvent) + Send + Sync>>,
-    on_polling_error: Option<Arc<dyn Fn(&ProviderNodeError) + Send + Sync>>,
+    on_recovery: Option<RecoveryListener>,
+    on_polling_error: Option<PollingErrorListener>,
     polling_interval_ms: Option<f64>,
     listeners: Listeners<str>,
     cancel: CancelToken,
@@ -98,11 +107,18 @@ fn disposed_error() -> ProviderNodeError {
 
 impl NodePersonalProviderConfigRepository {
     /// A repository; fails on a blank path or a non-positive interval.
-    pub fn new(options: NodePersonalProviderConfigRepositoryOptions) -> Result<Self, ProviderNodeError> {
+    pub fn new(
+        options: NodePersonalProviderConfigRepositoryOptions,
+    ) -> Result<Self, ProviderNodeError> {
         if options.file_path.trim().is_empty() {
-            return Err(ProviderNodeError::failed("Personal Provider Config filePath 不能为空"));
+            return Err(ProviderNodeError::failed(
+                "Personal Provider Config filePath 不能为空",
+            ));
         }
-        let polling_interval_ms = match options.polling_interval_ms.unwrap_or(PollingIntervalMs::Every(1_000.0)) {
+        let polling_interval_ms = match options
+            .polling_interval_ms
+            .unwrap_or(PollingIntervalMs::Every(1_000.0))
+        {
             PollingIntervalMs::Disabled => None,
             PollingIntervalMs::Every(interval) if interval > 0.0 => Some(interval),
             PollingIntervalMs::Every(_) => {
@@ -149,7 +165,10 @@ pub fn create_node_personal_provider_config_repository(
 }
 
 impl ProviderSource<Arc<ProviderConfigLayerSnapshot>> for NodePersonalProviderConfigRepository {
-    fn read(&self, cancel: &CancelToken) -> Result<Arc<ProviderConfigLayerSnapshot>, ProviderConfigError> {
+    fn read(
+        &self,
+        cancel: &CancelToken,
+    ) -> Result<Arc<ProviderConfigLayerSnapshot>, ProviderConfigError> {
         let inner = &self.inner;
         inner.assert_not_disposed()?;
         let result = inner.read_current(cancel);
@@ -236,7 +255,10 @@ impl Inner {
         }
     }
 
-    fn read_current(&self, cancel: &CancelToken) -> Result<ProviderConfigLayerSnapshot, ProviderNodeError> {
+    fn read_current(
+        &self,
+        cancel: &CancelToken,
+    ) -> Result<ProviderConfigLayerSnapshot, ProviderNodeError> {
         // Even pure reads of several processes competing for the exclusive lock would let slow
         // IO turn polling into lock timeouts. The file is replaced atomically through a
         // temporary file in the same directory, so a pure read sees a complete committed
@@ -263,7 +285,10 @@ impl Inner {
         )?
     }
 
-    fn read_locked(&self, cancel: &CancelToken) -> Result<ProviderConfigLayerSnapshot, ProviderNodeError> {
+    fn read_locked(
+        &self,
+        cancel: &CancelToken,
+    ) -> Result<ProviderConfigLayerSnapshot, ProviderNodeError> {
         let Some(file) = read_json_file_if_exists(&self.file_path)? else {
             let imported = match &self.import_legacy {
                 Some(import_legacy) => import_legacy(cancel)?,
@@ -307,7 +332,10 @@ impl Inner {
         }
     }
 
-    fn recover_invalid_file(&self, error: ProviderNodeError) -> Result<ProviderConfigLayerSnapshot, ProviderNodeError> {
+    fn recover_invalid_file(
+        &self,
+        error: ProviderNodeError,
+    ) -> Result<ProviderConfigLayerSnapshot, ProviderNodeError> {
         // An invalid file must be kept as it is, never backed up and overwritten with an empty
         // configuration; this process only degrades to an empty overlay in memory until the user
         // repairs the original file.
@@ -331,9 +359,12 @@ impl Inner {
         let weak = Arc::downgrade(this);
         let cancel = this.cancel.clone();
         let pause = Duration::from_secs_f64(interval / 1_000.0);
-        drop(zc_rt::registry::spawn("personal-provider-config-poll", move || {
-            poll_loop(&weak, &cancel, pause);
-        }));
+        drop(zc_rt::registry::spawn(
+            "personal-provider-config-poll",
+            move || {
+                poll_loop(&weak, &cancel, pause);
+            },
+        ));
     }
 
     fn poll_once(&self) {
@@ -349,7 +380,9 @@ impl Inner {
                         return;
                     }
                     state.polling_error_active = false;
-                    if state.disposed || state.observed_revision.as_deref() == Some(snapshot.revision.as_str()) {
+                    if state.disposed
+                        || state.observed_revision.as_deref() == Some(snapshot.revision.as_str())
+                    {
                         return;
                     }
                     state.observed_revision = Some(snapshot.revision);
@@ -400,7 +433,9 @@ fn poll_loop(weak: &Weak<Inner>, cancel: &CancelToken, pause: Duration) {
 fn read_json_file_if_exists(file_path: &str) -> Result<Option<Value>, ProviderNodeError> {
     match read_if_exists(Path::new(file_path))? {
         None => Ok(None),
-        Some(bytes) => Ok(Some(serde_json::from_str(&String::from_utf8_lossy(&bytes))?)),
+        Some(bytes) => Ok(Some(serde_json::from_str(&String::from_utf8_lossy(
+            &bytes,
+        ))?)),
     }
 }
 
@@ -414,7 +449,9 @@ fn empty_update() -> ProviderConfigLayerUpdate {
     }
 }
 
-fn snapshot_from_update(update: &ProviderConfigLayerUpdate) -> Result<ProviderConfigLayerSnapshot, ProviderNodeError> {
+fn snapshot_from_update(
+    update: &ProviderConfigLayerUpdate,
+) -> Result<ProviderConfigLayerSnapshot, ProviderNodeError> {
     let content = zc_json::stringify::to_string(&encode_provider_config_file(update)?);
     Ok(ProviderConfigLayerSnapshot {
         revision: sha256_hex(content.as_bytes()),
@@ -431,12 +468,14 @@ fn snapshot_from_update(update: &ProviderConfigLayerUpdate) -> Result<ProviderCo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zc_provider::config::provider_config::{ProviderConfig, ProviderConfigRule, ProviderGroup};
     use zc_json::Maybe;
+    use zc_provider::config::provider_config::{ProviderConfig, ProviderConfigRule, ProviderGroup};
 
     fn scratch_file(name: &str) -> String {
         let exe = std::env::current_exe().expect("the test executable has a path");
-        let base = exe.parent().expect("the test executable lives in a directory");
+        let base = exe
+            .parent()
+            .expect("the test executable lives in a directory");
         base.join(format!("q3-personal-{name}-{}", std::process::id()))
             .join("provider_config.json")
             .to_string_lossy()
@@ -445,11 +484,13 @@ mod tests {
 
     #[test]
     fn a_missing_file_reads_as_the_empty_layer_and_updates_are_persisted() {
-        let repository = NodePersonalProviderConfigRepository::new(NodePersonalProviderConfigRepositoryOptions {
-            file_path: scratch_file("update"),
-            polling_interval_ms: Some(PollingIntervalMs::Disabled),
-            ..NodePersonalProviderConfigRepositoryOptions::default()
-        })
+        let repository = NodePersonalProviderConfigRepository::new(
+            NodePersonalProviderConfigRepositoryOptions {
+                file_path: scratch_file("update"),
+                polling_interval_ms: Some(PollingIntervalMs::Disabled),
+                ..NodePersonalProviderConfigRepositoryOptions::default()
+            },
+        )
         .expect("the repository builds");
         let cancel = CancelToken::new();
         let empty = repository.read(&cancel).expect("a missing file reads");
@@ -486,13 +527,20 @@ mod tests {
 
     #[test]
     fn blank_paths_and_bad_intervals_are_refused() {
-        assert!(NodePersonalProviderConfigRepository::new(NodePersonalProviderConfigRepositoryOptions::default()).is_err());
         assert!(
-            NodePersonalProviderConfigRepository::new(NodePersonalProviderConfigRepositoryOptions {
-                file_path: "x".to_string(),
-                polling_interval_ms: Some(PollingIntervalMs::Every(0.0)),
-                ..NodePersonalProviderConfigRepositoryOptions::default()
-            })
+            NodePersonalProviderConfigRepository::new(
+                NodePersonalProviderConfigRepositoryOptions::default()
+            )
+            .is_err()
+        );
+        assert!(
+            NodePersonalProviderConfigRepository::new(
+                NodePersonalProviderConfigRepositoryOptions {
+                    file_path: "x".to_string(),
+                    polling_interval_ms: Some(PollingIntervalMs::Every(0.0)),
+                    ..NodePersonalProviderConfigRepositoryOptions::default()
+                }
+            )
             .is_err()
         );
     }

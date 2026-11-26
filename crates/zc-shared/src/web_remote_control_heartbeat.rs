@@ -28,7 +28,7 @@ fn safe_random(random: Option<&dyn Fn() -> f64>) -> f64 {
     if !value.is_finite() {
         return 0.0;
     }
-    value.max(0.0).min(0.999_999_999)
+    value.clamp(0.0, 0.999_999_999)
 }
 
 fn normalize_base(base_interval_ms: Option<f64>) -> f64 {
@@ -101,7 +101,8 @@ mod tests {
         let zero = || 0.0;
         let half = || 0.5;
         let top = || 0.999_999;
-        let cases: [(f64, Option<f64>, &dyn Fn() -> f64, i64); 5] = [
+        type Case<'a> = (f64, Option<f64>, &'a dyn Fn() -> f64, i64);
+        let cases: [Case<'_>; 5] = [
             (10_000.0, Some(2_000.0), &zero, 8_000),
             (10_000.0, Some(2_000.0), &half, 10_000),
             (10_000.0, Some(2_000.0), &top, 12_000),
@@ -121,10 +122,25 @@ mod tests {
         let zero = || 0.0;
         let half = || 0.5;
         let top = || 0.999_999;
-        assert_eq!(get_web_remote_control_reconnect_jitter_ms(Some(2_000.0), Some(&zero)), 0);
-        assert_eq!(get_web_remote_control_reconnect_jitter_ms(Some(2_000.0), Some(&half)), 1_000);
-        assert_eq!(get_web_remote_control_reconnect_jitter_ms(Some(2_000.0), Some(&top)), 2_000);
-        assert_eq!(get_web_remote_control_heartbeat_jitter_ms(None, None), 2_000);
-        assert_eq!(get_web_remote_control_heartbeat_jitter_ms(Some(f64::NAN), None), 2_000);
+        assert_eq!(
+            get_web_remote_control_reconnect_jitter_ms(Some(2_000.0), Some(&zero)),
+            0
+        );
+        assert_eq!(
+            get_web_remote_control_reconnect_jitter_ms(Some(2_000.0), Some(&half)),
+            1_000
+        );
+        assert_eq!(
+            get_web_remote_control_reconnect_jitter_ms(Some(2_000.0), Some(&top)),
+            2_000
+        );
+        assert_eq!(
+            get_web_remote_control_heartbeat_jitter_ms(None, None),
+            2_000
+        );
+        assert_eq!(
+            get_web_remote_control_heartbeat_jitter_ms(Some(f64::NAN), None),
+            2_000
+        );
     }
 }

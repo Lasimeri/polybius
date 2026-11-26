@@ -67,8 +67,10 @@ pub fn browser_point_schema() -> Schema {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct BrowserPoint {
     /// The x coordinate.
+    #[serde(with = "crate::zcode_task_types_core::js_number")]
     pub x: f64,
     /// The y coordinate.
+    #[serde(with = "crate::zcode_task_types_core::js_number")]
     pub y: f64,
 }
 
@@ -205,10 +207,18 @@ pub enum BrowserRecordingAction {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         selector: Option<String>,
         /// The x coordinate.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::zcode_task_types_core::js_number_opt"
+        )]
         x: Option<f64>,
         /// The y coordinate.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::zcode_task_types_core::js_number_opt"
+        )]
         y: Option<f64>,
         /// The button.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -238,10 +248,18 @@ pub enum BrowserRecordingAction {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         selector: Option<String>,
         /// The x coordinate.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::zcode_task_types_core::js_number_opt"
+        )]
         x: Option<f64>,
         /// The y coordinate.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::zcode_task_types_core::js_number_opt"
+        )]
         y: Option<f64>,
         /// The movement duration.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -254,8 +272,10 @@ pub enum BrowserRecordingAction {
     #[serde(rename = "move")]
     Move {
         /// The x coordinate.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         x: f64,
         /// The y coordinate.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         y: f64,
         /// The movement duration.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -268,9 +288,14 @@ pub enum BrowserRecordingAction {
     #[serde(rename = "scroll")]
     Scroll {
         /// The horizontal delta.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::zcode_task_types_core::js_number_opt"
+        )]
         delta_x: Option<f64>,
         /// The vertical delta.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         delta_y: f64,
         /// The scroll duration.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -286,10 +311,18 @@ pub enum BrowserRecordingAction {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         selector: Option<String>,
         /// The x coordinate.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::zcode_task_types_core::js_number_opt"
+        )]
         x: Option<f64>,
         /// The y coordinate.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::zcode_task_types_core::js_number_opt"
+        )]
         y: Option<f64>,
         /// The scroll duration.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -302,9 +335,14 @@ pub enum BrowserRecordingAction {
     #[serde(rename = "wheel")]
     Wheel {
         /// The horizontal delta.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::zcode_task_types_core::js_number_opt"
+        )]
         delta_x: Option<f64>,
         /// The vertical delta.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         delta_y: f64,
         /// How many wheel events.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -715,8 +753,10 @@ pub enum BrowserPlaywrightAction {
     #[serde(rename = "elementInfo")]
     ElementInfo {
         /// The x coordinate.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         x: f64,
         /// The y coordinate.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         y: f64,
         /// Whether non-interactable elements count.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -726,8 +766,10 @@ pub enum BrowserPlaywrightAction {
     #[serde(rename = "elementScreenshot")]
     ElementScreenshot {
         /// The x coordinate.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         x: f64,
         /// The y coordinate.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         y: f64,
         /// Whether non-interactable elements count.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1185,12 +1227,16 @@ pub fn browser_command_schema() -> Schema {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct BrowserScreenshotClip {
     /// The left edge.
+    #[serde(with = "crate::zcode_task_types_core::js_number")]
     pub x: f64,
     /// The top edge.
+    #[serde(with = "crate::zcode_task_types_core::js_number")]
     pub y: f64,
     /// The width.
+    #[serde(with = "crate::zcode_task_types_core::js_number")]
     pub width: f64,
     /// The height.
+    #[serde(with = "crate::zcode_task_types_core::js_number")]
     pub height: f64,
 }
 
@@ -1268,10 +1314,18 @@ pub enum BrowserCommand {
         #[serde(rename = "ref", default, skip_serializing_if = "Option::is_none")]
         ref_: Option<String>,
         /// The x coordinate.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::zcode_task_types_core::js_number_opt"
+        )]
         x: Option<f64>,
         /// The y coordinate.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::zcode_task_types_core::js_number_opt"
+        )]
         y: Option<f64>,
         /// The button.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1341,10 +1395,18 @@ pub enum BrowserCommand {
         #[serde(rename = "ref", default, skip_serializing_if = "Option::is_none")]
         ref_: Option<String>,
         /// The x coordinate.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::zcode_task_types_core::js_number_opt"
+        )]
         x: Option<f64>,
         /// The y coordinate.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::zcode_task_types_core::js_number_opt"
+        )]
         y: Option<f64>,
         /// The controlled tab.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1354,12 +1416,16 @@ pub enum BrowserCommand {
     #[serde(rename = "cuaScroll")]
     CuaScroll {
         /// The anchor x.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         x: f64,
         /// The anchor y.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         y: f64,
         /// The horizontal delta.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         scroll_x: f64,
         /// The vertical delta.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         scroll_y: f64,
         /// The modifiers.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1375,8 +1441,10 @@ pub enum BrowserCommand {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         node_id: Option<String>,
         /// The horizontal delta.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         scroll_x: f64,
         /// The vertical delta.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         scroll_y: f64,
         /// The controlled tab.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1412,10 +1480,18 @@ pub enum BrowserCommand {
         #[serde(rename = "ref", default, skip_serializing_if = "Option::is_none")]
         ref_: Option<String>,
         /// The x coordinate.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::zcode_task_types_core::js_number_opt"
+        )]
         x: Option<f64>,
         /// The y coordinate.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "crate::zcode_task_types_core::js_number_opt"
+        )]
         y: Option<f64>,
         /// The modifiers.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1487,8 +1563,10 @@ pub enum BrowserCommand {
     #[serde(rename = "elementInfo")]
     ElementInfo {
         /// The x coordinate.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         x: f64,
         /// The y coordinate.
+        #[serde(with = "crate::zcode_task_types_core::js_number")]
         y: f64,
         /// The controlled tab.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1751,6 +1829,7 @@ mod tests {
                 ]
             }}),
             json!({"method": "recordingStatus", "recordingId": "r", "outputPath": "out/a.WEBM"}),
+            json!({"method": "recordingStatus", "recordingId": "r", "outputPath": "a//b.webm"}),
         ];
         for value in commands {
             command_round_trip(value);
@@ -1769,7 +1848,11 @@ mod tests {
             json!({"method": "recordingStatus", "recordingId": "r", "outputPath": "/abs/a.webm"}),
             json!({"method": "recordingStatus", "recordingId": "r", "outputPath": "C:\\a.webm"}),
             json!({"method": "recordingStatus", "recordingId": "r", "outputPath": "a/../b.webm"}),
-            json!({"method": "recordingStatus", "recordingId": "r", "outputPath": "a//b.webm"}),
+            // `split(/[\\/]+/u)` merges repeated separators, so "a//b.webm" is accepted by the
+            // TypeScript (pinned by lanes/q1/pin_recording_path.ts) and sits in the round trip
+            // list; a "." segment or a trailing separator is what the segment rule rejects.
+            json!({"method": "recordingStatus", "recordingId": "r", "outputPath": "a/./b.webm"}),
+            json!({"method": "recordingStatus", "recordingId": "r", "outputPath": "a/b/"}),
             json!({"method": "recordingStatus", "recordingId": "r", "outputPath": "a/b.mp4"}),
             json!({"method": "unknown"}),
         ];

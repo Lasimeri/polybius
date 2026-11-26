@@ -211,7 +211,9 @@ mod tests {
     #[test]
     fn v1_files_read_as_v2_with_empty_decisions() {
         let v1 = json!({"version": 1, "deviceMid": "mid", "entries": [entry()]});
-        let parsed = onboarding_record_file_schema().parse(&v1).expect("accepted");
+        let parsed = onboarding_record_file_schema()
+            .parse(&v1)
+            .expect("accepted");
         assert_eq!(
             zc_json::stringify::to_string(&parsed),
             zc_json::stringify::to_string(
@@ -220,7 +222,10 @@ mod tests {
         );
         let typed: OnboardingRecordFile = zc_schema::typed::from_value(parsed).expect("typed");
         assert_eq!(typed.version, 2);
-        assert_eq!(typed.entries[0].interface_mode, Some(OnboardingInterfaceMode::Coding));
+        assert_eq!(
+            typed.entries[0].interface_mode,
+            Some(OnboardingInterfaceMode::Coding)
+        );
     }
 
     #[test]
@@ -228,14 +233,18 @@ mod tests {
         let v2 = json!({"version": 2, "deviceMid": "mid", "entries": [], "decisions": [
             {"userId": "u", "status": "dismissed", "reason": "user_closed",
              "decidedAt": "2026-01-01T00:00:00.000Z"}]});
-        let parsed = onboarding_record_file_schema().parse(&v2).expect("accepted");
+        let parsed = onboarding_record_file_schema()
+            .parse(&v2)
+            .expect("accepted");
         let typed: OnboardingRecordFile = zc_schema::typed::from_value(parsed).expect("typed");
         assert_eq!(serde_json::to_value(&typed).expect("serializes"), v2);
         let mut bad = entry();
         bad["occupation"] = json!("");
         assert!(!onboarding_record_entry_schema().safe_parse(&bad).success);
-        assert!(!onboarding_record_file_schema()
-            .safe_parse(&json!({"version": 3, "deviceMid": "m", "entries": []}))
-            .success);
+        assert!(
+            !onboarding_record_file_schema()
+                .safe_parse(&json!({"version": 3, "deviceMid": "m", "entries": []}))
+                .success
+        );
     }
 }

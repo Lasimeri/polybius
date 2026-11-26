@@ -13,13 +13,14 @@
 //!
 //! Each of the four numbers of a cell answers one question, and all four describe **the present
 //! moment** (not a historical total):
-//!   - `actors`: how many subagents of this birth phase are **not on the table right now**,
-//!     whether refused, evicted, or orphans settled at birth. It goes up and down: an evicted
-//!     subagent returns to the table the next time it is dispatched (the activation of
-//!     workflow-runs-eviction.ts), and at that moment this cell has to come down again;
-//!   - `actorsSettled` / `actorsFailed`: those of them that have **ended**, and that ended in
-//!     failure;
-//!   - `settled`: the number of off-table **settled nodes** booked on this cell.
+//! - `actors`: how many subagents of this birth phase are **not on the table right now**,
+//!   whether refused, evicted, or orphans settled at birth. It goes up and down: an evicted
+//!   subagent returns to the table the next time it is dispatched (the activation of
+//!   workflow-runs-eviction.ts), and at that moment this cell has to come down again;
+//! - `actorsSettled` / `actorsFailed`: those of them that have **ended**, and that ended in
+//!   failure;
+//! - `settled`: the number of off-table **settled nodes** booked on this cell.
+//!
 //! A cell whose four numbers are all zero is dropped, and when the last cell goes too the whole
 //! key disappears, the same rule as the rest of this family's "absent when none".
 //!
@@ -91,10 +92,9 @@ pub fn add_to_unlisted_bucket(
         base.map_or(0, |b| read(b.actors_settled)) + delta.actors_settled.unwrap_or(0),
     )
     .min(actors);
-    let actors_failed = at_least_zero(
-        base.map_or(0, |b| read(b.actors_failed)) + delta.actors_failed.unwrap_or(0),
-    )
-    .min(actors_settled);
+    let actors_failed =
+        at_least_zero(base.map_or(0, |b| read(b.actors_failed)) + delta.actors_failed.unwrap_or(0))
+            .min(actors_settled);
     let settled = at_least_zero(base.map_or(0, |b| b.settled as i64) + delta.settled.unwrap_or(0));
     if actors == 0 && actors_settled == 0 && actors_failed == 0 && settled == 0 {
         let Some(index) = index else {

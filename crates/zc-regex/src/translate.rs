@@ -21,17 +21,26 @@
 //! # Errors
 //!
 //! Lookahead, lookbehind, backreferences (`\1`, `\k<name>`) and the `v` flag give
-//! `RegexError::Unsupported`; the `regex` crate has no such constructs. Everything the
-//! ECMAScript grammar rejects gives `RegexError::Syntax` with V8's message text.
+//! `RegexError::Unsupported`; the `regex` crate has no such constructs (`JsRegex::new` then
+//! compiles the first three with [`crate::backtrack`]). Everything the ECMAScript grammar
+//! rejects gives `RegexError::Syntax` with V8's message text.
+//!
+//! # Case-insensitive matching
+//!
+//! `i` follows ECMAScript `Canonicalize`. With `u` it is Unicode simple case folding, which is
+//! the `regex` crate's `(?i)`. Without `u` a character canonicalizes to its uppercase when that
+//! is one UTF-16 code unit, except that a non-ASCII character never canonicalizes to an ASCII
+//! one (U+212A KELVIN SIGN does not match `k`, U+017F does not match `s`, U+0131 does not match
+//! `i`), and astral characters only match themselves; the translator writes every literal and
+//! class out as its equivalence class under that rule instead of using `(?i)`.
 //!
 //! # Known differences from JavaScript
 //!
 //! - The engine works on code points. Without the `u` flag JavaScript works on UTF-16 code
 //!   units, so `.` matches half of an astral character and `/^.$/.test("\u{1F600}")` is false
 //!   there; here it is true. A lone surrogate escape (`\uD800`) can never match a Rust string.
-//! - With `i`, the `regex` crate always uses Unicode simple case folding (the rule of `u`+`i`).
-//!   JavaScript without `u` folds with `toUpperCase`, so there `k` does not match U+212A (the
-//!   Kelvin sign), `s` does not match U+017F and `\w` does not match either.
+//! - `\b` and `\B` use the ASCII word set even with `iu`, where JavaScript also counts U+017F
+//!   and U+212A as word characters.
 //! - With `m`, `^` and `$` see `\n`, `\r` and `\r\n` as line breaks (CRLF is one break), not
 //!   U+2028 and U+2029, and there is no empty line between the `\r` and the `\n` of a CRLF.
 //! - Captures of an earlier iteration of a repeated group are not reset at the next iteration
@@ -42,7 +51,9 @@
 //!   JavaScript negates and then folds: `/\P{Lu}/iu.test("A")` is true there and false here.
 //!   Properties closed under case folding (`\P{L}`, `\P{Nd}`) and `[^\p{X}]` agree.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::sync::OnceLock;
 
 pub use crate::js_regex::RegexError;
 
@@ -179,6 +190,9 @@ struct Parser {
     pos: usize,
     unicode: bool,
     dot_all: bool,
+    /// `i` without `u`: literals and classes are widened to their equivalence classes under the
+    /// ECMAScript Canonicalize of non-Unicode mode (see [`canonicalize_non_unicode`]).
+    fold_upper: bool,
     total_groups: usize,
     has_named_groups: bool,
     names: Vec<Option<String>>,
@@ -195,7 +209,7 @@ struct Parser {
 /// Counts capture groups and finds out whether any is named, without parsing: a decimal escape
 /// is a backreference only when its number does not exceed the group count, and `\k` means a
 /// named reference only when the pattern has named groups.
-fn prescan(chars: &[char]) -> (usize, bool) {
+pub(crate) fn prescan(chars: &[char]) -> (usize, bool) {
     let mut groups = 0usize;
     let mut named = false;
     let mut in_class = false;
@@ -267,15 +281,106 @@ fn push_class_range(body: &mut String, low: u32, high: u32) {
     }
 }
 
-fn is_group_name_start(c: char) -> bool {
+pub(crate) fn is_group_name_start(c: char) -> bool {
     c == '$' || c == '_' || c.is_alphabetic()
 }
 
-fn is_group_name_part(c: char) -> bool {
+pub(crate) fn is_group_name_part(c: char) -> bool {
     c == '$' || c == '_' || c == '\u{200C}' || c == '\u{200D}' || c.is_alphanumeric()
 }
 
+/// ECMAScript `Canonicalize` without the `u` flag: the uppercase of the character when it is a
+/// single UTF-16 code unit, except that a non-ASCII character never canonicalizes to an ASCII
+/// one (so U+212A and U+017F keep themselves). An astral character is two code units to
+/// JavaScript, and a surrogate has no case, so it canonicalizes to itself.
+pub(crate) fn canonicalize_non_unicode(c: char) -> char {
+    if u32::from(c) > 0xFFFF {
+        return c;
+    }
+    let mut upper = c.to_uppercase();
+    let (Some(single), None) = (upper.next(), upper.next()) else {
+        return c;
+    };
+    if u32::from(single) > 0xFFFF || (!c.is_ascii() && single.is_ascii()) {
+        return c;
+    }
+    single
+}
+
+/// The equivalence classes of [`canonicalize_non_unicode`] that have more than one member.
+struct FoldTable {
+    classes: Vec<Vec<u32>>,
+    class_of: HashMap<u32, usize>,
+}
+
+fn fold_table() -> &'static FoldTable {
+    static TABLE: OnceLock<FoldTable> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut by_canonical: HashMap<char, Vec<u32>> = HashMap::new();
+        for c in (0u32..=0xFFFF).filter_map(char::from_u32) {
+            by_canonical
+                .entry(canonicalize_non_unicode(c))
+                .or_default()
+                .push(u32::from(c));
+        }
+        let mut classes: Vec<Vec<u32>> = by_canonical
+            .into_values()
+            .filter(|members| members.len() > 1)
+            .collect();
+        classes.sort_unstable();
+        let mut class_of = HashMap::new();
+        for (index, members) in classes.iter().enumerate() {
+            for member in members {
+                class_of.insert(*member, index);
+            }
+        }
+        FoldTable { classes, class_of }
+    })
+}
+
+/// Adds to a class body every character that canonicalizes like one of its members (the class
+/// semantics of `i` without `u`: a character matches when some member has its canonical form).
+fn widen_class_body(body: &mut String) {
+    let Ok(class) = regex::Regex::new(&format!("\\A[{body}]\\z")) else {
+        return;
+    };
+    let mut buffer = [0u8; 4];
+    let mut added = String::new();
+    for members in &fold_table().classes {
+        let hits: Vec<bool> = members
+            .iter()
+            .map(|member| {
+                char::from_u32(*member).is_some_and(|c| class.is_match(c.encode_utf8(&mut buffer)))
+            })
+            .collect();
+        if hits.iter().any(|hit| *hit) && !hits.iter().all(|hit| *hit) {
+            for (member, hit) in members.iter().zip(&hits) {
+                if !hit {
+                    push_class_range(&mut added, *member, *member);
+                }
+            }
+        }
+    }
+    body.push_str(&added);
+}
+
 impl Parser {
+    /// A literal code point outside a class; under `i` without `u`, the class of every
+    /// character with the same canonical form.
+    fn literal(&mut self, code_point: u32) {
+        if self.fold_upper
+            && let Some(index) = fold_table().class_of.get(&code_point)
+        {
+            self.out.push('[');
+            for member in &fold_table().classes[*index] {
+                push_class_range(&mut self.out, *member, *member);
+            }
+            self.out.push(']');
+            return;
+        }
+        push_literal(&mut self.out, code_point);
+    }
+
     fn peek(&self) -> Option<char> {
         self.chars.get(self.pos).copied()
     }
@@ -381,18 +486,18 @@ impl Parser {
                 if self.unicode {
                     return syntax("Incomplete quantifier");
                 }
-                push_literal(&mut self.out, u32::from('{'));
+                self.literal(u32::from('{'));
                 Atom::Quantifiable
             }
             '}' | ']' => {
                 if self.unicode {
                     return syntax("Lone quantifier brackets");
                 }
-                push_literal(&mut self.out, u32::from(c));
+                self.literal(u32::from(c));
                 Atom::Quantifiable
             }
             other => {
-                push_literal(&mut self.out, u32::from(other));
+                self.literal(u32::from(other));
                 Atom::Quantifiable
             }
         };
@@ -566,21 +671,17 @@ impl Parser {
                 self.out.push_str(&set);
             }
             'k' if self.unicode || self.has_named_groups => {
-                // `\k<name>`: a backreference when well formed, an error otherwise.
+                // `\k<name>`: a backreference when well formed, an error otherwise (V8: a
+                // missing `<` is an invalid reference, a bad name after it an invalid name).
                 if !self.eat('<') {
                     return syntax("Invalid named reference");
                 }
-                let name = self
-                    .parse_group_name()
-                    .or(syntax("Invalid named reference"))?;
-                if name.is_empty() {
-                    return syntax("Invalid named reference");
-                }
+                self.parse_group_name()?;
                 return Err(Fail::Unsupported("backreference"));
             }
             _ => {
                 let code_point = self.char_escape(c, false)?;
-                push_literal(&mut self.out, code_point);
+                self.literal(code_point);
             }
         }
         Ok(Atom::Quantifiable)
@@ -603,10 +704,10 @@ impl Parser {
         }
         let digit = first.to_digit(10).unwrap_or(0);
         if digit >= 8 {
-            push_literal(&mut self.out, u32::from(first));
+            self.literal(u32::from(first));
         } else {
             let code_point = self.read_octal(digit);
-            push_literal(&mut self.out, code_point);
+            self.literal(code_point);
         }
         Ok(())
     }
@@ -802,6 +903,9 @@ impl Parser {
                 }
             }
         }
+        if self.fold_upper && !body.is_empty() {
+            widen_class_body(&mut body);
+        }
         if body.is_empty() {
             self.out.push_str(if negated { ANY } else { NEVER });
         } else {
@@ -855,6 +959,7 @@ pub fn translate(source: &str, flags: &Flags) -> Result<Translation, RegexError>
         pos: 0,
         unicode: flags.unicode,
         dot_all: flags.dot_all,
+        fold_upper: flags.ignore_case && !flags.unicode,
         total_groups,
         has_named_groups,
         names: Vec::new(),
@@ -885,7 +990,9 @@ pub fn translate(source: &str, flags: &Flags) -> Result<Translation, RegexError>
     }
     let mut pattern = String::with_capacity(parser.out.len() + 8);
     let mut inline = String::new();
-    if flags.ignore_case {
+    // With `u` the `regex` crate's simple case folding is the ECMAScript rule; without `u` the
+    // literals and classes were already widened to their Canonicalize equivalence classes.
+    if flags.ignore_case && flags.unicode {
         inline.push('i');
     }
     if flags.multiline {
@@ -1152,8 +1259,10 @@ mod tests {
             ("a.b", "s", "a(?s:.)b"),
             ("^a$", "", "^a$"),
             ("^a$", "m", "(?mR)^a$"),
-            ("a", "i", "(?i)a"),
-            ("a", "im", "(?imR)a"),
+            ("a", "i", "[\\x{41}\\x{61}]"),
+            ("a", "iu", "(?i)a"),
+            ("a", "im", "(?mR)[\\x{41}\\x{61}]"),
+            ("[k-l]", "i", "[\\x{6B}-\\x{6C}\\x{4B}\\x{4C}]"),
             ("\\bx\\B", "", "(?-u:\\b)x(?-u:\\B)"),
             ("\\d\\D", "", "[0-9][^0-9]"),
             ("\\w\\W", "", "[0-9A-Za-z_][^0-9A-Za-z_]"),

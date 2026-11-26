@@ -88,7 +88,10 @@ mod tests {
     #[test]
     fn descriptor_resolves_entries() {
         let runtime = get_zcode_agent_runtime();
-        assert_eq!((runtime.resolve_entry_segments)("win32"), ["zcode-agent.exe"]);
+        assert_eq!(
+            (runtime.resolve_entry_segments)("win32"),
+            ["zcode-agent.exe"]
+        );
         assert_eq!((runtime.resolve_entry_segments)("linux"), ["zcode-agent"]);
         assert_eq!(runtime.resolve_node_bundle_segments(), ["zcode.cjs"]);
         assert_eq!(runtime.spawn_args, ["app-server", "--stdio"]);

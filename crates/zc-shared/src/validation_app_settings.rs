@@ -19,9 +19,10 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use zc_schema::schema::url;
 use zc_schema::{
     Schema, array, boolean, discriminated_union, enum_, literal, number, object, partial_record,
-    preprocess, record, string, union, unknown, url,
+    preprocess, record, string, union, unknown,
 };
 
 use crate::app_runtime_preferences::app_tool_search_mode_schema;
@@ -434,7 +435,10 @@ fn migrate_remote_boundary_intro_acknowledgement(value: Value) -> Value {
     // An acknowledged 3 migrates to the new field while the old field's contract is restored;
     // only narrowing the schema would make the fixed version lose the settings of a stored 3.
     raw.insert("remoteBoundaryOnboardingVersion".to_string(), json!(2));
-    raw.insert("remoteBoundaryIntroAcknowledgedVersion".to_string(), json!(1));
+    raw.insert(
+        "remoteBoundaryIntroAcknowledgedVersion".to_string(),
+        json!(1),
+    );
     Value::Object(raw)
 }
 
@@ -442,7 +446,11 @@ fn migrate_task_auto_archive_reset(value: Value) -> Value {
     let Value::Object(mut raw) = value else {
         return value;
     };
-    if raw.get("taskAutoArchiveResetVersion").and_then(Value::as_f64) == Some(1.0) {
+    if raw
+        .get("taskAutoArchiveResetVersion")
+        .and_then(Value::as_f64)
+        == Some(1.0)
+    {
         return Value::Object(raw);
     }
     // With the old version the switch could be on without ever having run; carrying it over
@@ -741,7 +749,10 @@ fn app_settings_object_schema() -> Schema {
             "shortcutBindings",
             record(string(), array(string())).optional(),
         ),
-        ("localePreference", locale_preference_schema().default_("system")),
+        (
+            "localePreference",
+            locale_preference_schema().default_("system"),
+        ),
         ("terminalInheritSystemProfile", boolean().default_(true)),
         ("terminalFontFamily", non_empty_string_schema().optional()),
         (
@@ -808,12 +819,18 @@ fn app_settings_object_schema() -> Schema {
             boolean().default_(true),
         ),
         ("modelIoFullRetentionEnabled", boolean().default_(false)),
-        ("dynamicWorkflowMode", dynamic_workflow_mode_setting_schema()),
+        (
+            "dynamicWorkflowMode",
+            dynamic_workflow_mode_setting_schema(),
+        ),
         (
             "enabledBuiltinAgentCliProviders",
             enabled_builtin_agent_cli_providers_schema().default_(enabled_agent_providers()),
         ),
-        ("startPlanRecommendationDismissed", boolean().default_(false)),
+        (
+            "startPlanRecommendationDismissed",
+            boolean().default_(false),
+        ),
         (
             "providerFamilyConnectionSelections",
             provider_family_connection_selection_settings_schema().default_(json!({})),
@@ -836,8 +853,14 @@ fn app_settings_object_schema() -> Schema {
             boolean().default_(false),
         ),
         ("nativeSearchEnhancementsEnabled", boolean().default_(true)),
-        ("toolSearchMode", app_tool_search_mode_schema().default_("off")),
-        ("onboardingOccupation", app_settings_occupation_schema().nullish()),
+        (
+            "toolSearchMode",
+            app_tool_search_mode_schema().default_("off"),
+        ),
+        (
+            "onboardingOccupation",
+            app_settings_occupation_schema().nullish(),
+        ),
         ("proactiveSuggestionsEnabled", boolean().optional()),
         ("memoryEnabled", boolean().default_(false)),
         (
@@ -886,7 +909,10 @@ fn app_settings_object_schema() -> Schema {
             "remoteBoundaryIntroAcknowledgedVersion",
             literal(1).optional(),
         ),
-        ("lastActiveTabIndex", number().int().nonnegative().default_(0)),
+        (
+            "lastActiveTabIndex",
+            number().int().nonnegative().default_(0),
+        ),
         (
             "lastActiveTaskByWorkspace",
             record(string(), string()).optional(),
@@ -915,7 +941,10 @@ fn app_settings_object_schema() -> Schema {
             "webRemoteControlLastEnabledContext",
             web_remote_control_last_enabled_context_schema().optional(),
         ),
-        ("zcodeEndpointOrigin", zcode_endpoint_origin_schema().optional()),
+        (
+            "zcodeEndpointOrigin",
+            zcode_endpoint_origin_schema().optional(),
+        ),
         // The official service switches must be registered in the storage schema: only in the
         // patch schema they would be stripped by zod when written; the switch would seem to
         // toggle but never read back, and the UI snaps back right after a click.
@@ -1056,7 +1085,10 @@ pub fn app_settings_patch_schema() -> Schema {
             )
             .optional(),
         ),
-        ("sourceServers", array(source_server_record_schema()).optional()),
+        (
+            "sourceServers",
+            array(source_server_record_schema()).optional(),
+        ),
         (
             "connectionProfiles",
             array(connection_profile_schema()).optional(),
@@ -1079,7 +1111,10 @@ pub fn app_settings_patch_schema() -> Schema {
             "remoteBoundaryIntroAcknowledgedVersion",
             literal(1).optional(),
         ),
-        ("lastActiveTabIndex", number().int().nonnegative().optional()),
+        (
+            "lastActiveTabIndex",
+            number().int().nonnegative().optional(),
+        ),
         (
             "lastActiveTaskByWorkspace",
             record(string(), string()).optional(),
@@ -1093,8 +1128,7 @@ pub fn app_settings_patch_schema() -> Schema {
         ("autoDownloadAndInstallUpdates", boolean().optional()),
         (
             "skippedElectronUpdateVersions",
-            partial_record(electron_release_channel_schema(), non_empty_string_schema())
-                .optional(),
+            partial_record(electron_release_channel_schema(), non_empty_string_schema()).optional(),
         ),
         ("settingsSyncFirstRunPromptHandled", boolean().optional()),
         (
@@ -1109,7 +1143,10 @@ pub fn app_settings_patch_schema() -> Schema {
             "webRemoteControlLastEnabledContext",
             web_remote_control_last_enabled_context_schema().optional(),
         ),
-        ("zcodeEndpointOrigin", zcode_endpoint_origin_schema().optional()),
+        (
+            "zcodeEndpointOrigin",
+            zcode_endpoint_origin_schema().optional(),
+        ),
     ])
 }
 
@@ -1169,6 +1206,9 @@ mod tests {
             "mode": "shell", "dialect": "git-bash", "id": "i", "label": "l", "path": "p"
         }))
         .expect("selection");
-        assert!(matches!(selection, IntegratedTerminalShellSelection::Shell { .. }));
+        assert!(matches!(
+            selection,
+            IntegratedTerminalShellSelection::Shell { .. }
+        ));
     }
 }

@@ -23,11 +23,12 @@ use zc_provider::sources::{ProviderSource, Subscription};
 use zc_rt::{CancelReason, CancelToken};
 
 use crate::endpoint_scoped_zcode_builtin_source::{
-    EndpointScopedZCodeBuiltinSource, EndpointScopedZCodeBuiltinSourceOptions, ResolveEndpointOrigin,
+    EndpointScopedZCodeBuiltinSource, EndpointScopedZCodeBuiltinSourceOptions,
+    ResolveEndpointOrigin,
 };
 use crate::personal_provider_config_repository::{
     NodePersonalProviderConfigRepository, NodePersonalProviderConfigRepositoryOptions,
-    PersonalProviderConfigRecoveryEvent, PollingIntervalMs,
+    PollingIntervalMs, RecoveryListener,
 };
 use crate::provider_config_file_codec::ProviderNodeError;
 use crate::retired_zhipu_provider_migration::create_retired_zhipu_provider_migration_update;
@@ -60,7 +61,10 @@ pub struct ZCodeBuiltinEnvironmentOptions {
 
 /// Imports a legacy personal configuration from the Built-in layer.
 pub type ImportLegacyFromBuiltin = Arc<
-    dyn Fn(&ProviderConfigLayerSnapshot, &CancelToken) -> Result<Option<ProviderConfigLayerUpdate>, ProviderNodeError>
+    dyn Fn(
+            &ProviderConfigLayerSnapshot,
+            &CancelToken,
+        ) -> Result<Option<ProviderConfigLayerUpdate>, ProviderNodeError>
         + Send
         + Sync,
 >;
@@ -85,7 +89,7 @@ pub struct NodeProviderConfigRuntimeOptions {
     /// Observes a failed background refresh.
     pub on_zcode_builtin_refresh_error: Option<ErrorListener>,
     /// Observes a recovered invalid personal file.
-    pub on_personal_config_recovery: Option<Arc<dyn Fn(&PersonalProviderConfigRecoveryEvent) + Send + Sync>>,
+    pub on_personal_config_recovery: Option<RecoveryListener>,
     /// Observes a failing personal file poll.
     pub on_personal_config_polling_error: Option<ErrorListener>,
     /// The personal file.
@@ -117,7 +121,10 @@ impl ZCodeBuiltinSource {
         }
     }
 
-    fn read(&self, cancel: &CancelToken) -> Result<Arc<ProviderConfigLayerSnapshot>, ProviderNodeError> {
+    fn read(
+        &self,
+        cancel: &CancelToken,
+    ) -> Result<Arc<ProviderConfigLayerSnapshot>, ProviderNodeError> {
         Ok(self.as_source().read(cancel)?)
     }
 
@@ -187,7 +194,12 @@ impl NodeProviderConfigRuntime {
         let import_legacy = options.import_legacy.clone().map(|import_legacy| {
             let source = zcode_builtin_source.clone();
             let import: crate::personal_provider_config_repository::ImportLegacy =
-                Arc::new(move |cancel: &CancelToken| import_legacy(&source.read(cancel)?, cancel));
+                Arc::new(
+                    move |cancel: &CancelToken| -> Result<Option<ProviderConfigLayerUpdate>, ProviderNodeError> {
+                        let builtin = source.read(cancel)?;
+                        import_legacy(&builtin, cancel)
+                    },
+                );
             import
         });
         let personal_repository = Arc::new(NodePersonalProviderConfigRepository::new(
@@ -199,10 +211,12 @@ impl NodeProviderConfigRuntime {
                 polling_interval_ms: options.personal_polling_interval_ms,
             },
         )?);
-        let config_service = Arc::new(ProviderConfigService::new(ProviderConfigServiceDependencies {
-            zcode_builtin_source: zcode_builtin_source.as_source(),
-            personal_repository: personal_repository.clone(),
-        }));
+        let config_service = Arc::new(ProviderConfigService::new(
+            ProviderConfigServiceDependencies {
+                zcode_builtin_source: zcode_builtin_source.as_source(),
+                personal_repository: personal_repository.clone(),
+            },
+        ));
         Ok(NodeProviderConfigRuntime {
             config_service,
             inner: Arc::new(Inner {
@@ -216,13 +230,18 @@ impl NodeProviderConfigRuntime {
                 cancel: CancelToken::new(),
             }),
             personal_repository,
-            on_retired_provider_migration_error: options.on_retired_provider_migration_error.clone(),
+            on_retired_provider_migration_error: options
+                .on_retired_provider_migration_error
+                .clone(),
             started: Mutex::new(false),
         })
     }
 
     /// The active path of the Built-in release.
-    pub fn resolve_zcode_builtin_active_file_path(&self, cancel: &CancelToken) -> Result<String, ProviderNodeError> {
+    pub fn resolve_zcode_builtin_active_file_path(
+        &self,
+        cancel: &CancelToken,
+    ) -> Result<String, ProviderNodeError> {
         match &self.inner.zcode_builtin_source {
             ZCodeBuiltinSource::Node(source) => Ok(source.active_file_path().to_string()),
             ZCodeBuiltinSource::EndpointScoped(source) => source.resolve_active_file_path(cancel),
@@ -259,7 +278,9 @@ impl NodeProviderConfigRuntime {
     /// checks.
     pub fn start(&self, cancel: &CancelToken) -> Result<(), ProviderNodeError> {
         if self.inner.disposed.load(Ordering::SeqCst) {
-            return Err(ProviderNodeError::failed("NodeProviderConfigRuntime 已 dispose"));
+            return Err(ProviderNodeError::failed(
+                "NodeProviderConfigRuntime 已 dispose",
+            ));
         }
         let mut started = self.lock_started();
         if *started {
@@ -275,7 +296,10 @@ impl NodeProviderConfigRuntime {
         // A managed worker has neither a download configuration nor a recovery owner and gets
         // no periodic task.
         let periodic = self.inner.remote_synchronizer.is_some()
-            || matches!(self.inner.zcode_builtin_source, ZCodeBuiltinSource::EndpointScoped(_))
+            || matches!(
+                self.inner.zcode_builtin_source,
+                ZCodeBuiltinSource::EndpointScoped(_)
+            )
             || !self
                 .inner
                 .check_listeners
@@ -302,7 +326,11 @@ impl NodeProviderConfigRuntime {
     }
 
     /// Refreshes the Built-in release from the remote side.
-    pub fn refresh_zcode_builtin(&self, force: bool, cancel: &CancelToken) -> Result<ZCodeBuiltinRefreshResult, ProviderNodeError> {
+    pub fn refresh_zcode_builtin(
+        &self,
+        force: bool,
+        cancel: &CancelToken,
+    ) -> Result<ZCodeBuiltinRefreshResult, ProviderNodeError> {
         self.inner.refresh_zcode_builtin(force, cancel)
     }
 
@@ -330,14 +358,16 @@ impl NodeProviderConfigRuntime {
             // taken before the lock cannot overwrite another writer.
             self.personal_repository.update(
                 &mut |current| {
-                    Ok(create_retired_zhipu_provider_migration_update(current, &zcode_builtin)
-                        .unwrap_or_else(|| ProviderConfigLayerUpdate {
-                            providers: current.providers.clone(),
-                            provider_templates: current.provider_templates.clone(),
-                            models: current.models.clone(),
-                            provider_order: current.provider_order.clone(),
-                            default_model_selection: current.default_model_selection.clone(),
-                        }))
+                    Ok(
+                        create_retired_zhipu_provider_migration_update(current, &zcode_builtin)
+                            .unwrap_or_else(|| ProviderConfigLayerUpdate {
+                                providers: current.providers.clone(),
+                                provider_templates: current.provider_templates.clone(),
+                                models: current.models.clone(),
+                                provider_order: current.provider_order.clone(),
+                                default_model_selection: current.default_model_selection.clone(),
+                            }),
+                    )
                 },
                 cancel,
             )?;
@@ -357,9 +387,9 @@ impl NodeProviderConfigRuntime {
         if self.inner.disposed.swap(true, Ordering::SeqCst) {
             return;
         }
-        self.inner
-            .cancel
-            .cancel(CancelReason::Other("NodeProviderConfigRuntime 已 dispose".to_string()));
+        self.inner.cancel.cancel(CancelReason::Other(
+            "NodeProviderConfigRuntime 已 dispose".to_string(),
+        ));
         self.inner
             .check_listeners
             .lock()
@@ -375,13 +405,19 @@ impl NodeProviderConfigRuntime {
 }
 
 impl Inner {
-    fn refresh_zcode_builtin(&self, force: bool, cancel: &CancelToken) -> Result<ZCodeBuiltinRefreshResult, ProviderNodeError> {
+    fn refresh_zcode_builtin(
+        &self,
+        force: bool,
+        cancel: &CancelToken,
+    ) -> Result<ZCodeBuiltinRefreshResult, ProviderNodeError> {
         if self.disposed.load(Ordering::SeqCst) {
             return Ok(ZCodeBuiltinRefreshResult::Disposed);
         }
         match (&self.zcode_builtin_source, &self.remote_synchronizer) {
             (ZCodeBuiltinSource::EndpointScoped(source), _) => source.refresh(force, cancel),
-            (ZCodeBuiltinSource::Node(_), Some(synchronizer)) => synchronizer.refresh(force, cancel),
+            (ZCodeBuiltinSource::Node(_), Some(synchronizer)) => {
+                synchronizer.refresh(force, cancel)
+            }
             (ZCodeBuiltinSource::Node(_), None) => Ok(ZCodeBuiltinRefreshResult::Skipped),
         }
     }

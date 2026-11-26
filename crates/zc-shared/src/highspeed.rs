@@ -378,7 +378,7 @@ pub enum HighspeedPrepareTurnResult {
         next_draw_at: i64,
         /// The execution material (absent in the mock).
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        execution: Option<HighspeedTurnExecution>,
+        execution: Option<Box<HighspeedTurnExecution>>,
     },
     /// `kind: "fallback"`
     #[serde(rename = "fallback")]

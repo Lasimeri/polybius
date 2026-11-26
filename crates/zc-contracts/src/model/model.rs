@@ -5,6 +5,8 @@
 //! - `Model` is a trait; `streamText` returns a boxed [`ModelEventStream`] (lanes/o4/API.md
 //!   section 2) and `generateText` blocks.
 //! - `abortSignal` is a `CancelToken` passed to the two request methods.
+//! - The two request methods take the call-level [`ModelInvocationContext`] explicitly (the
+//!   TypeScript reads it from an `AsyncLocalStorage`; lanes/q3/API.md, decision C1).
 //! - The re-exported shared names keep their CLI names as type aliases of the `zc_shared`
 //!   model-config types.
 
@@ -16,6 +18,7 @@ use super::index::{
     JsonSchema, ModelId, ModelInputMessage, ModelProtocolError, ModelProviderId, ModelStreamEvent,
     ModelTextResult, ModelToolContract,
 };
+use super::invocation_context::ModelInvocationContext;
 use crate::tools::tool_search::ToolSearchCapability;
 
 pub use zc_shared::model_selection::ModelSelection;
@@ -106,12 +109,20 @@ pub trait Model: Send + Sync {
     fn options(&self) -> &ModelOptions;
     /// The same model with other options.
     fn bind(&self, options: Option<ModelOptions>) -> Box<dyn Model>;
-    /// Generates a whole response.
-    fn generate_text(&self, request: &ModelRequest) -> Result<ModelResult, ModelProtocolError>;
-    /// Streams a response.
+    /// Generates a whole response. `invocation` is the call-level context the TypeScript keeps
+    /// in an `AsyncLocalStorage` (`getCurrentModelInvocationContext()`); a wrapper merges its own
+    /// additions with [`ModelInvocationContext::merged`] and passes the result on.
+    fn generate_text(
+        &self,
+        request: &ModelRequest,
+        invocation: &ModelInvocationContext,
+    ) -> Result<ModelResult, ModelProtocolError>;
+    /// Streams a response (with the call-level context, see `generate_text`; an implementation
+    /// that reads the context while the stream is consumed keeps its own copy).
     fn stream_text(
         &self,
         request: &ModelRequest,
+        invocation: &ModelInvocationContext,
     ) -> Result<Box<dyn ModelEventStream>, ModelProtocolError>;
 }
 

@@ -278,7 +278,12 @@ fn relay_error() -> Schema {
 fn incoming_message() -> Schema {
     discriminated_union(
         "type",
-        vec![auth_ack(), pair_status_ack(), incoming_data(), relay_error()],
+        vec![
+            auth_ack(),
+            pair_status_ack(),
+            incoming_data(),
+            relay_error(),
+        ],
     )
 }
 
@@ -449,9 +454,7 @@ fn http_request(operation: WebRemoteControlRelayV2HttpOperation) -> Schema {
         WebRemoteControlRelayV2HttpOperation::Register => {
             strict_object([("device_mid", identifier())])
         }
-        WebRemoteControlRelayV2HttpOperation::List => {
-            strict_object(Vec::<(&str, Schema)>::new())
-        }
+        WebRemoteControlRelayV2HttpOperation::List => strict_object(Vec::<(&str, Schema)>::new()),
         WebRemoteControlRelayV2HttpOperation::Delete => {
             strict_object([("device_sid", identifier())])
         }
@@ -697,7 +700,10 @@ mod tests {
         let ack = json!({"type": "auth_ack", "device_sid": "d", "pair_status": "matched",
             "server_ts": 1});
         let parsed = parse_web_remote_control_relay_v2_incoming_message(&ack).expect("valid");
-        assert!(matches!(parsed, WebRemoteControlRelayV2IncomingMessage::AuthAck(_)));
+        assert!(matches!(
+            parsed,
+            WebRemoteControlRelayV2IncomingMessage::AuthAck(_)
+        ));
         assert_eq!(serde_json::to_value(&parsed).expect("serializes"), ack);
         let init = json!({"type": "auth_init", "device_sid": "d", "meta": {"name": "n"}});
         assert!(parse_web_remote_control_relay_v2_outgoing_message(&init).is_some());
@@ -718,7 +724,10 @@ mod tests {
         .expect("valid");
         let typed: WebRemoteControlRelayV2HttpResponse<WebRemoteControlRelayV2Token> =
             serde_json::from_value(parsed).expect("deserializes");
-        assert!(matches!(typed, WebRemoteControlRelayV2HttpResponse::Success(_)));
+        assert!(matches!(
+            typed,
+            WebRemoteControlRelayV2HttpResponse::Success(_)
+        ));
         let bad_token = json!({"code": 0, "msg": "ok",
             "data": {"token": "AAAAAAAAAAAAAAAAAAAAAB", "expires_in": 60}});
         assert!(

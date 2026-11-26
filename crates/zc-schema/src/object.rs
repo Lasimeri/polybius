@@ -124,6 +124,26 @@ pub(crate) fn finish_object(map: Map<String, Value>) -> Value {
     Value::Object(ordered)
 }
 
+/// A deep copy of `value` whose objects enumerate their keys the way JavaScript does (integer-like
+/// keys first). zod hands an `unknown` / `any` / `custom` value back unchanged, and a JavaScript
+/// object can only be in that order; a `serde_json` value parsed from text keeps text order, so
+/// the port reorders where it hands an input value back.
+pub(crate) fn js_value(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut out = Map::new();
+            for key in js_key_order(map) {
+                if let Some(entry) = map.get(key) {
+                    out.insert(key.clone(), js_value(entry));
+                }
+            }
+            Value::Object(out)
+        }
+        Value::Array(items) => Value::Array(items.iter().map(js_value).collect()),
+        other => other.clone(),
+    }
+}
+
 fn ordered_shape(fields: Vec<(String, Schema)>) -> Vec<(String, Schema)> {
     let mut merged: Vec<(String, Schema)> = Vec::new();
     for (key, schema) in fields {

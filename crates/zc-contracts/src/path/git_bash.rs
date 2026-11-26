@@ -84,15 +84,24 @@ mod tests {
 
     #[test]
     fn converts_windows_and_git_bash_paths_in_both_directions() {
-        assert_eq!(windows_path_to_git_bash_path("C:\\repo\\sub"), "/c/repo/sub");
+        assert_eq!(
+            windows_path_to_git_bash_path("C:\\repo\\sub"),
+            "/c/repo/sub"
+        );
         assert_eq!(windows_path_to_git_bash_path("C:/repo/sub"), "/c/repo/sub");
         assert_eq!(windows_path_to_git_bash_path("C:repo\\sub"), "C:repo/sub");
         assert_eq!(
             windows_path_to_git_bash_path("\\\\server\\share\\repo"),
             "//server/share/repo"
         );
-        assert_eq!(git_bash_path_to_windows_path("/c/repo/sub"), "C:\\repo\\sub");
-        assert_eq!(git_bash_path_to_windows_path("/cygdrive/d/repo"), "D:\\repo");
+        assert_eq!(
+            git_bash_path_to_windows_path("/c/repo/sub"),
+            "C:\\repo\\sub"
+        );
+        assert_eq!(
+            git_bash_path_to_windows_path("/cygdrive/d/repo"),
+            "D:\\repo"
+        );
         assert_eq!(
             git_bash_path_to_windows_path("//server/share/repo"),
             "\\\\server\\share\\repo"

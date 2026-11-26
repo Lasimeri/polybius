@@ -78,7 +78,8 @@ pub fn resolve_effective_model_selection(
                     .iter()
                     .filter(|(id, state)| {
                         state.current == Some(true)
-                            && (input.classify_provider)(id) == ModelSelectionProviderKind::AccountPlan
+                            && (input.classify_provider)(id)
+                                == ModelSelectionProviderKind::AccountPlan
                     })
                     .map(|(id, _)| id)
                     .collect()
@@ -186,7 +187,10 @@ mod tests {
             classify_provider: &ordinary,
             resolve_legacy_reasoning_level: None,
         });
-        assert_eq!(missing.selection_issue, Some(SelectionIssue::SelectionMissing));
+        assert_eq!(
+            missing.selection_issue,
+            Some(SelectionIssue::SelectionMissing)
+        );
         let selection = ModelSelection {
             provider_id: "p".to_string(),
             model_id: "m".to_string(),
@@ -199,7 +203,10 @@ mod tests {
             classify_provider: &ordinary,
             resolve_legacy_reasoning_level: None,
         });
-        assert_eq!(unknown.selection_issue, Some(SelectionIssue::ProviderNotFound));
+        assert_eq!(
+            unknown.selection_issue,
+            Some(SelectionIssue::ProviderNotFound)
+        );
         let no_account = resolve_effective_model_selection(&ResolveEffectiveModelSelectionInput {
             selection: Some(&selection),
             registry: &view,

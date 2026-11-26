@@ -52,7 +52,7 @@ pub enum UpdateCheckResultPayload {
         channel: Option<ElectronReleaseChannel>,
         /// The release notes.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        release_notes: Option<PostUpdateReleaseNotesPayload>,
+        release_notes: Option<Box<PostUpdateReleaseNotesPayload>>,
     },
     /// The download started.
     #[serde(rename = "downloading")]

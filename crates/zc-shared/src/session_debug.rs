@@ -150,22 +150,46 @@ pub fn session_debug_snapshot_schema() -> Schema {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SessionDebugUsage {
     /// Input tokens.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub input_tokens: Option<f64>,
     /// Output tokens.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub output_tokens: Option<f64>,
     /// Total tokens.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub total_tokens: Option<f64>,
     /// Reasoning tokens.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub reasoning_tokens: Option<f64>,
     /// Cached input tokens.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub cached_input_tokens: Option<f64>,
     /// Cache-write input tokens.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub cached_write_input_tokens: Option<f64>,
 }
 
@@ -259,31 +283,63 @@ pub struct SessionDebugNetworkEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<String>,
     /// The attempt.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub attempt: Option<f64>,
     /// The most attempts.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub max_attempts: Option<f64>,
     /// The next attempt.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub next_attempt: Option<f64>,
     /// Whether the failure is retryable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retryable: Option<bool>,
     /// The HTTP status.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub status_code: Option<f64>,
     /// The duration.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub duration_ms: Option<f64>,
     /// The retry delay.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub delay_ms: Option<f64>,
     /// The idle time of a stalled stream.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub idle_ms: Option<f64>,
     /// The timeout.
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "js_number_opt")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "js_number_opt"
+    )]
     pub timeout_ms: Option<f64>,
     /// The reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -385,7 +441,9 @@ mod tests {
             "cache": {"hitRateRequestCount": 1, "totalInputTokens": 100,
                       "totalCacheReadTokens": 50, "hitRate": 0.5}
         });
-        let parsed = session_debug_snapshot_schema().parse(&value).expect("accepted");
+        let parsed = session_debug_snapshot_schema()
+            .parse(&value)
+            .expect("accepted");
         let typed: SessionDebugSnapshot = zc_schema::typed::from_value(parsed).expect("typed");
         assert_eq!(typed.rounds[1].prefill_duration_ms, Maybe::Null);
         assert_eq!(typed.rounds[0].prefill_duration_ms, Maybe::Absent);
@@ -393,8 +451,10 @@ mod tests {
             zc_json::stringify::to_string(&serde_json::to_value(&typed).expect("serializes")),
             zc_json::stringify::to_string(&value)
         );
-        assert!(!session_debug_params_schema()
-            .safe_parse(&json!({"sessionId": "s", "x": 1}))
-            .success);
+        assert!(
+            !session_debug_params_schema()
+                .safe_parse(&json!({"sessionId": "s", "x": 1}))
+                .success
+        );
     }
 }

@@ -101,7 +101,10 @@ mod tests {
             (identity("flow-a", 3, "interaction-3"), V::SameFlowAdvance),
             (identity("flow-a", 1, "interaction-1"), V::SameFlowStale),
             (identity("flow-a", 2, "interaction-2"), V::SameFlowReplay),
-            (identity("flow-a", 2, "interaction-other"), V::SameFlowConflict),
+            (
+                identity("flow-a", 2, "interaction-other"),
+                V::SameFlowConflict,
+            ),
             // After a Runtime replacement the generation restarts at 1; generations of different
             // flows are not comparable.
             (identity("flow-b", 1, "interaction-1"), V::CrossFlow),

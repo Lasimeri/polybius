@@ -161,7 +161,11 @@ pub fn resolve_subagent_runtime_profiles(
     profiles: &[AgentProfile],
     state: &SubagentRuntimeState,
 ) -> ResolvedSubagentRuntimeProfiles {
-    let disabled: HashSet<&str> = state.disabled_agent_ids.iter().map(String::as_str).collect();
+    let disabled: HashSet<&str> = state
+        .disabled_agent_ids
+        .iter()
+        .map(String::as_str)
+        .collect();
     ResolvedSubagentRuntimeProfiles {
         profiles: profiles
             .iter()

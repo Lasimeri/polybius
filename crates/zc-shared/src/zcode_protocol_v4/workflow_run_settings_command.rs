@@ -27,7 +27,10 @@ pub fn amend_workflow_run_settings_payload_schema() -> Schema {
                 .nullable()
                 .optional(),
         ),
-        ("maxConcurrency", number().int().min(1).nullable().optional()),
+        (
+            "maxConcurrency",
+            number().int().min(1).nullable().optional(),
+        ),
     ])
 }
 

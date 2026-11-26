@@ -105,9 +105,7 @@ pub fn parse_data_root_manifest(raw: &str) -> Option<DataRootManifest> {
     let record = parsed.as_object()?;
     let product = non_empty_string(record, "product")?;
     let schema_version = record.get("schemaVersion")?.as_f64()?;
-    if !zc_json::number::is_integer(schema_version)
-        || schema_version.abs() > i64::MAX as f64
-    {
+    if !zc_json::number::is_integer(schema_version) || schema_version.abs() > i64::MAX as f64 {
         return None;
     }
     let created_by = match record.get("createdBy").and_then(Value::as_str) {

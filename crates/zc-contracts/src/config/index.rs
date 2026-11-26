@@ -9,10 +9,10 @@
 //!   of the key (the shapes are listed on [`ConfigValue`]); the generic `get`/`set`/`subscribe`
 //!   of the port take and return it.
 //! - `Partial<RuntimeConfig[...]>` of the patch is one struct per section with every field
-//!   optional; records keyed by a name or a path are `BTreeMap`s (looked up by key only).
+//!   optional; records keyed by a name or a path are `interfaces::shared::JsRecord`s, which keep
+//!   the JavaScript key order of the configuration they are read from and written to
+//!   (lanes/q3/API.md, decision C2).
 //! - `DefaultRuntimeConfig` is [`default_runtime_config`]; `Unsubscribe` is a boxed `FnOnce`.
-
-use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -20,6 +20,7 @@ use serde_json::{Map, Value};
 use crate::hooks::index::{HookEventMatchers, HooksRuntimeConfig, HooksRuntimeConfigPatch};
 use crate::interfaces::mcp_port::McpServerConfig;
 use crate::interfaces::session_port::CollaborationMode;
+use crate::interfaces::shared::JsRecord;
 use crate::plugins::index::{PluginConfig, PluginMarketplaceConfig, PluginOptionValues};
 
 // ============================================================
@@ -291,7 +292,7 @@ pub struct MemoryRuntimeConfig {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct McpRuntimeConfig {
     /// Server name -> configuration.
-    pub servers: BTreeMap<String, McpServerConfig>,
+    pub servers: JsRecord<McpServerConfig>,
 }
 
 /// `RuntimeConfig["skills"]`; any other key (a skill path) is kept in `extra`.
@@ -335,9 +336,9 @@ pub struct RuntimeConfig {
     pub plugins: PluginConfig,
     pub skills: SkillsRuntimeConfig,
     /// The key is the absolute path of a SKILL.md; `enable: false` disables that skill.
-    pub skill_overrides: BTreeMap<String, SkillCommandOverride>,
+    pub skill_overrides: JsRecord<SkillCommandOverride>,
     /// The key is the absolute path of a command .md; `enable: false` disables that command.
-    pub command_overrides: BTreeMap<String, SkillCommandOverride>,
+    pub command_overrides: JsRecord<SkillCommandOverride>,
     pub logging: LoggingRuntimeConfig,
     pub tool_concurrency: ToolConcurrencyConfig,
     pub model_anomaly_guard: ModelAnomalyGuardConfig,
@@ -421,7 +422,7 @@ pub struct MemoryRuntimeConfigPatch {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct McpRuntimeConfigPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub servers: Option<BTreeMap<String, McpServerConfig>>,
+    pub servers: Option<JsRecord<McpServerConfig>>,
 }
 
 /// `Partial<RuntimeConfig["plugins"]>`.
@@ -433,11 +434,11 @@ pub struct PluginConfigPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub enabled_plugins: Option<BTreeMap<String, bool>>,
+    pub enabled_plugins: Option<JsRecord<bool>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub extra_known_marketplaces: Option<BTreeMap<String, PluginMarketplaceConfig>>,
+    pub extra_known_marketplaces: Option<JsRecord<PluginMarketplaceConfig>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub options: Option<BTreeMap<String, PluginOptionValues>>,
+    pub options: Option<JsRecord<PluginOptionValues>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suppressed_builtins: Option<Vec<String>>,
 }
@@ -520,9 +521,9 @@ pub struct RuntimeConfigPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills: Option<SkillsRuntimeConfigPatch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub skill_overrides: Option<BTreeMap<String, SkillCommandOverride>>,
+    pub skill_overrides: Option<JsRecord<SkillCommandOverride>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub command_overrides: Option<BTreeMap<String, SkillCommandOverride>>,
+    pub command_overrides: Option<JsRecord<SkillCommandOverride>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logging: Option<LoggingRuntimeConfigPatch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -636,9 +637,9 @@ pub fn default_runtime_config() -> RuntimeConfig {
         plugins: PluginConfig {
             dirs: Vec::new(),
             enabled: true,
-            enabled_plugins: BTreeMap::new(),
-            extra_known_marketplaces: BTreeMap::new(),
-            options: BTreeMap::new(),
+            enabled_plugins: JsRecord::new(),
+            extra_known_marketplaces: JsRecord::new(),
+            options: JsRecord::new(),
             suppressed_builtins: Vec::new(),
         },
         skills: SkillsRuntimeConfig {
@@ -648,8 +649,8 @@ pub fn default_runtime_config() -> RuntimeConfig {
             roots: Vec::new(),
             extra: Map::new(),
         },
-        skill_overrides: BTreeMap::new(),
-        command_overrides: BTreeMap::new(),
+        skill_overrides: JsRecord::new(),
+        command_overrides: JsRecord::new(),
         logging: LoggingRuntimeConfig {
             level: LogLevelSetting::Info,
             format: LogFormat::Text,

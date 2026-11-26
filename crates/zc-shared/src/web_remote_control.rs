@@ -32,7 +32,87 @@ use crate::web_remote_control_rpc_transport::WebRemoteControlRpcTransportPayload
 use crate::workspace_purpose::WorkspacePurpose;
 use crate::zcode_protocol::index::{False, True};
 use crate::zcode_protocol_v4::sessions_index_workflow_activity::SessionWorkflowActivity;
-use crate::zcode_task_types_core::ZCodeProvider;
+use crate::zcode_task_types_core::{ZCodeProvider, literal_tag};
+
+// The `zcode_type` literals of the payloads. A serde struct-level `tag` does not check the tag
+// value when deserializing, so every payload carries its literal as a checked field instead
+// (the untagged `WebRemoteControlAppPayload` relies on members rejecting foreign literals).
+literal_tag!(
+    /// `zcode_type: "bootstrap-request"`.
+    WrcBootstrapRequestType => "bootstrap-request"
+);
+literal_tag!(
+    /// `zcode_type: "bootstrap-response"`.
+    WrcBootstrapResponseType => "bootstrap-response"
+);
+literal_tag!(
+    /// `zcode_type: "workspace-list-request"`.
+    WrcWorkspaceListRequestType => "workspace-list-request"
+);
+literal_tag!(
+    /// `zcode_type: "workspace-list-response"`.
+    WrcWorkspaceListResponseType => "workspace-list-response"
+);
+literal_tag!(
+    /// `zcode_type: "workspace-list-updated"`.
+    WrcWorkspaceListUpdatedType => "workspace-list-updated"
+);
+literal_tag!(
+    /// `zcode_type: "workspace-bridge-open"`.
+    WrcWorkspaceBridgeOpenType => "workspace-bridge-open"
+);
+literal_tag!(
+    /// `zcode_type: "workspace-bridge-ready"`.
+    WrcWorkspaceBridgeReadyType => "workspace-bridge-ready"
+);
+literal_tag!(
+    /// `zcode_type: "workspace-bridge-error"`.
+    WrcWorkspaceBridgeErrorType => "workspace-bridge-error"
+);
+literal_tag!(
+    /// `zcode_type: "workspace-reconnect-request"`.
+    WrcWorkspaceReconnectRequestType => "workspace-reconnect-request"
+);
+literal_tag!(
+    /// `zcode_type: "workspace-reconnect-response"`.
+    WrcWorkspaceReconnectResponseType => "workspace-reconnect-response"
+);
+literal_tag!(
+    /// `zcode_type: "mobile-view-state-update"`.
+    WrcMobileViewStateUpdateType => "mobile-view-state-update"
+);
+literal_tag!(
+    /// `zcode_type: "mobile-task-view-update"`.
+    WrcMobileTaskViewUpdateType => "mobile-task-view-update"
+);
+literal_tag!(
+    /// `zcode_type: "mobile-task-view-request"`.
+    WrcMobileTaskViewRequestType => "mobile-task-view-request"
+);
+literal_tag!(
+    /// `zcode_type: "platform-request"`.
+    WrcPlatformRequestType => "platform-request"
+);
+literal_tag!(
+    /// `zcode_type: "platform-response"`.
+    WrcPlatformResponseType => "platform-response"
+);
+literal_tag!(
+    /// `zcode_type: "rpc-frame"`.
+    WrcRpcFrameType => "rpc-frame"
+);
+literal_tag!(
+    /// `zcode_type: "bridge-degraded"`.
+    WrcBridgeDegradedType => "bridge-degraded"
+);
+literal_tag!(
+    /// `zcode_type: "app-error"`.
+    WrcAppErrorType => "app-error"
+);
+literal_tag!(
+    /// `zcode_type: "mobile-diagnostic"`.
+    WrcMobileDiagnosticType => "mobile-diagnostic"
+);
 
 /// How long a workspace may take to reconnect.
 pub const WEB_REMOTE_CONTROL_WORKSPACE_RECONNECT_TIMEOUT_MS: u64 = 120_000;
@@ -1071,7 +1151,7 @@ pub enum WebRemoteControlPlatformMethodArgs {
     /// `loadMcpFromUserDirectory`.
     LoadMcpFromUserDirectory(Option<LoadCliMcpFromUserDirectoryRequest>),
     /// `saveMcpToUserDirectory`.
-    SaveMcpToUserDirectory(SaveCliMcpToUserDirectoryRequest),
+    SaveMcpToUserDirectory(Box<SaveCliMcpToUserDirectoryRequest>),
     /// `migrateLegacyCommonMcp`.
     MigrateLegacyCommonMcp(Option<MigrateLegacyCommonMcpRequest>),
 }
@@ -1272,24 +1352,22 @@ pub enum WebRemoteControlExternalWorkspaceBridge {
 
 /// Asks the desktop for the bootstrap (`WebRemoteControlBootstrapRequestPayload`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "bootstrap-request",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlBootstrapRequestPayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcBootstrapRequestType,
     /// The request.
     pub request_id: String,
 }
 
 /// The bootstrap of the desktop (`WebRemoteControlBootstrapResponsePayload`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "bootstrap-response",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlBootstrapResponsePayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcBootstrapResponseType,
     /// The request.
     pub request_id: String,
     /// Always true.
@@ -1300,24 +1378,22 @@ pub struct WebRemoteControlBootstrapResponsePayload {
 
 /// Asks for the workspace list (`WebRemoteControlWorkspaceListRequestPayload`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "workspace-list-request",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlWorkspaceListRequestPayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcWorkspaceListRequestType,
     /// The request.
     pub request_id: String,
 }
 
 /// The workspace list (`WebRemoteControlWorkspaceListResponsePayload`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "workspace-list-response",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlWorkspaceListResponsePayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcWorkspaceListResponseType,
     /// The request.
     pub request_id: String,
     /// Always true.
@@ -1328,8 +1404,10 @@ pub struct WebRemoteControlWorkspaceListResponsePayload {
 
 /// A pushed workspace list (`WebRemoteControlWorkspaceListUpdatedPayload`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "zcode_type", rename = "workspace-list-updated")]
 pub struct WebRemoteControlWorkspaceListUpdatedPayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcWorkspaceListUpdatedType,
     /// The list.
     pub result: WebRemoteControlWorkspaceListResult,
 }
@@ -1353,12 +1431,11 @@ pub struct WebRemoteControlBridgeProjectIntent {
 
 /// Opens a workspace bridge (`WebRemoteControlWorkspaceBridgeOpenPayload`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "workspace-bridge-open",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlWorkspaceBridgeOpenPayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcWorkspaceBridgeOpenType,
     /// The request.
     pub request_id: String,
     /// The bridge session.
@@ -1388,12 +1465,11 @@ pub struct WebRemoteControlWorkspaceBridgeOpenPayload {
 
 /// A ready workspace bridge (`WebRemoteControlWorkspaceBridgeReadyPayload`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "workspace-bridge-ready",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlWorkspaceBridgeReadyPayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcWorkspaceBridgeReadyType,
     /// The request.
     pub request_id: String,
     /// The bridge session.
@@ -1410,12 +1486,11 @@ pub struct WebRemoteControlWorkspaceBridgeReadyPayload {
 
 /// A failed workspace bridge (`WebRemoteControlWorkspaceBridgeErrorPayload`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "workspace-bridge-error",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlWorkspaceBridgeErrorPayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcWorkspaceBridgeErrorType,
     /// The request.
     pub request_id: String,
     /// The bridge session.
@@ -1435,12 +1510,11 @@ pub struct WebRemoteControlWorkspaceBridgeErrorPayload {
 
 /// Asks the desktop to reconnect a workspace (`WebRemoteControlWorkspaceReconnectRequestPayload`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "workspace-reconnect-request",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlWorkspaceReconnectRequestPayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcWorkspaceReconnectRequestType,
     /// The request.
     pub request_id: String,
     /// The workspace key.
@@ -1449,12 +1523,11 @@ pub struct WebRemoteControlWorkspaceReconnectRequestPayload {
 
 /// A successful workspace reconnect.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "workspace-reconnect-response",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlWorkspaceReconnected {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcWorkspaceReconnectResponseType,
     /// The request.
     pub request_id: String,
     /// The workspace key.
@@ -1465,12 +1538,11 @@ pub struct WebRemoteControlWorkspaceReconnected {
 
 /// A failed workspace reconnect.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "workspace-reconnect-response",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlWorkspaceReconnectFailed {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcWorkspaceReconnectResponseType,
     /// The request.
     pub request_id: String,
     /// The workspace key.
@@ -1493,12 +1565,11 @@ pub enum WebRemoteControlWorkspaceReconnectResponsePayload {
 
 /// The view state of the phone (`WebRemoteControlMobileViewStatePayload`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "mobile-view-state-update",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlMobileViewStatePayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcMobileViewStateUpdateType,
     /// The view state.
     pub view_state: WebRemoteControlMobileViewState,
     /// The device information.
@@ -1521,12 +1592,11 @@ pub struct WebRemoteControlMobileTaskView {
 
 /// The task view of the phone changed (`WebRemoteControlMobileTaskViewUpdatePayload`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "mobile-task-view-update",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlMobileTaskViewUpdatePayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcMobileTaskViewUpdateType,
     /// The epoch of the view stream.
     pub epoch: String,
     /// The sequence number.
@@ -1542,20 +1612,21 @@ pub struct WebRemoteControlMobileTaskViewUpdatePayload {
 
 /// Asks for the task view of the phone (`WebRemoteControlMobileTaskViewRequestPayload`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "zcode_type", rename = "mobile-task-view-request")]
 pub struct WebRemoteControlMobileTaskViewRequestPayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcMobileTaskViewRequestType,
     /// The epoch of the view stream.
     pub epoch: String,
 }
 
 /// A platform request through the relay (`WebRemoteControlPlatformRequestPayload`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "platform-request",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlPlatformRequestPayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcPlatformRequestType,
     /// The request.
     pub request_id: String,
     /// The method.
@@ -1567,12 +1638,11 @@ pub struct WebRemoteControlPlatformRequestPayload {
 
 /// A successful platform response through the relay.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "platform-response",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlPlatformSuccessPayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcPlatformResponseType,
     /// The request.
     pub request_id: String,
     /// The method.
@@ -1585,12 +1655,11 @@ pub struct WebRemoteControlPlatformSuccessPayload {
 
 /// A failed platform response through the relay.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "platform-response",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlPlatformErrorPayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcPlatformResponseType,
     /// The request.
     pub request_id: String,
     /// The method.
@@ -1614,8 +1683,11 @@ pub enum WebRemoteControlPlatformResponsePayload {
 /// Deprecated: only for legacy adapter unit tests and migration; the production parser rejects
 /// it since 04D-3 (`WebRemoteControlRpcFramePayload`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "zcode_type", rename = "rpc-frame", rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlRpcFramePayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcRpcFrameType,
     /// The bridge session.
     pub bridge_session_id: String,
     /// The bridge generation.
@@ -1648,12 +1720,11 @@ crate::wire_string_enum! {
 
 /// A degraded bridge (`WebRemoteControlBridgeDegradedPayload`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "bridge-degraded",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlBridgeDegradedPayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcBridgeDegradedType,
     /// The bridge session.
     pub bridge_session_id: String,
     /// The bridge generation.
@@ -1677,8 +1748,11 @@ pub struct WebRemoteControlBridgeDegradedPayload {
 
 /// An application error (`WebRemoteControlAppErrorPayload`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "zcode_type", rename = "app-error", rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlAppErrorPayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcAppErrorType,
     /// The request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
@@ -1713,12 +1787,11 @@ crate::wire_string_enum! {
 
 /// A low-frequency diagnostic of the phone (`WebRemoteControlMobileDiagnosticPayload`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(
-    tag = "zcode_type",
-    rename = "mobile-diagnostic",
-    rename_all = "camelCase"
-)]
+#[serde(rename_all = "camelCase")]
 pub struct WebRemoteControlMobileDiagnosticPayload {
+    /// `zcode_type`.
+    #[serde(rename = "zcode_type")]
+    pub zcode_type: WrcMobileDiagnosticType,
     /// The event.
     pub event: WebRemoteControlMobileDiagnosticEvent,
     /// When it happened (milliseconds).
@@ -2207,28 +2280,28 @@ pub fn resolve_web_remote_control_initial_workspace_selection(
         .and_then(|state| state.active_task_id.clone())
         .filter(|id| !id.is_empty());
 
-    if let Some(key) = selected_workspace_key {
-        if workspace_keys.iter().any(|candidate| candidate == key) {
-            return Some(WebRemoteControlInitialWorkspaceSelection {
-                workspace_key: key.to_string(),
-                task_id: selected_task_id,
-                can_bridge: true,
-            });
-        }
+    if let Some(key) = selected_workspace_key
+        && workspace_keys.iter().any(|candidate| candidate == key)
+    {
+        return Some(WebRemoteControlInitialWorkspaceSelection {
+            workspace_key: key.to_string(),
+            task_id: selected_task_id,
+            can_bridge: true,
+        });
     }
 
     // Bug fix: the phone list shows disconnected SSH workspaces, but they have no
     // remoteSessionId and cannot be the initial bridge target. Otherwise, before the reconnect
     // state syncs, the phone keeps entering the "not connected yet" error page.
     let Some(first_workspace) = bridgeable.first() else {
-        if let Some(key) = selected_workspace_key {
-            if all_workspace_keys.iter().any(|candidate| candidate == key) {
-                return Some(WebRemoteControlInitialWorkspaceSelection {
-                    workspace_key: key.to_string(),
-                    task_id: selected_task_id,
-                    can_bridge: false,
-                });
-            }
+        if let Some(key) = selected_workspace_key
+            && all_workspace_keys.iter().any(|candidate| candidate == key)
+        {
+            return Some(WebRemoteControlInitialWorkspaceSelection {
+                workspace_key: key.to_string(),
+                task_id: selected_task_id,
+                can_bridge: false,
+            });
         }
         let first_disconnected_workspace = input.workspaces.first()?;
         return Some(WebRemoteControlInitialWorkspaceSelection {

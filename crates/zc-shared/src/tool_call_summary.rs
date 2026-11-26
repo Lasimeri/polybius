@@ -269,7 +269,10 @@ mod tests {
         assert_eq!(summary.secondary_text.as_deref(), Some("a b"));
         assert_eq!(
             summary.change_stat,
-            Some(ToolCallChangeStat { added: 1, removed: 2 })
+            Some(ToolCallChangeStat {
+                added: 1,
+                removed: 2
+            })
         );
         let nested = get_compact_tool_call_summary(&ToolCallSummarySource {
             title: None,
@@ -282,7 +285,10 @@ mod tests {
         assert_eq!(nested.secondary_text, None);
         assert_eq!(
             nested.change_stat,
-            Some(ToolCallChangeStat { added: 2, removed: 0 })
+            Some(ToolCallChangeStat {
+                added: 2,
+                removed: 0
+            })
         );
         let read = get_compact_tool_call_summary(&ToolCallSummarySource {
             title: Some("Read".to_string()),

@@ -24,7 +24,9 @@
 //! - The one-member discriminated union `workspaceConfigDeltaSchema` is an enum tagged `op`.
 
 use serde::{Deserialize, Serialize};
-use zc_schema::{Schema, array, boolean, discriminated_union, enum_, literal, object, string, union};
+use zc_schema::{
+    Schema, array, boolean, discriminated_union, enum_, literal, object, string, union,
+};
 
 /// Aligned with the structure of the host-side `ZCodeConfigSelectValue`
 /// (zcode-task-types-core): the syncer forwards `workspace_config_options_update` with zero
@@ -96,7 +98,10 @@ pub fn workspace_config_option_schema() -> Schema {
         ("category", string().optional()),
         ("type", enum_(&["select", "boolean"])),
         ("currentValue", union(vec![string(), boolean()])),
-        ("options", array(workspace_config_select_value_schema()).optional()),
+        (
+            "options",
+            array(workspace_config_select_value_schema()).optional(),
+        ),
     ])
 }
 
@@ -337,22 +342,33 @@ mod tests {
 
     #[test]
     fn the_golden_state_round_trips_and_aligns_with_the_host_shapes() {
-        let state: WorkspaceConfigState = round_trip(&workspace_config_state_schema(), &golden_state());
+        let state: WorkspaceConfigState =
+            round_trip(&workspace_config_state_schema(), &golden_state());
         assert_eq!(state.config_options[0].id, "model");
-        assert_eq!(state.config_options[0].type_, WorkspaceConfigOptionType::Select);
+        assert_eq!(
+            state.config_options[0].type_,
+            WorkspaceConfigOptionType::Select
+        );
         assert_eq!(
             state.config_options[0].current_value,
             WorkspaceConfigOptionValue::Text("anthropic/haiku-4.5".to_owned())
         );
         assert_eq!(state.slash_commands[0].name, "compact");
-        assert_eq!(state.slash_commands[0].source, Some(WorkspaceSlashCommandSource::Builtin));
-        assert_eq!(state.slash_commands[1].input_hint.as_deref(), Some("<objective>"));
+        assert_eq!(
+            state.slash_commands[0].source,
+            Some(WorkspaceSlashCommandSource::Builtin)
+        );
+        assert_eq!(
+            state.slash_commands[1].input_hint.as_deref(),
+            Some("<objective>")
+        );
     }
 
     #[test]
     fn a_boolean_option_and_unknown_keys() {
         let schema = workspace_config_option_schema();
-        let sample = json!({"id": "think", "name": "Think", "type": "boolean", "currentValue": true});
+        let sample =
+            json!({"id": "think", "name": "Think", "type": "boolean", "currentValue": true});
         let option: WorkspaceConfigOption = round_trip(&schema, &sample);
         assert_eq!(option.current_value, WorkspaceConfigOptionValue::Flag(true));
         // The object schemas are not strict: an unknown key is stripped.
@@ -363,9 +379,11 @@ mod tests {
             parsed,
             json!({"id": "think", "name": "Think", "type": "boolean", "currentValue": false})
         );
-        assert!(!schema
-            .safe_parse(&json!({"id": "x", "name": "x", "type": "range", "currentValue": 1}))
-            .success);
+        assert!(
+            !schema
+                .safe_parse(&json!({"id": "x", "name": "x", "type": "range", "currentValue": 1}))
+                .success
+        );
     }
 
     #[test]
@@ -376,7 +394,8 @@ mod tests {
             "logEpoch": "epoch-a",
             "config": golden_state()
         });
-        let typed: WorkspaceConfigSnapshot = round_trip(&workspace_config_snapshot_schema(), &snapshot);
+        let typed: WorkspaceConfigSnapshot =
+            round_trip(&workspace_config_snapshot_schema(), &snapshot);
         assert_eq!(typed.protocol_version, 1);
         let delta = json!({"op": "config.updated", "config": golden_state()});
         let typed: WorkspaceConfigDelta = round_trip(&workspace_config_delta_schema(), &delta);
@@ -394,6 +413,10 @@ mod tests {
             "logEpoch": "e",
             "config": golden_state()
         });
-        assert!(!workspace_config_snapshot_schema().safe_parse(&version3).success);
+        assert!(
+            !workspace_config_snapshot_schema()
+                .safe_parse(&version3)
+                .success
+        );
     }
 }

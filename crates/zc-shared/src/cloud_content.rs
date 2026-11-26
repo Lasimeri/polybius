@@ -15,8 +15,7 @@ use serde_json::{Map, Value};
 use zc_json::Maybe;
 use zc_regex::JsRegex;
 use zc_schema::schema::{
-    array, boolean, discriminated_union, enum_, literal, number, object, record, string,
-    unknown,
+    array, boolean, discriminated_union, enum_, literal, number, object, record, string, unknown,
 };
 use zc_schema::{IssueSpec, Schema};
 
@@ -60,13 +59,10 @@ fn is_plain_web_url(value: &str) -> bool {
 }
 
 fn url() -> Schema {
-    string()
-        .max(4096)
-        .url()
-        .refine(
-            |value| value.as_str().is_some_and(is_plain_web_url),
-            None::<&str>,
-        )
+    string().max(4096).url().refine(
+        |value| value.as_str().is_some_and(is_plain_web_url),
+        None::<&str>,
+    )
 }
 
 fn id() -> Schema {
@@ -91,17 +87,12 @@ pub fn content_bundle_schema() -> Schema {
         ("entry", string().min(1).max(240)),
         (
             "sha256",
-            string().regex(
-                JsRegex::new("^[a-f0-9]{64}$", "u").expect("the sha256 pattern is valid"),
-            ),
+            string()
+                .regex(JsRegex::new("^[a-f0-9]{64}$", "u").expect("the sha256 pattern is valid")),
         ),
         (
             "sizeBytes",
-            number()
-                .int()
-                .positive()
-                .max(8 * 1024 * 1024)
-                .optional(),
+            number().int().positive().max(8 * 1024 * 1024).optional(),
         ),
     ])
 }
@@ -138,9 +129,7 @@ fn hero() -> Schema {
                 (
                     "data",
                     record(string(), unknown()).refine(
-                        |value| {
-                            zc_json::utf16::len(&zc_json::stringify::to_string(value)) <= 64000
-                        },
+                        |value| zc_json::utf16::len(&zc_json::stringify::to_string(value)) <= 64000,
                         None::<&str>,
                     ),
                 ),
@@ -231,8 +220,7 @@ pub fn cloud_content_payload_schema() -> Schema {
         for button in buttons.into_iter().flatten() {
             let button_id = button.get("id").and_then(Value::as_str).unwrap_or("");
             let action_id = button.get("actionId").and_then(Value::as_str).unwrap_or("");
-            if ids.contains(&button_id) || !actions.is_some_and(|map| map.contains_key(action_id))
-            {
+            if ids.contains(&button_id) || !actions.is_some_and(|map| map.contains_key(action_id)) {
                 context.add_issue(IssueSpec::custom("Duplicate button or missing action"));
             }
             ids.push(button_id);
@@ -803,7 +791,9 @@ mod tests {
             .parse(&json!({"variant": ""}))
             .expect("accepted");
         assert_eq!(parsed, json!({"variant": "default"}));
-        let parsed = cloud_button_theme_schema().parse(&json!({})).expect("accepted");
+        let parsed = cloud_button_theme_schema()
+            .parse(&json!({}))
+            .expect("accepted");
         assert_eq!(parsed["variant"], json!("default"));
         let typed: CloudButtonTheme =
             serde_json::from_value(json!({"variant": ""})).expect("deserializes");

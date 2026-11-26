@@ -116,7 +116,10 @@ pub fn workspace_hook_trust_record_schema() -> Schema {
             nonnegative_integer_schema().optional(),
         ),
         ("matcherAtGrant", string().nullable().optional()),
-        ("matcherIndexAtGrant", nonnegative_integer_schema().optional()),
+        (
+            "matcherIndexAtGrant",
+            nonnegative_integer_schema().optional(),
+        ),
         ("hookIndexAtGrant", nonnegative_integer_schema().optional()),
         ("appVersionAtGrant", non_empty_string_schema().optional()),
     ])
@@ -309,7 +312,10 @@ mod tests {
         };
         assert_eq!(file.records.len(), 2);
         assert_eq!(file.records[0].hook_declaration_digest, valid_digest());
-        assert_eq!(file.records[0].event_at_grant, WorkspaceHookEventName::SessionStart);
+        assert_eq!(
+            file.records[0].event_at_grant,
+            WorkspaceHookEventName::SessionStart
+        );
     }
 
     #[test]
@@ -327,7 +333,9 @@ mod tests {
     #[test]
     fn rejects_a_missing_schema_version_and_a_wrong_one() {
         let mut file = valid_file(vec![valid_record(json!({}))]);
-        file.as_object_mut().expect("object").remove("schemaVersion");
+        file.as_object_mut()
+            .expect("object")
+            .remove("schemaVersion");
         assert!(!accepts(&file));
         let mut file = valid_file(vec![valid_record(json!({}))]);
         file["schemaVersion"] = json!(2);
@@ -419,15 +427,25 @@ mod tests {
 
     #[test]
     fn optional_fields_and_a_null_matcher_round_trip() {
-        let record = valid_record(json!({
+        // Keys in schema order: a zod parse outputs the shape order, so only an input in that
+        // order serializes back byte for byte.
+        let record = json!({
+            "workspaceIdentity": "/repo/workspace-a",
+            "hookDeclarationDigest": valid_digest(),
+            "digestAlgorithm": "sha256",
+            "decision": "trusted",
+            "grantedAt": "2026-08-17T09:00:00.000Z",
             "lastUsedAt": "2026-08-18T10:00:00.000Z",
             "bundleDigestAtGrant": other_digest(),
+            "eventAtGrant": "SessionStart",
+            "displayCommandAtGrant": "node recorder.mjs",
+            "sourcePathAtGrant": ".zcode/config.json",
             "sourceDiscoveryOrderAtGrant": 0,
             "matcherAtGrant": null,
             "matcherIndexAtGrant": 2,
             "hookIndexAtGrant": 3,
             "appVersionAtGrant": "1.2.3"
-        }));
+        });
         let file = valid_file(vec![record.clone()]);
         let content = zc_json::stringify::to_string(&file);
         let WorkspaceHookTrustStoreParseResult::Ok { file: parsed } =
@@ -449,7 +467,9 @@ mod tests {
     fn an_absent_matcher_stays_absent_and_a_string_matcher_is_kept() {
         let content = zc_json::stringify::to_string(&valid_file(vec![
             valid_record(json!({})),
-            valid_record(json!({"hookDeclarationDigest": other_digest(), "matcherAtGrant": "Bash"})),
+            valid_record(
+                json!({"hookDeclarationDigest": other_digest(), "matcherAtGrant": "Bash"}),
+            ),
         ]));
         let WorkspaceHookTrustStoreParseResult::Ok { file } =
             parse_workspace_hook_trust_store_content(&content)
@@ -457,7 +477,10 @@ mod tests {
             panic!("a valid store parses");
         };
         assert_eq!(file.records[0].matcher_at_grant, Maybe::Absent);
-        assert_eq!(file.records[1].matcher_at_grant, Maybe::Value("Bash".to_owned()));
+        assert_eq!(
+            file.records[1].matcher_at_grant,
+            Maybe::Value("Bash".to_owned())
+        );
         assert_eq!(
             zc_json::stringify::stringify(&file).expect("serializes"),
             content
@@ -483,10 +506,7 @@ mod tests {
         assert_eq!(names, WORKSPACE_HOOK_EVENT_NAMES.to_vec());
         let mut object = Map::new();
         for name in WORKSPACE_HOOK_EVENT_NAMES {
-            object.insert(
-                "eventAtGrant".to_owned(),
-                Value::String(name.to_owned()),
-            );
+            object.insert("eventAtGrant".to_owned(), Value::String(name.to_owned()));
             let record = valid_record(Value::Object(object.clone()));
             let parsed = workspace_hook_trust_record_schema()
                 .parse(&record)

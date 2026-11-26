@@ -443,7 +443,7 @@ tagged_union! {
         /// `workspace_config_options_update`.
         ConfigOptionsUpdate(ZCodeWorkspaceConfigOptionsUpdate) = "workspace_config_options_update",
         /// `workspace_task_list_changed`.
-        TaskListChanged(ZCodeWorkspaceTaskListChanged) = "workspace_task_list_changed",
+        TaskListChanged(Box<ZCodeWorkspaceTaskListChanged>) = "workspace_task_list_changed",
         /// `workspace_session_message_send_requested`.
         SessionMessageSendRequested(ZCodeWorkspaceSessionMessageSendRequested) =
             "workspace_session_message_send_requested",

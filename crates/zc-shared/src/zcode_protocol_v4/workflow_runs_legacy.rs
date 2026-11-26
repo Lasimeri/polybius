@@ -76,7 +76,11 @@ pub fn clamp_workflow_runs_for_legacy(state: WorkflowRunsState) -> WorkflowRunsS
 /// With more live entries than seats, the first `limit` in table order are taken: this too must
 /// stay bounded, the validation bound of the old consumer accepts no interpretation. Within the
 /// bound the list comes back as it is.
-fn clamp_keeping_live<T>(list: Vec<T>, limit: usize, is_live: impl Fn(&T) -> bool) -> (Vec<T>, bool) {
+fn clamp_keeping_live<T>(
+    list: Vec<T>,
+    limit: usize,
+    is_live: impl Fn(&T) -> bool,
+) -> (Vec<T>, bool) {
     if list.len() <= limit {
         return (list, false);
     }
@@ -214,7 +218,10 @@ mod tests {
         let clamped = clamp_workflow_runs_for_legacy(state);
         assert_eq!(clamped.runs[0], narrow);
         assert_eq!(clamped.runs[0].truncated, None);
-        assert_eq!(clamped.runs[1].nodes.len(), WORKFLOW_RUNS_LEGACY_LIMITS.max_nodes);
+        assert_eq!(
+            clamped.runs[1].nodes.len(),
+            WORKFLOW_RUNS_LEGACY_LIMITS.max_nodes
+        );
         assert_eq!(clamped.runs[1].truncated, Some(true));
         assert_eq!(clamped.revision, 10);
     }

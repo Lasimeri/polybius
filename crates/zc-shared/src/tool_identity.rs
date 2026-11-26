@@ -140,14 +140,10 @@ const fn tool_family_by_name(name: ZCodeKnownToolName) -> ZCodeToolFamily {
         // node_repl is exposed through MCP, so the tool names that reach the UI carry the MCP
         // prefix. Registering only the old built-in names would make the dedicated REPL
         // renderer fall back to unknown.
-        N::McpNodeReplJs | N::McpNodeReplJsReset | N::McpNodeReplJsAddNodeModuleDir => {
-            F::NodeRepl
-        }
+        N::McpNodeReplJs | N::McpNodeReplJsReset | N::McpNodeReplJsAddNodeModuleDir => F::NodeRepl,
         N::Agent | N::Task => F::Agent,
         N::Skill => F::Skill,
-        N::CreateWorkflow | N::AmendWorkflow | N::FillWorkflowHole | N::SubmitResult => {
-            F::Workflow
-        }
+        N::CreateWorkflow | N::AmendWorkflow | N::FillWorkflowHole | N::SubmitResult => F::Workflow,
     }
 }
 
@@ -186,7 +182,7 @@ mod tests {
 
     #[test]
     fn names_normalize_case_insensitively() {
-        assert_eq!(ZCODE_KNOWN_TOOL_NAMES.len(), 33);
+        assert_eq!(ZCODE_KNOWN_TOOL_NAMES.len(), 32);
         assert_eq!(
             normalize_zcode_tool_name(Some("  bash ")),
             Some(ZCodeKnownToolName::Bash)
@@ -202,7 +198,10 @@ mod tests {
             get_zcode_tool_family_for_name(Some("mcp__node_repl__js")),
             Some(ZCodeToolFamily::NodeRepl)
         );
-        assert!(is_zcode_tool_family(Some("submit_result"), ZCodeToolFamily::Workflow));
+        assert!(is_zcode_tool_family(
+            Some("submit_result"),
+            ZCodeToolFamily::Workflow
+        ));
         assert!(is_zcode_file_content_write_tool_name(Some("write")));
         assert!(!is_zcode_file_content_write_tool_name(Some("Edit")));
     }

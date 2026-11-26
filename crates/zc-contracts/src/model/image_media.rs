@@ -143,7 +143,9 @@ fn is_valid_base64_payload(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/')
 }
 
-/// `/^data:(image\/[a-z0-9.+_-]+);base64,([\s\S]+)$/i`.
+/// `/^data:(image\/[a-z0-9.+_-]+);base64,([\s\S]+)$/i`. JavaScript's `i` without `u` never maps a
+/// code unit >= 128 to one below 128, so `"\u{212a}"` (KELVIN SIGN) does not match `k`; zc-regex
+/// applies the same rule (lanes/r1/API.md).
 fn data_url_regex() -> &'static JsRegex {
     static REGEX: OnceLock<JsRegex> = OnceLock::new();
     REGEX.get_or_init(|| {

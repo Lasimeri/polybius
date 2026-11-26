@@ -71,7 +71,10 @@ mod tests {
         let with_pid = format_log_prefix("host", Some(12345));
         assert!(with_pid.starts_with('['));
         assert!(with_pid.ends_with("] [pid:12345] [host]"));
-        assert_eq!(with_pid.len(), "[YYYY-MM-DD HH:mm:ss.mmm] [pid:12345] [host]".len());
+        assert_eq!(
+            with_pid.len(),
+            "[YYYY-MM-DD HH:mm:ss.mmm] [pid:12345] [host]".len()
+        );
         let without = format_log_prefix("renderer", None);
         assert!(without.ends_with("] [renderer]"));
         assert!(!without.contains("pid"));

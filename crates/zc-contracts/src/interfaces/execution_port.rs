@@ -487,7 +487,7 @@ pub enum ExecutionEvent {
     },
     /// `{ type: "completed", result, timestamp }`
     Completed {
-        result: ExecutionResult,
+        result: Box<ExecutionResult>,
         timestamp: i64,
     },
     /// `{ type: "failed", error, timestamp }`

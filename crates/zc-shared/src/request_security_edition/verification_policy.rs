@@ -62,14 +62,14 @@ pub fn read_request_verification_config(
 }
 
 /// The headers that claim a verification proof. None in this edition.
-pub fn request_verification_claim_headers(
-    _proof: &RequestVerificationProof,
-) -> Map<String, Value> {
+pub fn request_verification_claim_headers(_proof: &RequestVerificationProof) -> Map<String, Value> {
     Map::new()
 }
 
 /// A copy of `headers` without the verification headers (this edition has none to remove).
-pub fn without_request_verification_headers(headers: Option<&Map<String, Value>>) -> Map<String, Value> {
+pub fn without_request_verification_headers(
+    headers: Option<&Map<String, Value>>,
+) -> Map<String, Value> {
     headers.cloned().unwrap_or_default()
 }
 
@@ -115,7 +115,10 @@ mod tests {
             let back: RequestVerificationReason = serde_json::from_value(value).expect("reads");
             assert_eq!(back, reason);
         }
-        assert_eq!(REQUEST_VERIFICATION_REASONS.map(RequestVerificationReason::as_str), ["model-request"]);
+        assert_eq!(
+            REQUEST_VERIFICATION_REASONS.map(RequestVerificationReason::as_str),
+            ["model-request"]
+        );
     }
 
     #[test]
@@ -125,15 +128,23 @@ mod tests {
         assert_eq!(read_request_verification_config(Some(&Map::new())), None);
         assert_eq!(read_request_verification_config(None), None);
         assert!(request_verification_claim_headers(&Map::new()).is_empty());
-        assert_eq!(without_request_verification_headers(Some(&headers)), headers);
+        assert_eq!(
+            without_request_verification_headers(Some(&headers)),
+            headers
+        );
         assert!(without_request_verification_headers(None).is_empty());
         assert!(allow_request_verification_headers(&headers).is_empty());
         assert!(!requires_request_verification(Some("account")));
         assert!(!requires_request_verification(None));
-        assert!(!is_request_verification_message(REQUEST_VERIFICATION_TIMEOUT_MESSAGE));
+        assert!(!is_request_verification_message(
+            REQUEST_VERIFICATION_TIMEOUT_MESSAGE
+        ));
         assert!(summarize_request_verification_headers(&headers).is_empty());
         assert!(request_verification_diagnostics(&headers).is_empty());
-        assert!(!REQUEST_VERIFICATION_INTERACTION_AVAILABLE);
-        assert_eq!(REQUEST_VERIFICATION_REQUIRED, "request_verification_unavailable");
+        const _: () = assert!(!REQUEST_VERIFICATION_INTERACTION_AVAILABLE);
+        assert_eq!(
+            REQUEST_VERIFICATION_REQUIRED,
+            "request_verification_unavailable"
+        );
     }
 }

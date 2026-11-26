@@ -358,18 +358,19 @@ mod tests {
             editable: true,
             hooks: serde_json::from_value(config["hooks"].clone()).expect("hooks"),
         }];
-        let snapshot = build_workspace_hook_bundle_snapshot(BuildWorkspaceHookBundleSnapshotInput {
-            workspace_identity: "id",
-            workspace_path: &workspace_path,
-            sources: &sources,
-            runtime_root: WorkspaceHookRuntimeRoot {
-                enabled: true,
-                timeout_ms: 60_000,
-                max_output_bytes: 32_768,
-            },
-            discovered_at: Some("2026-01-01T00:00:00.000Z"),
-        })
-        .expect("hooks exist");
+        let snapshot =
+            build_workspace_hook_bundle_snapshot(BuildWorkspaceHookBundleSnapshotInput {
+                workspace_identity: "id",
+                workspace_path: &workspace_path,
+                sources: &sources,
+                runtime_root: WorkspaceHookRuntimeRoot {
+                    enabled: true,
+                    timeout_ms: 60_000,
+                    max_output_bytes: 32_768,
+                },
+                discovered_at: Some("2026-01-01T00:00:00.000Z"),
+            })
+            .expect("hooks exist");
         let review_item_id = snapshot.hooks[0].review_item_id.clone();
         write_workspace_hook_configured_toggle(WriteWorkspaceHookConfiguredToggleInput {
             config_path: &config_path,
@@ -396,17 +397,21 @@ mod tests {
             AtomicWorkspaceHookConfigWriteOptions::default(),
         )
         .expect("writes");
-        let refused = write_workspace_hook_configured_toggle(WriteWorkspaceHookConfiguredToggleInput {
-            config_path: &config_path,
-            snapshot: &snapshot,
-            review_item_id: &review_item_id,
-            enabled: true,
-            write_options: AtomicWorkspaceHookConfigWriteOptions::default(),
-        });
+        let refused =
+            write_workspace_hook_configured_toggle(WriteWorkspaceHookConfiguredToggleInput {
+                config_path: &config_path,
+                snapshot: &snapshot,
+                review_item_id: &review_item_id,
+                enabled: true,
+                write_options: AtomicWorkspaceHookConfigWriteOptions::default(),
+            });
         match refused {
             Err(WriteWorkspaceHookConfiguredToggleError::Mutation(error)) => {
                 assert_eq!(error.code, WorkspaceHookMutationErrorCode::SnapshotMismatch);
-                assert_eq!(error.message, "Workspace Hook declaration changed after review");
+                assert_eq!(
+                    error.message,
+                    "Workspace Hook declaration changed after review"
+                );
             }
             other => panic!("expected a mismatch, got {other:?}"),
         }
@@ -421,10 +426,12 @@ mod tests {
             });
         assert!(matches!(
             unreadable,
-            Err(WriteWorkspaceHookConfiguredToggleError::Mutation(WorkspaceHookMutationError {
-                code: WorkspaceHookMutationErrorCode::ConfigUnreadable,
-                ..
-            }))
+            Err(WriteWorkspaceHookConfiguredToggleError::Mutation(
+                WorkspaceHookMutationError {
+                    code: WorkspaceHookMutationErrorCode::ConfigUnreadable,
+                    ..
+                }
+            ))
         ));
         fs::remove_dir_all(&workspace).expect("the scratch directory is removable");
     }

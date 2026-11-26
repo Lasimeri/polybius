@@ -707,6 +707,20 @@ dependencies = [
  "zc-rt",
  "zc-schema",
  "zc-shared",
+ "zc-testkit",
+]
+
+[[package]]
+name = "zc-aisdk"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zc-json",
+ "zc-net",
+ "zc-rt",
+ "zc-schema",
+ "zc-testkit",
 ]
 
 [[package]]
@@ -896,6 +910,7 @@ dependencies = [
  "serde",
  "serde_json",
  "zc-json",
+ "zc-net",
  "zc-option-map",
  "zc-regex",
  "zc-rt",
@@ -907,10 +922,12 @@ dependencies = [
 name = "zc-provider-node"
 version = "0.1.0"
 dependencies = [
+ "ring",
  "serde",
  "serde_json",
  "zc-json",
  "zc-libs",
+ "zc-net",
  "zc-provider",
  "zc-regex",
  "zc-rt",

@@ -163,7 +163,10 @@ pub fn workflow_run_workspace_node_schema() -> Schema {
         ),
         ("inputTruncated", literal(true).optional()),
         ("status", workflow_run_workspace_node_status_schema()),
-        ("error", workflow_run_workspace_node_error_schema().optional()),
+        (
+            "error",
+            workflow_run_workspace_node_error_schema().optional(),
+        ),
         (
             "summary",
             workflow_run_workspace_node_summary_schema().optional(),
@@ -296,7 +299,10 @@ pub fn v4_conversation_workflow_run_node_result_result_schema() -> Schema {
     object([
         ("status", workflow_run_workspace_node_status_schema()),
         ("result", unknown().optional()),
-        ("error", workflow_run_workspace_node_error_schema().optional()),
+        (
+            "error",
+            workflow_run_workspace_node_error_schema().optional(),
+        ),
         ("truncated", boolean()),
         ("totalBytes", number().int().nonnegative()),
     ])
@@ -351,10 +357,18 @@ mod tests {
         );
         let mut extra = node.clone();
         extra["extra"] = json!(1);
-        assert!(!workflow_run_workspace_node_schema().safe_parse(&extra).success);
+        assert!(
+            !workflow_run_workspace_node_schema()
+                .safe_parse(&extra)
+                .success
+        );
         let mut bad_op = node;
         bad_op["op"] = json!("x".repeat(33));
-        assert!(!workflow_run_workspace_node_schema().safe_parse(&bad_op).success);
+        assert!(
+            !workflow_run_workspace_node_schema()
+                .safe_parse(&bad_op)
+                .success
+        );
     }
 
     #[test]

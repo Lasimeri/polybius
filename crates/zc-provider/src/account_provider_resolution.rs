@@ -120,11 +120,12 @@ pub fn create_account_provider_config_resolver(
                 },
                 cancel,
             )?;
-            let providers = resolve_account_provider_configs(&ResolveAccountProviderConfigsInput {
-                configured_providers: input.configured_providers.clone(),
-                previous_providers: input.previous_providers.clone(),
-                connections: connections.clone(),
-            })?;
+            let providers =
+                resolve_account_provider_configs(&ResolveAccountProviderConfigsInput {
+                    configured_providers: input.configured_providers.clone(),
+                    previous_providers: input.previous_providers.clone(),
+                    connections: connections.clone(),
+                })?;
             let connection_by_provider_id =
                 index_connections(&input.configured_providers, &connections)?;
             let mut states = AccountProviderStates::new();
@@ -171,9 +172,8 @@ fn resolve_state(
     // registry state split within one round. A derived state must read the final published
     // fact of the parent (after identity isolation and last-known-good) and keep no second
     // entitlement judgement.
-    let inherited_state = source_connection.map(|source| {
-        resolve_state(source, input, providers, connection_by_provider_id, states)
-    });
+    let inherited_state = source_connection
+        .map(|source| resolve_state(source, input, providers, connection_by_provider_id, states));
     let unknown = connection.status == AccountProviderAvailability::Unknown;
     // `unknown` only keeps the last displayed facts; `current` always comes from this round's
     // choice and must never revive an old connection.
@@ -232,7 +232,8 @@ fn resolve_state(
 pub fn resolve_account_provider_configs(
     input: &ResolveAccountProviderConfigsInput,
 ) -> Result<ProviderConfigMap, ProviderConfigError> {
-    let connection_by_provider_id = index_connections(&input.configured_providers, &input.connections)?;
+    let connection_by_provider_id =
+        index_connections(&input.configured_providers, &input.connections)?;
     let mut resolver = OverlayResolver {
         input,
         connection_by_provider_id: &connection_by_provider_id,
@@ -259,7 +260,10 @@ struct OverlayResolver<'a> {
 }
 
 impl OverlayResolver<'_> {
-    fn resolve_provider(&mut self, provider_id: &str) -> Result<Option<ProviderConfig>, ProviderConfigError> {
+    fn resolve_provider(
+        &mut self,
+        provider_id: &str,
+    ) -> Result<Option<ProviderConfig>, ProviderConfigError> {
         if let Some(existing) = self.resolved_by_provider_id.get(provider_id) {
             return Ok(Some(existing.clone()));
         }
@@ -280,7 +284,10 @@ impl OverlayResolver<'_> {
             .get(provider_id)
             .cloned()
             .unwrap_or_else(|| {
-                AccountProviderConnectionResult::new(provider_id, AccountProviderAvailability::Unknown)
+                AccountProviderConnectionResult::new(
+                    provider_id,
+                    AccountProviderAvailability::Unknown,
+                )
             });
         let source_id = connection
             .entitlement_source_provider_id
@@ -334,10 +341,12 @@ impl OverlayResolver<'_> {
 }
 
 fn entitlement_access(entitled: bool) -> ProviderAccessConfig {
-    ProviderAccessConfig::ZhipuAccount(ZhipuAccountAccessConfig::new(ZhipuAccountAccessConfigInput {
-        entitled: Maybe::Value(entitled),
-        ..ZhipuAccountAccessConfigInput::default()
-    }))
+    ProviderAccessConfig::ZhipuAccount(ZhipuAccountAccessConfig::new(
+        ZhipuAccountAccessConfigInput {
+            entitled: Maybe::Value(entitled),
+            ..ZhipuAccountAccessConfigInput::default()
+        },
+    ))
 }
 
 fn create_entitlement_overlay(entitled: bool) -> ProviderConfig {
@@ -408,13 +417,13 @@ mod tests {
 
     fn account(mode: ZhipuAccountMode) -> ProviderConfig {
         ProviderConfig {
-            access: Maybe::Value(ProviderAccessConfig::ZhipuAccount(ZhipuAccountAccessConfig::new(
-                ZhipuAccountAccessConfigInput {
+            access: Maybe::Value(ProviderAccessConfig::ZhipuAccount(
+                ZhipuAccountAccessConfig::new(ZhipuAccountAccessConfigInput {
                     account_type: Maybe::Value(ZhipuAccountType::Zai),
                     mode: Maybe::Value(mode),
                     entitled: Maybe::Absent,
-                },
-            ))),
+                }),
+            )),
             ..ProviderConfig::empty()
         }
     }
@@ -422,8 +431,14 @@ mod tests {
     fn configured() -> ProviderConfigMap {
         ProviderConfigMap::from_entries([
             ("start".to_string(), account(ZhipuAccountMode::StartPlan)),
-            ("team".to_string(), account(ZhipuAccountMode::TeamCodingPlan)),
-            ("derived".to_string(), account(ZhipuAccountMode::TeamCodingPlan)),
+            (
+                "team".to_string(),
+                account(ZhipuAccountMode::TeamCodingPlan),
+            ),
+            (
+                "derived".to_string(),
+                account(ZhipuAccountMode::TeamCodingPlan),
+            ),
             ("api".to_string(), ProviderConfig::empty()),
         ])
         .expect("unique ids")
@@ -437,10 +452,13 @@ mod tests {
 
     #[test]
     fn overlays_follow_status_and_inheritance() {
-        let mut start = AccountProviderConnectionResult::new("start", AccountProviderAvailability::Available);
+        let mut start =
+            AccountProviderConnectionResult::new("start", AccountProviderAvailability::Available);
         start.models = Some(vec![" glm-5 ".to_string(), " ".to_string()]);
-        let team = AccountProviderConnectionResult::new("team", AccountProviderAvailability::Unavailable);
-        let mut derived = AccountProviderConnectionResult::new("derived", AccountProviderAvailability::Available);
+        let team =
+            AccountProviderConnectionResult::new("team", AccountProviderAvailability::Unavailable);
+        let mut derived =
+            AccountProviderConnectionResult::new("derived", AccountProviderAvailability::Available);
         derived.entitlement_source_provider_id = Some("team".to_string());
         let map = resolve_account_provider_configs(&ResolveAccountProviderConfigsInput {
             configured_providers: configured(),
@@ -450,7 +468,8 @@ mod tests {
         .expect("connections resolve");
         assert_eq!(map.keys(), ["start", "team", "derived"]);
         assert_eq!(
-            map.get("start").map(|config| config.builtin_model_ids.clone()),
+            map.get("start")
+                .map(|config| config.builtin_model_ids.clone()),
             Some(Maybe::Value(vec!["glm-5".to_string()]))
         );
         assert_eq!(entitled_of(&map, "start"), Some(Maybe::Value(true)));
@@ -462,17 +481,29 @@ mod tests {
     fn invalid_connections_are_refused() {
         let cases = [
             (
-                vec![AccountProviderConnectionResult::new("api", AccountProviderAvailability::Available)],
+                vec![AccountProviderConnectionResult::new(
+                    "api",
+                    AccountProviderAvailability::Available,
+                )],
                 "Account 连接指向非 Account Provider: api",
             ),
             (
-                vec![AccountProviderConnectionResult::new("ghost", AccountProviderAvailability::Available)],
+                vec![AccountProviderConnectionResult::new(
+                    "ghost",
+                    AccountProviderAvailability::Available,
+                )],
                 "Account 连接指向未配置 Provider: ghost",
             ),
             (
                 vec![
-                    AccountProviderConnectionResult::new("team", AccountProviderAvailability::Unknown),
-                    AccountProviderConnectionResult::new("team", AccountProviderAvailability::Unknown),
+                    AccountProviderConnectionResult::new(
+                        "team",
+                        AccountProviderAvailability::Unknown,
+                    ),
+                    AccountProviderConnectionResult::new(
+                        "team",
+                        AccountProviderAvailability::Unknown,
+                    ),
                 ],
                 "重复 Account Provider 连接结果: team",
             ),
@@ -507,13 +538,17 @@ mod tests {
             create_entitlement_overlay(true),
         )])
         .expect("unique ids");
-        let mut derived = AccountProviderConnectionResult::new("derived", AccountProviderAvailability::Available);
+        let mut derived =
+            AccountProviderConnectionResult::new("derived", AccountProviderAvailability::Available);
         derived.entitlement_source_provider_id = Some("team".to_string());
         let resolver = create_account_provider_config_resolver(Arc::new(
             move |_: &AccountProviderConnectionResolveInput, _: &CancelToken| {
                 Ok(vec![
                     derived.clone(),
-                    AccountProviderConnectionResult::new("team", AccountProviderAvailability::Unknown),
+                    AccountProviderConnectionResult::new(
+                        "team",
+                        AccountProviderAvailability::Unknown,
+                    ),
                 ])
             },
         ));
@@ -529,7 +564,11 @@ mod tests {
         )
         .expect("the round resolves");
         assert_eq!(
-            resolution.states.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(),
+            resolution
+                .states
+                .iter()
+                .map(|(id, _)| id.as_str())
+                .collect::<Vec<_>>(),
             ["team", "derived"]
         );
         let team = resolution.states.get("team").expect("team has a state");
@@ -537,7 +576,10 @@ mod tests {
         assert!(team.entitled);
         assert_eq!(team.connection_key, None);
         assert_eq!(team.effective_at, Some(10));
-        let derived = resolution.states.get("derived").expect("derived has a state");
+        let derived = resolution
+            .states
+            .get("derived")
+            .expect("derived has a state");
         assert_eq!(derived.availability, AccountProviderAvailability::Available);
         assert!(derived.entitled);
     }

@@ -24,7 +24,7 @@
 use serde::{Deserialize, Serialize};
 use zc_schema::{Schema, boolean, enum_, number, object, string};
 
-use crate::events::session_events::{js_number_opt};
+use crate::events::session_events::js_number_opt;
 
 /// The bounds of the situation cross-section ([`GET_WORKFLOW_RUN_ROSTER_LIMITS`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -120,10 +120,7 @@ pub fn get_workflow_run_phase_schema() -> Schema {
         ),
         // `ahead` = the script declared it but control flow has not reached it, and it is also
         // the only state with `rounds: 0`.
-        (
-            "state",
-            enum_(&["done", "current", "ahead", "unfinished"]),
-        ),
+        ("state", enum_(&["done", "current", "ahead", "unfinished"])),
         ("rounds", number().int().nonnegative()),
         ("nodesSettled", number().int().nonnegative()),
         ("nodesRunning", number().int().nonnegative()),
@@ -363,7 +360,10 @@ pub fn get_workflow_run_subagent_schema() -> Schema {
                 .max(GET_WORKFLOW_RUN_ROSTER_LIMITS.max_phase_name_length)
                 .optional(),
         ),
-        ("currentAsk", get_workflow_run_subagent_ask_schema().optional()),
+        (
+            "currentAsk",
+            get_workflow_run_subagent_ask_schema().optional(),
+        ),
         ("wait", get_workflow_run_subagent_wait_schema().optional()),
         // The question it is parked on; a read whose `health.pendingQuestionsKnown` is false is
         // never present.
@@ -598,7 +598,10 @@ mod tests {
         assert_eq!(wait.retry_after_ms, Some(1500.5));
         let ask = subagent.current_ask.expect("ask");
         assert_eq!((ask.turn, ask.tool_calls), (Some(2), Some(5)));
-        assert_eq!(ask.last_tool.expect("last tool").target.as_deref(), Some("a.md"));
+        assert_eq!(
+            ask.last_tool.expect("last tool").target.as_deref(),
+            Some("a.md")
+        );
     }
 
     #[test]
@@ -644,7 +647,15 @@ mod tests {
         };
         assert_eq!(
             words(GetWorkflowRunSubagentState::ALL),
-            ["idle", "executing", "waiting", "parked", "done", "failed", "unfinished"]
+            [
+                "idle",
+                "executing",
+                "waiting",
+                "parked",
+                "done",
+                "failed",
+                "unfinished"
+            ]
         );
         assert_eq!(
             GetWorkflowRunPhaseState::ALL

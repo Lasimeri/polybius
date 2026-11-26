@@ -20,6 +20,7 @@ use super::permission_port::{PermissionApprovalMode, PermissionOptionsPolicy, Pe
 use super::runtime_input_presentation::RuntimeInputPresentation;
 use super::shared::{InteractionRequestOrigin, MessageId, QueryId, SessionId, TraceId, TurnId};
 use crate::compact::index::CompactProjectionInfo;
+use crate::errors::index::ContractsError;
 use crate::events::session_events::{ErrorAttribution, SessionEvent, iso_date, iso_date_opt};
 use crate::events::stream_recovery_events::{
     StreamRecoveryAnchorProjectionInfo, StreamingToolLedgerProjectionInfo,
@@ -743,12 +744,18 @@ pub struct ErrorInfo {
 // Event Reducer Port
 // -----------------------------------------------
 
-/// Folds events into a projection (`EventReducerPort`).
+/// Folds events into a projection (`EventReducerPort`). The TS methods throw a `ZodError` on a
+/// malformed compact boundary, checkpoint or rewind payload; here that is the `Err`, as is a
+/// payload that does not decode as its event's interface.
 pub trait EventReducerPort: Send + Sync {
     /// Folds a whole event list.
-    fn reduce(&self, events: &[SessionEvent]) -> SessionProjection;
+    fn reduce(&self, events: &[SessionEvent]) -> Result<SessionProjection, ContractsError>;
     /// Applies one event.
-    fn apply(&self, projection: SessionProjection, event: &SessionEvent) -> SessionProjection;
+    fn apply(
+        &self,
+        projection: SessionProjection,
+        event: &SessionEvent,
+    ) -> Result<SessionProjection, ContractsError>;
 }
 
 // -----------------------------------------------

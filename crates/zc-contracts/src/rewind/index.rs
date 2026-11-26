@@ -42,7 +42,7 @@ fn diff_hunk_schema() -> Schema {
 /// The type inferred from `diffHunkSchema`: one hunk of a structured patch.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DiffHunk {
+pub struct RewindDiffHunk {
     #[serde(with = "crate::events::session_events::js_number")]
     pub old_start: f64,
     #[serde(with = "crate::events::session_events::js_number")]
@@ -302,7 +302,7 @@ pub struct WorkspaceCheckpointFile {
     pub after_content: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_content_length: Option<i64>,
-    pub structured_patch: Vec<DiffHunk>,
+    pub structured_patch: Vec<RewindDiffHunk>,
 }
 
 /// The type inferred from [`workspace_checkpoint_artifact_schema`].
@@ -848,7 +848,9 @@ mod tests {
             "edited-assistant",
             "final-user",
         ];
-        let id_of = |message: &&str| -> &str { message };
+        fn id_of<'a>(message: &'a &str) -> &'a str {
+            message
+        }
         let selected = select_active_conversation_branch(
             &messages,
             &id_of,
@@ -865,7 +867,9 @@ mod tests {
     #[test]
     fn selects_branches_without_a_cut() {
         let messages = ["a", "b", "c", "d"];
-        let id_of = |message: &&str| -> &str { message };
+        fn id_of<'a>(message: &'a &str) -> &'a str {
+            message
+        }
         let select = |options: ActiveConversationBranchOptions| {
             select_active_conversation_branch(&messages, &id_of, &options)
         };

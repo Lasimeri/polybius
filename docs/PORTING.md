@@ -1,6 +1,6 @@
 # Porting conventions (binding for every lane)
 
-The TypeScript reference is `/path/to/polybius-dev/ZCodium` (read-only). This file says how its code becomes Rust. Where a rule here and your instinct disagree, the rule wins: 12 lanes can only fit together if they all translate the same way.
+The TypeScript reference is `/path/to/polybius-dev/Source_Examples/ZCodium` (read-only). This file says how its code becomes Rust. Where a rule here and your instinct disagree, the rule wins: 12 lanes can only fit together if they all translate the same way.
 
 ## 1. How a lane works
 

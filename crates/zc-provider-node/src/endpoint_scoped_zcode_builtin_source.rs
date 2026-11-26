@@ -119,13 +119,20 @@ impl EndpointScopedZCodeBuiltinSource {
     }
 
     /// Refreshes the current endpoint's release.
-    pub fn refresh(&self, force: bool, cancel: &CancelToken) -> Result<ZCodeBuiltinRefreshResult, ProviderNodeError> {
+    pub fn refresh(
+        &self,
+        force: bool,
+        cancel: &CancelToken,
+    ) -> Result<ZCodeBuiltinRefreshResult, ProviderNodeError> {
         let current = self.ensure_current(cancel)?;
         current.synchronizer.refresh(force, cancel)
     }
 
     /// The materialized active configuration path of the environment's current endpoint.
-    pub fn resolve_active_file_path(&self, cancel: &CancelToken) -> Result<String, ProviderNodeError> {
+    pub fn resolve_active_file_path(
+        &self,
+        cancel: &CancelToken,
+    ) -> Result<String, ProviderNodeError> {
         Ok(self.ensure_current(cancel)?.active_file_path.clone())
     }
 
@@ -145,7 +152,10 @@ impl EndpointScopedZCodeBuiltinSource {
         self.listeners.clear();
     }
 
-    fn ensure_current(&self, cancel: &CancelToken) -> Result<Arc<CurrentEndpointSource>, ProviderNodeError> {
+    fn ensure_current(
+        &self,
+        cancel: &CancelToken,
+    ) -> Result<Arc<CurrentEndpointSource>, ProviderNodeError> {
         self.assert_not_disposed()?;
         let _serialized = self
             .ensure
@@ -154,10 +164,15 @@ impl EndpointScopedZCodeBuiltinSource {
         self.resolve_current(cancel)
     }
 
-    fn resolve_current(&self, cancel: &CancelToken) -> Result<Arc<CurrentEndpointSource>, ProviderNodeError> {
+    fn resolve_current(
+        &self,
+        cancel: &CancelToken,
+    ) -> Result<Arc<CurrentEndpointSource>, ProviderNodeError> {
         let endpoint_origin =
-            normalize_zcode_builtin_endpoint_origin(&(self.options.resolve_endpoint_origin)(cancel)?)
-                .map_err(ProviderNodeError::failed)?;
+            normalize_zcode_builtin_endpoint_origin(&(self.options.resolve_endpoint_origin)(
+                cancel,
+            )?)
+            .map_err(ProviderNodeError::failed)?;
         let paths = resolve_zcode_builtin_cache_paths(&ZCodeBuiltinCachePathOptions {
             environment_config_root: self.options.environment_config_root.clone(),
             platform: self.options.platform.clone(),
@@ -233,7 +248,10 @@ impl EndpointScopedZCodeBuiltinSource {
 }
 
 impl ProviderSource<Arc<ProviderConfigLayerSnapshot>> for EndpointScopedZCodeBuiltinSource {
-    fn read(&self, cancel: &CancelToken) -> Result<Arc<ProviderConfigLayerSnapshot>, ProviderConfigError> {
+    fn read(
+        &self,
+        cancel: &CancelToken,
+    ) -> Result<Arc<ProviderConfigLayerSnapshot>, ProviderConfigError> {
         let current = self.ensure_current(cancel)?;
         current.source.read(cancel)
     }

@@ -10,9 +10,9 @@ pub use super::contract::{
     storage_migration_report_schema,
 };
 pub use super::legacy::{
-    SESSION_DATABASE_IDENTITY_MIGRATION, SqliteSchemaMigration,
-    SqliteSchemaMigrationChecksumError, apply_sqlite_schema_migration,
-    ensure_sqlite_schema_migration_table, run_session_database_identity_migration,
+    SESSION_DATABASE_IDENTITY_MIGRATION, SqliteSchemaMigration, SqliteSchemaMigrationChecksumError,
+    apply_sqlite_schema_migration, ensure_sqlite_schema_migration_table,
+    run_session_database_identity_migration,
 };
 
 use super::contract::SqliteConnection;

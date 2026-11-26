@@ -147,7 +147,9 @@ mod tests {
 
     fn typed_status(accessibility: &str, screen_recording: &str) -> CuaRequestAccessStatus {
         let sample = status(accessibility, screen_recording);
-        let parsed = cua_request_access_status_schema().parse(&sample).expect("valid");
+        let parsed = cua_request_access_status_schema()
+            .parse(&sample)
+            .expect("valid");
         assert_eq!(parsed, sample);
         zc_schema::typed::from_value(parsed).expect("typed")
     }
@@ -159,16 +161,26 @@ mod tests {
             ("granted", "unknown", vec![]),
             ("stale", "granted", vec![CuaPermissionKind::Accessibility]),
             ("denied", "granted", vec![CuaPermissionKind::Accessibility]),
-            ("granted", "denied", vec![CuaPermissionKind::ScreenRecording]),
+            (
+                "granted",
+                "denied",
+                vec![CuaPermissionKind::ScreenRecording],
+            ),
             (
                 "denied",
                 "denied",
-                vec![CuaPermissionKind::Accessibility, CuaPermissionKind::ScreenRecording],
+                vec![
+                    CuaPermissionKind::Accessibility,
+                    CuaPermissionKind::ScreenRecording,
+                ],
             ),
             (
                 "stale",
                 "denied",
-                vec![CuaPermissionKind::Accessibility, CuaPermissionKind::ScreenRecording],
+                vec![
+                    CuaPermissionKind::Accessibility,
+                    CuaPermissionKind::ScreenRecording,
+                ],
             ),
         ];
         for (accessibility, screen_recording, expected) in cases {
@@ -211,7 +223,9 @@ mod tests {
             "toolCallId": "c1",
             "permissionStatus": status("stale", "unknown")
         });
-        let parsed = cua_permission_observation_schema().parse(&sample).expect("valid");
+        let parsed = cua_permission_observation_schema()
+            .parse(&sample)
+            .expect("valid");
         assert_eq!(parsed, sample);
         let typed: CuaPermissionObservation = zc_schema::typed::from_value(parsed).expect("typed");
         assert_eq!(
@@ -220,6 +234,10 @@ mod tests {
         );
         let mut negative = sample.clone();
         negative["eventSeq"] = json!(-1);
-        assert!(!cua_permission_observation_schema().safe_parse(&negative).success);
+        assert!(
+            !cua_permission_observation_schema()
+                .safe_parse(&negative)
+                .success
+        );
     }
 }

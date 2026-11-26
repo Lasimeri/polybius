@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zc_net::url::Url;
 use zc_regex::JsRegex;
-use zc_schema::{IssueCode, IssueSpec, PathSegment, Schema, array, enum_, literal, number, object, string};
+use zc_schema::{
+    IssueCode, IssueSpec, PathSegment, Schema, array, enum_, literal, number, object, string,
+};
 
 /// The release targets of the source server.
 pub const SOURCE_SERVER_RELEASE_TARGETS: [&str; 4] =
@@ -81,7 +83,9 @@ fn release_url_schema() -> Schema {
 }
 
 fn custom_issue(path: Vec<PathSegment>, message: impl Into<String>) -> IssueSpec {
-    IssueSpec::new(IssueCode::Custom).path(path).message(message)
+    IssueSpec::new(IssueCode::Custom)
+        .path(path)
+        .message(message)
 }
 
 fn sha256_regex() -> JsRegex {
@@ -148,7 +152,10 @@ pub fn source_server_release_descriptor_schema() -> Schema {
     .super_refine(|descriptor, context| {
         let version = descriptor["version"].as_str();
         let mut targets: HashSet<String> = HashSet::new();
-        let archives = descriptor["archives"].as_array().cloned().unwrap_or_default();
+        let archives = descriptor["archives"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         for (index, archive) in archives.iter().enumerate() {
             if archive["version"].as_str() != version {
                 context.add_issue(custom_issue(
@@ -288,7 +295,11 @@ mod tests {
         let invalid = json!({"schemaVersion": 1, "version": "1.0",
                              "archives": [archive("linux-x64", "1.1"), archive("linux-x64", "1.0")]});
         let error = schema.parse(&invalid).expect_err("invalid");
-        let messages: Vec<&str> = error.issues.iter().map(|issue| issue.message.as_str()).collect();
+        let messages: Vec<&str> = error
+            .issues
+            .iter()
+            .map(|issue| issue.message.as_str())
+            .collect();
         assert_eq!(
             messages,
             [
@@ -308,7 +319,12 @@ mod tests {
         for bad_url in ["/abs", "a/../b", "a\\b", "a//b"] {
             let mut bad = archive("linux-x64", "1.0");
             bad["urls"] = json!([bad_url]);
-            assert!(!source_server_release_archive_schema().safe_parse(&bad).success, "{bad_url}");
+            assert!(
+                !source_server_release_archive_schema()
+                    .safe_parse(&bad)
+                    .success,
+                "{bad_url}"
+            );
         }
     }
 

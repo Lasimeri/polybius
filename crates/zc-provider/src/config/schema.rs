@@ -209,11 +209,13 @@ pub fn parse_personal_model_config_rules(
             serde_json::to_value(&rule.config)
                 .map_err(|error| ProviderConfigError::Failed(error.to_string()))?,
         )?;
-        rules.push(ModelConfigRule::ManualProviderModel(ProviderModelConfigRule {
-            provider_id: rule.provider_id.clone(),
-            model_id: rule.model_id.clone(),
-            config: create_model_config(&config),
-        }));
+        rules.push(ModelConfigRule::ManualProviderModel(
+            ProviderModelConfigRule {
+                provider_id: rule.provider_id.clone(),
+                model_id: rule.model_id.clone(),
+                config: create_model_config(&config),
+            },
+        ));
     }
     Ok(ModelConfigRules::new(rules))
 }
@@ -249,7 +251,9 @@ fn create_template_rules(
     ProviderTemplateMap::new(created)
 }
 
-fn create_provider_config(config: ProviderConfigObject) -> Result<ProviderConfig, ProviderConfigError> {
+fn create_provider_config(
+    config: ProviderConfigObject,
+) -> Result<ProviderConfig, ProviderConfigError> {
     ProviderConfig::new(ProviderConfigInput {
         group: config.group,
         logo: config.logo,
@@ -293,7 +297,10 @@ mod tests {
         let parsed = parse_zcode_builtin_provider_config_rules(&input).expect("rules parse");
         assert_eq!(parsed.providers.keys(), ["builtin:zai"]);
         assert_eq!(
-            parsed.providers.get("builtin:zai").and_then(ProviderConfig::access_type),
+            parsed
+                .providers
+                .get("builtin:zai")
+                .and_then(ProviderConfig::access_type),
             Some("zhipu-account")
         );
         assert_eq!(
@@ -313,7 +320,8 @@ mod tests {
             {"providerId": "p", "config": {}}
         ]});
         assert!(parse_personal_provider_config_map(&duplicate).is_err());
-        let builtin_group = json!({"providerRules": [{"providerId": "p", "config": {"group": "zai-family"}}]});
+        let builtin_group =
+            json!({"providerRules": [{"providerId": "p", "config": {"group": "zai-family"}}]});
         assert!(parse_personal_provider_config_map(&builtin_group).is_err());
     }
 
@@ -342,8 +350,21 @@ mod tests {
             "builtinProviderModelRules": [{"providerId": "p", "modelId": "e", "config": {}}]
         });
         let rules = parse_zcode_builtin_model_config_rules(&input).expect("rules parse");
-        let types: Vec<&str> = rules.rules().iter().map(ModelConfigRule::type_str).collect();
-        assert_eq!(types, ["model", "model-api", "provider-site", "template-model", "provider-model"]);
+        let types: Vec<&str> = rules
+            .rules()
+            .iter()
+            .map(ModelConfigRule::type_str)
+            .collect();
+        assert_eq!(
+            types,
+            [
+                "model",
+                "model-api",
+                "provider-site",
+                "template-model",
+                "provider-model"
+            ]
+        );
         assert_eq!(
             serde_json::to_string(&rules.to_zcode_builtin_json().expect("rules encode"))
                 .expect("rules serialize"),

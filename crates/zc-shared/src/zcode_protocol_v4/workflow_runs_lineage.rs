@@ -34,7 +34,10 @@ mod tests {
 
     #[test]
     fn readers_accept_only_known_values() {
-        assert_eq!(read_run_id_field(Some(&json!("r1"))), Some("r1".to_string()));
+        assert_eq!(
+            read_run_id_field(Some(&json!("r1"))),
+            Some("r1".to_string())
+        );
         assert_eq!(read_run_id_field(Some(&json!(""))), None);
         assert_eq!(read_run_id_field(Some(&json!(1))), None);
         assert_eq!(read_run_id_field(None), None);

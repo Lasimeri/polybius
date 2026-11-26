@@ -898,8 +898,9 @@ mod tests {
                     "nodesRunning": 1, "enteredAt": 2.5
                 }],
                 "subagents": [{
-                    "siteId": "s", "ordinal": 0, "state": "waiting", "waitCause": "backoff",
-                    "retryAfterMs": 100, "lastTool": {"name": "Read", "target": "a.ts", "at": 3},
+                    "siteId": "s", "ordinal": 0, "state": "waiting",
+                    "lastTool": {"name": "Read", "target": "a.ts", "at": 3},
+                    "waitCause": "backoff", "retryAfterMs": 100,
                     "stepsSettled": 0, "stepsFailed": 0, "tokens": 9
                 }],
                 "health": {

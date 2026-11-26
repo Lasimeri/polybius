@@ -29,7 +29,7 @@ fn safe_random(random: Option<&dyn Fn() -> f64>) -> f64 {
     if !value.is_finite() {
         return 0.0;
     }
-    value.max(0.0).min(0.999_999_999)
+    value.clamp(0.0, 0.999_999_999)
 }
 
 fn normalize_base(base_interval_ms: Option<f64>) -> f64 {

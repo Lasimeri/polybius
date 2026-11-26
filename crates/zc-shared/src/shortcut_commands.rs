@@ -382,7 +382,10 @@ fn is_single_char_key(key: &str) -> bool {
         (Some(c), None) => {
             c.is_ascii_lowercase()
                 || c.is_ascii_digit()
-                || matches!(c, '[' | ']' | '=' | '-' | ',' | '.' | '/' | ';' | '\'' | '\\' | '`')
+                || matches!(
+                    c,
+                    '[' | ']' | '=' | '-' | ',' | '.' | '/' | ';' | '\'' | '\\' | '`'
+                )
         }
         _ => false,
     }
@@ -490,8 +493,14 @@ mod tests {
     // From test/shortcutCommands.test.ts.
     #[test]
     fn parses_and_round_trips_canonical_bindings() {
-        assert_eq!(round_trip("CmdOrCtrl+Shift+p").as_deref(), Some("CmdOrCtrl+Shift+p"));
-        assert_eq!(round_trip("CmdOrCtrl+Alt+b").as_deref(), Some("CmdOrCtrl+Alt+b"));
+        assert_eq!(
+            round_trip("CmdOrCtrl+Shift+p").as_deref(),
+            Some("CmdOrCtrl+Shift+p")
+        );
+        assert_eq!(
+            round_trip("CmdOrCtrl+Alt+b").as_deref(),
+            Some("CmdOrCtrl+Alt+b")
+        );
         assert_eq!(round_trip("CmdOrCtrl+-").as_deref(), Some("CmdOrCtrl+-"));
     }
 
@@ -514,7 +523,12 @@ mod tests {
 
     #[test]
     fn accepts_symbol_and_digit_keys() {
-        for binding in ["CmdOrCtrl+=", "CmdOrCtrl+-", "CmdOrCtrl+0", "CmdOrCtrl+Shift+]"] {
+        for binding in [
+            "CmdOrCtrl+=",
+            "CmdOrCtrl+-",
+            "CmdOrCtrl+0",
+            "CmdOrCtrl+Shift+]",
+        ] {
             assert!(is_valid_shortcut_binding(binding), "{binding}");
         }
     }
@@ -547,12 +561,17 @@ mod tests {
         assert_eq!(round_trip("F5").as_deref(), Some("F5"));
         assert_eq!(round_trip("]").as_deref(), Some("]"));
         assert_eq!(
-            parse_shortcut_binding("CmdOrCtrl+ArrowUp").map(|parsed| parsed.key).as_deref(),
+            parse_shortcut_binding("CmdOrCtrl+ArrowUp")
+                .map(|parsed| parsed.key)
+                .as_deref(),
             Some("ArrowUp")
         );
         assert_eq!(round_trip("Enter").as_deref(), Some("Enter"));
         assert_eq!(round_trip("Shift+Enter").as_deref(), Some("Shift+Enter"));
-        assert_eq!(round_trip("CmdOrCtrl+Enter").as_deref(), Some("CmdOrCtrl+Enter"));
+        assert_eq!(
+            round_trip("CmdOrCtrl+Enter").as_deref(),
+            Some("CmdOrCtrl+Enter")
+        );
     }
 
     #[test]

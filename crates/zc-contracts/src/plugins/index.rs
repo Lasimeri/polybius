@@ -4,18 +4,21 @@
 //! Differences from the TypeScript:
 //! - Records of typed values keyed by an id or a name (`enabledPlugins`, `options`,
 //!   `extraKnownMarketplaces`, `userConfig`, `mcpServers`, `pluginListingsById`, i18n maps) are
-//!   `BTreeMap`s: they are looked up by key, their order is not shown anywhere.
+//!   `interfaces::shared::JsRecord`s: they are written to configuration files and shown, so
+//!   they keep the JavaScript key order (lanes/q3/API.md, decision C2).
 //!   `PluginLoadOutcome.hooks` (`Partial<Record<HookEventName, ...>>`) is lane o4's
 //!   `HookEventMatchers`.
 //! - `string | number | boolean` values are [`PluginOptionValue`]; `PluginUiSurfaceTitle` is an
 //!   untagged enum; unknown manifest members are JSON values.
 //! - `PluginOperationOptions.signal` is the `cancel` parameter; the options keep `context`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value};
 use zc_rt::CancelToken;
+
+use crate::interfaces::shared::JsRecord;
 
 use crate::commands::index::CustomCommandRoot;
 use crate::hooks::index::{HookEventMatchers, HookEventName, HookShell};
@@ -148,7 +151,7 @@ pub struct PluginUserConfigOption {
 }
 
 /// `Record<string, PluginOptionValue>`.
-pub type PluginOptionValues = BTreeMap<String, PluginOptionValue>;
+pub type PluginOptionValues = JsRecord<PluginOptionValue>;
 
 /// Where a marketplace is fetched from, discriminated by `source`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,7 +160,7 @@ pub enum PluginMarketplaceSourceConfig {
     #[serde(rename = "url")]
     Url {
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        headers: Option<BTreeMap<String, String>>,
+        headers: Option<JsRecord<String>>,
         url: String,
     },
     #[serde(rename = "github")]
@@ -276,11 +279,11 @@ pub struct PluginStoreListing {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub display_name_i18n: Option<BTreeMap<String, String>>,
+    pub display_name_i18n: Option<JsRecord<String>>,
     /// The localized versions of the catalog entry description (the description itself has its
     /// own field).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description_i18n: Option<BTreeMap<String, String>>,
+    pub description_i18n: Option<JsRecord<String>>,
     /// The icon image: an https URL or the local resource path of a built-in plugin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
@@ -307,7 +310,7 @@ pub struct PluginStoreListing {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub example_prompts: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub example_prompts_i18n: Option<BTreeMap<String, Vec<String>>>,
+    pub example_prompts_i18n: Option<JsRecord<Vec<String>>>,
     /// Works best with a paid plan: the catalog entry declares `requiresPaidPlan: true`, and the
     /// store card and the details title show a hint icon. It states a usage condition, not that
     /// the plugin is a paid product, so it plays no part in install gating or billing; the name
@@ -357,7 +360,7 @@ pub struct PluginManifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_config: Option<BTreeMap<String, PluginUserConfigOption>>,
+    pub user_config: Option<JsRecord<PluginUserConfigOption>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
 }
@@ -375,7 +378,7 @@ string_enum!(
 #[serde(untagged)]
 pub enum PluginUiSurfaceTitle {
     Text(String),
-    Localized(BTreeMap<String, String>),
+    Localized(JsRecord<String>),
 }
 
 /// One panel a plugin declares.
@@ -402,9 +405,9 @@ pub struct PluginUiSurfaceDefinition {
 pub struct PluginConfig {
     pub dirs: Vec<String>,
     pub enabled: bool,
-    pub enabled_plugins: BTreeMap<String, bool>,
-    pub extra_known_marketplaces: BTreeMap<String, PluginMarketplaceConfig>,
-    pub options: BTreeMap<String, PluginOptionValues>,
+    pub enabled_plugins: JsRecord<bool>,
+    pub extra_known_marketplaces: JsRecord<PluginMarketplaceConfig>,
+    pub options: JsRecord<PluginOptionValues>,
     pub suppressed_builtins: Vec<String>,
 }
 
@@ -449,7 +452,7 @@ pub struct PluginMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui_surfaces: Option<Vec<PluginUiSurfaceDefinition>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub user_config: Option<BTreeMap<String, PluginUserConfigOption>>,
+    pub user_config: Option<JsRecord<PluginUserConfigOption>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
 }
@@ -524,10 +527,10 @@ pub struct PluginLoadOutcome {
     /// Hook event -> matchers.
     pub hooks: HookEventMatchers,
     /// Server name -> configuration.
-    pub mcp_servers: BTreeMap<String, McpServerConfig>,
+    pub mcp_servers: JsRecord<McpServerConfig>,
     /// Store listings keyed by full plugin ID, for CLI/TUI display; not used for run-time
     /// identity decisions.
-    pub plugin_listings_by_id: Option<BTreeMap<String, PluginStoreListing>>,
+    pub plugin_listings_by_id: Option<JsRecord<PluginStoreListing>>,
     pub plugins: Vec<PluginMetadata>,
     pub skill_roots: Vec<SkillRoot>,
 }
@@ -537,7 +540,7 @@ pub struct PluginLoadOutcome {
 pub struct PluginDiscoverRequest {
     pub config: PluginConfig,
     /// Name -> value (`undefined` values are `None`).
-    pub env: Option<BTreeMap<String, Option<String>>>,
+    pub env: Option<JsRecord<Option<String>>>,
     // Bootstrap can pass the official plugin ids that are "safe to be on by default", so the
     // user can use them without `zcode plugins enable` first (for example the content-only
     // skill-creator). Empty by default; existing plugins (including heavy ones such as

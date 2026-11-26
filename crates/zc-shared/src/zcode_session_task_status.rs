@@ -41,12 +41,16 @@ fn has_blocking_active_snapshot_runtime(snapshot: &ZCodeSessionStateSnapshot) ->
     if !snapshot.projection.pending_permissions.is_empty() {
         return true;
     }
-    snapshot.projection.active_tool_calls.iter().any(|tool_call| {
-        matches!(
-            tool_call.status,
-            ZCodeActiveToolCallStatus::Pending | ZCodeActiveToolCallStatus::Running
-        )
-    })
+    snapshot
+        .projection
+        .active_tool_calls
+        .iter()
+        .any(|tool_call| {
+            matches!(
+                tool_call.status,
+                ZCodeActiveToolCallStatus::Pending | ZCodeActiveToolCallStatus::Running
+            )
+        })
 }
 
 fn has_active_snapshot_runtime(snapshot: &ZCodeSessionStateSnapshot) -> bool {

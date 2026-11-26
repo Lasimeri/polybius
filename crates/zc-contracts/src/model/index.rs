@@ -896,7 +896,7 @@ pub struct ModelToolCall {
 }
 
 /// `ToolCall`: the re-exported name of [`ModelToolCall`].
-pub type ToolCall = ModelToolCall;
+pub use ModelToolCall as ToolCall;
 
 /// Where an attachment lives (`AttachmentKind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -21,5 +21,5 @@
 
 ## Source of truth
 
-The TypeScript reference is `/path/to/polybius-dev/ZCodium` (read-only, never modified).
+The TypeScript reference is `/path/to/polybius-dev/Source_Examples/ZCodium` (read-only, never modified).
 Indexes and catalogues are in `/path/to/polybius-dev/index/`.

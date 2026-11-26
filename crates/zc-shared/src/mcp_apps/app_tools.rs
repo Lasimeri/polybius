@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use zc_json::Maybe;
 use zc_schema::Schema;
-use zc_schema::schema::{array, boolean, object, record, string, strict_object, unknown};
+use zc_schema::schema::{array, boolean, object, record, strict_object, string, unknown};
 
 /// The most tools one page instance registers (the recommended value of the specification).
 pub const MCP_APPS_APP_TOOLS_MAX_PER_INSTANCE: usize = 50;
@@ -81,7 +81,9 @@ fn object_schema_schema() -> Schema {
             "schema type must be object",
         )
         .refine(
-            |value| zc_json::stringify::to_string(value).len() <= MCP_APPS_APP_TOOL_SCHEMA_MAX_BYTES,
+            |value| {
+                zc_json::stringify::to_string(value).len() <= MCP_APPS_APP_TOOL_SCHEMA_MAX_BYTES
+            },
             "schema is too large",
         )
 }
@@ -396,7 +398,9 @@ mod tests {
     fn call_result_round_trips() {
         let value = json!({"content": [{"type": "text", "text": "x"}], "structuredContent": null,
             "_meta": {"k": 1}});
-        let parsed = mcp_apps_app_tool_call_result_schema().parse(&value).expect("accepted");
+        let parsed = mcp_apps_app_tool_call_result_schema()
+            .parse(&value)
+            .expect("accepted");
         let typed: McpAppsAppToolCallResult = zc_schema::typed::from_value(parsed).expect("typed");
         assert_eq!(typed.structured_content, Maybe::Null);
         assert_eq!(serde_json::to_value(&typed).expect("serializes"), value);

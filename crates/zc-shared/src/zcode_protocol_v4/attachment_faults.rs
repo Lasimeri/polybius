@@ -288,7 +288,9 @@ mod tests {
             let back: ZCodeAttachmentFaultCode = serde_json::from_value(wire).expect("reads");
             assert_eq!(back, code);
         }
-        assert!(!is_zcode_attachment_fault_code(&json!("fault.attachment.unknown")));
+        assert!(!is_zcode_attachment_fault_code(&json!(
+            "fault.attachment.unknown"
+        )));
         assert!(!is_zcode_attachment_fault_code(&json!(3)));
         assert!(!is_zcode_attachment_fault_code(&Value::Null));
     }
@@ -297,7 +299,10 @@ mod tests {
     fn reads_the_code_from_the_error_object_the_rpc_data_or_the_exact_message() {
         let code = "fault.attachment.statNotFile";
         let expected = Some(ZCodeAttachmentFaultCode::StatNotFile);
-        assert_eq!(read_zcode_attachment_fault_code(&json!({"code": code})), expected);
+        assert_eq!(
+            read_zcode_attachment_fault_code(&json!({"code": code})),
+            expected
+        );
         assert_eq!(
             read_zcode_attachment_fault_code(&json!({"code": "EIO", "data": {"code": code}})),
             expected
@@ -311,8 +316,16 @@ mod tests {
             read_zcode_attachment_fault_code(&json!({"message": format!("failed: {code}")})),
             None
         );
-        assert_eq!(read_zcode_attachment_fault_code(&json!({"data": {"code": 5}})), None);
-        for value in [Value::Null, json!(0), json!(""), json!("fault.attachment.statNotFile")] {
+        assert_eq!(
+            read_zcode_attachment_fault_code(&json!({"data": {"code": 5}})),
+            None
+        );
+        for value in [
+            Value::Null,
+            json!(0),
+            json!(""),
+            json!("fault.attachment.statNotFile"),
+        ] {
             assert_eq!(read_zcode_attachment_fault_code(&value), None, "{value}");
         }
     }

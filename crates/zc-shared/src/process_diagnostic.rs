@@ -132,7 +132,10 @@ mod tests {
     #[test]
     fn preserves_a_multiline_stack_in_one_frame() {
         let parsed = parse_zcode_process_diagnostic(&line(&diagnostic())).expect("parsed");
-        assert_eq!(serde_json::to_value(&parsed).expect("serializes"), diagnostic());
+        assert_eq!(
+            serde_json::to_value(&parsed).expect("serializes"),
+            diagnostic()
+        );
     }
 
     #[test]

@@ -1,0 +1,25 @@
+[package]
+name = "zc-aisdk"
+description = "Hand-written replacement of the Vercel AI SDK subset ZCodium uses: three wire APIs, stream parts, tools, retries."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+autobins = false
+autoexamples = false
+autobenches = false
+
+[dependencies]
+zc-rt = { path = "../zc-rt" }
+zc-json = { path = "../zc-json" }
+zc-schema = { path = "../zc-schema" }
+zc-net = { path = "../zc-net" }
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+zc-testkit = { path = "../zc-testkit" }

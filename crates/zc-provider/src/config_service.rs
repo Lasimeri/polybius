@@ -23,14 +23,16 @@ use zc_rt::CancelToken;
 use crate::config::model_config::{ModelConfig, ModelConfigRules};
 use crate::config::provider_config::{
     ApiKeyAccessConfig, ProviderAccessConfig, ProviderConfig, ProviderConfigMap,
-    ProviderConfigRule, ProviderGroup, ProviderTemplateLocale, ProviderTemplateMap,
-    json_of, resolve_provider_template_name,
+    ProviderConfigRule, ProviderGroup, ProviderTemplateLocale, ProviderTemplateMap, json_of,
+    resolve_provider_template_name,
 };
 use crate::config::schema_validation::ProviderConfigError;
 use crate::config_overlay::ConfigOverlay;
 use crate::owned_order::resolve_owned_order;
 use crate::registry::ModelSelection;
-use crate::sources::{ChangeListener, Listeners, ProviderConfigSnapshot, ProviderSource, Subscription};
+use crate::sources::{
+    ChangeListener, Listeners, ProviderConfigSnapshot, ProviderSource, Subscription,
+};
 
 /// One configuration layer (Built-in or personal).
 #[derive(Debug, Clone, PartialEq)]
@@ -65,12 +67,15 @@ pub struct ProviderConfigLayerUpdate {
 }
 
 /// The transform of a repository update.
-pub type LayerTransform<'a> = &'a mut dyn FnMut(
-    &ProviderConfigLayerSnapshot,
-) -> Result<ProviderConfigLayerUpdate, ProviderConfigError>;
+pub type LayerTransform<'a> =
+    &'a mut dyn FnMut(
+        &ProviderConfigLayerSnapshot,
+    ) -> Result<ProviderConfigLayerUpdate, ProviderConfigError>;
 
 /// The personal layer: a source that can also be updated atomically.
-pub trait PersonalProviderConfigRepository: ProviderSource<Arc<ProviderConfigLayerSnapshot>> {
+pub trait PersonalProviderConfigRepository:
+    ProviderSource<Arc<ProviderConfigLayerSnapshot>>
+{
     /// Replaces the layer with `transform(current)` and returns the stored snapshot.
     fn update(
         &self,
@@ -223,7 +228,11 @@ impl ProviderConfigService {
                     return;
                 }
                 let reason = format!("{prefix}:{reason}");
-                listeners.emit(if reason.is_empty() { "changed" } else { &reason });
+                listeners.emit(if reason.is_empty() {
+                    "changed"
+                } else {
+                    &reason
+                });
             })
         };
         let subscriptions = vec![
@@ -482,7 +491,8 @@ impl ProviderConfigService {
             },
             cancel,
         )?;
-        let provider_id = created_provider_id.ok_or_else(|| failed("Personal Provider 创建失败"))?;
+        let provider_id =
+            created_provider_id.ok_or_else(|| failed("Personal Provider 创建失败"))?;
         Ok(PersonalProviderCreation { provider_id })
     }
 
@@ -524,7 +534,10 @@ impl ProviderConfigService {
                 Ok(ProviderConfigLayerUpdate {
                     providers: current.providers.clone(),
                     models: current.models.clone(),
-                    provider_order: Some(normalize_provider_order(&current.providers, provider_ids)),
+                    provider_order: Some(normalize_provider_order(
+                        &current.providers,
+                        provider_ids,
+                    )),
                     ..ProviderConfigLayerUpdate::default()
                 })
             },
@@ -545,11 +558,18 @@ impl ProviderConfigService {
         self.update_personal(
             &mut |current| {
                 assert_membership_current(membership, provider_id, current)?;
-                let builtin_provider = zcode_builtin
-                    .providers
-                    .get(provider_id)
-                    .cloned()
-                    .or_else(|| resolve_template_baseline(&zcode_builtin, &current.providers, provider_id));
+                let builtin_provider =
+                    zcode_builtin
+                        .providers
+                        .get(provider_id)
+                        .cloned()
+                        .or_else(|| {
+                            resolve_template_baseline(
+                                &zcode_builtin,
+                                &current.providers,
+                                provider_id,
+                            )
+                        });
                 let provider = writable_provider_overlay(&zcode_builtin, current, provider_id)?;
                 let inherited = match membership {
                     Some(membership) => membership.inherited_model_ids.clone(),
@@ -559,7 +579,11 @@ impl ProviderConfigService {
                 };
                 let model_order = normalize_model_order(
                     &inherited,
-                    &provider.personal_model_ids.value_ref().cloned().unwrap_or_default(),
+                    &provider
+                        .personal_model_ids
+                        .value_ref()
+                        .cloned()
+                        .unwrap_or_default(),
                     model_ids,
                 );
                 Ok(ProviderConfigLayerUpdate {
@@ -594,12 +618,20 @@ impl ProviderConfigService {
                 let provider = writable_provider_overlay(&zcode_builtin, current, &provider_id)?;
                 let builtin_model_ids = match membership {
                     Some(membership) => membership.inherited_model_ids.clone(),
-                    None => resolve_provider_builtin_model_ids(&zcode_builtin, &current.providers, &provider_id),
+                    None => resolve_provider_builtin_model_ids(
+                        &zcode_builtin,
+                        &current.providers,
+                        &provider_id,
+                    ),
                 };
                 if builtin_model_ids.contains(&model_id) {
                     return Err(failed(format!("Model 已存在: {provider_id}/{model_id}")));
                 }
-                let current_model_ids = provider.personal_model_ids.value_ref().cloned().unwrap_or_default();
+                let current_model_ids = provider
+                    .personal_model_ids
+                    .value_ref()
+                    .cloned()
+                    .unwrap_or_default();
                 if current_model_ids.contains(&model_id) {
                     return Err(failed(format!("Model 已存在: {provider_id}/{model_id}")));
                 }
@@ -610,7 +642,11 @@ impl ProviderConfigService {
                 let model_order = normalize_model_order(
                     &builtin_model_ids,
                     &next_model_ids,
-                    &provider.model_order.value_ref().cloned().unwrap_or_default(),
+                    &provider
+                        .model_order
+                        .value_ref()
+                        .cloned()
+                        .unwrap_or_default(),
                 );
                 let enabled = ModelConfig {
                     enabled: Maybe::Value(true),
@@ -659,37 +695,56 @@ impl ProviderConfigService {
                 let provider = current.providers.get(&provider_id);
                 let builtin_model_ids = match membership {
                     Some(membership) => membership.inherited_model_ids.clone(),
-                    None => resolve_provider_builtin_model_ids(&zcode_builtin, &current.providers, &provider_id),
+                    None => resolve_provider_builtin_model_ids(
+                        &zcode_builtin,
+                        &current.providers,
+                        &provider_id,
+                    ),
                 };
                 // The inherited ownership guard applies to the facade and to direct calls alike,
                 // not only when a dynamic context exists.
                 if builtin_model_ids.contains(&current_id) {
-                    return Err(failed(format!("Built-in Model 不能重命名: {provider_id}/{current_id}")));
+                    return Err(failed(format!(
+                        "Built-in Model 不能重命名: {provider_id}/{current_id}"
+                    )));
                 }
-                let personal_ids = provider.and_then(|provider| provider.personal_model_ids.value_ref());
+                let personal_ids =
+                    provider.and_then(|provider| provider.personal_model_ids.value_ref());
                 let Some((provider, personal_ids)) = provider
                     .zip(personal_ids)
                     .filter(|(_, ids)| ids.contains(&current_id))
                 else {
-                    return Err(failed(format!("Personal Model 不存在: {provider_id}/{current_id}")));
+                    return Err(failed(format!(
+                        "Personal Model 不存在: {provider_id}/{current_id}"
+                    )));
                 };
                 if personal_ids.contains(&next_id) || builtin_model_ids.contains(&next_id) {
                     return Err(failed(format!("Model 已存在: {provider_id}/{next_id}")));
                 }
                 let model_ids = rename_in(personal_ids, &current_id, &next_id);
                 let requested_order = rename_in(
-                    &provider.model_order.value_ref().cloned().unwrap_or_default(),
+                    &provider
+                        .model_order
+                        .value_ref()
+                        .cloned()
+                        .unwrap_or_default(),
                     &current_id,
                     &next_id,
                 );
                 Ok(ProviderConfigLayerUpdate {
                     providers: current.providers.set(
                         &provider_id,
-                        provider.with_personal_model_ids(&model_ids)?.with_model_order(
-                            &normalize_model_order(&builtin_model_ids, &model_ids, &requested_order),
-                        )?,
+                        provider
+                            .with_personal_model_ids(&model_ids)?
+                            .with_model_order(&normalize_model_order(
+                                &builtin_model_ids,
+                                &model_ids,
+                                &requested_order,
+                            ))?,
                     ),
-                    models: current.models.rename_exact_model(&provider_id, &current_id, &next_id),
+                    models: current
+                        .models
+                        .rename_exact_model(&provider_id, &current_id, &next_id),
                     provider_order: current.provider_order.clone(),
                     ..ProviderConfigLayerUpdate::default()
                 })
@@ -867,16 +922,29 @@ impl ProviderConfigService {
                 let provider = current.providers.get(&provider_id);
                 let inherited = match membership {
                     Some(membership) => membership.inherited_model_ids.clone(),
-                    None => resolve_provider_builtin_model_ids(&builtin, &current.providers, &provider_id),
+                    None => resolve_provider_builtin_model_ids(
+                        &builtin,
+                        &current.providers,
+                        &provider_id,
+                    ),
                 };
                 if inherited.contains(&model_id) {
-                    return Err(failed(format!("Built-in Model 不能删除: {provider_id}/{model_id}")));
+                    return Err(failed(format!(
+                        "Built-in Model 不能删除: {provider_id}/{model_id}"
+                    )));
                 }
                 let Some((provider, personal_ids)) = provider
-                    .and_then(|provider| provider.personal_model_ids.value_ref().map(|ids| (provider, ids)))
+                    .and_then(|provider| {
+                        provider
+                            .personal_model_ids
+                            .value_ref()
+                            .map(|ids| (provider, ids))
+                    })
                     .filter(|(_, ids)| ids.contains(&model_id))
                 else {
-                    return Err(failed(format!("Personal Model 不存在: {provider_id}/{model_id}")));
+                    return Err(failed(format!(
+                        "Personal Model 不存在: {provider_id}/{model_id}"
+                    )));
                 };
                 let remaining: Vec<String> = personal_ids
                     .iter()
@@ -886,7 +954,11 @@ impl ProviderConfigService {
                 let model_order = normalize_model_order(
                     &inherited,
                     &remaining,
-                    &provider.model_order.value_ref().cloned().unwrap_or_default(),
+                    &provider
+                        .model_order
+                        .value_ref()
+                        .cloned()
+                        .unwrap_or_default(),
                 );
                 Ok(ProviderConfigLayerUpdate {
                     providers: current.providers.set(
@@ -942,7 +1014,10 @@ impl ProviderConfigService {
 }
 
 impl ProviderSource<Arc<ProviderConfigSnapshot>> for ProviderConfigService {
-    fn read(&self, cancel: &CancelToken) -> Result<Arc<ProviderConfigSnapshot>, ProviderConfigError> {
+    fn read(
+        &self,
+        cancel: &CancelToken,
+    ) -> Result<Arc<ProviderConfigSnapshot>, ProviderConfigError> {
         self.assert_not_disposed()?;
         let zcode_builtin = self.zcode_builtin_source.read(cancel)?;
         let personal = self.personal_repository.read(cancel)?;
@@ -976,7 +1051,13 @@ impl ProviderSource<Arc<ProviderConfigSnapshot>> for ProviderConfigService {
 
 fn rename_in(ids: &[String], from: &str, to: &str) -> Vec<String> {
     ids.iter()
-        .map(|id| if id == from { to.to_string() } else { id.clone() })
+        .map(|id| {
+            if id == from {
+                to.to_string()
+            } else {
+                id.clone()
+            }
+        })
         .collect()
 }
 
@@ -1042,7 +1123,11 @@ fn normalize_personal_provider_membership(
     };
     let builtin_model_ids = unique_in_order(&builtin_ids);
     let personal_model_ids: Vec<String> = unique_in_order(
-        &personal.personal_model_ids.value_ref().cloned().unwrap_or_default(),
+        &personal
+            .personal_model_ids
+            .value_ref()
+            .cloned()
+            .unwrap_or_default(),
     )
     .into_iter()
     .filter(|model_id| !builtin_model_ids.contains(model_id))
@@ -1083,7 +1168,10 @@ fn unique_in_order(values: &[String]) -> Vec<String> {
     result
 }
 
-fn normalize_provider_order(personal_providers: &ProviderConfigMap, requested: &[String]) -> Vec<String> {
+fn normalize_provider_order(
+    personal_providers: &ProviderConfigMap,
+    requested: &[String],
+) -> Vec<String> {
     let personal_ids: Vec<String> = personal_providers
         .rules()
         .iter()
@@ -1209,7 +1297,11 @@ fn resolve_provider_builtin_model_ids(
 
 fn next_personal_provider_label(seed: &str, providers: &ProviderConfigMap) -> String {
     let trimmed = seed.trim_matches(is_js_whitespace);
-    let base = if trimmed.is_empty() { "new-provider" } else { trimmed };
+    let base = if trimmed.is_empty() {
+        "new-provider"
+    } else {
+        trimmed
+    };
     let labels: HashSet<String> = providers
         .rules()
         .iter()
@@ -1243,7 +1335,10 @@ mod tests {
         let occupied: HashSet<String> = ["openrouter".to_string(), "openrouter-2".to_string()]
             .into_iter()
             .collect();
-        assert_eq!(next_personal_provider_id(&occupied, Some("OpenRouter")), "openrouter-3");
+        assert_eq!(
+            next_personal_provider_id(&occupied, Some("OpenRouter")),
+            "openrouter-3"
+        );
         assert_eq!(next_personal_provider_id(&occupied, None), "new-provider");
     }
 
@@ -1260,15 +1355,27 @@ mod tests {
             },
         ])
         .expect("unique ids");
-        assert_eq!(next_personal_provider_label("openrouter", &providers), "openrouter 3");
-        assert_eq!(next_personal_provider_label("  ", &providers), "new-provider");
+        assert_eq!(
+            next_personal_provider_label("openrouter", &providers),
+            "openrouter 3"
+        );
+        assert_eq!(
+            next_personal_provider_label("  ", &providers),
+            "new-provider"
+        );
     }
 
     #[test]
     fn structural_emptiness_ignores_nested_empty_objects_only() {
-        assert!(is_structurally_empty(&serde_json::json!({"properties": {"inputFormat": {}}})));
-        assert!(!is_structurally_empty(&serde_json::json!({"enabled": null})));
-        assert!(!is_structurally_empty(&serde_json::json!({"enabled": false})));
+        assert!(is_structurally_empty(
+            &serde_json::json!({"properties": {"inputFormat": {}}})
+        ));
+        assert!(!is_structurally_empty(
+            &serde_json::json!({"enabled": null})
+        ));
+        assert!(!is_structurally_empty(
+            &serde_json::json!({"enabled": false})
+        ));
         assert!(is_structurally_empty(&serde_json::json!({"values": []})));
     }
 }

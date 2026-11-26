@@ -117,7 +117,10 @@ pub const REMOTE_RUNTIME_TOOL_RUNTIME: [(RuntimeToolId, RemoteRuntimeToolDescrip
         RuntimeToolId::Ripgrep,
         remote(RIPGREP, &[("darwin", "v13.0.0-10"), ("linux", "v14.1.1-1")]),
     ),
-    (RuntimeToolId::Ugrep, remote(UGREP, &[("linux", "v7.8.4-1")])),
+    (
+        RuntimeToolId::Ugrep,
+        remote(UGREP, &[("linux", "v7.8.4-1")]),
+    ),
 ];
 
 /// The tools to deploy to a remote of `platform`.
@@ -173,7 +176,13 @@ mod tests {
         assert_eq!(darwin[0].tool_id, RuntimeToolId::Ripgrep);
         assert!(get_remote_runtime_tools_for_platform("win32").is_empty());
         let ripgrep = get_runtime_tool_runtime(RuntimeToolId::Ripgrep);
-        assert_eq!((ripgrep.resolve_entry_segments)("win32"), vec!["rg.exe".to_owned()]);
-        assert_eq!((ripgrep.resolve_entry_segments)("linux"), vec!["rg".to_owned()]);
+        assert_eq!(
+            (ripgrep.resolve_entry_segments)("win32"),
+            vec!["rg.exe".to_owned()]
+        );
+        assert_eq!(
+            (ripgrep.resolve_entry_segments)("linux"),
+            vec!["rg".to_owned()]
+        );
     }
 }

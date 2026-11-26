@@ -123,7 +123,10 @@ pub fn snapshot_table(
 }
 
 /// Inserts every row of a snapshot into the table of the same name.
-pub fn insert_snapshot(db: &dyn SqliteConnection, table: &TableSnapshot) -> Result<(), SharedError> {
+pub fn insert_snapshot(
+    db: &dyn SqliteConnection,
+    table: &TableSnapshot,
+) -> Result<(), SharedError> {
     if table.columns.is_empty() {
         return Ok(());
     }

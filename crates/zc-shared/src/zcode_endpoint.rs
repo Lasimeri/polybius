@@ -57,9 +57,8 @@ fn regex(source: &str) -> JsRegex {
     JsRegex::new(source, "").expect("the constant pattern is a valid JavaScript expression")
 }
 
-static SEMVER: LazyLock<JsRegex> = LazyLock::new(|| {
-    regex(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([^+]+))?(?:\+(.+))?$")
-});
+static SEMVER: LazyLock<JsRegex> =
+    LazyLock::new(|| regex(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([^+]+))?(?:\+(.+))?$"));
 static IDENTIFIER: LazyLock<JsRegex> = LazyLock::new(|| regex(r"^[0-9A-Za-z-]+$"));
 static NUMERIC: LazyLock<JsRegex> = LazyLock::new(|| regex(r"^\d+$"));
 static CANONICAL_NUMERIC: LazyLock<JsRegex> = LazyLock::new(|| regex(r"^(0|[1-9]\d*)$"));
@@ -104,9 +103,9 @@ fn is_web_remote_control_v4_app_version(app_version: Option<&str>) -> bool {
 
     let version_parts: Vec<f64> = (1..=3)
         .map(|index| {
-            found
-                .get(index)
-                .map_or(f64::NAN, |part| zc_json::number::parse_js_number(part.as_str()))
+            found.get(index).map_or(f64::NAN, |part| {
+                zc_json::number::parse_js_number(part.as_str())
+            })
         })
         .collect();
     let floor_parts: Vec<f64> = WEB_REMOTE_CONTROL_V4_MIN_APP_VERSION
@@ -280,7 +279,10 @@ pub fn resolve_zcode_endpoint_origin(
 ) -> Result<String, SharedError> {
     let options = options.unwrap_or_default();
     let env = options.env.unwrap_or(ZCodeEnv::Test);
-    let env_base_origin = options.env_base_origin.map(js_trim).filter(|v| !v.is_empty());
+    let env_base_origin = options
+        .env_base_origin
+        .map(js_trim)
+        .filter(|v| !v.is_empty());
     if env == ZCodeEnv::Production {
         return match env_base_origin {
             Some(origin) => normalize_zcode_endpoint_origin(origin),
@@ -288,7 +290,10 @@ pub fn resolve_zcode_endpoint_origin(
         };
     }
 
-    if let Some(override_origin) = options.override_origin.map(js_trim).filter(|v| !v.is_empty())
+    if let Some(override_origin) = options
+        .override_origin
+        .map(js_trim)
+        .filter(|v| !v.is_empty())
     {
         return normalize_zcode_endpoint_origin(override_origin);
     }
@@ -622,7 +627,10 @@ pub fn rewrite_zcode_endpoint_url(
     let search = parsed.search();
     target.set_query(search.strip_prefix('?').filter(|query| !query.is_empty()));
     let hash = parsed.hash();
-    target.set_fragment(hash.strip_prefix('#').filter(|fragment| !fragment.is_empty()));
+    target.set_fragment(
+        hash.strip_prefix('#')
+            .filter(|fragment| !fragment.is_empty()),
+    );
     Ok(target.href())
 }
 
@@ -664,7 +672,10 @@ mod tests {
     // From test/zcodeEndpoint.test.ts.
     #[test]
     fn origins_and_overrides() {
-        assert_eq!(resolve(Some(ZCodeEnv::Test), None, None), TEST_ZCODE_ENDPOINT_ORIGIN);
+        assert_eq!(
+            resolve(Some(ZCodeEnv::Test), None, None),
+            TEST_ZCODE_ENDPOINT_ORIGIN
+        );
         assert_eq!(
             resolve(Some(ZCodeEnv::Production), None, None),
             DEFAULT_ZCODE_ENDPOINT_ORIGIN
@@ -710,8 +721,8 @@ mod tests {
                 web_share_callback_url: "http://localhost:3030/cn/share/callback".to_string(),
                 relay_ws_url: "ws://localhost:3030/api/v1/remote/ws2".to_string(),
                 zcode_plan_open_ai_base_url: "http://localhost:3030/api/v1/zcode-plan".to_string(),
-                zcode_plan_anthropic_base_url:
-                    "http://localhost:3030/api/v1/zcode-plan/anthropic".to_string(),
+                zcode_plan_anthropic_base_url: "http://localhost:3030/api/v1/zcode-plan/anthropic"
+                    .to_string(),
                 zcode_plan_billing_current_url:
                     "http://localhost:3030/api/v1/zcode-plan/billing/current".to_string(),
                 zcode_plan_billing_balance_url:
@@ -747,7 +758,10 @@ mod tests {
                 "https://zcode.z.ai/api/v1/zcode-plan"
             );
         }
-        assert_eq!(resolve_runtime_zcode_env(&EnvRecord::new()), ZCodeEnv::Production);
+        assert_eq!(
+            resolve_runtime_zcode_env(&EnvRecord::new()),
+            ZCodeEnv::Production
+        );
         assert_eq!(
             build_runtime_zcode_endpoint_urls(&env(&[
                 ("ZCODE_ENV", "test"),
@@ -817,28 +831,58 @@ mod tests {
         let scoped = resolve_runtime_product_endpoint_config(&env(&[
             ("ZCODE_ENV", "test"),
             ("ZCODE_TEST_BASE_URL", "https://test-zcode.example.com/path"),
-            ("ZAI_TEST_OAUTH_ORIGIN", "https://test-oauth.example.com/oauth"),
-            ("ZAI_TEST_BUSINESS_BASE_URL", "https://test-business.example.com/api"),
+            (
+                "ZAI_TEST_OAUTH_ORIGIN",
+                "https://test-oauth.example.com/oauth",
+            ),
+            (
+                "ZAI_TEST_BUSINESS_BASE_URL",
+                "https://test-business.example.com/api",
+            ),
             ("ZAI_TEST_OAUTH_CLIENT_ID", "client_test_override"),
-            ("BIGMODEL_TEST_API_BASE_URL", "https://test-bigmodel.example.com/base"),
+            (
+                "BIGMODEL_TEST_API_BASE_URL",
+                "https://test-bigmodel.example.com/base",
+            ),
         ]))
         .expect("valid");
-        assert_eq!(scoped.zcode_endpoint_origin, "https://test-zcode.example.com");
+        assert_eq!(
+            scoped.zcode_endpoint_origin,
+            "https://test-zcode.example.com"
+        );
         assert_eq!(scoped.zai_oauth_origin, "https://test-oauth.example.com");
-        assert_eq!(scoped.zai_business_base_url, "https://test-business.example.com");
+        assert_eq!(
+            scoped.zai_business_base_url,
+            "https://test-business.example.com"
+        );
         assert_eq!(scoped.zai_oauth_client_id, "client_test_override");
-        assert_eq!(scoped.big_model_api_origin, "https://test-bigmodel.example.com");
+        assert_eq!(
+            scoped.big_model_api_origin,
+            "https://test-bigmodel.example.com"
+        );
 
         let global = env(&[
             ("ZCODE_ENV", "test"),
             ("ZAI_OAUTH_ORIGIN", "https://oauth-global.example.com"),
             ("ZAI_TEST_OAUTH_ORIGIN", "https://oauth-test.example.com"),
-            ("ZAI_BUSINESS_BASE_URL", "https://business-global.example.com"),
-            ("ZAI_TEST_BUSINESS_BASE_URL", "https://business-test.example.com"),
+            (
+                "ZAI_BUSINESS_BASE_URL",
+                "https://business-global.example.com",
+            ),
+            (
+                "ZAI_TEST_BUSINESS_BASE_URL",
+                "https://business-test.example.com",
+            ),
             ("ZAI_OAUTH_CLIENT_ID", "client_global"),
             ("ZAI_TEST_OAUTH_CLIENT_ID", "client_test"),
-            ("BIGMODEL_API_BASE_URL", "https://bigmodel-global.example.com"),
-            ("BIGMODEL_TEST_API_BASE_URL", "https://bigmodel-test.example.com"),
+            (
+                "BIGMODEL_API_BASE_URL",
+                "https://bigmodel-global.example.com",
+            ),
+            (
+                "BIGMODEL_TEST_API_BASE_URL",
+                "https://bigmodel-test.example.com",
+            ),
         ]);
         assert_eq!(
             resolve_zai_oauth_origin(&global).expect("valid"),
@@ -878,15 +922,24 @@ mod tests {
 
     #[test]
     fn trusted_webview_and_rewrite() {
-        assert!(is_trusted_coding_plan_webview_origin(Some("https://zcode.z.ai/x"), None));
-        assert!(!is_trusted_coding_plan_webview_origin(Some("http://localhost:5173"), None));
+        assert!(is_trusted_coding_plan_webview_origin(
+            Some("https://zcode.z.ai/x"),
+            None
+        ));
+        assert!(!is_trusted_coding_plan_webview_origin(
+            Some("http://localhost:5173"),
+            None
+        ));
         assert!(is_trusted_coding_plan_webview_origin(
             Some("http://localhost:5173"),
             Some(TrustedCodingPlanWebviewOriginOptions {
                 e2e_store_bridge_enabled: Some(true)
             })
         ));
-        assert!(!is_trusted_coding_plan_webview_origin(Some("not a url"), None));
+        assert!(!is_trusted_coding_plan_webview_origin(
+            Some("not a url"),
+            None
+        ));
         assert_eq!(
             rewrite_zcode_endpoint_url("https://zcode.z.ai/a/b?c=1#d", "http://localhost:3030/x")
                 .expect("valid"),

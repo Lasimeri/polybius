@@ -32,9 +32,9 @@ use zc_shared::model_config::{
 use super::manual_model_config::clear_manual_model_config;
 use super::provider_config::json_of;
 use super::rule_data_schema::{
-    BuiltinModelConfigRulesData, PersonalModelConfigRulesData,
-    builtin_model_config_rules_schema, manual_provider_model_config_rule_schema,
-    personal_model_config_rules_schema, provider_model_config_rule_schema,
+    BuiltinModelConfigRulesData, PersonalModelConfigRulesData, builtin_model_config_rules_schema,
+    manual_provider_model_config_rule_schema, personal_model_config_rules_schema,
+    provider_model_config_rule_schema,
 };
 use super::schema_validation::{ProviderConfigError, validate_config_schema};
 use crate::config_overlay::{ConfigOverlay, ConfigValidationIssue, overlay_config, overlay_maybe};
@@ -360,7 +360,10 @@ impl ModelPropertiesConfig {
         ModelPropertiesConfigInput {
             requires_mfjs_tool_schema: self.requires_mfjs_tool_schema,
             context_window: self.context_window,
-            input_format: self.input_format.as_ref().map(ModelInputFormatConfig::to_json),
+            input_format: self
+                .input_format
+                .as_ref()
+                .map(ModelInputFormatConfig::to_json),
             output_format: self
                 .output_format
                 .as_ref()
@@ -522,7 +525,10 @@ impl ModelConfig {
         ModelConfigObject {
             enabled: self.enabled,
             properties: self.properties.as_ref().map(ModelPropertiesConfig::to_json),
-            option_specs: self.option_specs.as_ref().map(ModelOptionSpecsConfig::to_json),
+            option_specs: self
+                .option_specs
+                .as_ref()
+                .map(ModelOptionSpecsConfig::to_json),
         }
     }
 }
@@ -767,7 +773,8 @@ impl ModelConfigRules {
             .and_then(normalize_base_url_for_rule_match);
         for rule in &self.rules {
             match rule {
-                ModelConfigRule::ProviderModel(exact) | ModelConfigRule::ManualProviderModel(exact) => {
+                ModelConfigRule::ProviderModel(exact)
+                | ModelConfigRule::ManualProviderModel(exact) => {
                     if exact.provider_id != input.provider_id || exact.model_id != input.model_id {
                         continue;
                     }
@@ -800,10 +807,9 @@ impl ModelConfigRules {
                     if !matches_rule(&matched.model_match, &input.model_id, true) {
                         continue;
                     }
-                    let api_matches = input
-                        .api_type
-                        .as_deref()
-                        .is_some_and(|api_type| matches_rule(&matched.api_type_match, api_type, false));
+                    let api_matches = input.api_type.as_deref().is_some_and(|api_type| {
+                        matches_rule(&matched.api_type_match, api_type, false)
+                    });
                     if api_matches {
                         result = result.overlay(&matched.config);
                     }
@@ -821,9 +827,9 @@ impl ModelConfigRules {
                             continue;
                         }
                     }
-                    let site_matches = base_url
-                        .as_deref()
-                        .is_some_and(|base_url| matches_rule(&matched.base_url_match, base_url, false));
+                    let site_matches = base_url.as_deref().is_some_and(|base_url| {
+                        matches_rule(&matched.base_url_match, base_url, false)
+                    });
                     if site_matches {
                         result = result.overlay(&matched.config);
                     }
@@ -850,7 +856,10 @@ impl ModelConfigRules {
         // Saving reuses the whole rule schema instead of a second "complete but ignoring
         // enabled" check.
         let mut data = Map::new();
-        data.insert("providerId".to_string(), Value::String(provider_id.to_string()));
+        data.insert(
+            "providerId".to_string(),
+            Value::String(provider_id.to_string()),
+        );
         data.insert("modelId".to_string(), Value::String(model_id.to_string()));
         data.insert("config".to_string(), json_of(&config.to_json()));
         let schema = if manual {
@@ -913,7 +922,8 @@ impl ModelConfigRules {
                 .iter()
                 .map(|rule| match rule {
                     ModelConfigRule::ProviderModel(exact)
-                        if exact.provider_id == provider_id && exact.model_id == current_model_id =>
+                        if exact.provider_id == provider_id
+                            && exact.model_id == current_model_id =>
                     {
                         ModelConfigRule::ProviderModel(ProviderModelConfigRule {
                             model_id: next_model_id.to_string(),
@@ -921,7 +931,8 @@ impl ModelConfigRules {
                         })
                     }
                     ModelConfigRule::ManualProviderModel(exact)
-                        if exact.provider_id == provider_id && exact.model_id == current_model_id =>
+                        if exact.provider_id == provider_id
+                            && exact.model_id == current_model_id =>
                     {
                         ModelConfigRule::ManualProviderModel(ProviderModelConfigRule {
                             model_id: next_model_id.to_string(),
@@ -939,7 +950,10 @@ impl ModelConfigRules {
         ModelConfigRules::new(
             self.rules
                 .iter()
-                .filter(|rule| rule.as_exact().is_none_or(|exact| exact.provider_id != provider_id))
+                .filter(|rule| {
+                    rule.as_exact()
+                        .is_none_or(|exact| exact.provider_id != provider_id)
+                })
                 .cloned()
                 .collect(),
         )
@@ -969,12 +983,20 @@ impl ModelConfigRules {
     }
 
     /// The rules of the ZCode Built-in configuration file.
-    pub fn to_zcode_builtin_json(&self) -> Result<BuiltinModelConfigRulesData, ProviderConfigError> {
+    pub fn to_zcode_builtin_json(
+        &self,
+    ) -> Result<BuiltinModelConfigRulesData, ProviderConfigError> {
         let mut data = Map::new();
         data.insert("modelRules".to_string(), self.collect("model"));
         data.insert("modelApiRules".to_string(), self.collect("model-api"));
-        data.insert("providerSiteRules".to_string(), self.collect("provider-site"));
-        data.insert("templateModelRules".to_string(), self.collect("template-model"));
+        data.insert(
+            "providerSiteRules".to_string(),
+            self.collect("provider-site"),
+        );
+        data.insert(
+            "templateModelRules".to_string(),
+            self.collect("template-model"),
+        );
         data.insert(
             "builtinProviderModelRules".to_string(),
             self.collect("provider-model"),
@@ -988,7 +1010,10 @@ impl ModelConfigRules {
         // Complete rules are checked again at the encoding boundary, so an incomplete manual
         // value that was constructed directly is never written to the file.
         let mut data = Map::new();
-        data.insert("providerModelRules".to_string(), self.collect("provider-model"));
+        data.insert(
+            "providerModelRules".to_string(),
+            self.collect("provider-model"),
+        );
         data.insert(
             "manualProviderModelRules".to_string(),
             self.collect("manual-provider-model"),
@@ -1087,13 +1112,23 @@ mod tests {
     #[test]
     fn base_urls_are_normalized_for_matching() {
         let cases = [
-            ("HTTPS://Example.COM:443/v1/", Some("https://example.com/v1")),
+            (
+                "HTTPS://Example.COM:443/v1/",
+                Some("https://example.com/v1"),
+            ),
             ("https://example.com", Some("https://example.com")),
-            ("https://example.com/A//?q=1#h", Some("https://example.com/A?q=1#h")),
+            (
+                "https://example.com/A//?q=1#h",
+                Some("https://example.com/A?q=1#h"),
+            ),
             ("not a url", None),
         ];
         for (raw, expected) in cases {
-            assert_eq!(normalize_base_url_for_rule_match(raw).as_deref(), expected, "{raw}");
+            assert_eq!(
+                normalize_base_url_for_rule_match(raw).as_deref(),
+                expected,
+                "{raw}"
+            );
         }
     }
 

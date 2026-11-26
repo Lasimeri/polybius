@@ -58,7 +58,10 @@ fn io_failure(error: &io::Error) -> SharedError {
 }
 
 fn join(directory: &str, name: &str) -> String {
-    Path::new(directory).join(name).to_string_lossy().into_owned()
+    Path::new(directory)
+        .join(name)
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn wall_now() -> i64 {
@@ -111,7 +114,10 @@ pub fn create_migration_backup(
     options: &MigrationOptions,
 ) -> Result<MigrationBackupOutcome, SharedError> {
     let mut names: Vec<&str> = Vec::new();
-    for table in migrations.iter().flat_map(|migration| &migration.touched_tables) {
+    for table in migrations
+        .iter()
+        .flat_map(|migration| &migration.touched_tables)
+    {
         if !names.contains(&table.as_str()) {
             names.push(table);
         }
@@ -129,7 +135,10 @@ pub fn create_migration_backup(
         version: 1,
         database: options.database.clone(),
         journal_table: options.journal_table,
-        migrations: migrations.iter().map(|migration| migration.id.clone()).collect(),
+        migrations: migrations
+            .iter()
+            .map(|migration| migration.id.clone())
+            .collect(),
         tables: tables.iter().map(TableSnapshot::metadata).collect(),
         skipped: None,
     };
@@ -203,8 +212,9 @@ pub fn create_migration_backup(
             &skipped_path,
             &format!("{prefix}{}-{}", now(), zc_libs::ids::uuid_v4()),
         );
-        let written = make_directory(&path, true)
-            .and_then(|()| write_private_file(&join(&path, "backup.json"), &metadata_text(&metadata)));
+        let written = make_directory(&path, true).and_then(|()| {
+            write_private_file(&join(&path, "backup.json"), &metadata_text(&metadata))
+        });
         if let Err(error) = written
             && !is_unavailable_volume(&error)
         {
@@ -300,9 +310,15 @@ mod tests {
 
     #[test]
     fn unavailable_volume_codes() {
-        assert!(is_unavailable_volume(&io::Error::from_raw_os_error(libc::ENOSPC)));
-        assert!(is_unavailable_volume(&io::Error::from_raw_os_error(libc::ENOTDIR)));
-        assert!(!is_unavailable_volume(&io::Error::from_raw_os_error(libc::ENOENT)));
+        assert!(is_unavailable_volume(&io::Error::from_raw_os_error(
+            libc::ENOSPC
+        )));
+        assert!(is_unavailable_volume(&io::Error::from_raw_os_error(
+            libc::ENOTDIR
+        )));
+        assert!(!is_unavailable_volume(&io::Error::from_raw_os_error(
+            libc::ENOENT
+        )));
         assert!(!is_unavailable_volume(&io::Error::other("plain")));
     }
 }

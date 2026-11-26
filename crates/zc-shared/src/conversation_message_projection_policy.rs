@@ -233,7 +233,8 @@ const GOAL_CONTINUATION_TEXT_MARKER: &str = "Continue working toward the active 
 const GOAL_STATE_TEXT_MARKER: &str = "Current session goal state";
 const TASK_NOTIFICATION_PREFIX: &str = "<task-notification>";
 const SUBAGENT_NOTIFICATION_PREFIX: &str = "<subagent-notification>";
-const REWIND_NOTICE_MARKERS: [&str; 2] = ["Conversation rewind applied.", "Workspace rewind applied."];
+const REWIND_NOTICE_MARKERS: [&str; 2] =
+    ["Conversation rewind applied.", "Workspace rewind applied."];
 
 const PROVIDER_CONTEXT_SYNTHETIC_SOURCES: [&str; 19] = [
     "agent_listing_delta",
@@ -439,7 +440,9 @@ fn is_timeline_only_message(
 fn has_model_only_part(parts: &[ConversationProjectionPart]) -> bool {
     parts.iter().any(|part| {
         let metadata = metadata_record(part.metadata.as_ref());
-        metadata.and_then(|m| m.get("visibility")).and_then(Value::as_str)
+        metadata
+            .and_then(|m| m.get("visibility"))
+            .and_then(Value::as_str)
             == Some(MODEL_ONLY_VISIBILITY)
             || string_value(metadata.and_then(|m| m.get("source"))) == Some("goal-continuation")
     })
@@ -527,25 +530,64 @@ mod tests {
     fn classifies_messages() {
         use ConversationMessageProjectionPolicy as P;
         let cases = [
-            (json!({"info": {"role": "user"}, "parts": [{"type": "text", "text": "hi"}]}), P::RealUserInput),
+            (
+                json!({"info": {"role": "user"}, "parts": [{"type": "text", "text": "hi"}]}),
+                P::RealUserInput,
+            ),
             (json!({"info": {"role": "assistant"}}), P::VisibleAssistant),
-            (json!({"info": {"role": "assistant", "summary": null}}), P::ProviderContextOnly),
-            (json!({"info": {"semantics": {"kind": "timeline_event"}}}), P::TimelineOnly),
-            (json!({"info": {"role": "assistant", "semantics": {"kind": "assistant_response",
+            (
+                json!({"info": {"role": "assistant", "summary": null}}),
+                P::ProviderContextOnly,
+            ),
+            (
+                json!({"info": {"semantics": {"kind": "timeline_event"}}}),
+                P::TimelineOnly,
+            ),
+            (
+                json!({"info": {"role": "assistant", "semantics": {"kind": "assistant_response",
                 "uiVisibility": "visible", "transcriptVisibility": "visible",
-                "providerVisibility": "visible"}}}), P::VisibleAssistant),
-            (json!({"info": {"semantics": {"origin": "agent_runtime"}}}), P::HiddenSynthetic),
-            (json!({"info": {"role": "user", "visibility": "model-only"}}), P::ProviderContextOnly),
-            (json!({"info": {"role": "user", "metadata": {"source": "fork"}}}), P::TimelineOnly),
-            (json!({"info": {"role": "user"}, "parts": [{"type": "compaction",
-                "summaryMessageId": "m"}]}), P::TimelineOnly),
-            (json!({"info": {"role": "user", "source": "todo_reminder"}}), P::ProviderContextOnly),
-            (json!({"info": {"role": "user"}, "parts": [{"type": "text",
-                "text": "  <system-reminder>Current session goal state: x"}]}), P::ProviderContextOnly),
-            (json!({"info": {"role": "user", "synthetic": true}, "parts": [{"type": "text",
-                "text": "<task-notification>done"}]}), P::ProviderContextOnly),
-            (json!({"info": {"role": "user", "synthetic": true}}), P::HiddenSynthetic),
-            (json!({"info": {"role": 5, "synthetic": "yes"}, "parts": "bad"}), P::RealUserInput),
+                "providerVisibility": "visible"}}}),
+                P::VisibleAssistant,
+            ),
+            (
+                json!({"info": {"semantics": {"origin": "agent_runtime"}}}),
+                P::HiddenSynthetic,
+            ),
+            (
+                json!({"info": {"role": "user", "visibility": "model-only"}}),
+                P::ProviderContextOnly,
+            ),
+            (
+                json!({"info": {"role": "user", "metadata": {"source": "fork"}}}),
+                P::TimelineOnly,
+            ),
+            (
+                json!({"info": {"role": "user"}, "parts": [{"type": "compaction",
+                "summaryMessageId": "m"}]}),
+                P::TimelineOnly,
+            ),
+            (
+                json!({"info": {"role": "user", "source": "todo_reminder"}}),
+                P::ProviderContextOnly,
+            ),
+            (
+                json!({"info": {"role": "user"}, "parts": [{"type": "text",
+                "text": "  <system-reminder>Current session goal state: x"}]}),
+                P::ProviderContextOnly,
+            ),
+            (
+                json!({"info": {"role": "user", "synthetic": true}, "parts": [{"type": "text",
+                "text": "<task-notification>done"}]}),
+                P::ProviderContextOnly,
+            ),
+            (
+                json!({"info": {"role": "user", "synthetic": true}}),
+                P::HiddenSynthetic,
+            ),
+            (
+                json!({"info": {"role": 5, "synthetic": "yes"}, "parts": "bad"}),
+                P::RealUserInput,
+            ),
         ];
         for (value, expected) in cases {
             assert_eq!(policy(value.clone()), expected, "{value}");

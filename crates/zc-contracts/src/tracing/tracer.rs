@@ -9,14 +9,16 @@
 //!   takes a closure returning `Result`; an `Err` ends the span with that error and is returned,
 //!   where the TypeScript catches, ends and rethrows. `withSpanAsync` is the same function once
 //!   promises are blocking calls: [`Tracer::with_span_async`] calls [`Tracer::with_span`].
-//! - The `AsyncLocalStorage` of trace contexts is a thread-local stack (the convention lane o4
-//!   uses for the model invocation context): [`run_with_context`] makes a context current while
-//!   its closure runs on this thread.
+//! - The `AsyncLocalStorage` of trace contexts is not ported; the context is an explicit
+//!   parameter (lane q3 decision C1, lanes/q3/API.md "tracer"). `getCurrentTraceContext`,
+//!   `runWithContext` and `runWithContextAsync` have no counterpart: every TS reader already falls
+//!   back `options.traceContext ?? getCurrentTraceContext() ?? rootTraceContext`, and a
+//!   thread-local would not follow work onto the threads tool calls run on, where the
+//!   `AsyncLocalStorage` follows the continuation. [`create_span`] takes the current context.
 //! - Attribute values (`string | number | boolean`) are JSON values in a `Map`.
 //! - `startTime` and `endTime` are epoch milliseconds read from the system clock, as
 //!   `new Date()` reads it in the TypeScript.
 
-use std::cell::RefCell;
 use std::error::Error;
 use std::fmt;
 use std::sync::Arc;
@@ -305,54 +307,21 @@ pub fn create_tracer(name: &str, on_span_end: Option<SpanEndCallback>) -> Tracer
 }
 
 // -----------------------------------------------
-// Thread-local storage for context propagation
+// Convenience: create span from the current context
 // -----------------------------------------------
 
-thread_local! {
-    static STORAGE: RefCell<Vec<TraceContext>> = const { RefCell::new(Vec::new()) };
-}
-
-/// `getCurrentTraceContext()`.
-pub fn get_current_trace_context() -> Option<TraceContext> {
-    STORAGE.with(|stack| stack.borrow().last().cloned())
-}
-
-/// Pops the context pushed by [`run_with_context`], also when its closure panics.
-struct ContextGuard;
-
-impl Drop for ContextGuard {
-    fn drop(&mut self) {
-        STORAGE.with(|stack| {
-            stack.borrow_mut().pop();
-        });
-    }
-}
-
-/// `runWithContext(context, fn)`: `context` is current on this thread while `f` runs.
-pub fn run_with_context<T>(context: TraceContext, f: impl FnOnce() -> T) -> T {
-    STORAGE.with(|stack| stack.borrow_mut().push(context));
-    let _guard = ContextGuard;
-    f()
-}
-
-/// `runWithContextAsync(context, fn)`: the same as [`run_with_context`].
-pub fn run_with_context_async<T>(context: TraceContext, f: impl FnOnce() -> T) -> T {
-    run_with_context(context, f)
-}
-
-// -----------------------------------------------
-// Convenience: create span from current context
-// -----------------------------------------------
-
-/// `createSpan(name)`: a span in the current context's trace (or a new trace), without an end
-/// callback.
-pub fn create_span(name: &str) -> Span {
-    let current = get_current_trace_context();
+/// `createSpan(name)` with the current context passed in: a span in `current`'s trace (or a new
+/// trace), its parent the current span id (else the parent span id), without an end callback.
+pub fn create_span(name: &str, current: Option<&TraceContext>) -> Span {
     let trace_id = current
-        .as_ref()
         .map(|context| context.trace_id.clone())
         .unwrap_or_else(create_trace_id);
-    let parent_id = current.and_then(|context| context.span_id.or(context.parent_span_id));
+    let parent_id = current.and_then(|context| {
+        context
+            .span_id
+            .clone()
+            .or_else(|| context.parent_span_id.clone())
+    });
     Span::new(name, trace_id, parent_id, None)
 }
 
@@ -465,6 +434,9 @@ mod tests {
 
     use super::*;
 
+    /// The spans the test tracer saw end: name, status, error message.
+    type EndedSpans = Arc<Mutex<Vec<(String, SpanStatus, Option<String>)>>>;
+
     #[derive(Debug)]
     struct Boom;
 
@@ -478,7 +450,7 @@ mod tests {
 
     #[test]
     fn spans_end_once_and_report_to_the_tracer_callback() {
-        let ended: Arc<Mutex<Vec<(String, SpanStatus, Option<String>)>>> = Arc::default();
+        let ended: EndedSpans = Arc::default();
         let sink = Arc::clone(&ended);
         let tracer = create_tracer(
             "test",
@@ -528,27 +500,25 @@ mod tests {
     }
 
     #[test]
-    fn the_current_context_is_scoped_to_the_closure() {
-        assert_eq!(get_current_trace_context(), None);
+    fn spans_follow_the_context_passed_in() {
         let outer = TraceContext {
             parent_span_id: Some("p".to_string()),
             ..TraceContext::new("t")
         };
-        run_with_context(outer.clone(), || {
-            assert_eq!(get_current_trace_context(), Some(outer.clone()));
-            let span = create_span("inner");
-            assert_eq!(span.trace_id(), "t");
-            assert_eq!(span.parent_id(), Some("p"));
-            run_with_context(TraceContext::new("u"), || {
-                assert_eq!(
-                    get_current_trace_context().map(|c| c.trace_id),
-                    Some("u".into())
-                );
-            });
-            assert_eq!(get_current_trace_context(), Some(outer.clone()));
-        });
-        assert_eq!(get_current_trace_context(), None);
-        assert_eq!(create_span("free").trace_id().len(), 36);
+        let span = create_span("inner", Some(&outer));
+        assert_eq!(span.trace_id(), "t");
+        assert_eq!(span.parent_id(), Some("p"));
+        let with_span = TraceContext {
+            span_id: Some("s".to_string()),
+            ..outer.clone()
+        };
+        assert_eq!(
+            create_span("inner", Some(&with_span)).parent_id(),
+            Some("s")
+        );
+        let free = create_span("free", None);
+        assert_eq!(free.trace_id().len(), 36);
+        assert_eq!(free.parent_id(), None);
     }
 
     #[test]

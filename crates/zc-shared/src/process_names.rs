@@ -106,9 +106,15 @@ mod tests {
     fn names_are_sanitized_and_bounded() {
         assert_eq!(format_zcode_main_process_name(), "zcode-main");
         assert_eq!(format_zcode_gpu_process_name(), "zcode-gpu");
-        assert_eq!(format_zcode_host_process_name(Some(" My Host! ")), "zcode-host-my-host");
+        assert_eq!(
+            format_zcode_host_process_name(Some(" My Host! ")),
+            "zcode-host-my-host"
+        );
         assert_eq!(format_zcode_host_process_name(Some("!!!")), "zcode-host");
-        assert_eq!(format_zcode_renderer_process_name(None), "zcode-renderer-main");
+        assert_eq!(
+            format_zcode_renderer_process_name(None),
+            "zcode-renderer-main"
+        );
         assert_eq!(
             format_zcode_renderer_process_name(Some("Resource Manager")),
             "zcode-renderer-resource-manager"

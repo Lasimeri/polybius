@@ -100,10 +100,8 @@ fn migrate_model_value(value: &str) -> String {
         // A model that was not renamed keeps its encoded original (including %24 and %2F); the
         // model name is never parsed as a picker value again.
         let model_id = migrate_legacy_official_glm_model_id(&decoded.provider_id, model_name);
-        let separator = if body.starts_with("builtin:") {
-            body["builtin:".len()..]
-                .find(':')
-                .map(|index| index + "builtin:".len())
+        let separator = if let Some(rest) = body.strip_prefix("builtin:") {
+            rest.find(':').map(|index| index + "builtin:".len())
         } else {
             body.find(':')
         };

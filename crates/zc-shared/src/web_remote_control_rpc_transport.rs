@@ -84,9 +84,18 @@ pub fn web_remote_control_rpc_transport_id_schema() -> Schema {
 /// `webRemoteControlRpcTransportIdentitySchema`.
 pub fn web_remote_control_rpc_transport_identity_schema() -> Schema {
     object([
-        ("bridgeSessionId", web_remote_control_rpc_transport_id_schema()),
-        ("bridgeGeneration", nonnegative_safe_integer_schema().optional()),
-        ("recoveryId", web_remote_control_rpc_transport_id_schema().optional()),
+        (
+            "bridgeSessionId",
+            web_remote_control_rpc_transport_id_schema(),
+        ),
+        (
+            "bridgeGeneration",
+            nonnegative_safe_integer_schema().optional(),
+        ),
+        (
+            "recoveryId",
+            web_remote_control_rpc_transport_id_schema().optional(),
+        ),
     ])
     .strict()
 }
@@ -133,7 +142,7 @@ fn is_canonical_base64(value: &str) -> bool {
     // Later zod refines are not guaranteed to short-circuit after the max issue; gate on the raw
     // string first so no decoded buffer is allocated.
     let length = zc_json::utf16::len(value) as u64;
-    if length < 4 || length > WEB_REMOTE_CONTROL_RPC_TRANSPORT_LIMITS.max_physical_frame_bytes {
+    if !(4..=WEB_REMOTE_CONTROL_RPC_TRANSPORT_LIMITS.max_physical_frame_bytes).contains(&length) {
         return false;
     }
     decode_wire_base64(value)
@@ -144,9 +153,18 @@ fn is_canonical_base64(value: &str) -> bool {
 pub fn web_remote_control_rpc_transport_frame_schema() -> Schema {
     object([
         ("zcode_type", literal("rpc-frame")),
-        ("bridgeSessionId", web_remote_control_rpc_transport_id_schema()),
-        ("bridgeGeneration", nonnegative_safe_integer_schema().optional()),
-        ("recoveryId", web_remote_control_rpc_transport_id_schema().optional()),
+        (
+            "bridgeSessionId",
+            web_remote_control_rpc_transport_id_schema(),
+        ),
+        (
+            "bridgeGeneration",
+            nonnegative_safe_integer_schema().optional(),
+        ),
+        (
+            "recoveryId",
+            web_remote_control_rpc_transport_id_schema().optional(),
+        ),
         ("seq", positive_safe_integer_schema()),
         ("messageSeq", positive_safe_integer_schema()),
         (
@@ -170,7 +188,10 @@ pub fn web_remote_control_rpc_transport_frame_schema() -> Schema {
                 .positive()
                 .max(WEB_REMOTE_CONTROL_RPC_TRANSPORT_LIMITS.max_message_bytes),
         ),
-        ("checksum", web_remote_control_rpc_transport_checksum_schema()),
+        (
+            "checksum",
+            web_remote_control_rpc_transport_checksum_schema(),
+        ),
         // The string length gate comes first, before decode / refine, so a malicious overlong
         // base64 does not allocate a decoded buffer first.
         (
@@ -246,9 +267,18 @@ pub struct WebRemoteControlRpcTransportFramePayload {
 pub fn web_remote_control_rpc_transport_ack_schema() -> Schema {
     object([
         ("zcode_type", literal("rpc-frame-ack")),
-        ("bridgeSessionId", web_remote_control_rpc_transport_id_schema()),
-        ("bridgeGeneration", nonnegative_safe_integer_schema().optional()),
-        ("recoveryId", web_remote_control_rpc_transport_id_schema().optional()),
+        (
+            "bridgeSessionId",
+            web_remote_control_rpc_transport_id_schema(),
+        ),
+        (
+            "bridgeGeneration",
+            nonnegative_safe_integer_schema().optional(),
+        ),
+        (
+            "recoveryId",
+            web_remote_control_rpc_transport_id_schema().optional(),
+        ),
         ("ackMessageSeq", positive_safe_integer_schema()),
     ])
     .strict()
@@ -308,7 +338,7 @@ literal_tag!(
 );
 
 /// The type inferred from [`web_remote_control_rpc_relay_envelope_schema`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WebRemoteControlRpcRelayEnvelope {
     /// `"data"`.
@@ -360,7 +390,7 @@ impl WebRemoteControlRpcTransportFault {
 }
 
 /// The result of [`parse_web_remote_control_rpc_relay_envelope_json`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ParseWebRemoteControlRpcRelayEnvelopeResult {
     /// `kind: "accepted"`.
     Accepted {
@@ -541,7 +571,8 @@ pub struct EncodeWebRemoteControlRpcTransportMessageOptions {
 fn identity_from(
     value: &WebRemoteControlRpcTransportIdentity,
 ) -> Result<WebRemoteControlRpcTransportIdentity, WebRemoteControlRpcTransportEncodingError> {
-    let invalid = || WebRemoteControlRpcTransportEncodingError::new("remote.rpcFrame.invalidIdentity");
+    let invalid =
+        || WebRemoteControlRpcTransportEncodingError::new("remote.rpcFrame.invalidIdentity");
     let raw = serde_json::to_value(value).map_err(|_| invalid())?;
     let parsed = web_remote_control_rpc_transport_identity_schema().safe_parse(&raw);
     if !parsed.success {
@@ -639,7 +670,10 @@ pub fn encode_web_remote_control_rpc_transport_message(
 ) -> Result<Vec<WebRemoteControlRpcTransportFramePayload>, WebRemoteControlRpcTransportEncodingError>
 {
     let identity = identity_from(&options.identity)?;
-    assert_positive_safe(options.first_physical_seq, "remote.rpcFrame.invalidPhysicalSeq")?;
+    assert_positive_safe(
+        options.first_physical_seq,
+        "remote.rpcFrame.invalidPhysicalSeq",
+    )?;
     assert_positive_safe(options.message_seq, "remote.rpcFrame.invalidMessageSeq")?;
     let max_physical_frame_bytes = bounded_positive(
         options.max_physical_frame_bytes,
@@ -1006,7 +1040,10 @@ impl WebRemoteControlRpcTransportAssembler {
     }
 
     /// Times out the active assembly when it is older than the timeout.
-    pub fn expire(&mut self, now: Option<i64>) -> Option<WebRemoteControlRpcTransportAssemblyEvent> {
+    pub fn expire(
+        &mut self,
+        now: Option<i64>,
+    ) -> Option<WebRemoteControlRpcTransportAssemblyEvent> {
         let now = now.unwrap_or_else(|| (self.now)());
         let active = self.active.as_ref()?;
         if now - active.first_seen_at < self.timeout_ms as i64 {
@@ -1365,10 +1402,12 @@ mod tests {
         assert_eq!(error.reason_code, "remote.rpcFrame.emptyMessage");
         assert!(
             !web_remote_control_rpc_transport_frame_schema()
-                .safe_parse(&json!({"zcode_type": "rpc-frame", "bridgeSessionId": "b", "seq": 1,
+                .safe_parse(
+                    &json!({"zcode_type": "rpc-frame", "bridgeSessionId": "b", "seq": 1,
                     "messageSeq": 1, "fragmentIndex": 1, "fragmentCount": 1, "messageBytes": 1,
                     "checksum": {"algorithm": "crc32", "value": "00000000"},
-                    "dataBase64": "AA=="}))
+                    "dataBase64": "AA=="})
+                )
                 .success
         );
     }
