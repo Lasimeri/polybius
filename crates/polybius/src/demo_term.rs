@@ -15,7 +15,7 @@ use zc_term::theme::Theme;
 use zc_term::wrap::{Line, Span};
 use zc_term::{Event, KeyCode, Terminal};
 
-const SAMPLE: &str = "# polybius terminal engine\n\nDrawn **without** any terminal-UI crate: std + libc only.\n\n- raw mode, alternate screen, diffed output\n- layout, borders, `markdown`\n\n| piece | state |\n|---|---|\n| kernel | ok |\n| widgets | ok |\n\n```rust\nfn main() { println!(\"hello\"); }\n```\n\nWide and combined text: \u{65e5}\u{672c}\u{8a9e} e\u{301} \u{1f600}\n";
+const SAMPLE: &str = "# polybius terminal engine\n\nDrawn **without** any terminal-UI crate: std + libc only.\n\n- raw mode, alternate screen, diffed output\n- layout, borders, `markdown`\n\n| piece | state |\n|---|---|\n| kernel | ok |\n| widgets | ok |\n\n```rust\nfn main() { println!(\"hello\"); }\n```\n\nWide and combined text: \u{65e5}\u{672c}\u{8a9e} e\u{301}\n";
 
 /// Runs the demo until `q`, Escape or `limit` passes. Returns a one-line summary.
 pub fn run(limit: Duration) -> Result<String, String> {

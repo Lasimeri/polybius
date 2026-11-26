@@ -1917,7 +1917,7 @@ mod tests {
             &string().max(1),
             &[
                 (
-                    r##""😀""##,
+                    "\"\u{10348}\"",
                     r##"err:[{"code":"too_big","maximum":1,"type":"string","inclusive":true,"exact":false,"message":"String must contain at most 1 character(s)","path":[]}]"##,
                 ),
                 (r##""é""##, r##"ok:"é""##),

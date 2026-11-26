@@ -37,7 +37,7 @@ const values = [
   { a: 1, b: "s", c: true, d: [1, 2], e: { f: 1, g: { h: 2 } }, arr: [{ x: 1 }, { x: 2 }], "k k": 1, empty: {}, emptyArr: [], f: 1.5, neg: -3 },
   { model: "x", mcp_servers: { fs: { command: "npx", args: ["-y", "s"], env: { K: "v" } } } },
   { nested: { arr: [{ a: 1, sub: { b: 2 } }] } },
-  { s: "quote\" back\\ nl\n tab\t del\x7f ctrl\u0001 é😀" },
+  { s: "quote\" back\\ nl\n tab\t del\x7f ctrl\u0001 é\u{1F600}" },
   { a: null, b: 1 },
   { top: 1, t: { inner: [1, [2, 3], "x"] }, u: {} },
   { "a.b": { "c d": 1 } },

@@ -1,1 +1,457 @@
-//! `chat_parts`: the parts of a reply in the order they happened: thought, tool call with its result, text. Not yet written.
+//! `chat_parts`: the parts of a reply in the order they happened (ZCodium's `Message.parts`):
+//! one thought per model step, the tool calls with their state and result, the answer text.
+//!
+//! The same part list is the model history of the turn: [`PartList::model_messages`] turns the
+//! steps back into the assistant and tool messages that were sent (reasoning, text, tool calls,
+//! tool results, the loop's own continuation prompts). The agent loop keeps one list for its
+//! next requests and the screen keeps one for drawing and for the next turn; both are fed the
+//! same [`PartChange`]s, so what is drawn is what the model saw.
+//!
+//! The visible part types are the ported TUI model (`zc_tui::app_model`); this module adds what
+//! only the screen needs: an id per part (a click folds one thought), the step a part belongs to,
+//! the tool input and the model-visible result text.
+
+use serde_json::Value;
+use zc_aisdk::prompt::{
+    AssistantContentPart, Content, ModelMessage, ToolContentPart, UserContentPart,
+};
+use zc_aisdk::types::{ReasoningPart, TextPart, ToolCallPart, ToolResultOutput, ToolResultPart};
+use zc_tui::app_model::{
+    TextTranscriptPart, ThoughtStatus, ThoughtTranscriptPart, ToolPartStatus, ToolTranscriptPart,
+};
+use zc_tui::app_tool_transcript::{ToolPartPatch, apply_patch};
+
+/// What the model read as the result of a tool call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelToolResult {
+    /// The text.
+    pub content: String,
+    /// Sent as an error result.
+    pub is_error: bool,
+}
+
+/// A tool call: how it is drawn, what the model sent, what it got back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolCall {
+    /// The row.
+    pub view: ToolTranscriptPart,
+    /// The input the model sent.
+    pub input: Value,
+    /// The result, once there is one.
+    pub result: Option<ModelToolResult>,
+}
+
+/// One part.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PartKind {
+    /// Reasoning of one step.
+    Thought(ThoughtTranscriptPart),
+    /// Answer text.
+    Text(TextTranscriptPart),
+    /// A tool call.
+    Tool(Box<ToolCall>),
+    /// A user message the loop added (the output-token continuation prompt); not drawn.
+    Continuation(String),
+}
+
+/// One part with its identity.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReplyPart {
+    /// Unique in the conversation (thought rows fold by it).
+    pub id: u64,
+    /// The model step (1 for the first request of the turn).
+    pub step: u32,
+    /// The part.
+    pub kind: PartKind,
+}
+
+/// A change to the part list.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PartChange {
+    /// A new model request starts.
+    StepStarted,
+    /// A piece of reasoning.
+    Reasoning(String),
+    /// A piece of answer text.
+    Text(String),
+    /// The model's stream for this step ended.
+    StepFinished,
+    /// The model called a tool.
+    ToolCall(Box<ToolCall>),
+    /// A tool call changed (running, completed, failed).
+    ToolUpdate {
+        /// The call.
+        tool_call_id: String,
+        /// The change of its row.
+        patch: Box<ToolPartPatch>,
+        /// The model-visible result, when it is final.
+        result: Option<ModelToolResult>,
+    },
+    /// The loop added a user message.
+    Continuation(String),
+}
+
+/// The parts of one reply.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PartList {
+    /// The parts, oldest first.
+    pub parts: Vec<ReplyPart>,
+    /// The current step.
+    pub step: u32,
+    /// Steps whose request failed: drawn, but not part of the history.
+    pub discarded: Vec<u32>,
+}
+
+impl PartList {
+    /// The empty list of a new reply, in its first step.
+    pub fn new() -> PartList {
+        PartList {
+            parts: Vec::new(),
+            step: 1,
+            discarded: Vec::new(),
+        }
+    }
+
+    /// Applies a change; `next_id` hands out part ids.
+    pub fn apply(&mut self, change: PartChange, next_id: &mut u64) {
+        match change {
+            PartChange::StepStarted => {
+                self.close_thoughts();
+                self.step += 1;
+            }
+            PartChange::Reasoning(piece) => {
+                if let Some(ReplyPart {
+                    kind: PartKind::Thought(thought),
+                    step,
+                    ..
+                }) = self.parts.last_mut()
+                    && thought.status == ThoughtStatus::Thinking
+                    && *step == self.step
+                {
+                    thought.content_char_count += piece.chars().count();
+                    thought.text.push_str(&piece);
+                    return;
+                }
+                let thought = ThoughtTranscriptPart {
+                    content_char_count: piece.chars().count(),
+                    status: ThoughtStatus::Thinking,
+                    stream_projected: Some(true),
+                    text: piece,
+                };
+                self.push(PartKind::Thought(thought), next_id);
+            }
+            PartChange::Text(piece) => {
+                self.close_thoughts();
+                if let Some(ReplyPart {
+                    kind: PartKind::Text(text),
+                    step,
+                    ..
+                }) = self.parts.last_mut()
+                    && *step == self.step
+                {
+                    text.text.push_str(&piece);
+                    return;
+                }
+                let text = TextTranscriptPart {
+                    format: None,
+                    stream_projected: Some(true),
+                    text: piece,
+                };
+                self.push(PartKind::Text(text), next_id);
+            }
+            PartChange::StepFinished => self.close_thoughts(),
+            PartChange::ToolCall(call) => {
+                self.close_thoughts();
+                self.push(PartKind::Tool(call), next_id);
+            }
+            PartChange::ToolUpdate {
+                tool_call_id,
+                patch,
+                result,
+            } => {
+                if let Some(call) = self.parts.iter_mut().find_map(|part| match &mut part.kind {
+                    PartKind::Tool(call) if call.view.tool_call_id == tool_call_id => Some(call),
+                    _ => None,
+                }) {
+                    apply_patch(&mut call.view, *patch);
+                    if result.is_some() {
+                        call.result = result;
+                    }
+                }
+            }
+            PartChange::Continuation(text) => self.push(PartKind::Continuation(text), next_id),
+        }
+    }
+
+    fn push(&mut self, kind: PartKind, next_id: &mut u64) {
+        *next_id += 1;
+        self.parts.push(ReplyPart {
+            id: *next_id,
+            step: self.step,
+            kind,
+        });
+    }
+
+    /// Leaves the current step out of the history (its request failed; a failed stream's
+    /// partial output is not replayed, only a cancelled one's is).
+    pub fn discard_step(&mut self) {
+        if !self.discarded.contains(&self.step) {
+            self.discarded.push(self.step);
+        }
+    }
+
+    /// Marks streaming thoughts complete.
+    pub fn close_thoughts(&mut self) {
+        for part in &mut self.parts {
+            if let PartKind::Thought(thought) = &mut part.kind {
+                thought.status = ThoughtStatus::Thought;
+            }
+        }
+    }
+
+    /// The answer text: every text part, joined by a blank line.
+    pub fn text(&self) -> String {
+        self.parts
+            .iter()
+            .filter_map(|part| match &part.kind {
+                PartKind::Text(text) => Some(text.text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+
+    /// All reasoning, joined by a blank line.
+    pub fn reasoning(&self) -> String {
+        self.parts
+            .iter()
+            .filter_map(|part| match &part.kind {
+                PartKind::Thought(thought) => Some(thought.text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+
+    /// True while the newest part is a streaming thought.
+    pub fn is_thinking(&self) -> bool {
+        matches!(
+            self.parts.last(),
+            Some(ReplyPart { kind: PartKind::Thought(thought), .. }) if thought.status == ThoughtStatus::Thinking
+        )
+    }
+
+    /// True when the current step has produced answer text.
+    pub fn step_has_text(&self) -> bool {
+        self.parts
+            .iter()
+            .any(|part| part.step == self.step && matches!(part.kind, PartKind::Text(_)))
+    }
+
+    /// The tool call that is running, if one is.
+    pub fn running_tool(&self) -> Option<&ToolCall> {
+        self.parts.iter().find_map(|part| match &part.kind {
+            PartKind::Tool(call) if call.view.status == ToolPartStatus::Running => {
+                Some(call.as_ref())
+            }
+            _ => None,
+        })
+    }
+
+    /// The newest part that streams text or reasoning: its id, whether it is reasoning, and its
+    /// text.
+    pub fn streaming_text(&self) -> Option<(u64, bool, &str)> {
+        match self.parts.last()? {
+            ReplyPart {
+                id,
+                kind: PartKind::Thought(thought),
+                ..
+            } => Some((*id, true, thought.text.as_str())),
+            ReplyPart {
+                id,
+                kind: PartKind::Text(text),
+                ..
+            } => Some((*id, false, text.text.as_str())),
+            _ => None,
+        }
+    }
+
+    /// The messages these parts were to the model: per step one assistant message (reasoning,
+    /// text, tool calls), then a tool message per answered call; continuation prompts as user
+    /// messages. A step with nothing to send produces no message.
+    pub fn model_messages(&self) -> Vec<ModelMessage> {
+        let mut out = Vec::new();
+        let last_step = self.parts.iter().map(|part| part.step).max().unwrap_or(0);
+        for step in (1..=last_step).filter(|step| !self.discarded.contains(step)) {
+            let mut assistant: Vec<AssistantContentPart> = Vec::new();
+            let mut reasoning = String::new();
+            let mut text = String::new();
+            let mut calls: Vec<&ToolCall> = Vec::new();
+            let mut continuations: Vec<&str> = Vec::new();
+            for part in self.parts.iter().filter(|part| part.step == step) {
+                match &part.kind {
+                    PartKind::Thought(thought) => reasoning.push_str(&thought.text),
+                    PartKind::Text(part) => text.push_str(&part.text),
+                    PartKind::Tool(call) => calls.push(call),
+                    PartKind::Continuation(prompt) => continuations.push(prompt),
+                }
+            }
+            if !reasoning.is_empty() {
+                assistant.push(AssistantContentPart::Reasoning(ReasoningPart {
+                    text: reasoning,
+                    provider_options: None,
+                }));
+            }
+            if !text.is_empty() {
+                assistant.push(AssistantContentPart::Text(TextPart {
+                    text,
+                    provider_options: None,
+                }));
+            }
+            for call in &calls {
+                assistant.push(AssistantContentPart::ToolCall(ToolCallPart {
+                    tool_call_id: call.view.tool_call_id.clone(),
+                    tool_name: call.view.tool_name.clone(),
+                    input: call.input.clone(),
+                    provider_executed: None,
+                    provider_options: None,
+                }));
+            }
+            if !assistant.is_empty() {
+                out.push(ModelMessage::Assistant {
+                    content: Content::Parts(assistant),
+                    provider_options: None,
+                });
+            }
+            for call in calls {
+                let Some(result) = &call.result else {
+                    continue;
+                };
+                let output = if result.is_error {
+                    ToolResultOutput::ErrorText {
+                        value: result.content.clone(),
+                        provider_options: None,
+                    }
+                } else {
+                    ToolResultOutput::Text {
+                        value: result.content.clone(),
+                        provider_options: None,
+                    }
+                };
+                out.push(ModelMessage::Tool {
+                    content: vec![ToolContentPart::ToolResult(Box::new(ToolResultPart {
+                        tool_call_id: call.view.tool_call_id.clone(),
+                        tool_name: call.view.tool_name.clone(),
+                        output,
+                        provider_options: None,
+                    }))],
+                    provider_options: None,
+                });
+            }
+            for prompt in continuations {
+                out.push(ModelMessage::User {
+                    content: Content::Parts(vec![UserContentPart::Text(TextPart {
+                        text: prompt.to_string(),
+                        provider_options: None,
+                    })]),
+                    provider_options: None,
+                });
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn tool(id: &str) -> ToolCall {
+        ToolCall {
+            view: ToolTranscriptPart {
+                detail_lines: Vec::new(),
+                error: None,
+                output: None,
+                result_display: None,
+                status: ToolPartStatus::Pending,
+                title: Some("Read a".to_string()),
+                tool_call_id: id.to_string(),
+                tool_name: "Read".to_string(),
+            },
+            input: json!({"file_path": "/a"}),
+            result: None,
+        }
+    }
+
+    #[test]
+    fn every_step_gets_its_own_thought_in_order() {
+        let mut parts = PartList::new();
+        let mut ids = 0;
+        for change in [
+            PartChange::Reasoning("look".to_string()),
+            PartChange::Reasoning(" first".to_string()),
+            PartChange::StepFinished,
+            PartChange::ToolCall(Box::new(tool("c1"))),
+            PartChange::ToolUpdate {
+                tool_call_id: "c1".to_string(),
+                patch: Box::new(ToolPartPatch {
+                    status: Some(ToolPartStatus::Completed),
+                    ..ToolPartPatch::default()
+                }),
+                result: Some(ModelToolResult {
+                    content: "1\tx".to_string(),
+                    is_error: false,
+                }),
+            },
+            PartChange::StepStarted,
+            PartChange::Reasoning("now answer".to_string()),
+        ] {
+            parts.apply(change, &mut ids);
+        }
+        assert!(parts.is_thinking());
+        parts.apply(PartChange::Text("done".to_string()), &mut ids);
+        assert!(!parts.is_thinking());
+        let kinds: Vec<(u64, u32, &str)> = parts
+            .parts
+            .iter()
+            .map(|part| {
+                let name = match &part.kind {
+                    PartKind::Thought(_) => "thought",
+                    PartKind::Text(_) => "text",
+                    PartKind::Tool(_) => "tool",
+                    PartKind::Continuation(_) => "continuation",
+                };
+                (part.id, part.step, name)
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                (1, 1, "thought"),
+                (2, 1, "tool"),
+                (3, 2, "thought"),
+                (4, 2, "text")
+            ]
+        );
+        assert_eq!(parts.reasoning(), "look first\n\nnow answer");
+        assert_eq!(parts.text(), "done");
+        let messages = serde_json::to_value(parts.model_messages()).unwrap();
+        assert_eq!(
+            messages,
+            json!([
+                {"role": "assistant", "content": [
+                    {"type": "reasoning", "text": "look first"},
+                    {"type": "tool-call", "toolCallId": "c1", "toolName": "Read", "input": {"file_path": "/a"}}
+                ]},
+                {"role": "tool", "content": [
+                    {"type": "tool-result", "toolCallId": "c1", "toolName": "Read", "output": {"type": "text", "value": "1\tx"}}
+                ]},
+                {"role": "assistant", "content": [
+                    {"type": "reasoning", "text": "now answer"},
+                    {"type": "text", "text": "done"}
+                ]}
+            ])
+        );
+    }
+}

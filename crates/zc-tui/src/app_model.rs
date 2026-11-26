@@ -1,1 +1,361 @@
-//! Port of `apps/zcode-cli/packages/tui/src/app-model.ts` (246 lines). Not yet ported.
+//! Port of `apps/zcode-cli/packages/tui/src/app-model.ts`: the TUI's message model (a message and
+//! its ordered transcript parts: text, thought, tool call) and the approval decisions.
+//!
+//! Ported so far: the transcript model (`Message`, `TranscriptPart` and its three part types,
+//! `ToolResultDisplay` with its lines and hunks, `TimelineMessage`), `TuiTextFormat`,
+//! `ApprovalDecision` and `approvalDecisions`, `QueuedInput`, `ContextUsage`. The prompt, draft,
+//! selection, sidebar and network types follow with the screens that use them (lanes/t1/STATUS.md);
+//! `palette` is the theme of `zc-term` in the port.
+
+use serde::{Deserialize, Serialize};
+
+/// The role of a message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MessageRole {
+    /// The agent.
+    #[serde(rename = "agent")]
+    Agent,
+    /// The program itself.
+    #[serde(rename = "system")]
+    System,
+    /// A timeline entry (context compaction).
+    #[serde(rename = "timeline")]
+    Timeline,
+    /// The user.
+    #[serde(rename = "user")]
+    User,
+}
+
+/// One message of the transcript.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Message {
+    /// The plain content.
+    pub content: String,
+    /// The id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The ordered parts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<Vec<TranscriptPart>>,
+    /// The role.
+    pub role: MessageRole,
+    /// The parts were projected from the stream.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_projected: Option<bool>,
+    /// The message is still streaming.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub streaming: Option<bool>,
+    /// The timeline entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeline: Option<TimelineMessage>,
+}
+
+/// A part of a message, in the order it happened.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum TranscriptPart {
+    /// Text.
+    #[serde(rename = "text")]
+    Text(TextTranscriptPart),
+    /// Reasoning.
+    #[serde(rename = "thought")]
+    Thought(ThoughtTranscriptPart),
+    /// A tool call.
+    #[serde(rename = "tool")]
+    Tool(Box<ToolTranscriptPart>),
+}
+
+/// The status of a timeline entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TimelineStatus {
+    /// Started.
+    #[serde(rename = "started")]
+    Started,
+    /// Retrying.
+    #[serde(rename = "retrying")]
+    Retrying,
+    /// Skipped.
+    #[serde(rename = "skipped")]
+    Skipped,
+    /// Completed.
+    #[serde(rename = "completed")]
+    Completed,
+    /// Failed.
+    #[serde(rename = "failed")]
+    Failed,
+    /// Interrupted.
+    #[serde(rename = "interrupted")]
+    Interrupted,
+}
+
+/// A context compaction entry of the timeline.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimelineMessage {
+    /// The attempt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attempt: Option<u32>,
+    /// The command.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    /// The attempt limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_attempts: Option<u32>,
+    /// The message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
+    /// The operation.
+    pub operation_id: String,
+    /// Why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The status.
+    pub status: TimelineStatus,
+    /// What triggered it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger: Option<String>,
+    /// Always `context_compaction`.
+    #[serde(rename = "type")]
+    pub type_: String,
+}
+
+/// `"markdown" | "plain"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum TuiTextFormat {
+    /// Markdown.
+    #[serde(rename = "markdown")]
+    Markdown,
+    /// Plain text.
+    #[serde(rename = "plain")]
+    Plain,
+}
+
+/// Answer text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextTranscriptPart {
+    /// How the text is drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<TuiTextFormat>,
+    /// Projected from the stream.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_projected: Option<bool>,
+    /// The text.
+    pub text: String,
+}
+
+/// `"thinking" | "thought"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ThoughtStatus {
+    /// Reasoning is streaming.
+    #[serde(rename = "thinking")]
+    Thinking,
+    /// Reasoning is complete.
+    #[serde(rename = "thought")]
+    Thought,
+}
+
+/// A reasoning block.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThoughtTranscriptPart {
+    /// Characters of the reasoning.
+    pub content_char_count: usize,
+    /// Streaming or complete.
+    pub status: ThoughtStatus,
+    /// Projected from the stream.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_projected: Option<bool>,
+    /// The reasoning text.
+    pub text: String,
+}
+
+/// `"pending" | "running" | "completed" | "failed"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ToolPartStatus {
+    /// Scheduled, not started.
+    #[serde(rename = "pending")]
+    Pending,
+    /// Running.
+    #[serde(rename = "running")]
+    Running,
+    /// Finished.
+    #[serde(rename = "completed")]
+    Completed,
+    /// Failed.
+    #[serde(rename = "failed")]
+    Failed,
+}
+
+impl ToolPartStatus {
+    /// The status word (`Tool <name> <status>` titles).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ToolPartStatus::Pending => "pending",
+            ToolPartStatus::Running => "running",
+            ToolPartStatus::Completed => "completed",
+            ToolPartStatus::Failed => "failed",
+        }
+    }
+}
+
+/// A tool call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolTranscriptPart {
+    /// The input summary rows.
+    pub detail_lines: Vec<String>,
+    /// The error of a failed call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// Output text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
+    /// A structured result display (a file diff).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result_display: Option<ToolResultDisplay>,
+    /// The status.
+    pub status: ToolPartStatus,
+    /// The title (`Read src/a.rs`); without one the row reads `Tool <name> <status>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The call id.
+    pub tool_call_id: String,
+    /// The tool.
+    pub tool_name: String,
+}
+
+/// A structured tool result (a file diff).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolResultDisplay {
+    /// The unified diff text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff: Option<String>,
+    /// The file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_path: Option<String>,
+    /// The file type for highlighting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filetype: Option<String>,
+    /// The display rows.
+    pub lines: Vec<ToolResultDisplayLine>,
+    /// The hunks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub structured_patch: Option<Vec<ToolResultDisplayHunk>>,
+    /// A title row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The display was cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub truncated: Option<bool>,
+}
+
+/// The tone of a display row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ToolResultDisplayTone {
+    /// An added line.
+    #[serde(rename = "addition")]
+    Addition,
+    /// A context line.
+    #[serde(rename = "context")]
+    Context,
+    /// A removed line.
+    #[serde(rename = "deletion")]
+    Deletion,
+    /// A header or hunk line.
+    #[serde(rename = "meta")]
+    Meta,
+}
+
+/// One display row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolResultDisplayLine {
+    /// The text.
+    pub text: String,
+    /// The tone.
+    pub tone: ToolResultDisplayTone,
+}
+
+/// One hunk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolResultDisplayHunk {
+    /// The lines with their `+`, `-` or space prefix.
+    pub lines: Vec<String>,
+    /// New line count.
+    pub new_lines: i64,
+    /// New start line.
+    pub new_start: i64,
+    /// Old line count.
+    pub old_lines: i64,
+    /// Old start line.
+    pub old_start: i64,
+}
+
+/// A queued input.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueuedInput {
+    /// The id.
+    pub id: String,
+    /// The text.
+    pub text: String,
+}
+
+/// `"allow_once" | "allow_project" | "deny"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ApprovalDecision {
+    /// Allow this call.
+    #[serde(rename = "allow_once")]
+    AllowOnce,
+    /// Always allow in this project.
+    #[serde(rename = "allow_project")]
+    AllowProject,
+    /// Deny.
+    #[serde(rename = "deny")]
+    Deny,
+}
+
+/// The decisions of the approval panel, in order.
+pub const APPROVAL_DECISIONS: [ApprovalDecision; 3] = [
+    ApprovalDecision::AllowOnce,
+    ApprovalDecision::AllowProject,
+    ApprovalDecision::Deny,
+];
+
+/// The context meter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextUsage {
+    /// Tokens used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_used: Option<u64>,
+    /// The window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<u64>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parts_serialize_with_their_type_first() {
+        let part = TranscriptPart::Tool(Box::new(ToolTranscriptPart {
+            detail_lines: vec!["offset: 5".to_string()],
+            error: None,
+            output: None,
+            result_display: None,
+            status: ToolPartStatus::Running,
+            title: Some("Read a.rs".to_string()),
+            tool_call_id: "c1".to_string(),
+            tool_name: "Read".to_string(),
+        }));
+        assert_eq!(
+            serde_json::to_string(&part).unwrap(),
+            r#"{"type":"tool","detailLines":["offset: 5"],"status":"running","title":"Read a.rs","toolCallId":"c1","toolName":"Read"}"#
+        );
+        assert_eq!(APPROVAL_DECISIONS[1], ApprovalDecision::AllowProject);
+    }
+}

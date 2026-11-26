@@ -1,1 +1,533 @@
-//! Port of `apps/zcode-cli/packages/tui/src/app-tool-transcript.ts` (407 lines). Not yet ported.
+//! Port of `apps/zcode-cli/packages/tui/src/app-tool-transcript.ts`: how a tool call becomes a
+//! transcript part (its title and input summary rows) and how tool parts are inserted into and
+//! updated in the message list.
+//!
+//! Difference: `applyToolTranscriptEvent` (the session event dispatcher that drives these
+//! functions from `ToolCall*` session events) is not carried: the chat screen of the port feeds
+//! the same transitions from its own agent loop through [`upsert_tool_part`] and
+//! [`update_or_append_tool_part`]. File diffs (`formatFileDiffDisplay`) arrive with the Edit tool.
+
+use serde_json::{Map, Value};
+use zc_json::number::to_js_string;
+use zc_regex::JsRegex;
+
+use crate::app_model::{Message, MessageRole, ToolPartStatus, ToolTranscriptPart, TranscriptPart};
+use crate::app_terminal_width::truncate_display;
+use crate::app_tool_path_display::format_tool_file_path;
+
+const MAX_DETAIL_LINES: usize = 4;
+const MAX_DETAIL_WIDTH: usize = 100;
+const LARGE_TEXT_KEYS: [&str; 3] = ["content", "old_string", "new_string"];
+
+/// A tool input as the transcript shows it: summary rows and an optional title.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ToolTranscriptInputProjection {
+    /// The summary rows.
+    pub detail_lines: Vec<String>,
+    /// The title (`Read src/a.rs`).
+    pub title: Option<String>,
+}
+
+/// The summary rows of a tool input.
+pub fn summarize_tool_input(tool_name: &str, input: &Value) -> Vec<String> {
+    build_tool_transcript_projection(tool_name, input, None).detail_lines
+}
+
+/// The title and summary rows of a tool call.
+pub fn build_tool_transcript_projection(
+    tool_name: &str,
+    input: &Value,
+    workspace_directory: Option<&str>,
+) -> ToolTranscriptInputProjection {
+    let empty = Map::new();
+    let record = input.as_object().unwrap_or(&empty);
+    let rows = |detail_lines: Vec<String>| ToolTranscriptInputProjection {
+        detail_lines,
+        title: None,
+    };
+    match tool_name.to_lowercase().as_str() {
+        "bash" => rows(bash_details(record)),
+        "read" => file_title_details("Read", record, workspace_directory),
+        "write" => rows(file_mutation_details(record)),
+        "edit" => file_title_details("Edit", record, workspace_directory),
+        "grep" => rows(grep_details(record)),
+        "glob" => rows(compact_lines(vec![
+            field_line(record, "pattern"),
+            field_line(record, "path"),
+        ])),
+        "webfetch" => rows(compact_lines(vec![
+            field_line(record, "url"),
+            preview_line(record, "prompt"),
+        ])),
+        "todowrite" => rows(todo_write_details(record)),
+        "todoread" => rows(vec!["todos: read current state".to_string()]),
+        "agent" => rows(agent_details(record)),
+        "skill" => rows(compact_lines(vec![
+            field_line(record, "name"),
+            field_line(record, "args"),
+        ])),
+        _ => rows(generic_input_details(record)),
+    }
+}
+
+/// Merges `part` into the tool part with the same call id; without one it goes into the message
+/// `assistant_message_id` names, else onto the last agent message when that one has parts or is
+/// empty, else into a new agent message.
+pub fn upsert_tool_part(
+    messages: &mut Vec<Message>,
+    part: ToolTranscriptPart,
+    assistant_message_id: Option<&str>,
+) {
+    for message in messages.iter_mut() {
+        let Some(parts) = message.parts.as_mut() else {
+            continue;
+        };
+        if let Some(existing) = parts.iter_mut().find_map(|item| match item {
+            TranscriptPart::Tool(tool) if tool.tool_call_id == part.tool_call_id => Some(tool),
+            _ => None,
+        }) {
+            **existing = part;
+            return;
+        }
+    }
+    if let Some(id) = assistant_message_id {
+        if let Some(message) = messages
+            .iter_mut()
+            .find(|message| message.id.as_deref() == Some(id))
+        {
+            message
+                .parts
+                .get_or_insert_with(Vec::new)
+                .push(TranscriptPart::Tool(Box::new(part)));
+            message.stream_projected = Some(true);
+            return;
+        }
+        messages.push(Message {
+            content: String::new(),
+            id: Some(id.to_string()),
+            parts: Some(vec![TranscriptPart::Tool(Box::new(part))]),
+            role: MessageRole::Agent,
+            stream_projected: Some(true),
+            streaming: Some(true),
+            timeline: None,
+        });
+        return;
+    }
+    if let Some(last) = messages.last_mut()
+        && last.role == MessageRole::Agent
+        && (last.parts.is_some() || last.content.is_empty())
+    {
+        last.parts
+            .get_or_insert_with(Vec::new)
+            .push(TranscriptPart::Tool(Box::new(part)));
+        return;
+    }
+    messages.push(Message {
+        content: String::new(),
+        id: None,
+        parts: Some(vec![TranscriptPart::Tool(Box::new(part))]),
+        role: MessageRole::Agent,
+        stream_projected: None,
+        streaming: None,
+        timeline: None,
+    });
+}
+
+/// What an update changes on a tool part.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ToolPartPatch {
+    /// The new status.
+    pub status: Option<ToolPartStatus>,
+    /// The error.
+    pub error: Option<String>,
+    /// The output text.
+    pub output: Option<String>,
+    /// The result display.
+    pub result_display: Option<crate::app_model::ToolResultDisplay>,
+}
+
+/// Applies `patch` to the tool part of `tool_call_id`; without one a part is appended (status
+/// `pending` unless the patch sets one).
+pub fn update_or_append_tool_part(
+    messages: &mut Vec<Message>,
+    tool_call_id: &str,
+    tool_name: &str,
+    patch: ToolPartPatch,
+    assistant_message_id: Option<&str>,
+) {
+    for message in messages.iter_mut() {
+        let Some(parts) = message.parts.as_mut() else {
+            continue;
+        };
+        if let Some(existing) = parts.iter_mut().find_map(|item| match item {
+            TranscriptPart::Tool(tool) if tool.tool_call_id == tool_call_id => Some(tool),
+            _ => None,
+        }) {
+            existing.tool_name = tool_name.to_string();
+            apply_patch(existing, patch);
+            return;
+        }
+    }
+    let mut part = ToolTranscriptPart {
+        detail_lines: Vec::new(),
+        error: None,
+        output: None,
+        result_display: None,
+        status: patch.status.unwrap_or(ToolPartStatus::Pending),
+        title: None,
+        tool_call_id: tool_call_id.to_string(),
+        tool_name: tool_name.to_string(),
+    };
+    part.error = patch.error;
+    part.result_display = patch.result_display;
+    upsert_tool_part(messages, part, assistant_message_id);
+}
+
+/// Applies a patch to one part.
+pub fn apply_patch(part: &mut ToolTranscriptPart, patch: ToolPartPatch) {
+    if let Some(status) = patch.status {
+        part.status = status;
+    }
+    if patch.error.is_some() {
+        part.error = patch.error;
+    }
+    if patch.output.is_some() {
+        part.output = patch.output;
+    }
+    if patch.result_display.is_some() {
+        part.result_display = patch.result_display;
+    }
+}
+
+fn bash_details(record: &Map<String, Value>) -> Vec<String> {
+    let empty = Map::new();
+    let argv = record
+        .get("argv")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
+    let argv_file = string_field(argv, "file");
+    let argv_args = string_array_field(argv, "args");
+    let argv_line = argv_file.map(|file| {
+        let mut words = vec![file.to_string()];
+        words.extend(argv_args);
+        format!("argv: {}", preview_text(&words.join(" ")))
+    });
+    compact_lines(vec![
+        field_line(record, "command"),
+        field_line(record, "cwd"),
+        argv_line,
+        field_line(record, "timeout"),
+        (record.get("run_in_background") == Some(&Value::Bool(true)))
+            .then(|| "background: true".to_string()),
+        bash_env_line(record),
+    ])
+}
+
+fn file_title_details(
+    verb: &str,
+    record: &Map<String, Value>,
+    workspace_directory: Option<&str>,
+) -> ToolTranscriptInputProjection {
+    // The path goes into the title; repeating file_path, replace_all and diff facts squeezed the
+    // real change out of narrow terminals.
+    let display_path =
+        format_tool_file_path(string_field(record, "file_path"), workspace_directory);
+    ToolTranscriptInputProjection {
+        detail_lines: compact_lines(vec![
+            field_line(record, "offset"),
+            field_line(record, "limit"),
+            field_line(record, "pages"),
+        ]),
+        title: display_path.map(|path| format!("{verb} {path}")),
+    }
+}
+
+fn file_mutation_details(record: &Map<String, Value>) -> Vec<String> {
+    compact_lines(vec![
+        field_line(record, "file_path"),
+        field_line(record, "offset"),
+        field_line(record, "limit"),
+        field_line(record, "pages"),
+        field_line(record, "replace_all"),
+    ])
+}
+
+fn grep_details(record: &Map<String, Value>) -> Vec<String> {
+    compact_lines(vec![
+        field_line(record, "pattern"),
+        field_line(record, "path"),
+        field_line(record, "glob"),
+        combined_line(
+            record,
+            "mode",
+            &["output_mode", "type", "head_limit", "offset"],
+        ),
+    ])
+}
+
+fn todo_write_details(record: &Map<String, Value>) -> Vec<String> {
+    let empty = Map::new();
+    let todos: Vec<&Map<String, Value>> = record
+        .get("todos")
+        .and_then(Value::as_array)
+        .map(|todos| {
+            todos
+                .iter()
+                .map(|todo| todo.as_object().unwrap_or(&empty))
+                .collect()
+        })
+        .unwrap_or_default();
+    let in_progress = todos
+        .iter()
+        .find(|todo| string_field(todo, "status") == Some("in_progress"));
+    compact_lines(vec![
+        Some(format!("todos: {}", todos.len())),
+        in_progress.map(|todo| {
+            format!(
+                "in_progress: {}",
+                preview_text(string_field(todo, "content").unwrap_or(""))
+            )
+        }),
+    ])
+}
+
+fn agent_details(record: &Map<String, Value>) -> Vec<String> {
+    compact_lines(vec![
+        field_line(record, "description"),
+        field_line(record, "subagent_type"),
+        (record.get("run_in_background") == Some(&Value::Bool(true)))
+            .then(|| "background: true".to_string()),
+        preview_line(record, "prompt"),
+    ])
+}
+
+fn generic_input_details(record: &Map<String, Value>) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (key, value) in zc_json::stringify::js_entries(record) {
+        if lines.len() >= MAX_DETAIL_LINES {
+            break;
+        }
+        lines.push(format!("{key}: {}", preview_value(key, value)));
+    }
+    lines
+}
+
+fn bash_env_line(record: &Map<String, Value>) -> Option<String> {
+    let env = record.get("env").and_then(Value::as_object)?;
+    if env.is_empty() {
+        return None;
+    }
+    let set_names: Vec<&str> = env
+        .get("set")
+        .and_then(Value::as_object)
+        .map(|set| set.keys().map(String::as_str).collect())
+        .unwrap_or_default();
+    let unset_names = string_array_field(env, "unset");
+    let changes = compact_lines(vec![
+        (!set_names.is_empty()).then(|| format!("set {}", set_names.join(","))),
+        (!unset_names.is_empty()).then(|| format!("unset {}", unset_names.join(","))),
+    ])
+    .join("; ");
+    (!changes.is_empty()).then(|| format!("env: {changes}"))
+}
+
+fn field_line(record: &Map<String, Value>, key: &str) -> Option<String> {
+    let value = record.get(key)?;
+    Some(format!("{key}: {}", preview_value(key, value)))
+}
+
+fn preview_line(record: &Map<String, Value>, key: &str) -> Option<String> {
+    let value = string_field(record, key)?;
+    Some(format!("{key}: {}", preview_text(value)))
+}
+
+fn combined_line(record: &Map<String, Value>, label: &str, keys: &[&str]) -> Option<String> {
+    let fields: Vec<String> = keys
+        .iter()
+        .filter_map(|key| {
+            record
+                .get(*key)
+                .map(|value| format!("{key}={}", preview_value(key, value)))
+        })
+        .collect();
+    (!fields.is_empty()).then(|| format!("{label}: {}", fields.join(", ")))
+}
+
+fn compact_lines(lines: Vec<Option<String>>) -> Vec<String> {
+    lines
+        .into_iter()
+        .flatten()
+        .filter(|line| !line.is_empty())
+        .map(|line| truncate_display(&line, MAX_DETAIL_WIDTH))
+        .take(MAX_DETAIL_LINES)
+        .collect()
+}
+
+fn preview_value(key: &str, value: &Value) -> String {
+    let sensitive = JsRegex::new(
+        "token|secret|password|api[_-]?key|authorization|credential|cookie",
+        "i",
+    )
+    .expect("the sensitive key pattern is valid");
+    if sensitive.is_match(key) {
+        return "[redacted]".to_string();
+    }
+    match value {
+        Value::String(text) => {
+            if LARGE_TEXT_KEYS.contains(&key) {
+                format!("[{} chars]", zc_json::utf16::len(text))
+            } else {
+                preview_text(text)
+            }
+        }
+        Value::Number(number) => number
+            .as_f64()
+            .map_or_else(|| number.to_string(), to_js_string),
+        Value::Bool(flag) => flag.to_string(),
+        Value::Array(items) => format!("[{} items]", items.len()),
+        Value::Object(map) => format!("{{{} keys}}", map.len()),
+        Value::Null => "null".to_string(),
+    }
+}
+
+fn preview_text(value: &str) -> String {
+    let whitespace = JsRegex::new(r"\s+", "g").expect("the whitespace pattern is valid");
+    let collapsed = whitespace.replace_all(value, " ");
+    truncate_display(js_trim(&collapsed), MAX_DETAIL_WIDTH)
+}
+
+/// `String.prototype.trim` (JavaScript white space, which includes U+FEFF).
+fn js_trim(value: &str) -> &str {
+    value.trim_matches(zc_json::number::is_js_whitespace)
+}
+
+fn string_field<'a>(record: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    record
+        .get(key)
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty())
+}
+
+fn string_array_field(record: &Map<String, Value>, key: &str) -> Vec<String> {
+    record
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn read_and_edit_put_the_path_into_the_title() {
+        let projection = build_tool_transcript_projection(
+            "Read",
+            &json!({"file_path": "/w/src/a.rs", "offset": 10, "limit": 5}),
+            Some("/w"),
+        );
+        assert_eq!(projection.title.as_deref(), Some("Read src/a.rs"));
+        assert_eq!(projection.detail_lines, ["offset: 10", "limit: 5"]);
+        let edit =
+            build_tool_transcript_projection("edit", &json!({"file_path": "/x/b"}), Some("/w"));
+        assert_eq!(edit.title.as_deref(), Some("Edit /x/b"));
+        assert!(edit.detail_lines.is_empty());
+    }
+
+    #[test]
+    fn inputs_are_summarized_redacted_and_cut() {
+        assert_eq!(
+            summarize_tool_input(
+                "Bash",
+                &json!({"command": "ls   -la\n", "run_in_background": true, "env": {"set": {"A": "1"}, "unset": ["B"]}})
+            ),
+            ["command: ls -la", "background: true", "env: set A; unset B"]
+        );
+        assert_eq!(
+            summarize_tool_input("Write", &json!({"file_path": "/a", "content": "hello"})),
+            ["file_path: /a"]
+        );
+        assert_eq!(
+            summarize_tool_input(
+                "Other",
+                &json!({"api_key": "x", "content": "abc", "n": 1.5, "list": [1, 2], "o": {"a": 1}, "f": false})
+            ),
+            [
+                "api_key: [redacted]",
+                "content: [3 chars]",
+                "n: 1.5",
+                "list: [2 items]"
+            ]
+        );
+        assert_eq!(
+            summarize_tool_input(
+                "TodoWrite",
+                &json!({"todos": [{"content": "a", "status": "pending"}, {"content": "do  it", "status": "in_progress"}]})
+            ),
+            ["todos: 2", "in_progress: do it"]
+        );
+        let long = "x".repeat(150);
+        assert_eq!(
+            summarize_tool_input("Glob", &json!({"pattern": long})),
+            [format!("pattern: {}...", "x".repeat(88))]
+        );
+    }
+
+    #[test]
+    fn tool_parts_are_inserted_and_updated_in_place() {
+        let mut messages = vec![Message {
+            content: String::new(),
+            id: None,
+            parts: None,
+            role: MessageRole::Agent,
+            stream_projected: None,
+            streaming: None,
+            timeline: None,
+        }];
+        let part = ToolTranscriptPart {
+            detail_lines: Vec::new(),
+            error: None,
+            output: None,
+            result_display: None,
+            status: ToolPartStatus::Pending,
+            title: Some("Read a".to_string()),
+            tool_call_id: "c1".to_string(),
+            tool_name: "Read".to_string(),
+        };
+        upsert_tool_part(&mut messages, part, None);
+        assert_eq!(messages.len(), 1);
+        update_or_append_tool_part(
+            &mut messages,
+            "c1",
+            "Read",
+            ToolPartPatch {
+                status: Some(ToolPartStatus::Failed),
+                error: Some("File does not exist.".to_string()),
+                ..ToolPartPatch::default()
+            },
+            None,
+        );
+        let Some(TranscriptPart::Tool(tool)) = messages[0].parts.as_ref().and_then(|p| p.first())
+        else {
+            panic!("the tool part is in the first message");
+        };
+        assert_eq!(tool.status, ToolPartStatus::Failed);
+        assert_eq!(tool.title.as_deref(), Some("Read a"));
+        update_or_append_tool_part(
+            &mut messages,
+            "c2",
+            "Bash",
+            ToolPartPatch::default(),
+            Some("m9"),
+        );
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[1].id.as_deref(), Some("m9"));
+    }
+}

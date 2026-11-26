@@ -2,9 +2,9 @@
 
 A Rust port of [ZCodium](https://github.com/ZCodium-project/ZCodium) (itself a fork of ZCode), an AI coding agent, as one program with a hand-written terminal interface.
 
-**Status: work in progress. What runs today is a chat screen that talks to one model; the agent itself (turn loop, tools, permissions, sessions) is not ported yet.**
+**Status: work in progress. What runs today is a chat screen that drives one model through the agent's turn loop with one tool (Read). The other tools, the permission service and saved sessions are not ported yet.**
 
-**The first porting wave is in:** the shared types and wire schemas, the contracts, the provider configuration and the string tables are ported, and the whole workspace builds. On 2026-11-25 `cargo clippy --workspace --all-targets` was clean and `cargo test --workspace` gave 2,607 passed, 0 failed, 2 ignored.
+**The first porting wave is in:** the shared types and wire schemas, the contracts, the provider configuration and the string tables are ported, and the whole workspace builds. On 2026-11-26 `cargo clippy --workspace --all-targets` was clean and `cargo test --workspace` gave 2,767 passed, 0 failed, 2 ignored.
 
 ## The chat screen
 
@@ -12,12 +12,13 @@ A Rust port of [ZCodium](https://github.com/ZCodium-project/ZCodium) (itself a f
 cargo run --offline --locked -p polybius -- chat --base-url http://127.0.0.1:8080/v1
 ```
 
-`polybius chat` is a terminal chat with one model over the OpenAI chat-completions wire format (a local llama.cpp server, for example), drawn with the hand-written terminal engine in the layout of the original TUI. It is the model alone: no tools and no saved sessions yet.
+`polybius chat` is a terminal chat with one model over the OpenAI chat-completions wire format (a local llama.cpp server, for example), drawn with the hand-written terminal engine in the layout of the original TUI. It runs the agent's turn loop: the model can call a tool, reads the result and goes on until it answers. One tool is wired so far (Read); writing, editing and running commands are not there yet, and neither are saved sessions.
 
-- Streaming answers as markdown, thinking as rows that fold and unfold (F3 for all, a click for one).
+- Streaming answers as markdown. Every step of a turn has its own thinking row, with the tool calls drawn between them; the rows fold and unfold (F3 for all, a click for one).
+- Escape stops the request and a running tool.
 - Live numbers: tokens and tokens per second while generating, prompt speed, context use. With a llama.cpp server it reads the server's own timings.
 - `/` at the start of a message opens the command list: up and down select, tab fills, enter runs.
-- Without `--system`, the text of `~/CLAUDE.md` or `~/AGENTS.md` is the system prompt.
+- The system prompt is the ported one of the original. The text of `~/CLAUDE.md` or `~/AGENTS.md` goes with it as the user's default instructions; `--system` replaces the body of the prompt.
 - `polybius chat --check` asks the endpoint for its models and prints them, without opening the screen.
 
 ## What is here
@@ -36,8 +37,12 @@ cargo run --offline --locked -p polybius -- chat --base-url http://127.0.0.1:808
 | `crates/zc-contracts` | ported: port traits, events and their reducer, tool input shapes, stored message shapes |
 | `crates/zc-provider`, `zc-provider-node`, `zc-i18n` | ported: provider configuration and registry, built-in provider cache, string tables |
 | `crates/zc-aisdk` | replacement of the AI SDK subset the model adapters call: language model interface, OpenAI-compatible chat provider, the text stream loop, tools, retries; the Anthropic and OpenAI responses providers are still to come |
-| `crates/polybius` | the binary: the chat screen (`chat*.rs`) and three verification commands |
-| `crates/zc-adapters`, `zc-core`, `zc-bootstrap`, `zc-cli`, `zc-tui`, `zc-dwf`, `zc-services` | generated skeleton: one empty Rust module per TypeScript file still to port |
+| `crates/polybius` | the binary: the chat screen with the agent loop (`chat*.rs`) and three verification commands |
+| `crates/zc-adapters` | partly ported: session storage on SQLite (41 modules), the device, network and file-system adapters; the rest is skeleton |
+| `crates/zc-core` | partly ported: the Read tool with its path policy and file state, the system prompt builder, the first helpers of Edit and Bash; the rest is skeleton |
+| `crates/zc-tui` | partly ported: the transcript model and the tool and thought rows the chat screen draws; the rest is skeleton |
+| `crates/zc-dwf` | ported: the workflow journal and run types |
+| `crates/zc-bootstrap`, `zc-cli`, `zc-services` | generated skeleton: one empty Rust module per TypeScript file still to port |
 | `lanes/` | working notes of the porting lanes (status, decisions, requests, scripts that pin values against the original) |
 
 The port is driven by a ledger (`ledger/port.tsv`): one row per TypeScript file with its Rust path, measured from the import graph of the original.

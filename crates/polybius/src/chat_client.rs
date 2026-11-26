@@ -1,19 +1,20 @@
-//! `chat_client`: the network side of the interim chat screen (`polybius chat`).
+//! `chat_client`: the endpoint side of the chat screen (`polybius chat`) that is not a model
+//! request: the endpoint and sampling settings, `GET <base>/models` (model ids, llama.cpp
+//! detection, context window), the events the worker threads report to the screen, and the
+//! parser of a raw stream chunk, which the agent loop uses for the llama.cpp fields the SDK does
+//! not read (`prompt_progress`, `timings`).
 //!
-//! It speaks the OpenAI chat-completions wire format to one endpoint: `GET <base>/models` to
-//! learn the model ids and `POST <base>/chat/completions` with `stream: true`. Every request
-//! runs on its own thread and reports through a mailbox, so the screen never blocks on the
-//! network. This is a direct client for the time before the ported agent runtime exists; it
-//! sends no sampling parameter the caller did not set, so the server's own defaults apply.
+//! The model requests themselves go through zc-aisdk (`chat_agent`); no sampling parameter the
+//! user did not set is sent, so the server's own defaults apply.
 
 use std::thread;
-use std::time::Instant;
 
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 use zc_net::client::{Client, ClientOptions};
-use zc_net::fetch::{FetchBody, FetchRequest, fetch};
-use zc_net::sse::SseStream;
+use zc_net::fetch::{FetchRequest, fetch};
 use zc_rt::{CancelToken, Sender};
+
+use crate::chat_parts::PartChange;
 
 /// Where the requests go.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,15 +53,6 @@ pub struct Sampling {
     pub top_p: Option<f64>,
     /// `max_completion_tokens`.
     pub max_tokens: Option<u64>,
-}
-
-/// One message of the request.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WireMessage {
-    /// `system`, `user` or `assistant`.
-    pub role: &'static str,
-    /// The text.
-    pub content: String,
 }
 
 /// One piece of information from a stream chunk.
@@ -138,19 +130,20 @@ pub enum TurnEnd {
     Failed(String),
 }
 
-/// What the network threads report to the screen.
+/// What the worker threads report to the screen. Every `millis` of a turn counts from the
+/// start of the turn's current model request.
 #[derive(Clone, Debug, PartialEq)]
 pub enum NetEvent {
     /// The answer to the model list request.
     Models(Result<Vec<ModelInfo>, String>),
-    /// The response head of a turn arrived after `millis`.
+    /// The response head of the current request arrived after `millis`.
     Head {
         /// The turn the event belongs to.
         turn: u64,
         /// Milliseconds since the request was sent.
         millis: u64,
     },
-    /// A piece of a turn's stream.
+    /// A piece of the current request's stream.
     Delta {
         /// The turn the event belongs to.
         turn: u64,
@@ -159,55 +152,31 @@ pub enum NetEvent {
         /// The piece.
         delta: Delta,
     },
+    /// The turn sends its next model request (a step after the first: tool results or a
+    /// continuation prompt went in).
+    StepStarted {
+        /// The turn the event belongs to.
+        turn: u64,
+        /// Characters of all messages of the request.
+        sent_chars: u64,
+    },
+    /// A change to the reply's parts that is not a stream piece (a tool call, its state and
+    /// result, the end of a step's stream, a continuation prompt).
+    Part {
+        /// The turn the event belongs to.
+        turn: u64,
+        /// The change.
+        change: PartChange,
+    },
     /// A turn is over.
     Ended {
         /// The turn the event belongs to.
         turn: u64,
-        /// Milliseconds since the request was sent.
+        /// Milliseconds since the current request was sent.
         millis: u64,
         /// How it ended.
         end: TurnEnd,
     },
-}
-
-/// The body of a streamed chat completion request. Keys are in a fixed order. `live_stats`
-/// asks a llama.cpp server for prompt progress and per-token timings in the stream.
-pub fn request_body(
-    model: &str,
-    messages: &[WireMessage],
-    sampling: &Sampling,
-    live_stats: bool,
-) -> Value {
-    let mut body = Map::new();
-    body.insert("model".to_string(), json!(model));
-    body.insert(
-        "messages".to_string(),
-        Value::Array(
-            messages
-                .iter()
-                .map(|message| json!({ "role": message.role, "content": message.content }))
-                .collect(),
-        ),
-    );
-    body.insert("stream".to_string(), json!(true));
-    body.insert(
-        "stream_options".to_string(),
-        json!({ "include_usage": true }),
-    );
-    if live_stats {
-        body.insert("timings_per_token".to_string(), json!(true));
-        body.insert("return_progress".to_string(), json!(true));
-    }
-    if let Some(temperature) = sampling.temperature {
-        body.insert("temperature".to_string(), json!(temperature));
-    }
-    if let Some(top_p) = sampling.top_p {
-        body.insert("top_p".to_string(), json!(top_p));
-    }
-    if let Some(max_tokens) = sampling.max_tokens {
-        body.insert("max_completion_tokens".to_string(), json!(max_tokens));
-    }
-    Value::Object(body)
 }
 
 /// The pieces of one `data:` payload of the stream. `Err` when the payload is not JSON.
@@ -334,101 +303,11 @@ pub fn fetch_models(endpoint: &Endpoint) -> Result<Vec<ModelInfo>, String> {
     Ok(models)
 }
 
-/// Runs one streamed chat completion on a new thread. Every event carries `turn`; the last one
-/// is always [`NetEvent::Ended`]. Cancelling `cancel` ends the turn as [`TurnEnd::Stopped`].
-pub fn spawn_turn(
-    endpoint: Endpoint,
-    body: Value,
-    turn: u64,
-    cancel: CancelToken,
-    tx: Sender<NetEvent>,
-) {
-    thread::spawn(move || {
-        let started = Instant::now();
-        let end = run_turn(&endpoint, &body, turn, &cancel, &tx, started);
-        let end = match end {
-            Err(_) if cancel.is_cancelled() => TurnEnd::Stopped,
-            Err(message) => TurnEnd::Failed(message),
-            Ok(()) => TurnEnd::Complete,
-        };
-        let _ = tx.send(NetEvent::Ended {
-            turn,
-            millis: millis_since(started),
-            end,
-        });
-    });
-}
-
-fn run_turn(
-    endpoint: &Endpoint,
-    body: &Value,
-    turn: u64,
-    cancel: &CancelToken,
-    tx: &Sender<NetEvent>,
-    started: Instant,
-) -> Result<(), String> {
-    // A long prompt can keep the server silent for minutes before the first token, so there
-    // is no idle limit here; the user ends a turn with Escape.
-    let client = Client::new(ClientOptions {
-        idle_timeout: None,
-        ..ClientOptions::default()
-    });
-    let url = format!("{}/chat/completions", endpoint.base_url);
-    let request = authorised(
-        FetchRequest::post(&url, FetchBody::Text(body.to_string()))
-            .header("content-type", "application/json")
-            .header("accept", "text/event-stream"),
-        endpoint,
-    );
-    let response =
-        fetch(&client, request, cancel).map_err(|err| format!("request to {url} failed: {err}"))?;
-    let status = response.status;
-    if status != 200 {
-        let text = response.text().unwrap_or_default();
-        let detail = serde_json::from_str::<Value>(&text)
-            .ok()
-            .and_then(|value| value["error"]["message"].as_str().map(str::to_string))
-            .unwrap_or_else(|| excerpt(&text, 300));
-        return Err(format!("HTTP {status}: {detail}"));
-    }
-    let _ = tx.send(NetEvent::Head {
-        turn,
-        millis: millis_since(started),
-    });
-    let mut stream = SseStream::new(response.into_body());
-    while let Some(event) = stream
-        .next(cancel)
-        .map_err(|err| format!("stream failed: {err}"))?
-    {
-        if event.data == "[DONE]" {
-            break;
-        }
-        if event.data.is_empty() {
-            continue;
-        }
-        for delta in parse_chunk(&event.data)? {
-            if let Delta::ServerError(message) = delta {
-                return Err(message);
-            }
-            let _ = tx.send(NetEvent::Delta {
-                turn,
-                millis: millis_since(started),
-                delta,
-            });
-        }
-    }
-    Ok(())
-}
-
 fn authorised(request: FetchRequest, endpoint: &Endpoint) -> FetchRequest {
     match &endpoint.api_key {
         Some(key) => request.header("authorization", &format!("Bearer {key}")),
         None => request,
     }
-}
-
-fn millis_since(started: Instant) -> u64 {
-    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 fn excerpt(text: &str, max_chars: usize) -> String {
@@ -445,6 +324,7 @@ fn excerpt(text: &str, max_chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn endpoint_is_normalised_and_shows_its_host() {
@@ -453,39 +333,6 @@ mod tests {
         assert_eq!(endpoint.api_key, None);
         assert_eq!(endpoint.host(), "127.0.0.1:8080");
         assert_eq!(Endpoint::new("localhost:1/v1", None).host(), "localhost:1");
-    }
-
-    #[test]
-    fn request_body_has_a_fixed_key_order_and_no_unset_sampling() {
-        let messages = [
-            WireMessage {
-                role: "system",
-                content: "be brief".to_string(),
-            },
-            WireMessage {
-                role: "user",
-                content: "hi".to_string(),
-            },
-        ];
-        let plain = request_body("m", &messages, &Sampling::default(), false);
-        assert_eq!(
-            plain.to_string(),
-            r#"{"model":"m","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_usage":true}}"#
-        );
-        let tuned = request_body(
-            "m",
-            &messages[1..],
-            &Sampling {
-                temperature: Some(0.5),
-                top_p: Some(0.95),
-                max_tokens: Some(64),
-            },
-            true,
-        );
-        assert_eq!(
-            tuned.to_string(),
-            r#"{"model":"m","messages":[{"role":"user","content":"hi"}],"stream":true,"stream_options":{"include_usage":true},"timings_per_token":true,"return_progress":true,"temperature":0.5,"top_p":0.95,"max_completion_tokens":64}"#
-        );
     }
 
     #[test]

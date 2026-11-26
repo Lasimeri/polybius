@@ -20,6 +20,8 @@ lane=${ZC_LANE:-main}
 case $lane in '' | *[!a-z0-9-]*) echo "x: ZC_LANE must be a lane name (a-z, 0-9, -)" >&2; exit 64 ;; esac
 if [ "$lane" = main ]; then jobs=12; else jobs=2; fi
 export CARGO_HOME="$BASE/cargo-home" CARGO_TARGET_DIR="$BASE/target/$lane"
+# The coordinator's own builds default to this machine's model endpoint (lane builds do not).
+[ "$lane" = main ] && export POLYBIUS_DEFAULT_BASE_URL="http://127.0.0.1:<model-port>/v1"
 cd "$BASE/Rust-Port"
 [ $# -ge 1 ] || { echo "usage: ./x build|check|test|clippy|mine|clippy-mine|fmt-mine|claim|js|fmt [args]" >&2; exit 64; }
 cmd=$1

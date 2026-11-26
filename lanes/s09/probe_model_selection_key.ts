@@ -11,7 +11,7 @@ const samples = [
   "  spaced id  ",
   "",
   "   ",
-  "é中😀",
+  "é中\u{1F600}",
   long,
   "x".repeat(160),
   "x".repeat(161),

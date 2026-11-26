@@ -1,12 +1,12 @@
-//! `chat`: `polybius chat`, the interim chat screen.
+//! `chat`: `polybius chat`, the chat screen.
 //!
-//! A direct conversation with one model over the OpenAI chat-completions wire format, drawn
-//! with `zc-term` in the layout of the original TUI (see `chat_view`). It exists so that the
-//! terminal engine and the network stack can be used for real before the ported agent runtime
-//! lands: there are no tools, no permissions and no saved sessions here.
+//! A conversation with one model over the OpenAI chat-completions wire format, with ZCodium's
+//! agent loop and its tools (`chat_agent`, `chat_tools`), drawn with `zc-term` in the layout of
+//! the original TUI (see `chat_view`). The system prompt is ZCodium's (`chat_session`). There
+//! are no saved sessions here.
 //!
-//! One thread owns the terminal and all state; every request runs on its own thread and
-//! reports through a mailbox (`chat_client`).
+//! One thread owns the terminal and all state; every turn runs on its own thread and reports
+//! through a mailbox (`chat_client::NetEvent`).
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -22,19 +22,25 @@ use zc_term::theme::Theme;
 use zc_term::widgets::scroll::ScrollState;
 use zc_term::widgets::textarea::{Outcome, TextArea, TextAreaStyles};
 
-use crate::chat_client::{
-    Endpoint, NetEvent, Sampling, fetch_models, request_body, spawn_models, spawn_turn,
-};
+use crate::chat_agent::{TurnSpec, spawn_turn};
+use crate::chat_client::{Endpoint, NetEvent, Sampling, fetch_models, spawn_models};
 use crate::chat_home;
+use crate::chat_session::{self, ChatSession, PrefixInput};
 use crate::chat_state::{Conversation, Item};
+use crate::chat_tools::ChatTools;
 use crate::chat_view::{
     COMMANDS, Frame, GLOW_LETTERS, SPINNER_FRAME_MS, SPINNER_FRAMES, SuggestAction, TRANSCRIPT, Ui,
     build, metrics, suggestion_action, thought_row_at,
 };
 
-/// The endpoint used when neither the flag nor the environment names one (the default port of
-/// a local llama.cpp server).
-pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:8080/v1";
+/// The endpoint used when neither the flag nor the environment names one: the one the build
+/// was given in `POLYBIUS_DEFAULT_BASE_URL`, otherwise the default port of a local llama.cpp
+/// server. A build for one machine can so carry that machine's endpoint without the source
+/// naming it.
+pub const DEFAULT_BASE_URL: &str = match option_env!("POLYBIUS_DEFAULT_BASE_URL") {
+    Some(url) => url,
+    None => "http://127.0.0.1:8080/v1",
+};
 
 /// How `polybius chat` was started.
 #[derive(Clone, Debug, PartialEq)]
@@ -204,12 +210,16 @@ struct App {
     flash_until: Option<Instant>,
     turn_started: Option<Instant>,
     transcript_rect: Option<Rect>,
-    /// The reply text the square has taken letters from: turn, thinking or answer, bytes.
+    /// The part the square has taken letters from: part id, thinking or answer, bytes.
     glow_source: (u64, bool, usize),
     /// Letters of the stream the square has not shown yet.
     glow_pending: VecDeque<char>,
     /// The input text the command panel's selection belongs to.
     suggest_text: String,
+    /// What the tools share (working directory, read-file state).
+    session: ChatSession,
+    /// Where the instruction file of the system prompt is, when it came from a file.
+    home_path: Option<std::path::PathBuf>,
     dirty: bool,
 }
 
@@ -225,14 +235,19 @@ impl App {
             .with_styles(TextAreaStyles::from_theme(&theme))
             .with_placeholder("Type a prompt");
         let mut chat = Conversation::new(options.model.clone(), options.system.clone());
+        let mut home_path = None;
         match home_system(&options) {
             Ok(Some(file)) => {
                 chat.system = Some(file.text);
                 chat.system_label = Some(file.label);
+                home_path = Some(file.path);
             }
             Ok(None) => {}
             Err(reason) => chat.notice(reason, true),
         }
+        let working_directory = std::env::current_dir()
+            .map(|dir| dir.display().to_string())
+            .unwrap_or_else(|_| "/".to_string());
         let thinking_shown = options.thinking_shown;
         App {
             options,
@@ -258,6 +273,8 @@ impl App {
             glow_source: (0, false, 0),
             glow_pending: VecDeque::new(),
             suggest_text: String::new(),
+            session: ChatSession::new(&working_directory),
+            home_path,
             dirty: true,
         }
     }
@@ -307,14 +324,11 @@ impl App {
     /// other at the pace of the stream, not a whole chunk at once.
     fn feed_glow(&mut self) {
         let fresh: Option<Vec<char>> = self.chat.active_reply().map(|reply| {
-            let thinking = reply.text.is_empty();
-            let text = if thinking {
-                &reply.reasoning
-            } else {
-                &reply.text
+            let Some((part, thinking, text)) = reply.parts.streaming_text() else {
+                return Vec::new();
             };
-            if (self.glow_source.0, self.glow_source.1) != (reply.turn, thinking) {
-                self.glow_source = (reply.turn, thinking, 0);
+            if (self.glow_source.0, self.glow_source.1) != (part, thinking) {
+                self.glow_source = (part, thinking, 0);
             }
             // Text only grows, so the remembered length is a character boundary.
             let from = self.glow_source.2.min(text.len());
@@ -515,8 +529,8 @@ impl App {
             return;
         };
         let width = metrics(self.terminal.size().0, self.ui.sidebar).text;
-        if let Some(turn) = thought_row_at(&self.chat, width, &self.theme, &self.ui, line) {
-            self.ui.toggle(turn);
+        if let Some(part) = thought_row_at(&self.chat, width, &self.theme, &self.ui, line) {
+            self.ui.toggle(part);
         }
     }
 
@@ -617,21 +631,39 @@ impl App {
         let Some(model) = self.chat.model.clone() else {
             return;
         };
-        let (turn, messages) = self.chat.begin_turn(text);
-        let body = request_body(
-            &model,
-            &messages,
-            &self.options.sampling,
-            self.chat.live_stats(),
-        );
+        let tools = ChatTools::new(self.session.clone());
+        let env_info = chat_session::env_info(&self.session.working_directory);
+        let date = chat_session::current_date();
+        let instructions = match (&self.chat.system, &self.home_path, &self.chat.system_label) {
+            (Some(text), Some(path), Some(_)) => Some(chat_session::home_instructions(path, text)),
+            _ => None,
+        };
+        let custom = match (&self.chat.system, &self.chat.system_label) {
+            (Some(text), None) => Some(text.as_str()),
+            _ => None,
+        };
+        let prefix = chat_session::request_prefix(PrefixInput {
+            env_info: &env_info,
+            model: &model,
+            current_date: &date,
+            instructions,
+            custom_system_prompt: custom,
+            tool_names: tools.names(),
+        });
+        let (turn, messages) = self.chat.begin_turn(text, &prefix);
         let cancel = CancelToken::new();
-        spawn_turn(
-            self.options.endpoint.clone(),
-            body,
+        spawn_turn(TurnSpec {
             turn,
-            cancel.clone(),
-            self.tx.clone(),
-        );
+            endpoint: self.options.endpoint.clone(),
+            model,
+            sampling: self.options.sampling.clone(),
+            live_stats: self.chat.live_stats(),
+            messages,
+            tools,
+            fetch: None,
+            cancel: cancel.clone(),
+            tx: self.tx.clone(),
+        });
         self.cancel = Some(cancel);
         self.turn_started = Some(Instant::now());
         self.follow_tail();
@@ -647,6 +679,7 @@ impl App {
             "/clear" => {
                 self.interrupt();
                 self.chat.clear();
+                self.session.reset();
                 self.follow_tail();
             }
             "/help" => {
@@ -713,6 +746,7 @@ with the command list open, up and down pick a command, tab fills it in, enter r
                             );
                             self.chat.system = Some(file.text);
                             self.chat.system_label = Some(file.label);
+                            self.home_path = Some(file.path);
                         }
                         Some(Ok(None)) | None => self.chat.notice(
                             "no CLAUDE.md or AGENTS.md with text in the home directory",
@@ -728,7 +762,7 @@ with the command list open, up and down pick a command, tab fills it in, enter r
                 }
                 self.follow_tail();
             }
-            "/copy" => match self.chat.last_answer().map(|reply| reply.text.clone()) {
+            "/copy" => match self.chat.last_answer().map(|reply| reply.text()) {
                 Some(text) => {
                     self.terminal
                         .copy_to_clipboard(&text)

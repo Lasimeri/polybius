@@ -1,7 +1,17 @@
-//! `chat_state`: the conversation behind the interim chat screen, free of terminal and network
-//! code so that it can be tested as plain data.
+//! `chat_state`: the conversation behind the chat screen, free of terminal and network code so
+//! that it can be tested as plain data.
+//!
+//! A reply is an ordered list of parts (`chat_parts`): a thought per model step, tool calls with
+//! their state and result, the answer text. The live statistics of a reply describe its current
+//! model request: a turn with tool calls sends one request per step, and each new step starts its
+//! measurements over (the previous request's prompt is what the server already holds).
 
-use crate::chat_client::{Delta, ModelInfo, NetEvent, Progress, Timings, TurnEnd, WireMessage};
+use zc_aisdk::prompt::ModelMessage;
+
+use crate::chat_agent::request_chars;
+use crate::chat_client::{Delta, ModelInfo, NetEvent, Progress, Timings, TurnEnd};
+use crate::chat_parts::{PartChange, PartList, ToolCall};
+use crate::chat_session::user_message;
 
 /// Where a reply stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,15 +26,13 @@ pub enum Phase {
     Failed(String),
 }
 
-/// One answer of the model.
+/// One answer of the model (one turn).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reply {
     /// The turn it belongs to.
     pub turn: u64,
-    /// Thinking text.
-    pub reasoning: String,
-    /// Answer text (markdown).
-    pub text: String,
+    /// The parts in the order they happened.
+    pub parts: PartList,
     /// Where it stands.
     pub phase: Phase,
     /// Milliseconds until the response head.
@@ -33,7 +41,7 @@ pub struct Reply {
     pub first_ms: Option<u64>,
     /// Milliseconds until the first piece of answer text.
     pub answer_ms: Option<u64>,
-    /// Milliseconds until the end.
+    /// Milliseconds until the end of the request.
     pub total_ms: Option<u64>,
     /// Tokens of the prompt, as the server counted them.
     pub prompt_tokens: Option<u64>,
@@ -63,8 +71,7 @@ impl Reply {
     fn new(turn: u64) -> Reply {
         Reply {
             turn,
-            reasoning: String::new(),
-            text: String::new(),
+            parts: PartList::new(),
             phase: Phase::Streaming,
             head_ms: None,
             first_ms: None,
@@ -82,6 +89,32 @@ impl Reply {
             last_ms: None,
             finish: None,
         }
+    }
+
+    /// The answer text (every text part).
+    pub fn text(&self) -> String {
+        self.parts.text()
+    }
+
+    /// All reasoning.
+    pub fn reasoning(&self) -> String {
+        self.parts.reasoning()
+    }
+
+    /// The next request starts: the measurements start over, and what the previous request
+    /// held is what the server already has.
+    fn start_step(&mut self, sent_chars: u64) {
+        let prior_prompt = self.prompt_total().map_or(self.prior_prompt, |total| {
+            total + self.completion_tokens.unwrap_or(0)
+        });
+        let prior_chars = self.sent_chars;
+        let turn = self.turn;
+        let parts = std::mem::take(&mut self.parts);
+        *self = Reply::new(turn);
+        self.parts = parts;
+        self.prior_prompt = prior_prompt;
+        self.sent_chars = sent_chars;
+        self.fresh_chars = sent_chars.saturating_sub(prior_chars);
     }
 
     /// Tokens per second, live while the reply streams: the server's own measurement when it
@@ -158,7 +191,7 @@ impl Reply {
 
     /// Prompt tokens per second. Exact when the server reports its own processing: live
     /// from the progress report, then from its timings. Otherwise an estimate from this
-    /// side: the prompt tokens that are new since the previous turn over the wait until the
+    /// side: the prompt tokens that are new since the previous request over the wait until the
     /// first stream event (it includes queueing and any hand-over inside the server).
     pub fn prompt_speed(&self) -> Option<Rate> {
         if let Some(progress) = self.progress {
@@ -181,9 +214,22 @@ impl Reply {
         })
     }
 
-    /// True while thinking text is arriving and no answer text has come yet.
+    /// True while thinking text of the current step is arriving.
     pub fn is_thinking(&self) -> bool {
-        self.phase == Phase::Streaming && self.text.is_empty() && !self.reasoning.is_empty()
+        self.phase == Phase::Streaming && self.parts.is_thinking()
+    }
+
+    /// The tool call that is running, if one is.
+    pub fn running_tool(&self) -> Option<&ToolCall> {
+        if self.phase != Phase::Streaming {
+            return None;
+        }
+        self.parts.running_tool()
+    }
+
+    /// True while the current step has produced no answer text yet.
+    pub fn awaiting_text(&self) -> bool {
+        !self.parts.step_has_text()
     }
 }
 
@@ -212,7 +258,8 @@ pub struct Conversation {
     pub model: Option<String>,
     /// The models the endpoint lists.
     pub models: Vec<ModelInfo>,
-    /// The system prompt.
+    /// The system prompt text: the instruction file of the home directory (with a label) or a
+    /// prompt given on the command line.
     pub system: Option<String>,
     /// Where the system prompt came from, when it came from a file (for example
     /// `~/CLAUDE.md`).
@@ -221,6 +268,8 @@ pub struct Conversation {
     pub turn: u64,
     /// Why the endpoint could not be reached, when it could not.
     pub offline: Option<String>,
+    /// The last part id handed out (thought rows fold by id).
+    pub part_ids: u64,
 }
 
 impl Conversation {
@@ -280,16 +329,16 @@ impl Conversation {
         }
     }
 
-    /// The newest finished reply that has answer text.
+    /// The newest reply that has answer text.
     pub fn last_answer(&self) -> Option<&Reply> {
         self.items.iter().rev().find_map(|item| match item {
-            Item::Reply(reply) if !reply.text.is_empty() => Some(reply.as_ref()),
+            Item::Reply(reply) if !reply.text().is_empty() => Some(reply.as_ref()),
             _ => None,
         })
     }
 
     /// The prompt and completion tokens of the newest reply that reported them: the size of the
-    /// context after that turn.
+    /// context after that request.
     pub fn context_tokens(&self) -> Option<u64> {
         self.items.iter().rev().find_map(|item| match item {
             Item::Reply(reply) => Some(reply.prompt_tokens? + reply.completion_tokens.unwrap_or(0)),
@@ -310,43 +359,30 @@ impl Conversation {
         self.items.clear();
     }
 
-    /// The messages of the next request: the system prompt, then every user message and every
-    /// answer that has text. Thinking text, notices and failed empty replies are not sent.
-    pub fn wire_messages(&self) -> Vec<WireMessage> {
+    /// The conversation as model messages: every user message and every reply's steps
+    /// (reasoning, text, tool calls, tool results). Notices are not sent.
+    pub fn history_messages(&self) -> Vec<ModelMessage> {
         let mut out = Vec::new();
-        if let Some(system) = &self.system {
-            out.push(WireMessage {
-                role: "system",
-                content: system.clone(),
-            });
-        }
         for item in &self.items {
             match item {
-                Item::User(text) => out.push(WireMessage {
-                    role: "user",
-                    content: text.clone(),
-                }),
-                Item::Reply(reply) if !reply.text.is_empty() => out.push(WireMessage {
-                    role: "assistant",
-                    content: reply.text.clone(),
-                }),
-                Item::Reply(_) | Item::Notice { .. } => {}
+                Item::User(text) => out.push(user_message(text)),
+                Item::Reply(reply) => out.extend(reply.parts.model_messages()),
+                Item::Notice { .. } => {}
             }
         }
         out
     }
 
     /// Starts a turn: appends the user's message and an empty streaming reply. Returns the
-    /// turn number and the messages to send (without the empty reply).
-    pub fn begin_turn(&mut self, text: &str) -> (u64, Vec<WireMessage>) {
+    /// turn number and the messages of its first request (`prefix`, then the history with the
+    /// new message).
+    pub fn begin_turn(&mut self, text: &str, prefix: &[ModelMessage]) -> (u64, Vec<ModelMessage>) {
         self.turn += 1;
         self.items.push(Item::User(text.to_string()));
-        let messages = self.wire_messages();
+        let mut messages = prefix.to_vec();
+        messages.extend(self.history_messages());
         let mut reply = Reply::new(self.turn);
-        reply.sent_chars = messages
-            .iter()
-            .map(|message| message.content.chars().count() as u64)
-            .sum();
+        reply.sent_chars = request_chars(&messages);
         // The newest earlier request the server counted: its tokens are done already, and
         // only the characters added since are new.
         let earlier = self.items.iter().rev().find_map(|item| match item {
@@ -360,7 +396,7 @@ impl Conversation {
         (self.turn, messages)
     }
 
-    /// Applies one network event. Events of turns that are no longer streaming are dropped.
+    /// Applies one event. Events of turns that are no longer streaming are dropped.
     /// Returns true when something visible changed.
     pub fn apply(&mut self, event: NetEvent) -> bool {
         match event {
@@ -377,28 +413,28 @@ impl Conversation {
                 self.notice(message, true);
                 true
             }
-            NetEvent::Head { turn, millis } => self.with_reply(turn, |reply| {
+            NetEvent::Head { turn, millis } => self.with_reply(turn, |reply, _| {
                 reply.head_ms = Some(millis);
             }),
             NetEvent::Delta {
                 turn,
                 millis,
                 delta,
-            } => self.with_reply(turn, |reply| {
+            } => self.with_reply(turn, |reply, ids| {
                 reply.first_event_ms.get_or_insert(millis);
                 match delta {
                     Delta::Reasoning(piece) => {
                         reply.first_ms.get_or_insert(millis);
                         reply.pieces += 1;
                         reply.last_ms = Some(millis);
-                        reply.reasoning.push_str(&piece);
+                        reply.parts.apply(PartChange::Reasoning(piece), ids);
                     }
                     Delta::Text(piece) => {
                         reply.first_ms.get_or_insert(millis);
                         reply.answer_ms.get_or_insert(millis);
                         reply.pieces += 1;
                         reply.last_ms = Some(millis);
-                        reply.text.push_str(&piece);
+                        reply.parts.apply(PartChange::Text(piece), ids);
                     }
                     Delta::Usage {
                         prompt_tokens,
@@ -406,6 +442,7 @@ impl Conversation {
                     } => {
                         reply.prompt_tokens = Some(prompt_tokens);
                         reply.completion_tokens = Some(completion_tokens);
+                        reply.total_ms = Some(millis);
                     }
                     Delta::Progress(progress) => reply.progress = Some(progress),
                     Delta::Timings(timings) => reply.timings = Some(timings),
@@ -413,13 +450,26 @@ impl Conversation {
                     Delta::ServerError(message) => reply.phase = Phase::Failed(message),
                 }
             }),
+            NetEvent::StepStarted { turn, sent_chars } => self.with_reply(turn, |reply, ids| {
+                reply.parts.apply(PartChange::StepStarted, ids);
+                reply.start_step(sent_chars);
+            }),
+            NetEvent::Part { turn, change } => {
+                self.with_reply(turn, |reply, ids| reply.parts.apply(change, ids))
+            }
             NetEvent::Ended { turn, millis, end } => {
-                let changed = self.with_reply(turn, |reply| {
+                let changed = self.with_reply(turn, |reply, _| {
                     reply.total_ms = Some(millis);
+                    reply.parts.close_thoughts();
                     reply.phase = match end {
                         TurnEnd::Complete => Phase::Done,
                         TurnEnd::Stopped => Phase::Stopped,
-                        TurnEnd::Failed(message) => Phase::Failed(message),
+                        TurnEnd::Failed(message) => {
+                            // A failed request's partial output is not part of the history
+                            // (only a cancelled stream keeps what it produced).
+                            reply.parts.discard_step();
+                            Phase::Failed(message)
+                        }
                     };
                 });
                 if changed {
@@ -430,10 +480,11 @@ impl Conversation {
         }
     }
 
-    fn with_reply(&mut self, turn: u64, change: impl FnOnce(&mut Reply)) -> bool {
+    fn with_reply(&mut self, turn: u64, change: impl FnOnce(&mut Reply, &mut u64)) -> bool {
+        let ids = &mut self.part_ids;
         match self.items.last_mut() {
             Some(Item::Reply(reply)) if reply.turn == turn && reply.phase == Phase::Streaming => {
-                change(reply);
+                change(reply, ids);
                 true
             }
             _ => false,
@@ -486,6 +537,11 @@ pub fn seconds(millis: u64) -> String {
 mod tests {
     use super::*;
     use crate::chat_client::{ModelInfo, Progress, Timings};
+    use crate::chat_parts::{ModelToolResult, PartKind};
+    use serde_json::json;
+    use zc_aisdk::prompt::Content;
+    use zc_tui::app_model::{ToolPartStatus, ToolTranscriptPart};
+    use zc_tui::app_tool_transcript::ToolPartPatch;
 
     fn info(id: &str, llama_cpp: bool, context_window: Option<u64>) -> ModelInfo {
         ModelInfo {
@@ -503,22 +559,47 @@ mod tests {
         }
     }
 
+    fn system(text: &str) -> ModelMessage {
+        ModelMessage::System {
+            content: text.to_string(),
+            provider_options: None,
+        }
+    }
+
+    /// The (role, visible text) of every message.
+    fn flat(messages: &[ModelMessage]) -> Vec<(String, String)> {
+        serde_json::to_value(messages)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|message| {
+                let role = message["role"].as_str().unwrap().to_string();
+                let text = match &message["content"] {
+                    serde_json::Value::String(text) => text.clone(),
+                    serde_json::Value::Array(parts) => parts
+                        .iter()
+                        .filter(|part| part["type"] == "text")
+                        .filter_map(|part| part["text"].as_str())
+                        .collect::<Vec<_>>()
+                        .join(""),
+                    _ => String::new(),
+                };
+                (role, text)
+            })
+            .collect()
+    }
+
     #[test]
     fn a_turn_collects_thinking_text_and_statistics() {
         let mut chat = Conversation::new(Some("m".to_string()), Some("be brief".to_string()));
-        let (turn, messages) = chat.begin_turn("hi");
+        let (turn, messages) = chat.begin_turn("hi", &[system("be brief")]);
         assert_eq!(turn, 1);
         assert_eq!(
-            messages,
+            flat(&messages),
             [
-                WireMessage {
-                    role: "system",
-                    content: "be brief".to_string()
-                },
-                WireMessage {
-                    role: "user",
-                    content: "hi".to_string()
-                },
+                ("system".to_string(), "be brief".to_string()),
+                ("user".to_string(), "hi".to_string())
             ]
         );
         assert!(chat.is_streaming());
@@ -550,8 +631,8 @@ mod tests {
         let Some(Item::Reply(reply)) = chat.items.last() else {
             panic!("the last item is the reply");
         };
-        assert_eq!(reply.text, "Hello");
-        assert_eq!(reply.reasoning, "let me think");
+        assert_eq!(reply.text(), "Hello");
+        assert_eq!(reply.reasoning(), "let me think");
         assert_eq!(reply.phase, Phase::Done);
         assert_eq!(
             (
@@ -572,15 +653,15 @@ mod tests {
         );
         assert_eq!(chat.context_tokens(), Some(70));
         assert_eq!(
-            chat.last_answer().map(|reply| reply.text.as_str()),
-            Some("Hello")
+            chat.last_answer().map(|reply| reply.text()),
+            Some("Hello".to_string())
         );
     }
 
     #[test]
     fn the_server_speed_wins_over_the_computed_one() {
         let mut chat = Conversation::new(Some("m".to_string()), None);
-        let (turn, _) = chat.begin_turn("hi");
+        let (turn, _) = chat.begin_turn("hi", &[]);
         chat.apply(delta(turn, 10, Delta::Text("x".to_string())));
         chat.apply(delta(
             turn,
@@ -627,10 +708,10 @@ mod tests {
     }
 
     #[test]
-    fn later_requests_carry_answers_but_not_thinking_or_notices() {
+    fn later_requests_carry_answers_and_reasoning_but_not_notices() {
         let mut chat = Conversation::new(Some("m".to_string()), Some("   ".to_string()));
         assert_eq!(chat.system, None);
-        let (first, _) = chat.begin_turn("one");
+        let (first, _) = chat.begin_turn("one", &[]);
         chat.apply(delta(first, 5, Delta::Reasoning("secret".to_string())));
         chat.apply(delta(first, 6, Delta::Text("1".to_string())));
         chat.apply(NetEvent::Ended {
@@ -639,19 +720,35 @@ mod tests {
             end: TurnEnd::Stopped,
         });
         chat.notice("a note", false);
-        let (second, messages) = chat.begin_turn("two");
+        let (second, messages) = chat.begin_turn("two", &[]);
         assert_eq!(second, 2);
-        let flat: Vec<(&str, &str)> = messages
+        let pairs = flat(&messages);
+        let pairs: Vec<(&str, &str)> = pairs
             .iter()
-            .map(|message| (message.role, message.content.as_str()))
+            .map(|(r, t)| (r.as_str(), t.as_str()))
             .collect();
-        assert_eq!(flat, [("user", "one"), ("assistant", "1"), ("user", "two")]);
+        assert_eq!(
+            pairs,
+            [("user", "one"), ("assistant", "1"), ("user", "two")]
+        );
+        // The reasoning goes back as the reasoning of its assistant message, never as text.
+        let ModelMessage::Assistant {
+            content: Content::Parts(parts),
+            ..
+        } = &messages[1]
+        else {
+            panic!("the second message is the stopped answer");
+        };
+        assert_eq!(
+            serde_json::to_value(&parts[0]).unwrap(),
+            json!({"type": "reasoning", "text": "secret"})
+        );
     }
 
     #[test]
     fn events_of_other_turns_and_finished_turns_are_dropped() {
         let mut chat = Conversation::new(Some("m".to_string()), None);
-        let (turn, _) = chat.begin_turn("hi");
+        let (turn, _) = chat.begin_turn("hi", &[]);
         assert!(!chat.apply(delta(turn + 1, 1, Delta::Text("x".to_string()))));
         assert!(chat.apply(NetEvent::Ended {
             turn,
@@ -663,9 +760,9 @@ mod tests {
             panic!("the last item is the reply");
         };
         assert_eq!(reply.phase, Phase::Failed("HTTP 500: boom".to_string()));
-        assert_eq!(reply.text, "");
+        assert_eq!(reply.text(), "");
         // An empty failed reply is not sent back to the model.
-        assert_eq!(chat.wire_messages().len(), 1);
+        assert_eq!(chat.history_messages().len(), 1);
     }
 
     #[test]
@@ -710,7 +807,7 @@ mod tests {
     #[test]
     fn speeds_are_live_while_the_reply_streams() {
         let mut chat = Conversation::new(Some("m".to_string()), None);
-        let (turn, _) = chat.begin_turn("hi");
+        let (turn, _) = chat.begin_turn("hi", &[]);
         let progress = |processed, time_ms| {
             Delta::Progress(Progress {
                 total: 4000,
@@ -784,7 +881,7 @@ mod tests {
             })
         };
         // First turn: 5,300 prompt tokens, first stream event after 9,500 ms.
-        let (turn, _) = chat.begin_turn("long prompt");
+        let (turn, _) = chat.begin_turn("long prompt", &[]);
         chat.apply(delta(turn, 9500, cached(5300, 92)));
         let reply = chat.active_reply().unwrap();
         assert!(!reply.server_processed_prompt());
@@ -806,7 +903,7 @@ mod tests {
             end: TurnEnd::Complete,
         });
         // Second turn: the conversation held 5,400 tokens; 5,450 arrive, so 50 are new.
-        let (turn, _) = chat.begin_turn("short follow-up");
+        let (turn, _) = chat.begin_turn("short follow-up", &[]);
         let reply = chat.active_reply().unwrap();
         // The first request held 11 characters for 5,300 tokens; this one adds the answer
         // and the follow-up: 2 + 15 characters.
@@ -826,5 +923,84 @@ mod tests {
         assert_eq!(reply.prompt_fresh(), Some(150));
         assert_eq!(reply.prompt_speed().unwrap().label(), "~600.0 tok/s");
         assert_eq!(reply.prompt_live(300, 3.6), None);
+    }
+
+    #[test]
+    fn a_tool_step_starts_the_measurements_over_and_stages_the_thoughts() {
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        let (turn, _) = chat.begin_turn("read it", &[]);
+        chat.apply(delta(
+            turn,
+            100,
+            Delta::Reasoning("I should read".to_string()),
+        ));
+        let call = ToolCall {
+            view: ToolTranscriptPart {
+                detail_lines: Vec::new(),
+                error: None,
+                output: None,
+                result_display: None,
+                status: ToolPartStatus::Pending,
+                title: Some("Read a.txt".to_string()),
+                tool_call_id: "c1".to_string(),
+                tool_name: "Read".to_string(),
+            },
+            input: json!({"file_path": "/w/a.txt"}),
+            result: None,
+        };
+        chat.apply(NetEvent::Part {
+            turn,
+            change: PartChange::ToolCall(Box::new(call)),
+        });
+        chat.apply(delta(
+            turn,
+            900,
+            Delta::Usage {
+                prompt_tokens: 1000,
+                completion_tokens: 30,
+            },
+        ));
+        chat.apply(NetEvent::Part {
+            turn,
+            change: PartChange::ToolUpdate {
+                tool_call_id: "c1".to_string(),
+                patch: Box::new(ToolPartPatch {
+                    status: Some(ToolPartStatus::Completed),
+                    ..ToolPartPatch::default()
+                }),
+                result: Some(ModelToolResult {
+                    content: "1\thello".to_string(),
+                    is_error: false,
+                }),
+            },
+        });
+        let sent_before = chat.active_reply().unwrap().sent_chars;
+        chat.apply(NetEvent::StepStarted {
+            turn,
+            sent_chars: sent_before + 60,
+        });
+        let reply = chat.active_reply().unwrap();
+        assert_eq!((reply.prior_prompt, reply.fresh_chars), (1030, 60));
+        assert_eq!((reply.first_ms, reply.prompt_tokens), (None, None));
+        chat.apply(delta(
+            turn,
+            50,
+            Delta::Reasoning("it says hello".to_string()),
+        ));
+        chat.apply(delta(turn, 80, Delta::Text("It says hello.".to_string())));
+        let reply = chat.active_reply().unwrap();
+        let kinds: Vec<&str> = reply
+            .parts
+            .parts
+            .iter()
+            .map(|part| match part.kind {
+                PartKind::Thought(_) => "thought",
+                PartKind::Tool(_) => "tool",
+                PartKind::Text(_) => "text",
+                PartKind::Continuation(_) => "continuation",
+            })
+            .collect();
+        assert_eq!(kinds, ["thought", "tool", "thought", "text"]);
+        assert_eq!(reply.first_ms, Some(50));
     }
 }

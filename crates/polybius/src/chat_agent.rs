@@ -1,1 +1,720 @@
-//! `chat_agent`: the agent loop of the chat screen: a turn is a chain of steps (model request, tool calls, tool results) until the model stops calling tools. Not yet written.
+//! `chat_agent`: the agent loop of the chat screen. A turn is a chain of steps, as in ZCodium's
+//! `runRegularTurnLoop` (core/src/runtime/methods/turn-loop.ts, turn-model-step.ts,
+//! turn-tools.ts, turn-stop.ts): a model request with the tool definitions, the stream, the tool
+//! calls, their execution, the results appended, the next request, until the model answers
+//! without a tool call.
+//!
+//! Kept from ZCodium: the abort check at the top of every step (Escape cancels the turn's token:
+//! the stream stops and a running tool sees the token); tool calls that come after the abort get
+//! the executor's `Tool execution cancelled` result; a cancelled stream keeps its partial text
+//! and reasoning in the history, a failed one does not; a response cut at the output token limit
+//! without tool calls is continued up to three times with ZCodium's prompt, then the turn fails
+//! with its error text; reasoning goes back to the model as the reasoning of its assistant
+//! message, normalized as adapters/src/model/reasoning-history-normalization.ts normalizes it
+//! (that ledger file belongs to the model lane, so its passes are written here).
+//!
+//! The model side is zc-aisdk: the OpenAI-compatible provider and `stream_text`. The llama.cpp
+//! fields for live statistics are provider options under [`PROVIDER_ID`] (the provider spreads
+//! them into the body), and `prompt_progress` / `timings` are read from the raw chunks.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use serde_json::{Map, Value};
+use zc_aisdk::compat_provider::{OpenAICompatibleProviderSettings, create_openai_compatible};
+use zc_aisdk::error::AiError;
+use zc_aisdk::fetch::{NetFetch, SharedFetch};
+use zc_aisdk::prompt::{
+    AssistantContentPart, CallSettings, Content, ModelMessage, ToolContentPart, UserContentPart,
+};
+use zc_aisdk::stream_text::{StreamTextOptions, TextStreamPart, stream_text};
+use zc_aisdk::types::{
+    CallOptions, GenerateResult, LanguageModel, StreamResult, TextPart, ToolResultOutput,
+};
+use zc_contracts::events::session_events::{SessionEvent, SessionEventType};
+use zc_core::runtime::methods::turn_output_token_continuation::{
+    OUTPUT_TOKEN_CONTINUE_PROMPT, OUTPUT_TOKEN_LIMIT_ERROR_MESSAGE,
+    OutputTokenContinuationDecision, classify_output_token_continuation,
+};
+use zc_core::tool::types::{ExecutableToolCall, ToolEventEmitter};
+use zc_net::client::{Client, ClientOptions};
+use zc_rt::{CancelToken, Sender};
+use zc_tui::app_model::ToolPartStatus;
+use zc_tui::app_tool_transcript::ToolPartPatch;
+
+use crate::chat_client::{Delta, Endpoint, NetEvent, Sampling, TurnEnd, parse_chunk};
+use crate::chat_parts::{ModelToolResult, PartChange, PartList};
+use crate::chat_session::PROVIDER_ID;
+use crate::chat_tools::ChatTools;
+
+/// Everything one turn needs.
+pub struct TurnSpec {
+    /// The turn number (every event carries it).
+    pub turn: u64,
+    /// Where requests go.
+    pub endpoint: Endpoint,
+    /// The model.
+    pub model: String,
+    /// The user's sampling settings.
+    pub sampling: Sampling,
+    /// Ask a llama.cpp server for prompt progress and per-token timings.
+    pub live_stats: bool,
+    /// The request so far: prefix, earlier history, the user's message.
+    pub messages: Vec<ModelMessage>,
+    /// The tools.
+    pub tools: ChatTools,
+    /// The transport (tests pass a canned one; `None` is the network).
+    pub fetch: Option<SharedFetch>,
+    /// Escape.
+    pub cancel: CancelToken,
+    /// Where events go.
+    pub tx: Sender<NetEvent>,
+}
+
+/// Runs a turn on its own named thread; the last event is always [`NetEvent::Ended`].
+pub fn spawn_turn(spec: TurnSpec) {
+    let name = format!("polybius-turn-{}", spec.turn);
+    drop(zc_rt::registry::spawn(&name, move || run_turn(spec)));
+}
+
+/// Runs a turn on this thread (blocking) and returns how it ended.
+pub fn run_turn(spec: TurnSpec) -> TurnEnd {
+    let mut step_started = Instant::now();
+    let end = turn_loop(&spec, &mut step_started);
+    let _ = spec.tx.send(NetEvent::Ended {
+        turn: spec.turn,
+        millis: millis_since(step_started),
+        end: end.clone(),
+    });
+    end
+}
+
+fn post(spec: &TurnSpec, event: NetEvent) {
+    let _ = spec.tx.send(event);
+}
+
+fn millis_since(started: Instant) -> u64 {
+    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// The loop of steps.
+fn turn_loop(spec: &TurnSpec, step_started: &mut Instant) -> TurnEnd {
+    let mut record = PartList::new();
+    let mut ids = 0u64;
+    let mut continuations = 0u32;
+    let fetch: SharedFetch = spec.fetch.clone().unwrap_or_else(|| {
+        // A long prompt can keep the server silent for minutes before the first token, so there
+        // is no idle limit; the user ends a turn with Escape.
+        Arc::new(NetFetch::new(Client::new(ClientOptions {
+            idle_timeout: None,
+            ..ClientOptions::default()
+        })))
+    });
+    loop {
+        if spec.cancel.is_cancelled() {
+            return TurnEnd::Stopped;
+        }
+        let mut request = spec.messages.clone();
+        request.extend(record.model_messages());
+        let request = normalize_reasoning_history(request);
+        if record.step > 1 {
+            *step_started = Instant::now();
+            post(
+                spec,
+                NetEvent::StepStarted {
+                    turn: spec.turn,
+                    sent_chars: request_chars(&request),
+                },
+            );
+        }
+        let step = run_step(spec, request, &fetch, *step_started, &mut record, &mut ids);
+        match step {
+            StepEnd::Stopped => return TurnEnd::Stopped,
+            StepEnd::Failed(message) => return TurnEnd::Failed(message),
+            StepEnd::Answered { finish, raw_finish } => {
+                match classify_output_token_continuation(
+                    finish.as_deref(),
+                    raw_finish.as_deref(),
+                    0,
+                    continuations,
+                ) {
+                    OutputTokenContinuationDecision::None => return TurnEnd::Complete,
+                    OutputTokenContinuationDecision::Exhausted => {
+                        return TurnEnd::Failed(OUTPUT_TOKEN_LIMIT_ERROR_MESSAGE.to_string());
+                    }
+                    OutputTokenContinuationDecision::Continue => {
+                        continuations += 1;
+                        let change =
+                            PartChange::Continuation(OUTPUT_TOKEN_CONTINUE_PROMPT.to_string());
+                        record.apply(change.clone(), &mut ids);
+                        post(
+                            spec,
+                            NetEvent::Part {
+                                turn: spec.turn,
+                                change,
+                            },
+                        );
+                    }
+                }
+            }
+            StepEnd::Tools(calls) => {
+                continuations = 0;
+                for call in calls {
+                    let outcome = if spec.cancel.is_cancelled() {
+                        let message = "Tool execution cancelled".to_string();
+                        (
+                            ModelToolResult {
+                                content: message.clone(),
+                                is_error: true,
+                            },
+                            ToolPartPatch {
+                                status: Some(ToolPartStatus::Failed),
+                                error: Some(message),
+                                ..ToolPartPatch::default()
+                            },
+                        )
+                    } else {
+                        let running = PartChange::ToolUpdate {
+                            tool_call_id: call.id.clone(),
+                            patch: Box::new(ToolPartPatch {
+                                status: Some(ToolPartStatus::Running),
+                                ..ToolPartPatch::default()
+                            }),
+                            result: None,
+                        };
+                        record.apply(running.clone(), &mut ids);
+                        post(
+                            spec,
+                            NetEvent::Part {
+                                turn: spec.turn,
+                                change: running,
+                            },
+                        );
+                        let outcome = spec.tools.execute(
+                            &call,
+                            &spec.cancel,
+                            Some(progress_sink(spec.tx.clone(), spec.turn, &call.id)),
+                        );
+                        (outcome.result, outcome.patch)
+                    };
+                    let done = PartChange::ToolUpdate {
+                        tool_call_id: call.id.clone(),
+                        patch: Box::new(outcome.1),
+                        result: Some(outcome.0),
+                    };
+                    record.apply(done.clone(), &mut ids);
+                    post(
+                        spec,
+                        NetEvent::Part {
+                            turn: spec.turn,
+                            change: done,
+                        },
+                    );
+                }
+            }
+        }
+        record.apply(PartChange::StepStarted, &mut ids);
+    }
+}
+
+/// How one step ended.
+enum StepEnd {
+    /// Escape.
+    Stopped,
+    /// The request or the stream failed.
+    Failed(String),
+    /// The model answered without tool calls.
+    Answered {
+        finish: Option<String>,
+        raw_finish: Option<String>,
+    },
+    /// The model called tools.
+    Tools(Vec<ExecutableToolCall>),
+}
+
+/// The provider options of a request: the llama.cpp statistics fields and the user's output
+/// limit (sent as `max_completion_tokens`, as the screen always sent it).
+pub fn provider_options(sampling: &Sampling, live_stats: bool) -> Option<Map<String, Value>> {
+    let mut fields = Map::new();
+    if live_stats {
+        fields.insert("timings_per_token".to_string(), Value::Bool(true));
+        fields.insert("return_progress".to_string(), Value::Bool(true));
+    }
+    if let Some(max_tokens) = sampling.max_tokens {
+        fields.insert("max_completion_tokens".to_string(), Value::from(max_tokens));
+    }
+    if fields.is_empty() {
+        return None;
+    }
+    let mut options = Map::new();
+    options.insert(PROVIDER_ID.to_string(), Value::Object(fields));
+    Some(options)
+}
+
+/// The stream options of one request.
+pub fn stream_options(
+    spec: &TurnSpec,
+    model: Arc<dyn LanguageModel>,
+    request: Vec<ModelMessage>,
+) -> StreamTextOptions {
+    let mut options = StreamTextOptions::new(model, request);
+    options.allow_system_in_messages = Some(true);
+    let tools = spec.tools.tool_set();
+    if !tools.is_empty() {
+        options.tools = Some(tools);
+    }
+    options.settings = CallSettings {
+        temperature: spec.sampling.temperature,
+        top_p: spec.sampling.top_p,
+        ..CallSettings::default()
+    };
+    options.max_retries = Some(0.0);
+    options.abort = spec.cancel.clone();
+    options.provider_options = provider_options(&spec.sampling, spec.live_stats);
+    options.include_raw_chunks = true;
+    options
+}
+
+fn run_step(
+    spec: &TurnSpec,
+    request: Vec<ModelMessage>,
+    fetch: &SharedFetch,
+    step_started: Instant,
+    record: &mut PartList,
+    ids: &mut u64,
+) -> StepEnd {
+    let provider = create_openai_compatible(OpenAICompatibleProviderSettings {
+        base_url: spec.endpoint.base_url.clone(),
+        name: PROVIDER_ID.to_string(),
+        api_key: spec.endpoint.api_key.clone(),
+        fetch: Some(fetch.clone()),
+        include_usage: Some(true),
+        supports_structured_outputs: Some(false),
+        ..OpenAICompatibleProviderSettings::default()
+    });
+    let model: Arc<dyn LanguageModel> = Arc::new(TimedModel {
+        inner: Arc::new(provider.chat_model(&spec.model)),
+        tx: spec.tx.clone(),
+        turn: spec.turn,
+        started: step_started,
+    });
+    let mut result = match stream_text(stream_options(spec, model, request)) {
+        Ok(result) => result,
+        Err(error) => return StepEnd::Failed(error.message()),
+    };
+    let delta = |delta: Delta| {
+        post(
+            spec,
+            NetEvent::Delta {
+                turn: spec.turn,
+                millis: millis_since(step_started),
+                delta,
+            },
+        );
+    };
+    let mut calls: Vec<ExecutableToolCall> = Vec::new();
+    let mut finish: Option<String> = None;
+    let mut raw_finish: Option<String> = None;
+    let mut failure: Option<String> = None;
+    let mut aborted = false;
+    loop {
+        let part = match result.next(&spec.cancel) {
+            Ok(Some(part)) => part,
+            Ok(None) => break,
+            Err(error) => {
+                if spec.cancel.is_cancelled() || matches!(error, AiError::Cancelled(_)) {
+                    aborted = true;
+                } else {
+                    failure = Some(error.message());
+                }
+                break;
+            }
+        };
+        match part {
+            TextStreamPart::ReasoningDelta { text, .. } => {
+                record.apply(PartChange::Reasoning(text.clone()), ids);
+                delta(Delta::Reasoning(text));
+            }
+            TextStreamPart::TextDelta { text, .. } => {
+                record.apply(PartChange::Text(text.clone()), ids);
+                delta(Delta::Text(text));
+            }
+            TextStreamPart::ToolCall(call) => {
+                let call = ExecutableToolCall {
+                    id: call.tool_call_id.clone(),
+                    name: call.tool_name.clone(),
+                    input: call.input.clone(),
+                };
+                let change = PartChange::ToolCall(Box::new(spec.tools.new_call(&call)));
+                record.apply(change.clone(), ids);
+                post(
+                    spec,
+                    NetEvent::Part {
+                        turn: spec.turn,
+                        change,
+                    },
+                );
+                calls.push(call);
+            }
+            TextStreamPart::Raw {
+                raw_value: Some(raw),
+            } => {
+                if let Ok(deltas) = parse_chunk(&raw.to_string()) {
+                    for piece in deltas {
+                        if matches!(piece, Delta::Progress(_) | Delta::Timings(_)) {
+                            delta(piece);
+                        }
+                    }
+                }
+            }
+            TextStreamPart::FinishStep {
+                finish_reason,
+                raw_finish_reason,
+                usage,
+                ..
+            } => {
+                if let (Some(input), Some(output)) = (usage.input_tokens, usage.output_tokens) {
+                    delta(Delta::Usage {
+                        prompt_tokens: u64::try_from(input).unwrap_or(0),
+                        completion_tokens: u64::try_from(output).unwrap_or(0),
+                    });
+                }
+                let unified = finish_reason.as_str().to_string();
+                let shown = raw_finish_reason.clone().unwrap_or_else(|| unified.clone());
+                delta(Delta::Finish(shown));
+                finish = Some(unified);
+                raw_finish = raw_finish_reason;
+            }
+            TextStreamPart::Error { error } => failure = Some(error.message()),
+            TextStreamPart::Abort { .. } => aborted = true,
+            _ => {}
+        }
+    }
+    record.apply(PartChange::StepFinished, ids);
+    post(
+        spec,
+        NetEvent::Part {
+            turn: spec.turn,
+            change: PartChange::StepFinished,
+        },
+    );
+    if aborted || spec.cancel.is_cancelled() {
+        if calls.is_empty() {
+            return StepEnd::Stopped;
+        }
+        // The calls are in the history already: each still gets its (cancelled) result before
+        // the loop sees the abort.
+        return StepEnd::Tools(calls);
+    }
+    if let Some(message) = failure {
+        return StepEnd::Failed(message);
+    }
+    if calls.is_empty() {
+        StepEnd::Answered { finish, raw_finish }
+    } else {
+        StepEnd::Tools(calls)
+    }
+}
+
+/// The event sink of a running tool: a `tool_call_progress` event of this call becomes the
+/// output of its row (the payload's `outputPreview`, else its stdout and stderr tails). Other
+/// events are not drawn.
+pub fn progress_sink(tx: Sender<NetEvent>, turn: u64, tool_call_id: &str) -> ToolEventEmitter {
+    let tool_call_id = tool_call_id.to_string();
+    Arc::new(move |event: SessionEvent| {
+        if event.type_ != SessionEventType::ToolCallProgress {
+            return;
+        }
+        let payload = &event.payload;
+        if payload.get("toolCallId").and_then(Value::as_str) != Some(tool_call_id.as_str()) {
+            return;
+        }
+        let output = match payload.get("outputPreview").and_then(Value::as_str) {
+            Some(preview) => preview.to_string(),
+            None => ["stdoutTail", "stderrTail"]
+                .iter()
+                .filter_map(|key| payload.get(*key).and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        };
+        let _ = tx.send(NetEvent::Part {
+            turn,
+            change: PartChange::ToolUpdate {
+                tool_call_id: tool_call_id.clone(),
+                patch: Box::new(ToolPartPatch {
+                    output: Some(output),
+                    ..ToolPartPatch::default()
+                }),
+                result: None,
+            },
+        });
+    })
+}
+
+/// A model wrapper that reports when the response head of a request arrived.
+struct TimedModel {
+    inner: Arc<dyn LanguageModel>,
+    tx: Sender<NetEvent>,
+    turn: u64,
+    started: Instant,
+}
+
+impl LanguageModel for TimedModel {
+    fn provider(&self) -> &str {
+        self.inner.provider()
+    }
+
+    fn model_id(&self) -> &str {
+        self.inner.model_id()
+    }
+
+    fn do_generate(
+        &self,
+        options: CallOptions,
+        cancel: &CancelToken,
+    ) -> Result<GenerateResult, AiError> {
+        self.inner.do_generate(options, cancel)
+    }
+
+    fn do_stream(
+        &self,
+        options: CallOptions,
+        cancel: &CancelToken,
+    ) -> Result<StreamResult, AiError> {
+        let result = self.inner.do_stream(options, cancel);
+        if result.is_ok() {
+            let _ = self.tx.send(NetEvent::Head {
+                turn: self.turn,
+                millis: millis_since(self.started),
+            });
+        }
+        result
+    }
+}
+
+/// Characters of all message contents of a request (the size estimate of the prompt speed).
+pub fn request_chars(messages: &[ModelMessage]) -> u64 {
+    let count = |text: &str| text.chars().count() as u64;
+    messages
+        .iter()
+        .map(|message| match message {
+            ModelMessage::System { content, .. } => count(content),
+            ModelMessage::User { content, .. } => match content {
+                Content::Text(text) => count(text),
+                Content::Parts(parts) => parts
+                    .iter()
+                    .map(|part| match part {
+                        UserContentPart::Text(text) => count(&text.text),
+                        _ => 0,
+                    })
+                    .sum(),
+            },
+            ModelMessage::Assistant { content, .. } => match content {
+                Content::Text(text) => count(text),
+                Content::Parts(parts) => parts
+                    .iter()
+                    .map(|part| match part {
+                        AssistantContentPart::Text(text) => count(&text.text),
+                        AssistantContentPart::Reasoning(reasoning) => count(&reasoning.text),
+                        AssistantContentPart::ToolCall(call) => {
+                            count(&zc_json::stringify::to_string(&call.input))
+                        }
+                        _ => 0,
+                    })
+                    .sum(),
+            },
+            ModelMessage::Tool { content, .. } => content
+                .iter()
+                .map(|part| match part {
+                    ToolContentPart::ToolResult(result) => match &result.output {
+                        ToolResultOutput::Text { value, .. }
+                        | ToolResultOutput::ErrorText { value, .. } => count(value),
+                        _ => 0,
+                    },
+                    _ => 0,
+                })
+                .sum(),
+        })
+        .sum()
+}
+
+const EMPTY_ASSISTANT_CONTENT_FALLBACK: &str = "(no content)";
+
+fn assistant_parts(message: &ModelMessage) -> Option<&Vec<AssistantContentPart>> {
+    match message {
+        ModelMessage::Assistant {
+            content: Content::Parts(parts),
+            ..
+        } => Some(parts),
+        _ => None,
+    }
+}
+
+fn has_tool_calls(parts: &[AssistantContentPart]) -> bool {
+    parts
+        .iter()
+        .any(|part| matches!(part, AssistantContentPart::ToolCall(_)))
+}
+
+/// The structural passes of `normalizeReasoningHistory` for unsigned reasoning of one model:
+/// assistant messages that hold only reasoning go, the trailing reasoning of a last assistant
+/// message goes, whitespace-only assistant messages go (adjacent user messages are then merged),
+/// and an empty assistant message before the end gets `(no content)`. Cross-model removal only
+/// touches signed or redacted Anthropic reasoning, which an OpenAI-compatible stream never has.
+pub fn normalize_reasoning_history(messages: Vec<ModelMessage>) -> Vec<ModelMessage> {
+    let mut messages: Vec<ModelMessage> = messages
+        .into_iter()
+        .filter(|message| match assistant_parts(message) {
+            Some(parts) if !has_tool_calls(parts) && !parts.is_empty() => !parts
+                .iter()
+                .all(|part| matches!(part, AssistantContentPart::Reasoning(_))),
+            _ => true,
+        })
+        .collect();
+    if let Some(ModelMessage::Assistant {
+        content: Content::Parts(parts),
+        ..
+    }) = messages.last_mut()
+    {
+        while matches!(parts.last(), Some(AssistantContentPart::Reasoning(_))) {
+            parts.pop();
+        }
+    }
+    let before = messages.len();
+    messages.retain(|message| match assistant_parts(message) {
+        Some(parts) if !has_tool_calls(parts) && !parts.is_empty() => !parts.iter().all(|part| {
+            matches!(part, AssistantContentPart::Text(text)
+                if text.text.trim().is_empty() || text.text.trim() == EMPTY_ASSISTANT_CONTENT_FALLBACK)
+        }),
+        _ => true,
+    });
+    if messages.len() != before {
+        messages = merge_adjacent_user_messages(messages);
+    }
+    let last = messages.len().saturating_sub(1);
+    for (index, message) in messages.iter_mut().enumerate() {
+        if index == last {
+            break;
+        }
+        if let ModelMessage::Assistant {
+            content: Content::Parts(parts),
+            ..
+        } = message
+            && parts.is_empty()
+        {
+            parts.push(AssistantContentPart::Text(TextPart {
+                text: EMPTY_ASSISTANT_CONTENT_FALLBACK.to_string(),
+                provider_options: None,
+            }));
+        }
+    }
+    messages
+}
+
+fn merge_adjacent_user_messages(messages: Vec<ModelMessage>) -> Vec<ModelMessage> {
+    let mut out: Vec<ModelMessage> = Vec::new();
+    for message in messages {
+        if let (
+            Some(ModelMessage::User {
+                content: previous, ..
+            }),
+            ModelMessage::User { content: next, .. },
+        ) = (out.last_mut(), &message)
+        {
+            let mut blocks = user_blocks(previous);
+            let next_blocks = user_blocks(next);
+            if let (Some(UserContentPart::Text(last)), Some(UserContentPart::Text(_))) =
+                (blocks.last_mut(), next_blocks.first())
+            {
+                last.text.push('\n');
+            }
+            blocks.extend(next_blocks);
+            *previous = Content::Parts(blocks);
+            continue;
+        }
+        out.push(message);
+    }
+    out
+}
+
+fn user_blocks(content: &Content<UserContentPart>) -> Vec<UserContentPart> {
+    match content {
+        Content::Text(text) => vec![UserContentPart::Text(TextPart {
+            text: text.clone(),
+            provider_options: None,
+        })],
+        Content::Parts(parts) => parts.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zc_aisdk::types::ReasoningPart;
+
+    fn assistant(parts: Vec<AssistantContentPart>) -> ModelMessage {
+        ModelMessage::Assistant {
+            content: Content::Parts(parts),
+            provider_options: None,
+        }
+    }
+
+    fn reasoning(text: &str) -> AssistantContentPart {
+        AssistantContentPart::Reasoning(ReasoningPart {
+            text: text.to_string(),
+            provider_options: None,
+        })
+    }
+
+    fn text(text: &str) -> AssistantContentPart {
+        AssistantContentPart::Text(TextPart {
+            text: text.to_string(),
+            provider_options: None,
+        })
+    }
+
+    #[test]
+    fn reasoning_only_and_blank_assistants_go_and_users_merge() {
+        let user = |text: &str| ModelMessage::User {
+            content: Content::Text(text.to_string()),
+            provider_options: None,
+        };
+        let normalized = normalize_reasoning_history(vec![
+            user("a"),
+            assistant(vec![reasoning("only thinking")]),
+            user("b"),
+            assistant(vec![text("  ")]),
+            user("c"),
+            assistant(vec![
+                reasoning("why"),
+                text("answer"),
+                reasoning("trailing"),
+            ]),
+        ]);
+        assert_eq!(
+            serde_json::to_value(&normalized).unwrap(),
+            serde_json::json!([
+                {"role": "user", "content": [{"type": "text", "text": "a\n"}, {"type": "text", "text": "b\n"}, {"type": "text", "text": "c"}]},
+                {"role": "assistant", "content": [{"type": "reasoning", "text": "why"}, {"type": "text", "text": "answer"}]}
+            ])
+        );
+    }
+
+    #[test]
+    fn the_statistics_fields_ride_on_provider_options() {
+        assert_eq!(provider_options(&Sampling::default(), false), None);
+        let options = provider_options(
+            &Sampling {
+                temperature: Some(0.5),
+                top_p: None,
+                max_tokens: Some(64),
+            },
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            zc_json::stringify::to_string(&Value::Object(options)),
+            r#"{"polybius":{"timings_per_token":true,"return_progress":true,"max_completion_tokens":64}}"#
+        );
+    }
+}

@@ -14,3 +14,8 @@
    struct order can match both writers; keeping the producer order would need the message types
    to carry their original key order (for example an order-preserving raw object next to the
    typed view). No action is possible inside lane a1's files.
+
+2. zc-libs (`fsx.rs`): please make the private `is_process_alive(pid)` (`kill(pid, 0)`) public.
+   `storage/workspace_hook_trust_store.rs` and `device/cli_device_mid.rs` need `process.kill(pid,
+   0)` and may not use `unsafe`; they check `/proc/<pid>` instead (Linux only, and blind to
+   `hidepid` mounts).
