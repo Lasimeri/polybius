@@ -1,30 +1,66 @@
 # Lane m1 (zc-aisdk): status
 
-Resume point: read this file, then lanes/m1/API.md.
+Resume point: this file, then lanes/m1/API.md (public surface, design, not-ported list, how to
+add a provider). State on 2026-11-25: parts A, B, C done; all checks clean.
 
-## Findings that shape the design (from the sources, 2026-11-25)
+## Checks (last run)
 
-- Callers use `createOpenAICompatible` (kind openai-compatible: name, baseURL, apiKey, fetch,
-  headers, includeUsage: true, supportsStructuredOutputs), `createOpenAI(...).responses` (kind
-  openai) and `createAnthropic(...)` (kind anthropic). `createOpenAI(...).chat` is never used, so
-  the openai_chat* slots stay empty.
-- `@ai-sdk/openai-compatible` 2.0.60 resolves its OWN nested `@ai-sdk/provider-utils` 4.0.39 and
-  `@ai-sdk/provider` 3.0.14 (node_modules/@ai-sdk/openai-compatible/node_modules), not the
-  top-level 4.0.27 / 3.0.10. The compat path is ported from 4.0.39.
-- Patch `patches/@ai-sdk__openai-compatible@2.0.60.patch`: video/* file part -> `video_url`
-  (applied in the reference build, twice, identical, so one branch). Anthropic patch: video block.
-- streamText/generateText options used: model, messages, tools, toolChoice, temperature, topP,
-  topK, presencePenalty, frequencyPenalty, stopSequences, seed, output (Output.object, generate
-  only), providerOptions, abortSignal, headers, allowSystemInMessages: true, maxRetries: 0,
-  includeRawChunks (stream), experimental_include {requestBody, responseBody}. No stopWhen (one
-  step), no callbacks, no onError (SDK default logs to console).
-- Golden req-001 body keys after `stream_options` (thinking, enable_thinking, reasoning_effort,
-  reasoning, max_completion_tokens) are added by the model-option-map fetch wrapper, not the SDK.
+- `ZC_LANE=m1 ./x mine -p zc-aisdk`: no diagnostics in lane files; whole build 0 errors, 0 warnings.
+- `ZC_LANE=m1 ./x clippy-mine -p zc-aisdk`: no findings.
+- `ZC_LANE=m1 ./x fmt-mine`: applied.
+- `ZC_LANE=m1 timeout 300 ./x test -p zc-aisdk`: 55 passed, 0 failed (47 unit, 2 differential
+  over 51 probe cases, 1 golden, 5 socket); 5 consecutive runs 55/55.
 
 ## Files
 
-(updated as files are written)
+| file | state |
+|---|---|
+| src/types.rs | done (LanguageModelV3 spec, trait, parts, usage, warnings) |
+| src/error.rs | done (AiError, ApiCallError, RetryError, NamedError) |
+| src/fetch.rs | done (Fetch seam, NetFetch over zc_net, CannedFetch, BytesBody, FetchFailed) |
+| src/http.rs | done (postJsonToApi, handlers, header helpers, JsonEventStream, parse/validate) |
+| src/retry.rs | done (prepareRetries, exponential backoff, retry headers, Clock + cancel) |
+| src/util.rs | done (base64, ids, camelCase, secureJsonParse, JsObject, js_number) |
+| src/usage.rs | done |
+| src/prompt.rs | done (ModelMessage, standardize, convert, detectMediaType); URL download not ported |
+| src/tools.rs | done (tool set, prepare, parseToolCall, execute, approval) |
+| src/output.rs | done (text, object) |
+| src/stream_text.rs | done (worker thread + mailbox, consumer-side abort + event processor) |
+| src/generate_text.rs | done (one step; StepResult shared with stream_text) |
+| src/compat_provider.rs, compat_chat.rs, compat_prompt.rs, compat_stream.rs | done |
+| src/openai_chat*.rs | unused slot (no caller of createOpenAI(...).chat), one-line comment |
+| src/openai_provider.rs, openai_responses*.rs, anthropic_*.rs | reserved for the next lanes, one-line comment |
+| tests/stream_text.rs | done: runner + 39 stream + 12 generate cases from probe_compat.mjs |
+| tests/golden.rs | done: req-001 body byte-identical (5 option-map keys excluded), UA = golden |
+| tests/compat_chat.rs | done: 5 loopback socket tests |
+| tests/openai_chat.rs, openai_responses.rs, anthropic.rs | slots, one-line comment |
 
 ## Probes
 
-(updated as probes are written)
+- lanes/m1/probe_compat.mjs: source of every differential case (`./x js lanes/m1/probe_compat.mjs
+  stream|generate [filter]`). Conventions: Date -> ISO or "$now"; Error -> {name, message,
+  fields}; first request body -> "$body"; default headers omitted; never-settling aggregates ->
+  {"$pending":true}. bun 1.4.2: UA runtime `runtime/bun/1.4.2`, abort reason "The operation was
+  aborted." (Node: "This operation was aborted").
+
+## Findings (sources)
+
+- Callers: createOpenAICompatible (openai-compatible kind), createOpenAI(...).responses (openai),
+  createAnthropic (anthropic) in model-execution.ts; options in runner-options.ts (maxRetries 0,
+  allowSystemInMessages true, includeRawChunks, experimental_include, Output.object for generate).
+- @ai-sdk/openai-compatible resolves nested provider-utils 4.0.39 / provider 3.0.14;
+  @ai-sdk/anthropic and @ai-sdk/openai resolve top-level provider-utils 4.0.27.
+- ZCodium patches: compat video/* -> video_url (ported, verified by prompt_conversion);
+  anthropic video block (next lane).
+- Golden UA "ZCode/0.17.0 ai-sdk/provider-utils/4.0.39 runtime/node.js/26": the call header
+  User-Agent overrides the provider's (combineHeaders keeps both spellings, normalizeHeaders lets
+  the later win), so the openai-compatible suffix disappears; reproduced exactly.
+- Documented differences (API.md section 5): JSON parse cause text; parts queued at a stream
+  error are delivered; tool execute results inline; worker reads one provider part ahead.
+
+## Open
+
+- Anthropic messages and OpenAI responses providers (next lanes; API.md section 6).
+- Not verified against Node itself (the probe runs under bun as the brief prescribes); the
+  runtime-dependent strings are parameters (UA runtime, abort reason text comes from CancelReason).
+- No requests (REQUESTS.md not needed).

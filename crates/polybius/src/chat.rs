@@ -1,0 +1,847 @@
+//! `chat`: `polybius chat`, the interim chat screen.
+//!
+//! A direct conversation with one model over the OpenAI chat-completions wire format, drawn
+//! with `zc-term` in the layout of the original TUI (see `chat_view`). It exists so that the
+//! terminal engine and the network stack can be used for real before the ported agent runtime
+//! lands: there are no tools, no permissions and no saved sessions here.
+//!
+//! One thread owns the terminal and all state; every request runs on its own thread and
+//! reports through a mailbox (`chat_client`).
+
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
+
+use zc_rt::{CancelReason, CancelToken, Mailbox, Sender, mailbox};
+use zc_term::event::{Event, KeyCode, KeyEvent, Mods, MouseButton, MouseKind};
+use zc_term::layout::layout;
+use zc_term::node::Rect;
+use zc_term::paint::paint;
+use zc_term::raw::MouseMode;
+use zc_term::term::{Terminal, TerminalOptions};
+use zc_term::theme::Theme;
+use zc_term::widgets::scroll::ScrollState;
+use zc_term::widgets::textarea::{Outcome, TextArea, TextAreaStyles};
+
+use crate::chat_client::{
+    Endpoint, NetEvent, Sampling, fetch_models, request_body, spawn_models, spawn_turn,
+};
+use crate::chat_home;
+use crate::chat_state::{Conversation, Item};
+use crate::chat_view::{
+    COMMANDS, Frame, GLOW_LETTERS, SPINNER_FRAME_MS, SPINNER_FRAMES, SuggestAction, TRANSCRIPT, Ui,
+    build, metrics, suggestion_action, thought_row_at,
+};
+
+/// The endpoint used when neither the flag nor the environment names one (the default port of
+/// a local llama.cpp server).
+pub const DEFAULT_BASE_URL: &str = "http://127.0.0.1:8080/v1";
+
+/// How `polybius chat` was started.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChatOptions {
+    /// Where requests go.
+    pub endpoint: Endpoint,
+    /// The model; `None` takes the first one the endpoint lists.
+    pub model: Option<String>,
+    /// The system prompt.
+    pub system: Option<String>,
+    /// Sampling settings set on the command line.
+    pub sampling: Sampling,
+    /// Thinking text starts unfolded.
+    pub thinking_shown: bool,
+    /// Light colours instead of dark ones.
+    pub light: bool,
+    /// Without a system prompt, take the instruction file of the home directory
+    /// (`CLAUDE.md`, then `AGENTS.md`) as the system prompt.
+    pub home_file: bool,
+    /// Only ask the endpoint for its models, print them and leave.
+    pub check: bool,
+}
+
+/// The usage text of the subcommand.
+pub const USAGE: &str = "usage: polybius chat [--base-url URL] [--model ID] [--system TEXT] \
+[--temperature N] [--top-p N] [--max-tokens N] [--theme dark|light] [--thinking shown|folded] [--no-home-file] [--check]\n\
+environment: POLYBIUS_BASE_URL, POLYBIUS_MODEL, POLYBIUS_SYSTEM, POLYBIUS_API_KEY\n\
+without --system, the text of ~/CLAUDE.md or ~/AGENTS.md is the system prompt";
+
+/// Reads the arguments after `chat`. `env` looks up an environment variable.
+pub fn parse_args(
+    args: &[String],
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<ChatOptions, String> {
+    let set = |name: &str| env(name).filter(|value| !value.trim().is_empty());
+    let mut base_url = set("POLYBIUS_BASE_URL").unwrap_or_else(|| DEFAULT_BASE_URL.to_string());
+    let mut model = set("POLYBIUS_MODEL");
+    let mut system = set("POLYBIUS_SYSTEM");
+    let mut sampling = Sampling::default();
+    let (mut light, mut check) = (false, false);
+    let mut home_file = true;
+    let mut thinking_shown = false;
+    let mut rest = args.iter();
+    while let Some(flag) = rest.next() {
+        let mut value = || {
+            rest.next()
+                .cloned()
+                .ok_or_else(|| format!("{flag} needs a value\n{USAGE}"))
+        };
+        match flag.as_str() {
+            "--base-url" => base_url = value()?,
+            "--model" => model = Some(value()?),
+            "--system" => system = Some(value()?),
+            "--temperature" => sampling.temperature = Some(number(flag, &value()?)?),
+            "--top-p" => sampling.top_p = Some(number(flag, &value()?)?),
+            "--max-tokens" => {
+                let text = value()?;
+                sampling.max_tokens = Some(
+                    text.parse()
+                        .map_err(|_| format!("{flag}: {text:?} is not a whole number"))?,
+                );
+            }
+            "--theme" => {
+                let name = value()?;
+                light = match name.as_str() {
+                    "light" => true,
+                    "dark" => false,
+                    _ => return Err(format!("--theme: {name:?} is neither dark nor light")),
+                };
+            }
+            "--thinking" => {
+                let name = value()?;
+                thinking_shown = match name.as_str() {
+                    "shown" => true,
+                    "folded" => false,
+                    _ => return Err(format!("--thinking: {name:?} is neither shown nor folded")),
+                };
+            }
+            "--no-home-file" => home_file = false,
+            "--check" => check = true,
+            _ => return Err(format!("unknown argument {flag:?}\n{USAGE}")),
+        }
+    }
+    Ok(ChatOptions {
+        endpoint: Endpoint::new(&base_url, set("POLYBIUS_API_KEY")),
+        model,
+        system,
+        sampling,
+        thinking_shown,
+        light,
+        home_file,
+        check,
+    })
+}
+
+fn number(flag: &str, text: &str) -> Result<f64, String> {
+    text.parse::<f64>()
+        .ok()
+        .filter(|value| value.is_finite())
+        .ok_or_else(|| format!("{flag}: {text:?} is not a number"))
+}
+
+/// The instruction file of the home directory, when it is to be the system prompt: none
+/// was given and the lookup is not switched off.
+fn home_system(options: &ChatOptions) -> Result<Option<chat_home::HomeFile>, String> {
+    if !options.home_file || options.system.is_some() {
+        return Ok(None);
+    }
+    match chat_home::home_dir() {
+        Some(home) => chat_home::load(&home),
+        None => Ok(None),
+    }
+}
+
+/// Runs the subcommand: the model check or the screen. Returns a one-line summary.
+pub fn run(options: ChatOptions) -> Result<String, String> {
+    if options.check {
+        let models = fetch_models(&options.endpoint)?;
+        let system = match home_system(&options) {
+            Ok(Some(file)) => format!("{} ({} characters)", file.label, file.text.chars().count()),
+            Ok(None) if options.system.is_some() => "given on the command line".to_string(),
+            Ok(None) => "none".to_string(),
+            Err(reason) => format!("not used: {reason}"),
+        };
+        return Ok(format!(
+            "{} answers; models: {}; system prompt: {system}",
+            options.endpoint.base_url,
+            models
+                .iter()
+                .map(|model| model.id.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    let terminal = Terminal::open_with(&TerminalOptions {
+        mouse: MouseMode::Click,
+        focus_events: false,
+        ..TerminalOptions::default()
+    })
+    .map_err(|err| format!("cannot open the terminal: {err}"))?;
+    let mut app = App::new(options, terminal);
+    app.run()
+}
+
+/// What a key or command asks the loop to do next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Flow {
+    Continue,
+    Quit,
+}
+
+struct App {
+    options: ChatOptions,
+    terminal: Terminal,
+    theme: Theme,
+    chat: Conversation,
+    composer: TextArea,
+    scroll: ScrollState,
+    ui: Ui,
+    tx: Sender<NetEvent>,
+    rx: Mailbox<NetEvent>,
+    cancel: Option<CancelToken>,
+    history: Vec<String>,
+    history_at: Option<usize>,
+    draft: String,
+    started: Instant,
+    flash_until: Option<Instant>,
+    turn_started: Option<Instant>,
+    transcript_rect: Option<Rect>,
+    /// The reply text the square has taken letters from: turn, thinking or answer, bytes.
+    glow_source: (u64, bool, usize),
+    /// Letters of the stream the square has not shown yet.
+    glow_pending: VecDeque<char>,
+    /// The input text the command panel's selection belongs to.
+    suggest_text: String,
+    dirty: bool,
+}
+
+impl App {
+    fn new(options: ChatOptions, terminal: Terminal) -> App {
+        let theme = if options.light {
+            Theme::light()
+        } else {
+            Theme::dark()
+        };
+        let (tx, rx) = mailbox();
+        let composer = TextArea::new()
+            .with_styles(TextAreaStyles::from_theme(&theme))
+            .with_placeholder("Type a prompt");
+        let mut chat = Conversation::new(options.model.clone(), options.system.clone());
+        match home_system(&options) {
+            Ok(Some(file)) => {
+                chat.system = Some(file.text);
+                chat.system_label = Some(file.label);
+            }
+            Ok(None) => {}
+            Err(reason) => chat.notice(reason, true),
+        }
+        let thinking_shown = options.thinking_shown;
+        App {
+            options,
+            terminal,
+            theme,
+            chat,
+            composer,
+            scroll: ScrollState::following(),
+            ui: Ui {
+                show_reasoning: thinking_shown,
+                ..Ui::default()
+            },
+            tx,
+            rx,
+            cancel: None,
+            history: Vec::new(),
+            history_at: None,
+            draft: String::new(),
+            started: Instant::now(),
+            flash_until: None,
+            turn_started: None,
+            transcript_rect: None,
+            glow_source: (0, false, 0),
+            glow_pending: VecDeque::new(),
+            suggest_text: String::new(),
+            dirty: true,
+        }
+    }
+
+    fn run(&mut self) -> Result<String, String> {
+        spawn_models(self.options.endpoint.clone(), self.tx.clone());
+        loop {
+            while let Some(event) = self.rx.try_recv() {
+                self.dirty |= self.chat.apply(event);
+            }
+            if !self.chat.is_streaming() {
+                self.cancel = None;
+            }
+            self.tick();
+            self.feed_glow();
+            self.sync_suggestions();
+            if self.dirty {
+                self.draw()?;
+                self.dirty = false;
+            }
+            let animated = self.chat.is_streaming() || self.flash_until.is_some();
+            let wait = Duration::from_millis(if animated { 33 } else { 200 });
+            let Some(event) = self
+                .terminal
+                .poll_event(wait)
+                .map_err(|err| format!("input failed: {err}"))?
+            else {
+                continue;
+            };
+            self.dirty = true;
+            if self.handle(event)? == Flow::Quit {
+                break;
+            }
+        }
+        self.interrupt();
+        let prompts = self
+            .chat
+            .items
+            .iter()
+            .filter(|item| matches!(item, Item::User(_)))
+            .count();
+        Ok(format!("chat ended after {prompts} prompts"))
+    }
+
+    /// Feeds the square: collects the letters that arrived since the last frame and hands a
+    /// share of the backlog to the screen, so that the cells light up one letter after the
+    /// other at the pace of the stream, not a whole chunk at once.
+    fn feed_glow(&mut self) {
+        let fresh: Option<Vec<char>> = self.chat.active_reply().map(|reply| {
+            let thinking = reply.text.is_empty();
+            let text = if thinking {
+                &reply.reasoning
+            } else {
+                &reply.text
+            };
+            if (self.glow_source.0, self.glow_source.1) != (reply.turn, thinking) {
+                self.glow_source = (reply.turn, thinking, 0);
+            }
+            // Text only grows, so the remembered length is a character boundary.
+            let from = self.glow_source.2.min(text.len());
+            self.glow_source.2 = text.len();
+            text[from..]
+                .chars()
+                .filter(char::is_ascii_alphabetic)
+                .collect()
+        });
+        let Some(fresh) = fresh else {
+            self.glow_pending.clear();
+            if self.ui.glow.take().is_some() {
+                self.dirty = true;
+            }
+            return;
+        };
+        self.glow_pending.extend(fresh);
+        if self.glow_pending.is_empty() {
+            return;
+        }
+        // A quarter of the backlog a frame: it never falls far behind and never jumps.
+        let step = self.glow_pending.len().div_ceil(4);
+        let shown = self.ui.glow.get_or_insert_with(String::new);
+        shown.extend(self.glow_pending.drain(..step));
+        let extra = shown.len().saturating_sub(GLOW_LETTERS);
+        shown.drain(..extra);
+        self.dirty = true;
+    }
+
+    /// Advances the spinner and ends an expired status message.
+    fn tick(&mut self) {
+        if self.chat.is_streaming() {
+            let age_ms = self.turn_started.map(|sent| {
+                u64::try_from(sent.elapsed().as_millis()).unwrap_or(u64::MAX) / 100 * 100
+            });
+            if age_ms != self.ui.elapsed_ms {
+                self.ui.elapsed_ms = age_ms;
+                self.dirty = true;
+            }
+            let age = age_ms.map(|millis| millis / 1000);
+            if age != self.ui.elapsed_s {
+                self.ui.elapsed_s = age;
+                self.dirty = true;
+            }
+            let elapsed = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(0);
+            let frame = (elapsed / SPINNER_FRAME_MS) as usize % SPINNER_FRAMES.len();
+            if frame != self.ui.spinner {
+                self.ui.spinner = frame;
+                self.dirty = true;
+            }
+        }
+        if self
+            .flash_until
+            .is_some_and(|until| Instant::now() >= until)
+        {
+            self.flash_until = None;
+            self.ui.flash = None;
+            self.dirty = true;
+        }
+    }
+
+    fn flash(&mut self, text: impl Into<String>) {
+        self.ui.flash = Some(text.into());
+        self.flash_until = Some(Instant::now() + Duration::from_secs(3));
+    }
+
+    fn draw(&mut self) -> Result<(), String> {
+        let (cols, rows) = self.terminal.size();
+        let host = self.options.endpoint.host().to_string();
+        let tree_of = |app: &App| {
+            let frame = Frame {
+                chat: &app.chat,
+                composer: &app.composer,
+                scroll: &app.scroll,
+                theme: &app.theme,
+                ui: &app.ui,
+                host: &host,
+                cols,
+                rows,
+            };
+            layout(&build(&frame), Rect::from_size(cols, rows))
+        };
+        let mut tree = tree_of(self);
+        if let Some(metrics) = tree.scroll_metrics(TRANSCRIPT) {
+            let before = self.scroll.offset();
+            self.scroll.apply_metrics(metrics);
+            // The first layout used the old offset; when following the tail moved it, lay out
+            // again so that the frame shows the newest row.
+            if self.scroll.offset() != before {
+                tree = tree_of(self);
+            }
+        }
+        self.transcript_rect = tree.rect_of(TRANSCRIPT);
+        self.terminal.draw(|grid| {
+            grid.clear();
+            paint(&tree, grid);
+        });
+        self.terminal
+            .flush()
+            .map_err(|err| format!("flush failed: {err}"))
+    }
+
+    fn handle(&mut self, event: Event) -> Result<Flow, String> {
+        match event {
+            Event::Key(key) => self.key(key),
+            Event::Mouse(mouse) => {
+                if self.ui.mouse_scroll
+                    && !self.scroll.handle_mouse(&mouse)
+                    && matches!(mouse.kind, MouseKind::Up(MouseButton::Left))
+                {
+                    self.click(mouse.x, mouse.y);
+                }
+                Ok(Flow::Continue)
+            }
+            Event::Paste(text) => {
+                self.composer.handle_paste(&text);
+                self.history_at = None;
+                Ok(Flow::Continue)
+            }
+            Event::Resize(..) | Event::Focus(_) | Event::Reply(_) => Ok(Flow::Continue),
+        }
+    }
+
+    fn key(&mut self, key: KeyEvent) -> Result<Flow, String> {
+        if let Some(flow) = self.suggestion_key(&key)? {
+            return Ok(flow);
+        }
+        let ctrl = key.mods.contains(Mods::CTRL);
+        match key.code {
+            KeyCode::Char('c') if ctrl => {
+                if self.chat.is_streaming() {
+                    self.interrupt();
+                } else if !self.composer.is_empty() {
+                    self.composer.set_text("");
+                    self.history_at = None;
+                } else {
+                    return Ok(Flow::Quit);
+                }
+            }
+            KeyCode::Char('d') if ctrl && self.composer.is_empty() => return Ok(Flow::Quit),
+            KeyCode::Char('l') if ctrl => self.terminal.invalidate(),
+            KeyCode::Esc => self.interrupt(),
+            KeyCode::F(2) => {
+                self.ui.mouse_scroll = !self.ui.mouse_scroll;
+                let mode = if self.ui.mouse_scroll {
+                    MouseMode::Click
+                } else {
+                    MouseMode::Off
+                };
+                self.terminal
+                    .raw_mut()
+                    .set_mouse(mode)
+                    .map_err(|err| format!("cannot switch the mouse mode: {err}"))?;
+                self.flash(if self.ui.mouse_scroll {
+                    "mouse: the wheel scrolls the transcript"
+                } else {
+                    "mouse: released, select text with the terminal"
+                });
+            }
+            KeyCode::F(3) => self.ui.toggle_all(),
+            KeyCode::F(4) => self.ui.sidebar = !self.ui.sidebar,
+            KeyCode::PageUp => {
+                self.scroll.page_up();
+            }
+            KeyCode::PageDown => {
+                self.scroll.page_down();
+            }
+            KeyCode::Home if ctrl => {
+                self.scroll.scroll_to_top();
+            }
+            KeyCode::End if ctrl => self.follow_tail(),
+            KeyCode::Enter if key.mods.intersects(Mods::SHIFT | Mods::ALT) => {
+                self.composer.insert_newline();
+                self.history_at = None;
+            }
+            _ => match self.composer.handle(&key) {
+                Outcome::Submit => return self.submit(),
+                Outcome::HistoryPrev => self.recall(false),
+                Outcome::HistoryNext => self.recall(true),
+                Outcome::Changed => self.history_at = None,
+                Outcome::Handled | Outcome::Ignored => {}
+            },
+        }
+        Ok(Flow::Continue)
+    }
+
+    /// A click on a thought row folds or unfolds that one reply's thinking.
+    fn click(&mut self, x: u16, y: u16) {
+        let Some(rect) = self.transcript_rect else {
+            return;
+        };
+        if !rect.contains(i32::from(x), i32::from(y)) {
+            return;
+        }
+        // The transcript has one row of padding above its first row.
+        let row = usize::try_from(i32::from(y) - rect.y).unwrap_or(0) + self.scroll.offset();
+        let Some(line) = row.checked_sub(1) else {
+            return;
+        };
+        let width = metrics(self.terminal.size().0, self.ui.sidebar).text;
+        if let Some(turn) = thought_row_at(&self.chat, width, &self.theme, &self.ui, line) {
+            self.ui.toggle(turn);
+        }
+    }
+
+    fn follow_tail(&mut self) {
+        self.scroll.set_follow_tail(true);
+        self.scroll.scroll_to_bottom();
+    }
+
+    fn interrupt(&mut self) {
+        if let Some(cancel) = &self.cancel {
+            cancel.cancel(CancelReason::User);
+        }
+    }
+
+    /// A changed input starts the command panel over: first row selected, panel open.
+    fn sync_suggestions(&mut self) {
+        let text = self.composer.text();
+        if text != self.suggest_text {
+            self.suggest_text = text;
+            self.ui.command_index = 0;
+            self.ui.command_dismissed = false;
+        }
+    }
+
+    /// The keys of the open command panel. `None` when the key is not for the panel.
+    fn suggestion_key(&mut self, key: &KeyEvent) -> Result<Option<Flow>, String> {
+        let action = suggestion_action(key.code, key.mods, &self.composer.text(), &self.ui);
+        match action {
+            None => return Ok(None),
+            Some(SuggestAction::Select(index)) => self.ui.command_index = index,
+            Some(SuggestAction::Fill(name)) => {
+                self.composer.set_text(&format!("{name} "));
+                self.composer.move_buffer_end(false);
+                self.history_at = None;
+            }
+            Some(SuggestAction::Run(name)) => {
+                self.composer.set_text("");
+                self.history_at = None;
+                return self.command(name).map(Some);
+            }
+            Some(SuggestAction::Dismiss) => self.ui.command_dismissed = true,
+        }
+        Ok(Some(Flow::Continue))
+    }
+
+    /// Up on the first row and Down on the last row walk through earlier prompts.
+    fn recall(&mut self, newer: bool) {
+        if self.history.is_empty() {
+            return;
+        }
+        let next = match (self.history_at, newer) {
+            (None, false) => {
+                self.draft = self.composer.text();
+                Some(self.history.len() - 1)
+            }
+            (None, true) => return,
+            (Some(at), false) => Some(at.saturating_sub(1)),
+            (Some(at), true) if at + 1 < self.history.len() => Some(at + 1),
+            (Some(_), true) => None,
+        };
+        let text = match next {
+            Some(at) => self.history[at].clone(),
+            None => std::mem::take(&mut self.draft),
+        };
+        self.history_at = next;
+        self.composer.set_text(&text);
+        self.composer.move_buffer_end(false);
+    }
+
+    fn submit(&mut self) -> Result<Flow, String> {
+        let text = self.composer.text();
+        let trimmed = text.trim().to_string();
+        if trimmed.is_empty() {
+            return Ok(Flow::Continue);
+        }
+        if trimmed.starts_with('/') {
+            self.composer.set_text("");
+            self.history_at = None;
+            return self.command(&trimmed);
+        }
+        if self.chat.is_streaming() {
+            self.flash("the model is still answering: esc interrupts it");
+            return Ok(Flow::Continue);
+        }
+        if self.chat.model.is_none() {
+            self.flash("no model yet: the server has not listed one (/model <id> sets one)");
+            spawn_models(self.options.endpoint.clone(), self.tx.clone());
+            return Ok(Flow::Continue);
+        }
+        self.history.push(trimmed.clone());
+        self.history_at = None;
+        self.composer.set_text("");
+        self.start_turn(&trimmed);
+        Ok(Flow::Continue)
+    }
+
+    fn start_turn(&mut self, text: &str) {
+        let Some(model) = self.chat.model.clone() else {
+            return;
+        };
+        let (turn, messages) = self.chat.begin_turn(text);
+        let body = request_body(
+            &model,
+            &messages,
+            &self.options.sampling,
+            self.chat.live_stats(),
+        );
+        let cancel = CancelToken::new();
+        spawn_turn(
+            self.options.endpoint.clone(),
+            body,
+            turn,
+            cancel.clone(),
+            self.tx.clone(),
+        );
+        self.cancel = Some(cancel);
+        self.turn_started = Some(Instant::now());
+        self.follow_tail();
+    }
+
+    fn command(&mut self, line: &str) -> Result<Flow, String> {
+        let (name, argument) = match line.split_once(char::is_whitespace) {
+            Some((name, rest)) => (name, rest.trim()),
+            None => (line, ""),
+        };
+        match name {
+            "/quit" | "/exit" => return Ok(Flow::Quit),
+            "/clear" => {
+                self.interrupt();
+                self.chat.clear();
+                self.follow_tail();
+            }
+            "/help" => {
+                let mut text = String::from("Commands:");
+                for (command, summary) in COMMANDS {
+                    text.push_str(&format!("\n  {command:<9}{summary}"));
+                }
+                text.push_str(
+                    "\nKeys: enter sends, shift+enter or ctrl+j starts a new line, esc interrupts, \
+page up and page down scroll, ctrl+end returns to the newest row, up and down on the first and \
+last row recall earlier prompts, f2 hands the mouse back to the terminal for selecting text, \
+with the command list open, up and down pick a command, tab fills it in, enter runs it, escape closes the list; f3 folds or unfolds all thinking (a click on a Thought row does one), f4 hides the sidebar, ctrl+c leaves.",
+                );
+                self.chat.notice(text, false);
+                self.follow_tail();
+            }
+            "/model" => {
+                if argument.is_empty() {
+                    let listed = if self.chat.models.is_empty() {
+                        "the server has listed none".to_string()
+                    } else {
+                        self.chat
+                            .models
+                            .iter()
+                            .map(|model| model.id.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    };
+                    let current = self.chat.model.as_deref().unwrap_or("none");
+                    self.chat
+                        .notice(format!("model: {current}\nlisted: {listed}"), false);
+                    spawn_models(self.options.endpoint.clone(), self.tx.clone());
+                } else {
+                    self.chat.model = Some(argument.to_string());
+                    self.chat.notice(format!("model set to {argument}"), false);
+                }
+                self.follow_tail();
+            }
+            "/system" => {
+                if argument.is_empty() {
+                    let text = match (&self.chat.system, &self.chat.system_label) {
+                        (Some(system), Some(label)) => format!(
+                            "system prompt: from {label}, {} characters (/system reload reads it again)",
+                            system.chars().count()
+                        ),
+                        (Some(system), None) => format!("system prompt: {system}"),
+                        (None, _) => "system prompt: none".to_string(),
+                    };
+                    self.chat.notice(text, false);
+                } else if matches!(argument, "none" | "off" | "clear") {
+                    self.chat.system = None;
+                    self.chat.system_label = None;
+                    self.chat.notice("system prompt removed", false);
+                } else if argument == "reload" {
+                    match chat_home::home_dir().map(|home| chat_home::load(&home)) {
+                        Some(Ok(Some(file))) => {
+                            self.chat.notice(
+                                format!(
+                                    "system prompt read from {}, {} characters; it applies from the next prompt",
+                                    file.label,
+                                    file.text.chars().count()
+                                ),
+                                false,
+                            );
+                            self.chat.system = Some(file.text);
+                            self.chat.system_label = Some(file.label);
+                        }
+                        Some(Ok(None)) | None => self.chat.notice(
+                            "no CLAUDE.md or AGENTS.md with text in the home directory",
+                            true,
+                        ),
+                        Some(Err(reason)) => self.chat.notice(reason, true),
+                    }
+                } else {
+                    self.chat.system = Some(argument.to_string());
+                    self.chat.system_label = None;
+                    self.chat
+                        .notice("system prompt set; it applies from the next prompt", false);
+                }
+                self.follow_tail();
+            }
+            "/copy" => match self.chat.last_answer().map(|reply| reply.text.clone()) {
+                Some(text) => {
+                    self.terminal
+                        .copy_to_clipboard(&text)
+                        .map_err(|err| format!("clipboard write failed: {err}"))?;
+                    self.flash(format!(
+                        "copied {} characters (needs a terminal that accepts OSC 52)",
+                        text.chars().count()
+                    ));
+                }
+                None => self.flash("there is no answer to copy yet"),
+            },
+            "/retry" => {
+                if self.chat.is_streaming() {
+                    self.flash("the model is still answering: esc interrupts it");
+                } else if let Some(at) = self
+                    .chat
+                    .items
+                    .iter()
+                    .rposition(|item| matches!(item, Item::User(_)))
+                {
+                    let Item::User(text) = self.chat.items[at].clone() else {
+                        return Ok(Flow::Continue);
+                    };
+                    self.chat.items.truncate(at);
+                    self.start_turn(&text);
+                } else {
+                    self.flash("there is no prompt to send again");
+                }
+            }
+            _ => {
+                self.chat
+                    .notice(format!("unknown command {name}: /help lists them"), true);
+                self.follow_tail();
+            }
+        }
+        Ok(Flow::Continue)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|text| (*text).to_string()).collect()
+    }
+
+    #[test]
+    fn defaults_come_from_the_environment_and_flags_win() {
+        let none = |_: &str| None;
+        let plain = parse_args(&[], none).unwrap();
+        assert_eq!(plain.endpoint.base_url, DEFAULT_BASE_URL);
+        assert_eq!(plain.model, None);
+        assert_eq!(plain.sampling, Sampling::default());
+        assert!(!plain.check && !plain.light && plain.home_file);
+
+        let env = |name: &str| match name {
+            "POLYBIUS_BASE_URL" => Some("http://host:1/v1/".to_string()),
+            "POLYBIUS_MODEL" => Some("env-model".to_string()),
+            "POLYBIUS_API_KEY" => Some("k".to_string()),
+            "POLYBIUS_SYSTEM" => Some("  ".to_string()),
+            _ => None,
+        };
+        let from_env = parse_args(&[], env).unwrap();
+        assert_eq!(from_env.endpoint.base_url, "http://host:1/v1");
+        assert_eq!(from_env.endpoint.api_key.as_deref(), Some("k"));
+        assert_eq!(from_env.model.as_deref(), Some("env-model"));
+        assert_eq!(from_env.system, None);
+
+        let flags = parse_args(
+            &args(&[
+                "--base-url",
+                "http://other:2/v1",
+                "--model",
+                "m",
+                "--system",
+                "be brief",
+                "--temperature",
+                "0.5",
+                "--top-p",
+                "0.95",
+                "--max-tokens",
+                "64",
+                "--theme",
+                "light",
+                "--no-home-file",
+                "--check",
+            ]),
+            env,
+        )
+        .unwrap();
+        assert_eq!(flags.endpoint.base_url, "http://other:2/v1");
+        assert_eq!(flags.model.as_deref(), Some("m"));
+        assert_eq!(flags.system.as_deref(), Some("be brief"));
+        assert_eq!(
+            flags.sampling,
+            Sampling {
+                temperature: Some(0.5),
+                top_p: Some(0.95),
+                max_tokens: Some(64)
+            }
+        );
+        assert!(flags.check && flags.light && !flags.home_file);
+    }
+
+    #[test]
+    fn bad_arguments_are_refused_with_a_reason() {
+        let none = |_: &str| None;
+        let error = |list: &[&str]| parse_args(&args(list), none).unwrap_err();
+        assert!(error(&["--model"]).starts_with("--model needs a value"));
+        assert!(error(&["--temperature", "warm"]).contains("is not a number"));
+        assert!(error(&["--max-tokens", "1.5"]).contains("is not a whole number"));
+        assert!(error(&["--theme", "blue"]).contains("neither dark nor light"));
+        assert!(error(&["--nope"]).starts_with("unknown argument \"--nope\""));
+    }
+}

@@ -67,7 +67,7 @@ const FS_TOOLS = {
 
 const STREAM_CASES = [
   { name: "text_basic", call: { messages: HI }, responses: [ok(sse(
-    C({ role: "assistant", content: "" }), C({ content: "Hel" }), C({ content: "lo wörld \u{1F600}" }),
+    C({ role: "assistant", content: "" }), C({ content: "Hel" }), C({ content: "lo wörld \u{1D11E}" }),
     C({}, "stop"), U(USAGE), "[DONE]"), 7)] },
   { name: "reasoning_then_text", call: { messages: HI }, responses: [ok(sse(
     C({ role: "assistant", reasoning_content: "Let me" }), C({ reasoning_content: " think" }),

@@ -73,6 +73,11 @@ impl ApiCallError {
         matches!(status_code, Some(code) if code == 408 || code == 409 || code == 429 || code >= 500)
     }
 
+    /// This error as an [`AiError`].
+    pub fn into_error(self) -> AiError {
+        AiError::ApiCall(Box::new(self))
+    }
+
     /// The response headers as a JSON object (lowercase names).
     pub fn response_headers_json(&self) -> Option<Value> {
         self.response_headers
@@ -135,8 +140,8 @@ impl RetryError {
 pub enum AiError {
     /// The abort signal fired (never a failure, never retried).
     Cancelled(CancelReason),
-    /// `AI_APICallError`.
-    ApiCall(ApiCallError),
+    /// `AI_APICallError` (boxed: it is the largest error).
+    ApiCall(Box<ApiCallError>),
     /// `AI_RetryError`.
     Retry(RetryError),
     /// `AI_EmptyResponseBodyError`.
@@ -148,7 +153,9 @@ pub enum AiError {
         /// The message.
         message: String,
         /// The rejected value, when `ai` reports it.
-        value: Option<Value>,
+        value: Option<Box<Value>>,
+        /// The underlying validation error, when there is one.
+        cause: Option<Box<AiError>>,
     },
     /// `AI_InvalidPromptError`; the message already carries the `Invalid prompt: ` prefix.
     InvalidPrompt {
@@ -376,12 +383,18 @@ impl AiError {
                 );
             }
             AiError::InvalidArgument {
-                argument, value, ..
+                argument,
+                value,
+                cause,
+                ..
             } => {
                 if let Some(value) = value {
-                    out.insert("value".into(), value.clone());
+                    out.insert("value".into(), (**value).clone());
                 }
                 out.insert("argument".into(), Value::String(argument.clone()));
+                if let Some(cause) = cause {
+                    out.insert("cause".into(), cause.to_json());
+                }
             }
             AiError::InvalidResponseData { data, .. } => {
                 out.insert("data".into(), data.clone());
@@ -389,8 +402,12 @@ impl AiError {
             AiError::JsonParse { text, .. } => {
                 out.insert("text".into(), Value::String(text.clone()));
             }
-            AiError::TypeValidation { value, .. } => {
+            AiError::TypeValidation { value, cause } => {
                 out.insert("value".into(), value.clone());
+                out.insert(
+                    "cause".into(),
+                    json!({ "name": "ZodError", "message": cause }),
+                );
             }
             AiError::UnsupportedFunctionality { functionality } => {
                 out.insert("functionality".into(), Value::String(functionality.clone()));

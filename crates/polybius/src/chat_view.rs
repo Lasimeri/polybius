@@ -1,0 +1,1603 @@
+//! `chat_view`: turns the conversation into a `zc-term` node tree.
+//!
+//! The layout follows the chat screen of the original TypeScript TUI (`packages/tui`): a
+//! background-filled shell with one cell of padding, a transcript that sticks to its bottom,
+//! user prompts as full-width rows on their own background and answers as plain markdown with
+//! no speaker labels, thinking as a `+ Thought` row that expands, a rounded `Input` box with
+//! the model line inside it, one status row under it (spinner and `esc to interrupt` on the
+//! left, context size on the right), and a 42-column sidebar on terminals of 120 columns or
+//! more. Colours come from the ported theme tokens.
+
+use std::collections::BTreeSet;
+
+use zc_term::cell::{Color, Style};
+use zc_term::event::{KeyCode, Mods};
+use zc_term::markdown;
+use zc_term::node::{Border, Edges, Node, NodeId, Size};
+use zc_term::theme::{Role, Theme};
+use zc_term::widgets::scroll::ScrollState;
+use zc_term::widgets::textarea::TextArea;
+use zc_term::wrap::{self, Line, Span};
+
+use crate::chat_state::{Conversation, Item, Phase, Reply, compact_count, seconds};
+
+/// The id of the transcript's scroll node (for `LayoutTree::scroll_metrics`).
+pub const TRANSCRIPT: NodeId = NodeId(1);
+/// The sidebar's width, as in the original.
+pub const SIDEBAR_WIDTH: u16 = 42;
+/// From this terminal width on the sidebar is shown, as in the original.
+pub const SIDEBAR_BREAKPOINT: u16 = 120;
+/// The editor shows between this many rows
+pub const EDITOR_MIN_ROWS: u16 = 2;
+/// and this many.
+pub const EDITOR_MAX_ROWS: u16 = 6;
+
+/// The spinner of the original status row (one frame every 80 ms).
+pub const SPINNER_FRAMES: [&str; 10] = [
+    "\u{280b}", "\u{2819}", "\u{2839}", "\u{2838}", "\u{283c}", "\u{2834}", "\u{2826}", "\u{2827}",
+    "\u{2807}", "\u{280f}",
+];
+/// Milliseconds per spinner frame.
+pub const SPINNER_FRAME_MS: u64 = 80;
+
+/// The slash commands of the interim chat screen: name and what it does.
+pub const COMMANDS: [(&str, &str); 7] = [
+    ("/clear", "clear the conversation"),
+    ("/model", "show the models, or switch: /model <id>"),
+    (
+        "/system",
+        "show, set or reload the system prompt: /system <text>",
+    ),
+    ("/copy", "copy the last answer to the clipboard"),
+    ("/retry", "send the last prompt again"),
+    ("/help", "list commands and keys"),
+    ("/quit", "leave"),
+];
+
+/// What the screen shows besides the conversation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ui {
+    /// Thinking text is expanded (F3 flips this for every reply).
+    pub show_reasoning: bool,
+    /// The turns whose thought row was flipped on its own, against [`Ui::show_reasoning`]
+    /// (a click on the row, as in the original).
+    pub toggled: BTreeSet<u64>,
+    /// The selected row of the command panel (clamped to the rows it has).
+    pub command_index: usize,
+    /// The command panel was closed with Escape for the text now in the input.
+    pub command_dismissed: bool,
+    /// The user wants the sidebar (it still needs [`SIDEBAR_BREAKPOINT`] columns).
+    pub sidebar: bool,
+    /// The mouse wheel scrolls (false: the terminal's own text selection works).
+    pub mouse_scroll: bool,
+    /// The spinner frame to draw.
+    pub spinner: usize,
+    /// Milliseconds since the running turn was sent, in steps of a tenth of a second.
+    pub elapsed_ms: Option<u64>,
+    /// Seconds since the running turn was sent.
+    pub elapsed_s: Option<u64>,
+    /// The newest letters of the stream the square has reached, oldest first. The loop
+    /// feeds it letter by letter, so that every generated letter lights its cell in turn.
+    pub glow: Option<String>,
+    /// A short message for the status row (for example after a copy).
+    pub flash: Option<String>,
+}
+
+impl Default for Ui {
+    fn default() -> Ui {
+        Ui {
+            show_reasoning: false,
+            toggled: BTreeSet::new(),
+            command_index: 0,
+            command_dismissed: false,
+            sidebar: true,
+            mouse_scroll: true,
+            spinner: 0,
+            elapsed_ms: None,
+            elapsed_s: None,
+            glow: None,
+            flash: None,
+        }
+    }
+}
+
+impl Ui {
+    /// True when the thinking text of `turn` is unfolded.
+    pub fn expanded(&self, turn: u64) -> bool {
+        self.show_reasoning != self.toggled.contains(&turn)
+    }
+
+    /// Flips the thought row of one turn.
+    pub fn toggle(&mut self, turn: u64) {
+        if !self.toggled.remove(&turn) {
+            self.toggled.insert(turn);
+        }
+    }
+
+    /// Flips every thought row (F3); rows flipped on their own follow the new setting.
+    pub fn toggle_all(&mut self) {
+        self.show_reasoning = !self.show_reasoning;
+        self.toggled.clear();
+    }
+}
+
+/// Everything one frame is built from.
+pub struct Frame<'a> {
+    /// The conversation.
+    pub chat: &'a Conversation,
+    /// The editor.
+    pub composer: &'a TextArea,
+    /// The transcript's scroll position.
+    pub scroll: &'a ScrollState,
+    /// The colours.
+    pub theme: &'a Theme,
+    /// The view switches.
+    pub ui: &'a Ui,
+    /// The endpoint's host, for display.
+    pub host: &'a str,
+    /// Terminal columns.
+    pub cols: u16,
+    /// Terminal rows.
+    pub rows: u16,
+}
+
+/// The widths one frame works with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Metrics {
+    /// The sidebar is drawn.
+    pub sidebar: bool,
+    /// Columns inside the shell padding of the main column.
+    pub inner: usize,
+    /// Columns transcript text is wrapped to.
+    pub text: usize,
+    /// The square is drawn right of the input box.
+    pub logo: bool,
+    /// Columns of the input box and the status row.
+    pub bottom: usize,
+    /// Columns of the editor.
+    pub editor: usize,
+}
+
+/// Works out the widths for a terminal `cols` wide.
+pub fn metrics(cols: u16, want_sidebar: bool) -> Metrics {
+    let sidebar = want_sidebar && cols >= SIDEBAR_BREAKPOINT;
+    let side = if sidebar {
+        usize::from(SIDEBAR_WIDTH) + 1
+    } else {
+        0
+    };
+    // Shell padding of one cell on each side.
+    let inner = usize::from(cols).saturating_sub(side + 2).max(8);
+    let logo = inner >= LOGO_MIN_INNER;
+    let bottom = if logo {
+        inner - usize::from(LOGO_WIDTH)
+    } else {
+        inner
+    };
+    Metrics {
+        sidebar,
+        inner,
+        // Transcript content padding of one cell on each side, one column for the scrollbar.
+        text: inner.saturating_sub(3).max(4),
+        logo,
+        bottom,
+        // The input box: border and one cell of padding on each side.
+        editor: bottom.saturating_sub(4).max(4),
+    }
+}
+
+/// The node tree of one frame.
+pub fn build(frame: &Frame<'_>) -> Node {
+    let theme = frame.theme;
+    let m = metrics(frame.cols, frame.ui.sidebar);
+    let background = theme.style(Role::Background);
+    let editor_rows = frame
+        .composer
+        .desired_rows(m.editor, EDITOR_MIN_ROWS, EDITOR_MAX_ROWS);
+    let (suggestions, selected) = open_suggestions(&frame.composer.text(), frame.ui);
+    let panel_rows = if suggestions.is_empty() {
+        0
+    } else {
+        suggestions.len().min(COMMAND_VISIBLE) as u16 + 2
+    };
+    // Shell padding (2), margin under the transcript (1), input box (editor + frame + model
+    // line), status row (1), transcript content padding (2).
+    let fixed = 2 + 1 + panel_rows + editor_rows + 3 + 1 + 2;
+    let viewport = usize::from(frame.rows.saturating_sub(fixed));
+
+    let lines = if frame.chat.items.is_empty() {
+        empty_lines(frame.chat, m.text, viewport, theme)
+    } else {
+        transcript_lines(frame.chat, m.text, theme, frame.ui)
+    };
+    let transcript = Node::scroll(
+        frame.scroll,
+        Node::lines(lines).padding(Edges {
+            top: 1,
+            right: 1,
+            bottom: 1,
+            left: 1,
+        }),
+    )
+    .id(TRANSCRIPT)
+    .scrollbar(
+        theme.style(Role::ScrollTrack),
+        theme.style(Role::ScrollThumb),
+    )
+    .flex(1);
+
+    // The command bar: the input box over the status row, and the square to their right.
+    // The square's row of column numbers stands beside the margin row above the box.
+    let bar_rows = panel_rows + editor_rows + 3 + 1;
+    let mut bar = vec![Node::spacer().height(Size::Fixed(1))];
+    if !suggestions.is_empty() {
+        bar.push(
+            command_panel(&suggestions, selected, m.bottom, theme).height(Size::Fixed(panel_rows)),
+        );
+    }
+    bar.push(input_box(frame, &m, editor_rows));
+    bar.push(status_row(frame, m.bottom).height(Size::Fixed(1)));
+    let mut bar_row = vec![Node::column(bar).flex(1)];
+    if m.logo {
+        bar_row.push(logo(frame, usize::from(bar_rows) + 1).width(Size::Fixed(LOGO_WIDTH)));
+    }
+    let main = Node::column(vec![
+        transcript,
+        Node::row(bar_row).height(Size::Fixed(bar_rows + 1)),
+    ])
+    .pad(1)
+    .flex(1);
+
+    let root = if m.sidebar {
+        Node::row(vec![
+            main,
+            Node::spacer().width(Size::Fixed(1)),
+            sidebar(frame).width(Size::Fixed(SIDEBAR_WIDTH)),
+        ])
+    } else {
+        Node::row(vec![main])
+    };
+    root.fill(background)
+}
+
+/// The transcript as wrapped rows `width` columns wide.
+pub fn transcript_lines(chat: &Conversation, width: usize, theme: &Theme, ui: &Ui) -> Vec<Line> {
+    transcript(chat, width, theme, ui).0
+}
+
+/// The turn whose thought row is row `line` of the transcript, when that row is one.
+pub fn thought_row_at(
+    chat: &Conversation,
+    width: usize,
+    theme: &Theme,
+    ui: &Ui,
+    line: usize,
+) -> Option<u64> {
+    transcript(chat, width, theme, ui)
+        .1
+        .into_iter()
+        .find_map(|(row, turn)| (row == line).then_some(turn))
+}
+
+/// The transcript rows, and for every thought row its index and its turn.
+fn transcript(
+    chat: &Conversation,
+    width: usize,
+    theme: &Theme,
+    ui: &Ui,
+) -> (Vec<Line>, Vec<(usize, u64)>) {
+    let mut out = Vec::new();
+    let mut thoughts = Vec::new();
+    for item in &chat.items {
+        match item {
+            Item::User(text) => user_rows(&mut out, text, width, theme),
+            Item::Reply(reply) => {
+                if !reply.reasoning.is_empty() {
+                    thoughts.push((out.len(), reply.turn));
+                }
+                reply_rows(&mut out, reply, width, theme, ui.expanded(reply.turn));
+            }
+            Item::Notice { text, error } => {
+                let role = if *error { Role::Error } else { Role::Warning };
+                indented(
+                    &mut out,
+                    wrap::wrap(
+                        &[Span::new(text.clone(), theme.style(role))],
+                        row_width(width),
+                    ),
+                );
+                out.push(Line::empty());
+            }
+        }
+    }
+    // The last margin row is not needed under the newest row.
+    if out.last().is_some_and(Line::is_blank) {
+        out.pop();
+    }
+    (out, thoughts)
+}
+
+/// Columns of text inside a row (one cell of padding on each side).
+fn row_width(width: usize) -> usize {
+    width.saturating_sub(2).max(1)
+}
+
+/// A user prompt: a full-width band on the user-message background with one row of padding
+/// above and below, as the original draws it.
+fn user_rows(out: &mut Vec<Line>, text: &str, width: usize, theme: &Theme) {
+    let band = theme.style(Role::BackgroundMessageUser);
+    let style = theme.style(Role::Text).patch(band);
+    out.push(padded(Vec::new(), width, band));
+    for line in wrap::wrap(&[Span::new(text.to_string(), style)], row_width(width)) {
+        let mut spans = vec![Span::new(" ", band)];
+        spans.extend(line.spans);
+        out.push(padded(spans, width, band));
+    }
+    out.push(padded(Vec::new(), width, band));
+    out.push(Line::empty());
+}
+
+/// An answer: the thought row, then the markdown, with no speaker label.
+fn reply_rows(out: &mut Vec<Line>, reply: &Reply, width: usize, theme: &Theme, expanded: bool) {
+    let inner = row_width(width);
+    let muted = theme.style(Role::TextMuted);
+    if !reply.reasoning.is_empty() {
+        let (label, style) = if reply.is_thinking() {
+            ("Thinking...", theme.style(Role::Accent))
+        } else {
+            ("Thought", muted)
+        };
+        let marker = if expanded { "-" } else { "+" };
+        indented(out, vec![Line::plain(format!("{marker} {label}"), style)]);
+        if expanded {
+            indented(
+                out,
+                wrap::wrap(
+                    &[Span::new(
+                        reply.reasoning.trim().to_string(),
+                        theme.style(Role::Thinking),
+                    )],
+                    inner,
+                ),
+            );
+        }
+        out.push(Line::empty());
+    }
+    if !reply.text.is_empty() {
+        let body = if reply.phase == Phase::Streaming {
+            markdown::render_streaming(&reply.text, inner, theme)
+        } else {
+            markdown::render(&reply.text, inner, theme)
+        };
+        indented(out, body);
+        out.push(Line::empty());
+    }
+    match &reply.phase {
+        Phase::Stopped => {
+            indented(out, vec![Line::plain("interrupted", muted)]);
+            out.push(Line::empty());
+        }
+        Phase::Failed(message) => {
+            indented(
+                out,
+                wrap::wrap(
+                    &[Span::new(
+                        format!("error: {message}"),
+                        theme.style(Role::Error),
+                    )],
+                    inner,
+                ),
+            );
+            out.push(Line::empty());
+        }
+        Phase::Streaming | Phase::Done => {}
+    }
+}
+
+/// Appends `lines` with the one-cell left padding of a row.
+fn indented(out: &mut Vec<Line>, lines: Vec<Line>) {
+    for mut line in lines {
+        line.spans.insert(0, Span::plain(" "));
+        out.push(line);
+    }
+}
+
+/// A row of `spans` filled to `width` with `fill`, so that a background reaches the edge.
+fn padded(mut spans: Vec<Span>, width: usize, fill: Style) -> Line {
+    let used: usize = spans.iter().map(Span::width).sum();
+    if used < width {
+        spans.push(Span::new(" ".repeat(width - used), fill));
+    }
+    Line::new(spans)
+}
+
+/// The Polybius square, the rows of the logo (I and J share a cell, as in the classical one).
+pub const SQUARE: [&str; 5] = ["ABCDE", "FGHIK", "LMNOP", "QRSTU", "VWXYZ"];
+/// The letters of the name, lit in the square while nothing is generated.
+const NAME_LETTERS: &str = "POLYBIUS";
+/// Columns of the logo: two of padding, the row number and a space, nine for the square, two
+/// of padding.
+pub const LOGO_WIDTH: u16 = 15;
+/// The logo is drawn when the main column is at least this wide.
+pub const LOGO_MIN_INNER: usize = 50;
+/// Rows of the logo: the column numbers, the square, the name under it.
+const LOGO_ROWS: usize = 7;
+/// How many of the newest letters of the stream are lit.
+pub const GLOW_LETTERS: usize = 8;
+
+/// What the square shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Glow<'a> {
+    /// Nothing runs: the letters of the name are lit.
+    Idle,
+    /// A request is out and no text has come yet: a diagonal sweeps across, one step a frame.
+    Waiting(usize),
+    /// Text is streaming: the cells of its newest letters are lit, the newest brightest.
+    Stream(&'a str),
+}
+
+/// The brightness of every cell, 0 (unlit) to 4 (brightest).
+pub fn glow_levels(glow: Glow<'_>) -> [[u8; 5]; 5] {
+    let mut levels = [[0u8; 5]; 5];
+    match glow {
+        Glow::Idle => {
+            for (row, letters) in SQUARE.iter().enumerate() {
+                for (col, letter) in letters.chars().enumerate() {
+                    levels[row][col] = u8::from(NAME_LETTERS.contains(letter)) * 3;
+                }
+            }
+        }
+        Glow::Waiting(frame) => {
+            // Nine diagonals; the front is brightest and leaves a trail of two.
+            let front = frame % 9;
+            for (row, cells) in levels.iter_mut().enumerate() {
+                for (col, level) in cells.iter_mut().enumerate() {
+                    *level = match (front + 9 - (row + col)) % 9 {
+                        0 => 4,
+                        1 => 2,
+                        2 => 1,
+                        _ => 0,
+                    };
+                }
+            }
+        }
+        Glow::Stream(text) => {
+            let newest = text
+                .chars()
+                .rev()
+                .filter(char::is_ascii_alphabetic)
+                .take(GLOW_LETTERS);
+            for (age, letter) in newest.enumerate() {
+                let letter = match letter.to_ascii_uppercase() {
+                    'J' => 'I',
+                    other => other,
+                };
+                let level = match age {
+                    0 => 4,
+                    1 => 3,
+                    2 | 3 => 2,
+                    _ => 1,
+                };
+                for (row, letters) in SQUARE.iter().enumerate() {
+                    if let Some(col) = letters.find(letter) {
+                        levels[row][col] = levels[row][col].max(level);
+                    }
+                }
+            }
+        }
+    }
+    levels
+}
+
+/// What the square shows, and whether the letters come from thinking text: the name while
+/// idle, the letters the loop has fed it while a reply streams, the sweep while the request
+/// is out and no letter has come (or the text has no Latin letters).
+pub fn glow_of<'a>(chat: &Conversation, ui: &'a Ui) -> (Glow<'a>, bool) {
+    let Some(reply) = chat.active_reply() else {
+        return (Glow::Idle, false);
+    };
+    let thinking = reply.text.is_empty();
+    match ui.glow.as_deref().filter(|letters| !letters.is_empty()) {
+        Some(letters) => (Glow::Stream(letters), thinking),
+        None => (Glow::Waiting(ui.spinner), thinking),
+    }
+}
+
+/// A colour between `from` (at 0) and `to` (at 1).
+fn mix(from: Color, to: Color, share: f32) -> Color {
+    match (from.to_rgb(), to.to_rgb()) {
+        (Some(a), Some(b)) => {
+            let channel =
+                |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * share).round() as u8;
+            Color::rgb(channel(a.0, b.0), channel(a.1, b.1), channel(a.2, b.2))
+        }
+        _ => to,
+    }
+}
+
+/// The logo of the command bar, at the bottom of `rows` rows: the Polybius square with its
+/// row and column numbers, over the name. While a reply streams the square is the generation
+/// animation: every generated letter lights its cell (answer text in the accent colour,
+/// thinking text in the secondary colour), and the row and column number of the newest
+/// letter light up with it, which is that letter's Polybius code.
+fn logo(frame: &Frame<'_>, rows: usize) -> Node {
+    let theme = frame.theme;
+    let (glow, thinking) = glow_of(frame.chat, frame.ui);
+    let lit = if thinking {
+        theme.style(Role::Secondary)
+    } else {
+        theme.style(Role::Accent)
+    };
+    let background = theme.style(Role::Background).bg;
+    let muted = theme.style(Role::TextMuted);
+    let style_of = |level: u8| match level {
+        0 => theme.style(Role::BorderSubtle),
+        1 => Style::new().fg(mix(background, lit.fg, 0.45)),
+        2 => lit,
+        3 => lit.bold(),
+        _ => theme.style(Role::Text).bold(),
+    };
+    let levels = glow_levels(glow);
+    // The cell of the newest letter, when a letter is streaming.
+    let newest = match glow {
+        Glow::Stream(_) => (0..5)
+            .flat_map(|row| (0..5).map(move |col| (row, col)))
+            .find(|&(row, col)| levels[row][col] == 4),
+        Glow::Idle | Glow::Waiting(_) => None,
+    };
+    let number_style = |hit: bool| if hit { lit.bold() } else { muted };
+    let mut lines = vec![Line::empty(); rows.saturating_sub(LOGO_ROWS)];
+    let mut header = vec![Span::plain("    ")];
+    for col in 0..5 {
+        let gap = if col < 4 { " " } else { "" };
+        header.push(Span::new(
+            format!("{}{gap}", col + 1),
+            number_style(newest.is_some_and(|cell| cell.1 == col)),
+        ));
+    }
+    lines.push(Line::new(header));
+    for (row, letters) in SQUARE.iter().enumerate() {
+        let mut spans = vec![
+            Span::plain("  "),
+            Span::new(
+                format!("{} ", row + 1),
+                number_style(newest.is_some_and(|cell| cell.0 == row)),
+            ),
+        ];
+        for (col, letter) in letters.chars().enumerate() {
+            let gap = if col + 1 < letters.len() { " " } else { "" };
+            spans.push(Span::new(
+                format!("{letter}{gap}"),
+                style_of(levels[row][col]),
+            ));
+        }
+        lines.push(Line::new(spans));
+    }
+    let name_style = if glow == Glow::Idle {
+        theme.style(Role::Accent).bold()
+    } else {
+        lit.bold()
+    };
+    lines.push(Line::new(vec![
+        Span::plain("    "),
+        Span::new("polybius", name_style),
+    ]));
+    Node::lines(lines)
+}
+
+/// The empty transcript: two quiet lines in the middle of the viewport (the logo, which the
+/// original shows here, lives in the command bar).
+fn empty_lines(chat: &Conversation, width: usize, viewport: usize, theme: &Theme) -> Vec<Line> {
+    let muted = theme.style(Role::TextMuted);
+    let mut block: Vec<Vec<Span>> = Vec::new();
+    let subtitle = match (&chat.model, &chat.offline) {
+        (_, Some(_)) => "the model server does not answer".to_string(),
+        (Some(model), None) => format!("direct chat with {model}"),
+        (None, None) => "asking the server for its model...".to_string(),
+    };
+    block.push(vec![Span::new(
+        wrap::truncate_with_ellipsis(&subtitle, width),
+        muted,
+    )]);
+    block.push(vec![Span::new(
+        wrap::truncate_with_ellipsis(
+            "no tools and no saved sessions yet: this is the model alone",
+            width,
+        ),
+        muted,
+    )]);
+
+    if let (Some(system), Some(label)) = (&chat.system, &chat.system_label) {
+        block.push(vec![Span::new(
+            wrap::truncate_with_ellipsis(
+                &format!(
+                    "system prompt: {label}, {} characters",
+                    system.chars().count()
+                ),
+                width,
+            ),
+            muted,
+        )]);
+    }
+    let top = viewport.saturating_sub(block.len()) / 2;
+    let mut out = vec![Line::empty(); top];
+    for spans in block {
+        let used: usize = spans.iter().map(Span::width).sum();
+        let left = width.saturating_sub(used) / 2;
+        let mut row = vec![Span::plain(" ".repeat(left))];
+        row.extend(spans);
+        out.push(Line::new(row));
+    }
+    out
+}
+
+/// The commands whose name starts with what is typed, while the editor holds only a command
+/// word. Empty when the text is not a command prefix.
+pub fn command_suggestions(text: &str) -> Vec<(&'static str, &'static str)> {
+    if !text.starts_with('/') || text.contains(char::is_whitespace) {
+        return Vec::new();
+    }
+    COMMANDS
+        .iter()
+        .copied()
+        .filter(|(name, _)| name.starts_with(text) && *name != text)
+        .collect()
+}
+
+/// Rows the command panel shows at most, as in the original.
+pub const COMMAND_VISIBLE: usize = 6;
+
+/// The commands the panel lists for this input and view state, and the index of the selected
+/// one among them. Empty when the panel is closed.
+pub fn open_suggestions(text: &str, ui: &Ui) -> (Vec<(&'static str, &'static str)>, usize) {
+    if ui.command_dismissed {
+        return (Vec::new(), 0);
+    }
+    let all = command_suggestions(text);
+    let selected = ui.command_index.min(all.len().saturating_sub(1));
+    (all, selected)
+}
+
+/// The rows `start..end` the panel shows of `count` commands: at most [`COMMAND_VISIBLE`],
+/// moved just far enough to keep the selected row in view.
+pub fn command_window(count: usize, selected: usize) -> (usize, usize) {
+    let start = selected
+        .saturating_sub(COMMAND_VISIBLE - 1)
+        .min(count.saturating_sub(COMMAND_VISIBLE));
+    (start, (start + COMMAND_VISIBLE).min(count))
+}
+
+/// What a key does to the open command panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SuggestAction {
+    /// Select this row.
+    Select(usize),
+    /// Put this command into the input, ready for its argument.
+    Fill(&'static str),
+    /// Run this command.
+    Run(&'static str),
+    /// Close the panel.
+    Dismiss,
+}
+
+/// The keys of the command panel, as in the original: up and down move the selection (it
+/// stops at the ends), tab fills the selected command into the input, enter runs it, escape
+/// closes the panel. `None` when the panel is closed or the key is not one of these, so
+/// that the key keeps its usual meaning.
+pub fn suggestion_action(code: KeyCode, mods: Mods, text: &str, ui: &Ui) -> Option<SuggestAction> {
+    if !mods.is_empty() {
+        return None;
+    }
+    let (suggestions, selected) = open_suggestions(text, ui);
+    let (name, _) = *suggestions.get(selected)?;
+    match code {
+        KeyCode::Up => Some(SuggestAction::Select(selected.saturating_sub(1))),
+        KeyCode::Down => Some(SuggestAction::Select(
+            (selected + 1).min(suggestions.len() - 1),
+        )),
+        KeyCode::Tab => Some(SuggestAction::Fill(name)),
+        KeyCode::Enter => Some(SuggestAction::Run(name)),
+        KeyCode::Esc => Some(SuggestAction::Dismiss),
+        _ => None,
+    }
+}
+
+fn command_panel(
+    suggestions: &[(&str, &str)],
+    selected: usize,
+    inner: usize,
+    theme: &Theme,
+) -> Node {
+    let width = inner.saturating_sub(4);
+    let (start, end) = command_window(suggestions.len(), selected);
+    let lines = suggestions[start..end]
+        .iter()
+        .enumerate()
+        .map(|(offset, (name, summary))| {
+            let (marker, name_style) = if start + offset == selected {
+                ("> ", theme.style(Role::Accent).bold())
+            } else {
+                ("  ", theme.style(Role::Text))
+            };
+            let head = format!("{marker}{name:<9}");
+            let rest = wrap::truncate_with_ellipsis(summary, width.saturating_sub(head.len()));
+            Line::new(vec![
+                Span::new(head, name_style),
+                Span::new(rest, theme.style(Role::TextMuted)),
+            ])
+        })
+        .collect();
+    Node::boxed(Border::Rounded, Node::lines(lines).pad_xy(1, 0))
+        .title(vec![Span::new(" Commands ", theme.style(Role::Border))])
+        .border_style(theme.style(Role::Border))
+        .fill(theme.style(Role::BackgroundMenu))
+}
+
+/// The rounded input box: the editor, then the model line, on the panel background.
+fn input_box(frame: &Frame<'_>, m: &Metrics, editor_rows: u16) -> Node {
+    let theme = frame.theme;
+    let border = theme.style(Role::BorderActive);
+    let model = frame.chat.model.as_deref().unwrap_or("no model");
+    let host = format!(" {} | ", frame.host);
+    let mode = "direct";
+    let room = m
+        .editor
+        .saturating_sub(wrap::natural_width(&[Span::plain(host.clone())], 1) + mode.len());
+    let model_line = Line::new(vec![
+        Span::new(
+            wrap::truncate_with_ellipsis(model, room.max(1)),
+            theme.style(Role::Text),
+        ),
+        Span::new(host, theme.style(Role::TextMuted)),
+        Span::new(mode, theme.style(Role::Warning)),
+    ]);
+    Node::boxed(
+        Border::Rounded,
+        Node::column(vec![
+            frame
+                .composer
+                .node(editor_rows, true)
+                .height(Size::Fixed(editor_rows)),
+            Node::lines(vec![model_line]).height(Size::Fixed(1)),
+        ])
+        .pad_xy(1, 0),
+    )
+    .title(vec![Span::new(" Input ", border)])
+    .border_style(border)
+    .fill(theme.style(Role::BackgroundPanel))
+    .height(Size::Fixed(editor_rows + 3))
+}
+
+/// What the idle status row says, longest first: the longest one that fits is shown.
+const IDLE_HINTS: [&str; 4] = [
+    "enter send  shift+enter newline  f3 thinking  / commands",
+    "enter send  f3 thinking  / commands",
+    "/ commands",
+    "",
+];
+
+/// The row under the input box: spinner and hint on the left, speed and context on the right.
+fn status_row(frame: &Frame<'_>, inner: usize) -> Node {
+    let theme = frame.theme;
+    let muted = theme.style(Role::TextMuted);
+    let badge = match frame.chat.active_reply() {
+        Some(reply) => live_badge(reply, frame.ui.elapsed_ms, frame.chat.chars_per_token()),
+        None => {
+            let mut badge = String::new();
+            if let Some(reply) = frame.chat.last_answer() {
+                badge.push_str(&speeds_label(reply));
+            }
+            badge.push_str(&context_label(frame.chat));
+            badge
+        }
+    };
+    let room = inner.saturating_sub(badge.chars().count() + 3);
+    let mut left = vec![Span::plain(" ")];
+    if let Some(flash) = &frame.ui.flash {
+        left.push(Span::new(flash.clone(), theme.style(Role::Success)));
+    } else if let Some(reply) = frame.chat.active_reply() {
+        let frame_text = SPINNER_FRAMES[frame.ui.spinner % SPINNER_FRAMES.len()];
+        left.push(Span::new(frame_text, theme.style(Role::Accent)));
+        left.push(Span::new(" esc to interrupt", muted));
+        let what = if reply.is_thinking() {
+            "thinking"
+        } else if reply.text.is_empty() {
+            "waiting"
+        } else {
+            "answering"
+        };
+        let elapsed = frame
+            .ui
+            .elapsed_s
+            .map_or_else(String::new, |seconds| format!(" {seconds} s"));
+        left.push(Span::new(format!("  {what}{elapsed}"), muted));
+    } else if !frame.scroll.at_bottom() {
+        left.push(Span::new(
+            "scrolled up: ctrl+end returns to the newest row",
+            muted,
+        ));
+    } else {
+        let hint = IDLE_HINTS
+            .iter()
+            .find(|hint| hint.len() <= room)
+            .copied()
+            .unwrap_or("");
+        left.push(Span::new(hint, muted));
+    }
+
+    let left_width: usize = left.iter().map(Span::width).sum();
+    let badge = wrap::truncate_with_ellipsis(&badge, inner.saturating_sub(left_width + 2));
+    let gap = inner.saturating_sub(left_width + badge.chars().count() + 1);
+    left.push(Span::plain(" ".repeat(gap)));
+    left.push(Span::new(badge, muted));
+    Node::lines(vec![Line::new(left)])
+}
+
+/// The right side of the status row while a reply streams. Before the first text piece it
+/// is the prompt. While nothing has come back: the new tokens estimated from the new text
+/// and their running rate over the wait so far. Once the server has spoken: the new tokens
+/// it counted (or its own progress, when it reports processing) and the prompt speed. After
+/// the first piece: the prompt speed, the tokens generated so far and the generation speed.
+pub fn live_badge(reply: &Reply, elapsed_ms: Option<u64>, chars_per_token: f64) -> String {
+    if reply.pieces == 0 {
+        if let Some((tokens, speed)) =
+            elapsed_ms.and_then(|elapsed| reply.prompt_live(elapsed, chars_per_token))
+        {
+            return format!(
+                "prompt ~{} tokens  {}",
+                compact_count(tokens),
+                speed.label()
+            );
+        }
+        let mut badge = match (reply.progress, reply.prompt_fresh()) {
+            (Some(progress), _) if reply.server_processed_prompt() => format!(
+                "prompt {}/{}",
+                compact_count(progress.processed),
+                compact_count(progress.total)
+            ),
+            (_, Some(fresh)) => format!("prompt {} tokens", compact_count(fresh)),
+            _ => return String::new(),
+        };
+        if let Some(speed) = reply.prompt_speed() {
+            badge.push_str("  ");
+            badge.push_str(&speed.label());
+        }
+        return badge;
+    }
+    let mut badge = String::new();
+    if let Some(speed) = reply.prompt_speed() {
+        badge.push_str(&format!("prompt {}  ", speed.label()));
+    }
+    if let Some((tokens, estimated)) = reply.generated() {
+        let mark = if estimated { "~" } else { "" };
+        badge.push_str(&format!("{mark}{tokens} tokens  "));
+    }
+    if let Some(speed) = reply.speed() {
+        badge.push_str(&speed.label());
+    }
+    badge
+}
+
+/// The speeds of a finished reply for the status row: `prompt 559.2 tok/s  gen 19.6 tok/s  `
+/// (each part only when known, an estimate marked with `~`).
+pub fn speeds_label(reply: &Reply) -> String {
+    let mut label = String::new();
+    if let Some(speed) = reply.prompt_speed() {
+        label.push_str(&format!("prompt {}  ", speed.label()));
+    }
+    if let Some(speed) = reply.speed() {
+        label.push_str(&format!("gen {}  ", speed.label()));
+    }
+    label
+}
+
+/// The context size as the original badge prints it: `12.3K`, or `12.3K (5%)` when the
+/// window is known. Empty before the first reply.
+pub fn context_label(chat: &Conversation) -> String {
+    let Some(tokens) = chat.context_tokens() else {
+        return String::new();
+    };
+    match chat.context_window() {
+        Some(window) => format!(
+            "{} ({}%)",
+            compact_count(tokens),
+            (tokens as f64 * 100.0 / window as f64).round()
+        ),
+        None => compact_count(tokens),
+    }
+}
+
+/// The state word of the sidebar and its colour.
+pub fn status_word(chat: &Conversation) -> (&'static str, Role) {
+    if chat.offline.is_some() {
+        ("offline", Role::Error)
+    } else if let Some(reply) = chat.active_reply() {
+        if reply.is_thinking() {
+            ("thinking", Role::Accent)
+        } else if reply.text.is_empty() {
+            ("waiting", Role::Accent)
+        } else {
+            ("answering", Role::Accent)
+        }
+    } else if chat.model.is_none() {
+        ("connecting", Role::Warning)
+    } else {
+        ("ready", Role::Success)
+    }
+}
+
+/// The sidebar: product line, session facts, the last reply's measurements, the keys.
+fn sidebar(frame: &Frame<'_>) -> Node {
+    let theme = frame.theme;
+    let chat = frame.chat;
+    let width = usize::from(SIDEBAR_WIDTH) - 2;
+    let muted = theme.style(Role::TextMuted);
+    let text = theme.style(Role::Text);
+    let accent = theme.style(Role::Accent);
+    let row = |label: &str, value: String, style: Style| {
+        let label = format!("{label:<13}");
+        let value = wrap::truncate_with_ellipsis(&value, width.saturating_sub(label.len()));
+        Line::new(vec![Span::new(label, muted), Span::new(value, style)])
+    };
+    let section = |title: &str| Line::plain(title.to_string(), accent);
+
+    let version = env!("CARGO_PKG_VERSION");
+    let mut lines = vec![
+        Line::new(vec![
+            Span::new("polybius", accent.bold()),
+            Span::new(
+                format!("{:>w$}", version, w = width.saturating_sub(8)),
+                muted,
+            ),
+        ]),
+        Line::plain("direct chat", muted),
+        Line::empty(),
+        section("Session"),
+        row(
+            "model",
+            chat.model.clone().unwrap_or_else(|| "-".to_string()),
+            text,
+        ),
+        row("endpoint", frame.host.to_string(), text),
+    ];
+    let (word, role) = status_word(chat);
+    lines.push(row("status", word.to_string(), theme.style(role)));
+    let prompts = chat
+        .items
+        .iter()
+        .filter(|item| matches!(item, Item::User(_)))
+        .count();
+    lines.push(row("prompts", prompts.to_string(), text));
+    let context = context_label(chat);
+    lines.push(row(
+        "context",
+        if context.is_empty() {
+            "-".to_string()
+        } else {
+            context
+        },
+        text,
+    ));
+    lines.push(row(
+        "window",
+        chat.context_window().map_or_else(
+            || "-".to_string(),
+            |window| format!("{} tokens", compact_count(window)),
+        ),
+        text,
+    ));
+    lines.push(row(
+        "system",
+        match (&chat.system, &chat.system_label) {
+            (Some(system), Some(label)) => format!(
+                "{label}, {} chars",
+                compact_count(system.chars().count() as u64)
+            ),
+            (Some(system), None) => system.clone(),
+            (None, _) => "none".to_string(),
+        },
+        text,
+    ));
+
+    lines.push(Line::empty());
+    lines.push(section("Reply"));
+    let last = chat.items.iter().rev().find_map(|item| match item {
+        Item::Reply(reply) => Some(reply.as_ref()),
+        _ => None,
+    });
+    let time = |value: Option<u64>| value.map_or_else(|| "-".to_string(), seconds);
+    let dash = || "-".to_string();
+    lines.push(row(
+        "prompt",
+        last.and_then(Reply::prompt_total)
+            .map_or_else(dash, |total| {
+                let cached = last
+                    .and_then(|r| r.progress)
+                    .map_or(0, |progress| progress.cache);
+                if cached > 0 && last.is_some_and(Reply::server_processed_prompt) {
+                    format!(
+                        "{} tokens, {} cached",
+                        compact_count(total),
+                        compact_count(cached)
+                    )
+                } else if let Some(fresh) =
+                    last.and_then(Reply::prompt_fresh).filter(|n| *n < total)
+                {
+                    format!(
+                        "{} new of {} tokens",
+                        compact_count(fresh),
+                        compact_count(total)
+                    )
+                } else {
+                    format!("{} tokens", compact_count(total))
+                }
+            }),
+        text,
+    ));
+    lines.push(row(
+        "prompt speed",
+        last.and_then(|reply| {
+            frame
+                .ui
+                .elapsed_ms
+                .filter(|_| reply.phase == Phase::Streaming)
+                .and_then(|elapsed| reply.prompt_live(elapsed, chat.chars_per_token()))
+                .map(|(_, speed)| speed)
+                .or_else(|| reply.prompt_speed())
+        })
+        .map_or_else(dash, |speed| speed.label()),
+        text,
+    ));
+    lines.push(row(
+        "first token",
+        time(last.and_then(|r| r.first_ms)),
+        text,
+    ));
+    lines.push(row(
+        "first answer",
+        time(last.and_then(|r| r.answer_ms)),
+        text,
+    ));
+    lines.push(row("total", time(last.and_then(|r| r.total_ms)), text));
+    lines.push(row(
+        "tokens",
+        last.and_then(Reply::generated)
+            .map_or_else(dash, |(tokens, estimated)| {
+                format!("{}{tokens}", if estimated { "~" } else { "" })
+            }),
+        text,
+    ));
+    lines.push(row(
+        "speed",
+        last.and_then(Reply::speed)
+            .map_or_else(dash, |speed| speed.label()),
+        text,
+    ));
+    lines.push(row(
+        "draft",
+        last.and_then(|r| r.timings)
+            .and_then(|timings| timings.draft)
+            .map_or_else(dash, |(proposed, accepted)| {
+                format!("{accepted} of {proposed} accepted")
+            }),
+        text,
+    ));
+    lines.push(row(
+        "finish",
+        last.and_then(|r| r.finish.clone())
+            .unwrap_or_else(|| "-".to_string()),
+        text,
+    ));
+
+    lines.push(Line::empty());
+    lines.push(section("Keys"));
+    let mouse = if frame.ui.mouse_scroll {
+        "mouse: wheel scrolls"
+    } else {
+        "mouse: select text"
+    };
+    let thinking = if frame.ui.show_reasoning {
+        "thinking: shown"
+    } else {
+        "thinking: folded"
+    };
+    for (key, what) in [
+        ("enter", "send"),
+        ("shift+enter", "newline (or ctrl+j)"),
+        ("esc", "interrupt"),
+        ("pgup pgdn", "scroll"),
+        ("f2", mouse),
+        ("f3", thinking),
+        ("f4", "sidebar"),
+        ("ctrl+c", "quit"),
+    ] {
+        lines.push(row(key, what.to_string(), text));
+    }
+    Node::lines(lines)
+        .pad(1)
+        .fill(theme.style(Role::BackgroundElement))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chat_client::{Delta, ModelInfo, NetEvent, Progress, Timings, TurnEnd};
+    use zc_term::grid::Grid;
+    use zc_term::layout::layout;
+    use zc_term::node::Rect;
+    use zc_term::paint::paint;
+
+    fn piece(chat: &mut Conversation, turn: u64, millis: u64, delta: Delta) {
+        chat.apply(NetEvent::Delta {
+            turn,
+            millis,
+            delta,
+        });
+    }
+
+    fn sample() -> Conversation {
+        let mut chat = Conversation::new(None, None);
+        chat.apply(NetEvent::Models(Ok(vec![ModelInfo {
+            id: "test-model".to_string(),
+            llama_cpp: true,
+            context_window: Some(8000),
+        }])));
+        let (turn, _) = chat.begin_turn("What is a Polybius square?");
+        for (millis, delta) in [
+            (
+                100,
+                Delta::Reasoning("The user asks about a cipher.".to_string()),
+            ),
+            (
+                900,
+                Delta::Text("A **5x5 grid** of letters.\n\n- rows\n- columns\n".to_string()),
+            ),
+            (
+                1900,
+                Delta::Usage {
+                    prompt_tokens: 1200,
+                    completion_tokens: 90,
+                },
+            ),
+            (1900, Delta::Finish("stop".to_string())),
+        ] {
+            piece(&mut chat, turn, millis, delta);
+        }
+        chat.apply(NetEvent::Ended {
+            turn,
+            millis: 1900,
+            end: TurnEnd::Complete,
+        });
+        chat
+    }
+
+    fn render(chat: &Conversation, ui: &Ui, cols: u16, rows: u16) -> Vec<String> {
+        let theme = Theme::dark();
+        let composer = TextArea::new().with_placeholder("Type a prompt");
+        let scroll = ScrollState::following();
+        let frame = Frame {
+            chat,
+            composer: &composer,
+            scroll: &scroll,
+            theme: &theme,
+            ui,
+            host: "127.0.0.1:9",
+            cols,
+            rows,
+        };
+        let tree = layout(&build(&frame), Rect::from_size(cols, rows));
+        let mut grid = Grid::new(cols, rows);
+        paint(&tree, &mut grid);
+        grid.text_lines()
+    }
+
+    fn find<'a>(screen: &'a [String], needle: &str) -> &'a str {
+        screen
+            .iter()
+            .find(|line| line.contains(needle))
+            .unwrap_or_else(|| panic!("no row contains {needle:?} in:\n{}", screen.join("\n")))
+    }
+
+    #[test]
+    fn widths_follow_the_original_shell_and_leave_room_for_the_square() {
+        assert_eq!(
+            metrics(80, true),
+            Metrics {
+                sidebar: false,
+                inner: 78,
+                text: 75,
+                logo: true,
+                bottom: 63,
+                editor: 59
+            }
+        );
+        // 120 columns: sidebar 42 and one column of margin leave 75 inside the shell padding.
+        assert_eq!(
+            metrics(120, true),
+            Metrics {
+                sidebar: true,
+                inner: 75,
+                text: 72,
+                logo: true,
+                bottom: 60,
+                editor: 56
+            }
+        );
+        assert!(!metrics(200, false).sidebar);
+        // Too narrow for the square: the input box keeps the whole width.
+        let narrow = metrics(40, true);
+        assert!(!narrow.logo);
+        assert_eq!((narrow.inner, narrow.bottom, narrow.editor), (38, 38, 34));
+    }
+
+    #[test]
+    fn a_narrow_screen_shows_prompt_answer_command_bar_and_square() {
+        let screen = render(&sample(), &Ui::default(), 80, 24);
+        assert_eq!(screen.len(), 24);
+        assert!(screen.iter().all(|line| line.chars().count() <= 80));
+        find(&screen, "What is a Polybius square?");
+        find(&screen, "+ Thought");
+        assert!(find(&screen, "5x5 grid").contains("A 5x5 grid of letters."));
+        // The square sits right of the input box: its first row beside the box's top border,
+        // the name beside the status row, which is the last row inside the shell padding.
+        let top = find(&screen, " Input ");
+        assert!(
+            top.contains('\u{256d}') && top.trim_end().ends_with("A B C D E"),
+            "{top}"
+        );
+        let model = find(&screen, "test-model");
+        assert!(model.contains("127.0.0.1:9 | direct"), "{model}");
+        assert!(model.trim_end().ends_with("Q R S T U"), "{model}");
+        // 90 tokens over the 1.8 s between the first piece and the end; context 1,290 of 8,000.
+        let status = &screen[22];
+        assert!(
+            status.contains("/ commands") && !status.contains("enter send"),
+            "{status}"
+        );
+        assert!(
+            status.contains("prompt ~12000.0 tok/s  gen 50.0 tok/s  1.3K (16%)"),
+            "{status}"
+        );
+        assert!(status.trim_end().ends_with("polybius"), "{status}");
+        assert!(!screen.iter().any(|line| line.contains("Session")));
+        assert!(!screen.iter().any(|line| line.contains("The user asks")));
+    }
+
+    #[test]
+    fn a_wide_screen_adds_the_sidebar_and_f3_expands_thinking() {
+        let ui = Ui {
+            show_reasoning: true,
+            ..Ui::default()
+        };
+        let screen = render(&sample(), &ui, 140, 40);
+        find(&screen, "- Thought");
+        find(&screen, "The user asks about a cipher.");
+        assert!(find(&screen, "Session").chars().count() <= 140);
+        assert!(find(&screen, "status").contains("ready"));
+        assert!(find(&screen, "context ").contains("1.3K (16%)"));
+        assert!(find(&screen, "window").contains("8K tokens"));
+        assert!(find(&screen, "prompt ").contains("1.2K tokens"));
+        assert!(find(&screen, "first token").contains("0.1 s"));
+        assert!(find(&screen, "first answer").contains("0.9 s"));
+        assert!(find(&screen, "speed   ").contains("50.0 tok/s"));
+        assert!(find(&screen, "f3").contains("thinking: shown"));
+    }
+
+    #[test]
+    fn the_empty_screen_names_the_model_and_keeps_the_square_in_the_bar() {
+        let mut chat = Conversation::new(Some("test-model".to_string()), None);
+        let screen = render(&chat, &Ui::default(), 100, 30);
+        find(&screen, "direct chat with test-model");
+        assert!(!screen.iter().any(|line| line.contains("system prompt:")));
+        // A system prompt taken from a file is named on the empty screen and in the sidebar.
+        chat.system = Some("x".repeat(14_300));
+        chat.system_label = Some("~/CLAUDE.md".to_string());
+        let wide = render(&chat, &Ui::default(), 140, 40);
+        find(&wide, "system prompt: ~/CLAUDE.md, 14300 characters");
+        assert!(find(&wide, "system  ").contains("~/CLAUDE.md, 14.3K chars"));
+        chat.system = None;
+        chat.system_label = None;
+        assert!(
+            find(&screen, "L M N O P")
+                .trim_end()
+                .ends_with("3 L M N O P")
+        );
+        // The column numbers stand one row above the square, beside the margin row.
+        let numbers = screen
+            .iter()
+            .position(|line| line.trim_end().ends_with("1 2 3 4 5"))
+            .unwrap();
+        assert_eq!(numbers, 30 - 1 - 7);
+        // The square is in the command bar, not in the middle of the transcript.
+        let row = screen
+            .iter()
+            .position(|line| line.contains("A B C D E"))
+            .unwrap();
+        assert_eq!(row, 30 - 1 - 6);
+        chat.model = None;
+        let screen = render(&chat, &Ui::default(), 100, 30);
+        find(&screen, "asking the server for its model...");
+        chat.apply(NetEvent::Models(Err("cannot reach x".to_string())));
+        let screen = render(&chat, &Ui::default(), 100, 30);
+        find(&screen, "cannot reach x");
+        // No room: the square is left out and the box takes the width.
+        let screen = render(&chat, &Ui::default(), 40, 20);
+        assert!(!screen.iter().any(|line| line.contains("A B C D E")));
+    }
+
+    #[test]
+    fn the_status_row_is_live_through_prompt_and_generation() {
+        let mut chat = sample();
+        let (turn, _) = chat.begin_turn("again");
+        let screen = render(&chat, &Ui::default(), 100, 24);
+        let status = find(&screen, "esc to interrupt");
+        assert!(status.contains(SPINNER_FRAMES[0]), "{status}");
+        assert!(
+            status.contains("waiting 0 s") || status.contains("  waiting"),
+            "{status}"
+        );
+        // Prompt processing reported by the server: 2,000 new tokens in 4 s.
+        piece(
+            &mut chat,
+            turn,
+            4000,
+            Delta::Progress(Progress {
+                total: 6000,
+                cache: 1000,
+                processed: 3000,
+                time_ms: 4000,
+            }),
+        );
+        let screen = render(&chat, &Ui::default(), 100, 24);
+        let status = find(&screen, "esc to interrupt");
+        assert!(status.contains("prompt 3K/6K  500.0 tok/s"), "{status}");
+        // Generation: the server's timings arrive with every piece.
+        piece(&mut chat, turn, 9000, Delta::Text("Hello".to_string()));
+        piece(
+            &mut chat,
+            turn,
+            9000,
+            Delta::Timings(Timings {
+                prompt_tokens: 5000,
+                prompt_speed: 555.5,
+                predicted_tokens: 7,
+                speed: 24.04,
+                draft: Some((10, 6)),
+            }),
+        );
+        let screen = render(&chat, &Ui::default(), 140, 40);
+        let status = find(&screen, "esc to interrupt");
+        assert!(status.contains("answering"), "{status}");
+        assert!(status.contains("7 tokens  24.0 tok/s"), "{status}");
+        assert!(find(&screen, "prompt speed").contains("500.0 tok/s"));
+        assert!(find(&screen, "prompt ").contains("6K tokens, 1K cached"));
+        assert!(find(&screen, "draft").contains("6 of 10 accepted"));
+        chat.apply(NetEvent::Ended {
+            turn,
+            millis: 9500,
+            end: TurnEnd::Failed("HTTP 500: boom".to_string()),
+        });
+        let screen = render(&chat, &Ui::default(), 100, 24);
+        find(&screen, "error: HTTP 500: boom");
+        assert!(!screen.iter().any(|line| line.contains("esc to interrupt")));
+    }
+
+    #[test]
+    fn without_server_timings_the_speed_is_an_estimate_marked_with_a_tilde() {
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        let (turn, _) = chat.begin_turn("hi");
+        assert_eq!(live_badge(chat.active_reply().unwrap(), None, 3.6), "");
+        piece(&mut chat, turn, 1000, Delta::Text("a".to_string()));
+        assert_eq!(
+            live_badge(chat.active_reply().unwrap(), None, 3.6),
+            "~1 tokens  "
+        );
+        piece(&mut chat, turn, 1100, Delta::Text("b".to_string()));
+        piece(&mut chat, turn, 1200, Delta::Text("c".to_string()));
+        assert_eq!(
+            live_badge(chat.active_reply().unwrap(), None, 3.6),
+            "~3 tokens  ~10.0 tok/s"
+        );
+    }
+
+    #[test]
+    fn the_square_shows_the_name_a_sweep_and_the_newest_letters() {
+        let lit = |levels: [[u8; 5]; 5]| -> String {
+            let mut out = String::new();
+            for (row, letters) in SQUARE.iter().enumerate() {
+                for (col, letter) in letters.chars().enumerate() {
+                    if levels[row][col] > 0 {
+                        out.push(letter);
+                    }
+                }
+            }
+            out
+        };
+        assert_eq!(lit(glow_levels(Glow::Idle)), "BILOPSUY");
+        // The sweep: the front diagonal at level 4 with a trail of 2 and 1 behind it.
+        let sweep = glow_levels(Glow::Waiting(2));
+        assert_eq!((sweep[0][2], sweep[1][1], sweep[2][0]), (4, 4, 4));
+        assert_eq!((sweep[0][1], sweep[0][0], sweep[0][3]), (2, 1, 0));
+        assert_ne!(glow_levels(Glow::Waiting(3)), sweep);
+        assert_eq!(glow_levels(Glow::Waiting(11)), sweep);
+        // The newest letters of the stream: "jazz" lights Z brightest, then A, then I for J.
+        let stream = glow_levels(Glow::Stream("so: jazz"));
+        assert_eq!(stream[4][4], 4);
+        assert_eq!(stream[0][0], 2);
+        assert_eq!(stream[1][3], 2);
+        assert_eq!(lit(stream), "AIOSZ");
+        assert_ne!(glow_levels(Glow::Stream("so: jazzy")), stream);
+        // The loop feeds the letters; without any the square sweeps, and it shows the name
+        // again as soon as nothing streams.
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        let mut ui = Ui {
+            spinner: 5,
+            ..Ui::default()
+        };
+        assert_eq!(glow_of(&chat, &ui), (Glow::Idle, false));
+        let (turn, _) = chat.begin_turn("hi");
+        assert_eq!(glow_of(&chat, &ui), (Glow::Waiting(5), true));
+        piece(&mut chat, turn, 1, Delta::Reasoning("hmm".to_string()));
+        ui.glow = Some("hm".to_string());
+        assert_eq!(glow_of(&chat, &ui), (Glow::Stream("hm"), true));
+        piece(&mut chat, turn, 2, Delta::Text("ok".to_string()));
+        assert_eq!(glow_of(&chat, &ui), (Glow::Stream("hm"), false));
+        ui.glow = Some(String::new());
+        assert_eq!(glow_of(&chat, &ui), (Glow::Waiting(5), false));
+        chat.apply(NetEvent::Ended {
+            turn,
+            millis: 3,
+            end: TurnEnd::Complete,
+        });
+        assert_eq!(glow_of(&chat, &ui), (Glow::Idle, false));
+    }
+
+    #[test]
+    fn command_prefixes_are_suggested_until_a_space_or_a_full_name() {
+        let names = |text: &str| -> Vec<&str> {
+            command_suggestions(text)
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect()
+        };
+        assert_eq!(names("/c"), ["/clear", "/copy"]);
+        assert_eq!(names("/"), COMMANDS.map(|(name, _)| name));
+        assert!(names("/clear").is_empty());
+        assert!(names("/model x").is_empty());
+        assert!(names("hello").is_empty());
+    }
+
+    #[test]
+    fn user_rows_are_bands_that_reach_the_text_width() {
+        let theme = Theme::dark();
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        chat.begin_turn("hello there");
+        let lines = transcript_lines(&chat, 30, &theme, &Ui::default());
+        assert_eq!(lines.len(), 3);
+        assert!(lines.iter().all(|line| line.width() == 30));
+        assert_eq!(lines[1].text().trim_end(), " hello there");
+        let band = theme.style(Role::BackgroundMessageUser);
+        assert!(
+            lines
+                .iter()
+                .all(|line| line.spans.iter().all(|span| span.style.bg == band.bg))
+        );
+    }
+
+    #[test]
+    fn thought_rows_fold_and_unfold_one_by_one_and_all_at_once() {
+        let theme = Theme::dark();
+        let chat = sample();
+        let mut ui = Ui::default();
+        let folded = transcript_lines(&chat, 60, &theme, &ui);
+        // Band of three rows, a margin row, then the thought row.
+        assert_eq!(folded[4].text(), " + Thought");
+        assert_eq!(thought_row_at(&chat, 60, &theme, &ui, 4), Some(1));
+        assert_eq!(thought_row_at(&chat, 60, &theme, &ui, 3), None);
+        ui.toggle(1);
+        assert!(ui.expanded(1));
+        let open = transcript_lines(&chat, 60, &theme, &ui);
+        assert_eq!(open[4].text(), " - Thought");
+        assert_eq!(open[5].text(), " The user asks about a cipher.");
+        assert_eq!(open.len(), folded.len() + 1);
+        ui.toggle(1);
+        assert_eq!(transcript_lines(&chat, 60, &theme, &ui), folded);
+        ui.toggle(1);
+        ui.toggle_all();
+        // F3 sets every row to the new setting, including the one flipped on its own.
+        assert!(ui.show_reasoning && ui.toggled.is_empty() && ui.expanded(1));
+        ui.toggle_all();
+        assert_eq!(transcript_lines(&chat, 60, &theme, &ui), folded);
+    }
+
+    #[test]
+    fn arrows_move_through_the_command_panel_and_tab_enter_escape_act_on_the_selection() {
+        let mut ui = Ui::default();
+        let act = |code, text: &str, ui: &Ui| suggestion_action(code, Mods::NONE, text, ui);
+        // "/" at the start of a message lists every command, the first one selected.
+        assert_eq!(open_suggestions("/", &ui).0.len(), COMMANDS.len());
+        assert_eq!(
+            act(KeyCode::Enter, "/", &ui),
+            Some(SuggestAction::Run("/clear"))
+        );
+        assert_eq!(act(KeyCode::Up, "/", &ui), Some(SuggestAction::Select(0)));
+        assert_eq!(act(KeyCode::Down, "/", &ui), Some(SuggestAction::Select(1)));
+        ui.command_index = 1;
+        assert_eq!(
+            act(KeyCode::Tab, "/", &ui),
+            Some(SuggestAction::Fill("/model"))
+        );
+        assert_eq!(act(KeyCode::Down, "/", &ui), Some(SuggestAction::Select(2)));
+        // The selection stops at the last row.
+        ui.command_index = COMMANDS.len() - 1;
+        assert_eq!(
+            act(KeyCode::Down, "/", &ui),
+            Some(SuggestAction::Select(COMMANDS.len() - 1))
+        );
+        assert_eq!(
+            act(KeyCode::Enter, "/", &ui),
+            Some(SuggestAction::Run("/quit"))
+        );
+        // A narrower list clamps the selection: "/c" lists /clear and /copy.
+        assert_eq!(
+            act(KeyCode::Tab, "/c", &ui),
+            Some(SuggestAction::Fill("/copy"))
+        );
+        // Other keys, keys with modifiers and inputs that are no command prefix pass through.
+        assert_eq!(act(KeyCode::Char('x'), "/", &ui), None);
+        assert_eq!(
+            suggestion_action(KeyCode::Enter, Mods::SHIFT, "/", &ui),
+            None
+        );
+        assert_eq!(act(KeyCode::Up, "hello", &ui), None);
+        assert_eq!(act(KeyCode::Up, "/clear", &ui), None);
+        assert_eq!(act(KeyCode::Down, "say /c", &ui), None);
+        // Escape closes the panel; after that the keys mean what they usually mean.
+        assert_eq!(act(KeyCode::Esc, "/", &ui), Some(SuggestAction::Dismiss));
+        ui.command_dismissed = true;
+        assert_eq!(act(KeyCode::Down, "/", &ui), None);
+    }
+
+    #[test]
+    fn the_command_panel_marks_the_selected_row_and_scrolls_to_keep_it_in_view() {
+        assert_eq!(command_window(7, 0), (0, 6));
+        assert_eq!(command_window(7, 5), (0, 6));
+        assert_eq!(command_window(7, 6), (1, 7));
+        assert_eq!(command_window(2, 1), (0, 2));
+        let theme = Theme::dark();
+        let chat = Conversation::new(Some("m".to_string()), None);
+        let scroll = ScrollState::following();
+        let composer = TextArea::with_text("/");
+        let screen_for = |index: usize| {
+            let ui = Ui {
+                command_index: index,
+                ..Ui::default()
+            };
+            let frame = Frame {
+                chat: &chat,
+                composer: &composer,
+                scroll: &scroll,
+                theme: &theme,
+                ui: &ui,
+                host: "h",
+                cols: 100,
+                rows: 30,
+            };
+            let tree = layout(&build(&frame), Rect::from_size(100, 30));
+            let mut grid = Grid::new(100, 30);
+            paint(&tree, &mut grid);
+            grid.text_lines()
+        };
+        let first = screen_for(0);
+        assert!(find(&first, "/clear").contains("> /clear"));
+        assert!(find(&first, "/model").contains("  /model"));
+        // Six rows are shown: the seventh command is below the window.
+        assert!(!first.iter().any(|line| line.contains("/quit")));
+        let third = screen_for(2);
+        assert!(find(&third, "/system").contains("> /system"));
+        assert!(find(&third, "/clear").contains("  /clear"));
+        let last = screen_for(6);
+        assert!(find(&last, "/quit").contains("> /quit"));
+        assert!(!last.iter().any(|line| line.contains("/clear")));
+    }
+}

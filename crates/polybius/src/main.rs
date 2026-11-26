@@ -7,9 +7,11 @@
 //! - `polybius __probe-chat <base-url> <model> <prompt>`: one streamed chat completion
 //!   (OpenAI chat-completions wire format) through `zc-net`'s client and SSE parser; prints
 //!   the text as it arrives, then time to first token, event count and total time.
+//! - `polybius chat`: the interim chat screen, a direct conversation with one model over the
+//!   OpenAI chat-completions wire format (see `chat.rs`).
 //! - `polybius __demo-term`: a full-screen frame drawn with `zc-term` (see `demo_term.rs`).
 
-mod demo_term;
+use polybius::{chat, demo_term};
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -25,14 +27,17 @@ fn main() -> ExitCode {
     let outcome = match args.first().map(String::as_str) {
         Some("__probe-http") if args.len() == 2 => probe_http(&args[1]),
         Some("__probe-chat") if args.len() == 4 => probe_chat(&args[1], &args[2], &args[3]),
+        Some("chat") => chat::parse_args(&args[1..], |name| std::env::var(name).ok())
+            .and_then(chat::run)
+            .map(|summary| println!("{summary}")),
         Some("__demo-term") if args.len() == 1 => {
             demo_term::run(std::time::Duration::from_secs(20)).map(|summary| println!("{summary}"))
         }
         Some("--version" | "-v") => {
-            println!("polybius {} (Rust port of ZCodium, foundations only)", env!("CARGO_PKG_VERSION"));
+            println!("polybius {} (Rust port of ZCodium: foundations and the interim chat screen)", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        _ => Err("usage: polybius --version | __probe-http <url> | __probe-chat <base-url> <model> <prompt>".to_string()),
+        _ => Err("usage: polybius chat [options] | --version | __probe-http <url> | __probe-chat <base-url> <model> <prompt> | __demo-term".to_string()),
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,

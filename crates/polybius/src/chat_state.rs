@@ -1,0 +1,830 @@
+//! `chat_state`: the conversation behind the interim chat screen, free of terminal and network
+//! code so that it can be tested as plain data.
+
+use crate::chat_client::{Delta, ModelInfo, NetEvent, Progress, Timings, TurnEnd, WireMessage};
+
+/// Where a reply stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Phase {
+    /// The request is out and the stream is open or awaited.
+    Streaming,
+    /// The stream ended normally.
+    Done,
+    /// The user stopped it.
+    Stopped,
+    /// It failed; the text says why.
+    Failed(String),
+}
+
+/// One answer of the model.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reply {
+    /// The turn it belongs to.
+    pub turn: u64,
+    /// Thinking text.
+    pub reasoning: String,
+    /// Answer text (markdown).
+    pub text: String,
+    /// Where it stands.
+    pub phase: Phase,
+    /// Milliseconds until the response head.
+    pub head_ms: Option<u64>,
+    /// Milliseconds until the first piece of thinking or answer text.
+    pub first_ms: Option<u64>,
+    /// Milliseconds until the first piece of answer text.
+    pub answer_ms: Option<u64>,
+    /// Milliseconds until the end.
+    pub total_ms: Option<u64>,
+    /// Tokens of the prompt, as the server counted them.
+    pub prompt_tokens: Option<u64>,
+    /// Tokens generated, as the server counted them.
+    pub completion_tokens: Option<u64>,
+    /// The server's last word on prompt processing.
+    pub progress: Option<Progress>,
+    /// The server's own measurements, as of its newest chunk.
+    pub timings: Option<Timings>,
+    /// Milliseconds until the first stream event of any kind.
+    pub first_event_ms: Option<u64>,
+    /// Prompt tokens of the previous request: what the server has already processed.
+    pub prior_prompt: u64,
+    /// Characters of all messages of this request.
+    pub sent_chars: u64,
+    /// Characters of the messages that are new since the previous request.
+    pub fresh_chars: u64,
+    /// Text pieces received (about one per token).
+    pub pieces: u64,
+    /// Milliseconds until the newest text piece.
+    pub last_ms: Option<u64>,
+    /// The finish reason of the server.
+    pub finish: Option<String>,
+}
+
+impl Reply {
+    fn new(turn: u64) -> Reply {
+        Reply {
+            turn,
+            reasoning: String::new(),
+            text: String::new(),
+            phase: Phase::Streaming,
+            head_ms: None,
+            first_ms: None,
+            answer_ms: None,
+            total_ms: None,
+            prompt_tokens: None,
+            completion_tokens: None,
+            progress: None,
+            timings: None,
+            first_event_ms: None,
+            prior_prompt: 0,
+            sent_chars: 0,
+            fresh_chars: 0,
+            pieces: 0,
+            last_ms: None,
+            finish: None,
+        }
+    }
+
+    /// Tokens per second, live while the reply streams: the server's own measurement when it
+    /// sends one, then the usage count over the time since the first piece, and as a last
+    /// resort the text pieces over that time (an estimate: a piece is about one token).
+    pub fn speed(&self) -> Option<Rate> {
+        if let Some(timings) = self.timings.filter(|timings| timings.speed > 0.0) {
+            return Some(Rate::exact(timings.speed));
+        }
+        let first = self.first_ms?;
+        if let (Some(tokens), Some(total)) = (self.completion_tokens, self.total_ms)
+            && tokens > 0
+            && total > first
+        {
+            return Some(Rate::exact(tokens as f64 * 1000.0 / (total - first) as f64));
+        }
+        let span = self.last_ms?.checked_sub(first)?;
+        (self.pieces >= 2 && span > 0).then(|| Rate {
+            per_second: (self.pieces - 1) as f64 * 1000.0 / span as f64,
+            estimated: true,
+        })
+    }
+
+    /// Tokens generated so far, and whether the number is an estimate (the piece count).
+    pub fn generated(&self) -> Option<(u64, bool)> {
+        if let Some(tokens) = self.completion_tokens {
+            return Some((tokens, false));
+        }
+        if let Some(timings) = self.timings.filter(|timings| timings.predicted_tokens > 0) {
+            return Some((timings.predicted_tokens, false));
+        }
+        (self.pieces > 0).then_some((self.pieces, true))
+    }
+
+    /// Tokens of the prompt: the usage count, or the total of the progress report.
+    pub fn prompt_total(&self) -> Option<u64> {
+        self.prompt_tokens
+            .or(self.progress.map(|progress| progress.total))
+            .filter(|total| *total > 0)
+    }
+
+    /// Prompt tokens that are new in this request: the total minus what the previous request
+    /// already held. Known once the server has told the total.
+    pub fn prompt_fresh(&self) -> Option<u64> {
+        Some(self.prompt_total()?.saturating_sub(self.prior_prompt))
+    }
+
+    /// The running view of prompt processing while nothing has come back yet: the new
+    /// tokens estimated from the new characters, and that count over the time waited so
+    /// far. It falls as the wait goes on and ends at the real value when the first event
+    /// arrives. `None` once an event has arrived or before a tenth of a second has passed.
+    pub fn prompt_live(&self, elapsed_ms: u64, chars_per_token: f64) -> Option<(u64, Rate)> {
+        if self.first_event_ms.is_some() || elapsed_ms < 100 || self.fresh_chars == 0 {
+            return None;
+        }
+        let tokens = ((self.fresh_chars as f64 / chars_per_token).ceil() as u64).max(1);
+        Some((
+            tokens,
+            Rate {
+                per_second: tokens as f64 * 1000.0 / elapsed_ms as f64,
+                estimated: true,
+            },
+        ))
+    }
+
+    /// True when the server itself reported processing prompt tokens (two or more).
+    pub fn server_processed_prompt(&self) -> bool {
+        self.progress.is_some_and(|progress| {
+            progress.processed.saturating_sub(progress.cache) >= 2 && progress.time_ms > 0
+        }) || self
+            .timings
+            .is_some_and(|timings| timings.prompt_tokens >= 2 && timings.prompt_speed > 0.0)
+    }
+
+    /// Prompt tokens per second. Exact when the server reports its own processing: live
+    /// from the progress report, then from its timings. Otherwise an estimate from this
+    /// side: the prompt tokens that are new since the previous turn over the wait until the
+    /// first stream event (it includes queueing and any hand-over inside the server).
+    pub fn prompt_speed(&self) -> Option<Rate> {
+        if let Some(progress) = self.progress {
+            let done = progress.processed.saturating_sub(progress.cache);
+            if done >= 2 && progress.time_ms > 0 {
+                return Some(Rate::exact(done as f64 * 1000.0 / progress.time_ms as f64));
+            }
+        }
+        if let Some(timings) = self
+            .timings
+            .filter(|timings| timings.prompt_tokens >= 2 && timings.prompt_speed > 0.0)
+        {
+            return Some(Rate::exact(timings.prompt_speed));
+        }
+        let fresh = self.prompt_fresh()?;
+        let wait = self.first_event_ms?;
+        (fresh >= 1 && wait > 0).then(|| Rate {
+            per_second: fresh as f64 * 1000.0 / wait as f64,
+            estimated: true,
+        })
+    }
+
+    /// True while thinking text is arriving and no answer text has come yet.
+    pub fn is_thinking(&self) -> bool {
+        self.phase == Phase::Streaming && self.text.is_empty() && !self.reasoning.is_empty()
+    }
+}
+
+/// One row of the transcript.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Item {
+    /// What the user sent.
+    User(String),
+    /// What the model answered.
+    Reply(Box<Reply>),
+    /// A line from the program itself.
+    Notice {
+        /// The text.
+        text: String,
+        /// Shown as an error.
+        error: bool,
+    },
+}
+
+/// The whole conversation and what is known about the endpoint.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Conversation {
+    /// The transcript, oldest first.
+    pub items: Vec<Item>,
+    /// The model requests go to.
+    pub model: Option<String>,
+    /// The models the endpoint lists.
+    pub models: Vec<ModelInfo>,
+    /// The system prompt.
+    pub system: Option<String>,
+    /// Where the system prompt came from, when it came from a file (for example
+    /// `~/CLAUDE.md`).
+    pub system_label: Option<String>,
+    /// The number of the newest turn.
+    pub turn: u64,
+    /// Why the endpoint could not be reached, when it could not.
+    pub offline: Option<String>,
+}
+
+impl Conversation {
+    /// An empty conversation.
+    pub fn new(model: Option<String>, system: Option<String>) -> Conversation {
+        Conversation {
+            model,
+            system: system.filter(|text| !text.trim().is_empty()),
+            ..Conversation::default()
+        }
+    }
+
+    /// Characters per prompt token, learned from the newest request the server counted
+    /// with 500 tokens or more (3.6 until there is one). It turns new characters into an
+    /// estimate of new tokens.
+    pub fn chars_per_token(&self) -> f64 {
+        self.items
+            .iter()
+            .rev()
+            .find_map(|item| match item {
+                Item::Reply(reply) if reply.sent_chars > 0 => {
+                    // Small prompts are mostly template tokens: they say nothing about text.
+                    let total = reply.prompt_total().filter(|total| *total >= 500)?;
+                    Some(reply.sent_chars as f64 / total as f64)
+                }
+                _ => None,
+            })
+            .map_or(3.6, |ratio| ratio.clamp(1.0, 12.0))
+    }
+
+    /// What the endpoint said about the current model.
+    pub fn model_info(&self) -> Option<&ModelInfo> {
+        let current = self.model.as_deref()?;
+        self.models.iter().find(|model| model.id == current)
+    }
+
+    /// The context window of the current model, when the endpoint told it.
+    pub fn context_window(&self) -> Option<u64> {
+        self.model_info()?.context_window
+    }
+
+    /// True when requests may carry the llama.cpp fields for live progress and timings.
+    pub fn live_stats(&self) -> bool {
+        self.model_info().is_some_and(|model| model.llama_cpp)
+    }
+
+    /// True while a reply is streaming.
+    pub fn is_streaming(&self) -> bool {
+        self.active_reply().is_some()
+    }
+
+    /// The reply that is streaming.
+    pub fn active_reply(&self) -> Option<&Reply> {
+        match self.items.last() {
+            Some(Item::Reply(reply)) if reply.phase == Phase::Streaming => Some(reply.as_ref()),
+            _ => None,
+        }
+    }
+
+    /// The newest finished reply that has answer text.
+    pub fn last_answer(&self) -> Option<&Reply> {
+        self.items.iter().rev().find_map(|item| match item {
+            Item::Reply(reply) if !reply.text.is_empty() => Some(reply.as_ref()),
+            _ => None,
+        })
+    }
+
+    /// The prompt and completion tokens of the newest reply that reported them: the size of the
+    /// context after that turn.
+    pub fn context_tokens(&self) -> Option<u64> {
+        self.items.iter().rev().find_map(|item| match item {
+            Item::Reply(reply) => Some(reply.prompt_tokens? + reply.completion_tokens.unwrap_or(0)),
+            _ => None,
+        })
+    }
+
+    /// Adds a line from the program.
+    pub fn notice(&mut self, text: impl Into<String>, error: bool) {
+        self.items.push(Item::Notice {
+            text: text.into(),
+            error,
+        });
+    }
+
+    /// Removes the transcript; the model and the system prompt stay.
+    pub fn clear(&mut self) {
+        self.items.clear();
+    }
+
+    /// The messages of the next request: the system prompt, then every user message and every
+    /// answer that has text. Thinking text, notices and failed empty replies are not sent.
+    pub fn wire_messages(&self) -> Vec<WireMessage> {
+        let mut out = Vec::new();
+        if let Some(system) = &self.system {
+            out.push(WireMessage {
+                role: "system",
+                content: system.clone(),
+            });
+        }
+        for item in &self.items {
+            match item {
+                Item::User(text) => out.push(WireMessage {
+                    role: "user",
+                    content: text.clone(),
+                }),
+                Item::Reply(reply) if !reply.text.is_empty() => out.push(WireMessage {
+                    role: "assistant",
+                    content: reply.text.clone(),
+                }),
+                Item::Reply(_) | Item::Notice { .. } => {}
+            }
+        }
+        out
+    }
+
+    /// Starts a turn: appends the user's message and an empty streaming reply. Returns the
+    /// turn number and the messages to send (without the empty reply).
+    pub fn begin_turn(&mut self, text: &str) -> (u64, Vec<WireMessage>) {
+        self.turn += 1;
+        self.items.push(Item::User(text.to_string()));
+        let messages = self.wire_messages();
+        let mut reply = Reply::new(self.turn);
+        reply.sent_chars = messages
+            .iter()
+            .map(|message| message.content.chars().count() as u64)
+            .sum();
+        // The newest earlier request the server counted: its tokens are done already, and
+        // only the characters added since are new.
+        let earlier = self.items.iter().rev().find_map(|item| match item {
+            Item::Reply(reply) => Some((reply.prompt_total()?, reply.sent_chars)),
+            _ => None,
+        });
+        let (prior_prompt, prior_chars) = earlier.unwrap_or((0, 0));
+        reply.prior_prompt = prior_prompt;
+        reply.fresh_chars = reply.sent_chars.saturating_sub(prior_chars);
+        self.items.push(Item::Reply(Box::new(reply)));
+        (self.turn, messages)
+    }
+
+    /// Applies one network event. Events of turns that are no longer streaming are dropped.
+    /// Returns true when something visible changed.
+    pub fn apply(&mut self, event: NetEvent) -> bool {
+        match event {
+            NetEvent::Models(Ok(models)) => {
+                self.offline = None;
+                if self.model.is_none() {
+                    self.model = models.first().map(|model| model.id.clone());
+                }
+                self.models = models;
+                true
+            }
+            NetEvent::Models(Err(message)) => {
+                self.offline = Some(message.clone());
+                self.notice(message, true);
+                true
+            }
+            NetEvent::Head { turn, millis } => self.with_reply(turn, |reply| {
+                reply.head_ms = Some(millis);
+            }),
+            NetEvent::Delta {
+                turn,
+                millis,
+                delta,
+            } => self.with_reply(turn, |reply| {
+                reply.first_event_ms.get_or_insert(millis);
+                match delta {
+                    Delta::Reasoning(piece) => {
+                        reply.first_ms.get_or_insert(millis);
+                        reply.pieces += 1;
+                        reply.last_ms = Some(millis);
+                        reply.reasoning.push_str(&piece);
+                    }
+                    Delta::Text(piece) => {
+                        reply.first_ms.get_or_insert(millis);
+                        reply.answer_ms.get_or_insert(millis);
+                        reply.pieces += 1;
+                        reply.last_ms = Some(millis);
+                        reply.text.push_str(&piece);
+                    }
+                    Delta::Usage {
+                        prompt_tokens,
+                        completion_tokens,
+                    } => {
+                        reply.prompt_tokens = Some(prompt_tokens);
+                        reply.completion_tokens = Some(completion_tokens);
+                    }
+                    Delta::Progress(progress) => reply.progress = Some(progress),
+                    Delta::Timings(timings) => reply.timings = Some(timings),
+                    Delta::Finish(reason) => reply.finish = Some(reason),
+                    Delta::ServerError(message) => reply.phase = Phase::Failed(message),
+                }
+            }),
+            NetEvent::Ended { turn, millis, end } => {
+                let changed = self.with_reply(turn, |reply| {
+                    reply.total_ms = Some(millis);
+                    reply.phase = match end {
+                        TurnEnd::Complete => Phase::Done,
+                        TurnEnd::Stopped => Phase::Stopped,
+                        TurnEnd::Failed(message) => Phase::Failed(message),
+                    };
+                });
+                if changed {
+                    self.offline = None;
+                }
+                changed
+            }
+        }
+    }
+
+    fn with_reply(&mut self, turn: u64, change: impl FnOnce(&mut Reply)) -> bool {
+        match self.items.last_mut() {
+            Some(Item::Reply(reply)) if reply.turn == turn && reply.phase == Phase::Streaming => {
+                change(reply);
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+/// A rate and whether it is an estimate.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rate {
+    /// Tokens per second.
+    pub per_second: f64,
+    /// True when it was counted from text pieces, not reported by the server.
+    pub estimated: bool,
+}
+
+impl Rate {
+    fn exact(per_second: f64) -> Rate {
+        Rate {
+            per_second,
+            estimated: false,
+        }
+    }
+
+    /// `25.2 tok/s`, with a leading `~` on an estimate.
+    pub fn label(&self) -> String {
+        let mark = if self.estimated { "~" } else { "" };
+        format!("{mark}{:.1} tok/s", self.per_second)
+    }
+}
+
+/// A token count the way the original status row prints it: `950`, `12.3K`, `1.2M`.
+pub fn compact_count(value: u64) -> String {
+    let trim = |text: String| text.strip_suffix(".0").map_or(text.clone(), str::to_string);
+    if value < 1_000 {
+        value.to_string()
+    } else if value < 1_000_000 {
+        format!("{}K", trim(format!("{:.1}", value as f64 / 1_000.0)))
+    } else {
+        format!("{}M", trim(format!("{:.1}", value as f64 / 1_000_000.0)))
+    }
+}
+
+/// Milliseconds as seconds with one decimal: `1.4 s`.
+pub fn seconds(millis: u64) -> String {
+    format!("{:.1} s", millis as f64 / 1000.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chat_client::{ModelInfo, Progress, Timings};
+
+    fn info(id: &str, llama_cpp: bool, context_window: Option<u64>) -> ModelInfo {
+        ModelInfo {
+            id: id.to_string(),
+            llama_cpp,
+            context_window,
+        }
+    }
+
+    fn delta(turn: u64, millis: u64, delta: Delta) -> NetEvent {
+        NetEvent::Delta {
+            turn,
+            millis,
+            delta,
+        }
+    }
+
+    #[test]
+    fn a_turn_collects_thinking_text_and_statistics() {
+        let mut chat = Conversation::new(Some("m".to_string()), Some("be brief".to_string()));
+        let (turn, messages) = chat.begin_turn("hi");
+        assert_eq!(turn, 1);
+        assert_eq!(
+            messages,
+            [
+                WireMessage {
+                    role: "system",
+                    content: "be brief".to_string()
+                },
+                WireMessage {
+                    role: "user",
+                    content: "hi".to_string()
+                },
+            ]
+        );
+        assert!(chat.is_streaming());
+        assert!(chat.apply(NetEvent::Head { turn, millis: 40 }));
+        assert!(chat.apply(delta(
+            turn,
+            100,
+            Delta::Reasoning("let me think".to_string())
+        )));
+        assert!(chat.active_reply().unwrap().is_thinking());
+        assert!(chat.apply(delta(turn, 600, Delta::Text("Hel".to_string()))));
+        assert!(chat.apply(delta(turn, 700, Delta::Text("lo".to_string()))));
+        assert!(!chat.active_reply().unwrap().is_thinking());
+        assert!(chat.apply(delta(
+            turn,
+            1100,
+            Delta::Usage {
+                prompt_tokens: 20,
+                completion_tokens: 50
+            }
+        )));
+        assert!(chat.apply(delta(turn, 1100, Delta::Finish("stop".to_string()))));
+        assert!(chat.apply(NetEvent::Ended {
+            turn,
+            millis: 1100,
+            end: TurnEnd::Complete
+        }));
+        assert!(!chat.is_streaming());
+        let Some(Item::Reply(reply)) = chat.items.last() else {
+            panic!("the last item is the reply");
+        };
+        assert_eq!(reply.text, "Hello");
+        assert_eq!(reply.reasoning, "let me think");
+        assert_eq!(reply.phase, Phase::Done);
+        assert_eq!(
+            (
+                reply.head_ms,
+                reply.first_ms,
+                reply.answer_ms,
+                reply.total_ms
+            ),
+            (Some(40), Some(100), Some(600), Some(1100))
+        );
+        // 50 tokens over the 1,000 ms between the first piece and the end.
+        assert_eq!(
+            reply.speed(),
+            Some(Rate {
+                per_second: 50.0,
+                estimated: false
+            })
+        );
+        assert_eq!(chat.context_tokens(), Some(70));
+        assert_eq!(
+            chat.last_answer().map(|reply| reply.text.as_str()),
+            Some("Hello")
+        );
+    }
+
+    #[test]
+    fn the_server_speed_wins_over_the_computed_one() {
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        let (turn, _) = chat.begin_turn("hi");
+        chat.apply(delta(turn, 10, Delta::Text("x".to_string())));
+        chat.apply(delta(
+            turn,
+            20,
+            Delta::Usage {
+                prompt_tokens: 1,
+                completion_tokens: 9,
+            },
+        ));
+        chat.apply(delta(
+            turn,
+            20,
+            Delta::Timings(Timings {
+                prompt_tokens: 1,
+                prompt_speed: 10.7,
+                predicted_tokens: 9,
+                speed: 48.25,
+                draft: Some((10, 6)),
+            }),
+        ));
+        chat.apply(NetEvent::Ended {
+            turn,
+            millis: 20,
+            end: TurnEnd::Complete,
+        });
+        let reply = chat.last_answer().unwrap();
+        assert_eq!(
+            reply.speed(),
+            Some(Rate {
+                per_second: 48.25,
+                estimated: false
+            })
+        );
+        assert_eq!(reply.speed().unwrap().label(), "48.2 tok/s");
+        // The server's own figure covers one token (the rest came from its cache), so it
+        // is not taken as the prompt speed; the one new token over the 10 ms waited is.
+        assert_eq!(
+            reply.prompt_speed(),
+            Some(Rate {
+                per_second: 100.0,
+                estimated: true
+            })
+        );
+    }
+
+    #[test]
+    fn later_requests_carry_answers_but_not_thinking_or_notices() {
+        let mut chat = Conversation::new(Some("m".to_string()), Some("   ".to_string()));
+        assert_eq!(chat.system, None);
+        let (first, _) = chat.begin_turn("one");
+        chat.apply(delta(first, 5, Delta::Reasoning("secret".to_string())));
+        chat.apply(delta(first, 6, Delta::Text("1".to_string())));
+        chat.apply(NetEvent::Ended {
+            turn: first,
+            millis: 9,
+            end: TurnEnd::Stopped,
+        });
+        chat.notice("a note", false);
+        let (second, messages) = chat.begin_turn("two");
+        assert_eq!(second, 2);
+        let flat: Vec<(&str, &str)> = messages
+            .iter()
+            .map(|message| (message.role, message.content.as_str()))
+            .collect();
+        assert_eq!(flat, [("user", "one"), ("assistant", "1"), ("user", "two")]);
+    }
+
+    #[test]
+    fn events_of_other_turns_and_finished_turns_are_dropped() {
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        let (turn, _) = chat.begin_turn("hi");
+        assert!(!chat.apply(delta(turn + 1, 1, Delta::Text("x".to_string()))));
+        assert!(chat.apply(NetEvent::Ended {
+            turn,
+            millis: 5,
+            end: TurnEnd::Failed("HTTP 500: boom".to_string())
+        }));
+        assert!(!chat.apply(delta(turn, 6, Delta::Text("late".to_string()))));
+        let Some(Item::Reply(reply)) = chat.items.last() else {
+            panic!("the last item is the reply");
+        };
+        assert_eq!(reply.phase, Phase::Failed("HTTP 500: boom".to_string()));
+        assert_eq!(reply.text, "");
+        // An empty failed reply is not sent back to the model.
+        assert_eq!(chat.wire_messages().len(), 1);
+    }
+
+    #[test]
+    fn the_model_list_sets_the_model_only_when_none_was_chosen() {
+        let mut chat = Conversation::new(None, None);
+        assert!(chat.apply(NetEvent::Models(Ok(vec![
+            info("a", true, Some(4096)),
+            info("b", false, None)
+        ]))));
+        assert_eq!(chat.model.as_deref(), Some("a"));
+        assert!(chat.live_stats());
+        assert_eq!(chat.context_window(), Some(4096));
+        let mut chosen = Conversation::new(Some("mine".to_string()), None);
+        chosen.apply(NetEvent::Models(Ok(vec![info("a", true, None)])));
+        assert_eq!(chosen.model.as_deref(), Some("mine"));
+        assert_eq!(chosen.models.len(), 1);
+        // The chosen model is not in the list: nothing is known about it.
+        assert!(!chosen.live_stats() && chosen.context_window().is_none());
+        let mut offline = Conversation::new(None, None);
+        offline.apply(NetEvent::Models(Err("cannot reach x".to_string())));
+        assert_eq!(offline.offline.as_deref(), Some("cannot reach x"));
+        assert_eq!(
+            offline.items,
+            [Item::Notice {
+                text: "cannot reach x".to_string(),
+                error: true
+            }]
+        );
+    }
+
+    #[test]
+    fn counts_and_durations_print_compactly() {
+        assert_eq!(compact_count(0), "0");
+        assert_eq!(compact_count(950), "950");
+        assert_eq!(compact_count(1_000), "1K");
+        assert_eq!(compact_count(12_340), "12.3K");
+        assert_eq!(compact_count(1_200_000), "1.2M");
+        assert_eq!(seconds(1_449), "1.4 s");
+        assert_eq!(seconds(0), "0.0 s");
+    }
+
+    #[test]
+    fn speeds_are_live_while_the_reply_streams() {
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        let (turn, _) = chat.begin_turn("hi");
+        let progress = |processed, time_ms| {
+            Delta::Progress(Progress {
+                total: 4000,
+                cache: 1000,
+                processed,
+                time_ms,
+            })
+        };
+        // Prompt processing: 1,500 new tokens in 5,000 ms.
+        chat.apply(delta(turn, 5000, progress(2500, 5000)));
+        let reply = chat.active_reply().unwrap();
+        assert_eq!(reply.prompt_total(), Some(4000));
+        assert_eq!(
+            reply.prompt_speed(),
+            Some(Rate {
+                per_second: 300.0,
+                estimated: false
+            })
+        );
+        assert!(reply.server_processed_prompt());
+        assert_eq!(reply.speed(), None);
+        assert_eq!(reply.generated(), None);
+        // No server timings: the text pieces give an estimate. Three pieces, the first at
+        // 10,000 ms and the newest at 10,100 ms: two intervals in 100 ms.
+        chat.apply(delta(turn, 10_000, Delta::Reasoning("a".to_string())));
+        assert_eq!(chat.active_reply().unwrap().speed(), None);
+        chat.apply(delta(turn, 10_050, Delta::Reasoning("b".to_string())));
+        chat.apply(delta(turn, 10_100, Delta::Text("c".to_string())));
+        let reply = chat.active_reply().unwrap();
+        assert_eq!(
+            reply.speed(),
+            Some(Rate {
+                per_second: 20.0,
+                estimated: true
+            })
+        );
+        assert_eq!(reply.speed().unwrap().label(), "~20.0 tok/s");
+        assert_eq!(reply.generated(), Some((3, true)));
+        // Server timings replace the estimate at once.
+        chat.apply(delta(
+            turn,
+            10_150,
+            Delta::Timings(Timings {
+                prompt_tokens: 3000,
+                prompt_speed: 310.5,
+                predicted_tokens: 4,
+                speed: 26.0,
+                draft: None,
+            }),
+        ));
+        let reply = chat.active_reply().unwrap();
+        assert_eq!(reply.speed().unwrap().label(), "26.0 tok/s");
+        assert_eq!(reply.generated(), Some((4, false)));
+        // The progress report still describes the prompt (3,000 of 4,000 were new).
+        chat.apply(delta(turn, 10_150, progress(4000, 9600)));
+        assert_eq!(
+            chat.active_reply().unwrap().prompt_speed().unwrap().label(),
+            "312.5 tok/s"
+        );
+    }
+
+    #[test]
+    fn a_server_that_reports_the_prompt_as_cached_gets_a_wait_based_estimate() {
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        let cached = |total, time_ms| {
+            Delta::Progress(Progress {
+                total,
+                cache: total - 1,
+                processed: total,
+                time_ms,
+            })
+        };
+        // First turn: 5,300 prompt tokens, first stream event after 9,500 ms.
+        let (turn, _) = chat.begin_turn("long prompt");
+        chat.apply(delta(turn, 9500, cached(5300, 92)));
+        let reply = chat.active_reply().unwrap();
+        assert!(!reply.server_processed_prompt());
+        let speed = reply.prompt_speed().unwrap();
+        assert!(speed.estimated);
+        assert_eq!(speed.label(), "~557.9 tok/s");
+        chat.apply(delta(turn, 9600, Delta::Text("ok".to_string())));
+        chat.apply(delta(
+            turn,
+            9700,
+            Delta::Usage {
+                prompt_tokens: 5300,
+                completion_tokens: 100,
+            },
+        ));
+        chat.apply(NetEvent::Ended {
+            turn,
+            millis: 9700,
+            end: TurnEnd::Complete,
+        });
+        // Second turn: the conversation held 5,400 tokens; 5,450 arrive, so 50 are new.
+        let (turn, _) = chat.begin_turn("short follow-up");
+        let reply = chat.active_reply().unwrap();
+        // The first request held 11 characters for 5,300 tokens; this one adds the answer
+        // and the follow-up: 2 + 15 characters.
+        assert_eq!(
+            (reply.prior_prompt, reply.sent_chars, reply.fresh_chars),
+            (5300, 28, 17)
+        );
+        // While nothing has come back: the estimate from the new characters over the wait.
+        let ratio = chat.chars_per_token();
+        assert!((ratio - 1.0).abs() < 1e-9, "{ratio}");
+        let (tokens, speed) = reply.prompt_live(200, 3.6).unwrap();
+        assert_eq!((tokens, speed.label().as_str()), (5, "~25.0 tok/s"));
+        assert_eq!(reply.prompt_live(50, 3.6), None);
+        chat.apply(delta(turn, 250, cached(5450, 40)));
+        // The server told the total: 150 tokens are new, and they took 250 ms.
+        let reply = chat.active_reply().unwrap();
+        assert_eq!(reply.prompt_fresh(), Some(150));
+        assert_eq!(reply.prompt_speed().unwrap().label(), "~600.0 tok/s");
+        assert_eq!(reply.prompt_live(300, 3.6), None);
+    }
+}

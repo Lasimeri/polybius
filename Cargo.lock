@@ -296,10 +296,22 @@ dependencies = [
 name = "polybius"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
+ "zc-adapters",
+ "zc-aisdk",
+ "zc-contracts",
+ "zc-core",
+ "zc-json",
+ "zc-libs",
  "zc-net",
+ "zc-regex",
  "zc-rt",
+ "zc-schema",
+ "zc-shared",
  "zc-term",
+ "zc-testkit",
+ "zc-tui",
 ]
 
 [[package]]

@@ -12,7 +12,21 @@ build = "build.rs"
 zc-term = { path = "../zc-term" }
 zc-net = { path = "../zc-net" }
 zc-rt = { path = "../zc-rt" }
+zc-json = { path = "../zc-json" }
+zc-regex = { path = "../zc-regex" }
+zc-schema = { path = "../zc-schema" }
+zc-libs = { path = "../zc-libs" }
+zc-aisdk = { path = "../zc-aisdk" }
+zc-shared = { path = "../zc-shared" }
+zc-contracts = { path = "../zc-contracts" }
+zc-core = { path = "../zc-core" }
+zc-adapters = { path = "../zc-adapters" }
+zc-tui = { path = "../zc-tui" }
+serde.workspace = true
 serde_json.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+zc-testkit = { path = "../zc-testkit" }

@@ -2,9 +2,23 @@
 
 A Rust port of [ZCodium](https://github.com/ZCodium-project/ZCodium) (itself a fork of ZCode), an AI coding agent, as one program with a hand-written terminal interface.
 
-**Status: work in progress. The foundation crates exist and are tested; the agent itself (turn loop, tools, CLI, chat screen) is not ported yet, so there is nothing to use.**
+**Status: work in progress. What runs today is a chat screen that talks to one model; the agent itself (turn loop, tools, permissions, sessions) is not ported yet.**
 
-**The first porting wave is in:** the shared types and wire schemas, the contracts, the provider configuration and the string tables are ported, and the whole workspace builds. On 2026-11-25 `cargo clippy --workspace --all-targets` was clean and `cargo test --workspace` gave 2,524 passed, 0 failed, 2 ignored.
+**The first porting wave is in:** the shared types and wire schemas, the contracts, the provider configuration and the string tables are ported, and the whole workspace builds. On 2026-11-25 `cargo clippy --workspace --all-targets` was clean and `cargo test --workspace` gave 2,607 passed, 0 failed, 2 ignored.
+
+## The chat screen
+
+```
+cargo run --offline --locked -p polybius -- chat --base-url http://127.0.0.1:8080/v1
+```
+
+`polybius chat` is a terminal chat with one model over the OpenAI chat-completions wire format (a local llama.cpp server, for example), drawn with the hand-written terminal engine in the layout of the original TUI. It is the model alone: no tools and no saved sessions yet.
+
+- Streaming answers as markdown, thinking as rows that fold and unfold (F3 for all, a click for one).
+- Live numbers: tokens and tokens per second while generating, prompt speed, context use. With a llama.cpp server it reads the server's own timings.
+- `/` at the start of a message opens the command list: up and down select, tab fills, enter runs.
+- Without `--system`, the text of `~/CLAUDE.md` or `~/AGENTS.md` is the system prompt.
+- `polybius chat --check` asks the endpoint for its models and prints them, without opening the screen.
 
 ## What is here
 
@@ -21,7 +35,8 @@ A Rust port of [ZCodium](https://github.com/ZCodium-project/ZCodium) (itself a f
 | `crates/zc-shared` | ported: shared types, settings, both versions of the app-server wire protocol schemas |
 | `crates/zc-contracts` | ported: port traits, events and their reducer, tool input shapes, stored message shapes |
 | `crates/zc-provider`, `zc-provider-node`, `zc-i18n` | ported: provider configuration and registry, built-in provider cache, string tables |
-| `crates/zc-aisdk` | empty slots: replacement of the AI SDK subset the model adapters call (in progress) |
+| `crates/zc-aisdk` | replacement of the AI SDK subset the model adapters call: language model interface, OpenAI-compatible chat provider, the text stream loop, tools, retries; the Anthropic and OpenAI responses providers are still to come |
+| `crates/polybius` | the binary: the chat screen (`chat*.rs`) and three verification commands |
 | `crates/zc-adapters`, `zc-core`, `zc-bootstrap`, `zc-cli`, `zc-tui`, `zc-dwf`, `zc-services` | generated skeleton: one empty Rust module per TypeScript file still to port |
 | `lanes/` | working notes of the porting lanes (status, decisions, requests, scripts that pin values against the original) |
 

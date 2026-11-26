@@ -597,7 +597,9 @@ fn mouse(params: &[Vec<u32>], release: bool) -> Csi {
     }))
 }
 
-/// SS3 sequences: `ESC O [modifier] final` for cursor keys, Home, End and F1 to F4. Application
+/// SS3 sequences: `ESC O [modifier] final` for cursor keys, Home, End and F1 to F4, and
+/// `ESC O M`, which Konsole's default key table sends for Shift+Return (it is reported as
+/// Enter with `SHIFT`). The other application
 /// keypad finals are not decoded (the terminal is never put in application keypad mode), so
 /// `ESC O` followed by anything else is Alt+O and the following byte is read on its own.
 fn parse_ss3(b: &[u8]) -> Parsed {
@@ -610,10 +612,16 @@ fn parse_ss3(b: &[u8]) -> Parsed {
         };
         match c {
             b'0'..=b'9' if i < 8 => modifier = modifier * 10 + u32::from(c - b'0'),
-            b'A'..=b'D' | b'F' | b'H' | b'P'..=b'S' => break,
+            b'A'..=b'D' | b'F' | b'H' | b'M' | b'P'..=b'S' => break,
             _ => return alt_o,
         }
         i += 1;
+    }
+    if b[i] == b'M' {
+        // The keypad Enter of application keypad mode uses the same bytes; that mode is never
+        // switched on here, so on this side `ESC O M` can only be Konsole's Shift+Return.
+        let mods = Mods::from_csi_param(modifier) | Mods::SHIFT;
+        return Parsed::Event(i + 1, key(KeyCode::Enter, mods));
     }
     let code = match b[i] {
         b'A' => KeyCode::Up,
@@ -975,7 +983,13 @@ mod tests {
         expect(b"\x1bO5R", &[k(KeyCode::F(3), Mods::CTRL)]);
         // Application keypad finals are not decoded: Alt+O, then the byte on its own.
         expect(b"\x1bOp", &[k(KeyCode::Char('O'), Mods::ALT), ch('p')]);
-        expect(b"\x1bOM", &[k(KeyCode::Char('O'), Mods::ALT), ch('M')]);
+        expect(b"\x1bOq", &[k(KeyCode::Char('O'), Mods::ALT), ch('q')]);
+        // Konsole's Shift+Return.
+        expect(b"\x1bOM", &[k(KeyCode::Enter, Mods::SHIFT)]);
+        expect(
+            b"a\x1bOMb",
+            &[ch('a'), k(KeyCode::Enter, Mods::SHIFT), ch('b')],
+        );
         expect(
             b"\x1bO\x03",
             &[
