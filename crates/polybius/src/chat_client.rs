@@ -14,6 +14,7 @@ use zc_net::client::{Client, ClientOptions};
 use zc_net::fetch::{FetchRequest, fetch};
 use zc_rt::{CancelToken, Sender};
 
+use crate::chat_approval::ApprovalEvent;
 use crate::chat_parts::PartChange;
 
 /// Where the requests go.
@@ -176,6 +177,14 @@ pub enum NetEvent {
         millis: u64,
         /// How it ended.
         end: TurnEnd,
+    },
+    /// A tool call of the turn waits for the user, or stopped waiting (the approval queue and
+    /// status of the permission requester, `chat_approval`).
+    Approval {
+        /// The turn the event belongs to.
+        turn: u64,
+        /// The change.
+        event: ApprovalEvent,
     },
 }
 

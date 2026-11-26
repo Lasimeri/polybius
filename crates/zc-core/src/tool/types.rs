@@ -18,11 +18,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use zc_contracts::errors::index::CoreError;
 use zc_contracts::events::session_events::SessionEvent;
-use zc_contracts::interfaces::execution_port::ExecutionPort;
+use zc_contracts::interfaces::execution_port::{ExecutionPort, ExecutionShellSelection};
 use zc_contracts::interfaces::file_system_port::FileSystemPort;
 use zc_contracts::interfaces::session_port::RiskLevel;
 use zc_contracts::model::index::{JsonSchema, ModelMessageContent, ModelToolSideEffectScope};
 use zc_contracts::tools::contract::ToolContractDeclaration;
+
+use crate::tool::handlers::bash_background_lifecycle::BashBackgroundLifecycleExecutionPort;
 use zc_rt::CancelToken;
 use zc_schema::schema::Schema;
 
@@ -121,6 +123,10 @@ pub struct ToolExecutionContext {
     pub emit_event: Option<ToolEventEmitter>,
     /// Runs child processes.
     pub execution_port: Option<Arc<dyn ExecutionPort>>,
+    /// The same port, when it can hand a Bash command to the background.
+    pub bash_background_lifecycle: Option<Arc<dyn BashBackgroundLifecycleExecutionPort>>,
+    /// The shell the Bash commands of the session run in, once it is chosen.
+    pub bash_shell_selection: Option<ExecutionShellSelection>,
     /// Reads and writes files.
     pub file_system_port: Option<Arc<dyn FileSystemPort>>,
     /// What the session's tools have read.
@@ -163,6 +169,8 @@ impl ToolExecutionContext {
             cancel,
             emit_event: None,
             execution_port: None,
+            bash_background_lifecycle: None,
+            bash_shell_selection: None,
             file_system_port: None,
             read_file_state: None,
             set_working_directory: None,

@@ -122,19 +122,33 @@ fn screen(chat: &Conversation, ui: &Ui, cols: u16, rows: u16) -> Vec<String> {
     grid.text_lines()
 }
 
-fn golden_read() -> Value {
+/// The Read definition of the golden request in the reference tree beside the repository. A
+/// public clone has no reference tree: the comparison is then skipped with a note on stderr,
+/// except when `ZC_REF_REQUIRED` is set, where a missing tree fails the test.
+fn golden_read() -> Option<Value> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../../ref/golden/req-001.json"
     );
-    let golden: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
-    golden["body"]["tools"]
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) => {
+            assert!(
+                std::env::var_os("ZC_REF_REQUIRED").is_none(),
+                "ZC_REF_REQUIRED is set and the golden request is missing: {path}: {error}"
+            );
+            eprintln!("skipped: no reference tree ({path}: {error})");
+            return None;
+        }
+    };
+    let golden: Value = serde_json::from_str(&text).unwrap();
+    let read = golden["body"]["tools"]
         .as_array()
         .unwrap()
         .iter()
         .find(|tool| tool["function"]["name"] == "Read")
-        .unwrap()
-        .clone()
+        .expect("Read is in the golden request");
+    Some(read.clone())
 }
 
 #[test]
@@ -228,7 +242,13 @@ fn two_steps_of_staged_reasoning_around_one_read_then_the_answer() {
         (&json!(0.5), &json!(0.95), &json!(64))
     );
     assert_eq!(body["stream_options"], json!({"include_usage": true}));
-    assert_eq!(body["tools"], json!([golden_read()]));
+    if let Some(read) = golden_read() {
+        assert!(
+            body["tools"]
+                .as_array()
+                .is_some_and(|tools| tools.contains(&read))
+        );
+    }
     assert_eq!(
         body["messages"],
         json!([{"role": "user", "content": "What do the notes say?"}])

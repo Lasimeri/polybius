@@ -9,28 +9,42 @@
 //! tool's own input check, the permission gate, the handler, the model content (an empty result
 //! becomes `(<tool> completed with no output)`), and the error texts the model reads.
 //!
-//! The permission gate is a seam ([`ToolPermissionGate`]): slice A ships [`ReadOnlyGate`], which
-//! allows read-only tools and refuses the rest; the permission service and the approval panel
-//! replace it without touching the loop. Not carried yet: hooks, the result budget's artifact
+//! The permission gate is a seam ([`ToolPermissionGate`]): [`DefaultModeGate`] makes ZCodium's
+//! default-mode decision (reads run; writes, edits and commands ask), and a call that asks goes to
+//! the [`ApprovalPrompter`] (the screen's approval panel, `chat_approval`). The permission service
+//! replaces the gate without touching the loop. Not carried yet: hooks, the result budget's artifact
 //! persistence and truncation (the Read handler caps its own output), tool timeouts (the Read
 //! handler is bounded by the file size), concurrent scheduling (calls run one after the other, in
 //! the order the model sent them, which is the order of ZCodium's non-concurrent batches).
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Map, Value};
 use zc_aisdk::tools::{ToolSet, tool};
 use zc_contracts::errors::index::CoreErrorType;
+use zc_contracts::interfaces::permission_port::{
+    PermissionApprovalMode, PermissionRuleValue, PermissionRuleset,
+};
+use zc_contracts::interfaces::session_port::RiskLevel;
 use zc_contracts::model::index::{ModelMessageContent, model_message_content_to_text};
+use zc_contracts::tools::contract::ToolSideEffectScope;
+use zc_contracts::tools::tool_result_metadata::ToolResultDisplayPayload;
+use zc_core::tool::executor::result_display::create_tool_result_display;
+use zc_core::tool::handlers::bash_model_content::is_bash_output_provider_error;
+use zc_core::tool::handlers::edit::edit_tool_entry;
 use zc_core::tool::handlers::read::read_tool_entry;
+use zc_core::tool::handlers::write::write_tool_entry;
 use zc_core::tool::provider_visible_order::order_provider_visible_tool_contracts;
 use zc_core::tool::types::{
     ExecutableToolCall, ToolEntry, ToolEventEmitter, ToolExecutionContext,
-    ToolExecutionModelContext, ToolInputValidationContext, ToolInputValidationResult,
+    ToolExecutionModelContext, ToolHandlerFailure, ToolInputValidationContext,
+    ToolInputValidationResult,
 };
+use zc_regex::JsRegex;
 use zc_rt::CancelToken;
 use zc_schema::issue::{Issue, IssueCode, PathSegment};
-use zc_tui::app_model::{ToolPartStatus, ToolTranscriptPart};
+use zc_tui::app_model::{ToolPartStatus, ToolResultDisplay, ToolTranscriptPart};
+use zc_tui::app_tool_diff_display::format_file_diff_display;
 use zc_tui::app_tool_transcript::{ToolPartPatch, build_tool_transcript_projection};
 
 use crate::chat_parts::{ModelToolResult, ToolCall};
@@ -46,6 +60,22 @@ pub struct ToolPermissionRequest<'a> {
     pub working_directory: &'a str,
 }
 
+/// Why the gate asks: the fields of the permission decision that travel in the broker request
+/// (`PermissionDecisionResult` of permission/service.ts).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PermissionAsk {
+    /// The decision's reason (`Tool has side effects and requires approval`).
+    pub reason: Option<String>,
+    /// The rule that decided (`mode.build.sideEffect`).
+    pub rule_id: String,
+    /// The risk of the call.
+    pub risk_level: RiskLevel,
+    /// What the call may touch.
+    pub side_effect_scope: ToolSideEffectScope,
+    /// `user-once`: the approval cannot be remembered.
+    pub approval_mode: Option<PermissionApprovalMode>,
+}
+
 /// The gate's answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToolPermissionAnswer {
@@ -57,7 +87,7 @@ pub enum ToolPermissionAnswer {
         message: String,
     },
     /// The user decides: the executor asks the [`ApprovalPrompter`].
-    Ask,
+    Ask(PermissionAsk),
 }
 
 /// Decides whether a tool call may run (the executor's permission gate). It runs on the turn's
@@ -69,30 +99,198 @@ pub trait ToolPermissionGate: Send + Sync {
 
 /// Asks the user about a call the gate could not decide. It runs on the turn's worker thread and
 /// may block until the user answers (the screen stays live: it runs on its own thread); it must
-/// return promptly once `cancel` fires (Escape).
+/// return promptly once `cancel` fires.
 pub trait ApprovalPrompter: Send + Sync {
     /// The user's answer: `Allow` or `Deny`.
     fn ask(
         &self,
         request: &ToolPermissionRequest<'_>,
+        ask: &PermissionAsk,
         cancel: &CancelToken,
     ) -> ToolPermissionAnswer;
 }
 
-/// Slice A's gate: read-only, non-destructive tools that need no approval run; everything else
-/// would need the user, and the screen cannot ask yet.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct ReadOnlyGate;
+/// The permission decision of ZCodium's default mode (`build`), as `PermissionService
+/// .checkPermission` makes it for the tools the screen offers: a tool that needs the user's
+/// interaction asks; a tool that always asks asks; a rule of the project's allow list (what
+/// "Always allow in this project" remembered) allows; then the build-mode rules: read-only tools
+/// without approval run, critical and high risk ask, low-risk session-local state runs, side
+/// effects ask, the rest runs. The reasons and rule ids are the original's.
+///
+/// Interim: the permission service itself (plan, edit, yolo, guarded and auto modes, the
+/// project's deny and ask rules, the plan-mode transition tools, the preapproved WebFetch hosts
+/// and workflow drafts, session rules, hooks) replaces this gate with the permission core.
+#[derive(Clone)]
+pub struct DefaultModeGate {
+    project_permission: Arc<Mutex<PermissionRuleset>>,
+}
 
-impl ToolPermissionGate for ReadOnlyGate {
-    fn decide(&self, request: &ToolPermissionRequest<'_>) -> ToolPermissionAnswer {
-        let metadata = &request.entry.metadata;
-        if metadata.read_only && !metadata.destructive && !metadata.needs_approval {
-            ToolPermissionAnswer::Allow
-        } else {
-            ToolPermissionAnswer::Ask
-        }
+impl DefaultModeGate {
+    /// The gate over the project's rules.
+    pub fn new(project_permission: Arc<Mutex<PermissionRuleset>>) -> DefaultModeGate {
+        DefaultModeGate { project_permission }
     }
+}
+
+/// The capability the permission service resolves for an entry without a runtime capability
+/// (`resolveRuntimePermissionCapability` + `resolveCapability`): the permission spec wins over
+/// the metadata.
+struct ResolvedCapability {
+    always_ask: bool,
+    read_only: bool,
+    destructive: bool,
+    requires_user_interaction: bool,
+    side_effect_scope: ToolSideEffectScope,
+    risk_level: RiskLevel,
+    needs_approval: bool,
+}
+
+fn resolve_capability(entry: &ToolEntry) -> ResolvedCapability {
+    let permission = &entry.declaration.permission;
+    ResolvedCapability {
+        always_ask: permission.always_ask.is_some(),
+        read_only: entry.metadata.read_only,
+        destructive: entry.metadata.destructive,
+        requires_user_interaction: entry
+            .metadata
+            .requires_user_interaction
+            .unwrap_or(permission.side_effect_scope == ToolSideEffectScope::UserInteraction),
+        side_effect_scope: permission.side_effect_scope,
+        risk_level: permission.risk_level,
+        needs_approval: permission.needs_approval,
+    }
+}
+
+impl ToolPermissionGate for DefaultModeGate {
+    fn decide(&self, request: &ToolPermissionRequest<'_>) -> ToolPermissionAnswer {
+        let tool_name = request.call.name.as_str();
+        let capability = resolve_capability(request.entry);
+        let ask = |rule_id: &str, reason: String| {
+            ToolPermissionAnswer::Ask(PermissionAsk {
+                reason: Some(reason),
+                rule_id: rule_id.to_string(),
+                risk_level: capability.risk_level,
+                side_effect_scope: capability.side_effect_scope,
+                approval_mode: None,
+            })
+        };
+        if capability.requires_user_interaction {
+            return ask(
+                "tool.userInteraction",
+                format!("Tool {tool_name} requires user interaction"),
+            );
+        }
+        if capability.always_ask {
+            return ask(
+                "tool.alwaysAsk",
+                format!("Tool {tool_name} always requires explicit approval"),
+            );
+        }
+        let rules = self
+            .project_permission
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .allow
+            .clone()
+            .unwrap_or_default();
+        if rules
+            .iter()
+            .any(|rule| matches_rule(rule, tool_name, &request.call.input))
+        {
+            return ToolPermissionAnswer::Allow;
+        }
+        if capability.read_only && !capability.destructive && !capability.needs_approval {
+            return ToolPermissionAnswer::Allow;
+        }
+        if capability.risk_level == RiskLevel::Critical {
+            return ask(
+                "mode.build.criticalRisk",
+                "Critical risk tools require explicit approval".to_string(),
+            );
+        }
+        if capability.risk_level == RiskLevel::High {
+            return ask(
+                "mode.build.highRisk",
+                "High risk tools require explicit approval".to_string(),
+            );
+        }
+        if capability.side_effect_scope == ToolSideEffectScope::Session
+            && capability.risk_level == RiskLevel::Low
+            && !capability.destructive
+            && !capability.needs_approval
+        {
+            return ToolPermissionAnswer::Allow;
+        }
+        if capability.needs_approval
+            || capability.destructive
+            || capability.side_effect_scope != ToolSideEffectScope::None
+        {
+            return ask(
+                "mode.build.sideEffect",
+                "Tool has side effects and requires approval".to_string(),
+            );
+        }
+        ToolPermissionAnswer::Allow
+    }
+}
+
+/// `matchesRule` of the permission service: the rule's tool (a Write call also matches an Edit
+/// rule), then its content against the input's subject (`ruleSubjects`: the input itself when it
+/// is a string, else its first string field among `command`, `url`, `file_path`, `path`,
+/// `pattern`, `patch_text`). Not carried: WebFetch's domain subjects (WebFetch is not offered)
+/// and the official Computer Use group rule (no entry of the screen carries that group).
+fn matches_rule(rule: &PermissionRuleValue, tool_name: &str, input: &Value) -> bool {
+    if rule.tool_name != tool_name && !(tool_name == "Write" && rule.tool_name == "Edit") {
+        return false;
+    }
+    let Some(content) = &rule.rule_content else {
+        return true;
+    };
+    let subject = match input {
+        Value::String(text) => Some(text.as_str()),
+        Value::Object(record) => [
+            "command",
+            "url",
+            "file_path",
+            "path",
+            "pattern",
+            "patch_text",
+        ]
+        .iter()
+        .find_map(|key| record.get(*key).and_then(Value::as_str)),
+        _ => None,
+    };
+    subject.is_some_and(|subject| matches_rule_content(subject, content))
+}
+
+/// `matchesRuleContent`: `prefix:*` matches the prefix alone or followed by a space or a tab;
+/// `*` elsewhere is a wildcard over the whole subject (`wildcardToRegExp`, a JavaScript
+/// regular expression without flags); anything else matches exactly.
+fn matches_rule_content(subject: &str, rule_content: &str) -> bool {
+    if let Some(prefix) = rule_content.strip_suffix(":*") {
+        return subject == prefix
+            || subject.starts_with(&format!("{prefix} "))
+            || subject.starts_with(&format!("{prefix}\t"));
+    }
+    if rule_content.contains('*') {
+        let escaped: Vec<String> = rule_content
+            .split('*')
+            .map(|part| {
+                part.chars()
+                    .flat_map(|c| {
+                        let special = ".*+?^${}()|[]\\".contains(c);
+                        special
+                            .then_some('\\')
+                            .into_iter()
+                            .chain(std::iter::once(c))
+                    })
+                    .collect()
+            })
+            .collect();
+        return JsRegex::new(&format!("^{}$", escaped.join(".*")), "")
+            .is_ok_and(|pattern| pattern.is_match(subject));
+    }
+    subject == rule_content
 }
 
 /// The outcome of one call: what the model reads and how the row changes.
@@ -115,13 +313,17 @@ pub struct ChatTools {
 }
 
 impl ChatTools {
-    /// The tools of slice A (Read) for `session`, behind [`ReadOnlyGate`].
+    /// The tools of the screen for `session`, behind [`DefaultModeGate`] and without a prompter
+    /// (a call that asks is denied until [`ChatTools::set_prompter`] installs one).
     pub fn new(session: ChatSession) -> ChatTools {
         ChatTools {
-            entries: vec![read_tool_entry()],
+            entries: [read_tool_entry(), write_tool_entry(), edit_tool_entry()]
+                .into_iter()
+                .chain(crate::chat_tools_exec::entries())
+                .collect(),
+            gate: Arc::new(DefaultModeGate::new(session.project_permission.clone())),
             session,
             model_context: ToolExecutionModelContext::default(),
-            gate: Arc::new(ReadOnlyGate),
             prompter: None,
         }
     }
@@ -201,7 +403,7 @@ impl ChatTools {
         let projection = build_tool_transcript_projection(
             &call.name,
             &call.input,
-            Some(&self.session.working_directory),
+            Some(&self.session.current_directory()),
         );
         ToolCall {
             view: ToolTranscriptPart {
@@ -279,22 +481,32 @@ impl ChatTools {
                 handler_failure.message,
             );
         }
+        let current_directory = self.session.current_directory();
         let request = ToolPermissionRequest {
             call,
             entry,
-            working_directory: &self.session.working_directory,
+            working_directory: &current_directory,
         };
-        let mut answer = self.gate.decide(&request);
-        if answer == ToolPermissionAnswer::Ask {
-            answer = match &self.prompter {
-                Some(prompter) => prompter.ask(&request, cancel),
-                None => ToolPermissionAnswer::Deny {
-                    message: format!("Permission denied for {tool_name}"),
-                },
-            };
-        }
-        if let ToolPermissionAnswer::Deny { message } = answer {
-            return failure(message.clone(), message);
+        let denied = |message: String| failure(message.clone(), message);
+        match self.gate.decide(&request) {
+            ToolPermissionAnswer::Allow => {}
+            ToolPermissionAnswer::Deny { message } => return denied(message),
+            ToolPermissionAnswer::Ask(ask) => {
+                let answer = match &self.prompter {
+                    Some(prompter) => prompter.ask(&request, &ask, cancel),
+                    None => ToolPermissionAnswer::Deny {
+                        message: format!("Permission denied for {tool_name}"),
+                    },
+                };
+                match answer {
+                    ToolPermissionAnswer::Allow => {}
+                    ToolPermissionAnswer::Deny { message } => return denied(message),
+                    // A prompter that cannot decide denies, as a request without a broker does.
+                    ToolPermissionAnswer::Ask(_) => {
+                        return denied(format!("Permission denied for {tool_name}"));
+                    }
+                }
+            }
         }
         if cancel.is_cancelled() {
             let message = "Tool execution cancelled".to_string();
@@ -303,15 +515,36 @@ impl ChatTools {
         let mut context = ToolExecutionContext::new(
             call.id.clone(),
             self.session.session_id.clone(),
-            self.session.working_directory.clone(),
+            current_directory.clone(),
             self.session.workspace_root.clone(),
             cancel.clone(),
         );
         context.file_system_port = Some(self.session.file_system.clone());
         context.read_file_state = Some(self.session.read_file_state.clone());
+        context.execution_port = self.session.exec.execution.clone();
+        context.bash_background_lifecycle = self.session.exec.bash_background.clone();
+        context.set_working_directory = Some(self.session.working_directory_setter());
         context.emit_event = emit_event;
         match (entry.handler)(&call.input, &context) {
+            // The executor races the handler with the call's signal (timeout.ts
+            // `executeWithTimeout`): a call cancelled while its handler ran fails with the
+            // entry's cancellation text, whatever the handler returned afterwards.
+            Ok(_) if cancel.is_cancelled() => {
+                let message = entry.declaration.cancellation.user_visible_message.clone();
+                failure(message.clone(), message)
+            }
             Ok(output) => {
+                if let Some(handler_failure) = tool_handler_failure(&output) {
+                    // An expected failure the handler returned: the model reads it in the
+                    // tool_use_error envelope, the row shows the bare message.
+                    return failure(
+                        format!(
+                            "<tool_use_error>{}</tool_use_error>",
+                            handler_failure.message
+                        ),
+                        handler_failure.message,
+                    );
+                }
                 let content = match &entry.format_model_content {
                     Some(format) => format(&output),
                     None => ModelMessageContent::Text(match &output {
@@ -332,6 +565,7 @@ impl ChatTools {
                     },
                     patch: ToolPartPatch {
                         status: Some(ToolPartStatus::Completed),
+                        result_display: result_display(&tool_name, &output),
                         ..ToolPartPatch::default()
                     },
                 }
@@ -363,17 +597,57 @@ fn failure(content: String, row_error: String) -> ToolOutcome {
     }
 }
 
-/// `isErrorForToolResult` for a successful call: an explicit `isError` / `is_error` flag of the
-/// output.
-fn is_error_output(_tool_name: &str, output: &Value) -> bool {
+/// `isToolHandlerFailure` (executor/errors.ts): an output `{ result: false, errorCode, message }`
+/// with a finite numeric code and a string message is an expected failure, not a result.
+fn tool_handler_failure(output: &Value) -> Option<ToolHandlerFailure> {
+    let record = output.as_object()?;
+    if record.get("result") != Some(&Value::Bool(false)) {
+        return None;
+    }
+    let error_code = record
+        .get("errorCode")?
+        .as_f64()
+        .filter(|code| code.is_finite())?;
+    let message = record.get("message")?.as_str()?;
+    Some(ToolHandlerFailure {
+        result: false,
+        error_code: error_code as i64,
+        message: message.to_string(),
+    })
+}
+
+/// The row's display of a result: the file diff of `createToolResultDisplay`, as the terminal
+/// UI formats it (`resultDisplayFromPayload`: only `kind: "file_diff"` is drawn).
+fn result_display(tool_name: &str, output: &Value) -> Option<ToolResultDisplay> {
+    let payload = create_tool_result_display(tool_name, output)?;
+    let ToolResultDisplayPayload::FileDiff(_) = &payload else {
+        return None;
+    };
+    let value = serde_json::to_value(&payload).ok()?;
+    Some(format_file_diff_display(value.as_object()?))
+}
+
+/// `isErrorForToolResult` (runtime/helpers/tool-result.ts) for a successful call: an explicit
+/// boolean `isError` (else `is_error`) of the output decides; for Bash with a boolean
+/// `interrupted`, a provider-error status (a failed non-zero exit without a non-error reading)
+/// or the interruption makes it an error; anything else is not one.
+fn is_error_output(tool_name: &str, output: &Value) -> bool {
     let Some(record) = output.as_object() else {
         return false;
     };
-    record
+    let explicit = record
         .get("isError")
-        .or_else(|| record.get("is_error"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+        .filter(|flag| !flag.is_null())
+        .or_else(|| record.get("is_error"));
+    if let Some(Value::Bool(flag)) = explicit {
+        return *flag;
+    }
+    if tool_name == "Bash"
+        && let Some(Value::Bool(interrupted)) = record.get("interrupted")
+    {
+        return is_bash_output_provider_error(output) || *interrupted;
+    }
+    false
 }
 
 /// `formatToolInputValidationError` (core/src/tool/input-validation-model-content.ts) over zod
@@ -473,31 +747,302 @@ mod tests {
         ChatTools::new(ChatSession::new("/nonexistent-polybius-test-dir"))
     }
 
-    #[test]
-    fn the_read_definition_is_the_golden_one() {
-        let set = tools().tool_set();
-        assert_eq!(set.len(), 1);
-        let (name, definition) = &set[0];
-        assert_eq!(name, "Read");
-        let golden_path = concat!(
+    /// The tool definition `name` of the golden request in the reference tree beside the
+    /// repository. A public clone has no reference tree: the caller then skips its comparison
+    /// with a note on stderr, except when `ZC_REF_REQUIRED` is set, where a missing tree fails.
+    fn golden_tool(name: &str) -> Option<Value> {
+        let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../../ref/golden/req-001.json"
         );
-        let golden: Value =
-            serde_json::from_str(&std::fs::read_to_string(golden_path).unwrap()).unwrap();
-        let read = golden["body"]["tools"]
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) => {
+                assert!(
+                    std::env::var_os("ZC_REF_REQUIRED").is_none(),
+                    "ZC_REF_REQUIRED is set and the golden request is missing: {path}: {error}"
+                );
+                eprintln!("skipped: no reference tree ({path}: {error})");
+                return None;
+            }
+        };
+        let golden: Value = serde_json::from_str(&text).expect("the golden request is JSON");
+        let tool = golden["body"]["tools"]
             .as_array()
-            .unwrap()
+            .expect("the golden request has tools")
             .iter()
-            .find(|tool| tool["function"]["name"] == "Read")
-            .unwrap();
+            .find(|tool| tool["function"]["name"] == name)
+            .unwrap_or_else(|| panic!("{name} is in the golden request"));
+        Some(tool.clone())
+    }
+
+    /// The offered definition of `name` equals the golden request's, description and schema.
+    fn assert_golden_definition(name: &str) {
+        let set = tools().tool_set();
+        let (_, definition) = set
+            .iter()
+            .find(|(offered, _)| offered == name)
+            .unwrap_or_else(|| panic!("{name} is offered"));
+        let Some(golden) = golden_tool(name) else {
+            return;
+        };
         assert_eq!(
             definition.description.as_deref(),
-            read["function"]["description"].as_str()
+            golden["function"]["description"].as_str(),
+            "description of {name}"
         );
         assert_eq!(
             zc_json::stringify::to_string(&definition.input_schema),
-            zc_json::stringify::to_string(&read["function"]["parameters"])
+            zc_json::stringify::to_string(&golden["function"]["parameters"]),
+            "parameters of {name}"
+        );
+    }
+
+    #[test]
+    fn the_read_definition_is_the_golden_one() {
+        assert_golden_definition("Read");
+    }
+
+    #[test]
+    fn the_write_and_edit_definitions_are_the_golden_ones() {
+        assert_golden_definition("Write");
+        assert_golden_definition("Edit");
+    }
+
+    fn ask(tool: &ChatTools, name: &str, input: Value) -> ToolPermissionAnswer {
+        let call = ExecutableToolCall {
+            id: "c".to_string(),
+            name: name.to_string(),
+            input,
+        };
+        let entry = tool.find(name).expect("the tool exists");
+        tool.gate.decide(&ToolPermissionRequest {
+            call: &call,
+            entry,
+            working_directory: "/w",
+        })
+    }
+
+    /// The decisions of the original's permission service in the default (build) mode
+    /// (lanes/t3/approval_probe.ts, `decision` and `rule` lines). Bash is represented by an
+    /// entry with Bash's permission spec (high risk, system scope), as the command tool asks
+    /// for a command it cannot prove read-only.
+    #[test]
+    fn the_default_mode_decides_as_the_original() {
+        let mut tools = tools();
+        let mut bash = write_tool_entry();
+        bash.metadata.name = "Bash".to_string();
+        bash.declaration.permission.risk_level = RiskLevel::High;
+        bash.declaration.permission.side_effect_scope = ToolSideEffectScope::System;
+        tools.register(bash);
+        assert_eq!(
+            ask(&tools, "Read", json!({"file_path": "/w/a.txt"})),
+            ToolPermissionAnswer::Allow
+        );
+        let side_effect = ToolPermissionAnswer::Ask(PermissionAsk {
+            reason: Some("Tool has side effects and requires approval".to_string()),
+            rule_id: "mode.build.sideEffect".to_string(),
+            risk_level: RiskLevel::Medium,
+            side_effect_scope: ToolSideEffectScope::Workspace,
+            approval_mode: None,
+        });
+        assert_eq!(
+            ask(
+                &tools,
+                "Write",
+                json!({"file_path": "/w/a.txt", "content": "x"})
+            ),
+            side_effect
+        );
+        assert_eq!(
+            ask(
+                &tools,
+                "Edit",
+                json!({"file_path": "/w/a.txt", "old_string": "x", "new_string": "y"})
+            ),
+            side_effect
+        );
+        let high = ToolPermissionAnswer::Ask(PermissionAsk {
+            reason: Some("High risk tools require explicit approval".to_string()),
+            rule_id: "mode.build.highRisk".to_string(),
+            risk_level: RiskLevel::High,
+            side_effect_scope: ToolSideEffectScope::System,
+            approval_mode: None,
+        });
+        assert_eq!(ask(&tools, "Bash", json!({"command": "make test"})), high);
+
+        let allow = |tool: &str, content: Option<&str>| {
+            *tools.session.project_permission.lock().unwrap() = PermissionRuleset {
+                allow: Some(vec![PermissionRuleValue {
+                    tool_name: tool.to_string(),
+                    rule_content: content.map(str::to_string),
+                }]),
+                ..PermissionRuleset::default()
+            };
+        };
+        let rows = [
+            ("Write", "/w/a.txt", ("Write", Some("/w/a.txt")), true),
+            ("Write", "/w/b.txt", ("Write", Some("/w/a.txt")), false),
+            ("Write", "/w/a.txt", ("Edit", Some("/w/a.txt")), true),
+            ("Edit", "/w/a.txt", ("Write", Some("/w/a.txt")), false),
+            ("Bash", "make test", ("Bash", Some("make test")), true),
+            ("Bash", "make test -j", ("Bash", Some("make test")), false),
+            ("Bash", "make test -j", ("Bash", Some("make:*")), true),
+            ("Bash", "make\ttest", ("Bash", Some("make:*")), true),
+            ("Bash", "makefoo", ("Bash", Some("make:*")), false),
+            (
+                "Bash",
+                "git push origin main",
+                ("Bash", Some("git push*")),
+                true,
+            ),
+            ("Bash", "anything", ("Bash", None), true),
+        ];
+        for (tool, subject, (rule_tool, content), allowed) in rows {
+            allow(rule_tool, content);
+            let input = if tool == "Bash" {
+                json!({"command": subject})
+            } else {
+                json!({"file_path": subject, "content": "x", "old_string": "x", "new_string": "y"})
+            };
+            assert_eq!(
+                ask(&tools, tool, input) == ToolPermissionAnswer::Allow,
+                allowed,
+                "{tool} {subject} under {rule_tool} {content:?}"
+            );
+        }
+    }
+
+    /// `isErrorForToolResult` as the original answers it (lanes/t3/tool_result_error_probe.ts).
+    #[test]
+    fn error_flags_of_successful_results_are_the_originals() {
+        let cases = [
+            (
+                "Bash",
+                json!({"interrupted": false, "status": "completed", "exitCode": 0}),
+                false,
+            ),
+            (
+                "Bash",
+                json!({"interrupted": true, "status": "completed", "exitCode": 0}),
+                true,
+            ),
+            (
+                "Bash",
+                json!({"interrupted": false, "status": "failed", "exitCode": 2}),
+                true,
+            ),
+            (
+                "Bash",
+                json!({"interrupted": false, "status": "failed", "exitCode": 1, "returnCodeInterpretation": "No matches found"}),
+                false,
+            ),
+            (
+                "Bash",
+                json!({"interrupted": false, "status": "failed", "exitCode": 1, "returnCodeInterpretation": "Some other text"}),
+                true,
+            ),
+            (
+                "Bash",
+                json!({"interrupted": false, "status": "failed", "exitCode": 0}),
+                false,
+            ),
+            (
+                "Bash",
+                json!({"interrupted": false, "status": "failed", "exitCode": "2"}),
+                false,
+            ),
+            ("Bash", json!({"status": "failed", "exitCode": 2}), false),
+            (
+                "Bash",
+                json!({"interrupted": "yes", "status": "failed", "exitCode": 2}),
+                false,
+            ),
+            ("Bash", json!({"interrupted": false, "isError": true}), true),
+            (
+                "Bash",
+                json!({"interrupted": true, "is_error": false}),
+                false,
+            ),
+            (
+                "Write",
+                json!({"interrupted": true, "status": "failed", "exitCode": 2}),
+                false,
+            ),
+            ("Read", json!({"isError": true}), true),
+            ("Read", json!("plain text"), false),
+            ("Read", json!([1, 2]), false),
+        ];
+        for (tool, output, expected) in cases {
+            assert_eq!(is_error_output(tool, &output), expected, "{tool} {output}");
+        }
+    }
+
+    /// A handler that returns after the call was cancelled: the call fails with the entry's
+    /// cancellation text (the executor's race with the signal), not with the handler's output.
+    #[test]
+    fn a_result_that_comes_after_the_cancel_is_the_cancellation() {
+        let mut tools = tools();
+        let mut slow = write_tool_entry();
+        slow.metadata.name = "Slow".to_string();
+        slow.metadata.read_only = true;
+        slow.declaration.permission.needs_approval = false;
+        slow.declaration.permission.side_effect_scope = ToolSideEffectScope::None;
+        slow.declaration.permission.risk_level = RiskLevel::Low;
+        slow.runtime_input_schema = None;
+        slow.declaration.cancellation.user_visible_message =
+            "Slow was cancelled and the child process was asked to stop".to_string();
+        slow.handler = Arc::new(|_input: &Value, context: &ToolExecutionContext| {
+            context.cancel.cancel(zc_rt::CancelReason::User);
+            Ok(json!({"interrupted": true}))
+        });
+        tools.register(slow);
+        let outcome = tools.execute(
+            &ExecutableToolCall {
+                id: "c".to_string(),
+                name: "Slow".to_string(),
+                input: json!({}),
+            },
+            &CancelToken::new(),
+            None,
+        );
+        assert_eq!(
+            outcome.result.content,
+            "Slow was cancelled and the child process was asked to stop"
+        );
+        assert!(outcome.result.is_error);
+        assert_eq!(outcome.patch.status, Some(ToolPartStatus::Failed));
+    }
+
+    /// An Edit failure reaches the model in the tool_use_error envelope; a successful Edit
+    /// carries its diff to the row.
+    #[test]
+    fn handler_failures_are_enveloped_and_diffs_reach_the_row() {
+        let failure = json!({"result": false, "errorCode": 8, "message": "String to replace not found in file.\nString: xyz"});
+        assert_eq!(
+            tool_handler_failure(&failure).map(|failure| failure.message),
+            Some("String to replace not found in file.\nString: xyz".to_string())
+        );
+        assert_eq!(tool_handler_failure(&json!({"result": true})), None);
+        assert_eq!(
+            tool_handler_failure(&json!({"result": false, "errorCode": "8", "message": "m"})),
+            None
+        );
+        let output = json!({"filePath": "/w/e.txt", "oldString": "delta", "newString": "DELTA", "originalFile": "alpha beta\ngamma beta\ndelta\n", "structuredPatch": [{"oldStart": 1, "oldLines": 3, "newStart": 1, "newLines": 3, "lines": [" alpha beta", " gamma beta", "-delta", "+DELTA"]}], "userModified": false, "replaceAll": false});
+        let display = result_display("Edit", &output).expect("a diff");
+        let texts: Vec<&str> = display
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                "   1  alpha beta",
+                "   2  gamma beta",
+                "   3 -delta",
+                "   3 +DELTA"
+            ]
         );
     }
 

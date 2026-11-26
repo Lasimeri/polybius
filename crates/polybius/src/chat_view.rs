@@ -40,13 +40,13 @@ pub const SPINNER_FRAMES: [&str; 10] = [
 /// Milliseconds per spinner frame.
 pub const SPINNER_FRAME_MS: u64 = 80;
 
-/// The slash commands of the interim chat screen: name and what it does.
+/// The slash commands of the chat screen: name and what it does.
 pub const COMMANDS: [(&str, &str); 7] = [
     ("/clear", "clear the conversation"),
     ("/model", "show the models, or switch: /model <id>"),
     (
         "/system",
-        "show, set or reload the system prompt: /system <text>",
+        "show the instructions; /system reload, or a custom system prompt: /system <text>",
     ),
     ("/copy", "copy the last answer to the clipboard"),
     ("/retry", "send the last prompt again"),
@@ -84,18 +84,52 @@ pub struct Ui {
     /// A panel drawn in place of the input box (the approval and question panels): while it
     /// is set, the input box is not drawn.
     pub panel: Option<BottomPanel>,
+    /// The names of the tools the model is offered (named on the empty screen).
+    pub tools: Vec<String>,
 }
 
-/// A panel in place of the input box: a rounded box with a title, one row per entry (cut to
-/// the width with `...`), each in its theme role.
+/// A panel in place of the input box, drawn as the original's approval panel: a rounded box
+/// with a title and one cell of padding all round, and its rows, each word-wrapped to the
+/// content width ([`panel_content_width`]) in the screen rows it was given.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BottomPanel {
     /// The title in the top border (`Approval required: Write`).
     pub title: String,
     /// The border's role (the original uses the warning colour for approvals).
     pub border: Role,
-    /// The rows and their roles.
-    pub rows: Vec<(String, Role)>,
+    /// The rows.
+    pub rows: Vec<PanelRow>,
+    /// The text of the status row while the panel is shown (`Approval required for Write.`).
+    pub status: Option<String>,
+}
+
+/// One row of a [`BottomPanel`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PanelRow {
+    /// The text.
+    pub text: String,
+    /// Its role.
+    pub role: Role,
+    /// The screen rows it takes (the wrapped text is cut or padded to this many).
+    pub height: u16,
+}
+
+/// Rows of a [`BottomPanel`] around its content: the border and the padding, above and below.
+pub const PANEL_CHROME_ROWS: u16 = 4;
+
+impl BottomPanel {
+    /// The height of the box.
+    pub fn height(&self) -> u16 {
+        self.rows
+            .iter()
+            .fold(PANEL_CHROME_ROWS, |sum, row| sum.saturating_add(row.height))
+    }
+}
+
+/// The columns of text inside a [`BottomPanel`] on a screen `cols` wide (the box takes the
+/// width of the input box; its border and padding take four).
+pub fn panel_content_width(cols: u16, sidebar: bool) -> usize {
+    metrics(cols, sidebar).bottom.saturating_sub(4)
 }
 
 impl Default for Ui {
@@ -113,6 +147,7 @@ impl Default for Ui {
             glow: None,
             flash: None,
             panel: None,
+            tools: Vec::new(),
         }
     }
 }
@@ -219,7 +254,7 @@ pub fn build(frame: &Frame<'_>) -> Node {
     // The input box (editor + frame + model line), or the panel that replaces it (rows +
     // frame).
     let box_rows = match &frame.ui.panel {
-        Some(panel) => panel.rows.len() as u16 + 2,
+        Some(panel) => panel.height(),
         None => editor_rows + 3,
     };
     // Shell padding (2), margin under the transcript (1), the box, status row (1), transcript
@@ -228,7 +263,7 @@ pub fn build(frame: &Frame<'_>) -> Node {
     let viewport = usize::from(frame.rows.saturating_sub(fixed));
 
     let lines = if frame.chat.items.is_empty() {
-        empty_lines(frame.chat, m.text, viewport, theme)
+        empty_lines(frame.chat, &frame.ui.tools, m.text, viewport, theme)
     } else {
         transcript_lines(frame.chat, m.text, theme, frame.ui)
     };
@@ -554,7 +589,13 @@ fn logo(frame: &Frame<'_>, rows: usize) -> Node {
 
 /// The empty transcript: two quiet lines in the middle of the viewport (the logo, which the
 /// original shows here, lives in the command bar).
-fn empty_lines(chat: &Conversation, width: usize, viewport: usize, theme: &Theme) -> Vec<Line> {
+fn empty_lines(
+    chat: &Conversation,
+    tools: &[String],
+    width: usize,
+    viewport: usize,
+    theme: &Theme,
+) -> Vec<Line> {
     let muted = theme.style(Role::TextMuted);
     let mut block: Vec<Vec<Span>> = Vec::new();
     let subtitle = match (&chat.model, &chat.offline) {
@@ -566,11 +607,13 @@ fn empty_lines(chat: &Conversation, width: usize, viewport: usize, theme: &Theme
         wrap::truncate_with_ellipsis(&subtitle, width),
         muted,
     )]);
+    let tools = if tools.is_empty() {
+        "none".to_string()
+    } else {
+        tools.join(", ")
+    };
     block.push(vec![Span::new(
-        wrap::truncate_with_ellipsis(
-            "tools: Read (the others follow); no saved sessions yet",
-            width,
-        ),
+        wrap::truncate_with_ellipsis(&format!("tools: {tools}; no saved sessions yet"), width),
         muted,
     )]);
 
@@ -578,7 +621,7 @@ fn empty_lines(chat: &Conversation, width: usize, viewport: usize, theme: &Theme
         block.push(vec![Span::new(
             wrap::truncate_with_ellipsis(
                 &format!(
-                    "system prompt: {label}, {} characters",
+                    "instructions: {label}, {} characters",
                     system.chars().count()
                 ),
                 width,
@@ -702,19 +745,15 @@ fn command_panel(
 
 /// A panel in place of the input box.
 fn bottom_panel(panel: &BottomPanel, inner: usize, theme: &Theme) -> Node {
-    let width = inner.saturating_sub(4);
-    let lines = panel
-        .rows
-        .iter()
-        .map(|(text, role)| {
-            Line::new(vec![Span::new(
-                wrap::truncate_with_ellipsis(text, width),
-                theme.style(*role),
-            )])
-        })
-        .collect();
+    let width = inner.saturating_sub(4).max(1);
+    let mut lines = Vec::new();
+    for row in &panel.rows {
+        let mut wrapped = wrap::wrap(&[Span::new(row.text.clone(), theme.style(row.role))], width);
+        wrapped.resize_with(usize::from(row.height), Line::empty);
+        lines.extend(wrapped);
+    }
     let border = theme.style(panel.border);
-    Node::boxed(Border::Rounded, Node::lines(lines).pad_xy(1, 0))
+    Node::boxed(Border::Rounded, Node::lines(lines).pad(1))
         .title(vec![Span::new(format!(" {} ", panel.title), border)])
         .border_style(border)
         .fill(theme.style(Role::BackgroundPanel))
@@ -780,7 +819,16 @@ fn status_row(frame: &Frame<'_>, inner: usize) -> Node {
     };
     let room = inner.saturating_sub(badge.chars().count() + 3);
     let mut left = vec![Span::plain(" ")];
-    if let Some(flash) = &frame.ui.flash {
+    let panel_status = frame
+        .ui
+        .panel
+        .as_ref()
+        .and_then(|panel| panel.status.as_ref());
+    if let Some(status) = panel_status {
+        // While the panel is open the keys are its own (Escape denies), so the status row says
+        // what it waits for instead of how to interrupt.
+        left.push(Span::new(status.clone(), theme.style(Role::Warning)));
+    } else if let Some(flash) = &frame.ui.flash {
         left.push(Span::new(flash.clone(), theme.style(Role::Success)));
     } else if let Some(reply) = frame.chat.active_reply() {
         let frame_text = SPINNER_FRAMES[frame.ui.spinner % SPINNER_FRAMES.len()];
@@ -983,18 +1031,20 @@ fn sidebar(frame: &Frame<'_>) -> Node {
         ),
         text,
     ));
-    lines.push(row(
-        "system",
-        match (&chat.system, &chat.system_label) {
-            (Some(system), Some(label)) => format!(
+    // The instruction file travels as the user's default instructions beside ZCodium's system
+    // prompt; a custom system prompt replaces the prompt's body instead.
+    let (label, value) = match (&chat.system, &chat.system_label) {
+        (Some(system), Some(label)) => (
+            "instructions",
+            format!(
                 "{label}, {} chars",
                 compact_count(system.chars().count() as u64)
             ),
-            (Some(system), None) => system.clone(),
-            (None, _) => "none".to_string(),
-        },
-        text,
-    ));
+        ),
+        (Some(system), None) => ("system", system.clone()),
+        (None, _) => ("instructions", "none".to_string()),
+    };
+    lines.push(row(label, value, text));
 
     lines.push(Line::empty());
     lines.push(section("Reply"));
@@ -1197,23 +1247,59 @@ mod tests {
 
     #[test]
     fn a_panel_takes_the_place_of_the_input_box() {
+        let row = |text: &str, role, height| PanelRow {
+            text: text.to_string(),
+            role,
+            height,
+        };
+        let mut panel = BottomPanel {
+            title: "Approval required: Write".to_string(),
+            border: Role::Warning,
+            rows: vec![
+                row("Allow once", Role::Accent, 1),
+                row(
+                    "a reason long enough to need a second row of this narrow box",
+                    Role::Text,
+                    2,
+                ),
+                row("Deny", Role::Text, 1),
+            ],
+            status: None,
+        };
+        assert_eq!(panel.height(), 8);
         let ui = Ui {
-            panel: Some(BottomPanel {
-                title: "Approval required: Write".to_string(),
-                border: Role::Warning,
-                rows: vec![
-                    ("Allow once".to_string(), Role::Accent),
-                    ("Deny".to_string(), Role::Text),
-                ],
-            }),
+            panel: Some(panel.clone()),
             ..Ui::default()
         };
-        let screen = render(&sample(), &ui, 100, 30);
-        assert!(find(&screen, "Approval required: Write").contains('\u{256d}'));
-        find(&screen, "Allow once");
+        let screen = render(&sample(), &ui, 80, 30);
+        let top = screen
+            .iter()
+            .position(|line| line.contains("Approval required: Write"))
+            .expect("the title row");
+        assert!(screen[top].contains('\u{256d}'));
+        // One row of padding, then the rows in their heights, one row of padding, the border.
+        assert!(!screen[top + 1].contains("Allow once"));
+        assert!(screen[top + 2].contains("Allow once"));
+        // 60 columns of text in 59: the last word goes to the second row.
+        assert!(screen[top + 3].contains("a reason long enough"));
+        assert!(screen[top + 3].contains("narrow"));
+        assert!(screen[top + 4].contains("box") && !screen[top + 4].contains("narrow"));
+        assert!(screen[top + 5].contains("Deny"));
+        assert!(screen[top + 7].contains('\u{2570}'));
         assert!(!screen.iter().any(|line| line.contains(" Input ")));
         // The status row stays under the panel.
         assert!(screen[28].contains("/ commands"), "{}", screen[28]);
+        panel.status = Some("Approval required for Write.".to_string());
+        let ui = Ui {
+            panel: Some(panel),
+            ..Ui::default()
+        };
+        let screen = render(&sample(), &ui, 80, 30);
+        assert!(
+            screen[28].contains("Approval required for Write."),
+            "{}",
+            screen[28]
+        );
     }
 
     #[test]
@@ -1306,13 +1392,21 @@ mod tests {
         let mut chat = Conversation::new(Some("test-model".to_string()), None);
         let screen = render(&chat, &Ui::default(), 100, 30);
         find(&screen, "direct chat with test-model");
-        assert!(!screen.iter().any(|line| line.contains("system prompt:")));
-        // A system prompt taken from a file is named on the empty screen and in the sidebar.
+        find(&screen, "tools: none; no saved sessions yet");
+        assert!(!screen.iter().any(|line| line.contains("instructions:")));
+        // Instructions taken from a file are named on the empty screen and in the sidebar, and
+        // the offered tools on the empty screen.
         chat.system = Some("x".repeat(14_300));
         chat.system_label = Some("~/CLAUDE.md".to_string());
-        let wide = render(&chat, &Ui::default(), 140, 40);
-        find(&wide, "system prompt: ~/CLAUDE.md, 14300 characters");
-        assert!(find(&wide, "system  ").contains("~/CLAUDE.md, 14.3K chars"));
+        let ui = Ui {
+            tools: vec!["Read".to_string(), "Write".to_string(), "Edit".to_string()],
+            ..Ui::default()
+        };
+        let wide = render(&chat, &ui, 140, 40);
+        find(&wide, "instructions: ~/CLAUDE.md, 14300 characters");
+        find(&wide, "tools: Read, Write, Edit; no saved sessions yet");
+        assert!(find(&wide, "instructions ").contains("~/CLAUDE.md, 14.3K chars"));
+        assert!(!wide.iter().any(|line| line.contains("system prompt")));
         chat.system = None;
         chat.system_label = None;
         assert!(

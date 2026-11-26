@@ -429,7 +429,13 @@ pub fn progress_sink(tx: Sender<NetEvent>, turn: u64, tool_call_id: &str) -> Too
         if payload.get("toolCallId").and_then(Value::as_str) != Some(tool_call_id.as_str()) {
             return;
         }
-        let output = match payload.get("outputPreview").and_then(Value::as_str) {
+        // `outputPreview` is an `ExecutionOutputPreview` object (`text`, `fullText`,
+        // `totalLines`, `totalBytes`, `linesEstimated`); its `text` is the bounded tail.
+        let preview = payload
+            .get("outputPreview")
+            .and_then(|preview| preview.get("text"))
+            .and_then(Value::as_str);
+        let output = match preview {
             Some(preview) => preview.to_string(),
             None => ["stdoutTail", "stderrTail"]
                 .iter()
@@ -698,6 +704,53 @@ mod tests {
                 {"role": "assistant", "content": [{"type": "reasoning", "text": "why"}, {"type": "text", "text": "answer"}]}
             ])
         );
+    }
+
+    /// The payload of bash.ts `emitProgressEvent`: `outputPreview` is an object whose `text` is
+    /// shown; without it the stdout and stderr tails are.
+    #[test]
+    fn progress_shows_the_preview_text_else_the_tails() {
+        let (tx, rx) = zc_rt::mailbox();
+        let sink = progress_sink(tx, 7, "call_1");
+        let event = |payload: Value| SessionEvent {
+            id: "e".to_string(),
+            session_id: "s".to_string(),
+            turn_id: None,
+            type_: SessionEventType::ToolCallProgress,
+            timestamp: 0,
+            trace_id: "t".to_string(),
+            sequence_number: 0,
+            payload,
+        };
+        sink(event(serde_json::json!({
+            "toolCallId": "call_1",
+            "toolName": "Bash",
+            "elapsedMs": 1000,
+            "pid": 42,
+            "stdoutBytes": 6,
+            "stderrBytes": 4,
+            "outputBytes": 10,
+            "outputPreview": {"text": "a\nb", "fullText": "a\nb\n", "totalLines": 2, "totalBytes": 4, "linesEstimated": false},
+            "stdoutTail": "out",
+            "stderrTail": "err"
+        })));
+        sink(event(serde_json::json!({
+            "toolCallId": "call_1",
+            "stdoutTail": "out",
+            "stderrTail": "err"
+        })));
+        sink(event(
+            serde_json::json!({"toolCallId": "other", "stdoutTail": "x"}),
+        ));
+        let mut outputs = Vec::new();
+        while let Some(NetEvent::Part {
+            turn: 7,
+            change: PartChange::ToolUpdate { patch, .. },
+        }) = rx.try_recv()
+        {
+            outputs.push(patch.output.unwrap_or_default());
+        }
+        assert_eq!(outputs, ["a\nb", "out\nerr"]);
     }
 
     #[test]

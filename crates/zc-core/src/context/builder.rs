@@ -390,23 +390,37 @@ mod tests {
     use crate::context::types::ContextModel;
     use zc_contracts::model::index::model_message_content_to_text;
 
-    fn golden_system() -> String {
+    /// The system message of the golden request in the reference tree beside the repository.
+    /// A public clone has no reference tree: the test is then skipped with a note on stderr,
+    /// except when `ZC_REF_REQUIRED` is set, where a missing tree fails it.
+    fn golden_system() -> Option<String> {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../../ref/golden/req-001.json"
         );
-        let text = std::fs::read_to_string(path).expect("the golden request exists");
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) => {
+                assert!(
+                    std::env::var_os("ZC_REF_REQUIRED").is_none(),
+                    "ZC_REF_REQUIRED is set and the golden request is missing: {path}: {error}"
+                );
+                eprintln!("skipped: no reference tree ({path}: {error})");
+                return None;
+            }
+        };
         let value: serde_json::Value = serde_json::from_str(&text).expect("JSON");
-        value["body"]["messages"][0]["content"]
-            .as_str()
-            .expect("the system message is text")
-            .to_string()
+        Some(
+            value["body"]["messages"][0]["content"]
+                .as_str()
+                .expect("the system message is text")
+                .to_string(),
+        )
     }
 
     /// The text between `before` and `after` in the golden system message: the paths of the
     /// machine that recorded it are read from the recording, never written here.
-    fn golden_field(before: &str, after: &str) -> String {
-        let golden = golden_system();
+    fn golden_field(golden: &str, before: &str, after: &str) -> String {
         let start = golden
             .find(before)
             .expect("the field is in the golden prompt")
@@ -415,9 +429,9 @@ mod tests {
         golden[start..start + length].to_string()
     }
 
-    fn env() -> EnvInfo {
+    fn env(cwd: &str) -> EnvInfo {
         EnvInfo {
-            cwd: golden_field("- Primary working directory: ", "\n"),
+            cwd: cwd.to_string(),
             platform: "linux".to_string(),
             shell: "zsh".to_string(),
             os_version: "linux 7.3.1-1-cachyos x64".to_string(),
@@ -434,8 +448,13 @@ mod tests {
 
     #[test]
     fn the_system_prompt_of_the_golden_request_is_rebuilt_byte_for_byte() {
-        let mut config = ContextBuilderConfig::new(env().cwd.clone(), env());
+        let Some(golden) = golden_system() else {
+            return;
+        };
+        let cwd = golden_field(&golden, "- Primary working directory: ", "\n");
+        let mut config = ContextBuilderConfig::new(cwd.clone(), env(&cwd));
         config.memory_root = Some(golden_field(
+            &golden,
             "You have a persistent file-based memory at `",
             "/`.",
         ));
@@ -458,7 +477,6 @@ mod tests {
             .map(|message| model_message_content_to_text(&message.content))
             .collect();
         // The golden session had skills, so it carries the session guidance line.
-        let golden = golden_system();
         let without_guidance = golden.replace(
             "# Session-specific guidance\n- When the user types `/<skill-name>`, invoke it via Skill. Only use skills listed in the user-invocable skills section \u{2014} don't guess.\n\n",
             "",
@@ -485,7 +503,7 @@ mod tests {
 
     #[test]
     fn a_custom_prompt_replaces_the_body_and_excludes_a_workflow_actor() {
-        let mut config = ContextBuilderConfig::new("/w", env());
+        let mut config = ContextBuilderConfig::new("/w", env("/w"));
         config.custom_system_prompt = Some("  Be a pirate.  ".to_string());
         let built = ContextBuilder::new(config.clone()).build().unwrap();
         let texts: Vec<String> = built

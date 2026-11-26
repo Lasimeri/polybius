@@ -13,5 +13,6 @@ pub mod chat_session;
 pub mod chat_state;
 pub mod chat_tool_view;
 pub mod chat_tools;
+pub mod chat_tools_exec;
 pub mod chat_view;
 pub mod demo_term;

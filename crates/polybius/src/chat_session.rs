@@ -19,6 +19,7 @@ use zc_contracts::interfaces::context_source_port::{
     ResolvedUserInstructionSource, ResolvedUserInstructions, UserInstructionSourceScope,
 };
 use zc_contracts::interfaces::file_system_port::FileSystemPort;
+use zc_contracts::interfaces::permission_port::PermissionRuleset;
 use zc_contracts::model::index::model_message_content_to_text;
 use zc_core::context::builder::ContextBuilder;
 use zc_core::context::types::{
@@ -35,14 +36,30 @@ pub const PROVIDER_ID: &str = "polybius";
 pub struct ChatSession {
     /// The session id.
     pub session_id: String,
-    /// The working directory (absolute).
+    /// The directory the session started in (absolute).
     pub working_directory: String,
+    /// The directory the next tool call starts in; a Bash command that changes directory moves
+    /// it.
+    pub current_directory: Arc<Mutex<String>>,
+    /// What runs commands (empty until the command tools are wired).
+    pub exec: crate::chat_tools_exec::ExecPorts,
     /// The workspace root (absolute).
     pub workspace_root: String,
     /// Reads and writes files.
     pub file_system: Arc<dyn FileSystemPort>,
     /// What the tools have read in this session.
     pub read_file_state: Arc<Mutex<ReadFileStateMap>>,
+    /// The environment facts of the system prompt, taken once when the session starts in its
+    /// start directory, as ZCodium builds its context once per session: a Bash `cd` moves the
+    /// current directory but not the environment block's `Primary working directory`.
+    pub env_info: EnvInfo,
+    /// The date of the context prefix, taken when the session starts (ZCodium keeps the
+    /// prefix it built for the whole session).
+    pub current_date: String,
+    /// The project's permission rules: what "Always allow in this project" remembered. ZCodium
+    /// keeps them in its session store; the port has none yet, so they last as long as the
+    /// chat screen runs (a cleared conversation keeps them: they belong to the project).
+    pub project_permission: Arc<Mutex<PermissionRuleset>>,
 }
 
 impl ChatSession {
@@ -51,18 +68,46 @@ impl ChatSession {
         ChatSession {
             session_id: format!("sess_{}", zc_libs::ids::uuid_v4()),
             working_directory: working_directory.to_string(),
+            current_directory: Arc::new(Mutex::new(working_directory.to_string())),
+            exec: crate::chat_tools_exec::ports(),
             workspace_root: working_directory.to_string(),
             file_system: Arc::new(NodeFileSystemAdapter::new(
                 NodeFileSystemAdapterOptions::default(),
             )),
             read_file_state: Arc::new(Mutex::new(ReadFileStateMap::new())),
+            env_info: env_info(working_directory),
+            current_date: current_date(),
+            project_permission: Arc::new(Mutex::new(PermissionRuleset::default())),
         }
     }
 
-    /// Forgets what the tools have read (a cleared conversation starts a new session state).
+    /// Forgets what the tools have read (a cleared conversation starts a new session state,
+    /// with its environment facts and date taken again).
     pub fn reset(&mut self) {
         self.session_id = format!("sess_{}", zc_libs::ids::uuid_v4());
         self.read_file_state = Arc::new(Mutex::new(ReadFileStateMap::new()));
+        self.env_info = env_info(&self.working_directory);
+        self.current_date = current_date();
+        *self
+            .current_directory
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = self.workspace_root.clone();
+    }
+
+    /// The directory the next tool call starts in.
+    pub fn current_directory(&self) -> String {
+        self.current_directory
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// What a tool calls to move that directory.
+    pub fn working_directory_setter(&self) -> zc_core::tool::types::WorkingDirectorySetter {
+        let cell = self.current_directory.clone();
+        Arc::new(move |directory: &str| {
+            *cell.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = directory.to_string();
+        })
     }
 }
 
@@ -242,6 +287,34 @@ mod tests {
             git_status_lines: None,
             recent_commits: None,
         }
+    }
+
+    /// ZCodium builds the context once per session in its start directory
+    /// (runtime/methods/context.ts `ensureContextInitialized`); a Bash `cd` changes only the
+    /// directory tools start in.
+    #[test]
+    fn the_environment_block_keeps_the_start_directory_after_a_cd() {
+        let mut session = ChatSession::new("/nonexistent-polybius-start");
+        (session.working_directory_setter())("/nonexistent-polybius-start/sub");
+        assert_eq!(
+            session.current_directory(),
+            "/nonexistent-polybius-start/sub"
+        );
+        assert_eq!(session.env_info.cwd, "/nonexistent-polybius-start");
+        let prefix = request_prefix(PrefixInput {
+            env_info: &session.env_info,
+            model: "m",
+            current_date: &session.current_date,
+            instructions: None,
+            custom_system_prompt: None,
+            tool_names: vec!["Read".to_string()],
+        });
+        let ModelMessage::System { content, .. } = &prefix[0] else {
+            panic!("the prefix starts with the system message");
+        };
+        assert!(content.contains("Primary working directory: /nonexistent-polybius-start\n"));
+        session.reset();
+        assert_eq!(session.current_directory(), "/nonexistent-polybius-start");
     }
 
     #[test]

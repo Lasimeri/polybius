@@ -2,6 +2,7 @@
 //!
 //! Written for the ZCodium Rust port; the public contract is in docs/FOUNDATIONS.md.
 
+pub mod bash;
 pub mod codec;
 pub mod cron;
 pub mod diff;

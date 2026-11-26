@@ -20,6 +20,9 @@ lane=${ZC_LANE:-main}
 case $lane in '' | *[!a-z0-9-]*) echo "x: ZC_LANE must be a lane name (a-z, 0-9, -)" >&2; exit 64 ;; esac
 if [ "$lane" = main ]; then jobs=12; else jobs=2; fi
 export CARGO_HOME="$BASE/cargo-home" CARGO_TARGET_DIR="$BASE/target/$lane"
+# Tests that compare with the reference tree beside the repository skip when it is missing (a
+# public clone has none); here it must exist, so its absence is a failure.
+export ZC_REF_REQUIRED=1
 # The coordinator's own builds default to this machine's model endpoint (lane builds do not).
 [ "$lane" = main ] && export POLYBIUS_DEFAULT_BASE_URL="http://127.0.0.1:<model-port>/v1"
 cd "$BASE/Rust-Port"

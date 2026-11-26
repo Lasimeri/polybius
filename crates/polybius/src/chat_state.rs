@@ -258,10 +258,12 @@ pub struct Conversation {
     pub model: Option<String>,
     /// The models the endpoint lists.
     pub models: Vec<ModelInfo>,
-    /// The system prompt text: the instruction file of the home directory (with a label) or a
-    /// prompt given on the command line.
+    /// The user's text for the prompt: the instruction file of the home directory (with a
+    /// label; sent as the user's default instructions beside ZCodium's system prompt) or a custom
+    /// system prompt given on the command line or with `/system <text>` (no label; it replaces
+    /// the system prompt's body).
     pub system: Option<String>,
-    /// Where the system prompt came from, when it came from a file (for example
+    /// Where the instructions came from, when they came from a file (for example
     /// `~/CLAUDE.md`).
     pub system_label: Option<String>,
     /// The number of the newest turn.
@@ -477,6 +479,8 @@ impl Conversation {
                 }
                 changed
             }
+            // The approval queue is the screen's (`chat::App`), not the conversation's.
+            NetEvent::Approval { .. } => false,
         }
     }
 

@@ -42,14 +42,26 @@ const OK_STREAM: &str = concat!(
     "data: [DONE]\n\n"
 );
 
-fn golden() -> Value {
+/// The golden request of the reference tree beside the repository. A public clone has no such
+/// tree: the test then skips with a note on stderr, except when `ZC_REF_REQUIRED` is set, where
+/// a missing tree fails.
+fn golden() -> Option<Value> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../../ref/golden/req-001.json"
     );
-    let text = std::fs::read_to_string(path)
-        .unwrap_or_else(|e| panic!("the golden request {path} must exist: {e}"));
-    serde_json::from_str(&text).expect("the golden request is JSON")
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) => {
+            assert!(
+                std::env::var_os("ZC_REF_REQUIRED").is_none(),
+                "ZC_REF_REQUIRED is set and the golden request is missing: {path}: {error}"
+            );
+            eprintln!("skipped: no reference tree ({path}: {error})");
+            return None;
+        }
+    };
+    Some(serde_json::from_str(&text).expect("the golden request is JSON"))
 }
 
 /// The SDK part of the golden body: everything up to `stream_options`.
@@ -114,7 +126,9 @@ fn tools(body: &Map<String, Value>) -> ToolSet {
 
 #[test]
 fn the_golden_request_body_is_reproduced_byte_for_byte() {
-    let golden = golden();
+    let Some(golden) = golden() else {
+        return;
+    };
     let body = golden["body"].as_object().expect("body object");
     let expected = sdk_body(body);
     let expected_text = zc_json::stringify::to_string(&Value::Object(expected));

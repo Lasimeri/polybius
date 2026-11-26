@@ -9,6 +9,7 @@
 //! through a mailbox (`chat_client::NetEvent`).
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use zc_rt::{CancelReason, CancelToken, Mailbox, Sender, mailbox};
@@ -22,7 +23,12 @@ use zc_term::theme::Theme;
 use zc_term::widgets::scroll::ScrollState;
 use zc_term::widgets::textarea::{Outcome, TextArea, TextAreaStyles};
 
+use zc_tui::app_approval::handle_approval_key;
+use zc_tui::app_model::ApprovalPrompt;
+use zc_tui::app_permission::apply_approval_queue_update;
+
 use crate::chat_agent::{TurnSpec, spawn_turn};
+use crate::chat_approval::{self, ApprovalEvent, ScreenPrompter};
 use crate::chat_client::{Endpoint, NetEvent, Sampling, fetch_models, spawn_models};
 use crate::chat_home;
 use crate::chat_session::{self, ChatSession, PrefixInput};
@@ -30,7 +36,7 @@ use crate::chat_state::{Conversation, Item};
 use crate::chat_tools::ChatTools;
 use crate::chat_view::{
     COMMANDS, Frame, GLOW_LETTERS, SPINNER_FRAME_MS, SPINNER_FRAMES, SuggestAction, TRANSCRIPT, Ui,
-    build, metrics, suggestion_action, thought_row_at,
+    build, metrics, panel_content_width, suggestion_action, thought_row_at,
 };
 
 /// The endpoint used when neither the flag nor the environment names one: the one the build
@@ -49,7 +55,7 @@ pub struct ChatOptions {
     pub endpoint: Endpoint,
     /// The model; `None` takes the first one the endpoint lists.
     pub model: Option<String>,
-    /// The system prompt.
+    /// ZCodium's custom system prompt (it replaces the body of the system prompt).
     pub system: Option<String>,
     /// Sampling settings set on the command line.
     pub sampling: Sampling,
@@ -57,8 +63,8 @@ pub struct ChatOptions {
     pub thinking_shown: bool,
     /// Light colours instead of dark ones.
     pub light: bool,
-    /// Without a system prompt, take the instruction file of the home directory
-    /// (`CLAUDE.md`, then `AGENTS.md`) as the system prompt.
+    /// Without a custom system prompt, send the instruction file of the home directory
+    /// (`CLAUDE.md`, then `AGENTS.md`) as the user's default instructions.
     pub home_file: bool,
     /// Only ask the endpoint for its models, print them and leave.
     pub check: bool,
@@ -68,7 +74,8 @@ pub struct ChatOptions {
 pub const USAGE: &str = "usage: polybius chat [--base-url URL] [--model ID] [--system TEXT] \
 [--temperature N] [--top-p N] [--max-tokens N] [--theme dark|light] [--thinking shown|folded] [--no-home-file] [--check]\n\
 environment: POLYBIUS_BASE_URL, POLYBIUS_MODEL, POLYBIUS_SYSTEM, POLYBIUS_API_KEY\n\
-without --system, the text of ~/CLAUDE.md or ~/AGENTS.md is the system prompt";
+the system prompt is ZCodium's; ~/CLAUDE.md or ~/AGENTS.md is sent with it as your default instructions;\n\
+--system TEXT is ZCodium's custom system prompt: it replaces the prompt's body and the instruction file is not sent";
 
 /// Reads the arguments after `chat`. `env` looks up an environment variable.
 pub fn parse_args(
@@ -143,7 +150,7 @@ fn number(flag: &str, text: &str) -> Result<f64, String> {
         .ok_or_else(|| format!("{flag}: {text:?} is not a number"))
 }
 
-/// The instruction file of the home directory, when it is to be the system prompt: none
+/// The instruction file of the home directory, when it is to be sent: no custom system prompt
 /// was given and the lookup is not switched off.
 fn home_system(options: &ChatOptions) -> Result<Option<chat_home::HomeFile>, String> {
     if !options.home_file || options.system.is_some() {
@@ -160,13 +167,19 @@ pub fn run(options: ChatOptions) -> Result<String, String> {
     if options.check {
         let models = fetch_models(&options.endpoint)?;
         let system = match home_system(&options) {
-            Ok(Some(file)) => format!("{} ({} characters)", file.label, file.text.chars().count()),
-            Ok(None) if options.system.is_some() => "given on the command line".to_string(),
-            Ok(None) => "none".to_string(),
-            Err(reason) => format!("not used: {reason}"),
+            Ok(Some(file)) => format!(
+                "instructions: {} ({} characters)",
+                file.label,
+                file.text.chars().count()
+            ),
+            Ok(None) if options.system.is_some() => {
+                "custom system prompt given on the command line".to_string()
+            }
+            Ok(None) => "instructions: none".to_string(),
+            Err(reason) => format!("instructions not used: {reason}"),
         };
         return Ok(format!(
-            "{} answers; models: {}; system prompt: {system}",
+            "{} answers; models: {}; {system}",
             options.endpoint.base_url,
             models
                 .iter()
@@ -220,6 +233,10 @@ struct App {
     session: ChatSession,
     /// Where the instruction file of the system prompt is, when it came from a file.
     home_path: Option<std::path::PathBuf>,
+    /// Tool calls waiting for the user's decision; the first one is the panel.
+    approvals: Vec<ApprovalPrompt>,
+    /// The requester's status text while the queue is not empty.
+    approval_status: Option<String>,
     dirty: bool,
 }
 
@@ -249,6 +266,8 @@ impl App {
             .map(|dir| dir.display().to_string())
             .unwrap_or_else(|_| "/".to_string());
         let thinking_shown = options.thinking_shown;
+        let session = ChatSession::new(&working_directory);
+        let tools = ChatTools::new(session.clone()).names();
         App {
             options,
             terminal,
@@ -258,6 +277,7 @@ impl App {
             scroll: ScrollState::following(),
             ui: Ui {
                 show_reasoning: thinking_shown,
+                tools,
                 ..Ui::default()
             },
             tx,
@@ -273,8 +293,10 @@ impl App {
             glow_source: (0, false, 0),
             glow_pending: VecDeque::new(),
             suggest_text: String::new(),
-            session: ChatSession::new(&working_directory),
+            session,
             home_path,
+            approvals: Vec::new(),
+            approval_status: None,
             dirty: true,
         }
     }
@@ -283,7 +305,13 @@ impl App {
         spawn_models(self.options.endpoint.clone(), self.tx.clone());
         loop {
             while let Some(event) = self.rx.try_recv() {
-                self.dirty |= self.chat.apply(event);
+                match event {
+                    NetEvent::Approval { event, .. } => {
+                        self.approval_event(event);
+                        self.dirty = true;
+                    }
+                    other => self.dirty |= self.chat.apply(other),
+                }
             }
             if !self.chat.is_streaming() {
                 self.cancel = None;
@@ -397,6 +425,13 @@ impl App {
 
     fn draw(&mut self) -> Result<(), String> {
         let (cols, rows) = self.terminal.size();
+        self.ui.panel = self.approvals.first().map(|approval| {
+            chat_approval::bottom_panel(
+                approval,
+                panel_content_width(cols, self.ui.sidebar),
+                self.approval_status.clone(),
+            )
+        });
         let host = self.options.endpoint.host().to_string();
         let tree_of = |app: &App| {
             let frame = Frame {
@@ -443,6 +478,8 @@ impl App {
                 }
                 Ok(Flow::Continue)
             }
+            // The input box is hidden while a tool call waits for the user: nothing is pasted.
+            Event::Paste(_) if !self.approvals.is_empty() => Ok(Flow::Continue),
             Event::Paste(text) => {
                 self.composer.handle_paste(&text);
                 self.history_at = None;
@@ -452,7 +489,42 @@ impl App {
         }
     }
 
+    /// A change of the approval queue or a status text from a turn's requester.
+    fn approval_event(&mut self, event: ApprovalEvent) {
+        match event {
+            ApprovalEvent::Queue(update) => {
+                apply_approval_queue_update(&mut self.approvals, update);
+                if self.approvals.is_empty() {
+                    self.approval_status = None;
+                }
+            }
+            ApprovalEvent::Status(status) => self.approval_status = Some(status),
+        }
+    }
+
+    /// While a tool call waits for the user every key belongs to the approval panel, as in the
+    /// original: up and down choose, Enter confirms, Escape denies, the rest does nothing.
+    fn approval_key(&mut self, key: &KeyEvent) {
+        let mut status = None;
+        handle_approval_key(
+            chat_approval::key_name(key),
+            &mut self.approvals,
+            &mut |text| status = Some(text),
+            chat_approval::wall_ms(),
+        );
+        if let Some(status) = status {
+            self.flash(status);
+        }
+        if self.approvals.is_empty() {
+            self.approval_status = None;
+        }
+    }
+
     fn key(&mut self, key: KeyEvent) -> Result<Flow, String> {
+        if !self.approvals.is_empty() {
+            self.approval_key(&key);
+            return Ok(Flow::Continue);
+        }
         if let Some(flow) = self.suggestion_key(&key)? {
             return Ok(flow);
         }
@@ -632,8 +704,10 @@ impl App {
             return;
         };
         let tools = ChatTools::new(self.session.clone());
-        let env_info = chat_session::env_info(&self.session.working_directory);
-        let date = chat_session::current_date();
+        // The session's environment facts and date, as ZCodium keeps them for the whole session
+        // (the start directory, not the one a Bash `cd` moved to).
+        let env_info = self.session.env_info.clone();
+        let date = self.session.current_date.clone();
         let instructions = match (&self.chat.system, &self.home_path, &self.chat.system_label) {
             (Some(text), Some(path), Some(_)) => Some(chat_session::home_instructions(path, text)),
             _ => None,
@@ -651,6 +725,12 @@ impl App {
             tool_names: tools.names(),
         });
         let (turn, messages) = self.chat.begin_turn(text, &prefix);
+        let mut tools = tools;
+        tools.set_prompter(Arc::new(ScreenPrompter::new(
+            self.tx.clone(),
+            turn,
+            self.session.clone(),
+        )));
         let cancel = CancelToken::new();
         spawn_turn(TurnSpec {
             turn,
@@ -722,23 +802,26 @@ with the command list open, up and down pick a command, tab fills it in, enter r
                 if argument.is_empty() {
                     let text = match (&self.chat.system, &self.chat.system_label) {
                         (Some(system), Some(label)) => format!(
-                            "system prompt: from {label}, {} characters (/system reload reads it again)",
+                            "instructions: from {label}, {} characters, sent with ZCodium's system prompt (/system reload reads it again)",
                             system.chars().count()
                         ),
-                        (Some(system), None) => format!("system prompt: {system}"),
-                        (None, _) => "system prompt: none".to_string(),
+                        (Some(system), None) => format!("custom system prompt: {system}"),
+                        (None, _) => {
+                            "instructions: none; the system prompt is ZCodium's".to_string()
+                        }
                     };
                     self.chat.notice(text, false);
                 } else if matches!(argument, "none" | "off" | "clear") {
                     self.chat.system = None;
                     self.chat.system_label = None;
-                    self.chat.notice("system prompt removed", false);
+                    self.chat
+                        .notice("instructions and custom system prompt removed", false);
                 } else if argument == "reload" {
                     match chat_home::home_dir().map(|home| chat_home::load(&home)) {
                         Some(Ok(Some(file))) => {
                             self.chat.notice(
                                 format!(
-                                    "system prompt read from {}, {} characters; it applies from the next prompt",
+                                    "instructions read from {}, {} characters; they apply from the next prompt",
                                     file.label,
                                     file.text.chars().count()
                                 ),
@@ -758,7 +841,10 @@ with the command list open, up and down pick a command, tab fills it in, enter r
                     self.chat.system = Some(argument.to_string());
                     self.chat.system_label = None;
                     self.chat
-                        .notice("system prompt set; it applies from the next prompt", false);
+                        .notice(
+                            "custom system prompt set (it replaces the prompt's body); it applies from the next prompt",
+                            false,
+                        );
                 }
                 self.follow_tail();
             }

@@ -1,3 +1,4 @@
 /target/
 /.wt/
 /run/
+/lanes/*/scratch/

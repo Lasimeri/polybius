@@ -84,7 +84,7 @@ fn a_link_to_a_file_counts_and_an_oversized_file_is_refused() {
     fs::write(big.join("CLAUDE.md"), vec![b'a'; MAX_BYTES as usize + 1]).unwrap();
     let error = load(&big).unwrap_err();
     assert!(
-        error.starts_with("~/CLAUDE.md is 1048577 bytes: too large for a system prompt"),
+        error.starts_with("~/CLAUDE.md is 1048577 bytes: too large for instructions"),
         "{error}"
     );
     let _ = fs::remove_dir_all(&dir);

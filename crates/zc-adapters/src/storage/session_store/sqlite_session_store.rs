@@ -1481,12 +1481,22 @@ mod reference_tests {
     }
 
     /// A copy of the reference database (`cli/db/db.sqlite` under the scratch directory).
-    fn reference_copy(name: &str) -> String {
+    fn reference_copy(name: &str) -> Option<String> {
+        // A public clone has no reference tree: the caller skips its comparison, except when
+        // `ZC_REF_REQUIRED` is set, where a missing tree fails.
+        if let Err(error) = std::fs::metadata(REFERENCE_DB) {
+            assert!(
+                std::env::var_os("ZC_REF_REQUIRED").is_none(),
+                "ZC_REF_REQUIRED is set and the reference database is missing: {REFERENCE_DB}: {error}"
+            );
+            eprintln!("skipped: no reference tree ({REFERENCE_DB}: {error})");
+            return None;
+        }
         let dir = scratch(name).join("cli").join("db");
         std::fs::create_dir_all(&dir).expect("copy directory");
         let target = dir.join("db.sqlite");
         std::fs::copy(REFERENCE_DB, &target).expect("the reference database is readable");
-        target.to_string_lossy().into_owned()
+        Some(target.to_string_lossy().into_owned())
     }
 
     fn rows_as_text(path: &str, sql: &str) -> Vec<String> {
@@ -1550,15 +1560,16 @@ mod reference_tests {
         .expect("fresh database opens");
         assert_eq!(store.migration_result.applied.len(), 24);
         store.close().expect("close");
-        let reference = reference_copy("reference-schema");
-        assert_eq!(
-            rows_as_text(&fresh, SCHEMA_SQL),
-            rows_as_text(&reference, SCHEMA_SQL)
-        );
-        assert_eq!(
-            rows_as_text(&fresh, LEDGER_SQL),
-            rows_as_text(&reference, LEDGER_SQL)
-        );
+        if let Some(reference) = reference_copy("reference-schema") {
+            assert_eq!(
+                rows_as_text(&fresh, SCHEMA_SQL),
+                rows_as_text(&reference, SCHEMA_SQL)
+            );
+            assert_eq!(
+                rows_as_text(&fresh, LEDGER_SQL),
+                rows_as_text(&reference, LEDGER_SQL)
+            );
+        }
         let phases = phases.lock().unwrap_or_else(|p| p.into_inner()).clone();
         use super::super::migration_runner::SqliteMigrationPhase as P;
         assert_eq!(phases.first(), Some(&P::Checking));
@@ -1579,7 +1590,9 @@ mod reference_tests {
     /// shapes; re-saving what was read gives the text the TypeScript transformation gives.
     #[test]
     fn reference_database_reads_back_without_changes() {
-        let path = reference_copy("reference-read");
+        let Some(path) = reference_copy("reference-read") else {
+            return;
+        };
         let schema_before = rows_as_text(&path, SCHEMA_SQL);
         let ledger_before = rows_as_text(&path, "SELECT * FROM schema_migration ORDER BY rowid");
         let store = open_store(&path);

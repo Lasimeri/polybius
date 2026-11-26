@@ -480,6 +480,207 @@ mod tests {
         );
     }
 
+    /// One call of every tool the chat screen offers and the edge cases of the generic summary;
+    /// the expected title and rows are what the original printed under bun
+    /// (lanes/t3/tool_transcript_probe.ts). A tool without a title is drawn as
+    /// `Tool <name> <status>` by `app_tool_components`.
+    #[test]
+    fn every_tool_is_projected_as_the_original_projects_it() {
+        let long = "word ".repeat(30);
+        let x150 = "x".repeat(150);
+        let cases = [
+            (
+                "Bash",
+                json!({"command": "ls   -la\n  /w", "description": "List files", "timeout": 5000, "run_in_background": true, "env": {"set": {"A": "1", "B": "2"}, "unset": ["C"]}}),
+                json!([
+                    null,
+                    [
+                        "command: ls -la /w",
+                        "timeout: 5000",
+                        "background: true",
+                        "env: set A,B; unset C"
+                    ]
+                ]),
+            ),
+            (
+                "Bash",
+                json!({"command": "echo hi", "argv": {"file": "/bin/echo", "args": ["a", "b"]}, "cwd": "/w/sub"}),
+                json!([
+                    null,
+                    ["command: echo hi", "cwd: /w/sub", "argv: /bin/echo a b"]
+                ]),
+            ),
+            (
+                "Bash",
+                json!({"description": "only a description"}),
+                json!([null, []]),
+            ),
+            (
+                "Read",
+                json!({"file_path": "/w/src/a.rs", "offset": 10, "limit": 20}),
+                json!(["Read src/a.rs", ["offset: 10", "limit: 20"]]),
+            ),
+            (
+                "Read",
+                json!({"file_path": "/elsewhere/b.txt", "pages": "1-2"}),
+                json!(["Read /elsewhere/b.txt", ["pages: 1-2"]]),
+            ),
+            ("Read", json!({}), json!([null, []])),
+            (
+                "Write",
+                json!({"file_path": "/w/new.txt", "content": "hello\nworld"}),
+                json!([null, ["file_path: /w/new.txt"]]),
+            ),
+            (
+                "Edit",
+                json!({"file_path": "/w/src/a.rs", "old_string": "a", "new_string": "bb", "replace_all": true}),
+                json!(["Edit src/a.rs", []]),
+            ),
+            (
+                "Edit",
+                json!({"file_path": "relative/c.rs", "old_string": "x", "new_string": "y"}),
+                json!(["Edit relative/c.rs", []]),
+            ),
+            (
+                "TodoWrite",
+                json!({"todos": [{"content": "write   the\ntests", "status": "in_progress"}, {"content": "y", "status": "pending"}]}),
+                json!([null, ["todos: 2", "in_progress: write the tests"]]),
+            ),
+            (
+                "TodoWrite",
+                json!({"todos": []}),
+                json!([null, ["todos: 0"]]),
+            ),
+            (
+                "TodoRead",
+                json!({}),
+                json!([null, ["todos: read current state"]]),
+            ),
+            (
+                "AskUserQuestion",
+                json!({"questions": [{"question": "Which?", "header": "Pick", "options": [{"label": "a", "description": "A"}], "multiSelect": false}]}),
+                json!([null, ["questions: [1 items]"]]),
+            ),
+            (
+                "Agent",
+                json!({"description": "find things", "subagent_type": "general-purpose", "prompt": "search   the\n tree", "run_in_background": true}),
+                json!([
+                    null,
+                    [
+                        "description: find things",
+                        "subagent_type: general-purpose",
+                        "background: true",
+                        "prompt: search the tree"
+                    ]
+                ]),
+            ),
+            (
+                "Skill",
+                json!({"name": "pdf", "args": "x y"}),
+                json!([null, ["name: pdf", "args: x y"]]),
+            ),
+            (
+                "WebFetch",
+                json!({"url": "https://example.com/a", "prompt": "summarize\n  this"}),
+                json!([
+                    null,
+                    ["url: https://example.com/a", "prompt: summarize this"]
+                ]),
+            ),
+            ("EnterPlanMode", json!({}), json!([null, []])),
+            (
+                "ExitPlanMode",
+                json!({"plan": "1. do\n2. done"}),
+                json!([null, ["plan: 1. do 2. done"]]),
+            ),
+            (
+                "ReadSessionContext",
+                json!({"query": "earlier", "limit": 5}),
+                json!([null, ["query: earlier", "limit: 5"]]),
+            ),
+            (
+                "ReplyToChannel",
+                json!({"text": "hello there", "channel": "c1"}),
+                json!([null, ["text: hello there", "channel: c1"]]),
+            ),
+            (
+                "SendMessage",
+                json!({"to": "agent-1", "message": "hi", "api_key": "secret-value", "auth_token": "t"}),
+                json!([
+                    null,
+                    [
+                        "to: agent-1",
+                        "message: hi",
+                        "api_key: [redacted]",
+                        "auth_token: [redacted]"
+                    ]
+                ]),
+            ),
+            (
+                "TaskOutput",
+                json!({"task_id": "t1", "block": true, "timeout": 1000}),
+                json!([null, ["task_id: t1", "block: true", "timeout: 1000"]]),
+            ),
+            (
+                "TaskStop",
+                json!({"task_id": "t1"}),
+                json!([null, ["task_id: t1"]]),
+            ),
+            (
+                "Grep",
+                json!({"pattern": "fn main", "path": "/w", "glob": "*.rs", "output_mode": "content", "head_limit": 5, "type": "rust"}),
+                json!([
+                    null,
+                    [
+                        "pattern: fn main",
+                        "path: /w",
+                        "glob: *.rs",
+                        "mode: output_mode=content, type=rust, head_limit=5"
+                    ]
+                ]),
+            ),
+            (
+                "Glob",
+                json!({"pattern": "**/*.rs", "path": "/w/src"}),
+                json!([null, ["pattern: **/*.rs", "path: /w/src"]]),
+            ),
+            (
+                "Mystery",
+                json!({"a": long, "b": [1, 2, 3], "c": {"x": 1, "y": 2}, "d": null, "e": true, "f": 2.5, "g": "more"}),
+                json!([
+                    null,
+                    [
+                        "a: word word word word word word word word word word word word word word word word word word word wo...",
+                        "b: [3 items]",
+                        "c: {2 keys}",
+                        "d: null"
+                    ]
+                ]),
+            ),
+            (
+                "Mystery",
+                json!({"content": "abcdef", "old_string": x150, "password": 12}),
+                json!([
+                    null,
+                    [
+                        "content: [6 chars]",
+                        "old_string: [150 chars]",
+                        "password: [redacted]"
+                    ]
+                ]),
+            ),
+            ("Mystery", json!("not an object"), json!([null, []])),
+        ];
+        for (name, input, expected) in cases {
+            let projection = build_tool_transcript_projection(name, &input, Some("/w"));
+            assert_eq!(
+                json!([projection.title, projection.detail_lines]),
+                expected,
+                "{name} {input}"
+            );
+        }
+    }
+
     #[test]
     fn tool_parts_are_inserted_and_updated_in_place() {
         let mut messages = vec![Message {

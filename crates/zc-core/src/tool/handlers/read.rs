@@ -352,7 +352,9 @@ pub fn validate_read_input(input: &Value) -> ToolInputValidationResult {
     }
 }
 
-fn create_read_trace(context: &ToolExecutionContext) -> TraceContext {
+/// The trace of a file tool's adapter calls (`createReadTrace`; Write and Edit build the same
+/// one and use this).
+pub(crate) fn create_read_trace(context: &ToolExecutionContext) -> TraceContext {
     let mut trace = TraceContext::new(context.trace_id.clone());
     trace.span_id = context.span_id.clone();
     trace.parent_span_id = context.parent_span_id.clone();
@@ -450,7 +452,12 @@ fn create_missing_read_file_message(file_path: &str, context: &ToolExecutionCont
     )
 }
 
-fn find_similar_filename(file_path: &str, context: &ToolExecutionContext) -> Option<String> {
+/// A file beside `file_path` with the same stem, else one whose name is at most three edits
+/// away (`findSimilarFilename`; edit.ts has the same function, the Edit port uses this one).
+pub(crate) fn find_similar_filename(
+    file_path: &str,
+    context: &ToolExecutionContext,
+) -> Option<String> {
     let port = context.file_system_port.as_ref()?;
     let parent = posix_dirname(file_path);
     let target_name = posix_basename(file_path, None);

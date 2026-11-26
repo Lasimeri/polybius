@@ -3,11 +3,15 @@
 //!
 //! Ported so far: the transcript model (`Message`, `TranscriptPart` and its three part types,
 //! `ToolResultDisplay` with its lines and hunks, `TimelineMessage`), `TuiTextFormat`,
-//! `ApprovalDecision` and `approvalDecisions`, `QueuedInput`, `ContextUsage`. The prompt, draft,
-//! selection, sidebar and network types follow with the screens that use them (lanes/t1/STATUS.md);
-//! `palette` is the theme of `zc-term` in the port.
+//! `ApprovalDecision` and `approvalDecisions`, `ApprovalPrompt`, `QueuedInput`, `ContextUsage`.
+//! The question, draft, selection, sidebar and network types follow with the screens that use them
+//! (lanes/t3/STATUS.md); `palette` is the theme of `zc-term` in the port.
+
+use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use zc_contracts::interfaces::permission_port::{PermissionBrokerRequest, PermissionBrokerResult};
+use zc_rt::latch::Resolver;
 
 /// The role of a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -317,12 +321,56 @@ pub enum ApprovalDecision {
     Deny,
 }
 
+impl ApprovalDecision {
+    /// The wire string (`allow_once`, `allow_project`, `deny`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ApprovalDecision::AllowOnce => "allow_once",
+            ApprovalDecision::AllowProject => "allow_project",
+            ApprovalDecision::Deny => "deny",
+        }
+    }
+}
+
 /// The decisions of the approval panel, in order.
 pub const APPROVAL_DECISIONS: [ApprovalDecision; 3] = [
     ApprovalDecision::AllowOnce,
     ApprovalDecision::AllowProject,
     ApprovalDecision::Deny,
 ];
+
+/// One permission request waiting for the user (`ApprovalPrompt`).
+///
+/// The TypeScript prompt also carries `cleanup` (it detaches the abort listener) and `reject`
+/// (the abort path): in the port the requesting thread waits on the other half of `resolve`
+/// with its own cancel token, so both are its business. `questionState` (an AskUserQuestion
+/// shown as a question panel) arrives with the question panel.
+#[derive(Clone)]
+pub struct ApprovalPrompt {
+    /// The request.
+    pub request: PermissionBrokerRequest,
+    /// Settles the request; the first answer wins.
+    pub resolve: Resolver<PermissionBrokerResult>,
+    /// The highlighted decision.
+    pub selected_decision: ApprovalDecision,
+}
+
+impl fmt::Debug for ApprovalPrompt {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ApprovalPrompt")
+            .field("request", &self.request)
+            .field("selected_decision", &self.selected_decision)
+            .finish()
+    }
+}
+
+/// Two prompts are equal when they show the same request with the same selection (the resolver
+/// has no identity of its own to compare).
+impl PartialEq for ApprovalPrompt {
+    fn eq(&self, other: &ApprovalPrompt) -> bool {
+        self.request == other.request && self.selected_decision == other.selected_decision
+    }
+}
 
 /// The context meter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

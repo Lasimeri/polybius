@@ -78,6 +78,42 @@ fn read_numbers_lines_reads_ranges_and_reports_an_unchanged_file() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// What the original Read answers for a directory, by the executor's model text
+/// (lanes/t3/read_directory_probe.ts): the adapter's `is_directory` error message, with the path
+/// as resolved (a trailing slash stays), whatever the range.
+#[test]
+fn a_directory_gets_the_original_answer() {
+    let dir = scratch("directory");
+    let d = dir.display().to_string();
+    let tools = ChatTools::new(ChatSession::new(&d));
+    fs::create_dir_all(dir.join("sub/inner")).unwrap();
+    fs::write(dir.join("sub/a.txt"), "a\n").unwrap();
+    let cases = [
+        (json!({"file_path": format!("{d}/sub")}), format!("{d}/sub")),
+        (json!({"file_path": "sub"}), format!("{d}/sub")),
+        (
+            json!({"file_path": format!("{d}/sub/")}),
+            format!("{d}/sub/"),
+        ),
+        (json!({"file_path": d}), d.clone()),
+        (
+            json!({"file_path": format!("{d}/sub"), "offset": 2, "limit": 3}),
+            format!("{d}/sub"),
+        ),
+    ];
+    for (input, path) in cases {
+        let (text, error, status) = read(&tools, input.clone());
+        assert_eq!(
+            text,
+            format!("Cannot read directory as text file: {path}"),
+            "{input}"
+        );
+        assert!(error);
+        assert_eq!(status, Some(ToolPartStatus::Failed));
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn read_errors_reach_the_model_as_error_results() {
     let dir = scratch("errors");

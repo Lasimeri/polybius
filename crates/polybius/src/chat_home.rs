@@ -1,11 +1,13 @@
-//! `chat_home`: the system prompt taken from an instruction file in the home directory.
+//! `chat_home`: the user's instructions, taken from an instruction file in the home directory.
 //!
-//! When no system prompt is given, the chat screen looks in the user's home directory for a
-//! file named `CLAUDE.md` or `AGENTS.md`, in that order, and sends its text as the system
-//! prompt. Names are compared without regard to case, so `Agents.md` counts; an exact spelling
-//! wins over another one, and an empty file counts as absent.
+//! When no custom system prompt is given, the chat screen looks in the user's home directory
+//! for a file named `CLAUDE.md` or `AGENTS.md`, in that order, and sends its text as ZCodium
+//! sends instruction files: as the user's default instructions in the `# agentsMd` context of
+//! the request (`chat_session::home_instructions`), beside ZCodium's own system prompt. Names
+//! are compared without regard to case, so `Agents.md` counts; an exact spelling wins over
+//! another one, and an empty file counts as absent.
 //!
-//! The file is read once at start and again only on `/system reload`. A system prompt that
+//! The file is read once at start and again only on `/system reload`. Instructions that
 //! changed between two turns would change the start of every request, and the server would
 //! have to process the whole conversation again.
 
@@ -14,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 /// The file names looked for, in order of preference.
 pub const HOME_FILES: [&str; 2] = ["CLAUDE.md", "AGENTS.md"];
-/// A larger file is not taken as a system prompt.
+/// A larger file is not taken as instructions.
 pub const MAX_BYTES: u64 = 1024 * 1024;
 
 /// An instruction file that was found and read.
@@ -79,7 +81,7 @@ pub fn load(dir: &Path) -> Result<Option<HomeFile>, String> {
             .len();
         if size > MAX_BYTES {
             return Err(format!(
-                "~/{name} is {size} bytes: too large for a system prompt (the limit is {MAX_BYTES})"
+                "~/{name} is {size} bytes: too large for instructions (the limit is {MAX_BYTES})"
             ));
         }
         let bytes = fs::read(&path).map_err(|err| format!("cannot read ~/{name}: {err}"))?;
