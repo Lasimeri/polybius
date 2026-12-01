@@ -249,17 +249,6 @@ pub fn attach_tool_execution_telemetry<T: ToolTelemetryCarrier>(
     output
 }
 
-/// The lowercase hex SHA-256 of `data` (the crate's tests compare digests the original printed).
-#[cfg(test)]
-pub(crate) fn sha256_hex(data: &[u8]) -> String {
-    let mut hash = Sha256::new();
-    hash.update(data);
-    hash.finish()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 // ---- SHA-256 (FIPS 180-4) ----
 
 const SHA256_K: [u32; 64] = [

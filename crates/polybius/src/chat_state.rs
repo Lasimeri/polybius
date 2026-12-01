@@ -7,10 +7,12 @@
 //! measurements over (the previous request's prompt is what the server already holds).
 
 use zc_aisdk::prompt::ModelMessage;
+use zc_contracts::tools::todo::TodoItem;
+use zc_tui::app_events::todos_from_tool_result;
 
 use crate::chat_agent::request_chars;
 use crate::chat_client::{Delta, ModelInfo, NetEvent, Progress, Timings, TurnEnd};
-use crate::chat_parts::{PartChange, PartList, ToolCall};
+use crate::chat_parts::{PartChange, PartKind, PartList, ToolCall};
 use crate::chat_session::user_message;
 
 /// Where a reply stands.
@@ -278,6 +280,8 @@ pub struct Conversation {
     pub part_ids: u64,
     /// The block the built-in memory recalled for the latest prompt (`/memory last`).
     pub last_recall: Option<String>,
+    /// The session's todo list as the last TodoWrite result gave it (the sidebar's list).
+    pub todos: Vec<TodoItem>,
 }
 
 impl Conversation {
@@ -365,15 +369,22 @@ impl Conversation {
     /// Removes the transcript; the model and the system prompt stay.
     pub fn clear(&mut self) {
         self.items.clear();
+        self.todos.clear();
     }
 
-    /// The conversation as model messages: every user message and every reply's steps
-    /// (reasoning, text, tool calls, tool results). Notices are not sent.
+    /// The conversation as model messages: every user message (after the reminders its reply
+    /// attached before its first request) and every reply's steps (reasoning, text, tool calls,
+    /// tool results, later reminders). Notices are not sent.
     pub fn history_messages(&self) -> Vec<ModelMessage> {
         let mut out = Vec::new();
-        for item in &self.items {
+        for (index, item) in self.items.iter().enumerate() {
             match item {
-                Item::User(text) => out.push(user_message(text)),
+                Item::User(text) => {
+                    if let Some(Item::Reply(reply)) = self.items.get(index + 1) {
+                        out.extend(reply.parts.lead_messages());
+                    }
+                    out.push(user_message(text));
+                }
                 Item::Reply(reply) => out.extend(reply.parts.model_messages()),
                 Item::Notice { .. } => {}
             }
@@ -463,7 +474,24 @@ impl Conversation {
                 reply.start_step(sent_chars);
             }),
             NetEvent::Part { turn, change } => {
-                self.with_reply(turn, |reply, ids| reply.parts.apply(change, ids))
+                // A finished TodoWrite call sets the sidebar's list, as the TUI's tool result
+                // event does (`applyToolResultEvent`).
+                let todo_result = match &change {
+                    PartChange::ToolUpdate {
+                        tool_call_id,
+                        result: Some(result),
+                        ..
+                    } => Some((tool_call_id.clone(), result.content.clone())),
+                    _ => None,
+                };
+                let changed = self.with_reply(turn, |reply, ids| reply.parts.apply(change, ids));
+                if let Some((tool_call_id, content)) = todo_result
+                    && let Some(tool_name) = self.tool_name(turn, &tool_call_id)
+                    && let Some(todos) = todos_from_tool_result(&tool_name, &content)
+                {
+                    self.todos = todos;
+                }
+                changed
             }
             NetEvent::Ended { turn, millis, end } => {
                 let changed = self.with_reply(turn, |reply, _| {
@@ -497,6 +525,21 @@ impl Conversation {
                 true
             }
         }
+    }
+
+    /// The tool name of the call `tool_call_id` in the reply of `turn`.
+    fn tool_name(&self, turn: u64, tool_call_id: &str) -> Option<String> {
+        self.items.iter().rev().find_map(|item| match item {
+            Item::Reply(reply) if reply.turn == turn => {
+                reply.parts.parts.iter().find_map(|part| match &part.kind {
+                    PartKind::Tool(call) if call.view.tool_call_id == tool_call_id => {
+                        Some(call.view.tool_name.clone())
+                    }
+                    _ => None,
+                })
+            }
+            _ => None,
+        })
     }
 
     fn with_reply(&mut self, turn: u64, change: impl FnOnce(&mut Reply, &mut u64)) -> bool {
@@ -1017,6 +1060,7 @@ mod tests {
                 PartKind::Tool(_) => "tool",
                 PartKind::Text(_) => "text",
                 PartKind::Continuation(_) => "continuation",
+                PartKind::Reminder(_) => "reminder",
             })
             .collect();
         assert_eq!(kinds, ["thought", "tool", "thought", "text"]);

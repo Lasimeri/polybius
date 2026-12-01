@@ -1,7 +1,8 @@
 //! `chat_session`: what a conversation of the chat screen holds for its tools and its system
-//! prompt: the session id, the working directory, the file-system port, the read-file state, and
-//! the environment facts and request prefix built by the ported context builder
-//! (`zc_core::context::builder`).
+//! prompt: the session id, the working directory, the file-system port, the read-file state, the
+//! permission mode with plan mode on top (and the mode switch EnterPlanMode and ExitPlanMode
+//! use), the todo list, the history the reminder rules read, and the environment facts and
+//! request prefix built by the ported context builder (`zc_core::context::builder`).
 //!
 //! The request prefix is what ZCodium sends before the conversation: the system message (CLI
 //! prefix, identity, dynamic sections, environment, context management) and the `context_prefix`
@@ -9,24 +10,38 @@
 //! under `# agentsMd`, then `# currentDate`). There is no memory directory and no skill listing in
 //! the port yet, so those sections are absent.
 
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use zc_adapters::fs::index::{NodeFileSystemAdapter, NodeFileSystemAdapterOptions};
+use zc_adapters::http::index::{
+    NodeHttpClientAdapterOptions, create_node_web_fetch_http_client_adapter,
+};
 use zc_aisdk::prompt::{Content, ModelMessage, UserContentPart};
 use zc_aisdk::types::TextPart;
 use zc_contracts::interfaces::context_source_port::{
     ResolvedUserInstructionSource, ResolvedUserInstructions, UserInstructionSourceScope,
 };
 use zc_contracts::interfaces::file_system_port::FileSystemPort;
+use zc_contracts::interfaces::http_client_port::HttpClientPort;
 use zc_contracts::interfaces::permission_port::PermissionRuleset;
-use zc_contracts::interfaces::session_port::CollaborationMode;
+use zc_contracts::interfaces::session_port::{CollaborationMode, PortError};
+use zc_contracts::interfaces::session_store_port::{MessageWithParts, SessionInfo};
 use zc_contracts::model::index::model_message_content_to_text;
+use zc_contracts::tools::plan_mode::{
+    EnterPlanModeTransitionResult, ExitPlanModeTransitionResult, SessionModePort,
+    SessionModeTransitionInput,
+};
+use zc_contracts::tools::todo::TodoItem;
 use zc_core::context::builder::ContextBuilder;
 use zc_core::context::types::{
     ContextBuilderConfig, ContextMetaUserAttachmentSource, ContextModel, EnvInfo,
 };
 use zc_core::permission::service::PermissionService;
+use zc_core::runtime::helpers::runtime_reminders::ReminderHistoryEntry;
+use zc_core::tool::types::ToolSessionStore;
 
 use crate::chat_memory::Memory;
 use zc_core::tool::types::ReadFileStateMap;
@@ -36,6 +51,11 @@ use zc_core::tool::types::ReadFileStateMap;
 pub const PROVIDER_ID: &str = "polybius";
 
 /// The permission mode of a session: the collaboration mode, and plan mode on top of it.
+///
+/// As in ZCodium's runtime (`resolveExecutionState`), plan mode is a flag on top of the
+/// permission mode: switching to `plan` keeps the mode and sets the flag, switching to any other
+/// mode clears it, EnterPlanMode and ExitPlanMode set and clear it. The TUI shows `plan` while
+/// the flag is set ([`SessionMode::tui_mode`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SessionMode {
     /// The collaboration mode (`build` by default, as the TUI starts).
@@ -44,6 +64,23 @@ pub struct SessionMode {
     pub plan_enabled: Option<bool>,
     /// The mode plan mode returns to.
     pub pre_plan_mode: Option<CollaborationMode>,
+}
+
+impl SessionMode {
+    /// Whether plan mode is on (`planEnabled ?? mode === "plan"`).
+    pub fn plan_on(&self) -> bool {
+        self.plan_enabled
+            .unwrap_or(self.mode == CollaborationMode::Plan)
+    }
+
+    /// The mode the TUI shows (`readTuiMode`: `plan` while plan mode is on).
+    pub fn tui_mode(&self) -> CollaborationMode {
+        if self.plan_on() {
+            CollaborationMode::Plan
+        } else {
+            self.mode
+        }
+    }
 }
 
 impl Default for SessionMode {
@@ -84,10 +121,22 @@ pub struct ChatSession {
     /// The built-in memory (XKS-Memory). Off unless the screen turns it on with
     /// [`ChatSession::with_memory`], so that no test can write into the user's store.
     pub memory: Memory,
-    /// The session's permission mode (Shift+Tab, `/mode`, `--mode`).
+    /// The session's permission mode (Shift+Tab, `/mode`, `--mode`, EnterPlanMode,
+    /// ExitPlanMode).
     pub mode: Arc<Mutex<SessionMode>>,
+    /// Plan mode was switched off since the last request: the next one carries the exit notice
+    /// (the runtime's `needsPlanModeExitReminder`).
+    pub plan_exit_reminder: Arc<AtomicBool>,
     /// The mode the yolo toggle returns to when it is turned off.
-    pub yolo_return: Arc<Mutex<Option<CollaborationMode>>>,
+    pub yolo_return: Arc<Mutex<Option<SessionMode>>>,
+    /// The session's todo list (TodoRead, TodoWrite).
+    pub todos: Arc<ScreenTodoStore>,
+    /// The network client of WebFetch: the adapters' web fetch client over `zc_net`, with the
+    /// process environment (its proxy variables, the captured user proxy, an extra CA bundle).
+    pub http_client: Arc<dyn HttpClientPort>,
+    /// What the runtime's reminder rules read of the earlier turns (`turnRequestState.entries`
+    /// in ZCodium): every prompt, assistant message, tool result and attached reminder.
+    pub reminder_history: Arc<Mutex<Vec<ReminderHistoryEntry>>>,
     /// The permission service of the session (its session rules live as long as it does).
     pub permission_service: Arc<PermissionService>,
     /// The project's permission rules: what "Always allow in this project" remembered. ZCodium
@@ -113,7 +162,14 @@ impl ChatSession {
             current_date: current_date(),
             memory: Memory::off("not turned on for this session"),
             mode: Arc::new(Mutex::new(SessionMode::default())),
+            plan_exit_reminder: Arc::new(AtomicBool::new(false)),
             yolo_return: Arc::new(Mutex::new(None)),
+            todos: Arc::new(ScreenTodoStore::default()),
+            http_client: create_node_web_fetch_http_client_adapter(NodeHttpClientAdapterOptions {
+                env: Some(std::env::vars().collect()),
+                ..NodeHttpClientAdapterOptions::default()
+            }),
+            reminder_history: Arc::new(Mutex::new(Vec::new())),
             permission_service: Arc::new(PermissionService::default()),
             project_permission: Arc::new(Mutex::new(PermissionRuleset::default())),
         }
@@ -133,15 +189,21 @@ impl ChatSession {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    /// The mode the TUI shows (`plan` while plan mode is on).
+    pub fn tui_mode(&self) -> CollaborationMode {
+        self.mode().tui_mode()
+    }
+
     /// Whether the yolo toggle is on: the session is in the original's `guarded` mode (every
-    /// tool call runs without a question, a dangerous command asks once).
+    /// tool call runs without a question, a dangerous command asks once) without plan mode.
     pub fn yolo_on(&self) -> bool {
-        self.mode().mode == CollaborationMode::Guarded
+        self.tui_mode() == CollaborationMode::Guarded
     }
 
     /// THE USER'S ORDER (an addition to the original's mode switch): the yolo toggle (F5,
-    /// `/yolo`, `--yolo`). On switches to `guarded` and remembers the mode it left; off returns
-    /// to that mode (build when there is none). `None` toggles. Returns the status text.
+    /// `/yolo`, `--yolo`). On switches to `guarded` and remembers the mode it left (with its
+    /// plan flag); off returns to that mode (build when there is none). `None` toggles. Returns
+    /// the status text.
     pub fn set_yolo(&self, on: Option<bool>) -> String {
         let on = on.unwrap_or(!self.yolo_on());
         let mut back = self
@@ -152,7 +214,7 @@ impl ChatSession {
             if self.yolo_on() {
                 return "yolo is already on: tool calls run without asking; dangerous commands still ask.".to_string();
             }
-            *back = Some(self.mode().mode);
+            *back = Some(self.mode());
             drop(back);
             self.set_mode(CollaborationMode::Guarded);
             return "yolo ON: tool calls run without asking; dangerous commands (rm -rf and its kind) still ask. F5 or /yolo turns it off.".to_string();
@@ -160,32 +222,87 @@ impl ChatSession {
         if !self.yolo_on() {
             return "yolo is already off.".to_string();
         }
-        let mode = back.take().unwrap_or(CollaborationMode::Build);
+        let restored = back.take().unwrap_or_default();
         drop(back);
-        self.set_mode(mode);
+        self.apply_mode(restored);
         format!(
             "yolo off: back to {}.",
-            zc_tui::app_mode::format_tui_mode_label(mode.as_str())
+            zc_tui::app_mode::format_tui_mode_label(restored.tui_mode().as_str())
         )
     }
 
-    /// Switches the collaboration mode (plan mode on top of it is cleared, as a mode switch of
-    /// the TUI does).
+    /// Switches the mode as the TUI's mode switch does (`applyRuntimeExecutionState`): `plan`
+    /// keeps the permission mode and turns plan mode on; any other mode replaces the permission
+    /// mode and turns plan mode off.
     pub fn set_mode(&self, mode: CollaborationMode) {
-        *self
+        let current = self.mode();
+        let next = if mode == CollaborationMode::Plan {
+            SessionMode {
+                mode: if current.mode == CollaborationMode::Plan {
+                    CollaborationMode::Build
+                } else {
+                    current.mode
+                },
+                plan_enabled: Some(true),
+                pre_plan_mode: None,
+            }
+        } else {
+            SessionMode {
+                mode,
+                plan_enabled: Some(false),
+                pre_plan_mode: None,
+            }
+        };
+        self.apply_mode(next);
+    }
+
+    /// Stores `next`; when plan mode changes, the next request carries the exit notice exactly
+    /// when plan mode went off.
+    fn apply_mode(&self, next: SessionMode) {
+        let mut mode = self
             .mode
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = SessionMode {
-            mode,
-            plan_enabled: None,
-            pre_plan_mode: None,
-        };
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if mode.plan_on() != next.plan_on() {
+            self.plan_exit_reminder
+                .store(!next.plan_on(), Ordering::SeqCst);
+        }
+        *mode = next;
+    }
+
+    /// Whether the next request carries the plan mode exit notice; asking consumes it.
+    pub fn take_plan_exit_reminder(&self) -> bool {
+        self.plan_exit_reminder.swap(false, Ordering::SeqCst)
+    }
+
+    /// The session's mode switch for EnterPlanMode and ExitPlanMode.
+    pub fn mode_port(&self) -> Arc<dyn SessionModePort> {
+        Arc::new(ScreenModePort {
+            session: self.clone(),
+        })
+    }
+
+    /// The reminder history of the earlier turns.
+    pub fn reminder_history(&self) -> Vec<ReminderHistoryEntry> {
+        self.reminder_history
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Adds a finished turn to the reminder history.
+    pub fn extend_reminder_history(&self, entries: Vec<ReminderHistoryEntry>) {
+        self.reminder_history
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .extend(entries);
     }
 
     /// Forgets what the tools have read (a cleared conversation starts a new session state,
-    /// with its environment facts and date taken again).
+    /// with its environment facts and date taken again, an empty todo list and no history).
     pub fn reset(&mut self) {
         self.session_id = format!("sess_{}", zc_libs::ids::uuid_v4());
+        self.reminder_history = Arc::new(Mutex::new(Vec::new()));
         self.read_file_state = Arc::new(Mutex::new(ReadFileStateMap::new()));
         self.env_info = env_info(&self.working_directory);
         self.current_date = current_date();
@@ -208,6 +325,110 @@ impl ChatSession {
         let cell = self.current_directory.clone();
         Arc::new(move |directory: &str| {
             *cell.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = directory.to_string();
+        })
+    }
+}
+
+/// The session store of the screen as the tools see it: the todo lists of the screen's sessions
+/// (ZCodium saves them through its SQLite session store, adapters/src/storage/session-store/
+/// repositories/todos.ts; the screen keeps them for its run) and no saved sessions.
+#[derive(Debug, Default)]
+pub struct ScreenTodoStore {
+    lists: Mutex<HashMap<String, Vec<TodoItem>>>,
+}
+
+impl ToolSessionStore for ScreenTodoStore {
+    fn read_todos(&self, session_id: &str) -> Result<Vec<TodoItem>, PortError> {
+        Ok(self
+            .lists
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(session_id)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn update_todos(&self, session_id: &str, todos: &[TodoItem]) -> Result<(), PortError> {
+        self.lists
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(session_id.to_string(), todos.to_vec());
+        Ok(())
+    }
+
+    /// The screen saves no session (ZCodium's session store is not on the screen yet): every
+    /// session, the current one included, is unknown to ReadSessionContext.
+    fn get_session(&self, _session_id: &str) -> Result<Option<SessionInfo>, PortError> {
+        Ok(None)
+    }
+
+    fn messages(&self, _session_id: &str) -> Result<Vec<MessageWithParts>, PortError> {
+        Ok(Vec::new())
+    }
+}
+
+/// The session's mode switch as the tools see it (`createRuntimeSessionModePort` of
+/// runtime/session-mode-port.ts, over the screen's session instead of the runtime).
+struct ScreenModePort {
+    session: ChatSession,
+}
+
+const NOT_IN_PLAN_MODE: &str = "You are not in plan mode. This tool is only for exiting plan mode after writing a plan. If your plan was already approved, continue with implementation.";
+
+impl SessionModePort for ScreenModePort {
+    fn is_plan_enabled(&self) -> Option<bool> {
+        Some(self.session.mode().plan_on())
+    }
+
+    fn get_mode(&self) -> CollaborationMode {
+        self.session.mode().mode
+    }
+
+    fn get_pre_plan_mode(&self) -> Option<CollaborationMode> {
+        None
+    }
+
+    fn enter_plan_mode(
+        &self,
+        _input: Option<&SessionModeTransitionInput>,
+    ) -> Result<EnterPlanModeTransitionResult, PortError> {
+        let previous = self.session.mode();
+        self.session.set_mode(CollaborationMode::Plan);
+        let next = self.session.mode();
+        Ok(EnterPlanModeTransitionResult {
+            mode: next.mode,
+            previous_mode: previous.mode,
+            plan_enabled: Some(next.plan_on()),
+            previous_plan_enabled: Some(previous.plan_on()),
+        })
+    }
+
+    fn exit_plan_mode(
+        &self,
+        _input: Option<&SessionModeTransitionInput>,
+    ) -> Result<ExitPlanModeTransitionResult, PortError> {
+        let previous = self.session.mode();
+        if !previous.plan_on() {
+            return Err(PortError::Failed {
+                name: "Error".to_string(),
+                message: NOT_IN_PLAN_MODE.to_string(),
+            });
+        }
+        let base = if previous.mode == CollaborationMode::Plan {
+            CollaborationMode::Build
+        } else {
+            previous.mode
+        };
+        self.session.apply_mode(SessionMode {
+            mode: base,
+            plan_enabled: Some(false),
+            pre_plan_mode: None,
+        });
+        Ok(ExitPlanModeTransitionResult {
+            mode: base,
+            previous_mode: previous.mode,
+            plan_enabled: Some(false),
+            previous_plan_enabled: Some(true),
         })
     }
 }

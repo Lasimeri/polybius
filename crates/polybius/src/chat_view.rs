@@ -6,7 +6,7 @@
 //! no speaker labels, thinking as a `+ Thought` row that expands, a rounded `Input` box with
 //! the model line inside it, one status row under it (spinner and `esc to interrupt` on the
 //! left, context size on the right), and a 42-column sidebar on terminals of 120 columns or
-//! more. Colours come from the ported theme tokens.
+//! more (with the original's todo section). Colours come from the ported theme tokens.
 
 use std::collections::BTreeSet;
 
@@ -18,7 +18,9 @@ use zc_term::theme::{Role, Theme};
 use zc_term::widgets::scroll::ScrollState;
 use zc_term::widgets::textarea::TextArea;
 use zc_term::wrap::{self, Line, Span};
+use zc_tui::app_locale::default_tui_copy;
 use zc_tui::app_mode_command::{filter_mode_options, mode_command_query, mode_description};
+use zc_tui::app_sidebar::{SidebarTone, todo_lines};
 
 use crate::chat_state::{Conversation, Item, Phase, Reply, compact_count, seconds};
 use crate::chat_tool_view::reply_rows;
@@ -1155,6 +1157,26 @@ fn sidebar(frame: &Frame<'_>) -> Node {
         (None, _) => ("instructions", "none".to_string()),
     };
     lines.push(row(label, value, text));
+
+    // The original's todo section (`todoLines` under a `SidebarSectionHeader`): the progress,
+    // then the first six todos of the last TodoWrite with their markers and colours.
+    let copy = default_tui_copy();
+    lines.push(Line::empty());
+    lines.push(Line::plain(
+        format!("\u{25bc} {}", copy.sidebar.sections.todos),
+        text.bold(),
+    ));
+    for line in todo_lines(&chat.todos, copy) {
+        let role = match line.tone {
+            SidebarTone::Text => Role::Text,
+            SidebarTone::Muted => Role::TextMuted,
+            SidebarTone::Accent => Role::Accent,
+        };
+        lines.push(Line::plain(
+            wrap::truncate_with_ellipsis(&line.text, width),
+            theme.style(role),
+        ));
+    }
 
     lines.push(Line::empty());
     lines.push(section("Reply"));

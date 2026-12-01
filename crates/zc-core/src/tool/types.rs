@@ -9,8 +9,13 @@
 //! - `ReadFileStateMap` is a JavaScript `Map` (insertion ordered, a key that is set again keeps
 //!   its place), shared by the tools of a session behind a mutex.
 //! - Context ports that no ported tool reads yet (browser, PDF, image, subagent, workflow,
-//!   automation, off-peak, topic, session store, MCP presentation) are not fields yet; each joins
-//!   the context with the first ported tool that needs it. Status: lanes/t1/STATUS.md.
+//!   automation, off-peak, topic, MCP presentation) are not fields yet; each joins the context
+//!   with the first ported tool that needs it. Status: lanes/t1/STATUS.md.
+//! - `sessionStore` is the [`ToolSessionStore`] port: the two `SessionStorePort` methods the
+//!   ported tools call (TodoRead, TodoWrite), so that a host can keep a session's todo list
+//!   without the whole store. `sessionModePort` is the contracts' `SessionModePort`,
+//!   `httpClientPort` the contracts' `HttpClientPort`; `model` is the [`ToolModelPort`]: the
+//!   part of the model the ported tools call (WebFetch's prompt processing).
 
 use std::sync::{Arc, Mutex};
 
@@ -20,9 +25,15 @@ use zc_contracts::errors::index::CoreError;
 use zc_contracts::events::session_events::SessionEvent;
 use zc_contracts::interfaces::execution_port::{ExecutionPort, ExecutionShellSelection};
 use zc_contracts::interfaces::file_system_port::FileSystemPort;
-use zc_contracts::interfaces::session_port::RiskLevel;
-use zc_contracts::model::index::{JsonSchema, ModelMessageContent, ModelToolSideEffectScope};
+use zc_contracts::interfaces::http_client_port::HttpClientPort;
+use zc_contracts::interfaces::session_port::{PortError, RiskLevel};
+use zc_contracts::interfaces::session_store_port::{MessageWithParts, SessionInfo};
+use zc_contracts::model::index::{
+    JsonSchema, ModelInputMessage, ModelMessageContent, ModelToolSideEffectScope,
+};
 use zc_contracts::tools::contract::ToolContractDeclaration;
+use zc_contracts::tools::plan_mode::SessionModePort;
+use zc_contracts::tools::todo::TodoItem;
 
 use crate::tool::handlers::bash_background_lifecycle::BashBackgroundLifecycleExecutionPort;
 use zc_rt::CancelToken;
@@ -156,6 +167,35 @@ pub struct ToolRuntimePermissionCapability {
 /// Receives the session events a handler publishes while it runs.
 pub type ToolEventEmitter = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 
+/// What a tool asks of the session's model (`context.model`: `optionSpecs.maxOutputTokens.max`
+/// and `generateText` without tools at the lowest reasoning level, as `auxiliaryModelOptions`
+/// sets it). WebFetch answers its prompt from a page with it.
+pub trait ToolModelPort: Send + Sync {
+    /// The largest output the model allows.
+    fn max_output_tokens(&self) -> i64;
+    /// The text of one completion of `messages`, or the error's message.
+    fn generate_text(
+        &self,
+        messages: &[ModelInputMessage],
+        max_output_tokens: i64,
+        cancel: &CancelToken,
+    ) -> Result<String, String>;
+}
+
+/// The part of `SessionStorePort` the ported tools call through `context.sessionStore`: the
+/// session's todo list (`readTodos`, `updateTodos`; TodoRead, TodoWrite) and a saved session
+/// with its messages (`getSession`, `messages`; ReadSessionContext).
+pub trait ToolSessionStore: Send + Sync {
+    /// The todo list of `session_id` (empty when none was written).
+    fn read_todos(&self, session_id: &str) -> Result<Vec<TodoItem>, PortError>;
+    /// Replaces the todo list of `session_id`.
+    fn update_todos(&self, session_id: &str, todos: &[TodoItem]) -> Result<(), PortError>;
+    /// The saved session `session_id`, if there is one.
+    fn get_session(&self, session_id: &str) -> Result<Option<SessionInfo>, PortError>;
+    /// The saved messages of `session_id`.
+    fn messages(&self, session_id: &str) -> Result<Vec<MessageWithParts>, PortError>;
+}
+
 /// Everything a handler may use for one call.
 #[derive(Clone)]
 pub struct ToolExecutionContext {
@@ -182,6 +222,14 @@ pub struct ToolExecutionContext {
     pub file_system_port: Option<Arc<dyn FileSystemPort>>,
     /// What the session's tools have read.
     pub read_file_state: Option<Arc<Mutex<ReadFileStateMap>>>,
+    /// The session's todo list (`sessionStore`).
+    pub session_store: Option<Arc<dyn ToolSessionStore>>,
+    /// The session's mode switch (`sessionModePort`: EnterPlanMode, ExitPlanMode).
+    pub session_mode_port: Option<Arc<dyn SessionModePort>>,
+    /// The network client (`httpClientPort`: WebFetch).
+    pub http_client_port: Option<Arc<dyn HttpClientPort>>,
+    /// The session's model (`model`: WebFetch's prompt processing).
+    pub model: Option<Arc<dyn ToolModelPort>>,
     /// Changes the working directory of later calls.
     pub set_working_directory: Option<WorkingDirectorySetter>,
     /// The working directory.
@@ -224,6 +272,10 @@ impl ToolExecutionContext {
             bash_shell_selection: None,
             file_system_port: None,
             read_file_state: None,
+            session_store: None,
+            session_mode_port: None,
+            http_client_port: None,
+            model: None,
             set_working_directory: None,
             working_directory: working_directory.into(),
             workspace_root: workspace_root.into(),

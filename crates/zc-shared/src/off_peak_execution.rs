@@ -204,18 +204,24 @@ macro_rules! off_peak_member {
 
 off_peak_member!(
     /// The state changed.
-    OffPeakStateChangedEvent, OffPeakStateChangedNotification, OffPeakStateChangedType {
+    OffPeakStateChangedEvent,
+    OffPeakStateChangedNotification,
+    OffPeakStateChangedType {
         /// The new state.
         state: OffPeakLifecycleState,
     }
 );
 off_peak_member!(
     /// The user took over.
-    OffPeakUserTakeoverEvent, OffPeakUserTakeoverNotification, OffPeakUserTakeoverType {}
+    OffPeakUserTakeoverEvent,
+    OffPeakUserTakeoverNotification,
+    OffPeakUserTakeoverType {}
 );
 off_peak_member!(
     /// A new ticket is needed.
-    OffPeakTicketNeededEvent, OffPeakTicketNeededNotification, OffPeakTicketNeededType {
+    OffPeakTicketNeededEvent,
+    OffPeakTicketNeededNotification,
+    OffPeakTicketNeededType {
         /// The renewal.
         renewal_id: u64,
         /// The expired ticket.
@@ -224,14 +230,18 @@ off_peak_member!(
 );
 off_peak_member!(
     /// A ticket was released.
-    OffPeakTicketReleasedEvent, OffPeakTicketReleasedNotification, OffPeakTicketReleasedType {
+    OffPeakTicketReleasedEvent,
+    OffPeakTicketReleasedNotification,
+    OffPeakTicketReleasedType {
         /// The ticket.
         ticket_id: String,
     }
 );
 off_peak_member!(
     /// The execution completed.
-    OffPeakCompletedEvent, OffPeakCompletedNotification, OffPeakCompletedType {
+    OffPeakCompletedEvent,
+    OffPeakCompletedNotification,
+    OffPeakCompletedType {
         /// The outcome.
         outcome: OffPeakOutcome,
     }

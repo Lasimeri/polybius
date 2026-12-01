@@ -730,3 +730,133 @@ fn escape_stops_the_running_command_and_kills_its_children() {
         std::thread::sleep(Duration::from_millis(50));
     }
 }
+
+/// Records every question (the command and the rule) and answers it with a denial, so that a
+/// call that asks never runs.
+#[derive(Default)]
+struct RecordAsks(std::sync::Mutex<Vec<(String, String)>>);
+
+impl ApprovalPrompter for RecordAsks {
+    fn ask(
+        &self,
+        request: &ToolPermissionRequest<'_>,
+        ask: &PermissionAsk,
+        _cancel: &CancelToken,
+    ) -> ToolPermissionAnswer {
+        let command = request.call.input["command"]
+            .as_str()
+            .unwrap_or("")
+            .to_string();
+        self.0.lock().unwrap().push((command, ask.rule_id.clone()));
+        ToolPermissionAnswer::Deny {
+            message: "Denied in TUI".to_string(),
+        }
+    }
+}
+
+/// The screen's tools in `mode`, with `prompter` answering the questions.
+fn tools_in_mode(
+    dir: &Path,
+    mode: zc_contracts::interfaces::session_port::CollaborationMode,
+    prompter: Arc<RecordAsks>,
+) -> ChatTools {
+    let mut session = ChatSession::new(dir.join("ws").to_str().unwrap());
+    session.set_mode(mode);
+    let options = NodeExecutionAdapterOptions {
+        output_root_dir: Some(dir.join("out").display().to_string()),
+        cwd_capture_dir: Some(dir.join("cwd").display().to_string()),
+        process_env: Some(child_env(dir, "/bin/bash")),
+        ..NodeExecutionAdapterOptions::default()
+    };
+    session.exec = ExecPorts {
+        execution: Some(Arc::new(NodeExecutionAdapter::new(options))),
+        bash_background: None,
+    };
+    let mut tools = ChatTools::new(session);
+    tools.set_prompter(prompter);
+    tools
+}
+
+#[test]
+fn read_only_commands_run_without_the_panel_and_the_rest_asks() {
+    use zc_contracts::interfaces::session_port::CollaborationMode;
+    let dir = scratch("read-only");
+    fs::write(dir.join("ws").join("f"), "x1\ny2\nx3\n").unwrap();
+    let rm = ["r", "m"].concat();
+
+    // Build mode: read-only lines (lanes/t2/capability_probe.ts: readOnly) run at once.
+    let asks = Arc::new(RecordAsks::default());
+    let build = tools_in_mode(&dir, CollaborationMode::Build, Arc::clone(&asks));
+    let (listing, is_error) = call(&build, "Bash", json!({ "command": "ls -la" }));
+    assert!(!is_error && listing.contains(" f\n"), "{listing}");
+    let (grep, is_error) = call(&build, "Bash", json!({ "command": "cat f | grep x" }));
+    assert!(!is_error, "{grep}");
+    assert_eq!(grep, "x1\nx3");
+    assert!(
+        asks.0.lock().unwrap().is_empty(),
+        "no question for read-only lines"
+    );
+
+    // Build mode: a removal, a list with a removal, and the line the original misreads as `ls`
+    // alone (`ls; valueOf; rm ...`, see bash_command_parser) ask, and do not run when denied.
+    fs::create_dir_all(dir.join("ws").join("y")).unwrap();
+    let lines = [
+        format!("{rm} f"),
+        format!("ls; {rm} -rf y"),
+        format!("ls; valueOf; {rm} -rf y"),
+    ];
+    for line in &lines {
+        let (content, is_error) = call(&build, "Bash", json!({ "command": line }));
+        assert!(
+            is_error && content.contains("Denied in TUI"),
+            "{line}: {content}"
+        );
+    }
+    let asked: Vec<(String, String)> = asks.0.lock().unwrap().clone();
+    assert_eq!(
+        asked
+            .iter()
+            .map(|(command, _)| command.as_str())
+            .collect::<Vec<_>>(),
+        lines.iter().map(String::as_str).collect::<Vec<_>>()
+    );
+    assert!(
+        asked
+            .iter()
+            .all(|(_, rule)| rule.starts_with("mode.build.")),
+        "{asked:?}"
+    );
+    assert!(dir.join("ws").join("f").exists() && dir.join("ws").join("y").exists());
+
+    // Guarded mode (the screen's yolo): read-only and harmless lines run; the dangerous ones
+    // ask with the original's rule; the misread line asks with the port's rule.
+    let asks = Arc::new(RecordAsks::default());
+    let guarded = tools_in_mode(&dir, CollaborationMode::Guarded, Arc::clone(&asks));
+    let (_, is_error) = call(&guarded, "Bash", json!({ "command": "ls | wc -l" }));
+    assert!(!is_error);
+    for line in [
+        format!("ls; {rm} -rf y"),
+        format!("ls; valueOf; {rm} -rf y"),
+    ] {
+        let (content, is_error) = call(&guarded, "Bash", json!({ "command": line }));
+        assert!(
+            is_error && content.contains("Denied in TUI"),
+            "{line}: {content}"
+        );
+    }
+    let rules: Vec<String> = asks
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, rule)| rule.clone())
+        .collect();
+    assert_eq!(
+        rules,
+        [
+            "safety.bash.remove-critical-path",
+            "safety.bash.unread-command"
+        ]
+    );
+    assert!(dir.join("ws").join("y").exists());
+}

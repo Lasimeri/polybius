@@ -3,7 +3,8 @@
 //!
 //! The same part list is the model history of the turn: [`PartList::model_messages`] turns the
 //! steps back into the assistant and tool messages that were sent (reasoning, text, tool calls,
-//! tool results, the loop's own continuation prompts). The agent loop keeps one list for its
+//! tool results, the loop's own continuation prompts and system reminders; the reminders of the
+//! first step go in front of the prompt, [`PartList::lead_messages`]). The agent loop keeps one list for its
 //! next requests and the screen keeps one for drawing and for the next turn; both are fed the
 //! same [`PartChange`]s, so what is drawn is what the model saw.
 //!
@@ -16,6 +17,7 @@ use zc_aisdk::prompt::{
     AssistantContentPart, Content, ModelMessage, ToolContentPart, UserContentPart,
 };
 use zc_aisdk::types::{ReasoningPart, TextPart, ToolCallPart, ToolResultOutput, ToolResultPart};
+use zc_core::runtime::helpers::runtime_reminders::{ReminderHistoryEntry, ReminderHistoryRole};
 use zc_tui::app_model::{
     TextTranscriptPart, ThoughtStatus, ThoughtTranscriptPart, ToolPartStatus, ToolTranscriptPart,
 };
@@ -52,6 +54,28 @@ pub enum PartKind {
     Tool(Box<ToolCall>),
     /// A user message the loop added (the output-token continuation prompt); not drawn.
     Continuation(String),
+    /// A system reminder the loop attached before the step's request (plan mode, plan mode
+    /// exit, TodoWrite); not drawn.
+    Reminder(ReminderPart),
+}
+
+/// A system reminder attachment of one step.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReminderPart {
+    /// Its source (`runtime_mode`, `plan_mode_exit`, `todo_reminder`).
+    pub source: String,
+    /// The body (without the `<system-reminder>` tags).
+    pub body: String,
+}
+
+impl ReminderPart {
+    /// The user message it is to the model (`wrapSystemReminder`).
+    pub fn message(&self) -> ModelMessage {
+        user_text(format!(
+            "<system-reminder>\n{}\n</system-reminder>",
+            self.body
+        ))
+    }
 }
 
 /// One part with its identity.
@@ -89,6 +113,8 @@ pub enum PartChange {
     },
     /// The loop added a user message.
     Continuation(String),
+    /// The loop attached a system reminder to the step's request.
+    Reminder(ReminderPart),
 }
 
 /// The parts of one reply.
@@ -180,7 +206,80 @@ impl PartList {
                 }
             }
             PartChange::Continuation(text) => self.push(PartKind::Continuation(text), next_id),
+            PartChange::Reminder(reminder) => self.push(PartKind::Reminder(reminder), next_id),
         }
+    }
+
+    /// The reminders attached before the turn's first request. ZCodium's request projection
+    /// moves such attachments in front of the prompt they follow (`reorderAttachmentLikeEntries`
+    /// in provider-request-messages.ts), so they are sent before the user's message; the
+    /// reminders of later steps stay after the tool results they follow
+    /// ([`PartList::model_messages`]).
+    pub fn lead_messages(&self) -> Vec<ModelMessage> {
+        self.parts
+            .iter()
+            .filter(|part| part.step == 1)
+            .filter_map(|part| match &part.kind {
+                PartKind::Reminder(reminder) => Some(reminder.message()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// What the runtime's reminder rules read of this turn, in the order it was committed: per
+    /// step its reminders, the assistant message (with its tool call names) and one entry per
+    /// answered call; a failed step keeps only its reminders.
+    pub fn reminder_entries(&self) -> Vec<ReminderHistoryEntry> {
+        let mut out = Vec::new();
+        let last_step = self.parts.iter().map(|part| part.step).max().unwrap_or(0);
+        for step in 1..=last_step {
+            let parts: Vec<&ReplyPart> =
+                self.parts.iter().filter(|part| part.step == step).collect();
+            for part in &parts {
+                if let PartKind::Reminder(reminder) = &part.kind {
+                    out.push(ReminderHistoryEntry::attachment(&reminder.source));
+                }
+            }
+            if self.discarded.contains(&step) {
+                continue;
+            }
+            let has_assistant = parts.iter().any(|part| {
+                matches!(
+                    part.kind,
+                    PartKind::Thought(_) | PartKind::Text(_) | PartKind::Tool(_)
+                )
+            });
+            let calls: Vec<&ToolCall> = parts
+                .iter()
+                .filter_map(|part| match &part.kind {
+                    PartKind::Tool(call) => Some(call.as_ref()),
+                    _ => None,
+                })
+                .collect();
+            if has_assistant {
+                out.push(ReminderHistoryEntry::assistant(
+                    calls
+                        .iter()
+                        .map(|call| call.view.tool_name.clone())
+                        .collect(),
+                ));
+            }
+            for call in calls {
+                if call.result.is_some() {
+                    out.push(ReminderHistoryEntry::tool_result());
+                }
+            }
+            for part in &parts {
+                if let PartKind::Continuation(_) = part.kind {
+                    out.push(ReminderHistoryEntry::Message {
+                        role: ReminderHistoryRole::User,
+                        source: None,
+                        tool_call_names: Vec::new(),
+                    });
+                }
+            }
+        }
+        out
     }
 
     fn push(&mut self, kind: PartKind, next_id: &mut u64) {
@@ -282,7 +381,23 @@ impl PartList {
     pub fn model_messages(&self) -> Vec<ModelMessage> {
         let mut out = Vec::new();
         let last_step = self.parts.iter().map(|part| part.step).max().unwrap_or(0);
-        for step in (1..=last_step).filter(|step| !self.discarded.contains(step)) {
+        for step in 1..=last_step {
+            // The reminders attached before this step's request (the first step's go in front
+            // of the prompt: `lead_messages`).
+            if step > 1 {
+                out.extend(
+                    self.parts
+                        .iter()
+                        .filter(|part| part.step == step)
+                        .filter_map(|part| match &part.kind {
+                            PartKind::Reminder(reminder) => Some(reminder.message()),
+                            _ => None,
+                        }),
+                );
+            }
+            if self.discarded.contains(&step) {
+                continue;
+            }
             let mut assistant: Vec<AssistantContentPart> = Vec::new();
             let mut reasoning = String::new();
             let mut text = String::new();
@@ -294,6 +409,7 @@ impl PartList {
                     PartKind::Text(part) => text.push_str(&part.text),
                     PartKind::Tool(call) => calls.push(call),
                     PartKind::Continuation(prompt) => continuations.push(prompt),
+                    PartKind::Reminder(_) => {}
                 }
             }
             if !reasoning.is_empty() {
@@ -349,16 +465,21 @@ impl PartList {
                 });
             }
             for prompt in continuations {
-                out.push(ModelMessage::User {
-                    content: Content::Parts(vec![UserContentPart::Text(TextPart {
-                        text: prompt.to_string(),
-                        provider_options: None,
-                    })]),
-                    provider_options: None,
-                });
+                out.push(user_text(prompt.to_string()));
             }
         }
         out
+    }
+}
+
+/// A user message of plain text.
+fn user_text(text: String) -> ModelMessage {
+    ModelMessage::User {
+        content: Content::Parts(vec![UserContentPart::Text(TextPart {
+            text,
+            provider_options: None,
+        })]),
+        provider_options: None,
     }
 }
 
@@ -421,6 +542,7 @@ mod tests {
                     PartKind::Text(_) => "text",
                     PartKind::Tool(_) => "tool",
                     PartKind::Continuation(_) => "continuation",
+                    PartKind::Reminder(_) => "reminder",
                 };
                 (part.id, part.step, name)
             })

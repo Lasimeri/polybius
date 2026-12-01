@@ -3,14 +3,16 @@
 //!
 //! Ported so far: the transcript model (`Message`, `TranscriptPart` and its three part types,
 //! `ToolResultDisplay` with its lines and hunks, `TimelineMessage`), `TuiTextFormat`,
-//! `ApprovalDecision` and `approvalDecisions`, `ApprovalPrompt`, `QueuedInput`, `ContextUsage`.
-//! The question, draft, selection, sidebar and network types follow with the screens that use them
-//! (lanes/t3/STATUS.md); `palette` is the theme of `zc-term` in the port.
+//! `ApprovalDecision` and `approvalDecisions`, `QuestionPromptState`, `ApprovalPrompt`,
+//! `QueuedInput`, `ContextUsage`. The draft, selection, sidebar and network types follow with the
+//! screens that use them (lanes/t3/STATUS.md); `palette` is the theme of `zc-term` in the port.
 
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 use zc_contracts::interfaces::permission_port::{PermissionBrokerRequest, PermissionBrokerResult};
+use zc_contracts::interfaces::shared::JsRecord;
+use zc_contracts::tools::ask_user_question::{AskUserQuestionAnnotation, AskUserQuestionInput};
 use zc_rt::latch::Resolver;
 
 /// The role of a message.
@@ -339,14 +341,42 @@ pub const APPROVAL_DECISIONS: [ApprovalDecision; 3] = [
     ApprovalDecision::Deny,
 ];
 
+/// The answers being collected for an AskUserQuestion request (`QuestionPromptState`). The
+/// records keep JavaScript key order: the answers go to the model in that order.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuestionPromptState {
+    /// Annotations by question text (the previews of the chosen options).
+    pub annotations: JsRecord<AskUserQuestionAnnotation>,
+    /// Answers by question text.
+    pub answers: JsRecord<String>,
+    /// The question shown.
+    pub current_question_index: usize,
+    /// The custom ("Other") answer is being typed.
+    pub editing_other: bool,
+    /// The request's questions.
+    pub input: AskUserQuestionInput,
+    /// The toggled labels of multiple-choice questions, by question text.
+    pub multi_selections: JsRecord<Vec<String>>,
+    /// The custom answer being typed.
+    pub other_buffer: String,
+    /// Accepted custom answers by question text.
+    pub other_text: JsRecord<String>,
+    /// The review page is shown.
+    pub reviewing: bool,
+    /// The highlighted row (the options, then "Other").
+    pub selected_option_index: usize,
+}
+
 /// One permission request waiting for the user (`ApprovalPrompt`).
 ///
 /// The TypeScript prompt also carries `cleanup` (it detaches the abort listener) and `reject`
 /// (the abort path): in the port the requesting thread waits on the other half of `resolve`
-/// with its own cancel token, so both are its business. `questionState` (an AskUserQuestion
-/// shown as a question panel) arrives with the question panel.
+/// with its own cancel token, so both are its business.
 #[derive(Clone)]
 pub struct ApprovalPrompt {
+    /// The questions of an AskUserQuestion request: the panel asks them instead of approving.
+    pub question_state: Option<QuestionPromptState>,
     /// The request.
     pub request: PermissionBrokerRequest,
     /// Settles the request; the first answer wins.
@@ -358,17 +388,20 @@ pub struct ApprovalPrompt {
 impl fmt::Debug for ApprovalPrompt {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ApprovalPrompt")
+            .field("question_state", &self.question_state)
             .field("request", &self.request)
             .field("selected_decision", &self.selected_decision)
             .finish()
     }
 }
 
-/// Two prompts are equal when they show the same request with the same selection (the resolver
-/// has no identity of its own to compare).
+/// Two prompts are equal when they show the same request with the same selection and question
+/// state (the resolver has no identity of its own to compare).
 impl PartialEq for ApprovalPrompt {
     fn eq(&self, other: &ApprovalPrompt) -> bool {
-        self.request == other.request && self.selected_decision == other.selected_decision
+        self.request == other.request
+            && self.selected_decision == other.selected_decision
+            && self.question_state == other.question_state
     }
 }
 

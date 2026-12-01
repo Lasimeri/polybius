@@ -89,7 +89,7 @@ pub fn reply_rows(
                 indented(out, body);
                 out.push(Line::empty());
             }
-            PartKind::Continuation(_) => {}
+            PartKind::Continuation(_) | PartKind::Reminder(_) => {}
         }
     }
     match &reply.phase {

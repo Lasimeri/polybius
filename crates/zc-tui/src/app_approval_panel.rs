@@ -4,8 +4,9 @@
 //! The React component becomes its content: [`approval_panel`] returns the title, the border
 //! colour, the box height (border and one cell of padding all round: four rows, plus the rows)
 //! and the rows, each with its colour and the screen rows it takes when word-wrapped to the
-//! content width; the screen paints them. A prompt with a question state is drawn by the question
-//! panel, which arrives with AskUserQuestion: until then no prompt carries one.
+//! content width; the screen paints them. A prompt with a question state (AskUserQuestion) is
+//! drawn by the question panel (`app_question_panel::question_panel`) instead: the TypeScript
+//! component returns that panel, here the caller picks it, as the two views differ in shape.
 
 use crate::app_approval::{
     ApprovalPermissionScopeKind, approval_decision_label, approval_permission_scopes,
@@ -219,6 +220,7 @@ mod tests {
         let (resolver, _deferred) = zc_rt::deferred();
         let panel = approval_panel(
             &ApprovalPrompt {
+                question_state: None,
                 request: request.clone(),
                 resolve: resolver,
                 selected_decision: selected,

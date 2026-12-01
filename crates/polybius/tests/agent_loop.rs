@@ -279,6 +279,7 @@ fn two_steps_of_staged_reasoning_around_one_read_then_the_answer() {
             PartKind::Tool(_) => "tool",
             PartKind::Text(_) => "text",
             PartKind::Continuation(_) => "continuation",
+            PartKind::Reminder(_) => "reminder",
         })
         .collect();
     assert_eq!(kinds, ["thought", "tool", "thought", "text"]);

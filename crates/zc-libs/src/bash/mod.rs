@@ -1,6 +1,5 @@
-//! `zc_libs::bash`: a parser for Bash command lines, written after the `unbash` npm package
-//! (4.0.1) that the command analysis of ZCodium calls. NOT YET PORTED: every module below is
-//! empty.
+//! `zc_libs::bash`: a parser for Bash command lines, a port of the `unbash` npm package (4.0.1)
+//! that the command analysis of ZCodium calls (printer.js not ported: unused).
 
 pub mod arithmetic;
 pub mod chars;

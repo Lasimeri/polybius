@@ -11,7 +11,11 @@
 //! without tool calls is continued up to three times with ZCodium's prompt, then the turn fails
 //! with its error text; reasoning goes back to the model as the reasoning of its assistant
 //! message, normalized as adapters/src/model/reasoning-history-normalization.ts normalizes it
-//! (that ledger file belongs to the model lane, so its passes are written here).
+//! (that ledger file belongs to the model lane, so its passes are written here); before each
+//! request the plan mode exit notice, the plan mode reminder and the TodoWrite reminder
+//! (runtime-reminders.ts) as system reminder user messages, placed as ZCodium's request
+//! projection places them without mid-conversation system messages (the first step's in front
+//! of the prompt, later ones after the tool results).
 //!
 //! The model side is zc-aisdk: the OpenAI-compatible provider and `stream_text`. The llama.cpp
 //! fields for live statistics are provider options under [`PROVIDER_ID`] (the provider spreads
@@ -24,6 +28,7 @@ use serde_json::{Map, Value};
 use zc_aisdk::compat_provider::{OpenAICompatibleProviderSettings, create_openai_compatible};
 use zc_aisdk::error::AiError;
 use zc_aisdk::fetch::{NetFetch, SharedFetch};
+use zc_aisdk::generate_text::{GenerateTextOptions, generate_text};
 use zc_aisdk::prompt::{
     AssistantContentPart, CallSettings, Content, ModelMessage, ToolContentPart, UserContentPart,
 };
@@ -32,11 +37,16 @@ use zc_aisdk::types::{
     CallOptions, GenerateResult, LanguageModel, StreamResult, TextPart, ToolResultOutput,
 };
 use zc_contracts::events::session_events::{SessionEvent, SessionEventType};
+use zc_contracts::model::index::{ModelInputMessage, model_message_content_to_text};
+use zc_core::runtime::helpers::runtime_reminders::{
+    ReminderHistoryEntry, build_plan_mode_exit_reminder_body, build_runtime_mode_reminder_body,
+    build_todo_reminder_body, should_build_todo_reminder,
+};
 use zc_core::runtime::methods::turn_output_token_continuation::{
     OUTPUT_TOKEN_CONTINUE_PROMPT, OUTPUT_TOKEN_LIMIT_ERROR_MESSAGE,
     OutputTokenContinuationDecision, classify_output_token_continuation,
 };
-use zc_core::tool::types::{ExecutableToolCall, ToolEventEmitter};
+use zc_core::tool::types::{ExecutableToolCall, ToolEventEmitter, ToolModelPort, ToolSessionStore};
 use zc_net::client::{Client, ClientOptions};
 use zc_rt::{CancelToken, Sender};
 use zc_tui::app_model::ToolPartStatus;
@@ -44,7 +54,7 @@ use zc_tui::app_tool_transcript::ToolPartPatch;
 
 use crate::chat_client::{Delta, Endpoint, NetEvent, Sampling, TurnEnd, parse_chunk};
 use crate::chat_memory::{Memory, Role};
-use crate::chat_parts::{ModelToolResult, PartChange, PartKind, PartList};
+use crate::chat_parts::{ModelToolResult, PartChange, PartKind, PartList, ReminderPart};
 use crate::chat_session::{PROVIDER_ID, user_message};
 use crate::chat_tools::ChatTools;
 
@@ -78,9 +88,77 @@ pub fn spawn_turn(spec: TurnSpec) {
     drop(zc_rt::registry::spawn(&name, move || run_turn(spec)));
 }
 
+/// The session's model as the tools see it (WebFetch's prompt processing): the turn's model at
+/// the turn's endpoint, one non-streamed completion without tools. The output limit is the
+/// user's `--max-tokens`, else 4096 (the screen's endpoint has no model catalogue with an
+/// option range); no reasoning option is sent (the lowest level of `auxiliaryModelOptions`).
+pub struct EndpointModel {
+    /// Where requests go.
+    pub endpoint: Endpoint,
+    /// The model.
+    pub model: String,
+    /// The user's output limit.
+    pub max_tokens: Option<u64>,
+    /// The transport (`None` is the network).
+    pub fetch: Option<SharedFetch>,
+}
+
+impl ToolModelPort for EndpointModel {
+    fn max_output_tokens(&self) -> i64 {
+        self.max_tokens
+            .and_then(|tokens| i64::try_from(tokens).ok())
+            .unwrap_or(4096)
+    }
+
+    fn generate_text(
+        &self,
+        messages: &[ModelInputMessage],
+        max_output_tokens: i64,
+        cancel: &CancelToken,
+    ) -> Result<String, String> {
+        let fetch: SharedFetch = self.fetch.clone().unwrap_or_else(|| {
+            Arc::new(NetFetch::new(Client::new(ClientOptions {
+                idle_timeout: None,
+                ..ClientOptions::default()
+            })))
+        });
+        let provider = create_openai_compatible(OpenAICompatibleProviderSettings {
+            base_url: self.endpoint.base_url.clone(),
+            name: PROVIDER_ID.to_string(),
+            api_key: self.endpoint.api_key.clone(),
+            fetch: Some(fetch),
+            include_usage: Some(true),
+            supports_structured_outputs: Some(false),
+            ..OpenAICompatibleProviderSettings::default()
+        });
+        let model: Arc<dyn LanguageModel> = Arc::new(provider.chat_model(&self.model));
+        let messages = messages
+            .iter()
+            .map(|message| user_message(&model_message_content_to_text(&message.content)))
+            .collect();
+        let mut options = GenerateTextOptions::new(model, messages);
+        options.settings = CallSettings {
+            max_output_tokens: Some(max_output_tokens as f64),
+            ..CallSettings::default()
+        };
+        options.max_retries = Some(0.0);
+        options.abort = cancel.clone();
+        generate_text(options)
+            .map(|result| result.text())
+            .map_err(|error| error.message())
+    }
+}
+
 /// Runs a turn on this thread (blocking) and returns how it ended.
 pub fn run_turn(spec: TurnSpec) -> TurnEnd {
     let mut spec = spec;
+    // The tools ask the turn's model for their own completions (WebFetch).
+    spec.tools.set_model(Arc::new(EndpointModel {
+        endpoint: spec.endpoint.clone(),
+        model: spec.model.clone(),
+        max_tokens: spec.sampling.max_tokens,
+        fetch: spec.fetch.clone(),
+    }));
     let session = spec.tools.session().clone();
     let memory = session.memory.clone();
     let cwd = session.current_directory();
@@ -110,6 +188,10 @@ pub fn run_turn(spec: TurnSpec) -> TurnEnd {
     if memory.is_on() {
         record_trace(&memory, &session.session_id, &cwd, &record);
     }
+    // What the reminder rules of later turns read: this prompt and what the turn committed.
+    let mut entries = vec![ReminderHistoryEntry::real_user()];
+    entries.extend(record.reminder_entries());
+    session.extend_reminder_history(entries);
     let _ = spec.tx.send(NetEvent::Ended {
         turn: spec.turn,
         millis: millis_since(step_started),
@@ -188,11 +270,30 @@ fn turn_loop(spec: &TurnSpec, step_started: &mut Instant, record: &mut PartList)
             ..ClientOptions::default()
         })))
     });
+    let history = spec.tools.session().reminder_history();
     loop {
         if spec.cancel.is_cancelled() {
             return TurnEnd::Stopped;
         }
+        // The system reminders of this step (none while a cut answer is being continued, as
+        // ZCodium skips them during output-token recovery). The screen gets them after the
+        // step's start, so that its copy files them under the same step.
+        let reminders = if continuations == 0 {
+            let mut entries = history.clone();
+            entries.push(ReminderHistoryEntry::real_user());
+            entries.extend(record.reminder_entries());
+            step_reminders(spec, entries)
+        } else {
+            Vec::new()
+        };
+        for reminder in &reminders {
+            record.apply(PartChange::Reminder(reminder.clone()), &mut ids);
+        }
+        // The first step's reminders go in front of the prompt (the request projection moves
+        // attachments before the prompt they follow), later ones after the tool results.
         let mut request = spec.messages.clone();
+        let prompt_at = request.len().saturating_sub(1);
+        request.splice(prompt_at..prompt_at, record.lead_messages());
         request.extend(record.model_messages());
         let request = normalize_reasoning_history(request);
         if record.step > 1 {
@@ -202,6 +303,15 @@ fn turn_loop(spec: &TurnSpec, step_started: &mut Instant, record: &mut PartList)
                 NetEvent::StepStarted {
                     turn: spec.turn,
                     sent_chars: request_chars(&request),
+                },
+            );
+        }
+        for reminder in reminders {
+            post(
+                spec,
+                NetEvent::Part {
+                    turn: spec.turn,
+                    change: PartChange::Reminder(reminder),
                 },
             );
         }
@@ -293,6 +403,50 @@ fn turn_loop(spec: &TurnSpec, step_started: &mut Instant, record: &mut PartList)
         }
         record.apply(PartChange::StepStarted, &mut ids);
     }
+}
+
+/// The reminders the turn loop attaches before a request (turn-loop.ts), in its order: the plan
+/// mode exit notice when plan mode went off since the last request, the plan mode reminder
+/// (`buildRuntimeModeReminderBody`), the TodoWrite reminder when TodoWrite is offered and has not
+/// been used for a while (`shouldBuildTodoReminder`, with the session's list). `entries` is the
+/// history so far; each reminder joins it before the next is decided.
+fn step_reminders(spec: &TurnSpec, mut entries: Vec<ReminderHistoryEntry>) -> Vec<ReminderPart> {
+    let session = spec.tools.session();
+    let mut reminders = Vec::new();
+    let mut attach = |source: &str, body: String, entries: &mut Vec<ReminderHistoryEntry>| {
+        entries.push(ReminderHistoryEntry::attachment(source));
+        reminders.push(ReminderPart {
+            source: source.to_string(),
+            body,
+        });
+    };
+    if session.take_plan_exit_reminder() {
+        attach(
+            "plan_mode_exit",
+            build_plan_mode_exit_reminder_body(),
+            &mut entries,
+        );
+    }
+    let mode = session.mode();
+    if let Some(body) =
+        build_runtime_mode_reminder_body(&entries, mode.mode, Some(mode.plan_on()), None)
+    {
+        attach("runtime_mode", body, &mut entries);
+    }
+    if spec.tools.names().iter().any(|name| name == "TodoWrite")
+        && should_build_todo_reminder(&entries)
+    {
+        let todos = session
+            .todos
+            .read_todos(&session.session_id)
+            .unwrap_or_default();
+        attach(
+            "todo_reminder",
+            build_todo_reminder_body(&todos),
+            &mut entries,
+        );
+    }
+    reminders
 }
 
 /// How one step ended.

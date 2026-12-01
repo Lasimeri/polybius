@@ -174,7 +174,7 @@ pub fn parse_args(
 /// and the ones on offer; with one of plan, build, edit, guarded, yolo (any case) the switch.
 pub fn mode_command(session: &ChatSession, args: &str) -> String {
     const AVAILABLE: &str = "plan, build, guarded, yolo";
-    let current = session.mode().mode;
+    let current = session.tui_mode();
     if args.is_empty() {
         return format!(
             "Current mode: {}. Available modes: {AVAILABLE}.",
@@ -507,7 +507,9 @@ impl App {
 
     fn draw(&mut self) -> Result<(), String> {
         let (cols, rows) = self.terminal.size();
-        self.ui.mode = self.session.mode().mode;
+        // The TUI's mode: `plan` while plan mode is on (EnterPlanMode and ExitPlanMode switch
+        // it during a turn).
+        self.ui.mode = self.session.tui_mode();
         self.ui.memory = self.session.memory.status_line();
         self.ui.panel = self.approvals.first().map(|approval| {
             chat_approval::bottom_panel(
@@ -591,7 +593,7 @@ impl App {
     fn approval_key(&mut self, key: &KeyEvent) {
         let mut status = None;
         handle_approval_key(
-            chat_approval::key_name(key),
+            &chat_approval::tui_key(key),
             &mut self.approvals,
             &mut |text| status = Some(text),
             chat_approval::wall_ms(),
@@ -621,7 +623,7 @@ impl App {
                     response: Some(format!("Mode switched to {}.", screen_mode_label(mode))),
                 })
             };
-            let (_, status) = switch_tui_mode(self.session.mode().mode, Some(&mut set_mode));
+            let (_, status) = switch_tui_mode(self.session.tui_mode(), Some(&mut set_mode));
             self.flash(status);
             return Ok(Flow::Continue);
         }
@@ -1179,7 +1181,34 @@ mod tests {
                 .starts_with("yolo is already on")
         );
         assert_eq!(session.set_yolo(None), "yolo off: back to Plan.");
-        assert_eq!(session.mode().mode, CollaborationMode::Plan);
+        assert_eq!(session.tui_mode(), CollaborationMode::Plan);
         assert_eq!(session.set_yolo(Some(false)), "yolo is already off.");
+    }
+
+    /// Plan mode is a flag on top of the permission mode, as in ZCodium's runtime: `/mode plan`
+    /// keeps the mode below, another mode clears the flag, and turning plan mode off (by a mode
+    /// switch or ExitPlanMode) makes the next request carry the exit notice; turning it on drops
+    /// a pending notice.
+    #[test]
+    fn plan_mode_sits_on_top_of_the_permission_mode() {
+        let session = ChatSession::new("/nonexistent-polybius-plan");
+        session.set_mode(CollaborationMode::Guarded);
+        assert_eq!(mode_command(&session, "plan"), "Mode switched to plan.");
+        assert_eq!(session.mode().mode, CollaborationMode::Guarded);
+        assert_eq!(session.mode().plan_enabled, Some(true));
+        assert_eq!(session.tui_mode(), CollaborationMode::Plan);
+        assert!(!session.take_plan_exit_reminder());
+        assert_eq!(
+            mode_command(&session, ""),
+            "Current mode: plan. Available modes: plan, build, guarded, yolo."
+        );
+        session.set_mode(CollaborationMode::Build);
+        assert_eq!(session.tui_mode(), CollaborationMode::Build);
+        assert!(session.take_plan_exit_reminder());
+        assert!(!session.take_plan_exit_reminder());
+        session.set_mode(CollaborationMode::Plan);
+        session.set_mode(CollaborationMode::Build);
+        session.set_mode(CollaborationMode::Plan);
+        assert!(!session.take_plan_exit_reminder());
     }
 }

@@ -2,9 +2,9 @@
 
 A Rust port of [ZCodium](https://github.com/ZCodium-project/ZCodium) (itself a fork of ZCode), an AI coding agent, as one program with a hand-written terminal interface.
 
-**Status: work in progress.** What runs today is `polybius chat`: a terminal chat screen that drives one model through the agent's turn loop, with file, shell and search tools, permission modes and a built-in long-term memory. Of the 17 tools of the original, four are ported (Read, Write, Edit, Bash); Glob and Grep come from its alternate tool set. The other 13 tools, saved sessions, subagents and the remaining screens are not ported yet.
+**Status: work in progress.** What runs today is `polybius chat`: a terminal chat screen that drives one model through the agent's turn loop, with file, shell, search, web, todo, question and plan tools, permission modes and a built-in long-term memory. Of the 17 tools of the original, eleven are ported (Read, Write, Edit, Bash, TodoWrite, TodoRead, AskUserQuestion, EnterPlanMode, ExitPlanMode, WebFetch, ReadSessionContext); Glob and Grep come from its alternate tool set. The other six tools (Skill, SendMessage, ReplyToChannel, Agent, TaskOutput, TaskStop), background commands, saved sessions, subagents and the remaining screens are not ported yet.
 
-Verified on 2026-11-26: `cargo clippy --workspace --all-targets` is clean and `cargo test --workspace` gives 2,896 passed, 0 failed, 2 ignored.
+Verified on 2026-11-30: `cargo clippy --workspace --all-targets` is clean and `cargo test --workspace` gives 2,964 passed, 0 failed, 2 ignored. The tools added since 2026-11-26 are tested with a scripted model and a local HTTP server; they have not run against a live model yet.
 
 ## The chat screen
 
@@ -31,18 +31,23 @@ cargo run --offline --locked --release -p polybius -- chat --base-url http://127
 | Grep | searches file contents; runs `rg` when it is installed, a built-in engine otherwise | no |
 | Write | writes a file | yes |
 | Edit | replaces text in a file; the diff is shown in the tool row | yes |
-| Bash | runs a command in your own shell, in the directory the screen was started in; a `cd` inside the project carries over to the next command | yes |
+| Bash | runs a command in your own shell, in the directory the screen was started in; a `cd` inside the project carries over to the next command | yes, unless the command only reads (`ls -la`, `cat f \| grep x`) |
+| TodoWrite, TodoRead | the task list of the conversation, shown in the sidebar | no |
+| AskUserQuestion | asks you a question with up to four options and a free answer; a panel takes the place of the input box | it is the question |
+| EnterPlanMode, ExitPlanMode | switch plan mode on, and hand the finished plan to you for approval; the approved plan is written to `.zcode/plans/` in the project | the plan asks |
+| WebFetch | fetches a page over HTTPS, turns it into markdown and answers a question about it with the model; local and private addresses are refused | yes, except a built-in list of documentation hosts |
+| ReadSessionContext | reads an earlier saved session; the screen saves no sessions yet, so every id answers "not found" | no |
 | MemoryRecall, MemorySearch, MemoryRemember, MemorySessions, MemoryStats | the built-in memory (below) | no |
 
 ### Permission modes and the yolo switch
 
-- **Build** (the default): reads run; a tool that writes a file or runs a command asks first. A panel takes the place of the input box: allow once, always allow in this project, deny. "Always allow in this project" grants the whole tool until the screen exits. That is a deliberate difference from the original, which stores a command or path pattern, and it is not saved to disk.
+- **Build** (the default): reads run, and so do shell commands that only read; a tool that writes a file, runs any other command or fetches a page asks first. A panel takes the place of the input box: allow once, always allow in this project, deny. "Always allow in this project" grants the whole tool until the screen exits. That is a deliberate difference from the original, which stores a command or path pattern, and it is not saved to disk.
 - **Yolo** (F5, `/yolo`, or `--yolo` at start; each press switches it on or off): tool calls run without asking, except dangerous commands, which still ask once per call: `rm` with recursive and force options, the destructive `git` subcommands, `find -delete`, `dd`, `mkfs`, `mount`, `rsync --delete` and their kind. This is the original's `guarded` mode.
-- **Plan**: only reads.
+- **Plan**: only reads; the model works out a plan and hands it to you with ExitPlanMode. Plan mode sits on top of the mode you were in, which comes back when the plan is approved.
 - **Unrestricted** (the original's `yolo`): nothing asks.
 - Shift+Tab cycles through the modes, `/mode` lists and switches them, `--mode` and `POLYBIUS_MODE` set the mode at start.
 
-A limit to know: command lines are read by a parser that so far understands only simple commands (plain words, no quotes, pipes or substitutions). A command it cannot read asks whenever it contains a dangerous word; other unreadable commands run in yolo mode, as in the original. In build mode every Bash command asks, where the original lets read-only commands such as `ls` through.
+Command lines are read by a full shell parser (a port of the `unbash` package the original uses): quotes, pipes, lists, substitutions, redirections, compound commands. A command line counts as read-only when every command in it is on the original's read-only list and nothing is written. One deliberate difference: the original's parser silently stops at some words (`fi`, `done`, `then`, `)` or `;;` where no command can start, and the words `toString` and `valueOf`) and judges only what came before, so it takes `ls; valueOf; rm -rf build` for a read-only line. Here such a line counts as unreadable: it asks in build mode, and in yolo mode it asks whenever it contains a dangerous word.
 
 ### Memory
 
@@ -103,7 +108,7 @@ Environment: `POLYBIUS_BASE_URL`, `POLYBIUS_MODEL`, `POLYBIUS_SYSTEM`, `POLYBIUS
 | `crates/zc-schema` | runtime schemas that validate values and emit JSON Schema (replaces zod) |
 | `crates/zc-term` | terminal engine: raw mode, cell grid, diffed output, input decoder, layout, widgets, markdown |
 | `crates/zc-net` | HTTP/1.1 client and small server, TLS, server-sent events, WebSocket, proxies |
-| `crates/zc-libs` | diff, YAML, TOML, semver, cron, time zones, zip, glob, ignore rules, encodings, images |
+| `crates/zc-libs` | diff, YAML, TOML, semver, cron, time zones, zip, glob, ignore rules, encodings, images, the shell command-line parser |
 | `crates/zc-option-map`, `zc-shared-types`, `zc-cua` | the first three packages ported from TypeScript |
 | `crates/zc-testkit` | pty driver, terminal screen model, golden files |
 | `crates/zc-shared` | ported: shared types, settings, both versions of the app-server wire protocol schemas |
@@ -112,9 +117,9 @@ Environment: `POLYBIUS_BASE_URL`, `POLYBIUS_MODEL`, `POLYBIUS_SYSTEM`, `POLYBIUS
 | `crates/zc-aisdk` | replacement of the AI SDK subset the model adapters call: language model interface, OpenAI-compatible chat provider, the text stream loop, tools, retries; the Anthropic and OpenAI responses providers are still to come |
 | `crates/polybius` | the binary: the chat screen with the agent loop, the approval panel, the permission modes and the memory (`chat*.rs`), and three verification commands |
 | `crates/xksm` | XKS-Memory built in: its C core (vendored under `c/`, compiled by the build script against the bundled SQLite), Rust bindings with a generated layout check, and the agent-harness logic (store a turn, recall for a prompt, search, notes, sessions) |
-| `crates/zc-core` | partly ported: the Read, Write, Edit, Bash, Glob and Grep tools, the permission service, the dangerous-command matcher, the system prompt builder; the rest is skeleton |
-| `crates/zc-adapters` | partly ported: session storage on SQLite (41 modules), the device, network and file-system adapters with file and text search, the command execution adapter (shell selection, output files, time limits, stopping the whole process group); the rest is skeleton |
-| `crates/zc-tui` | partly ported: the transcript model, the tool and thought rows, the approval panel, the mode switch; the rest is skeleton |
+| `crates/zc-core` | partly ported: the tools named above, the shell command analysis with its read-only policy and command registry, the permission service, the dangerous-command matcher, the plan and todo reminders, the system prompt builder; the rest is skeleton |
+| `crates/zc-adapters` | partly ported: session storage on SQLite (41 modules), the device, network and file-system adapters with file and text search, the HTTP client for web fetches (proxy settings, extra CA bundle, body limit), the command execution adapter (shell selection, output files, time limits, stopping the whole process group); the rest is skeleton |
+| `crates/zc-tui` | partly ported: the transcript model, the tool and thought rows, the approval panel, the question panel, the todo section of the sidebar, the mode switch; the rest is skeleton |
 | `crates/zc-dwf` | ported: the workflow journal and run types |
 | `crates/zc-bootstrap`, `zc-cli`, `zc-services` | generated skeleton: one empty Rust module per TypeScript file still to port |
 | `lanes/` | working notes of the porting lanes (status, decisions, requests, scripts that pin values against the original) |
@@ -142,4 +147,4 @@ The `x` script, the files under `guard/` and `ledger/tools/`, and the scripts un
 
 ## Licence
 
-Code translated from upstream ZCode is under the Apache License 2.0 (`LICENSE-APACHE`, notices in `NOTICE.md`). Code translated from ZCodium's own changes and the code written for this port are under the MIT License (`LICENSE`). See `NOTICE-PORT.md`. The C core of XKS-Memory under `crates/xksm/c` is under the MIT License (`crates/xksm/c/LICENSE`). Vendored crates keep their own licences.
+Code translated from upstream ZCode is under the Apache License 2.0 (`LICENSE-APACHE`, notices in `NOTICE.md`). Code translated from ZCodium's own changes and the code written for this port are under the MIT License (`LICENSE`). See `NOTICE-PORT.md`. The C core of XKS-Memory under `crates/xksm/c` is under the MIT License (`crates/xksm/c/LICENSE`). The shell parser under `crates/zc-libs/src/bash` is a translation of `unbash` (ISC License) and the command registry data comes from Fig autocomplete (MIT License); both texts are in `NOTICE-PORT.md`. Vendored crates keep their own licences.

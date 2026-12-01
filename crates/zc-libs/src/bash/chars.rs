@@ -1,1 +1,44 @@
-//! Port of `unbash` 4.0.1 `dist/chars.js`. Not yet ported.
+//! Port of `unbash` 4.0.1 `dist/chars.js`: the character codes the lexer compares UTF-16 code
+//! units against.
+
+pub const CH_TAB: u16 = 9;
+pub const CH_NL: u16 = 10;
+pub const CH_SPACE: u16 = 32;
+pub const CH_BANG: u16 = 33;
+pub const CH_DQUOTE: u16 = 34;
+pub const CH_HASH: u16 = 35;
+pub const CH_DOLLAR: u16 = 36;
+pub const CH_PERCENT: u16 = 37;
+pub const CH_AMP: u16 = 38;
+pub const CH_SQUOTE: u16 = 39;
+pub const CH_LPAREN: u16 = 40;
+pub const CH_RPAREN: u16 = 41;
+pub const CH_STAR: u16 = 42;
+pub const CH_PLUS: u16 = 43;
+pub const CH_COMMA: u16 = 44;
+pub const CH_DASH: u16 = 45;
+pub const CH_DOT: u16 = 46;
+pub const CH_SLASH: u16 = 47;
+pub const CH_0: u16 = 48;
+pub const CH_9: u16 = 57;
+pub const CH_COLON: u16 = 58;
+pub const CH_SEMI: u16 = 59;
+pub const CH_LT: u16 = 60;
+pub const CH_EQ: u16 = 61;
+pub const CH_GT: u16 = 62;
+pub const CH_QUESTION: u16 = 63;
+pub const CH_AT: u16 = 64;
+pub const CH_UPPER_A: u16 = 65;
+pub const CH_UPPER_Z: u16 = 90;
+pub const CH_LBRACKET: u16 = 91;
+pub const CH_BACKSLASH: u16 = 92;
+pub const CH_RBRACKET: u16 = 93;
+pub const CH_CARET: u16 = 94;
+pub const CH_UNDERSCORE: u16 = 95;
+pub const CH_BACKTICK: u16 = 96;
+pub const CH_LOWER_A: u16 = 97;
+pub const CH_LOWER_Z: u16 = 122;
+pub const CH_LBRACE: u16 = 123;
+pub const CH_PIPE: u16 = 124;
+pub const CH_RBRACE: u16 = 125;
+pub const CH_TILDE: u16 = 126;

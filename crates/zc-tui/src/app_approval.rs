@@ -2,11 +2,10 @@
 //! their labels, the texts the approval panel shows for a request, the keys of the panel, and the
 //! broker result each decision gives.
 //!
-//! Differences: `handleApprovalKey` takes the key's name (opentui's `KeyEvent.name`: `up`,
-//! `down`, `return`, `escape`; every other name does nothing), the queue itself in place of the
-//! React state setter, and the wall time for `resolvedAt`. Its first branch, an approval that
-//! carries a question state (AskUserQuestion, handed to `handleQuestionKey`), arrives with the
-//! question panel: until then no prompt carries one.
+//! Differences: `handleApprovalKey` takes the queue itself in place of the React state setter,
+//! and the wall time for `resolvedAt`. An approval that carries a question state (AskUserQuestion)
+//! hands every key to `handleQuestionKey`; the approval itself reads the key names `up`, `down`,
+//! `return`, `escape`, every other key does nothing.
 
 use serde_json::{Map, Value};
 use zc_contracts::events::session_events::PermissionDecision;
@@ -17,6 +16,8 @@ use zc_contracts::interfaces::permission_port::{
 use zc_shared::zcode_protocol_legacy_types::OFFICIAL_CUA_PERMISSION_RULE_TOOL_NAME;
 
 use crate::app_model::{APPROVAL_DECISIONS, ApprovalDecision, ApprovalPrompt};
+use crate::app_question_state::handle_question_key;
+use crate::app_selection_keyboard::TuiKeyEvent;
 
 const COMMAND_INPUT_FIELD: &str = "command";
 const DESCRIPTION_INPUT_FIELD: &str = "description";
@@ -34,7 +35,7 @@ pub fn decisions_for_approval(request: &PermissionBrokerRequest) -> Vec<Approval
 /// (clamped to the offered decisions), Enter resolves the selected decision, Escape denies. A
 /// resolved approval leaves the queue and `set_status` receives the status text.
 pub fn handle_approval_key(
-    key_name: &str,
+    key: &TuiKeyEvent,
     approval_queue: &mut Vec<ApprovalPrompt>,
     set_status: &mut dyn FnMut(String),
     now_ms: i64,
@@ -42,6 +43,11 @@ pub fn handle_approval_key(
     let Some(first) = approval_queue.first_mut() else {
         return;
     };
+    if first.question_state.is_some() {
+        handle_question_key(key, approval_queue, set_status, now_ms);
+        return;
+    }
+    let key_name = key.name.as_str();
     if key_name == "up" || key_name == "down" {
         let decisions = decisions_for_approval(&first.request);
         let delta: i64 = if key_name == "up" { -1 } else { 1 };
@@ -483,6 +489,7 @@ mod tests {
         let run = |request: PermissionBrokerRequest, keys: &[&str]| {
             let (resolver, deferred) = zc_rt::deferred();
             let mut queue = vec![ApprovalPrompt {
+                question_state: None,
                 request,
                 resolve: resolver,
                 selected_decision: ApprovalDecision::Deny,
@@ -493,7 +500,12 @@ mod tests {
                 if queue.is_empty() {
                     break;
                 }
-                handle_approval_key(key, &mut queue, &mut |status| statuses.push(status), 0);
+                handle_approval_key(
+                    &TuiKeyEvent::named(key),
+                    &mut queue,
+                    &mut |status| statuses.push(status),
+                    0,
+                );
                 trace.push(queue.first().map(|approval| approval.selected_decision));
             }
             let result = deferred

@@ -19,6 +19,11 @@ use polybius::chat_tools::ChatTools;
 use polybius::chat_view::{Frame, Ui, build, panel_content_width};
 use serde_json::{Value, json};
 use zc_aisdk::fetch::{Canned, CannedFetch, SharedFetch};
+use zc_contracts::interfaces::http_client_port::{
+    HttpClientPort, HttpClientPortError, HttpClientRequest, HttpClientResponse,
+    HttpClientRunOptions,
+};
+use zc_contracts::interfaces::session_port::CollaborationMode;
 use zc_rt::{CancelReason, CancelToken, mailbox};
 use zc_term::grid::Grid;
 use zc_term::layout::layout;
@@ -30,6 +35,7 @@ use zc_term::widgets::textarea::TextArea;
 use zc_tui::app_approval::handle_approval_key;
 use zc_tui::app_model::{ApprovalPrompt, ToolPartStatus};
 use zc_tui::app_permission::apply_approval_queue_update;
+use zc_tui::app_selection_keyboard::TuiKeyEvent;
 
 const COLS: u16 = 120;
 const ROWS: u16 = 40;
@@ -72,6 +78,18 @@ fn write_step(id: &str, path: &str, content: &str) -> Canned {
     sse(&[
         choice(
             json!({"tool_calls": [{"index": 0, "id": id, "type": "function", "function": {"name": "Write", "arguments": arguments}}]}),
+            None,
+        ),
+        choice(json!({}), Some("tool_calls")),
+    ])
+}
+
+/// A step in which the model calls `name` with `input`.
+fn tool_step(id: &str, name: &str, input: &Value) -> Canned {
+    let arguments = input.to_string();
+    sse(&[
+        choice(
+            json!({"tool_calls": [{"index": 0, "id": id, "type": "function", "function": {"name": name, "arguments": arguments}}]}),
             None,
         ),
         choice(json!({}), Some("tool_calls")),
@@ -186,7 +204,12 @@ fn drive_in(session: &ChatSession, steps: Vec<Canned>, answers: Vec<Option<Vec<&
             match answers.next().expect("an answer for every prompt") {
                 Some(keys) => {
                     for key in keys {
-                        handle_approval_key(key, &mut queue, &mut |text| statuses.push(text), 0);
+                        handle_approval_key(
+                            &TuiKeyEvent::named(key),
+                            &mut queue,
+                            &mut |text| statuses.push(text),
+                            0,
+                        );
                     }
                 }
                 None => {
@@ -569,7 +592,7 @@ fn a_long_multi_line_command_is_shown_whole_before_it_runs() {
 fn input_title(session: &ChatSession) -> String {
     let chat = Conversation::new(Some("m".to_string()), None);
     let ui = Ui {
-        mode: session.mode().mode,
+        mode: session.tui_mode(),
         ..Ui::default()
     };
     paint_screen(&chat, &ui)
@@ -625,5 +648,430 @@ fn the_yolo_toggle_turns_questions_off_except_for_dangerous_commands() {
     assert_eq!(off.screens.len(), 1, "the plain command asks again");
     find(&off.screens[0], "High risk tools require explicit approval");
     assert_eq!(fs::read_to_string(dir.join("plain.txt")).unwrap(), "y\n");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// The messages of request `index`.
+fn request_messages(fetch: &CannedFetch, index: usize) -> Vec<Value> {
+    let body: Value =
+        serde_json::from_str(fetch.requests()[index].body.as_deref().unwrap()).unwrap();
+    body["messages"].as_array().unwrap().clone()
+}
+
+/// The text of a message (string content, or its text parts joined).
+fn message_text(message: &Value) -> String {
+    match &message["content"] {
+        Value::String(text) => text.clone(),
+        Value::Array(parts) => parts
+            .iter()
+            .filter_map(|part| part["text"].as_str())
+            .collect::<Vec<_>>()
+            .join(""),
+        _ => String::new(),
+    }
+}
+
+fn database_question() -> Value {
+    json!({"questions": [{"question": "Which database should we use?", "header": "Database", "multiSelect": false, "options": [{"label": "SQLite (Recommended)", "description": "One file, no server"}, {"label": "Postgres", "description": "A server", "preview": "docker run postgres"}]}]})
+}
+
+/// AskUserQuestion: the turn parks on the question panel (the original's title, rows and
+/// status in place of the input box); Down, Enter, Enter answers Postgres, and the model reads
+/// the original's sentence with the chosen option's preview.
+#[test]
+fn ask_user_question_parks_the_turn_on_the_question_panel() {
+    let dir = scratch("ask");
+    let driven = drive(
+        &dir,
+        vec![
+            tool_step("call_q", "AskUserQuestion", &database_question()),
+            answer_step("Postgres it is."),
+        ],
+        vec![Some(vec!["down", "return", "return"])],
+    );
+    assert_eq!(driven.end, TurnEnd::Complete);
+    assert_eq!(
+        driven.statuses,
+        [
+            "Review answers, then press Enter to submit.",
+            "Answered 1 clarification questions."
+        ]
+    );
+    assert_eq!(
+        tool_result(&driven.fetch, 1)["content"],
+        json!(
+            "User has answered your questions: \"Which database should we use?\"=\"Postgres\" selected preview:\ndocker run postgres. You can now continue with the user's answers in mind."
+        )
+    );
+    let screen = &driven.screens[0];
+    let top = find(screen, "Question 1/1: Database");
+    assert!(screen[top].contains('\u{256d}'), "{}", screen[top]);
+    assert!(screen[top + 2].contains("Which database should we use?"));
+    assert!(screen[top + 3].contains("> (*) SQLite (Recommended) - One file, no server"));
+    assert!(screen[top + 4].contains("  ( ) Postgres - A server"));
+    assert!(screen[top + 5].contains("  ( ) Other - Type a custom answer"));
+    assert!(screen[top + 6].contains("Enter answers, s skips, o edits Other, Esc declines"));
+    assert!(
+        screen[top + 9].contains('\u{2570}'),
+        "the box is ten rows high"
+    );
+    find(screen, "Answer the clarification question.");
+    assert_eq!(tool_rows(&driven.chat), [(ToolPartStatus::Completed, None)]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// Escape on the question panel declines: the model reads `Denied in TUI`.
+#[test]
+fn a_declined_question_tells_the_model_denied_in_tui() {
+    let dir = scratch("ask-declined");
+    let driven = drive(
+        &dir,
+        vec![
+            tool_step("call_q", "AskUserQuestion", &database_question()),
+            answer_step("I will pick SQLite."),
+        ],
+        vec![Some(vec!["escape"])],
+    );
+    assert_eq!(driven.statuses, ["Clarification declined."]);
+    assert_eq!(
+        tool_result(&driven.fetch, 1)["content"],
+        json!("Denied in TUI")
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// Plan mode end to end: EnterPlanMode switches it on without a question and the next request
+/// carries the full plan reminder after the tool result; ExitPlanMode asks for the plan's
+/// approval, keeps the plan file, switches plan mode off, and the next request carries the
+/// approved plan and the exit notice.
+#[test]
+fn plan_mode_is_entered_reminded_approved_and_left() {
+    let dir = scratch("plan");
+    let session = ChatSession::new(dir.to_str().unwrap());
+    let driven = drive_in(
+        &session,
+        vec![
+            tool_step("call_e", "EnterPlanMode", &json!({})),
+            tool_step(
+                "call_x",
+                "ExitPlanMode",
+                &json!({"plan": "1. Add the file\n2. Test it"}),
+            ),
+            answer_step("Starting."),
+        ],
+        vec![Some(vec!["up", "up", "return"])],
+    );
+    assert_eq!(driven.end, TurnEnd::Complete);
+    let first = request_messages(&driven.fetch, 0);
+    assert_eq!(message_text(first.last().unwrap()), "write the file");
+    let second = request_messages(&driven.fetch, 1);
+    let tool = &second[second.len() - 2];
+    assert_eq!(tool["role"], "tool");
+    assert!(message_text(tool).starts_with("Entered plan mode. You should now focus on exploring"));
+    let reminder = message_text(second.last().unwrap());
+    assert!(
+        reminder.starts_with("<system-reminder>\nPlan mode is active. The user indicated"),
+        "{reminder}"
+    );
+    assert!(reminder.ends_with("before implementation begins.\n</system-reminder>"));
+    // The approval of the plan: the original's panel for ExitPlanMode.
+    let screen = &driven.screens[0];
+    find(screen, "Approval required: ExitPlanMode");
+    find(screen, "Tool ExitPlanMode requires user interaction");
+    let third = request_messages(&driven.fetch, 2);
+    let tool = &third[third.len() - 2];
+    assert_eq!(
+        message_text(tool),
+        "User has approved your plan. You can now start coding. Start with updating your todo list if applicable.\n\n## Approved Plan:\n1. Add the file\n2. Test it"
+    );
+    assert_eq!(
+        message_text(third.last().unwrap()),
+        "<system-reminder>\n## Exited Plan Mode\n\nYou have exited plan mode. You can now make edits, run tools, and take actions.\n</system-reminder>"
+    );
+    // The plan reminder of the second step stays in the history after its tool result.
+    assert!(message_text(&third[third.len() - 4]).starts_with("<system-reminder>\nPlan mode"));
+    assert_eq!(session.tui_mode(), CollaborationMode::Build);
+    let plan_file = dir
+        .join(".zcode/plans")
+        .join(format!("plan-{}.md", session.session_id));
+    assert_eq!(
+        fs::read_to_string(plan_file).unwrap(),
+        "1. Add the file\n2. Test it"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// ExitPlanMode outside plan mode is denied without a question (`mode.plan.exitOnly`).
+#[test]
+fn exit_plan_mode_outside_plan_mode_is_denied() {
+    let dir = scratch("plan-exit-only");
+    let driven = drive(
+        &dir,
+        vec![
+            tool_step("call_x", "ExitPlanMode", &json!({"plan": "x"})),
+            answer_step("Right."),
+        ],
+        Vec::new(),
+    );
+    assert!(driven.screens.is_empty());
+    assert_eq!(
+        tool_result(&driven.fetch, 1)["content"],
+        json!("ExitPlanMode can only be used while plan mode is active")
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// In plan mode (Shift+Tab, `/mode plan`) the first request carries the full plan reminder in
+/// front of the prompt, as ZCodium's request projection moves it; the screen shows `plan`.
+#[test]
+fn plan_mode_reminds_the_model_before_the_prompt() {
+    let dir = scratch("plan-reminder");
+    let session = ChatSession::new(dir.to_str().unwrap());
+    session.set_mode(CollaborationMode::Plan);
+    assert!(input_title(&session).contains(" Plan "));
+    let driven = drive_in(&session, vec![answer_step("Exploring first.")], Vec::new());
+    let messages = request_messages(&driven.fetch, 0);
+    let reminder = message_text(&messages[messages.len() - 2]);
+    assert!(
+        reminder.starts_with("<system-reminder>\nPlan mode is active."),
+        "{reminder}"
+    );
+    assert_eq!(message_text(messages.last().unwrap()), "write the file");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// TodoWrite runs without a question; the model reads the output's JSON, and the sidebar shows
+/// the original's todo section (progress, six todos with their markers, `+1 more`).
+#[test]
+fn todo_write_fills_the_sidebar() {
+    let dir = scratch("todo");
+    let mut todos = vec![
+        json!({"content": "Port the question panel and its keys to the Rust screen", "status": "in_progress", "priority": "high"}),
+        json!({"content": "read the brief", "status": "completed", "priority": "medium"}),
+    ];
+    for index in 0..5 {
+        todos.push(
+            json!({"content": format!("step {index}"), "status": "pending", "priority": "low"}),
+        );
+    }
+    let driven = drive(
+        &dir,
+        vec![
+            tool_step("call_t", "TodoWrite", &json!({"todos": todos})),
+            answer_step("Planned."),
+        ],
+        Vec::new(),
+    );
+    assert!(driven.screens.is_empty(), "TodoWrite does not ask");
+    let content = tool_result(&driven.fetch, 1)["content"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(content.starts_with(r#"{"oldTodos":[],"todos":[{"content":"Port the question"#));
+    assert!(
+        content.ends_with(r#""summary":{"total":7,"pending":5,"inProgress":1,"completed":1}}"#)
+    );
+    assert_eq!(driven.chat.todos.len(), 7);
+    let screen = paint_screen(&driven.chat, &Ui::default());
+    let header = find(&screen, "\u{25bc} Todos");
+    assert!(screen[header + 1].contains("Progress  1/7"));
+    assert!(screen[header + 2].contains("[>] Port the question panel and its k..."));
+    assert!(screen[header + 3].contains("[x] read the brief"));
+    assert!(screen[header + 4].contains("[ ] step 0"));
+    assert!(screen[header + 8].contains("+1 more"));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// The screen's real HTTP client port (the adapters' web fetch client over `zc_net`) with every
+/// request sent to a local server instead of the public host: WebFetch keeps its rules for the
+/// public URL (HTTPS upgrade, egress guard) and nothing leaves the machine.
+struct Loopback {
+    base: String,
+    inner: Arc<dyn HttpClientPort>,
+}
+
+impl HttpClientPort for Loopback {
+    fn request(
+        &self,
+        request: &HttpClientRequest,
+        options: &HttpClientRunOptions,
+        cancel: &CancelToken,
+    ) -> Result<HttpClientResponse, HttpClientPortError> {
+        let path = request
+            .url
+            .splitn(4, '/')
+            .nth(3)
+            .map_or_else(String::new, str::to_string);
+        let mut local = request.clone();
+        local.url = format!("{}/{path}", self.base);
+        let mut response = self.inner.request(&local, options, cancel)?;
+        response.url = request.url.clone();
+        Ok(response)
+    }
+}
+
+/// A local HTTP server that answers each of `connections` connections with `reply` and hands
+/// back the request heads.
+fn local_server(
+    reply: &'static [u8],
+    connections: usize,
+) -> (String, std::thread::JoinHandle<Vec<String>>) {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let handle = std::thread::spawn(move || {
+        let mut heads = Vec::new();
+        for _ in 0..connections {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut head = Vec::new();
+            let mut byte = [0_u8; 1];
+            while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap_or(0) == 1 {
+                head.push(byte[0]);
+            }
+            heads.push(String::from_utf8_lossy(&head).into_owned());
+            stream.write_all(reply).unwrap();
+        }
+        heads
+    });
+    (format!("http://{address}"), handle)
+}
+
+/// A non-streamed completion (WebFetch's processing request).
+fn completion(text: &str) -> Canned {
+    let body = json!({"id": "x", "object": "chat.completion", "created": 1, "model": "m", "choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}});
+    Canned::ok(&[("content-type", "application/json")], &body.to_string())
+}
+
+/// WebFetch end to end on the screen: the approval panel (it reaches the network), Allow once,
+/// the page from a local server through `zc_net`, the processing request to the model with the
+/// original's prompt, and the model's answer as the tool result.
+#[test]
+fn web_fetch_asks_fetches_a_local_page_and_answers_from_it() {
+    zc_core::tool::handlers::webfetch::clear_web_fetch_cache_for_tests();
+    let dir = scratch("webfetch");
+    let (base, server) = local_server(
+        b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 49\r\nConnection: close\r\n\r\n<h1>Guide</h1><p>Install with make &amp; run.</p>",
+        1,
+    );
+    let mut session = ChatSession::new(dir.to_str().unwrap());
+    session.http_client = Arc::new(Loopback {
+        base,
+        inner: session.http_client.clone(),
+    });
+    let driven = drive_in(
+        &session,
+        vec![
+            tool_step(
+                "call_f",
+                "WebFetch",
+                &json!({"url": "http://docs.example.com/guide", "prompt": "How is it installed?"}),
+            ),
+            completion("With make, then run."),
+            answer_step("It is installed with make."),
+        ],
+        vec![Some(vec!["up", "up", "return"])],
+    );
+    assert_eq!(driven.end, TurnEnd::Complete);
+    let head = server.join().unwrap().remove(0);
+    assert!(head.starts_with("GET /guide HTTP/1.1\r\n"), "{head}");
+    assert!(
+        head.contains("ZCode-WebFetch/0.1 (+https://zcode.ai; coding-agent-cli)"),
+        "{head}"
+    );
+    let screen = &driven.screens[0];
+    find(screen, "Approval required: WebFetch");
+    find(screen, "Tool has side effects and requires approval");
+    // The processing request: one user message with the original's prompt over the page.
+    let processing: Value =
+        serde_json::from_str(driven.fetch.requests()[1].body.as_deref().unwrap()).unwrap();
+    assert_eq!(processing["messages"].as_array().unwrap().len(), 1);
+    assert!(processing.get("tools").is_none());
+    let prompt = message_text(&processing["messages"][0]);
+    assert!(
+        prompt.starts_with(
+            "\nWeb page content:\n---\n# Guide\nInstall with make & run.\n---\n\nHow is it installed?\n\nProvide a concise response based only on the content above."
+        ),
+        "{prompt}"
+    );
+    assert_eq!(
+        tool_result(&driven.fetch, 2)["content"],
+        json!("With make, then run.")
+    );
+    assert_eq!(tool_rows(&driven.chat), [(ToolPartStatus::Completed, None)]);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// ReadSessionContext on the screen: no session is saved, so every session, the current one
+/// included, is not found; it runs without a question.
+#[test]
+fn read_session_context_finds_no_saved_session_on_the_screen() {
+    let dir = scratch("read-session");
+    let driven = drive(
+        &dir,
+        vec![
+            tool_step(
+                "call_s",
+                "ReadSessionContext",
+                &json!({"sessionId": "sess_abc", "query": "what was decided"}),
+            ),
+            tool_step(
+                "call_t",
+                "ReadSessionContext",
+                &json!({"sessionId": "current", "query": "q", "strategy": "topic"}),
+            ),
+            answer_step("Nothing saved."),
+        ],
+        Vec::new(),
+    );
+    assert!(driven.screens.is_empty());
+    assert_eq!(
+        tool_result(&driven.fetch, 1)["content"],
+        json!("Session sess_abc was not found.")
+    );
+    let current = tool_result(&driven.fetch, 2)["content"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        current.starts_with("Session sess_") && current.ends_with(" was not found."),
+        "{current}"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// A local or private target is refused before any request: the model reads the original's
+/// refusal (in yolo, so that no panel is involved).
+#[test]
+fn web_fetch_refuses_local_targets() {
+    zc_core::tool::handlers::webfetch::clear_web_fetch_cache_for_tests();
+    let dir = scratch("webfetch-local");
+    let session = ChatSession::new(dir.to_str().unwrap());
+    session.set_yolo(Some(true));
+    let driven = drive_in(
+        &session,
+        vec![
+            tool_step(
+                "call_f",
+                "WebFetch",
+                &json!({"url": "http://127.0.0.1:9/x", "prompt": "x"}),
+            ),
+            tool_step(
+                "call_g",
+                "WebFetch",
+                &json!({"url": "https://localhost/x", "prompt": "x"}),
+            ),
+            answer_step("Fine."),
+        ],
+        Vec::new(),
+    );
+    assert!(driven.screens.is_empty());
+    assert_eq!(
+        tool_result(&driven.fetch, 1)["content"],
+        json!("WebFetch cannot access private or local IP addresses")
+    );
+    assert_eq!(
+        tool_result(&driven.fetch, 2)["content"],
+        json!("WebFetch requires a public hostname")
+    );
     let _ = fs::remove_dir_all(&dir);
 }

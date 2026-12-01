@@ -8,11 +8,14 @@
 //! screen (`chat::App`) keeps the queue, draws the first prompt as the approval panel in place of
 //! the input box ([`bottom_panel`], from `zc_tui::app_approval_panel`) and routes every key to it
 //! (`zc_tui::app_approval::handle_approval_key`: up and down choose, Enter confirms, Escape
-//! denies). The decision travels back to the worker; the model reads the original's texts:
-//! the tool's result after an approval, `Denied in TUI` after a denial, `Permission request
-//! cancelled` when the turn stopped while the prompt was open. "Always allow in this project"
-//! adds the request's rules to the project's ruleset (`apply_permission_updates`), which the gate
-//! consults on every later call.
+//! denies). An AskUserQuestion request is drawn as the question panel instead
+//! (`zc_tui::app_question_panel`, keys of `zc_tui::app_question_state`); its answer is `modify`
+//! with the collected answers. The answer travels back to the worker and is read as the executor
+//! reads it (`interpret_permission_response`): the model reads the tool's result after an
+//! approval or answers, `Denied in TUI` after a denial, `Permission request cancelled` when the
+//! turn stopped while the prompt was open. "Always allow in this project" adds the request's
+//! rules to the project's ruleset (`apply_permission_updates`), which the gate consults on every
+//! later call.
 //!
 //! THE USER'S ORDER (a deliberate deviation): "Always allow in this project" grants the whole tool
 //! ([`tool_wide_permission_updates`]), and the panel says so in a row under the input
@@ -21,30 +24,33 @@
 //!
 //! Differences: the project's rules live in the chat session (ZCodium persists them in its
 //! session store, which the port does not have yet; they last until the screen exits); the TUI
-//! answers allow or deny only, so `modify` (an input the
-//! user edited) and `escalate` cannot arrive from it: `modify` would run the call unchanged and
-//! `escalate` is denied with its reason, as the executor does.
+//! answers allow, deny, or (for questions) modify; `escalate` cannot arrive from it and would be
+//! denied with its reason, as the executor does.
 
 use std::sync::Arc;
 
-use zc_contracts::events::session_events::PermissionDecision;
 use zc_contracts::interfaces::permission_port::{
     PermissionApprovalMode, PermissionBrokerRequest, PermissionRuleBehavior, PermissionRuleValue,
     PermissionUpdate, PermissionUpdateType,
 };
+use zc_core::tool::executor::permission_response::{
+    AskingDecision, PermissionFlowResult, PermissionResponderOutcome, PermissionResponderSource,
+    PermissionResponseTransition, interpret_permission_response,
+};
 use zc_core::tool::executor::permission_rules::apply_permission_updates;
 use zc_rt::{CancelToken, Sender};
-use zc_term::event::{KeyCode, KeyEvent};
+use zc_term::event::{KeyCode, KeyEvent, Mods};
 use zc_term::theme::Role;
 use zc_term::wrap::{self, Span};
 use zc_tui::app_approval::{decisions_for_approval, preview_permission_input};
 use zc_tui::app_approval_panel::{ApprovalRowTone, approval_panel};
-use zc_tui::app_model::ApprovalDecision;
-use zc_tui::app_model::ApprovalPrompt;
+use zc_tui::app_model::{ApprovalDecision, ApprovalPrompt, QuestionPromptState};
 use zc_tui::app_permission::{
     ApprovalQueueUpdate, TuiPermissionRequesterInput, TuiRequestPermission,
     create_tui_permission_requester,
 };
+use zc_tui::app_question_panel::question_panel;
+use zc_tui::app_selection_keyboard::TuiKeyEvent;
 use zc_tui::app_terminal_width::word_wrapped_line_count;
 
 use crate::chat_client::NetEvent;
@@ -52,7 +58,7 @@ use crate::chat_session::ChatSession;
 use crate::chat_tools::{
     ApprovalPrompter, PermissionAsk, ToolPermissionAnswer, ToolPermissionRequest,
 };
-use crate::chat_view::{BottomPanel, PanelRow};
+use crate::chat_view::{BottomPanel, PANEL_CHROME_ROWS, PanelRow};
 
 /// What the requester of a turn tells the screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -105,33 +111,64 @@ impl ApprovalPrompter for ScreenPrompter {
         cancel: &CancelToken,
     ) -> ToolPermissionAnswer {
         let broker = broker_request(request, ask, &self.session, self.turn, wall_ms());
-        let tool_name = broker.tool_name.clone();
-        match (self.requester)(broker, cancel) {
-            Ok(result) => match result.decision {
-                PermissionDecision::Allow | PermissionDecision::Modify => {
-                    if let Some(updates) = result.permission_updates.filter(|u| !u.is_empty()) {
-                        let mut rules = self
-                            .session
-                            .project_permission
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner());
-                        *rules = apply_permission_updates(&rules, &updates);
-                    }
-                    ToolPermissionAnswer::Allow
-                }
-                PermissionDecision::Deny => ToolPermissionAnswer::Deny {
-                    message: result
-                        .reason
-                        .unwrap_or_else(|| format!("Permission denied for {tool_name}")),
-                },
-                PermissionDecision::Escalate => ToolPermissionAnswer::Deny {
-                    message: result
-                        .reason
-                        .unwrap_or_else(|| "Permission escalation requested".to_string()),
-                },
+        let request_id = broker.request_id.clone();
+        let mode = broker.mode;
+        let result = match (self.requester)(broker, cancel) {
+            Ok(result) => result,
+            Err(cancelled) => {
+                return ToolPermissionAnswer::Deny {
+                    message: cancelled.to_string(),
+                };
+            }
+        };
+        let outcome = PermissionResponderOutcome {
+            result,
+            source: PermissionResponderSource::Broker,
+        };
+        let transition = interpret_permission_response(
+            request.call,
+            request.entry,
+            &request.call.input,
+            mode,
+            AskingDecision {
+                rule_id: &ask.rule_id,
+                approval_mode: ask.approval_mode,
             },
-            Err(cancelled) => ToolPermissionAnswer::Deny {
-                message: cancelled.to_string(),
+            &outcome,
+            &request_id,
+        );
+        match transition {
+            Ok(PermissionResponseTransition::Complete(PermissionFlowResult::Allowed {
+                execution_input,
+                ..
+            }))
+            | Ok(PermissionResponseTransition::Rewrite {
+                input: execution_input,
+            }) => {
+                if let Some(updates) = outcome
+                    .result
+                    .permission_updates
+                    .as_ref()
+                    .filter(|updates| !updates.is_empty())
+                {
+                    let mut rules = self
+                        .session
+                        .project_permission
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    *rules = apply_permission_updates(&rules, updates);
+                }
+                if execution_input == request.call.input {
+                    ToolPermissionAnswer::Allow
+                } else {
+                    ToolPermissionAnswer::Modify {
+                        input: execution_input,
+                    }
+                }
+            }
+            Ok(PermissionResponseTransition::Complete(PermissionFlowResult::Denied(error)))
+            | Err(error) => ToolPermissionAnswer::Deny {
+                message: error.message,
             },
         }
     }
@@ -206,12 +243,90 @@ pub fn tool_wide_scope_row(tool_name: &str) -> String {
     }
 }
 
-/// The approval panel of `approval` for `content_width` columns of text.
+/// The question panel of an AskUserQuestion prompt: the original's box of fixed height (ten
+/// rows: six of text inside the border and padding); rows are word-wrapped to the content width.
+/// What does not fit in the six rows is cut, the help row first, then the question's extra
+/// wrapped rows, so that the options and "Other" stay visible (four options and "Other" with a
+/// one-row question fill the six rows exactly); the original's box cuts from the bottom.
+fn question_bottom_panel(
+    state: &QuestionPromptState,
+    content_width: usize,
+    status: Option<String>,
+) -> BottomPanel {
+    let view = question_panel(state);
+    let width = content_width.max(1);
+    let room = view.height.saturating_sub(usize::from(PANEL_CHROME_ROWS));
+    let mut rows: Vec<PanelRow> = view
+        .rows
+        .into_iter()
+        .map(|row| {
+            let drawn = wrap::wrap(&[Span::plain(row.text.clone())], width)
+                .len()
+                .max(1);
+            PanelRow {
+                text: row.text,
+                role: role_of(row.fg),
+                height: u16::try_from(drawn).unwrap_or(u16::MAX),
+            }
+        })
+        .collect();
+    let total = |rows: &[PanelRow]| {
+        rows.iter()
+            .map(|row| usize::from(row.height))
+            .sum::<usize>()
+    };
+    // THE COORDINATOR'S ORDER (the original lets its fixed box cut the bottom rows, options
+    // included): what does not fit goes in this order: the help row, then the wrapped rows of the
+    // question text beyond its first, then rows from the bottom.
+    if total(&rows) > room
+        && rows.len() > 1
+        && rows.last().is_some_and(|row| row.role == Role::TextMuted)
+    {
+        rows.pop();
+    }
+    let excess = total(&rows).saturating_sub(room);
+    if excess > 0
+        && let Some(first) = rows.first_mut()
+    {
+        let keep = usize::from(first.height).saturating_sub(excess).max(1);
+        first.height = u16::try_from(keep).unwrap_or(1);
+    }
+    let mut left = room;
+    rows.retain_mut(|row| {
+        if left == 0 {
+            return false;
+        }
+        let height = usize::from(row.height).min(left);
+        row.height = u16::try_from(height).unwrap_or(u16::MAX);
+        left -= height;
+        true
+    });
+    let room = left;
+    if room > 0 {
+        rows.push(PanelRow {
+            text: String::new(),
+            role: Role::Text,
+            height: u16::try_from(room).unwrap_or(u16::MAX),
+        });
+    }
+    BottomPanel {
+        title: view.title.unwrap_or_default(),
+        border: role_of(view.border),
+        rows,
+        status,
+    }
+}
+
+/// The panel of `approval` for `content_width` columns of text: the question panel for an
+/// AskUserQuestion prompt, else the approval panel.
 pub fn bottom_panel(
     approval: &ApprovalPrompt,
     content_width: usize,
     status: Option<String>,
 ) -> BottomPanel {
+    if let Some(state) = &approval.question_state {
+        return question_bottom_panel(state, content_width, status);
+    }
     let view = approval_panel(approval, Some(content_width as f64));
     let width = content_width.max(1);
     let row_of = |text: String, role: Role, height: usize| {
@@ -265,15 +380,47 @@ pub fn role_of(tone: ApprovalRowTone) -> Role {
     }
 }
 
-/// The name opentui gives a key (`KeyEvent.name`), for the keys the approval panel reads; every
-/// other key has a name the panel ignores.
-pub fn key_name(key: &KeyEvent) -> &'static str {
+/// A key as opentui reports it (`KeyEvent`: name, modifiers, typed text), for the approval and
+/// question panels: arrows, Enter (`return`), Escape, Tab, Page Up/Down, Backspace, Space and
+/// the characters (letters by their lower-case name, Shift in `shift`); other keys have an empty
+/// name, which the panels ignore.
+pub fn tui_key(key: &KeyEvent) -> TuiKeyEvent {
+    let ctrl = key.mods.contains(Mods::CTRL);
+    let meta = key.mods.contains(Mods::ALT);
+    let shift = key.mods.contains(Mods::SHIFT);
+    let named = |name: &str, shift: bool| TuiKeyEvent {
+        name: name.to_string(),
+        ctrl,
+        meta,
+        shift,
+        sequence: String::new(),
+    };
     match key.code {
-        KeyCode::Up => "up",
-        KeyCode::Down => "down",
-        KeyCode::Enter => "return",
-        KeyCode::Esc => "escape",
-        _ => "",
+        KeyCode::Up => named("up", shift),
+        KeyCode::Down => named("down", shift),
+        KeyCode::Enter => named("return", shift),
+        KeyCode::Esc => named("escape", shift),
+        KeyCode::Tab => named("tab", shift),
+        KeyCode::BackTab => named("tab", true),
+        KeyCode::PageUp => named("pageup", shift),
+        KeyCode::PageDown => named("pagedown", shift),
+        KeyCode::Backspace => named("backspace", shift),
+        KeyCode::Char(' ') => TuiKeyEvent {
+            sequence: " ".to_string(),
+            ..named("space", shift)
+        },
+        KeyCode::Char(character) => TuiKeyEvent {
+            name: character.to_lowercase().collect(),
+            ctrl,
+            meta,
+            shift: shift || character.is_uppercase(),
+            sequence: if ctrl {
+                String::new()
+            } else {
+                character.to_string()
+            },
+        },
+        _ => named("", shift),
     }
 }
 
@@ -294,23 +441,153 @@ mod tests {
     use zc_contracts::tools::contract::ToolSideEffectScope;
     use zc_core::tool::handlers::write::write_tool_entry;
     use zc_core::tool::types::ExecutableToolCall;
-    use zc_term::event::Mods;
-    use zc_tui::app_model::ApprovalDecision;
 
     #[test]
-    fn the_panel_reads_up_down_enter_and_escape_only() {
-        let name = |code| {
-            key_name(&KeyEvent {
-                code,
-                mods: Mods::NONE,
-            })
+    fn keys_reach_the_panels_with_opentui_names() {
+        let key = |code, mods| tui_key(&KeyEvent { code, mods });
+        assert_eq!(key(KeyCode::Up, Mods::NONE).name, "up");
+        assert_eq!(key(KeyCode::Down, Mods::NONE).name, "down");
+        assert_eq!(key(KeyCode::Enter, Mods::NONE).name, "return");
+        assert_eq!(key(KeyCode::Esc, Mods::NONE).name, "escape");
+        assert_eq!(key(KeyCode::Tab, Mods::NONE).name, "tab");
+        assert_eq!(key(KeyCode::PageUp, Mods::NONE).name, "pageup");
+        assert_eq!(key(KeyCode::Backspace, Mods::NONE).name, "backspace");
+        assert_eq!(key(KeyCode::Char(' '), Mods::NONE).name, "space");
+        assert_eq!(key(KeyCode::F(5), Mods::NONE).name, "");
+        let upper = key(KeyCode::Char('O'), Mods::SHIFT);
+        assert_eq!(
+            (upper.name.as_str(), upper.shift, upper.sequence.as_str()),
+            ("o", true, "O")
+        );
+        let clear = key(KeyCode::Char('u'), Mods::CTRL);
+        assert_eq!(
+            (clear.name.as_str(), clear.ctrl, clear.sequence.as_str()),
+            ("u", true, "")
+        );
+    }
+
+    /// The question panel in place of the input box: the original's title, warning border,
+    /// rows and fixed height of ten (six rows of text; a fourth option cuts the help row, as
+    /// the fixed box cuts it).
+    #[test]
+    fn a_question_prompt_draws_the_question_panel() {
+        let state = zc_tui::app_question_state::create_question_prompt_state(
+            serde_json::from_value(json!({"questions": [{"question": "Which database should we use?", "header": "Database", "multiSelect": false, "options": [{"label": "SQLite (Recommended)", "description": "One file, no server"}, {"label": "Postgres", "description": "A server"}]}]}))
+                .unwrap(),
+        );
+        let (resolver, _deferred) = zc_rt::deferred();
+        let session = ChatSession::new("/w");
+        let call = ExecutableToolCall {
+            id: "call_q".to_string(),
+            name: "AskUserQuestion".to_string(),
+            input: json!({}),
         };
-        assert_eq!(name(KeyCode::Up), "up");
-        assert_eq!(name(KeyCode::Down), "down");
-        assert_eq!(name(KeyCode::Enter), "return");
-        assert_eq!(name(KeyCode::Esc), "escape");
-        assert_eq!(name(KeyCode::Char('c')), "");
-        assert_eq!(name(KeyCode::Tab), "");
+        let entry = write_tool_entry();
+        let request = ToolPermissionRequest {
+            call: &call,
+            entry: &entry,
+            working_directory: "/w",
+        };
+        let ask = PermissionAsk {
+            reason: Some("Tool AskUserQuestion requires user interaction".to_string()),
+            rule_id: "tool.userInteraction".to_string(),
+            risk_level: RiskLevel::Low,
+            side_effect_scope: ToolSideEffectScope::UserInteraction,
+            approval_mode: None,
+            options_policy: None,
+        };
+        let panel = bottom_panel(
+            &ApprovalPrompt {
+                question_state: Some(state),
+                request: broker_request(&request, &ask, &session, 1, 0),
+                resolve: resolver,
+                selected_decision: ApprovalDecision::Deny,
+            },
+            56,
+            Some("Answer the clarification question.".to_string()),
+        );
+        assert_eq!(panel.title, "Question 1/1: Database");
+        assert_eq!(panel.border, Role::Warning);
+        assert_eq!(panel.height(), 10);
+        let texts: Vec<&str> = panel.rows.iter().map(|row| row.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            [
+                "Which database should we use?",
+                "> (*) SQLite (Recommended) - One file, no server",
+                "  ( ) Postgres - A server",
+                "  ( ) Other - Type a custom answer",
+                "Enter answers, s skips, o edits Other, Esc declines",
+                ""
+            ]
+        );
+        assert_eq!(panel.rows[1].role, Role::Accent);
+    }
+
+    /// Four options (the most a question has) and "Other" always stay visible: the help row
+    /// goes first, then the question's extra wrapped rows, even on a narrow panel.
+    #[test]
+    fn a_question_with_four_options_shows_every_option() {
+        let options = json!([
+            {"label": "SQLite", "description": "one file"},
+            {"label": "Postgres", "description": "a server"},
+            {"label": "MySQL", "description": "another server"},
+            {"label": "DuckDB", "description": "columns"}
+        ]);
+        for question in [
+            "Which database?",
+            "Which database should the service use for its records, its queue and its cache?",
+        ] {
+            for width in [56, 30] {
+                let state = zc_tui::app_question_state::create_question_prompt_state(
+                    serde_json::from_value(json!({"questions": [{"question": question, "header": "Database", "multiSelect": false, "options": options}]}))
+                        .unwrap(),
+                );
+                let (resolver, _deferred) = zc_rt::deferred();
+                let session = ChatSession::new("/w");
+                let call = ExecutableToolCall {
+                    id: "call_q".to_string(),
+                    name: "AskUserQuestion".to_string(),
+                    input: json!({}),
+                };
+                let entry = write_tool_entry();
+                let request = ToolPermissionRequest {
+                    call: &call,
+                    entry: &entry,
+                    working_directory: "/w",
+                };
+                let ask = PermissionAsk {
+                    reason: None,
+                    rule_id: "tool.userInteraction".to_string(),
+                    risk_level: RiskLevel::Low,
+                    side_effect_scope: ToolSideEffectScope::UserInteraction,
+                    approval_mode: None,
+                    options_policy: None,
+                };
+                let panel = bottom_panel(
+                    &ApprovalPrompt {
+                        question_state: Some(state),
+                        request: broker_request(&request, &ask, &session, 1, 0),
+                        resolve: resolver,
+                        selected_decision: ApprovalDecision::Deny,
+                    },
+                    width,
+                    None,
+                );
+                assert_eq!(panel.height(), 10, "{question} at {width}");
+                let texts: Vec<&str> = panel.rows.iter().map(|row| row.text.as_str()).collect();
+                for label in ["SQLite", "Postgres", "MySQL", "DuckDB", "Other"] {
+                    assert!(
+                        texts
+                            .iter()
+                            .any(|text| text.contains(&format!(" {label} - "))),
+                        "{label} is shown for {question} at {width}: {texts:?}"
+                    );
+                }
+                assert_eq!(texts[0], question);
+                assert!(!texts.iter().any(|text| text.starts_with("Enter answers")));
+            }
+        }
     }
 
     /// The request carries the decision's fields, the session's mode and the tool-wide rule (the
@@ -363,6 +640,7 @@ mod tests {
         let (resolver, _deferred) = zc_rt::deferred();
         let panel = bottom_panel(
             &ApprovalPrompt {
+                question_state: None,
                 request: broker,
                 resolve: resolver,
                 selected_decision: ApprovalDecision::Deny,

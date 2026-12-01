@@ -1,24 +1,25 @@
 //! Port of `apps/zcode-cli/packages/core/src/tool/handlers/bash-command-parser.ts`: what a Bash
-//! command consists of, as far as a decision about it may rely on.
+//! command consists of, as far as a decision about it may rely on. The shell parser is the port
+//! of `unbash` 4.0.1 (`zc_libs::bash`).
 //!
-//! NOT YET PORTED (lane t2, stage 3): the shell parser (the `unbash` package the original
-//! calls). Until it lands, this file reads exactly one subset of command lines itself, the
-//! simple commands, and reports every other command that is not blank as unparseable
-//! (`has_parse_errors`), which is the original's answer for a command its parser rejects and
-//! which every caller reads as "nothing is known" (approval needed, no semantic reading of exit
-//! status 1, not silent).
-//!
-//! The simple subset, decided by a differential table against the real analysis (unbash 4.0.1,
-//! lanes/t2/parser_subset_probe.ts, 446 inputs, see the test): after leading and trailing runs
-//! of spaces, tabs and line feeds, the line is words separated by spaces or tabs; every
-//! character of a word is an ASCII letter or digit, one of `- _ . / , : = @ % + ^`, or a
-//! non-ASCII alphanumeric character; the first word contains no `=` (that would be an
-//! assignment prefix) and is not one of the shell's reserved words (`!`, `[[`, `]]`, `{`, `}`,
-//! `case`, `coproc`, `do`, `done`, `elif`, `else`, `esac`, `fi`, `for`, `function`, `if`, `in`,
-//! `select`, `then`, `time`, `until`, `while`). Such a line is one command whose words are its
-//! literal words, with UTF-16 positions in the line, exactly as the original reports it.
+//! Differences from the original:
+//! - SAFETY DEVIATION: when the parser stops before the end of the line (a token that cannot
+//!   start or continue a command in command position: `fi`, `done`, `then`, `)`, `;;`, and the
+//!   words `toString` / `valueOf`, which unbash finds on Object.prototype), the original reads
+//!   only the commands before it and drops the rest without an error: `ls; valueOf; rm -rf build`
+//!   is the single command `ls` there, judged read-only (no approval in build mode) and not
+//!   dangerous (guarded mode runs it), while bash runs the `rm`. Here such a line is unparseable.
+//!   Probe: lanes/t2/early_stop_probe.ts.
+//! - The original's `analyzeBashCommand` throws (stack overflow) or never returns when it reads
+//!   a word whose parts cannot be computed (`Word::unresolved`, for example an unterminated
+//!   backtick ending in `>`), or when its parser loops (`$'...\`). Here the command is reported
+//!   unparseable (`has_parse_errors`), which every caller reads as "nothing is known".
+//! - A command nested deeper than `zc_libs::bash::parser::MAX_NESTING` levels is unparseable
+//!   here; the original goes on until its stack runs out.
 
 use zc_json::number::is_js_whitespace;
+use zc_libs::bash::parser::parse;
+use zc_libs::bash::types::{AndOr, Command, Node, Pipeline, Redirect, Statement, Word, WordPart};
 
 use super::guarded::word::{CommandWord, literal_posix_word};
 
@@ -48,6 +49,15 @@ impl BashCommandOperator {
             BashCommandOperator::Sequence => "sequence",
         }
     }
+
+    fn from_parser(operator: &str) -> BashCommandOperator {
+        match operator {
+            "&&" => BashCommandOperator::And,
+            "||" => BashCommandOperator::Or,
+            "|&" => BashCommandOperator::PipeAnd,
+            _ => BashCommandOperator::Pipe,
+        }
+    }
 }
 
 /// A `NAME=value` in front of a command.
@@ -60,18 +70,18 @@ pub struct BashCommandEnvAssignment {
 }
 
 /// A redirection of a command.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BashCommandRedirect {
-    /// The file descriptor written before the operator.
-    pub file_descriptor: Option<i64>,
-    /// The operator (`>`, `>>`, `<`, `2>&1`, ...).
+    /// The file descriptor written before the operator (a JavaScript number).
+    pub file_descriptor: Option<f64>,
+    /// The operator (`>`, `>>`, `<`, `<<`, `>&`, ...).
     pub operator: String,
-    /// The target word, or the body of a here-document.
+    /// The target word, or the content of a here-document.
     pub target: String,
 }
 
 /// One simple command of a command line.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BashCommandInvocation {
     /// The words with their positions.
     pub words: Vec<CommandWord>,
@@ -96,7 +106,7 @@ pub struct BashCommandInvocation {
 }
 
 /// The reading of a command line.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct BashCommandAnalysis {
     /// The simple commands in order.
     pub commands: Vec<BashCommandInvocation>,
@@ -113,22 +123,79 @@ pub struct BashCommandAnalysis {
 }
 
 const MAX_BASH_PARSE_LENGTH: usize = 10_000;
+const SUPPORTED_CONTAINER_NODES: [&str; 3] = ["AndOr", "Pipeline", "Statement"];
 
-/// The words that the shell reads as syntax in command position.
-const SHELL_RESERVED_WORDS: [&str; 22] = [
-    "!", "[[", "]]", "{", "}", "case", "coproc", "do", "done", "elif", "else", "esac", "fi", "for",
-    "function", "if", "in", "select", "then", "time", "until", "while",
-];
-
-/// Reads a command line (see the module text: the simple subset, else unparseable).
+/// Reads a command line (unparseable where the parser stopped early, see the module text).
 pub fn analyze_bash_command(command: &str) -> BashCommandAnalysis {
+    match analyze_bash_command_checked(command) {
+        Ok(OriginalAnalysis {
+            analysis,
+            stopped_early: false,
+        }) => analysis,
+        _ => unparseable(),
+    }
+}
+
+/// The original throws or never returns for this command (see the module text).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Unreadable;
+
+/// The original's analysis, and whether its parser stopped before the end of the line.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct OriginalAnalysis {
+    pub analysis: BashCommandAnalysis,
+    pub stopped_early: bool,
+}
+
+/// `analyzeBashCommand` as the original answers, with `Err` where it throws or never returns.
+pub(crate) fn analyze_bash_command_checked(command: &str) -> Result<OriginalAnalysis, Unreadable> {
+    let whole = |analysis| OriginalAnalysis {
+        analysis,
+        stopped_early: false,
+    };
     if command.trim_matches(is_js_whitespace).is_empty() {
-        return BashCommandAnalysis::default();
+        return Ok(whole(BashCommandAnalysis::default()));
     }
     if zc_json::utf16::len(command) > MAX_BASH_PARSE_LENGTH {
-        return unparseable();
+        return Ok(whole(unparseable()));
     }
-    analyze_simple_command(command).unwrap_or_else(unparseable)
+    let Ok(script) = parse(command) else {
+        return Err(Unreadable);
+    };
+    let mut collector = Collector {
+        source: command.encode_utf16().collect(),
+        commands: Vec::new(),
+        has_dynamic_words: false,
+        has_redirects: false,
+        unsupported_node_types: Vec::new(),
+        unreadable: false,
+    };
+    for (index, statement) in script.commands.iter().enumerate() {
+        let operator_before = (index > 0).then_some(BashCommandOperator::Sequence);
+        collector.statement(statement, operator_before, &[]);
+    }
+    if collector.unreadable {
+        return Err(Unreadable);
+    }
+    let unsupported_node_types: Vec<String> = collector
+        .unsupported_node_types
+        .into_iter()
+        .filter(|kind| !SUPPORTED_CONTAINER_NODES.contains(&kind.as_str()))
+        .collect();
+    Ok(OriginalAnalysis {
+        analysis: BashCommandAnalysis {
+            commands: collector.commands,
+            has_dynamic_words: collector.has_dynamic_words,
+            has_parse_errors: script
+                .errors
+                .as_ref()
+                .is_some_and(|errors| !errors.is_empty()),
+            has_redirects: collector.has_redirects,
+            has_unsupported_syntax: !unsupported_node_types.is_empty(),
+            unsupported_node_types,
+        },
+        stopped_early: script.unparsed_rest.is_some(),
+    })
 }
 
 /// A permission decision may rely on the analysis.
@@ -143,72 +210,291 @@ fn unparseable() -> BashCommandAnalysis {
     }
 }
 
-fn is_line_edge(character: char) -> bool {
-    matches!(character, ' ' | '\t' | '\n')
+struct Collector {
+    source: Vec<u16>,
+    commands: Vec<BashCommandInvocation>,
+    has_dynamic_words: bool,
+    has_redirects: bool,
+    /// In insertion order, without repeats (the original's `Set`).
+    unsupported_node_types: Vec<String>,
+    /// An unresolved word was read (the original throws there).
+    unreadable: bool,
 }
 
-fn is_simple_word_character(character: char) -> bool {
-    character.is_ascii_alphanumeric()
-        || matches!(
-            character,
-            '-' | '_' | '.' | '/' | ',' | ':' | '=' | '@' | '%' | '+' | '^'
-        )
-        || (!character.is_ascii() && character.is_alphanumeric())
-}
+impl Collector {
+    fn unsupported(&mut self, kind: &str) {
+        if !self
+            .unsupported_node_types
+            .iter()
+            .any(|known| known == kind)
+        {
+            self.unsupported_node_types.push(kind.to_string());
+        }
+    }
 
-/// The analysis of a line of the simple subset, `None` for any other line.
-fn analyze_simple_command(command: &str) -> Option<BashCommandAnalysis> {
-    let leading = command.len() - command.trim_start_matches(is_line_edge).len();
-    let body = command.trim_matches(is_line_edge);
-    let mut spans: Vec<(usize, usize, String)> = Vec::new();
-    let mut current: Option<(usize, String)> = None;
-    // Every character before the body is a one-unit ASCII edge character.
-    let mut offset = leading;
-    for character in body.chars() {
-        if character == ' ' || character == '\t' {
-            if let Some((start, text)) = current.take() {
-                spans.push((start, offset, text));
+    fn slice(&self, start: usize, end: usize) -> String {
+        let end = end.min(self.source.len());
+        if start >= end {
+            return String::new();
+        }
+        String::from_utf16_lossy(&self.source[start..end])
+    }
+
+    /// `wordValue`, noting an unresolved word.
+    fn value(&mut self, word: &Word) -> String {
+        if word.unresolved {
+            self.unreadable = true;
+        }
+        word.value.clone()
+    }
+
+    /// `wordHasDynamicParts`: command and process substitutions, and every other expansion.
+    fn dynamic(&mut self, word: &Word) -> bool {
+        if word.unresolved {
+            self.unreadable = true;
+        }
+        word.parts
+            .as_ref()
+            .is_some_and(|parts| parts.iter().any(part_has_dynamic_execution))
+    }
+
+    /// `redirectsHaveDynamicWords` (short-circuit as the original: a body after a dynamic
+    /// target is not read).
+    fn redirects_dynamic(&mut self, redirects: &[&Redirect]) -> bool {
+        redirects.iter().any(|redirect| {
+            redirect
+                .target
+                .as_ref()
+                .is_some_and(|word| self.dynamic(word))
+                || redirect
+                    .body
+                    .as_ref()
+                    .is_some_and(|word| self.dynamic(word))
+        })
+    }
+
+    fn statement(
+        &mut self,
+        statement: &Statement,
+        operator_before: Option<BashCommandOperator>,
+        outer: &[&Redirect],
+    ) {
+        if statement.background == Some(true) {
+            self.unsupported("background");
+        }
+        if !statement.redirects.is_empty() {
+            self.has_redirects = true;
+            let own: Vec<&Redirect> = statement.redirects.iter().collect();
+            if self.redirects_dynamic(&own) {
+                self.has_dynamic_words = true;
             }
-            offset += 1;
-            continue;
         }
-        if !is_simple_word_character(character) {
-            return None;
+        let mut redirects: Vec<&Redirect> = outer.to_vec();
+        redirects.extend(statement.redirects.iter());
+        self.node(&statement.command, operator_before, &redirects);
+    }
+
+    fn node(
+        &mut self,
+        node: &Node,
+        operator_before: Option<BashCommandOperator>,
+        redirects: &[&Redirect],
+    ) {
+        match node {
+            Node::Command(command) => self.simple_command(command, operator_before, redirects),
+            Node::AndOr(and_or) => self.and_or(and_or, operator_before, redirects),
+            Node::Pipeline(pipeline) => self.pipeline(pipeline, operator_before, redirects),
+            Node::Statement(statement) => self.statement(statement, operator_before, redirects),
+            other => self.unsupported(other.type_name()),
         }
-        current
-            .get_or_insert_with(|| (offset, String::new()))
-            .1
-            .push(character);
-        offset += character.len_utf16();
     }
-    if let Some((start, text)) = current.take() {
-        spans.push((start, offset, text));
+
+    fn and_or(
+        &mut self,
+        node: &AndOr,
+        operator_before: Option<BashCommandOperator>,
+        redirects: &[&Redirect],
+    ) {
+        for (index, command) in node.commands.iter().enumerate() {
+            let operator = if index == 0 {
+                operator_before
+            } else {
+                node.operators
+                    .get(index - 1)
+                    .map(|op| BashCommandOperator::from_parser(op))
+            };
+            self.node(command, operator, redirects);
+        }
     }
-    let first = spans.first()?.2.as_str();
-    if first.contains('=') || SHELL_RESERVED_WORDS.contains(&first) {
-        return None;
+
+    fn pipeline(
+        &mut self,
+        node: &Pipeline,
+        operator_before: Option<BashCommandOperator>,
+        redirects: &[&Redirect],
+    ) {
+        let first_command_index = self.commands.len();
+        for (index, command) in node.commands.iter().enumerate() {
+            let operator = if index == 0 {
+                operator_before
+            } else {
+                node.operators
+                    .get(index - 1)
+                    .map(|op| BashCommandOperator::from_parser(op))
+            };
+            self.node(command, operator, redirects);
+        }
+        // unbash lifts the `time` keyword out of argv into Pipeline.time; put the located wrapper
+        // back as a word, or the arguments of `time -o file` would be taken for the executable.
+        if node.time == Some(true) && first_command_index < self.commands.len() {
+            let words_start = self.commands[first_command_index]
+                .words
+                .first()
+                .map_or(self.source.len(), |word| word.start);
+            let prefix: Vec<u16> = {
+                let end = words_start.min(self.source.len());
+                if node.pos < end {
+                    self.source[node.pos..end].to_vec()
+                } else {
+                    Vec::new()
+                }
+            };
+            if let Some(index) = find_time_word(&prefix) {
+                self.commands[first_command_index].words.insert(
+                    0,
+                    CommandWord {
+                        value: "time".to_string(),
+                        dynamic: false,
+                        has_unquoted_glob: false,
+                        start: node.pos + index,
+                        end: node.pos + index + 4,
+                    },
+                );
+            }
+        }
     }
-    let words: Vec<CommandWord> = spans
-        .iter()
-        .map(|(start, end, text)| literal_posix_word(text, *start, *end))
-        .collect();
-    let argv: Vec<String> = words.iter().map(|word| word.value.clone()).collect();
-    let start = words.first().map_or(0, |word| word.start);
-    let end = words.last().map_or(0, |word| word.end);
-    Some(BashCommandAnalysis {
-        commands: vec![BashCommandInvocation {
-            name: argv[0].clone(),
-            command_text: zc_json::utf16::slice(command, start as i64, end as i64),
-            words,
+
+    fn simple_command(
+        &mut self,
+        command: &Command,
+        operator_before: Option<BashCommandOperator>,
+        statement_redirects: &[&Redirect],
+    ) {
+        let mut redirects: Vec<&Redirect> = statement_redirects.to_vec();
+        redirects.extend(command.redirects.iter());
+        let words: Vec<&Word> = command.name.iter().chain(command.suffix.iter()).collect();
+        let argv: Vec<String> = words.iter().map(|word| self.value(word)).collect();
+        let env_assignments: Vec<BashCommandEnvAssignment> = command
+            .prefix
+            .iter()
+            .map(|assignment| BashCommandEnvAssignment {
+                name: assignment.name.clone(),
+                value: assignment.value.as_ref().map(|value| self.value(value)),
+            })
+            .collect();
+        let mut has_dynamic_words = false;
+        for word in &words {
+            if self.dynamic(word) {
+                has_dynamic_words = true;
+                break;
+            }
+        }
+        if !has_dynamic_words {
+            for assignment in &command.prefix {
+                if let Some(value) = &assignment.value
+                    && self.dynamic(value)
+                {
+                    has_dynamic_words = true;
+                    break;
+                }
+            }
+        }
+        if !has_dynamic_words {
+            has_dynamic_words = self.redirects_dynamic(&redirects);
+        }
+        if has_dynamic_words {
+            self.has_dynamic_words = true;
+        }
+        if !redirects.is_empty() {
+            self.has_redirects = true;
+        }
+        let name = match &command.name {
+            Some(name) => self.value(name),
+            None => String::new(),
+        };
+        let facts: Vec<CommandWord> = words
+            .iter()
+            .map(|word| {
+                let mut fact = literal_posix_word(&word.text, word.pos, word.end);
+                // Only the globs of top-level literal pieces: the payload of a variable, a
+                // substitution or a brace is no evidence of a deletion target in the text.
+                if let Some(parts) = &word.parts {
+                    fact.has_unquoted_glob = parts.iter().any(|part| match part {
+                        WordPart::Literal { text, .. } => {
+                            literal_posix_word(text, 0, zc_json::utf16::len(text)).has_unquoted_glob
+                        }
+                        _ => false,
+                    });
+                }
+                fact
+            })
+            .collect();
+        let redirects: Vec<BashCommandRedirect> = redirects
+            .iter()
+            .map(|redirect| BashCommandRedirect {
+                file_descriptor: redirect.file_descriptor,
+                operator: redirect.operator.clone(),
+                target: match &redirect.target {
+                    Some(target) => self.value(target),
+                    None => redirect.content.clone().unwrap_or_default(),
+                },
+            })
+            .collect();
+        self.commands.push(BashCommandInvocation {
+            words: facts,
             argv,
-            env_assignments: Vec::new(),
-            has_assignment_prefix: false,
-            has_dynamic_words: false,
-            has_redirects: false,
-            operator_before: None,
-            redirects: Vec::new(),
-        }],
-        ..BashCommandAnalysis::default()
+            command_text: self.slice(command.pos, command.end),
+            env_assignments,
+            has_assignment_prefix: !command.prefix.is_empty(),
+            has_dynamic_words,
+            has_redirects: !redirects.is_empty(),
+            name,
+            operator_before,
+            redirects,
+        });
+    }
+}
+
+/// `partHasDynamicExecution`: substitutions run before the command; every other expansion is
+/// not a plain argv word either.
+fn part_has_dynamic_execution(part: &WordPart) -> bool {
+    match part {
+        WordPart::AnsiCQuoted { .. } | WordPart::Literal { .. } | WordPart::SingleQuoted { .. } => {
+            false
+        }
+        WordPart::DoubleQuoted { parts, .. } | WordPart::LocaleString { parts, .. } => {
+            parts.iter().any(part_has_dynamic_execution)
+        }
+        WordPart::CommandExpansion { .. }
+        | WordPart::ProcessSubstitution { .. }
+        | WordPart::ArithmeticExpansion { .. }
+        | WordPart::BraceExpansion { .. }
+        | WordPart::ExtendedGlob { .. }
+        | WordPart::ParameterExpansion(_)
+        | WordPart::SimpleExpansion { .. } => true,
+    }
+}
+
+/// `/\btime\b/.exec(prefix)?.index` (JavaScript word characters: ASCII letters, digits, `_`).
+fn find_time_word(prefix: &[u16]) -> Option<usize> {
+    let is_word = |unit: Option<&u16>| {
+        unit.is_some_and(|&c| c < 128 && ((c as u8).is_ascii_alphanumeric() || c == b'_' as u16))
+    };
+    let needle: Vec<u16> = "time".encode_utf16().collect();
+    (0..prefix.len().saturating_sub(3)).find(|&index| {
+        prefix[index..].starts_with(&needle)
+            && !is_word(index.checked_sub(1).and_then(|before| prefix.get(before)))
+            && !is_word(prefix.get(index + 4))
     })
 }
 
@@ -219,28 +505,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_blank_command_is_empty_and_syntax_beyond_the_subset_is_unparseable() {
+    fn a_blank_command_is_empty_and_an_overlong_one_unparseable() {
         assert_eq!(analyze_bash_command("  \n"), BashCommandAnalysis::default());
         assert!(is_bash_command_permission_safe(&analyze_bash_command("")));
-        for command in [
-            "ls | wc",
-            "ls > x",
-            "a=b ls",
-            "time ls",
-            "echo $HOME",
-            "ls 'a b'",
-        ] {
-            let analysis = analyze_bash_command(command);
-            assert!(
-                analysis.has_parse_errors && analysis.commands.is_empty(),
-                "{command}"
-            );
-            assert!(!is_bash_command_permission_safe(&analysis));
-        }
+        assert!(analyze_bash_command(&"x".repeat(10_001)).has_parse_errors);
         let analysis = analyze_bash_command("  ls -la /some/dir\n");
         assert!(is_bash_command_permission_safe(&analysis));
         let command = &analysis.commands[0];
-        assert_eq!((command.name.as_str(), command.argv.len()), ("ls", 3));
         assert_eq!(command.command_text, "ls -la /some/dir");
         assert_eq!(
             command
@@ -251,11 +522,47 @@ mod tests {
             [(2, 4), (5, 8), (9, 18)]
         );
         assert_eq!(BashCommandOperator::PipeAnd.as_str(), "|&");
-        assert!(analyze_bash_command(&"x".repeat(10_001)).has_parse_errors);
     }
 
-    /// The analysis as `JSON.stringify` prints the original's object (key order, `undefined`
-    /// left out).
+    #[test]
+    fn a_line_the_original_cannot_answer_is_unparseable() {
+        // `$'...\` with the backslash last: the original's lexer never returns (main parse).
+        assert_eq!(analyze_bash_command_checked("echo $'a\\"), Err(Unreadable));
+        // The same inside a substitution: the original hangs when it reads the word's parts
+        // (`timeout 8 ./x js` on analyzeBashCommand of this line exits 124).
+        assert_eq!(
+            analyze_bash_command_checked("echo $(echo $'a\\x"),
+            Err(Unreadable)
+        );
+        assert!(analyze_bash_command("echo $(echo $'a\\x").has_parse_errors);
+        // An unterminated backtick ending in `>`: the redirect target deep inside recurses
+        // forever, but the analysis never reads it; the original answers (dynamic word).
+        let answered = analyze_bash_command_checked("a `b>").expect("the original answers");
+        assert!(answered.analysis.has_dynamic_words && answered.analysis.has_parse_errors);
+    }
+
+    #[test]
+    fn a_line_the_parser_stops_early_on_is_unparseable_here_unlike_the_original() {
+        let rm = ["r", "m"].concat();
+        for line in [
+            format!("ls; valueOf; {rm} -rf build"),
+            format!("ls; toString; {rm} -f x"),
+            format!("ls; fi; {rm} -f x"),
+            format!("cat f; done; {rm} -rf build"),
+            format!("ls; ) {rm} -f x"),
+            "toString".to_string(),
+        ] {
+            let original = analyze_bash_command_checked(&line).expect("the original answers");
+            assert!(original.stopped_early, "{line}");
+            assert!(!original.analysis.has_parse_errors, "{line}");
+            assert!(analyze_bash_command(&line).has_parse_errors, "{line}");
+        }
+        let whole = analyze_bash_command_checked("ls; pwd").expect("the original answers");
+        assert!(!whole.stopped_early);
+        assert_eq!(analyze_bash_command("ls; pwd").commands.len(), 2);
+    }
+
+    /// The analysis as `JSON.stringify` prints the original's object.
     fn analysis_json(analysis: &BashCommandAnalysis) -> String {
         let commands: Vec<Value> = analysis
             .commands
@@ -273,7 +580,21 @@ mod tests {
                 object.insert("words".to_string(), Value::from(words));
                 object.insert("argv".to_string(), json!(command.argv));
                 object.insert("commandText".to_string(), json!(command.command_text));
-                object.insert("envAssignments".to_string(), json!([]));
+                let env: Vec<Value> = command
+                    .env_assignments
+                    .iter()
+                    .map(|assignment| {
+                        let mut entry = Map::new();
+                        if let Some(name) = &assignment.name {
+                            entry.insert("name".to_string(), json!(name));
+                        }
+                        if let Some(value) = &assignment.value {
+                            entry.insert("value".to_string(), json!(value));
+                        }
+                        Value::Object(entry)
+                    })
+                    .collect();
+                object.insert("envAssignments".to_string(), Value::from(env));
                 object.insert(
                     "hasAssignmentPrefix".to_string(),
                     json!(command.has_assignment_prefix),
@@ -287,7 +608,23 @@ mod tests {
                 if let Some(operator) = command.operator_before {
                     object.insert("operatorBefore".to_string(), json!(operator.as_str()));
                 }
-                object.insert("redirects".to_string(), json!([]));
+                let redirects: Vec<Value> = command
+                    .redirects
+                    .iter()
+                    .map(|redirect| {
+                        let mut entry = Map::new();
+                        if let Some(fd) = redirect.file_descriptor {
+                            entry.insert(
+                                "fileDescriptor".to_string(),
+                                zc_json::number::canonical(fd).map_or(Value::Null, Value::Number),
+                            );
+                        }
+                        entry.insert("operator".to_string(), json!(redirect.operator));
+                        entry.insert("target".to_string(), json!(redirect.target));
+                        Value::Object(entry)
+                    })
+                    .collect();
+                object.insert("redirects".to_string(), Value::from(redirects));
                 Value::Object(object)
             })
             .collect();
@@ -301,303 +638,271 @@ mod tests {
         }))
     }
 
-    /// The generator of lanes/t2/parser_subset_probe.ts, row for row.
-    fn probe_inputs() -> Vec<String> {
-        let cp = |code: u32| {
-            char::from_u32(code)
-                .expect("a valid code point")
-                .to_string()
-        };
-        let e = cp(0xe9);
-        let nihon = format!("{}{}", cp(0x65e5), cp(0x672c));
-        let smile = cp(0x1f600);
-        let first: Vec<String> = [
-            "ls",
-            "git",
-            "tcc",
-            "cat",
-            "echo",
-            "rm",
-            "mkdir",
-            "grep",
-            "rg",
-            "sed",
-            "find",
-            "diff",
-            "test",
-            "[",
-            "make",
-            "cd",
-            "pwd",
-            "true",
-            ":",
-            "if",
-            "then",
-            "else",
-            "elif",
-            "fi",
-            "case",
-            "esac",
-            "for",
-            "select",
-            "while",
-            "until",
-            "do",
-            "done",
-            "in",
-            "function",
-            "time",
-            "coproc",
-            "[[",
-            "]]",
-            "!",
-            "{",
-            "}",
-            "declare",
-            "export",
-            "local",
-            "readonly",
-            "typeset",
-            "alias",
-            "eval",
-            "exec",
-            "command",
-            "builtin",
-            "let",
-            "a=b",
-            "1a=b",
-            "=a",
-            "x=",
-            "./run.sh",
-            "/usr/bin/env",
-            "-x",
-        ]
-        .iter()
-        .map(|word| word.to_string())
-        .chain([format!("caf{e}"), nihon.clone(), smile.clone()])
-        .chain(
-            ["a.b", "x+y", "%a", "@a", "^a", ",a", "a]", "a:b", "--"]
-                .iter()
-                .map(|word| word.to_string()),
-        )
-        .collect();
-        let args: Vec<String> = [
-            "-la",
-            "/some/dir",
-            "status",
-            "-run",
-            "x.c",
-            "a.b",
-            "foo_bar",
-            "a-b",
-            "./x",
-            "../y",
-            "a=b",
-            "=a",
-            "%x",
-            "@x",
-            "+x",
-            "^x",
-            ",x",
-            ":x",
-            "x:y",
-            "a]b",
-            "]",
-        ]
-        .iter()
-        .map(|word| word.to_string())
-        .chain([format!("caf{e}"), nihon.clone(), smile.clone()])
-        .chain(
-            [
-                "'q'", "\"q\"", "\\x", "$x", "`x`", "a;b", "a&b", "a|b", "(x)", "{x}", "a<b",
-                "a>b", "*.c", "a?", "[ab]", "~", "~/x", "#c", "a#b", "!x", "a!b", "a{b", "a}b",
-                "x\ny", "--", "-", "--flag=v", "0", "-1", "2>x", "a\\", "if", "then", "in", "time",
-                "!",
-            ]
-            .iter()
-            .map(|word| word.to_string()),
-        )
-        .collect();
-        let pair: Vec<String> = ["-la", "/some/dir", "x.c", "a=b", ":x"]
-            .iter()
-            .map(|word| word.to_string())
-            .chain([format!("caf{e}")])
-            .chain(["--", "-", "0", "if"].iter().map(|word| word.to_string()))
-            .collect();
-        let spaces: Vec<String> = [" ", "  ", "\t", " \t ", "\r", "\u{b}", "\u{c}"]
-            .iter()
-            .map(|space| space.to_string())
-            .chain([cp(0xa0), "\n".to_string(), " \n".to_string()])
-            .collect();
-        let mut edges: Vec<String> = [
-            "  ls -la  ",
-            "\tls\t",
-            "ls -la\n",
-            "\nls",
-            "ls\n\n",
-            " ls",
-            "ls ",
-            "ls\t-la\t/x",
-            "ls  -la   /x",
-            "ls -la #c",
-            "ls -la;",
-            "ls -la &",
-            "ls -la && pwd",
-            "ls | wc",
-            "ls > x",
-            "(ls)",
-            "{ ls; }",
-            "ls `pwd`",
-            "ls $(pwd)",
-            "ls \"a b\"",
-            "ls 'a b'",
-            "ls a\\ b",
-            "x=1 ls",
-            "time ls -la",
-            "! ls",
-            "ls -- -x",
-            "git status --short",
-            "tcc -run x.c",
-            "git -C /r log --oneline -5",
-            "find . -name x",
-            "sed -i s/a/b/ f",
-            "grep -rn foo src",
-            "rm -rf build",
-            "",
-            ". x",
-            ".. y",
-            "- x",
-            "% x",
-            "^ x",
-            "+ x",
-            "@ x",
-            ", x",
-            "_ x",
-            "__x y",
-            "x_ y",
-            "A=b c",
-            "a+=b c",
-            "ab=1",
-        ]
-        .iter()
-        .map(|edge| edge.to_string())
-        .collect();
-        edges.extend([
-            format!("ls {}", cp(0x3bb)),
-            format!("{} x", cp(0x416)),
-            format!("ls e{}", cp(0x301)),
-            format!("ls {}x", cp(0x2028)),
-            format!("ls x{}", cp(0xfeff)),
-        ]);
-        edges.extend(
-            [
-                "make -j8 all",
-                "cargo test --workspace",
-                "npm run build:prod",
-                "tar -xzf a.tar.gz -C dir",
-                "chmod 0755 f",
-                "git commit -m wip",
-                "rm -rf /",
-                "rm -fr x",
-                "rm -r -f x",
-                "ssh user@host",
-                "curl https://x.y/z?a=b",
-            ]
-            .iter()
-            .map(|edge| edge.to_string()),
-        );
-        let mut rows = Vec::new();
-        rows.extend(first.iter().cloned());
-        rows.extend(first.iter().map(|word| format!("{word} -la")));
-        rows.extend(args.iter().map(|word| format!("ls {word}")));
-        rows.extend(args.iter().map(|word| format!("{word} ls")));
-        for a in &pair {
-            for b in &pair {
-                rows.push(format!("echo {a} {b}"));
+    /// The command lines of the analysis table, one per line; lanes/t2/parser_subset_probe.ts
+    /// reads this block from this file. Escapes as in zc_libs::bash::parser's case block: `\\`
+    /// one backslash, `\n` line feed, `\t` tab, `\r` carriage return, `\s` space, `\e{HEX}` a
+    /// code point; any other backslash stays.
+    const ANALYSIS_CASES: &str = r##"
+ls
+ls -la
+  ls   -la  /some/dir
+ls | wc -l
+cat f | grep x
+ls -la | head -n 3 | sort
+ls |& cat
+ls && pwd || echo no
+ls; pwd
+ls\npwd
+ls &
+ls & pwd
+cd /some/dir && rm -f x
+ls; rm -f y
+echo a > f
+echo a >> f 2>&1
+cat < f
+cat <<EOF\nhello\nEOF
+cat <<EOF\n$HOME\nEOF
+cat <<'EOF'\n$HOME\nEOF
+cat <<< "here"
+ls 2>/dev/null
+ls > "$f"
+ls > $(echo f)
+x=1 ls
+x=1 y=$(pwd) ls
+a=1
+a=(1 2)
+export a=1
+FOO=bar env
+ls "a b" 'c d' e\ f
+ls $HOME ${x} $(pwd) `pwd` $((1+2))
+ls "$x" "$(pwd)" "a$x"
+ls *.rs ?x [ab] {a,b} ~ ~/x
+ls "*.rs" '*.rs' \*.rs
+ls a*"b" "a"*
+ls @(a|b) !(x)
+ls <(cat f)
+diff <(a) >(b)
+time ls -la
+time -p ls
+time ls | wc
+time ! ls
+! ls
+(ls)
+{ ls; }
+{ ls; } > f
+( ls ) | wc
+if true; then ls; fi
+for x in a b; do echo $x; done
+while true; do ls; done
+case x in a) ls;; esac
+f() { ls; }
+function f { ls; }
+[[ -f x ]]
+[[ -f x ]] && cat x
+((x++))
+for ((i=0;i<3;i++)); do :; done
+select x in a; do :; done
+coproc cat
+[ -f x ] && cat x
+test -d dir; echo $?
+git status --short && git diff
+git log --oneline -5 | head -n 3
+find . -name '*.rs' | xargs wc -l
+sed -n '1,5p' f
+grep -rn foo src | head
+echo $'a\\nb' $"loc"
+ls 'unterminated
+ls "unterminated
+ls `unterminated
+ls $(
+(ls
+ls; fi; pwd
+ls; toString; pwd
+toString
+x=1 if
+ls }
+ls 3>&1 1>&2 2>&3
+ls {fd}>f
+ls >| f &> g &>> h <> i <& 0 >& 2
+echo hi > /dev/null
+cat f | tee g > /dev/null
+rm -f x
+rm -f a b c
+git push --force
+npm run build && npm test
+cargo build 2>&1 | tail -5
+tcc -run x.c
+echo "a $(b) c"
+echo ${x:-$(rm -f y)}
+ls -- -x
+nohup cmd > out 2>&1 &
+exec 3>&1
+"##;
+
+    /// Fragments of the seeded random rows (same escapes; no bare `$`, no `$'`).
+    const ANALYSIS_FRAGMENTS: &str = r##"
+ls
+cat
+rm
+git
+echo
+time
+-la
+-f
+x
+f
+\s
+\s
+\s
+\n
+;
+&
+|
+|&
+&&
+||
+(
+)
+{
+}
+$(
+`
+'
+"
+\\
+>
+>>
+<
+2>&1
+<<EOF\nb\nEOF\n
+<<<
+<(
+=
+a=
+$x
+${x}
+*
+?
+[a]
+{a,b}
+~
+!
+if
+then
+fi
+do
+done
+[[
+]]
+((
+))
+#
+toString
+"##;
+
+    fn decode_line(line: &str) -> String {
+        let chars: Vec<char> = line.chars().collect();
+        let mut out = String::new();
+        let mut i = 0;
+        while i < chars.len() {
+            if chars[i] == '\\' && i + 1 < chars.len() {
+                let replacement = match chars[i + 1] {
+                    '\\' => Some('\\'),
+                    'n' => Some('\n'),
+                    't' => Some('\t'),
+                    'r' => Some('\r'),
+                    's' => Some(' '),
+                    _ => None,
+                };
+                if let Some(c) = replacement {
+                    out.push(c);
+                    i += 2;
+                    continue;
+                }
+                if chars[i + 1] == 'e' && chars.get(i + 2) == Some(&'{') {
+                    let close = (i + 3..chars.len())
+                        .find(|&j| chars[j] == '}')
+                        .expect("an escape of the case block is closed");
+                    let hex: String = chars[i + 3..close].iter().collect();
+                    let code = u32::from_str_radix(&hex, 16).expect("a hex code point");
+                    out.push(char::from_u32(code).expect("a valid code point"));
+                    i = close + 1;
+                    continue;
+                }
             }
+            out.push(chars[i]);
+            i += 1;
         }
-        rows.extend(spaces.iter().map(|space| format!("ls{space}-la")));
-        rows.extend(spaces.iter().map(|space| format!("{space}ls{space}")));
-        rows.extend(edges);
+        out
+    }
+
+    fn block(text: &str) -> Vec<String> {
+        text.split('\n')
+            .filter(|line| !line.is_empty())
+            .map(decode_line)
+            .collect()
+    }
+
+    /// The rows of lanes/t2/parser_subset_probe.ts: the case block, then seeded random rows.
+    fn probe_inputs() -> Vec<String> {
+        let mut rows = block(ANALYSIS_CASES);
+        let fragments = block(ANALYSIS_FRAGMENTS);
+        let mut state: u32 = 0x2545_f491;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state
+        };
+        for _ in 0..3000 {
+            let n = 1 + next() % 12;
+            let row: String = (0..n)
+                .map(|_| fragments[(next() as usize) % fragments.len()].as_str())
+                .collect();
+            rows.push(row);
+        }
         rows
     }
 
-    /// First 8 hex digits of SHA-256 over `JSON.stringify(analyzeBashCommand(input))`, per row
-    /// of the probe, printed by the original (`./x js lanes/t2/parser_subset_probe.ts`).
-    const ORIGINAL_DIGESTS: [&str; 45] = [
-        "2d3bf6c05a9f0aa0e99771a2f1e596fb1ec2cf18583e7565db573fb7d829e844e99a7bdef37cc15b",
-        "5dfa211b5953ba57bb4be23c0870ed6471def4018173cbe168fc87c5b17bf81260a4221843390ef3",
-        "ae048b49ae048b49ae048b49ae048b497f39c733ae048b49fca69195ea977c75ca1a3c7aca1a3c7a",
-        "ae048b49ae048b49ae048b4912e8e54fae048b497fbf1307f113ca7bae048b49ae048b49e0fe02a4",
-        "ae048b496bf402104045d2b9d2a12be92a9cea128c2084577b74c94d0afe7e9e43a50252593a7830",
-        "c618d15cc326af5c06685234b339c625fa0210e0b031bbc2b025ca9f6b5c249bc7c931ddacecab2e",
-        "f4e9eec7c3007bf44e0ce3e6df3f9e75b77552b45cad1265cc009afff186798052b89bd78e60059a",
-        "ad6cddce31a19d3154b5ab50584dca261229e114a6fe4ef5d6331f7385fd73bb56ad87a25242837e",
-        "26c622af2a22b291adee97684275b73f3852b37925b226eaa711e8ef4dac734d095284374a4727b9",
-        "43390ef3ae048b49ae048b49ae048b49ae048b497f39c733ae048b49fca69195ea977c75ca1a3c7a",
-        "ca1a3c7aae048b49ae048b49ae048b4912e8e54f0152b18a7fbf1307f113ca7bae048b49d803bf78",
-        "e0fe02a4ae048b495684baa5256bc975082be167e39675d57f65b50ad09f3fb01994e4fa73db9106",
-        "2dec053e954290220bd92f3c9e40b06c653902327f29b3387bd46d6227900caf718c89ae93cf3bbd",
-        "946c519de4515b92931bec83a85500ea172068f9aae92ab09131492b86c7316feca385f6becaef45",
-        "38c6346bbf78350f31a19d31aeda9b805060b505dd8bf20e256300378bd02f4257767155d198b2a1",
-        "fedad5970b08122b8e632a04564a57210993f11d22a888c3773262591866797efc812018b6d0db4f",
-        "bc5f865009c470addf3adc1e22ec740218ff31df052f0f19c9e0d9be6dbd32d626d6a3968be12c54",
-        "c4d2d26db27fd42826a65aa1415d4e3b471124d6479ef9d96efbb386bf5a42a8fc44d078859e4d88",
-        "d99d25d6f6a1fbe3fa0fe6782d3bf6c0440efed16c30cfbf70e987a768285253fe002d4c48dee36b",
-        "e6d4ce1b7e98b6b5119db82040cc597576c248a530ae78944f9a84c039b271ff38d3bfd364a71cca",
-        "196d688e0eb74bbad1be720472534f971e382980befdede17cab98315ffdbdf46bbd401872015b71",
-        "efc22eb7cd6a17d1cd6a2461f20e100a6d187f916c027e129131dbda96518aa5a4742d17004b80d8",
-        "be26582d94eb5d99700e595fbaf0291edc4ff9020ad62174285735bb40862a12f071a7420f118eb8",
-        "c8337296eccc7a8c33bb4ed1b711250b5a0db542174226e2adf4581995f42b92d575b2f3656e8e8f",
-        "5abfc0bd13f26cf5161d904aae048b4982d2c2e8b196971b4932df83ddbf327bcc82c0f6dfdbff8b",
-        "8ebbd05480bd638cc67371434aa7a33973e3d0b796e9976b4583319a43390ef3ae048b49ae048b49",
-        "8f7692b5b6da661106eb98191b1d17e30d5cc70f4db13dd83d5a100badc8968cdcb7a057895c1edb",
-        "b29a5cc8e33bd9be7c62829d908fc8010032edb0ab67a24dd96f5ba20b1561cc8ad4d58ad373fcf2",
-        "3939402cc1293f8208ff1f5f942e6c203c85cfb593802c8ea8fcdf673e5515077e2ac0a1a1c7e3df",
-        "5fcd9bda7b5eb5d1f65a6b7304391c2baf306dc5dddb715784b0da5bbff35f93db6e0df41d6abe1a",
-        "56e65808df20804b5a181a2bda3d8257bb7d553a2b9e2e50c101202ce7c216015de2aa4dadf09a1c",
-        "5fb85724096b49dc3a9086f59f9aded0e6efbef11616947597dc41926bb4eec2370d9612a1993e62",
-        "010cc535bf11ad133df83e552a6ea04c077b0d7446e76fd5f89f04ca7ff4f4b16c2803331847102f",
-        "1e711e7ea1c7b2987471ee2a81d0ec0e635ec5167611bea15f926d65bd4f2f25960a1962e2aae329",
-        "0e7262fd92107258057226bf7a0f091c77a7c12c477e73d187a4386ba2d3bff8a82e735108d439b9",
-        "08f582c3f515affac45c7987b097fa4855500583ac10427e87f2930402590510b3db577e642bda53",
-        "c8187a9954bde36131a19d3107058a63e285dbe00a760bfc128d5e86d543e939b758520847a754c5",
-        "dc495523bb20aa4e28d24a80b6da661128d24a801a314a71505d98a2129715705402692e85453cc2",
-        "28d24a80b6da6611a98a14a228d24a8031a19d3128d24a802d3bf6c028d24a802d3bf6c0f9ddc9f7",
-        "0834875831a19d3131a19d31ffda7611bceaea48c5dcf8e89ef135905a0db542c2f12ed8bce6cb6f",
-        "4d6a5ea4bf47f53b654197ae48653f618366564a9b3ca2b0b6da6611d21379cc32677d8aceab097e",
-        "5e802465ad76712debedc160d6e7a7fac2fed4efae048b4941e9106e1c120f3128618b97a8ed294c",
-        "23c65f208149ba6513c09fc1621ef89bfde41bdb30b6685c9acbff931326a020d18cbb2bc9d24282",
-        "fca5c8ac2ef4d2f0b3c0124879acb48224ef87d73299c094fb0aff3d26f39108e9de9caecc83aae3",
-        "28e61a73f407e008381d197642cee18fb34bd49ac09cdb11",
-    ];
+    fn fnv(text: &str) -> String {
+        let mut hash: u32 = 0x811c_9dc5;
+        for unit in text.encode_utf16() {
+            hash ^= unit as u32;
+            hash = hash.wrapping_mul(0x0100_0193);
+        }
+        format!("{hash:08x}")
+    }
 
+    /// `./x js lanes/t2/parser_subset_probe.ts` prints the row count and the combined digest
+    /// (FNV-1a 32 over the row digests; a row digest is FNV-1a 32 over the UTF-16 units of
+    /// `JSON.stringify(analyzeBashCommand(row))`, `throws!!` where the original throws).
     #[test]
-    fn the_simple_subset_equals_the_original_analysis_field_by_field() {
-        let digests = ORIGINAL_DIGESTS.concat();
+    fn the_analysis_equals_the_original_for_every_row_of_the_differential_table() {
         let rows = probe_inputs();
-        assert_eq!(rows.len(), 446, "the generator mirrors the probe");
-        assert_eq!(digests.len(), rows.len() * 8);
-        let mut accepted = 0;
+        let mut all = String::new();
+        let mut lines = String::new();
         for (index, input) in rows.iter().enumerate() {
-            let analysis = analyze_bash_command(input);
-            if !is_bash_command_permission_safe(&analysis) || analysis.commands.is_empty() {
-                continue;
-            }
-            accepted += 1;
-            let ours =
-                &crate::tool::handlers::tool_perf::sha256_hex(analysis_json(&analysis).as_bytes())
-                    [..8];
-            assert_eq!(
-                ours,
-                &digests[index * 8..index * 8 + 8],
-                "row {index} {input:?}: {}",
-                analysis_json(&analysis)
+            let (digest, json) = match analyze_bash_command_checked(input) {
+                Ok(original) => {
+                    let json = analysis_json(&original.analysis);
+                    (fnv(&json), json)
+                }
+                Err(Unreadable) => ("throws!!".to_string(), String::new()),
+            };
+            lines.push_str(&format!("{index}\t{digest}\t{input:?}\t{json}\n"));
+            all.push_str(&digest);
+        }
+        let combined = fnv(&all);
+        let original = (3094, "0d01cf15");
+        if (rows.len(), combined.as_str()) != original {
+            let mut path = std::env::current_exe().expect("the test executable");
+            path.set_file_name(format!("analysis-rows-{}.txt", std::process::id()));
+            std::fs::write(&path, &lines).expect("the row file is written");
+            panic!(
+                "rows {} combined {combined}, original {original:?}; rows in {}",
+                rows.len(),
+                path.display()
             );
         }
-        // 370 rows are a single plain command in the original; the subset reads 287 of them
-        // (the rest use quotes, globs, brackets, braces, tildes, comments, `!`, a backslash,
-        // control characters, a no-break space or emoji, which stay unparseable here).
-        assert_eq!(accepted, 287);
     }
 }

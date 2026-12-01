@@ -4,10 +4,11 @@
 //! `env`/`time`/`sudo` wrappers.
 //!
 //! Differences from the TypeScript:
-//! - The command analysis is `bash_command_parser`'s; until the full shell parser lands (lane t2,
-//!   stage 3) it reads only the simple subset, so every other command answers `Unsupported`,
-//!   where the original reads it and may answer `Matched` (`rm -rf "x"`, `cd x && rm -rf y`).
-//!   See `bash::resolve_bash_permission_capability` for what guarded mode does with that.
+//! - The command analysis is `bash_command_parser`'s (the unbash port), with its one safety
+//!   deviation: a line the parser stops early on (`ls; valueOf; rm -rf x`) is unparseable, so
+//!   this matcher answers `Unsupported` where the original reads only the part before the stop
+//!   and answers `NotMatched`. See `bash::resolve_bash_permission_capability` for what guarded
+//!   mode does with an unparseable command.
 //! - Windows, NOT PORTED (Windows is out of scope for the port's child processes): the CMD
 //!   dialect (`analyzeCmdCommand`, `matchCmdDelete`) answers `Unsupported`, and `robocopy` under
 //!   Git Bash (`matchRobocopyDelete`) answers `Unsupported`.
@@ -386,34 +387,43 @@ mod tests {
     }
 
     #[test]
-    fn commands_beyond_the_simple_subset_are_unsupported_for_now() {
-        // The original's verdicts, for reference: matched for every `rm -rf` here except the
-        // xargs pipeline (not matched) and the subshell, the `if` and the `-exec` (unsupported).
+    fn command_lines_beyond_simple_commands_get_the_original_verdicts() {
         let cases = [
-            "rm -rf \"build\"",
-            "rm -rf $X",
-            "cd x && rm -rf y",
-            "ls | xargs rm -rf",
-            "rm -rf *",
-            "rm -rf ~/x",
-            "time rm -rf x",
-            "rm -rf 'a b'",
-            "find . -exec rm {} ;",
-            "git push origin '+main'",
-            "x=1 rm -rf y",
-            "echo hi > f",
-            "(rm -rf x)",
-            "rm -rf x &",
-            "if true; then rm -rf x; fi",
-            "rm -rf `pwd`",
+            ("rm -rf \"build\"", "M remove-critical-path 0 14"),
+            ("rm -rf $X", "M remove-critical-path 0 9"),
+            ("cd x && rm -rf y", "M remove-critical-path 8 16"),
+            ("ls | xargs rm -rf", "N"),
+            ("rm -rf *", "M remove-critical-path 0 8"),
+            ("rm -rf ~/x", "M remove-critical-path 0 10"),
+            ("time rm -rf x", "M remove-critical-path 5 13"),
+            ("rm -rf 'a b'", "M remove-critical-path 0 12"),
+            ("find . -exec rm {} ;", "U"),
+            ("git push origin '+main'", "M git-push-force 0 23"),
+            ("x=1 rm -rf y", "M remove-critical-path 4 12"),
+            ("echo hi > f", "N"),
+            ("(rm -rf x)", "U"),
+            ("rm -rf x &", "M remove-critical-path 0 8"),
+            ("if true; then rm -rf x; fi", "U"),
+            ("rm -rf `pwd`", "M remove-critical-path 0 12"),
         ];
-        for command in cases {
+        for (command, expected) in cases {
             assert_eq!(
-                match_dangerous_command(command, ExecutionShellSelectionDialect::Posix),
-                DangerousCommandResult::Unsupported,
+                verdict(&match_dangerous_command(
+                    command,
+                    ExecutionShellSelectionDialect::Posix
+                )),
+                expected,
                 "{command}"
             );
         }
+        // The safety deviation: the original answers N for this line (it reads only `ls`).
+        assert_eq!(
+            verdict(&match_dangerous_command(
+                "ls; valueOf; rm -rf build",
+                ExecutionShellSelectionDialect::Posix
+            )),
+            "U"
+        );
         let git_bash = |command: &str| {
             verdict(&match_dangerous_command(
                 command,

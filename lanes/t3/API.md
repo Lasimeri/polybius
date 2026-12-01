@@ -10,8 +10,13 @@ Files: `crates/polybius/src/chat_tools.rs`, `chat_approval.rs`, `chat_session.rs
   `resolve_model_contract`, `validate_input`, `format_model_content`, `runtime_input_schema`).
   Models: `read_tool_entry()`, `write_tool_entry()`, `edit_tool_entry()`.
 - `ChatTools::new(session)` offers, in this order of registration: Read, Write, Edit,
-  `chat_tools_exec::entries()` (lane t2: Bash, Glob, Grep), `session.memory.entries()` (the five
-  memory tools while the memory is on). The request lists them in ZCodium's provider-visible order
+  `chat_tools_exec::entries()` (lane t2: Bash, Glob, Grep), TodoRead, TodoWrite,
+  AskUserQuestion, EnterPlanMode (description of the screen's search switch
+  `chat_tools_exec::EMBEDDED_SEARCH_BRANCH_ENABLED`), ExitPlanMode, `session.memory.entries()`
+  (the five memory tools while the memory is on).
+- Context ports every call gets: file system, read-file state, `session_store`
+  (`ChatSession::todos`, a `zc_core::tool::types::ToolSessionStore`), `session_mode_port`
+  (`ChatSession::mode_port()`), the execution ports, the working-directory setter. The request lists them in ZCodium's provider-visible order
   (`zc_core::tool::provider_visible_order`): the known names sorted, every other name (the memory
   tools) after them in registration order. `ChatTools::register(entry)` adds or replaces one.
 - The definition sent to the model must equal `ref/golden/req-001.json`; pattern:
@@ -42,7 +47,7 @@ pub struct PermissionAsk {
     pub approval_mode: Option<PermissionApprovalMode>,   // user-once: no "Always allow"
     pub options_policy: Option<PermissionOptionsPolicy>,
 }
-pub enum ToolPermissionAnswer { Allow, Deny { message: String }, Ask(PermissionAsk) }
+pub enum ToolPermissionAnswer { Allow, Deny { message: String }, Ask(PermissionAsk), Modify { input: Value } }
 pub trait ToolPermissionGate: Send + Sync { fn decide(&self, request: &ToolPermissionRequest<'_>) -> ToolPermissionAnswer; }
 pub trait ApprovalPrompter: Send + Sync {
     fn ask(&self, request: &ToolPermissionRequest<'_>, ask: &PermissionAsk, cancel: &CancelToken) -> ToolPermissionAnswer;
@@ -61,9 +66,12 @@ pub trait ApprovalPrompter: Send + Sync {
 - The screen installs `chat_approval::ScreenPrompter::new(tx, turn, session)` per turn. It builds
   the broker request (`chat_approval::broker_request`: reason, rule, risk, scope, the session's
   mode, options policy, and the user's tool-wide rule `tool_wide_permission_updates(tool)`; none
-  for a single-use ask) and waits for the screen through `zc_tui::app_permission`. Answers the
-  model reads: the tool's result, `Denied in TUI`, `Permission request cancelled`. "Always allow
-  in this project" adds the rule to `ChatSession::project_permission` (kept for the screen's run).
+  for a single-use ask) and waits for the screen through `zc_tui::app_permission`. The broker's
+  answer is read by `zc_core::tool::executor::permission_response::interpret_permission_response`:
+  allow, `Modify { input }` (AskUserQuestion's answers, normalized by the tool's schema; the
+  handler runs with it), deny. Answers the model reads: the tool's result, `Denied in TUI`,
+  `Permission request cancelled`. "Always allow in this project" adds the rule to
+  `ChatSession::project_permission` (kept for the screen's run).
 
 ## 4. Modes and the yolo toggle
 
@@ -83,7 +91,26 @@ pub trait ApprovalPrompter: Send + Sync {
   `zc_tui::app_approval_panel::approval_panel` (the original's rows), plus the tool-wide scope row
   (`tool_wide_scope_row`), with Bash's whole command in the input row.
 - Keys while a prompt is queued: every key goes to `zc_tui::app_approval::handle_approval_key`
-  (`chat_approval::key_name`: up, down, return, escape).
+  as a `zc_tui::app_selection_keyboard::TuiKeyEvent` (`chat_approval::tui_key`: opentui's key
+  names, modifiers, typed text); a prompt with `question_state` (AskUserQuestion) hands it to
+  `zc_tui::app_question_state::handle_question_key`, and `chat_approval::bottom_panel` draws it
+  as the question panel (`zc_tui::app_question_panel`, fixed height ten).
+
+## 5b. Plan mode, reminders, todos
+
+- `SessionMode { mode, plan_enabled, pre_plan_mode }`: plan mode is a flag on top of the
+  permission mode (`set_mode(Plan)` keeps the mode, any other mode clears the flag);
+  `ChatSession::tui_mode()` is what the screen shows (`plan` while the flag is on). Turning the
+  flag off sets `plan_exit_reminder` (`take_plan_exit_reminder()`).
+- `chat_agent::turn_loop` attaches, before each request, the plan mode exit notice, the plan mode
+  reminder and the TodoWrite reminder (`zc_core::runtime::helpers::runtime_reminders`) as
+  `PartChange::Reminder(ReminderPart { source, body })`: the first step's reminders go in front
+  of the prompt (`PartList::lead_messages`), later ones after the tool results
+  (`PartList::model_messages`). The rules read `ChatSession::reminder_history()` (earlier turns)
+  plus `PartList::reminder_entries()` (this turn).
+- Todos: `ChatSession::todos` holds the lists; the screen's list is `Conversation::todos`, set
+  from each finished TodoWrite result (`zc_tui::app_events::todos_from_tool_result`), drawn in
+  the sidebar by `zc_tui::app_sidebar::todo_lines`.
 
 ## 6. The tool row
 

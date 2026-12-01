@@ -9,9 +9,15 @@
 //! tool's own input check, the permission gate, the handler, the model content (an empty result
 //! becomes `(<tool> completed with no output)`), and the error texts the model reads.
 //!
+//! The tools: Read, Write, Edit, the command lane's Bash, Glob, Grep, then TodoRead, TodoWrite,
+//! AskUserQuestion, EnterPlanMode, ExitPlanMode (their handlers get the session's todo list and
+//! mode switch), then the built-in memory's tools.
+//!
 //! The permission gate is a seam ([`ToolPermissionGate`]): [`SessionGate`] makes ZCodium's
 //! decision in the session's mode (the ported permission service), and a call that asks goes to
-//! the [`ApprovalPrompter`] (the screen's approval panel, `chat_approval`). Not carried yet:
+//! the [`ApprovalPrompter`] (the screen's approval or question panel, `chat_approval`); an answer
+//! that changes the input ([`ToolPermissionAnswer::Modify`], AskUserQuestion's answers) runs the
+//! handler with the changed input. Not carried yet:
 //! hooks, the result budget's artifact
 //! persistence and truncation (the Read handler caps its own output), tool timeouts (the Read
 //! handler is bounded by the file size), concurrent scheduling (calls run one after the other, in
@@ -30,16 +36,25 @@ use zc_contracts::tools::tool_result_metadata::ToolResultDisplayPayload;
 use zc_core::permission::service::{PermissionBehavior, PermissionContext};
 use zc_core::tool::executor::permission_capability::resolve_runtime_permission_capability;
 use zc_core::tool::executor::result_display::create_tool_result_display;
+use zc_core::tool::handlers::ask_user_question::ask_user_question_tool_entry;
 use zc_core::tool::handlers::bash::resolve_bash_permission_capability;
 use zc_core::tool::handlers::bash_model_content::is_bash_output_provider_error;
 use zc_core::tool::handlers::edit::edit_tool_entry;
+use zc_core::tool::handlers::plan_mode::{
+    create_enter_plan_mode_tool_entry, exit_plan_mode_tool_entry,
+};
+use zc_core::tool::handlers::plan_mode_prompts::EnterPlanModeDescriptionOptions;
 use zc_core::tool::handlers::read::read_tool_entry;
+use zc_core::tool::handlers::read_session_context::read_session_context_tool_entry;
+use zc_core::tool::handlers::todo::{todo_read_tool_entry, todo_write_tool_entry};
+use zc_core::tool::handlers::webfetch::web_fetch_tool_entry;
 use zc_core::tool::handlers::write::write_tool_entry;
 use zc_core::tool::provider_visible_order::order_provider_visible_tool_contracts;
+use zc_core::tool::registry::tool_description_for_provider;
 use zc_core::tool::types::{
     ExecutableToolCall, ToolEntry, ToolEventEmitter, ToolExecutionContext,
     ToolExecutionModelContext, ToolHandlerFailure, ToolInputValidationContext,
-    ToolInputValidationResult, ToolRuntimePermissionCapability,
+    ToolInputValidationResult, ToolModelPort, ToolRuntimePermissionCapability,
     ToolRuntimePermissionCapabilityContext,
 };
 use zc_rt::CancelToken;
@@ -91,6 +106,12 @@ pub enum ToolPermissionAnswer {
     },
     /// The user decides: the executor asks the [`ApprovalPrompter`].
     Ask(PermissionAsk),
+    /// Run the handler with this input instead of the model's (a `modify` answer: the answers
+    /// of AskUserQuestion, normalized by the tool's schema).
+    Modify {
+        /// The input the handler gets.
+        input: Value,
+    },
 }
 
 /// Decides whether a tool call may run (the executor's permission gate). It runs on the turn's
@@ -248,16 +269,30 @@ pub struct ChatTools {
     model_context: ToolExecutionModelContext,
     gate: Arc<dyn ToolPermissionGate>,
     prompter: Option<Arc<dyn ApprovalPrompter>>,
+    model: Option<Arc<dyn ToolModelPort>>,
 }
 
 impl ChatTools {
     /// The tools of the screen for `session`, behind [`SessionGate`] and without a prompter
     /// (a call that asks is denied until [`ChatTools::set_prompter`] installs one).
     pub fn new(session: ChatSession) -> ChatTools {
+        // EnterPlanMode names the search tools of the screen's search configuration.
+        let enter_plan_mode = create_enter_plan_mode_tool_entry(EnterPlanModeDescriptionOptions {
+            embedded_search_enabled: Some(crate::chat_tools_exec::EMBEDDED_SEARCH_BRANCH_ENABLED),
+        });
         ChatTools {
             entries: [read_tool_entry(), write_tool_entry(), edit_tool_entry()]
                 .into_iter()
                 .chain(crate::chat_tools_exec::entries())
+                .chain([
+                    todo_read_tool_entry(),
+                    todo_write_tool_entry(),
+                    ask_user_question_tool_entry(),
+                    enter_plan_mode,
+                    exit_plan_mode_tool_entry(),
+                    web_fetch_tool_entry(),
+                    read_session_context_tool_entry(),
+                ])
                 // The built-in memory's tools after the others (none while it is off).
                 .chain(session.memory.entries())
                 .collect(),
@@ -265,7 +300,13 @@ impl ChatTools {
             session,
             model_context: ToolExecutionModelContext::default(),
             prompter: None,
+            model: None,
         }
+    }
+
+    /// Sets the model the tools ask for their own completions (WebFetch's processing).
+    pub fn set_model(&mut self, model: Arc<dyn ToolModelPort>) {
+        self.model = Some(model);
     }
 
     /// Adds a tool (a later entry with the same name replaces the earlier one).
@@ -318,9 +359,11 @@ impl ChatTools {
                     .as_ref()
                     .map(|resolve| resolve(&self.model_context))
                     .unwrap_or_default();
+                // The registry's provider description: the description and the model
+                // instructions as a `Usage:` list.
                 let description = contract
                     .description
-                    .or_else(|| entry.metadata.description.clone());
+                    .or_else(|| tool_description_for_provider(&entry.metadata));
                 let schema = contract
                     .input_schema
                     .unwrap_or_else(|| entry.declaration.input_schema.clone());
@@ -428,8 +471,10 @@ impl ChatTools {
             working_directory: &current_directory,
         };
         let denied = |message: String| failure(message.clone(), message);
+        let mut execution_input = call.input.clone();
         match self.gate.decide(&request) {
             ToolPermissionAnswer::Allow => {}
+            ToolPermissionAnswer::Modify { input } => execution_input = input,
             ToolPermissionAnswer::Deny { message } => return denied(message),
             ToolPermissionAnswer::Ask(ask) => {
                 let answer = match &self.prompter {
@@ -440,6 +485,7 @@ impl ChatTools {
                 };
                 match answer {
                     ToolPermissionAnswer::Allow => {}
+                    ToolPermissionAnswer::Modify { input } => execution_input = input,
                     ToolPermissionAnswer::Deny { message } => return denied(message),
                     // A prompter that cannot decide denies, as a request without a broker does.
                     ToolPermissionAnswer::Ask(_) => {
@@ -461,11 +507,15 @@ impl ChatTools {
         );
         context.file_system_port = Some(self.session.file_system.clone());
         context.read_file_state = Some(self.session.read_file_state.clone());
+        context.session_store = Some(self.session.todos.clone());
+        context.session_mode_port = Some(self.session.mode_port());
+        context.http_client_port = Some(self.session.http_client.clone());
+        context.model = self.model.clone();
         context.execution_port = self.session.exec.execution.clone();
         context.bash_background_lifecycle = self.session.exec.bash_background.clone();
         context.set_working_directory = Some(self.session.working_directory_setter());
         context.emit_event = emit_event;
-        match (entry.handler)(&call.input, &context) {
+        match (entry.handler)(&execution_input, &context) {
             // The executor races the handler with the call's signal (timeout.ts
             // `executeWithTimeout`): a call cancelled while its handler ran fails with the
             // entry's cancellation text, whatever the handler returned afterwards.
@@ -750,6 +800,154 @@ mod tests {
         assert_golden_definition("Edit");
     }
 
+    /// TodoRead, TodoWrite, AskUserQuestion and ExitPlanMode as the golden request offers them.
+    /// The golden request was recorded with ZCodium's embedded-search branch on; the screen runs
+    /// the branch off (Glob and Grep offered), where the original's EnterPlanMode names
+    /// `Glob, Grep, and Read` instead of `` `find`/Glob, `grep`/Grep, and Read `` and is otherwise
+    /// the same (lanes/t3/block_a_probe.ts, `def EnterPlanMode non-embedded` line); the
+    /// embedded-branch entry equals the golden one.
+    #[test]
+    fn the_todo_question_and_plan_definitions_are_the_golden_ones() {
+        // The offer order: ZCodium's provider-visible order (the golden request's order for the
+        // tools both offer; Glob and Grep in their sorted places).
+        assert_eq!(
+            tools().names(),
+            [
+                "AskUserQuestion",
+                "Bash",
+                "Edit",
+                "EnterPlanMode",
+                "ExitPlanMode",
+                "Glob",
+                "Grep",
+                "Read",
+                "TodoRead",
+                "TodoWrite",
+                "WebFetch",
+                "Write",
+                "ReadSessionContext"
+            ]
+        );
+        for name in [
+            "TodoRead",
+            "TodoWrite",
+            "AskUserQuestion",
+            "ExitPlanMode",
+            "WebFetch",
+            "ReadSessionContext",
+        ] {
+            assert_golden_definition(name);
+        }
+        let Some(golden) = golden_tool("EnterPlanMode") else {
+            return;
+        };
+        let golden_description = golden["function"]["description"].as_str().unwrap();
+        let set = tools().tool_set();
+        let (_, offered) = set
+            .iter()
+            .find(|(name, _)| name == "EnterPlanMode")
+            .expect("EnterPlanMode is offered");
+        assert_eq!(
+            offered.description.as_deref(),
+            Some(
+                golden_description
+                    .replace("`find`/Glob, `grep`/Grep, and Read", "Glob, Grep, and Read")
+                    .as_str()
+            )
+        );
+        assert_eq!(
+            zc_json::stringify::to_string(&offered.input_schema),
+            zc_json::stringify::to_string(&golden["function"]["parameters"])
+        );
+        let embedded = create_enter_plan_mode_tool_entry(EnterPlanModeDescriptionOptions {
+            embedded_search_enabled: Some(true),
+        });
+        assert_eq!(
+            embedded.metadata.description.as_deref(),
+            Some(golden_description)
+        );
+    }
+
+    /// WebFetch reaches the network: the original asks in build, edit and plan mode
+    /// (`mode.build.sideEffect`) unless the URL is a preapproved documentation host, and runs it
+    /// without a question in guarded mode (the screen's yolo switch) and yolo mode (Unrestricted)
+    /// (lanes/t3/webfetch_probe.ts, `decide` lines).
+    #[test]
+    fn web_fetch_is_decided_as_the_original() {
+        let tools = tools();
+        let decide = |url: &str| match ask(&tools, "WebFetch", json!({"url": url, "prompt": "x"})) {
+            ToolPermissionAnswer::Allow => "allow".to_string(),
+            ToolPermissionAnswer::Modify { .. } => "modify".to_string(),
+            ToolPermissionAnswer::Deny { message } => format!("deny {message}"),
+            ToolPermissionAnswer::Ask(ask) => {
+                format!("ask {} {}", ask.rule_id, ask.reason.unwrap_or_default())
+            }
+        };
+        let asks = "ask mode.build.sideEffect Tool has side effects and requires approval";
+        let rows = [
+            (CollaborationMode::Build, asks, "allow"),
+            (CollaborationMode::Edit, asks, "allow"),
+            (CollaborationMode::Plan, asks, "allow"),
+            (CollaborationMode::Guarded, "allow", "allow"),
+            (CollaborationMode::Yolo, "allow", "allow"),
+        ];
+        for (mode, ordinary, preapproved) in rows {
+            tools.session.set_mode(mode);
+            assert_eq!(decide("https://example.com/page"), ordinary, "{mode:?}");
+            assert_eq!(decide("https://127.0.0.1/"), ordinary, "{mode:?}");
+            assert_eq!(
+                decide("https://docs.python.org/3/"),
+                preapproved,
+                "{mode:?}"
+            );
+        }
+    }
+
+    /// The decisions of the original's permission service for the five tools in every mode
+    /// (lanes/t3/block_a_probe.ts, `decide` lines; `+plan` is plan mode on top of the mode).
+    #[test]
+    fn the_new_tools_are_decided_as_the_original() {
+        let tools = tools();
+        let decide = |tool: &str, input: Value| match ask(&tools, tool, input) {
+            ToolPermissionAnswer::Allow => "allow".to_string(),
+            ToolPermissionAnswer::Modify { .. } => "modify".to_string(),
+            ToolPermissionAnswer::Deny { message } => format!("deny {message}"),
+            ToolPermissionAnswer::Ask(ask) => format!("ask {}", ask.rule_id),
+        };
+        let questions = json!({"questions": [{"question": "q?", "header": "h", "multiSelect": false, "options": [{"label": "a", "description": "A"}, {"label": "b", "description": "B"}]}]});
+        let todos = json!({"todos": [{"content": "c", "status": "pending", "priority": "low"}]});
+        let ask_text = "ask tool.userInteraction";
+        let exit_only = "deny ExitPlanMode can only be used while plan mode is active";
+        let modes = [
+            (CollaborationMode::Build, false, exit_only),
+            (CollaborationMode::Build, true, "ask tool.userInteraction"),
+            (CollaborationMode::Guarded, false, exit_only),
+            (CollaborationMode::Guarded, true, "ask tool.userInteraction"),
+            (CollaborationMode::Yolo, false, exit_only),
+            (CollaborationMode::Edit, false, exit_only),
+        ];
+        for (mode, plan, exit) in modes {
+            tools.session.set_mode(mode);
+            if plan {
+                tools.session.set_mode(CollaborationMode::Plan);
+            }
+            let label = format!("{mode:?} plan={plan}");
+            assert_eq!(decide("TodoRead", json!({})), "allow", "{label}");
+            assert_eq!(decide("TodoWrite", todos.clone()), "allow", "{label}");
+            assert_eq!(
+                decide("AskUserQuestion", questions.clone()),
+                ask_text,
+                "{label}"
+            );
+            assert_eq!(decide("EnterPlanMode", json!({})), "allow", "{label}");
+            assert_eq!(
+                decide("ExitPlanMode", json!({"plan": "x"})),
+                exit,
+                "{label}"
+            );
+        }
+    }
+
     fn ask(tool: &ChatTools, name: &str, input: Value) -> ToolPermissionAnswer {
         let call = ExecutableToolCall {
             id: "c".to_string(),
@@ -877,6 +1075,7 @@ mod tests {
         let tools = tools();
         let decide = |tool: &str, input: Value| match ask(&tools, tool, input) {
             ToolPermissionAnswer::Allow => "allow".to_string(),
+            ToolPermissionAnswer::Modify { input } => format!("modify {input}"),
             ToolPermissionAnswer::Deny { message } => format!("deny {message}"),
             ToolPermissionAnswer::Ask(ask) => format!(
                 "ask {}{}",
@@ -954,13 +1153,12 @@ mod tests {
                 bash("rm -rf build"),
                 "ask safety.bash.remove-critical-path user-once",
             ),
-            // The original: remove-critical-path; lane t2's reader cannot read `~` yet and asks
-            // with its interim rule.
+            // The original's rule (lane t2's parser reads `~` now).
             (
                 CollaborationMode::Guarded,
                 "Bash",
                 bash("rm -fr ~"),
-                "ask safety.bash.unread-command user-once",
+                "ask safety.bash.remove-critical-path user-once",
             ),
             (
                 CollaborationMode::Guarded,
@@ -986,13 +1184,12 @@ mod tests {
                 bash("rm build"),
                 "allow",
             ),
-            // Lane t2's interim rule for a command it cannot read yet that holds a dangerous word
-            // (the original reads it and asks with remove-critical-path).
+            // The original's rule (lane t2's parser reads the list now).
             (
                 CollaborationMode::Guarded,
                 "Bash",
                 bash("cd x && rm -rf y"),
-                "ask safety.bash.unread-command user-once",
+                "ask safety.bash.remove-critical-path user-once",
             ),
             (CollaborationMode::Yolo, "Write", write(), "allow"),
             (

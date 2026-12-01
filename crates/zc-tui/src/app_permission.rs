@@ -8,21 +8,26 @@
 //! blocks the calling thread (the turn's worker) until the decision, and the queue changes and
 //! status texts go through the callbacks of [`TuiPermissionRequesterInput`], which the screen
 //! points at its own thread. The prompt is identified by its request id where the TypeScript
-//! compares objects (the executor makes every request id unique). The AskUserQuestion branch (a
-//! request parsed into a question state, or denied as invalid input) arrives with the question
-//! panel; until AskUserQuestion is offered no such request is made. `TuiRequestPermission`
-//! (types.ts) is defined here, next to its only maker.
+//! compares objects (the executor makes every request id unique). An AskUserQuestion request is
+//! parsed by the tool's input schema: an invalid one is denied at once with the first issue, a
+//! valid one carries the question state, so that the panel asks the questions.
+//! `TuiRequestPermission` (types.ts) is defined here, next to its only maker.
 
 use std::fmt;
 use std::sync::Arc;
 
+use serde_json::Value;
 use zc_contracts::events::session_events::PermissionDecision;
 use zc_contracts::interfaces::permission_port::{PermissionBrokerRequest, PermissionBrokerResult};
 use zc_contracts::tools::amend_workflow::AMEND_WORKFLOW_TOOL_NAME;
+use zc_contracts::tools::ask_user_question::{
+    ASK_USER_QUESTION_TOOL_NAME, AskUserQuestionInput, ask_user_question_input_schema,
+};
 use zc_contracts::tools::create_workflow::CREATE_WORKFLOW_TOOL_NAME;
 use zc_rt::CancelToken;
 
 use crate::app_model::{ApprovalDecision, ApprovalPrompt};
+use crate::app_question_state::create_question_prompt_state;
 
 /// A change of the approval queue (the updates the TypeScript hands to `setApprovalQueue`).
 #[derive(Debug, Clone, PartialEq)]
@@ -112,15 +117,41 @@ pub fn create_tui_permission_requester(input: TuiPermissionRequesterInput) -> Tu
                     (input.now_ms)(),
                 ));
             }
+            let question_state = if request.tool_name == ASK_USER_QUESTION_TOOL_NAME {
+                match parse_question_input(&request.input) {
+                    Ok(parsed) => Some(create_question_prompt_state(parsed)),
+                    Err(reason) => {
+                        return Ok(PermissionBrokerResult {
+                            decision: PermissionDecision::Deny,
+                            reason: Some(format!("Invalid AskUserQuestion input: {reason}")),
+                            preserve_reason_formatting: None,
+                            reason_source: None,
+                            modified_input: None,
+                            permission_updates: None,
+                            session_permission_updates: None,
+                            input_adjustments: None,
+                            resolved_at: Some((input.now_ms)()),
+                        });
+                    }
+                }
+            } else {
+                None
+            };
             let (resolver, deferred) = zc_rt::deferred();
             let request_id = request.request_id.clone();
             let tool_name = request.tool_name.clone();
+            let asks_questions = question_state.is_some();
             (input.set_approval_queue)(ApprovalQueueUpdate::Push(Box::new(ApprovalPrompt {
+                question_state,
                 request,
                 resolve: resolver,
                 selected_decision: ApprovalDecision::Deny,
             })));
-            (input.set_status)(format!("Approval required for {tool_name}."));
+            (input.set_status)(if asks_questions {
+                "Answer the clarification question.".to_string()
+            } else {
+                format!("Approval required for {tool_name}.")
+            });
             match deferred.wait(cancel) {
                 Ok(mut result) => {
                     if result.resolved_at.is_none() {
@@ -138,10 +169,25 @@ pub fn create_tui_permission_requester(input: TuiPermissionRequesterInput) -> Tu
     )
 }
 
+/// `AskUserQuestionInputSchema.safeParse(input)`: the parsed input, or the first issue's message
+/// (`schema validation failed` when there is none), in zod 3's words as the contracts package
+/// is built with zod 3.
+fn parse_question_input(input: &Value) -> Result<AskUserQuestionInput, String> {
+    let parsed =
+        zc_schema::zod3::parse(&ask_user_question_input_schema(), input).map_err(|error| {
+            error.issues.first().map_or_else(
+                || "schema validation failed".to_string(),
+                |issue| issue.message.clone(),
+            )
+        })?;
+    serde_json::from_value(parsed).map_err(|_| "schema validation failed".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::app_approval::{create_approval_result, handle_approval_key};
+    use crate::app_selection_keyboard::TuiKeyEvent;
     use serde_json::{Value, json};
     use std::sync::Mutex;
     use zc_contracts::interfaces::session_port::{CollaborationMode, RiskLevel};
@@ -209,10 +255,15 @@ mod tests {
             assert_eq!(queue.len(), 1);
             assert_eq!(queue[0].selected_decision, ApprovalDecision::Deny);
             assert_eq!(statuses.as_slice(), ["Approval required for Write."]);
-            handle_approval_key("up", queue, &mut |_| {}, 0);
-            handle_approval_key("up", queue, &mut |_| {}, 0);
+            handle_approval_key(&TuiKeyEvent::named("up"), queue, &mut |_| {}, 0);
+            handle_approval_key(&TuiKeyEvent::named("up"), queue, &mut |_| {}, 0);
             let mut status = Vec::new();
-            handle_approval_key("return", queue, &mut |text| status.push(text), 3);
+            handle_approval_key(
+                &TuiKeyEvent::named("return"),
+                queue,
+                &mut |text| status.push(text),
+                3,
+            );
             assert_eq!(status, ["Permission approved for Write."]);
             assert!(queue.is_empty());
         }
@@ -264,5 +315,73 @@ mod tests {
             Err(PermissionRequestCancelled)
         );
         assert_eq!(log.lock().unwrap().1, ["Approval required for Bash."]);
+    }
+
+    /// An invalid AskUserQuestion input is denied with the schema's first issue; a valid one is
+    /// queued with its question state (lanes/t3/block_a_probe.ts, `requester` lines).
+    #[test]
+    fn ask_user_question_requests_carry_their_questions() {
+        let (requester, log) = requester();
+        let ask = |input: Value| {
+            let mut request = request("perm_q", "AskUserQuestion");
+            request.input = input;
+            request
+        };
+        let cases = [
+            (
+                json!({"questions": []}),
+                "Invalid AskUserQuestion input: Array must contain at least 1 element(s)",
+            ),
+            (
+                json!({"questions": [{"question": "q", "header": "h", "options": [{"label": "a", "description": "d"}]}]}),
+                "Invalid AskUserQuestion input: Array must contain at least 2 element(s)",
+            ),
+            (
+                json!({"nope": 1}),
+                "Invalid AskUserQuestion input: Required",
+            ),
+        ];
+        for (input, reason) in cases {
+            let answer = requester(ask(input), &CancelToken::new()).unwrap();
+            assert_eq!(answer.decision, PermissionDecision::Deny);
+            assert_eq!(answer.reason.as_deref(), Some(reason));
+        }
+        assert!(log.lock().unwrap().0.is_empty());
+        let worker = {
+            let requester = requester.clone();
+            std::thread::spawn(move || {
+                requester(
+                    ask(
+                        json!({"questions": [{"question": "Which?", "header": "Pick", "multiSelect": false, "options": [{"label": "a", "description": "A"}, {"label": "b", "description": "B"}]}]}),
+                    ),
+                    &CancelToken::new(),
+                )
+            })
+        };
+        while log.lock().unwrap().1.is_empty() {
+            std::thread::yield_now();
+        }
+        {
+            let mut guard = log.lock().unwrap();
+            let (queue, statuses) = &mut *guard;
+            assert_eq!(statuses.as_slice(), ["Answer the clarification question."]);
+            let state = queue[0].question_state.clone().expect("a question state");
+            assert_eq!(state.input.questions[0].header, "Pick");
+            for key in ["down", "return", "return"] {
+                crate::app_question_state::handle_question_key(
+                    &TuiKeyEvent::named(key),
+                    queue,
+                    &mut |_| {},
+                    4,
+                );
+            }
+            assert!(queue.is_empty());
+        }
+        let answer = worker.join().unwrap().unwrap();
+        assert_eq!(answer.decision, PermissionDecision::Modify);
+        assert_eq!(
+            answer.modified_input.unwrap()["answers"],
+            json!({"Which?": "b"})
+        );
     }
 }
