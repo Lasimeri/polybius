@@ -66,11 +66,13 @@ use zc_tui::app_model::ToolPartStatus;
 use zc_tui::app_tool_transcript::ToolPartPatch;
 
 use crate::chat_client::{Delta, Endpoint, NetEvent, Sampling, TurnEnd, parse_chunk};
+use crate::chat_compact::{DecideInput, Decision, is_context_overflow, rapid_refill_error_text};
 use crate::chat_memory::{Memory, Role};
 use crate::chat_parts::{
     INCOMING_MESSAGE_SOURCE, ModelToolResult, PartChange, PartKind, PartList, ReminderPart,
     SUBAGENT_MESSAGE_SOURCE, TASK_NOTIFICATION_SOURCE, notice_history_entry,
 };
+use crate::chat_session::AnswerUsage;
 use crate::chat_session::{ChatSession, PROVIDER_ID, TitleTransport, user_message};
 use crate::chat_store::{
     SessionFacts, StepUsage, TitleAnswer, TitleRequest, ToolPermissionStep, TurnOutcome,
@@ -80,6 +82,8 @@ use crate::chat_subagent::{ScreenSubagentPort, SubagentHost, SubagentResponse};
 use crate::chat_tools::{ChatTools, failed_execution};
 use crate::chat_tools_exec::EMBEDDED_SEARCH_BRANCH_ENABLED;
 use zc_contracts::interfaces::runtime_input_presentation::RuntimeInputPresentation;
+use zc_core::compact::policy::AutoCompactTokenSource;
+use zc_core::runtime::methods::compact_active_helpers::MODEL_CONTEXT_EXCEEDED_FINISH_MESSAGE;
 use zc_core::system_reminder::incoming_message::format_incoming_message;
 
 /// Everything one turn needs.
@@ -739,6 +743,10 @@ fn turn_loop(
         })))
     });
     let history = spec.tools.session().reminder_history();
+    // R23b: the rapid-refill tracking and the reactive attempt belong to the turn; the failures
+    // in a row to the session.
+    spec.tools.session().compaction().policy.begin_turn();
+    let mut compact_noticed = false;
     loop {
         if spec.cancel.is_cancelled() {
             return TurnEnd::Stopped;
@@ -843,6 +851,10 @@ fn turn_loop(
         request.splice(prompt_at..prompt_at, record.lead_messages());
         request.extend(record.model_messages());
         let request = normalize_reasoning_history(request);
+        // R23b item 3: the compaction check before every model request.
+        if let Some(end) = check_context(spec, &request, &mut compact_noticed) {
+            return end;
+        }
         if record.step > 1 {
             *step_started = Instant::now();
             post(
@@ -865,7 +877,7 @@ fn turn_loop(
         saver.write(|recorder, facts| recorder.step_started(facts));
         let step = run_step(
             spec,
-            request,
+            request.clone(),
             &fetch,
             *step_started,
             record,
@@ -874,6 +886,10 @@ fn turn_loop(
         );
         match step {
             StepEnd::Stopped => return TurnEnd::Stopped,
+            // R23b item 4: a request larger than the endpoint's window.
+            StepEnd::Failed(message) if is_context_overflow(&message) => {
+                return context_overflow_end(spec, &request);
+            }
             StepEnd::Failed(message) => return TurnEnd::Failed(message),
             StepEnd::Answered { finish, raw_finish } => {
                 saver.finish_step();
@@ -1031,6 +1047,8 @@ fn turn_loop(
                 // The step ends once its results are in (an Escape keeps it when the stream
                 // had finished).
                 saver.finish_step();
+                // R23b: a finished tool batch (`recordCompletedToolBatch`).
+                spec.tools.session().compaction().policy.tool_batch_done();
                 if stop_turn {
                     // The turn ends after the stopping result (`turnMachine.complete(...,
                     // "success")`). Not ported: input another result of the same step handed on
@@ -1063,6 +1081,157 @@ fn turn_loop(
 /// `TOOL_CANCELLED_AFTER_TURN_STOP`, pinned by lanes/t3/plan_review_probe.ts).
 pub const TOOL_CANCELLED_AFTER_TURN_STOP: &str =
     "Tool cancelled because a previous tool result requested a turn stop.";
+
+/// What asks for a context compaction (R23b).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompactTrigger {
+    /// The check before a request (`autoCompactIfNeeded`) found the context at or above the
+    /// threshold; the decision says by how much.
+    Auto(Decision),
+    /// The endpoint refused the request as larger than its window (once per model step).
+    Reactive,
+    /// `/compact [instructions]` or `/compress`.
+    Manual {
+        /// The trimmed instructions, when there are any.
+        instructions: Option<String>,
+    },
+}
+
+/// What a compaction did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompactOutcome {
+    /// This build has no compaction call yet (R23b part B, lane t2's `chat_compact::compact` and
+    /// its rows): nothing changed. The screen says so in one line and goes on.
+    NotBuilt,
+}
+
+/// A compaction request.
+pub struct CompactCall<'a> {
+    /// The session whose history is compacted.
+    pub session: &'a ChatSession,
+    /// What asked for it.
+    pub trigger: CompactTrigger,
+    /// The history as the next request would send it (prefix included).
+    pub history: &'a [ModelMessage],
+}
+
+/// THE compaction of the screen: the turn loop's automatic and reactive passes and the
+/// `/compact` command all go through here. Until R23b part B exists it answers
+/// [`CompactOutcome::NotBuilt`]; part B fills it with the summary request and the store's rows.
+pub fn compact(_call: CompactCall<'_>) -> CompactOutcome {
+    CompactOutcome::NotBuilt
+}
+
+/// The start of the one line the screen shows for [`CompactOutcome::NotBuilt`].
+pub const COMPACT_NOT_BUILT: &str = "Context compaction is not built into this build yet";
+
+/// The one line for [`CompactOutcome::NotBuilt`]: what asked, and what happens instead.
+pub fn compact_not_built_text(trigger: &CompactTrigger, window: u64) -> String {
+    match trigger {
+        CompactTrigger::Auto(decision) => {
+            let source = match decision.tokens.source {
+                AutoCompactTokenSource::ProviderUsage => "the last answer's usage",
+                AutoCompactTokenSource::Estimate => "an estimate",
+            };
+            format!(
+                "{COMPACT_NOT_BUILT}: the context holds {} tokens ({source}), at or above the \
+                 threshold of {} for a window of {window}; the turn goes on without it.",
+                decision.tokens.tokens, decision.threshold
+            )
+        }
+        CompactTrigger::Reactive => format!(
+            "{COMPACT_NOT_BUILT}: the request exceeded the provider's context window of \
+             {window}, so the turn ends."
+        ),
+        CompactTrigger::Manual { .. } => {
+            format!("{COMPACT_NOT_BUILT}: /compact changed nothing.")
+        }
+    }
+}
+
+/// The index of the newest assistant message of a request: where the session's last answer
+/// usage belongs.
+fn last_assistant_index(request: &[ModelMessage]) -> Option<usize> {
+    request
+        .iter()
+        .rposition(|message| matches!(message, ModelMessage::Assistant { .. }))
+}
+
+/// The check before every model request (turn-loop.ts `autoCompactIfNeeded`, R23b item 3):
+/// the count of `request` (the newest answer's usage plus the estimate after it, else the
+/// estimate) against the threshold of the session's window and `--max-tokens`. A due
+/// compaction goes through [`compact`]; `noticed` keeps the not-built line to one per turn.
+/// Returns how the turn ends when the rapid-refill breaker trips.
+fn check_context(spec: &TurnSpec, request: &[ModelMessage], noticed: &mut bool) -> Option<TurnEnd> {
+    let session = spec.tools.session();
+    let (decision, window) = {
+        let state = session.compaction();
+        let window = state.window();
+        let last_answer = state
+            .last_answer
+            .zip(last_assistant_index(request))
+            .map(|(usage, index)| usage.at(index));
+        let decision = state.policy.decide(DecideInput {
+            history: request,
+            window,
+            max_output: spec.sampling.max_tokens,
+            last_answer,
+        });
+        (decision, window)
+    };
+    if decision.rapid_refill_blocked {
+        return Some(TurnEnd::Failed(rapid_refill_error_text()));
+    }
+    if !decision.compact {
+        return None;
+    }
+    let trigger = CompactTrigger::Auto(decision);
+    let outcome = compact(CompactCall {
+        session,
+        trigger: trigger.clone(),
+        history: request,
+    });
+    match outcome {
+        CompactOutcome::NotBuilt => {
+            if !std::mem::replace(noticed, true) {
+                post(
+                    spec,
+                    NetEvent::Notice {
+                        text: compact_not_built_text(&trigger, window),
+                        error: false,
+                    },
+                );
+            }
+        }
+    }
+    None
+}
+
+/// A request the endpoint refused as larger than its window (`isModelContextExceededError`):
+/// the step's one reactive compaction through [`compact`], else (and while it is not built) the
+/// turn fails with the original's text (turn-errors.ts, `ModelContextExceeded`).
+fn context_overflow_end(spec: &TurnSpec, request: &[ModelMessage]) -> TurnEnd {
+    let session = spec.tools.session();
+    let first = session.compaction().policy.take_reactive_attempt();
+    if first {
+        let trigger = CompactTrigger::Reactive;
+        let outcome = compact(CompactCall {
+            session,
+            trigger: trigger.clone(),
+            history: request,
+        });
+        match outcome {
+            CompactOutcome::NotBuilt => post(
+                spec,
+                NetEvent::Notice {
+                    text: compact_not_built_text(&trigger, session.context_window()),
+                    error: false,
+                },
+            ),
+        }
+    }
+    TurnEnd::Failed(MODEL_CONTEXT_EXCEEDED_FINISH_MESSAGE.to_string())
+}
 
 /// The reminders the turn loop attaches before a request (turn-loop.ts), in its order: the plan
 /// mode exit notice when plan mode went off since the last request, the plan mode reminder
@@ -1202,6 +1371,9 @@ fn run_step(
         turn: spec.turn,
         started: step_started,
     });
+    // R23b: the session's newest answer usage is this step's once it finishes with one; a step
+    // that ends without (failed, stopped) leaves none, and the next check estimates.
+    spec.tools.session().compaction().last_answer = None;
     let mut result = match stream_text(stream_options(spec, model, request)) {
         Ok(result) => result,
         Err(error) => {
@@ -1294,6 +1466,12 @@ fn run_step(
                 }
                 let unified = finish_reason.as_str().to_string();
                 let usage = step_usage(&usage);
+                let count = |tokens: i64| u64::try_from(tokens).unwrap_or(0);
+                spec.tools.session().compaction().last_answer = Some(AnswerUsage {
+                    input: count(usage.input),
+                    output: count(usage.output),
+                    total: usage.total.map(count),
+                });
                 saver.request_ended(&unified, &usage);
                 saver.finish = Some((unified.clone(), usage));
                 let shown = raw_finish_reason.clone().unwrap_or_else(|| unified.clone());

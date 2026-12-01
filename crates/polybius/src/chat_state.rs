@@ -9,8 +9,12 @@
 use zc_aisdk::prompt::ModelMessage;
 use zc_contracts::tools::todo::TodoItem;
 use zc_core::tool::types::ExecutableToolCall;
+use zc_tui::app_compact_timeline::{
+    create_local_compact_timeline_message, is_running_compact_timeline_status,
+    latest_retryable_compact_command,
+};
 use zc_tui::app_events::todos_from_tool_result;
-use zc_tui::app_model::ToolPartStatus;
+use zc_tui::app_model::{Message, MessageRole, TimelineMessage, TimelineStatus, ToolPartStatus};
 use zc_tui::app_tool_transcript::ToolPartPatch;
 
 use crate::chat_agent::request_chars;
@@ -288,6 +292,10 @@ pub enum Item {
         /// Shown as an error.
         error: bool,
     },
+    /// A context compaction entry (the original's `timeline` message): drawn as the separator
+    /// row (`chat_view::compaction_row`), not sent. `/compact` adds one; until the compaction
+    /// call exists (R23b part B) it fails at once with the reason.
+    Compaction(Box<TimelineMessage>),
 }
 
 /// The whole conversation and what is known about the endpoint.
@@ -321,6 +329,9 @@ pub struct Conversation {
     pub subagents: Vec<crate::chat_subagent::SubagentRow>,
     /// Notices that came while a reply streamed (text, error), shown when it ends.
     pub held_notices: Vec<(String, bool)>,
+    /// The context window `--context-window` or `POLYBIUS_CONTEXT_WINDOW` set: it wins over the
+    /// server's (the sidebar's window row, the context meter, the compaction check).
+    pub context_window_option: Option<u64>,
 }
 
 impl Conversation {
@@ -357,9 +368,69 @@ impl Conversation {
         self.models.iter().find(|model| model.id == current)
     }
 
-    /// The context window of the current model, when the endpoint told it.
+    /// The context window: the option's (`--context-window`), else the current model's when the
+    /// endpoint told it.
     pub fn context_window(&self) -> Option<u64> {
+        self.context_window_option
+            .or_else(|| self.server_context_window())
+    }
+
+    /// The context window of the current model as the endpoint told it (`meta.n_ctx`).
+    pub fn server_context_window(&self) -> Option<u64> {
         self.model_info()?.context_window
+    }
+
+    /// `/compact` starts (app-submit.ts `submitIdleTurn`): a running local entry with the
+    /// command (`createLocalCompactTimelineMessage`), drawn as the separator row.
+    pub fn begin_compaction(&mut self, command: &str) {
+        let message =
+            create_local_compact_timeline_message(Some(command), None, TimelineStatus::Started);
+        if let Some(timeline) = message.timeline {
+            self.items.push(Item::Compaction(Box::new(timeline)));
+        }
+    }
+
+    /// A compaction failed (`failLatestStartedCompactTimeline`): the newest running entry fails
+    /// with `reason`; without one a failed local entry is added.
+    pub fn fail_compaction(&mut self, reason: &str) {
+        let running = self.items.iter_mut().rev().find_map(|item| match item {
+            Item::Compaction(timeline) if is_running_compact_timeline_status(timeline.status) => {
+                Some(timeline)
+            }
+            _ => None,
+        });
+        if let Some(timeline) = running {
+            timeline.reason = Some(reason.to_string());
+            timeline.status = TimelineStatus::Failed;
+            return;
+        }
+        let message =
+            create_local_compact_timeline_message(None, Some(reason), TimelineStatus::Failed);
+        if let Some(timeline) = message.timeline {
+            self.items.push(Item::Compaction(Box::new(timeline)));
+        }
+    }
+
+    /// What Ctrl-R sends again (`latestRetryableCompactCommand`): the command of the newest
+    /// failed or interrupted compaction entry.
+    pub fn retry_compact_command(&self) -> Option<String> {
+        let entries: Vec<Message> = self
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Compaction(timeline) => Some(Message {
+                    content: String::new(),
+                    id: None,
+                    parts: None,
+                    role: MessageRole::Timeline,
+                    stream_projected: None,
+                    streaming: None,
+                    timeline: Some(timeline.as_ref().clone()),
+                }),
+                _ => None,
+            })
+            .collect();
+        latest_retryable_compact_command(&entries)
     }
 
     /// True when requests may carry the llama.cpp fields for live progress and timings.
@@ -480,7 +551,7 @@ impl Conversation {
                     entries.push(notice_history_entry());
                 }
                 Item::Reply(reply) => entries.extend(reply.parts.reminder_entries()),
-                Item::Notice { .. } => {}
+                Item::Notice { .. } | Item::Compaction(_) => {}
             }
         }
         entries
@@ -515,7 +586,9 @@ impl Conversation {
                     }
                 }
                 Item::Reply(reply) => out.extend(reply.parts.model_messages()),
-                Item::Notice { .. } => {}
+                // Until the compaction call exists (R23b part B) no entry completes, so the
+                // history is never cut at one.
+                Item::Notice { .. } | Item::Compaction(_) => {}
             }
         }
         out

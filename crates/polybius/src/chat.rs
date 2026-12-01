@@ -37,10 +37,12 @@ use zc_tui::app_model::ApprovalPrompt;
 use zc_tui::app_permission::apply_approval_queue_update;
 
 use crate::chat_agent::{
-    TurnInput, TurnSpec, spawn_notice_turn, spawn_subagent_message_turn, spawn_turn,
+    CompactCall, CompactOutcome, CompactTrigger, TurnInput, TurnSpec, compact,
+    compact_not_built_text, spawn_notice_turn, spawn_subagent_message_turn, spawn_turn,
 };
 use crate::chat_approval::{self, ApprovalEvent, ScreenPrompter};
 use crate::chat_client::{Endpoint, NetEvent, Sampling, TurnEnd, fetch_models, spawn_models};
+use crate::chat_compact;
 use crate::chat_home;
 use crate::chat_memory::Memory;
 use crate::chat_parts::ReminderPart;
@@ -53,6 +55,7 @@ use crate::chat_view::{
     build, metrics, panel_content_width, screen_mode_label, suggestion_action, thought_row_at,
 };
 use zc_contracts::interfaces::input_history_port::InputHistoryKind;
+use zc_tui::app_compact_timeline::compact_command_from_text;
 
 /// The endpoint used when neither the flag nor the environment names one: the one the build
 /// was given in `POLYBIUS_DEFAULT_BASE_URL`, otherwise the default port of a local llama.cpp
@@ -99,6 +102,9 @@ pub struct ChatOptions {
     /// Save the conversation in the original's session database; off with `--no-save` or
     /// `POLYBIUS_SAVE=off` (the screen's own switch, BRIEF-7).
     pub save: bool,
+    /// `--context-window N` / `POLYBIUS_CONTEXT_WINDOW=N` (R23b, D6.1): the window in tokens the
+    /// screen works against instead of the server's.
+    pub context_window: Option<u64>,
 }
 
 /// `--resume` or `--continue` with saving switched off (the screen's own text).
@@ -342,9 +348,10 @@ pub fn turn_instructions(
 pub const USAGE: &str = "usage: polybius chat [--base-url URL] [--model ID] [--system TEXT] \
 [--temperature N] [--top-p N] [--max-tokens N] [--theme dark|light] [--thinking shown|folded] \
 [--mode build|edit|plan|yolo|guarded] [--yolo] [--no-memory] [--no-home-file] [--check] \
-[--resume ID] [--continue|-c] [--no-save]\n\
+[--resume ID] [--continue|-c] [--no-save] [--context-window N]\n\
 environment: POLYBIUS_BASE_URL, POLYBIUS_MODEL, POLYBIUS_SYSTEM, POLYBIUS_API_KEY, POLYBIUS_MODE,\n\
-POLYBIUS_MEMORY=off, POLYBIUS_SAVE=off\n\
+POLYBIUS_MEMORY=off, POLYBIUS_SAVE=off, POLYBIUS_CONTEXT_WINDOW=N\n\
+--context-window N: the context window in tokens, instead of the one the server reports\n\
 sessions are saved in ZCodium's database (~/.zcodium/cli/db/db.sqlite, ZCODE_ variables move it);\n\
 --resume ID reopens one, --continue the newest of this directory; --no-save: nothing is saved in this run\n\
 --yolo (also f5 and /yolo on the screen): tool calls run without asking, dangerous commands still ask\n\
@@ -380,6 +387,13 @@ pub fn parse_args(
     let mut save = set("POLYBIUS_SAVE").is_none_or(|value| value.trim() != "off");
     let mut resume: Option<String> = None;
     let mut continue_session = false;
+    let mut context_window = match set("POLYBIUS_CONTEXT_WINDOW") {
+        Some(value) => Some(
+            chat_compact::parse_context_window_option(&value)
+                .map_err(|error| format!("POLYBIUS_CONTEXT_WINDOW: {error}"))?,
+        ),
+        None => None,
+    };
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
         let mut value = || {
@@ -427,6 +441,9 @@ pub fn parse_args(
             "--resume" => resume = Some(value()?),
             "--continue" | "-c" => continue_session = true,
             "--no-save" => save = false,
+            "--context-window" => {
+                context_window = Some(chat_compact::parse_context_window_option(&value()?)?);
+            }
             _ => return Err(format!("unknown argument {flag:?}\n{USAGE}")),
         }
     }
@@ -453,6 +470,7 @@ pub fn parse_args(
         resume,
         continue_session,
         save,
+        context_window,
     })
 }
 
@@ -894,6 +912,40 @@ fn take_rewind_notice(chat: &mut Conversation, session: &ChatSession, store: &Sc
 
 /// The `--mode` value as the original CLI reads it (`run.ts`): build, edit, plan, yolo or
 /// guarded, with its error text for anything else.
+/// `/compact [instructions]` and `/compress` while no turn runs (R23b part A; app-submit.ts
+/// `submitIdleTurn` with a compact command): no message row, a running separator row with the
+/// command (`compactCommandFromText`), then THE compaction (`chat_agent::compact`) over the
+/// history the next request would carry (`prefix`, then the conversation). While it is not
+/// built the row fails with the reason (`failLatestStartedCompactTimeline`) and the reason is
+/// the error line (the original's `setLastError`). `None` for any other line; else how the
+/// command turn ended (a queue behind it is held as after a failed turn).
+pub fn compact_command(
+    line: &str,
+    chat: &mut Conversation,
+    session: &ChatSession,
+    prefix: &[ModelMessage],
+) -> Option<TurnEnd> {
+    let instructions = chat_compact::parse_compact_command(line)?;
+    let command = compact_command_from_text(line).unwrap_or_else(|| "/compact".to_string());
+    chat.begin_compaction(&command);
+    let mut history = prefix.to_vec();
+    history.extend(chat.history_messages());
+    let trigger = CompactTrigger::Manual { instructions };
+    let outcome = compact(CompactCall {
+        session,
+        trigger: trigger.clone(),
+        history: &history,
+    });
+    match outcome {
+        CompactOutcome::NotBuilt => {
+            let reason = compact_not_built_text(&trigger, session.context_window());
+            chat.fail_compaction(&reason);
+            chat.notice(reason.clone(), true);
+            Some(TurnEnd::Failed(reason))
+        }
+    }
+}
+
 fn parse_mode(value: &str) -> Result<CollaborationMode, String> {
     match value {
         "build" => Ok(CollaborationMode::Build),
@@ -1126,6 +1178,9 @@ impl App {
             chat.notice(notice, true);
         }
         apply_start_mode(&session, &options);
+        // R23b: `--context-window` wins over the server's window (sidebar, meter, compaction).
+        chat.context_window_option = options.context_window;
+        session.set_context_window_option(options.context_window);
         install_notice_wake(&session, &tx);
         let tools = ChatTools::new(session.clone()).names();
         // `--resume` / `--continue`: the saved conversation, before the first draw.
@@ -1518,6 +1573,15 @@ impl App {
                 }
             }
             KeyCode::Char('d') if ctrl && self.composer.is_empty() => return Ok(Flow::Quit),
+            // D6.6 (app-keyboard.ts): Ctrl-R sends the newest failed or interrupted compaction's
+            // command again; while a turn runs the status says so.
+            KeyCode::Char('r') if ctrl && self.chat.retry_compact_command().is_some() => {
+                if self.chat.is_streaming() {
+                    self.flash("Agent is still responding.");
+                } else if let Some(command) = self.chat.retry_compact_command() {
+                    self.run_compact(&command);
+                }
+            }
             KeyCode::Char('l') if ctrl => self.terminal.invalidate(),
             KeyCode::Esc => self.interrupt(),
             KeyCode::F(2) => {
@@ -1716,6 +1780,13 @@ impl App {
         );
         match step {
             QueueStep::Nothing => {}
+            // A queued `/compact` runs as its command turn; what is queued behind it follows that
+            // turn's end.
+            QueueStep::Start(text) if chat_compact::parse_compact_command(&text).is_some() => {
+                if let Some(end) = self.run_compact(&text) {
+                    self.after_turn(&end);
+                }
+            }
             QueueStep::Start(text) => self.start_turn(&text),
             QueueStep::Restore(text) => {
                 self.composer.set_text(&text);
@@ -1773,6 +1844,9 @@ impl App {
         )));
         // A subagent whose profile injects the user's instructions gets the turn's.
         tools.set_user_instructions(turn_instructions(&self.chat, self.home_path.as_deref()));
+        // R23b: the compaction check works against the window of the turn's model.
+        self.session
+            .set_server_context_window(self.chat.server_context_window());
         let cancel = CancelToken::new();
         let spec = TurnSpec {
             turn,
@@ -1796,7 +1870,45 @@ impl App {
         self.follow_tail();
     }
 
+    /// `/compact` or `/compress` (R23b): queued like a prompt while a turn runs (no ledger row:
+    /// it is a command, not a prompt), else run at once.
+    fn submit_compact(&mut self, line: &str) {
+        if self.chat.is_streaming() {
+            let status = queue_input(&mut self.ui.queued, line);
+            self.queue_tickets.push(None);
+            self.flash(status);
+            return;
+        }
+        self.run_compact(line);
+    }
+
+    /// Runs a compact command now ([`compact_command`]); returns how its command turn ended.
+    fn run_compact(&mut self, line: &str) -> Option<TurnEnd> {
+        let prefix = match self.chat.model.clone() {
+            Some(model) => {
+                let names = ChatTools::new(self.session.clone()).names();
+                turn_prefix(
+                    &self.chat,
+                    self.home_path.as_deref(),
+                    &self.session,
+                    &model,
+                    names,
+                )
+            }
+            None => Vec::new(),
+        };
+        self.session
+            .set_server_context_window(self.chat.server_context_window());
+        let end = compact_command(line, &mut self.chat, &self.session, &prefix);
+        self.follow_tail();
+        end
+    }
+
     fn command(&mut self, line: &str) -> Result<Flow, String> {
+        if chat_compact::parse_compact_command(line).is_some() {
+            self.submit_compact(line);
+            return Ok(Flow::Continue);
+        }
         let (name, argument) = match line.split_once(char::is_whitespace) {
             Some((name, rest)) => (name, rest.trim()),
             None => (line, ""),
@@ -1826,7 +1938,7 @@ impl App {
                     "\nKeys: enter sends, shift+enter or ctrl+j starts a new line, esc interrupts, \
 page up and page down scroll, ctrl+end returns to the newest row, up and down on the first and \
 last row recall earlier prompts, f2 hands the mouse back to the terminal for selecting text, \
-with the command list open, up and down pick a command, tab fills it in, enter runs it, escape closes the list; f3 folds or unfolds all thinking (a click on a Thought row does one), f4 hides the sidebar, ctrl+c leaves.",
+with the command list open, up and down pick a command, tab fills it in, enter runs it, escape closes the list; f3 folds or unfolds all thinking (a click on a Thought row does one), f4 hides the sidebar, ctrl+r sends a failed /compact again, ctrl+c leaves.",
                 );
                 self.chat.notice(text, false);
                 self.follow_tail();

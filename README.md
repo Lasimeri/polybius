@@ -2,9 +2,9 @@
 
 A Rust port of [ZCodium](https://github.com/ZCodium-project/ZCodium) (itself a fork of ZCode), an AI coding agent, as one program with a hand-written terminal interface.
 
-**Status: work in progress.** What runs today is `polybius chat`: a terminal chat screen that drives one model through the agent's turn loop, with file, shell, search, web, todo, question, plan, skill, background-task and subagent tools, permission modes, saved sessions with checkpoints, and a built-in long-term memory. All 17 tools of the original are offered and work (Read, Write, Edit, Bash, TodoWrite, TodoRead, AskUserQuestion, EnterPlanMode, ExitPlanMode, WebFetch, ReadSessionContext, Skill, TaskOutput, TaskStop, Agent, SendMessage, ReplyToChannel; ReplyToChannel only refuses, there is no channel); Glob and Grep come from its alternate tool set. Not ported yet: context compaction on the screen (its core is ported and tested, the screen does not call it, so a conversation that reaches the model's window fails), custom agent profiles, the view of a subagent's own transcript, and the remaining screens of the original.
+**Status: work in progress.** What runs today is `polybius chat`: a terminal chat screen that drives one model through the agent's turn loop, with file, shell, search, web, todo, question, plan, skill, background-task and subagent tools, permission modes, saved sessions with checkpoints, and a built-in long-term memory. All 17 tools of the original are offered and work (Read, Write, Edit, Bash, TodoWrite, TodoRead, AskUserQuestion, EnterPlanMode, ExitPlanMode, WebFetch, ReadSessionContext, Skill, TaskOutput, TaskStop, Agent, SendMessage, ReplyToChannel; ReplyToChannel only refuses, there is no channel); Glob and Grep come from its alternate tool set. Not ported yet: context compaction on the screen (its core is ported and tested; the screen measures the context before every request and knows when a compaction is due, but the call that performs it is not built yet, so a conversation that reaches the model's window still fails), custom agent profiles, the view of a subagent's own transcript, and the remaining screens of the original.
 
-Verified on 2026-12-01: `cargo clippy --workspace --all-targets` is clean and `cargo test --workspace` gives 3,163 passed, 0 failed, 2 ignored. Run against a live model on a llama.cpp server: every tool in the table below except ReplyToChannel, the approval panel, the plan review, the yolo switch, the stop of background commands on Escape and on exit, completion notices, the input queue, subagents (foreground, background, a message to an ended subagent, a subagent's message to its parent), saving and reopening a session, generated titles, the per-project start mode, the input history across a restart, and a rewind that refuses a file edited by hand.
+Verified on 2026-12-01: `cargo clippy --workspace --all-targets` is clean and `cargo test --workspace` gives 3,171 passed, 0 failed, 2 ignored. Run against a live model on a llama.cpp server: every tool in the table below except ReplyToChannel, the approval panel, the plan review, the yolo switch, the stop of background commands on Escape and on exit, completion notices, the input queue, subagents (foreground, background, a message to an ended subagent, a subagent's message to its parent), saving and reopening a session, generated titles, the per-project start mode, the input history across a restart, and a rewind that refuses a file edited by hand.
 
 ## The chat screen
 
@@ -85,6 +85,7 @@ Command lines are read by a full shell parser (a port of the `unbash` package th
 | `/new`, `/clear` | start a new session |
 | `/resume [ID]`, `/continue` | list the saved sessions, or reopen one |
 | `/rewind [ID]`, `/fork [ID]` | list the checkpoints, put a file back, or start a new session from a checkpoint |
+| `/compact [TEXT]`, `/compress` | summarize the conversation to free context; not built yet, the command says so |
 | `/model [ID]` | show the models, or switch |
 | `/mode [ID]` | show the permission modes, or switch |
 | `/yolo [on\|off]` | yolo on or off |
@@ -115,10 +116,10 @@ Command lines are read by a full shell parser (a port of the `unbash` package th
 polybius chat [--base-url URL] [--model ID] [--system TEXT] [--temperature N] [--top-p N]
               [--max-tokens N] [--theme dark|light] [--thinking shown|folded]
               [--mode build|edit|plan|yolo|guarded] [--yolo] [--no-memory] [--no-home-file]
-              [--resume ID] [--continue | -c] [--no-save] [--check]
+              [--resume ID] [--continue | -c] [--no-save] [--context-window N] [--check]
 ```
 
-Environment: `POLYBIUS_BASE_URL`, `POLYBIUS_MODEL`, `POLYBIUS_SYSTEM`, `POLYBIUS_API_KEY`, `POLYBIUS_MODE`, `POLYBIUS_MEMORY=off`, `POLYBIUS_SAVE=off`. `polybius chat --check` asks the endpoint for its models and prints them, without opening the screen.
+Environment: `POLYBIUS_BASE_URL`, `POLYBIUS_MODEL`, `POLYBIUS_SYSTEM`, `POLYBIUS_API_KEY`, `POLYBIUS_MODE`, `POLYBIUS_MEMORY=off`, `POLYBIUS_SAVE=off`, `POLYBIUS_CONTEXT_WINDOW`. `--context-window` sets the model's window where the server does not report one (a llama.cpp server does). `polybius chat --check` asks the endpoint for its models and prints them, without opening the screen.
 
 ## What is here
 

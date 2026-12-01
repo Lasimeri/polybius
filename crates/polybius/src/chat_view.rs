@@ -10,6 +10,7 @@
 
 use std::collections::BTreeSet;
 
+use zc_contracts::compact::index::CompactTimelineStatus;
 use zc_contracts::interfaces::session_port::CollaborationMode;
 use zc_term::cell::{Color, Style};
 use zc_term::event::{KeyCode, Mods};
@@ -20,10 +21,11 @@ use zc_term::widgets::textarea::TextArea;
 use zc_term::wrap::{self, Line, Span};
 use zc_tui::app_locale::default_tui_copy;
 use zc_tui::app_mode_command::{filter_mode_options, mode_command_query, mode_description};
-use zc_tui::app_model::QueuedInput;
+use zc_tui::app_model::{QueuedInput, TimelineMessage, TimelineStatus};
 use zc_tui::app_queued_inputs::{QueuedInputPanel, queued_input_panel};
 use zc_tui::app_sidebar::{SidebarTone, todo_lines};
 
+use crate::chat_compact::separator_row;
 use crate::chat_state::{Conversation, Item, Phase, Reply, compact_count, seconds};
 use crate::chat_subagent::{SubagentRow, SubagentRowStatus};
 use crate::chat_tool_view::reply_rows;
@@ -48,7 +50,7 @@ pub const SPINNER_FRAMES: [&str; 10] = [
 pub const SPINNER_FRAME_MS: u64 = 80;
 
 /// The slash commands of the chat screen: name and what it does.
-pub const COMMANDS: [(&str, &str); 15] = [
+pub const COMMANDS: [(&str, &str); 17] = [
     ("/clear", "start a new session (alias of /new)"),
     ("/model", "show the models, or switch: /model <id>"),
     (
@@ -82,6 +84,11 @@ pub const COMMANDS: [(&str, &str); 15] = [
         "/fork",
         "list the checkpoints, or continue in a new session from one: /fork <id> or latest",
     ),
+    (
+        "/compact",
+        "Compact the current conversation: /compact [instructions] (not built into this build yet)",
+    ),
+    ("/compress", "alias of /compact"),
     (
         "/memory",
         "the built-in memory: /memory, WORDS, search WORDS, all WORDS, sessions, remember TEXT, last",
@@ -475,6 +482,10 @@ fn transcript(
                 );
                 out.push(Line::empty());
             }
+            Item::Compaction(timeline) => {
+                out.push(compaction_row(timeline, width, theme));
+                out.push(Line::empty());
+            }
         }
     }
     // The last margin row is not needed under the newest row.
@@ -482,6 +493,36 @@ fn transcript(
         out.pop();
     }
     (out, thoughts)
+}
+
+/// The separator row of a context compaction entry (the original's `CompactTimelineRow`): one
+/// cell of padding, then `chat_compact::separator_row` for the transcript's width; failed in the
+/// warning colour, running in the accent colour, the rest muted.
+pub fn compaction_row(timeline: &TimelineMessage, width: usize, theme: &Theme) -> Line {
+    let status = match timeline.status {
+        TimelineStatus::Started => CompactTimelineStatus::Started,
+        TimelineStatus::Retrying => CompactTimelineStatus::Retrying,
+        TimelineStatus::Skipped => CompactTimelineStatus::Skipped,
+        TimelineStatus::Completed => CompactTimelineStatus::Completed,
+        TimelineStatus::Failed => CompactTimelineStatus::Failed,
+        TimelineStatus::Interrupted => CompactTimelineStatus::Interrupted,
+    };
+    let role = match timeline.status {
+        TimelineStatus::Failed => Role::Warning,
+        TimelineStatus::Started | TimelineStatus::Retrying => Role::Accent,
+        _ => Role::TextMuted,
+    };
+    let text = separator_row(
+        status,
+        timeline.attempt.map(i64::from),
+        timeline.max_attempts.map(i64::from),
+        timeline.command.as_deref(),
+        width,
+    );
+    Line::new(vec![
+        Span::new(" ", theme.style(Role::Text)),
+        Span::new(text, theme.style(role)),
+    ])
 }
 
 /// Columns of text inside a row (one cell of padding on each side).
@@ -2072,7 +2113,10 @@ mod tests {
                 .map(|(name, _)| name)
                 .collect()
         };
-        assert_eq!(names("/c"), ["/clear", "/copy", "/continue"]);
+        assert_eq!(
+            names("/c"),
+            ["/clear", "/copy", "/continue", "/compact", "/compress"]
+        );
         assert_eq!(names("/"), COMMANDS.map(|(name, _)| name));
         assert!(names("/clear").is_empty());
         assert!(names("/model x").is_empty());
@@ -2150,10 +2194,11 @@ mod tests {
             act(KeyCode::Enter, "/", &ui),
             Some(SuggestAction::Run("/quit"))
         );
-        // A narrower list clamps the selection: "/c" lists /clear, /copy and /continue.
+        // A narrower list clamps the selection: "/c" lists /clear, /copy, /continue, /compact
+        // and /compress.
         assert_eq!(
             act(KeyCode::Tab, "/c", &ui),
-            Some(SuggestAction::Fill("/continue"))
+            Some(SuggestAction::Fill("/compress"))
         );
         // Other keys, keys with modifiers and inputs that are no command prefix pass through.
         assert_eq!(act(KeyCode::Char('x'), "/", &ui), None);

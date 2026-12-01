@@ -1,5 +1,100 @@
 # Lane t3 status
 
+## BRIEF-13 (2026-12-01): compaction on the screen (R23b part A), then the result fields
+
+### Part 1: R23b part A (DONE)
+
+- `crates/zc-tui/src/app_compact_timeline.rs`: the whole of app-compact-timeline.ts (command
+  text, local and payload entries, upsert, Ctrl-R retry command, failing the running entry,
+  error text, the two apply functions over `&mut Vec<Message>`). Pinned by
+  lanes/t3/compact_timeline_probe.ts (`./x js`); 4 tests.
+- Option: `ChatOptions::context_window` from `--context-window N` / `POLYBIUS_CONTEXT_WINDOW`
+  (lane t2's `parse_context_window_option`; the variable's error is prefixed
+  `POLYBIUS_CONTEXT_WINDOW: `; the flag wins over the variable). `Conversation::
+  context_window_option` makes `Conversation::context_window()` (sidebar window row, context
+  meter) the option's; `server_context_window()` is the server's.
+- Session: `ChatSession::compaction` (`SessionCompaction { policy: CompactPolicy, last_answer:
+  Option<AnswerUsage>, window_option, server_window }`); `set_context_window_option`,
+  `set_server_context_window` (the screen sets it before every launched turn and every
+  `/compact`), `context_window()`. A child gets the parent's windows and a fresh policy; `reset`
+  (new or reopened session) keeps the windows only.
+- Turn loop (chat_agent.rs): `policy.begin_turn()` at turn start; before EVERY request
+  `check_context` = `policy.decide(DecideInput { history: request (prefix included, normalized),
+  window, max_output: --max-tokens, last_answer: the session's last usage at the index of the
+  request's newest assistant message })`; rapid refill blocked -> the turn fails with
+  `rapid_refill_error_text()`; due -> `chat_agent::compact(CompactCall { session, trigger:
+  CompactTrigger::Auto(decision), history })`. `run_step` clears `last_answer` at its start and
+  sets it at `FinishStep` (input, output, total of `step_usage`). `tool_batch_done()` after each
+  finished tool batch. A failed step whose message `is_context_overflow` accepts ->
+  `take_reactive_attempt()` -> `compact(.., Reactive, ..)` -> the turn fails with
+  `MODEL_CONTEXT_EXCEEDED_FINISH_MESSAGE`; any other failure keeps the endpoint's text.
+- THE ONE FUNCTION part B fills: `chat_agent::compact(CompactCall) -> CompactOutcome`; today
+  only `CompactOutcome::NotBuilt`. The screen's line: `compact_not_built_text(trigger, window)`
+  (prefix `COMPACT_NOT_BUILT` = "Context compaction is not built into this build yet"): automatic
+  (once per turn, not an error, names count, source, threshold, window; the turn goes on),
+  reactive (then the overflow failure), manual ("/compact changed nothing.").
+- Commands: `/compact [instructions]` and `/compress` (any case, `parse_compact_command`) are
+  caught at the top of `App::command` (typed or picked from the command panel): while a turn
+  runs they are queued (`queue_input`, ticket `None`: no ledger row), else `chat::compact_command
+  (line, chat, session, prefix) -> Option<TurnEnd>`: no message row; `Conversation::
+  begin_compaction(command)` (a running `Item::Compaction`), `compact(.., Manual { instructions
+  }, ..)`, NotBuilt -> `fail_compaction(reason)` + an error notice (the original's lastError),
+  `Some(TurnEnd::Failed(reason))`. A dequeued `/compact` runs the same and the queue behind it
+  follows that end (`after_turn`). Input history records the line (submit's slash path). Listed
+  in `COMMANDS` (after /fork) and in `/help`.
+- Ctrl-R (D6.6, app-keyboard.ts): with a failed or interrupted entry
+  (`Conversation::retry_compact_command`) it runs that command again; while a turn runs the
+  status says `Agent is still responding.`.
+- Separator row: `Item::Compaction(Box<TimelineMessage>)`, drawn by `chat_view::compaction_row`
+  (one cell padding + `chat_compact::separator_row` for the transcript text width; failed in the
+  warning colour, started/retrying accent, else muted; one empty row after). Not sent
+  (`history_messages`), no reminder entry, not saved (part B).
+
+Tests (agent_loop 45 -> 49, `mod compaction`; scripted model, scratch directory, saving off):
+- `the_check_before_every_request_compacts_at_170800_on_a_204800_window`: a 3-request turn
+  (TodoRead, TodoRead, answer), no --max-tokens, server window 204,800; the second answer's usage
+  200,000 + 100 gives one line (count = usage + the estimate of what follows it); usage set to
+  170,800 - estimate - 1 gives none, to 170,800 - estimate gives exactly `holds 170800 tokens
+  ... threshold of 170800 for a window of 204800`; every turn completes with 3 requests.
+- `the_context_window_option_moves_the_threshold_the_sidebar_and_the_meter`: parse cases ("0",
+  "+5", "8k" refused with t2's text; "8192"; variable 4096; flag 9000 over the variable; bad
+  variable prefixed); option 180,000 -> threshold 146,000: the usage at 146,000 compacts with it
+  and not without; meter `18K (9%)` -> `18K (10%)`; painted sidebar row `180K tokens`.
+- `an_overflowing_request_fails_the_turn_with_the_originals_text`: llama.cpp's 400 body ->
+  `TurnEnd::Failed("Model request exceeded the provider context window.")`, 1 request, the
+  reactive line, the reply's phase Failed with that text; a 400 "bad things" keeps its text.
+- `compact_commands_draw_the_separator_row_and_say_they_are_not_built`: "/compactx" and "hello"
+  are no command; "  /Compress keep it short " -> items [Compaction failed (command `/compact keep
+  it short`, reason, trigger manual, `local-compact-N`), error Notice]; not in the history; retry
+  command; painted at 85 columns without sidebar (transcript text 80): the failed row
+  `... Context compression failed | Ctrl-R to retry /compact keep it short ...` and t2's pinned
+  completed row (27 dashes, " Context compressed ", 27 dashes).
+Control: with the due branch of `check_context` and the overflow arm disabled, 3 of the 4 fail
+(the command test is independent); restored 4/4.
+chat_view tests: the command list's "/c" expectations updated for /compact and /compress.
+
+Counts: `-p polybius` lib 107, agent_loop 49, approval 23, bash_tool 19, file_tools 3,
+home_file 3, tools 3: all passed. `-p zc-tui app_compact_timeline` 4 passed. `clippy-mine -p
+polybius` and `-p zc-tui` 0 findings, `fmt-mine` clean, 0 non-ASCII characters in the 7 touched
+files.
+
+Deviations (with reason):
+- The not-built line is the screen's own text (nothing to port: the original has the call).
+- A queued `/compact` has no session-input ledger row (it is a command; part B decides the
+  row of its command turn).
+- A reopened session restores no answer usage: until its first answer the check estimates
+  (the original reads the persisted usage of the newest assistant message).
+- `attempt`/`maxAttempts` of a timeline entry are whole counts (app_model's type).
+- The separator row is sized to the transcript's text width (the original passes the
+  terminal width to a box with one cell of padding on each side).
+
+Not verified: the App paths without a terminal test (queueing a `/compact` behind a running
+turn, Ctrl-R, the prefix built for `compact_command`): built, compiled, not run.
+
+### Part 2: R17b and R20 item 8 (NOT STARTED: stopped at the end of part 1 on context)
+
+The facts and the plan are in BRIEF-12 part 2 below; nothing of it was changed or begun.
+
 ## BRIEF-12 (2026-12-01): checkpoints, /rewind and /fork on the screen; result fields
 
 ### Part 1: R22 and the R21 calls (DONE)

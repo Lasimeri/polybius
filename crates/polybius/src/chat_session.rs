@@ -51,6 +51,7 @@ use zc_core::permission::service::PermissionService;
 use zc_core::runtime::helpers::runtime_reminders::ReminderHistoryEntry;
 use zc_core::tool::types::ToolSessionStore;
 
+use crate::chat_compact::{CompactPolicy, LastAnswerUsage, context_window};
 use crate::chat_memory::Memory;
 use crate::chat_store::{ScreenStore, SessionFacts};
 use zc_core::tool::types::ReadFileStateMap;
@@ -204,6 +205,68 @@ pub struct ChatSession {
     /// asked for none it did not expect. A child session's are off (the original generates
     /// titles for root interactive sessions only).
     pub titles: Arc<SessionTitles>,
+    /// Context compaction (R23b part A): the automatic policy (its failures in a row last across
+    /// turns), the newest answer's usage, the windows. A child session gets its own policy and
+    /// the parent's windows.
+    pub compaction: Arc<Mutex<SessionCompaction>>,
+}
+
+/// The token usage the endpoint reported for the newest answer of the history (`toTokenUsageInfo`:
+/// absent counts are 0, the total only when sent).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AnswerUsage {
+    /// Input tokens.
+    pub input: u64,
+    /// Output tokens.
+    pub output: u64,
+    /// The total, when the endpoint sent one.
+    pub total: Option<u64>,
+}
+
+impl AnswerUsage {
+    /// The usage as the compaction check reads it, for the answer at `message_index` of the
+    /// request's history.
+    pub fn at(self, message_index: usize) -> LastAnswerUsage {
+        LastAnswerUsage {
+            message_index,
+            input_tokens: self.input,
+            output_tokens: self.output,
+            total_tokens: self.total,
+        }
+    }
+}
+
+/// The context compaction state of a session.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionCompaction {
+    /// `CompactPolicy`: the failures in a row, the turn's rapid-refill tracking, the step's
+    /// reactive attempt.
+    pub policy: CompactPolicy,
+    /// The usage of the newest answer the session's history ends its answers with: set when a
+    /// model step finishes with usage, cleared when one ends without (stopped, failed), by a new
+    /// or reopened session (the screen restores no usage: the next check estimates) and, in part
+    /// B, by a compaction.
+    pub last_answer: Option<AnswerUsage>,
+    /// `--context-window` / `POLYBIUS_CONTEXT_WINDOW`.
+    pub window_option: Option<u64>,
+    /// The server's window for the screen's model.
+    pub server_window: Option<u64>,
+}
+
+impl SessionCompaction {
+    /// The window of the check: the option, else the server's, else 200,000.
+    pub fn window(&self) -> u64 {
+        context_window(self.window_option, self.server_window)
+    }
+
+    /// The same windows, nothing else (a child session's start, a new session).
+    pub fn windows_only(&self) -> SessionCompaction {
+        SessionCompaction {
+            window_option: self.window_option,
+            server_window: self.server_window,
+            ..SessionCompaction::default()
+        }
+    }
 }
 
 /// A queued prompt's row in the session-input ledger (`ScreenStore::admit_queued_prompt`): the
@@ -347,7 +410,31 @@ impl ChatSession {
             exec_options: Arc::new(crate::chat_tools_exec::screen_adapter_options),
             prompt_ledger: Arc::default(),
             titles: Arc::default(),
+            compaction: Arc::default(),
         }
+    }
+
+    /// The session's context compaction state (R23b part A).
+    pub fn compaction(&self) -> std::sync::MutexGuard<'_, SessionCompaction> {
+        self.compaction
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// The window `--context-window` / `POLYBIUS_CONTEXT_WINDOW` set (`None`: the server's).
+    pub fn set_context_window_option(&self, window: Option<u64>) {
+        self.compaction().window_option = window;
+    }
+
+    /// The window the server reported for the screen's model (`meta.n_ctx`), set before each
+    /// turn the screen opens.
+    pub fn set_server_context_window(&self, window: Option<u64>) {
+        self.compaction().server_window = window;
+    }
+
+    /// The window the compaction check works against (`chat_compact::context_window`).
+    pub fn context_window(&self) -> u64 {
+        self.compaction().window()
     }
 
     /// The session's first prompts get a generated title through `transport` (the screen:
@@ -628,6 +715,7 @@ impl ChatSession {
             exec_options: self.exec_options.clone(),
             prompt_ledger: Arc::default(),
             titles: Arc::default(),
+            compaction: Arc::new(Mutex::new(self.compaction().windows_only())),
         }
     }
 
@@ -807,6 +895,9 @@ impl ChatSession {
         self.reminder_history = Arc::new(Mutex::new(Vec::new()));
         self.agent_listing = Arc::new(Mutex::new(Vec::new()));
         self.read_file_state = Arc::new(Mutex::new(ReadFileStateMap::new()));
+        // A new session: a fresh compaction policy and no usage; the windows stay.
+        let windows = self.compaction().windows_only();
+        self.compaction = Arc::new(Mutex::new(windows));
         self.env_info = env_info(&self.working_directory);
         self.current_date = current_date();
         self.skill_outcome = self

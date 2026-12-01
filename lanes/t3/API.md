@@ -235,6 +235,25 @@ pub trait ApprovalPrompter: Send + Sync {
   a reply's first `subagent_message` reminder into `Item::SubagentMessage` and formats a mid-turn
   one with `SubagentReplySteer`.
 
+## 6e. Context compaction, part A (BRIEF-13, R23b)
+
+- `chat_agent::compact(CompactCall { session, trigger, history }) -> CompactOutcome`: the ONE
+  call of the screen's compaction (automatic, reactive, `/compact`). Today `NotBuilt` only;
+  part B adds the outcomes and fills it. `CompactTrigger::{Auto(Decision), Reactive, Manual {
+  instructions }}`; `compact_not_built_text(trigger, window)`, prefix `COMPACT_NOT_BUILT`.
+- `ChatSession::compaction()` (`SessionCompaction { policy, last_answer, window_option,
+  server_window }`, `window()`), `set_context_window_option`, `set_server_context_window`,
+  `context_window()`; `AnswerUsage::at(message_index) -> LastAnswerUsage`.
+- Turn loop: `policy.begin_turn()`; before every request `check_context` (decide, rapid refill,
+  `compact`); `run_step` keeps the step's usage in `last_answer`; `tool_batch_done()` after each
+  tool batch; an overflow -> `take_reactive_attempt()`, `compact(Reactive)`, then
+  `MODEL_CONTEXT_EXCEEDED_FINISH_MESSAGE` (part B: retry the same request after a compaction).
+- `chat::compact_command(line, chat, session, prefix) -> Option<TurnEnd>`; `ChatOptions::
+  context_window`; `Conversation::{context_window_option, server_context_window,
+  begin_compaction, fail_compaction, retry_compact_command}`; `Item::Compaction(Box<
+  TimelineMessage>)` (not sent, not saved yet); `chat_view::compaction_row`.
+- zc-tui `app_compact_timeline`: the original's timeline helpers (see the file).
+
 ## 7. Memory (coordinator's `chat_memory`)
 
 - `ChatSession::with_memory(memory)`; `ChatSession::new` keeps it off (no test can open the user's

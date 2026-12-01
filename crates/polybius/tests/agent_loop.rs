@@ -5129,3 +5129,349 @@ mod sessions {
         }
     }
 }
+
+/// R23b part A (BRIEF-13): the context window option, the check before every request, the
+/// overflow text, `/compact` with its separator row. The compaction call itself is part B; until
+/// then the screen says in one line that it is not built.
+mod compaction {
+    use super::*;
+    use polybius::chat::{compact_command, parse_args};
+    use polybius::chat_agent::COMPACT_NOT_BUILT;
+    use polybius::chat_compact::separator_row;
+    use polybius::chat_state::compact_count;
+    use polybius::chat_view::{context_label, metrics};
+    use zc_contracts::compact::index::CompactTimelineStatus;
+    use zc_tui::app_model::{TimelineMessage, TimelineStatus};
+
+    /// The original's failure text of a request larger than the window (lanes/t2 probe C3).
+    const OVERFLOW: &str = "Model request exceeded the provider context window.";
+
+    fn todo_read(id: &str, input: u64, output: u64) -> Canned {
+        let mut body = delta(json!({"role": "assistant", "tool_calls": [{
+            "index": 0, "id": id, "type": "function",
+            "function": {"name": "TodoRead", "arguments": "{}"}
+        }]}));
+        body.push_str(&finish("tool_calls", input, output, json!(null)));
+        sse(body)
+    }
+
+    fn answer() -> Canned {
+        let mut body = delta(json!({"role": "assistant", "content": "done"}));
+        body.push_str(&finish("stop", 300, 2, json!(null)));
+        sse(body)
+    }
+
+    /// The not-built lines among the events.
+    fn not_built(rx: &zc_rt::Mailbox<NetEvent>) -> Vec<String> {
+        let mut out = Vec::new();
+        while let Some(event) = rx.try_recv() {
+            if let NetEvent::Notice { text, error } = event
+                && text.starts_with(COMPACT_NOT_BUILT)
+            {
+                assert!(!error, "the automatic line is no error: {text}");
+                out.push(text);
+            }
+        }
+        out
+    }
+
+    /// One turn of three requests on a 204,800 server (no `--max-tokens`): TodoRead, TodoRead,
+    /// the answer. The second answer reports `usage` (input, output); the check before the third
+    /// request is the first with two answered rounds. Returns the end, the requests sent and the
+    /// not-built lines.
+    fn three_steps(
+        name: &str,
+        usage: (u64, u64),
+        option: Option<u64>,
+    ) -> (TurnEnd, usize, Vec<String>) {
+        let dir = scratch(name);
+        let fetch = CannedFetch::new(vec![
+            todo_read("call_1", 1_000, 10),
+            todo_read("call_2", usage.0, usage.1),
+            answer(),
+        ]);
+        let (tx, rx) = mailbox();
+        let mut turn = spec(
+            &dir,
+            fetch.clone(),
+            vec![user_message("go")],
+            tx,
+            CancelToken::new(),
+        );
+        turn.sampling.max_tokens = None;
+        turn.tools
+            .session()
+            .set_server_context_window(Some(204_800));
+        turn.tools.session().set_context_window_option(option);
+        let end = run_turn(turn);
+        (end, fetch.requests().len(), not_built(&rx))
+    }
+
+    /// The count a not-built line names.
+    fn held(text: &str) -> u64 {
+        let after = text.split("holds ").nth(1).expect("a count");
+        after.split(' ').next().unwrap().parse().expect("a number")
+    }
+
+    fn auto_line(tokens: u64, threshold: u64, window: u64) -> String {
+        format!(
+            "{COMPACT_NOT_BUILT}: the context holds {tokens} tokens (the last answer's usage), at or \
+             above the threshold of {threshold} for a window of {window}; the turn goes on without it."
+        )
+    }
+
+    #[test]
+    fn the_check_before_every_request_compacts_at_170800_on_a_204800_window() {
+        // Far above: one line for the turn, which goes on to its answer. The count is the second
+        // answer's input + output plus the estimate of what follows it (its tool result).
+        let (end, requests, lines) = three_steps("compact-above", (200_000, 100), None);
+        assert_eq!((end, requests), (TurnEnd::Complete, 3));
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        let tokens = held(&lines[0]);
+        let after = tokens - 200_100;
+        assert!(
+            after > 0 && after < 1_000,
+            "estimate after the answer: {after}"
+        );
+        assert_eq!(lines[0], auto_line(tokens, 170_800, 204_800));
+
+        // One token below the threshold: nothing; exactly at it: due.
+        let below = 170_800 - after - 1;
+        let (end, requests, lines) = three_steps("compact-below", (below - 10, 10), None);
+        assert_eq!((end, requests, lines.len()), (TurnEnd::Complete, 3, 0));
+        let (end, _, lines) = three_steps("compact-at", (below + 1 - 10, 10), None);
+        assert_eq!(end, TurnEnd::Complete);
+        assert_eq!(lines, [auto_line(170_800, 170_800, 204_800)]);
+    }
+
+    #[test]
+    fn the_context_window_option_moves_the_threshold_the_sidebar_and_the_meter() {
+        let none = |_: &str| None;
+        let strings = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(parse_args(&[], none).unwrap().context_window, None);
+        assert_eq!(
+            parse_args(&strings(&["--context-window", "8192"]), none)
+                .unwrap()
+                .context_window,
+            Some(8192)
+        );
+        for refused in ["0", "+5", "8k"] {
+            let error = parse_args(&strings(&["--context-window", refused]), none).unwrap_err();
+            assert_eq!(
+                error,
+                format!(
+                    "--context-window wants a positive whole number of tokens, not \"{refused}\""
+                )
+            );
+        }
+        let env = |name: &str| (name == "POLYBIUS_CONTEXT_WINDOW").then(|| "4096".to_string());
+        assert_eq!(parse_args(&[], env).unwrap().context_window, Some(4096));
+        assert_eq!(
+            parse_args(&strings(&["--context-window", "9000"]), env)
+                .unwrap()
+                .context_window,
+            Some(9000)
+        );
+        let bad = |name: &str| (name == "POLYBIUS_CONTEXT_WINDOW").then(|| "8k".to_string());
+        assert!(
+            parse_args(&[], bad)
+                .unwrap_err()
+                .starts_with("POLYBIUS_CONTEXT_WINDOW: ")
+        );
+
+        // 180,000: threshold 180,000 - 21,000 - 13,000 = 146,000. The same usage compacts with
+        // the option and not without it.
+        let (_, _, lines) = three_steps("compact-option-above", (200_000, 100), Some(180_000));
+        let after = held(&lines[0]) - 200_100;
+        let usage = (146_000 - after - 10, 10);
+        let (end, _, lines) = three_steps("compact-option-at", usage, Some(180_000));
+        assert_eq!(end, TurnEnd::Complete);
+        assert_eq!(lines, [auto_line(146_000, 146_000, 180_000)]);
+        let (_, _, lines) = three_steps("compact-option-off", usage, None);
+        assert!(lines.is_empty(), "{lines:?}");
+
+        // The sidebar's window row and the meter follow the option, over the server's window.
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        chat.apply(NetEvent::Models(Ok(vec![ModelInfo {
+            id: "m".to_string(),
+            llama_cpp: true,
+            context_window: Some(204_800),
+        }])));
+        let (turn, _) = chat.begin_turn("hi", &[]);
+        chat.apply(NetEvent::Delta {
+            turn,
+            millis: 5,
+            delta: Delta::Usage {
+                prompt_tokens: 18_000,
+                completion_tokens: 0,
+            },
+        });
+        assert_eq!(context_label(&chat), "18K (9%)");
+        chat.context_window_option = Some(180_000);
+        assert_eq!(chat.context_window(), Some(180_000));
+        assert_eq!(chat.server_context_window(), Some(204_800));
+        assert_eq!(context_label(&chat), "18K (10%)");
+        let painted = screen(&chat, &Ui::default(), 150, 40);
+        let window = format!("{} tokens", compact_count(180_000));
+        assert!(
+            painted
+                .iter()
+                .any(|line| line.contains("window") && line.contains(&window)),
+            "{painted:#?}"
+        );
+    }
+
+    #[test]
+    fn an_overflowing_request_fails_the_turn_with_the_originals_text() {
+        let dir = scratch("compact-overflow");
+        let llama = json!({"error": {
+            "code": 400,
+            "message": "request (210000 tokens) exceeds the available context size (204800 tokens), try increasing it",
+            "type": "exceed_context_size_error"
+        }})
+        .to_string();
+        let refused = |body: &str| {
+            Canned::response(
+                400,
+                "Bad Request",
+                &[("content-type", "application/json")],
+                body,
+            )
+        };
+        let fetch = CannedFetch::new(vec![refused(&llama)]);
+        let (tx, rx) = mailbox();
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        let (_, messages) = chat.begin_turn("go", &[]);
+        let turn = spec(&dir, fetch.clone(), messages, tx, CancelToken::new());
+        turn.tools
+            .session()
+            .set_server_context_window(Some(204_800));
+        let end = run_turn(turn);
+        assert_eq!(end, TurnEnd::Failed(OVERFLOW.to_string()));
+        assert_eq!(fetch.requests().len(), 1);
+        let mut lines = Vec::new();
+        while let Some(event) = rx.try_recv() {
+            if let NetEvent::Notice { text, .. } = &event
+                && text.starts_with(COMPACT_NOT_BUILT)
+            {
+                lines.push(text.clone());
+            }
+            chat.apply(event);
+        }
+        assert_eq!(
+            lines,
+            [format!(
+                "{COMPACT_NOT_BUILT}: the request exceeded the provider's context window of \
+                 204800, so the turn ends."
+            )]
+        );
+        let Some(Item::Reply(reply)) = chat
+            .items
+            .iter()
+            .find(|item| matches!(item, Item::Reply(_)))
+        else {
+            panic!("a reply: {:?}", chat.items);
+        };
+        assert_eq!(reply.phase, Phase::Failed(OVERFLOW.to_string()));
+
+        // A refusal that is no overflow keeps the endpoint's text and asks for no compaction.
+        let fetch = CannedFetch::new(vec![refused(r#"{"error":{"message":"bad things"}}"#)]);
+        let (tx, rx) = mailbox();
+        let end = run_turn(spec(
+            &dir,
+            fetch,
+            vec![user_message("go")],
+            tx,
+            CancelToken::new(),
+        ));
+        let TurnEnd::Failed(text) = end else {
+            panic!("a failure: {end:?}");
+        };
+        assert!(text.contains("bad things") && text != OVERFLOW, "{text}");
+        assert!(not_built(&rx).is_empty());
+    }
+
+    #[test]
+    fn compact_commands_draw_the_separator_row_and_say_they_are_not_built() {
+        let dir = scratch("compact-command");
+        let session = ChatSession::new(dir.to_str().unwrap());
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        assert_eq!(compact_command("/compactx", &mut chat, &session, &[]), None);
+        assert_eq!(compact_command("hello", &mut chat, &session, &[]), None);
+        assert!(chat.items.is_empty());
+
+        let reason = format!("{COMPACT_NOT_BUILT}: /compact changed nothing.");
+        let end = compact_command("  /Compress keep it short ", &mut chat, &session, &[]);
+        assert_eq!(end, Some(TurnEnd::Failed(reason.clone())));
+        // No message row: the separator row (failed, with the command) and the error line.
+        let [
+            Item::Compaction(timeline),
+            Item::Notice { text, error: true },
+        ] = &chat.items[..]
+        else {
+            panic!("{:?}", chat.items);
+        };
+        assert_eq!(text, &reason);
+        assert_eq!(timeline.status, TimelineStatus::Failed);
+        assert_eq!(timeline.command.as_deref(), Some("/compact keep it short"));
+        assert_eq!(timeline.reason.as_deref(), Some(reason.as_str()));
+        assert_eq!(timeline.trigger.as_deref(), Some("manual"));
+        assert!(timeline.operation_id.starts_with("local-compact-"));
+        assert!(chat.history_messages().is_empty(), "the entry is not sent");
+        assert_eq!(
+            chat.retry_compact_command().as_deref(),
+            Some("/compact keep it short")
+        );
+
+        // Painted: 85 columns without the sidebar leave 80 for the transcript.
+        let ui = Ui {
+            sidebar: false,
+            ..Ui::default()
+        };
+        assert_eq!(metrics(85, false).text, 80);
+        let failed = separator_row(
+            CompactTimelineStatus::Failed,
+            None,
+            None,
+            Some("/compact keep it short"),
+            80,
+        );
+        assert!(
+            failed
+                .contains(" Context compression failed | Ctrl-R to retry /compact keep it short ")
+        );
+        let painted = screen(&chat, &ui, 85, 20);
+        assert!(
+            painted.iter().any(|line| line.trim() == failed),
+            "{painted:#?}"
+        );
+
+        // A completed entry: lane t2's pinned row for 80 columns.
+        chat.items.push(Item::Compaction(Box::new(TimelineMessage {
+            attempt: None,
+            command: None,
+            max_attempts: None,
+            message_id: None,
+            operation_id: "op".to_string(),
+            reason: None,
+            status: TimelineStatus::Completed,
+            trigger: Some("auto".to_string()),
+            type_: "context_compaction".to_string(),
+        })));
+        let dashes = "-".repeat(27);
+        let completed = format!("{dashes} Context compressed {dashes}");
+        let painted = screen(&chat, &ui, 85, 20);
+        assert!(
+            painted.iter().any(|line| line.trim() == completed),
+            "{painted:#?}"
+        );
+        // Ctrl-R still finds the failed one (the newest failed or interrupted entry).
+        assert_eq!(
+            chat.retry_compact_command().as_deref(),
+            Some("/compact keep it short")
+        );
+        // A second /compact fails its own new entry.
+        compact_command("/compact", &mut chat, &session, &[]);
+        assert_eq!(chat.retry_compact_command().as_deref(), Some("/compact"));
+    }
+}
