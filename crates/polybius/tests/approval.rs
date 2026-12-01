@@ -2511,4 +2511,311 @@ done
         assert!(listed.1.starts_with(summary), "{}", listed.1);
         s.finish(&session);
     }
+
+    /// The processes whose command line runs this test's stand-in script (the process table's
+    /// `/proc/<pid>/cmdline`), zombies included: the proof that none is left, also when none
+    /// was ever started.
+    fn running(s: &Stand) -> usize {
+        let script = s.root.join("server.sh").display().to_string();
+        fs::read_dir("/proc")
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| name.bytes().all(|b| b.is_ascii_digit()))
+            })
+            .filter_map(|entry| fs::read(entry.path().join("cmdline")).ok())
+            .filter(|cmdline| {
+                cmdline
+                    .split(|byte| *byte == 0)
+                    .any(|arg| arg == script.as_bytes())
+            })
+            .count()
+    }
+
+    /// A session on database `db` started as the screen starts one: the start mode of `args`
+    /// (`apply_start_mode` after `parse_args`), the servers (`App::new`), then the first tick's
+    /// `start_unasked_mcp`. Returns the session and the notices that tick adds.
+    fn screen_start(s: &Stand, db: &str, args: &[&str]) -> (ChatSession, Vec<String>) {
+        let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+        let options = polybius::chat::parse_args(&args, |_| None).unwrap();
+        let session =
+            ChatSession::new(s.work.to_str().unwrap()).with_store(ScreenStore::open(db).unwrap());
+        polybius::chat::apply_start_mode(&session, &options);
+        let session = s.start(session);
+        let notices = session.start_unasked_mcp();
+        (session, notices)
+    }
+
+    /// The notice of a server started without the question.
+    fn unasked(s: &Stand, label: &str) -> String {
+        format!(
+            "MCP server proj started from {} ({label}: not asked)",
+            s.work.join("zcode.json").display()
+        )
+    }
+
+    /// BRIEF-16 (the user's decision: yolo mode asks nothing). Build mode asks; `--yolo`,
+    /// `--mode guarded`, `--mode yolo` and a project whose stored mode is yolo start the
+    /// workspace server without the panel as "start once" with a notice row naming the server
+    /// and its file; the server's tools run; nothing is stored (a second session object in
+    /// build mode asks again, the store trusts nothing).
+    #[test]
+    fn yolo_at_start_starts_a_workspace_server_without_the_question() {
+        let s = stand("yolo-start");
+        s.declare(json!({}));
+        declare_in_workspace(&s, json!({}));
+        let db = s.root.join("sessions.sqlite").display().to_string();
+        let work = s.work.display().to_string();
+
+        // Build mode: the question waits, nothing runs.
+        let (build_mode, notices) = screen_start(&s, &db, &[]);
+        assert_eq!(build_mode.tui_mode(), CollaborationMode::Build);
+        assert!(notices.is_empty());
+        assert_eq!(build_mode.mcp_questions().len(), 1);
+        build_mode
+            .mcp
+            .as_ref()
+            .unwrap()
+            .wait_ready(&CancelToken::new())
+            .unwrap();
+        assert!(s.groups().is_empty(), "build mode started nothing");
+        build_mode.shut_down();
+
+        // `--yolo`: started unasked, the notice painted, no panel.
+        let (yolo, notices) = screen_start(&s, &db, &["--yolo"]);
+        assert!(yolo.yolo_on());
+        assert_eq!(notices, [unasked(&s, "yolo")]);
+        assert!(yolo.mcp_questions().is_empty());
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        for text in &notices {
+            chat.notice(text.clone(), false);
+        }
+        let panel = yolo.mcp_questions().first().map(|question| {
+            polybius::chat_approval::mcp_question_panel(
+                question,
+                polybius::chat_approval::MCP_QUESTION_DEFAULT,
+                panel_content_width(COLS, true),
+            )
+        });
+        assert!(panel.is_none(), "no question panel");
+        let screen = paint_screen(
+            &chat,
+            &Ui {
+                panel,
+                ..Ui::default()
+            },
+        );
+        // The long scratch path wraps: the notice's rows are read as one text.
+        let top = find(&screen, "MCP server proj started from ");
+        let painted = screen[top..top + 4]
+            .iter()
+            .map(|line| line.trim())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(painted.contains("(yolo: not asked)"), "{painted}");
+        assert!(
+            screen
+                .iter()
+                .all(|line| !line.contains("Start MCP server proj?"))
+        );
+        assert!(matches!(
+            chat.items.last(),
+            Some(Item::Notice { error: false, .. })
+        ));
+        let driven = drive_in(
+            &yolo,
+            vec![
+                tool_step("call_1", "mcp__proj__echo", &json!({"text": "unasked"})),
+                answer_step("Done."),
+            ],
+            Vec::new(),
+        );
+        assert_eq!(driven.end, TurnEnd::Complete);
+        assert_eq!(
+            tool_result(&driven.fetch, 1)["content"],
+            json!("echo: unasked")
+        );
+        assert_eq!(s.groups().len(), 1);
+        yolo.shut_down();
+
+        // Nothing is stored: the store trusts nothing, a second session object in build mode
+        // asks again.
+        assert!(
+            ScreenStore::open(&db)
+                .unwrap()
+                .trusted_workspace_servers(&work)
+                .is_empty()
+        );
+        let (second, notices) = screen_start(&s, &db, &[]);
+        assert!(notices.is_empty());
+        assert_eq!(second.mcp_questions().len(), 1);
+        second.shut_down();
+        assert_eq!(s.groups().len(), 1, "the second session started nothing");
+
+        // `--mode guarded` and `--mode yolo` count the same.
+        for (args, label) in [("guarded", "yolo"), ("yolo", "Unrestricted")] {
+            let (started, notices) = screen_start(&s, &db, &["--mode", args]);
+            assert_eq!(notices, [unasked(&s, label)], "--mode {args}");
+            started
+                .mcp
+                .as_ref()
+                .unwrap()
+                .wait_ready(&CancelToken::new())
+                .unwrap();
+            started.shut_down();
+        }
+        assert_eq!(s.groups().len(), 3);
+
+        // A project whose stored mode is the original's yolo counts the same.
+        let chooser =
+            ChatSession::new(s.work.to_str().unwrap()).with_store(ScreenStore::open(&db).unwrap());
+        polybius::chat::mode_command(&chooser, "yolo");
+        let (stored, notices) = screen_start(&s, &db, &[]);
+        assert_eq!(stored.tui_mode(), CollaborationMode::Yolo);
+        assert_eq!(notices, [unasked(&s, "Unrestricted")]);
+        stored
+            .mcp
+            .as_ref()
+            .unwrap()
+            .wait_ready(&CancelToken::new())
+            .unwrap();
+        assert_eq!(s.groups().len(), 4);
+        s.finish(&stored);
+        assert_eq!(running(&s), 0, "no stand-in left in the process table");
+    }
+
+    /// BRIEF-16: the mode keys pass the open question; Shift+Tab into build leaves it open, F5
+    /// (yolo) answers it as "start once"; switching back to build keeps the server running, a
+    /// `/new` starts it again unasked (it was answered in this run), a changed declaration
+    /// asks again in build mode and Shift+Tab into yolo answers that one.
+    #[test]
+    fn switching_to_yolo_while_the_question_waits_starts_the_server() {
+        use polybius::chat::mode_key;
+        let s = stand("yolo-switch");
+        s.declare(json!({}));
+        declare_in_workspace(&s, json!({}));
+        let session = ChatSession::new(s.work.to_str().unwrap());
+        session.set_mode(CollaborationMode::Plan);
+        let mut session = s.start(session);
+        assert_eq!(session.mcp_questions().len(), 1);
+        assert!(session.start_unasked_mcp().is_empty(), "plan mode asks");
+
+        // Shift+Tab: plan -> build, the question stays.
+        assert_eq!(
+            mode_key(&session, &key(KeyCode::BackTab)).as_deref(),
+            Some("Mode switched to Build.")
+        );
+        assert!(session.start_unasked_mcp().is_empty(), "build mode asks");
+        assert_eq!(session.mcp_questions().len(), 1);
+        assert_eq!(mode_key(&session, &key(KeyCode::Down)), None);
+
+        // F5 while the question waits: answered, started.
+        let status = mode_key(&session, &key(KeyCode::F(5))).unwrap();
+        assert!(status.starts_with("yolo ON:"), "{status}");
+        assert_eq!(session.start_unasked_mcp(), [unasked(&s, "yolo")]);
+        assert!(session.mcp_questions().is_empty());
+        assert!(session.start_unasked_mcp().is_empty(), "answered once");
+        session
+            .mcp
+            .as_ref()
+            .unwrap()
+            .wait_ready(&CancelToken::new())
+            .unwrap();
+        let first = s.groups();
+        assert_eq!(first.len(), 1);
+
+        // Back to build: the server keeps running.
+        assert_eq!(
+            mode_key(&session, &key(KeyCode::F(5))).as_deref(),
+            Some("yolo off: back to Build.")
+        );
+        assert!(session.start_unasked_mcp().is_empty());
+        assert_eq!(
+            polybius::chat::mcp_command(&session, "list"),
+            "MCP servers:\n- proj: connected via stdio; 2 tools"
+        );
+        assert!(living(&first) >= 1);
+        // The control of `running`: it sees a stand-in that runs (its line-reading subshells
+        // carry the same command line, hence at least one).
+        assert!(
+            running(&s) >= 1,
+            "the process table shows the running stand-in"
+        );
+
+        // `/new` in build: answered in this run, so started again without a question.
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        assert!(session_command("/new", "", &mut chat, &mut session, None));
+        assert!(session.mcp_questions().is_empty());
+        session
+            .mcp
+            .as_ref()
+            .unwrap()
+            .wait_ready(&CancelToken::new())
+            .unwrap();
+        assert_eq!(s.groups().len(), 2);
+
+        // A declaration not seen in this run asks again in build mode.
+        declare_in_workspace(&s, json!({"env": {"PROBE_FLAG": "1"}}));
+        assert!(session_command("/new", "", &mut chat, &mut session, None));
+        assert_eq!(session.mcp_questions().len(), 1);
+        assert!(session.start_unasked_mcp().is_empty());
+        assert_eq!(s.groups().len(), 2, "nothing started before the answer");
+
+        // Shift+Tab: build -> yolo (guarded) answers it.
+        assert_eq!(
+            mode_key(&session, &key(KeyCode::BackTab)).as_deref(),
+            Some("Mode switched to yolo.")
+        );
+        assert_eq!(session.start_unasked_mcp(), [unasked(&s, "yolo")]);
+        session
+            .mcp
+            .as_ref()
+            .unwrap()
+            .wait_ready(&CancelToken::new())
+            .unwrap();
+        assert_eq!(s.groups().len(), 3);
+        s.finish(&session);
+        assert_eq!(running(&s), 0, "no stand-in left in the process table");
+    }
+
+    /// BRIEF-16: a server refused in build mode stays refused in yolo and in Unrestricted, also
+    /// after `/new`; no process ever runs the stand-in.
+    #[test]
+    fn a_server_refused_in_build_mode_stays_refused_in_yolo() {
+        let s = stand("yolo-refused");
+        s.declare(json!({}));
+        declare_in_workspace(&s, json!({}));
+        let mut session = s.session();
+        assert_eq!(
+            answer(&session, &[KeyCode::Esc]),
+            "MCP server proj was not started."
+        );
+        let status = polybius::chat::mode_key(&session, &key(KeyCode::F(5))).unwrap();
+        assert!(status.starts_with("yolo ON:"), "{status}");
+        assert!(session.start_unasked_mcp().is_empty());
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        assert!(session_command("/new", "", &mut chat, &mut session, None));
+        assert!(session.mcp_questions().is_empty());
+        assert!(session.start_unasked_mcp().is_empty());
+        polybius::chat::mode_command(&session, "yolo");
+        assert_eq!(session.tui_mode(), CollaborationMode::Yolo);
+        assert!(session.start_unasked_mcp().is_empty());
+        session
+            .mcp
+            .as_ref()
+            .unwrap()
+            .wait_ready(&CancelToken::new())
+            .unwrap();
+        assert_eq!(
+            polybius::chat::mcp_command(&session, "list"),
+            "MCP servers:\n- proj: untrusted via stdio; 0 tools"
+        );
+        session.shut_down();
+        assert!(s.groups().is_empty(), "no server process was started");
+        assert_eq!(running(&s), 0, "no stand-in in the process table");
+        let _ = fs::remove_dir_all(&s.root);
+    }
 }

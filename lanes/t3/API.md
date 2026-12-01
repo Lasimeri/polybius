@@ -291,6 +291,12 @@ pub trait ApprovalPrompter: Send + Sync {
 - Screen: `chat::mcp_command(session, args)`, `chat::mcp_question_key(session, key, &mut
   choice)`, `chat_approval::{mcp_question_panel, mcp_question_key, MCP_QUESTION_DEFAULT,
   MCP_QUESTION_HELP}`, `Ui::mcp` (sidebar section `MCP`, polled every 1,000 ms in `tick`).
+- BRIEF-16 (yolo asks nothing): `ChatSession::start_unasked_mcp() -> Vec<String>` answers every
+  open question "start once" (run memory only, nothing stored) when `tui_mode()` is guarded or
+  yolo, else returns nothing; notice `MCP server <name> started from <file> (<screen label>: not
+  asked)`. `App::tick` calls it before every draw (catches start, `/new`, reopen, every mode
+  switch path). `chat::mode_key(session, key) -> Option<String>` = Shift+Tab and F5 (status to
+  flash); `App::key` gives it the key before the MCP question, so the mode keys pass the panel.
 
 ## 7. Memory (coordinator's `chat_memory`)
 

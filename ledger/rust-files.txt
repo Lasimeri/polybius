@@ -4,6 +4,7 @@ crates/polybius/src/chat_agent.rs
 crates/polybius/src/chat_approval.rs
 crates/polybius/src/chat_client.rs
 crates/polybius/src/chat_compact.rs
+crates/polybius/src/chat_config.rs
 crates/polybius/src/chat_home.rs
 crates/polybius/src/chat_mcp.rs
 crates/polybius/src/chat_memory.rs

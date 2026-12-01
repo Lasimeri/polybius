@@ -306,6 +306,8 @@ dependencies = [
  "zc-json",
  "zc-libs",
  "zc-net",
+ "zc-provider",
+ "zc-provider-node",
  "zc-regex",
  "zc-rt",
  "zc-schema",

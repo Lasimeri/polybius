@@ -1,5 +1,60 @@
 # Lane t3 status
 
+## BRIEF-16 (2026-12-01): yolo mode asks nothing about MCP servers either (DONE; STOP: report)
+
+- chat_session.rs `ChatSession::start_unasked_mcp() -> Vec<String>`: when `tui_mode()` is
+  Guarded (the yolo switch) or Yolo (Unrestricted), every question still open in
+  `mcp_questions()` is answered through `answer_mcp(name, StartOnce)`: the server connects on
+  its thread, this run's `McpLaunch` answers keep it (started again after `/new` in every mode,
+  as "start once"), the store gets nothing. A server refused in this run is filtered out of
+  `mcp_questions()` and stays stopped; a stored "always" never has a question. Build, edit and
+  plan (plan on top of guarded included: `tui_mode()` is Plan) return nothing and keep the
+  question. One notice per started server: `MCP server <name> started from <file> (<label>: not
+  asked)`, label from `chat_view::screen_mode_label` (`yolo` or `Unrestricted`).
+- chat.rs `App::tick` calls it on every pass of the loop (tick runs before draw), each text a
+  `chat.notice(text, false)`, the choice reset to `MCP_QUESTION_DEFAULT`, the sidebar re-polled.
+  One call site covers the start (`--yolo`, `--mode guarded|yolo`, `POLYBIUS_MODE`, the
+  project's stored mode, a reopened session's mode), `/new` and the other resets, and every
+  switch path (F5, Shift+Tab, `/mode`, `/yolo`, ExitPlanMode on the turn's thread: picked up
+  within the loop's 33/200 ms wait).
+- chat.rs `pub fn mode_key(session, key) -> Option<String>`: the Shift+Tab and F5 handling moved
+  out of `App::key` unchanged; `App::key` now gives a key to it BEFORE the MCP question (decision:
+  before, the open question swallowed every key, so no switch was possible while it waited; the
+  question uses only Up, Down, Enter, Esc). Tool approvals still take every key first.
+- `/help`, the `/yolo` summary, the yolo flash texts and `/mode` texts promise no MCP question:
+  unchanged.
+- Deviation in wording: the brief says "a dim notice row"; the screen has no dim notice. It is
+  `notice(text, false)`, painted in the Warning role like every non-error notice and like the
+  other MCP notices (the same call BRIEF-15 used for its "dim" diagnostics).
+- Coupling: `start_unasked_mcp` recognises a started server by lane t2's answer text starting
+  with `Starting MCP server ` (the other answer, `MCP server is not waiting for an answer`,
+  means `/mcp connect` on its thread started it first and gave its own notice). A change of that
+  text in chat_mcp.rs drops the yolo notice; the tests below would fail.
+- Tests (approval.rs `mod mcp`, +3, helpers `running` = processes whose `/proc/<pid>/cmdline`
+  runs the test's stand-in script, `screen_start` = `parse_args` + `apply_start_mode` +
+  `start_mcp` + `start_unasked_mcp` on a scratch database, as `App::new` and its first tick):
+  `yolo_at_start_starts_a_workspace_server_without_the_question` (build asks and starts nothing;
+  `--yolo`: notice, no panel, painted notice row, `mcp__proj__echo` runs in a turn; store trusts
+  nothing and a second session object in build mode asks; `--mode guarded` -> `(yolo: not
+  asked)`, `--mode yolo` -> `(Unrestricted: not asked)`; project's stored mode yolo -> started),
+  `switching_to_yolo_while_the_question_waits_starts_the_server` (plan asks; Shift+Tab -> build
+  asks, Down is not a mode key; F5 answers once; F5 off keeps it running and connected, control
+  `running >= 1`; `/new` in build starts it again unasked; a changed declaration asks in build;
+  Shift+Tab -> yolo answers it), `a_server_refused_in_build_mode_stays_refused_in_yolo` (Esc,
+  F5, `/new`, `/mode yolo`: never started, `/mcp list` untrusted, no spawn in the log). Every
+  test ends with 0 living members of the stand-ins' process groups and `running == 0`.
+- Checks (2026-12-01): `ZC_LANE=t3 ./x mine -p polybius` 0 diagnostics (whole build 0 errors,
+  0 warnings); `clippy-mine -p polybius` 0 findings; fmt-mine applied; 0 non-ASCII bytes in
+  chat.rs, chat_session.rs, approval.rs. `ZC_LANE=t3 ./x test -p polybius --no-fail-fast`: lib
+  124, agent_loop 62, approval 36 passed + 1 ignored (R-MCP-1), bash_tool 20, file_tools 3,
+  home_file 3, tools 3: 251 passed, 0 failed, 1 ignored (was 248). `./x test -p polybius --test
+  approval -- mcp::` 5 runs in a row: 12 passed, 0 failed, 1 ignored each (1.56 to 1.58 s);
+  afterwards 0 processes with an `approval-mcp-*/server.sh` command line.
+- Not verified: no painted App (the tick and key routing are covered through `start_unasked_mcp`
+  and `mode_key`, which they call; the order "mode keys before the question" in `App::key` is not
+  under test); no run on a live model or a real terminal; ExitPlanMode into guarded while a
+  question waits is not run (it reaches the same tick call).
+
 ## BRIEF-15 (2026-12-01): MCP on the screen (R26 of lane t2)
 
 ### Part 1: the core (DONE)

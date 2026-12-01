@@ -15,7 +15,8 @@
 //! [`ChatSession::start_mcp`], start again with every new or reopened session (`reset`), stop
 //! with `shut_down`; a child session borrows its parent's. The question before a
 //! workspace-declared server starts (decision O2) is answered through
-//! [`ChatSession::mcp_questions`] and [`ChatSession::answer_mcp`].
+//! [`ChatSession::mcp_questions`] and [`ChatSession::answer_mcp`]; with the yolo switch on or in
+//! Unrestricted nothing asks ([`ChatSession::start_unasked_mcp`], BRIEF-16).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -580,6 +581,40 @@ impl ChatSession {
             answers.push((name.to_string(), question.digest, answer));
         }
         mcp.answer(name, answer, self.store.as_ref())
+    }
+
+    /// BRIEF-16, THE USER'S DECISION (yolo mode asks nothing; O2 is not in the original): with
+    /// the yolo switch on (the original's guarded mode) or in Unrestricted (the original's yolo)
+    /// every workspace server still waiting for the user's word is answered "start once": it
+    /// starts, this run remembers it as the answer does (again after `/new`, in every mode), and
+    /// nothing is stored. A server refused in this run is no longer among
+    /// [`ChatSession::mcp_questions`] and stays stopped; a stored "always" never asks. In build,
+    /// edit and plan mode (plan on top of guarded included) the questions stay open and this
+    /// returns nothing. Returns one notice per started server: `MCP server <name> started from
+    /// <file> (<screen mode label>: not asked)`. The screen calls it at every tick, before the
+    /// draw, so that a start in those modes, a switch into them by any path (F5, Shift+Tab,
+    /// `/mode`, `/yolo`, ExitPlanMode, a reopened session's mode) and a new session's servers
+    /// never show the panel.
+    pub fn start_unasked_mcp(&self) -> Vec<String> {
+        let mode = self.tui_mode();
+        if !matches!(mode, CollaborationMode::Guarded | CollaborationMode::Yolo) {
+            return Vec::new();
+        }
+        let label = crate::chat_view::screen_mode_label(mode);
+        self.mcp_questions()
+            .into_iter()
+            .filter_map(|question| {
+                // `McpSession::answer` starts it, or says it no longer waits (`/mcp connect`
+                // on its thread started it first; that answer is its own notice).
+                let text = self.answer_mcp(&question.name, WorkspaceServerAnswer::StartOnce);
+                text.starts_with("Starting MCP server ").then(|| {
+                    format!(
+                        "MCP server {} started from {} ({label}: not asked)",
+                        question.name, question.file
+                    )
+                })
+            })
+            .collect()
     }
 
     /// The session's context compaction state (R23b part A).

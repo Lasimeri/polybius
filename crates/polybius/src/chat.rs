@@ -739,6 +739,36 @@ pub fn mcp_question_key(
     Some(Some(session.answer_mcp(&question.name, answer)))
 }
 
+/// The mode keys outside a tool approval: Shift+Tab cycles the permission mode
+/// (`isModeSwitchKey`: plan, build, guarded, yolo) and F5 toggles yolo (THE USER'S ORDER:
+/// guarded mode); both remember the project's mode. Returns the status to flash, which names the
+/// mode with the screen's label (`yolo` for guarded, `Unrestricted` for the original's yolo), or
+/// `None` for any other key. The screen gives them this before the MCP server question
+/// (BRIEF-16: switching into yolo or Unrestricted while a question waits answers it, see
+/// [`ChatSession::start_unasked_mcp`]).
+pub fn mode_key(session: &ChatSession, key: &KeyEvent) -> Option<String> {
+    match key.code {
+        KeyCode::BackTab => {
+            let mut set_mode = |mode: CollaborationMode| {
+                session.set_mode(mode);
+                session.remember_project_mode();
+                Ok(TuiSetModeResult {
+                    mode,
+                    response: Some(format!("Mode switched to {}.", screen_mode_label(mode))),
+                })
+            };
+            let (_, status) = switch_tui_mode(session.tui_mode(), Some(&mut set_mode));
+            Some(status)
+        }
+        KeyCode::F(5) => {
+            let status = session.set_yolo(None);
+            session.remember_project_mode();
+            Some(status)
+        }
+        _ => None,
+    }
+}
+
 /// `/rewind` or `/fork` while the run saves nothing (the screen's own text, one line):
 /// checkpoints live beside the session database.
 pub const CHECKPOINTS_NEED_SAVE: &str = "Checkpoints are kept only for saved sessions: /rewind and /fork are not available with --no-save or POLYBIUS_SAVE=off.";
@@ -1597,6 +1627,18 @@ impl App {
             self.ui.flash = None;
             self.dirty = true;
         }
+        // BRIEF-16: yolo and Unrestricted ask nothing; a waiting workspace server starts as
+        // "start once" with a dim notice, before the draw shows its question.
+        let unasked = self.session.start_unasked_mcp();
+        if !unasked.is_empty() {
+            for text in unasked {
+                self.chat.notice(text, false);
+            }
+            self.mcp_choice = chat_approval::MCP_QUESTION_DEFAULT;
+            self.mcp_polled = None;
+            self.follow_tail();
+            self.dirty = true;
+        }
         // R26 item 6: the MCP section follows the servers' states.
         if self.mcp_polled.is_none_or(|at| at.elapsed() >= MCP_POLL) {
             self.mcp_polled = Some(Instant::now());
@@ -1769,8 +1811,15 @@ impl App {
             self.approval_key(&key);
             return Ok(Flow::Continue);
         }
-        // R26 item 4: while a workspace server's question is open every key is its (as the
-        // approval panel's); the answer is a notice, a started server's tools come with the
+        // Shift+Tab cycles the permission mode, F5 toggles yolo (THE USER'S ORDER), also while
+        // a workspace server's question is open (BRIEF-16: the next tick answers it when the
+        // switch went into yolo or Unrestricted).
+        if let Some(status) = mode_key(&self.session, &key) {
+            self.flash(status);
+            return Ok(Flow::Continue);
+        }
+        // R26 item 4: while a workspace server's question is open every other key is its (as
+        // the approval panel's); the answer is a notice, a started server's tools come with the
         // next turn.
         if let Some(answered) = mcp_question_key(&self.session, &key, &mut self.mcp_choice) {
             if let Some(text) = answered {
@@ -1778,30 +1827,6 @@ impl App {
                 self.mcp_polled = None;
                 self.follow_tail();
             }
-            return Ok(Flow::Continue);
-        }
-        // Shift+Tab cycles the permission mode (`isModeSwitchKey`): plan, build, guarded, yolo.
-        // The status names the mode with the screen's label (`yolo` for guarded, `Unrestricted`
-        // for the original's yolo).
-        if key.code == KeyCode::BackTab {
-            let session = self.session.clone();
-            let mut set_mode = |mode: CollaborationMode| {
-                session.set_mode(mode);
-                session.remember_project_mode();
-                Ok(TuiSetModeResult {
-                    mode,
-                    response: Some(format!("Mode switched to {}.", screen_mode_label(mode))),
-                })
-            };
-            let (_, status) = switch_tui_mode(self.session.tui_mode(), Some(&mut set_mode));
-            self.flash(status);
-            return Ok(Flow::Continue);
-        }
-        // THE USER'S ORDER: F5 toggles yolo (guarded mode) on and off.
-        if key.code == KeyCode::F(5) {
-            let status = self.session.set_yolo(None);
-            self.session.remember_project_mode();
-            self.flash(status);
             return Ok(Flow::Continue);
         }
         if let Some(flow) = self.suggestion_key(&key)? {

@@ -21,6 +21,8 @@ zc-shared = { path = "../zc-shared" }
 zc-contracts = { path = "../zc-contracts" }
 zc-core = { path = "../zc-core" }
 zc-adapters = { path = "../zc-adapters" }
+zc-provider = { path = "../zc-provider" }
+zc-provider-node = { path = "../zc-provider-node" }
 zc-tui = { path = "../zc-tui" }
 xksm = { path = "../xksm" }
 serde.workspace = true
