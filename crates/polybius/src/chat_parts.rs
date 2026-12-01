@@ -55,7 +55,7 @@ pub enum PartKind {
     /// A user message the loop added (the output-token continuation prompt); not drawn.
     Continuation(String),
     /// A system reminder the loop attached before the step's request (plan mode, plan mode
-    /// exit, TodoWrite); not drawn.
+    /// exit, TodoWrite, a background command's completion notice); not drawn.
     Reminder(ReminderPart),
     /// The user's input a tool result handed to the turn (the plan review's feedback,
     /// `followUpUserInput`): a real user message after the step's tool results, drawn as the
@@ -63,22 +63,59 @@ pub enum PartKind {
     FollowUp(String),
 }
 
-/// A system reminder attachment of one step.
+/// The source of a background command's completion notice (lane t2's
+/// `ExecPorts::take_background_task_notices`, ZCodium's `task-notification` runtime command).
+pub const TASK_NOTIFICATION_SOURCE: &str = "task_notification";
+
+/// A system reminder of one step: an attachment the loop adds (plan mode, plan mode exit,
+/// TodoWrite) or a completion notice the loop drained ([`TASK_NOTIFICATION_SOURCE`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReminderPart {
-    /// Its source (`runtime_mode`, `plan_mode_exit`, `todo_reminder`).
+    /// Its source (`runtime_mode`, `plan_mode_exit`, `todo_reminder`, `task_notification`).
     pub source: String,
     /// The body (without the `<system-reminder>` tags).
     pub body: String,
 }
 
 impl ReminderPart {
-    /// The user message it is to the model (`wrapSystemReminder`).
+    /// The user message it is to the model (`wrapSystemReminder`; a notice as the request
+    /// builder renders it with mid-conversation system messages off, lanes/t2/notice_probe.ts).
     pub fn message(&self) -> ModelMessage {
         user_text(format!(
             "<system-reminder>\n{}\n</system-reminder>",
             self.body
         ))
+    }
+
+    /// What the reminder rules read of it: an attachment of its source, except a completion
+    /// notice, which the original records as a user message with `legacy_synthetic` metadata
+    /// (`createRuntimeUserEntry(text, runtimeInputMetadata("task_notification_steer"))`,
+    /// lanes/t3/notice_probe.ts `notice.metadata.*`): neither a real user turn for the plan
+    /// mode reminder nor an assistant turn for the TodoWrite reminder.
+    pub fn history_entry(&self) -> ReminderHistoryEntry {
+        if self.source == TASK_NOTIFICATION_SOURCE {
+            notice_history_entry()
+        } else {
+            ReminderHistoryEntry::attachment(&self.source)
+        }
+    }
+}
+
+/// The user message of a notice body (a notice turn's input).
+pub fn notice_message(body: &str) -> ModelMessage {
+    ReminderPart {
+        source: TASK_NOTIFICATION_SOURCE.to_string(),
+        body: body.to_string(),
+    }
+    .message()
+}
+
+/// The reminder rules' entry of a completion notice: a synthetic user message.
+pub fn notice_history_entry() -> ReminderHistoryEntry {
+    ReminderHistoryEntry::Message {
+        role: ReminderHistoryRole::User,
+        source: Some("legacy_synthetic".to_string()),
+        tool_call_names: Vec::new(),
     }
 }
 
@@ -244,7 +281,7 @@ impl PartList {
                 self.parts.iter().filter(|part| part.step == step).collect();
             for part in &parts {
                 if let PartKind::Reminder(reminder) = &part.kind {
-                    out.push(ReminderHistoryEntry::attachment(&reminder.source));
+                    out.push(reminder.history_entry());
                 }
             }
             if self.discarded.contains(&step) {

@@ -9,6 +9,7 @@ crates/polybius/src/chat_parts.rs
 crates/polybius/src/chat_session.rs
 crates/polybius/src/chat_state.rs
 crates/polybius/src/chat_store.rs
+crates/polybius/src/chat_subagent.rs
 crates/polybius/src/chat_tool_view.rs
 crates/polybius/src/chat_tools.rs
 crates/polybius/src/chat_tools_exec.rs

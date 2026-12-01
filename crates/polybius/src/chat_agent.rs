@@ -15,7 +15,14 @@
 //! request the plan mode exit notice, the plan mode reminder and the TodoWrite reminder
 //! (runtime-reminders.ts) as system reminder user messages, placed as ZCodium's request
 //! projection places them without mid-conversation system messages (the first step's in front
-//! of the prompt, later ones after the tool results).
+//! of the prompt, later ones after the tool results); before every request after the first,
+//! the completion notices of background commands that ended since (one user message each, in
+//! front of the step's other reminders); a notice turn ([`TurnInput::TaskNotice`]) answers the
+//! notices that ended while no turn ran; the agent listing (`appendRuntimeAgentListing`) in
+//! front of the first request that offers the Agent tool, and again only when the agent types
+//! change. A turn whose tools offer the Agent tool installs the screen's subagent port
+//! (`chat_subagent::ScreenSubagentPort`); a subagent's turn is one more run of this loop
+//! ([`run_child_turn`]).
 //!
 //! The model side is zc-aisdk: the OpenAI-compatible provider and `stream_text`. The llama.cpp
 //! fields for live statistics are provider options under [`PROVIDER_ID`] (the provider spreads
@@ -36,8 +43,11 @@ use zc_aisdk::stream_text::{StreamTextOptions, TextStreamPart, stream_text};
 use zc_aisdk::types::{
     CallOptions, GenerateResult, LanguageModel, StreamResult, TextPart, ToolResultOutput,
 };
+use zc_aisdk::usage::LanguageModelUsage;
+use zc_contracts::errors::index::CoreErrorType;
 use zc_contracts::events::session_events::{SessionEvent, SessionEventType};
 use zc_contracts::model::index::{ModelInputMessage, model_message_content_to_text};
+use zc_core::runtime::helpers::agent_listing::collect_runtime_agent_listing;
 use zc_core::runtime::helpers::runtime_reminders::{
     ReminderHistoryEntry, build_plan_mode_exit_reminder_body, build_runtime_mode_reminder_body,
     build_todo_reminder_body, should_build_todo_reminder,
@@ -46,7 +56,10 @@ use zc_core::runtime::methods::turn_output_token_continuation::{
     OUTPUT_TOKEN_CONTINUE_PROMPT, OUTPUT_TOKEN_LIMIT_ERROR_MESSAGE,
     OutputTokenContinuationDecision, classify_output_token_continuation,
 };
-use zc_core::tool::types::{ExecutableToolCall, ToolEventEmitter, ToolModelPort, ToolSessionStore};
+use zc_core::subagent::definitions::create_agent_definitions_reader;
+use zc_core::subagent::listing::AGENT_LISTING_DELTA_SOURCE;
+use zc_core::tool::compat::AGENT_TOOL_NAME;
+use zc_core::tool::types::{ExecutableToolCall, ToolEventEmitter, ToolModelPort};
 use zc_net::client::{Client, ClientOptions};
 use zc_rt::{CancelToken, Sender};
 use zc_tui::app_model::ToolPartStatus;
@@ -54,9 +67,15 @@ use zc_tui::app_tool_transcript::ToolPartPatch;
 
 use crate::chat_client::{Delta, Endpoint, NetEvent, Sampling, TurnEnd, parse_chunk};
 use crate::chat_memory::{Memory, Role};
-use crate::chat_parts::{ModelToolResult, PartChange, PartKind, PartList, ReminderPart};
-use crate::chat_session::{PROVIDER_ID, user_message};
-use crate::chat_tools::ChatTools;
+use crate::chat_parts::{
+    ModelToolResult, PartChange, PartKind, PartList, ReminderPart, TASK_NOTIFICATION_SOURCE,
+    notice_history_entry,
+};
+use crate::chat_session::{ChatSession, PROVIDER_ID, user_message};
+use crate::chat_store::{SessionFacts, StepUsage, TurnOutcome, TurnRecorder};
+use crate::chat_subagent::{ScreenSubagentPort, SubagentHost};
+use crate::chat_tools::{ChatTools, failed_execution};
+use crate::chat_tools_exec::EMBEDDED_SEARCH_BRANCH_ENABLED;
 
 /// Everything one turn needs.
 pub struct TurnSpec {
@@ -82,10 +101,40 @@ pub struct TurnSpec {
     pub tx: Sender<NetEvent>,
 }
 
+/// What the last message of a turn's first request is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TurnInput {
+    /// The user's prompt (a real user message).
+    Prompt,
+    /// The completion notices of background commands that ended while no turn ran, as one
+    /// system reminder user message (ZCodium's `runTaskNotificationBatch`: a model-only
+    /// `legacy_synthetic` message, no hooks, no input record). It is no real user turn for the
+    /// reminder rules, the memory recalls nothing for it and does not store it, and the turn's
+    /// first reminders follow it (a presented input stops the request projection's bubbling of
+    /// attachments, lanes/t3/notice_probe.ts `idle.notice.reminders.mcs=false`).
+    TaskNotice,
+}
+
+impl TurnInput {
+    /// What the reminder rules read of the input.
+    fn history_entry(self) -> ReminderHistoryEntry {
+        match self {
+            TurnInput::Prompt => ReminderHistoryEntry::real_user(),
+            TurnInput::TaskNotice => notice_history_entry(),
+        }
+    }
+}
+
 /// Runs a turn on its own named thread; the last event is always [`NetEvent::Ended`].
 pub fn spawn_turn(spec: TurnSpec) {
     let name = format!("polybius-turn-{}", spec.turn);
     drop(zc_rt::registry::spawn(&name, move || run_turn(spec)));
+}
+
+/// Runs a notice turn ([`TurnInput::TaskNotice`]) on its own named thread.
+pub fn spawn_notice_turn(spec: TurnSpec) {
+    let name = format!("polybius-turn-{}", spec.turn);
+    drop(zc_rt::registry::spawn(&name, move || run_notice_turn(spec)));
 }
 
 /// The session's model as the tools see it (WebFetch's prompt processing): the turn's model at
@@ -151,6 +200,27 @@ impl ToolModelPort for EndpointModel {
 
 /// Runs a turn on this thread (blocking) and returns how it ended.
 pub fn run_turn(spec: TurnSpec) -> TurnEnd {
+    run_turn_on(spec, TurnInput::Prompt)
+}
+
+/// Runs a notice turn on this thread (blocking): `spec.messages` ends with the notice batch's
+/// message (`ReminderPart::message` of source `task_notification`).
+pub fn run_notice_turn(spec: TurnSpec) -> TurnEnd {
+    run_turn_on(spec, TurnInput::TaskNotice)
+}
+
+/// Runs a subagent's turn on this thread (blocking; `chat_subagent`): `spec.messages` is the
+/// child's whole first request, its events go to `spec.tx` (not the screen's transcript).
+/// Returns how it ended and what it produced (the child's answer is the text of its last step).
+pub fn run_child_turn(spec: TurnSpec) -> (TurnEnd, PartList) {
+    run_turn_recorded(spec, TurnInput::Prompt)
+}
+
+fn run_turn_on(spec: TurnSpec, input: TurnInput) -> TurnEnd {
+    run_turn_recorded(spec, input).0
+}
+
+fn run_turn_recorded(spec: TurnSpec, input: TurnInput) -> (TurnEnd, PartList) {
     let mut spec = spec;
     // The tools ask the turn's model for their own completions (WebFetch).
     spec.tools.set_model(Arc::new(EndpointModel {
@@ -159,6 +229,30 @@ pub fn run_turn(spec: TurnSpec) -> TurnEnd {
         max_tokens: spec.sampling.max_tokens,
         fetch: spec.fetch.clone(),
     }));
+    // The Agent tool launches its subagents through the turn's port: the turn's endpoint,
+    // model, prompter and instructions (a child's tools offer no Agent tool and get none).
+    if spec
+        .tools
+        .names()
+        .iter()
+        .any(|name| name == AGENT_TOOL_NAME)
+    {
+        let host = SubagentHost {
+            session: spec.tools.session().clone(),
+            tool_names: spec.tools.names(),
+            instructions: spec.tools.user_instructions(),
+            prompter: spec.tools.prompter(),
+            endpoint: spec.endpoint.clone(),
+            model: spec.model.clone(),
+            sampling: spec.sampling.clone(),
+            live_stats: spec.live_stats,
+            fetch: spec.fetch.clone(),
+            turn: spec.turn,
+            tx: spec.tx.clone(),
+        };
+        spec.tools
+            .set_subagent_port(Arc::new(ScreenSubagentPort::new(host)));
+    }
     let session = spec.tools.session().clone();
     let memory = session.memory.clone();
     let cwd = session.current_directory();
@@ -166,6 +260,7 @@ pub fn run_turn(spec: TurnSpec) -> TurnEnd {
     // other sessions that fit the prompt go in front of it as a meta user message (as the
     // context prefix is attached), and the prompt is stored.
     if memory.is_on()
+        && input == TurnInput::Prompt
         && let Some(prompt) = last_user_text(&spec.messages)
     {
         if let Some(block) = memory.context(&prompt, &session.session_id) {
@@ -184,20 +279,28 @@ pub fn run_turn(spec: TurnSpec) -> TurnEnd {
     }
     let mut step_started = Instant::now();
     let mut record = PartList::new();
-    let end = turn_loop(&spec, &mut step_started, &mut record);
+    // A saved session writes the turn as it happens (prompt or notice first).
+    let mut saver = Saver::new(&spec);
+    saver.input(input, &spec.messages);
+    let end = turn_loop(&spec, input, &mut step_started, &mut record, &mut saver);
+    saver.end(&end);
     if memory.is_on() {
         record_trace(&memory, &session.session_id, &cwd, &record);
     }
-    // What the reminder rules of later turns read: this prompt and what the turn committed.
-    let mut entries = vec![ReminderHistoryEntry::real_user()];
+    // What the reminder rules of later turns read: this input and what the turn committed.
+    let mut entries = vec![input.history_entry()];
     entries.extend(record.reminder_entries());
     session.extend_reminder_history(entries);
+    // A failed write: one error notice (the conversation holds it until the reply ends).
+    for text in saver.take_notices() {
+        post(&spec, NetEvent::Notice { text, error: true });
+    }
     let _ = spec.tx.send(NetEvent::Ended {
         turn: spec.turn,
         millis: millis_since(step_started),
         end: end.clone(),
     });
-    end
+    (end, record)
 }
 
 /// The text of the turn's prompt: the last user message.
@@ -258,8 +361,179 @@ fn millis_since(started: Instant) -> u64 {
     u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
+/// Wall-clock milliseconds since the epoch (the times of saved parts).
+fn wall_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
+        })
+}
+
+/// A reasoning or text part that is still streaming: what came so far, with the wall times of
+/// its first and last piece.
+struct OpenPart {
+    reasoning: bool,
+    text: String,
+    start: i64,
+    end: i64,
+}
+
+/// The turn's writer into the session store (REQUESTS R15 D): the turn's recorder when the
+/// session saves (`ChatSession::store`; a test's session and a subagent's save nothing), the
+/// facts each row carries, the part that is still streaming, the finish of the step whose
+/// tool results are still to come, and the notice of the first failed write.
+struct Saver {
+    recorder: Option<TurnRecorder>,
+    session: ChatSession,
+    model: String,
+    tool_names: Vec<String>,
+    open: Option<OpenPart>,
+    finish: Option<(String, StepUsage)>,
+    notice: Option<String>,
+}
+
+impl Saver {
+    fn new(spec: &TurnSpec) -> Saver {
+        let session = spec.tools.session().clone();
+        let recorder = session
+            .store
+            .as_ref()
+            .map(|store| store.begin_turn(&session.session_id));
+        Saver {
+            recorder,
+            model: spec.model.clone(),
+            tool_names: spec.tools.names(),
+            session,
+            open: None,
+            finish: None,
+            notice: None,
+        }
+    }
+
+    /// One recorder call with the facts of now; the first failure becomes the notice (saving
+    /// stops in the store, later calls write nothing).
+    fn write(&mut self, op: impl FnOnce(&mut TurnRecorder, &SessionFacts) -> Result<(), String>) {
+        let Some(recorder) = self.recorder.as_mut() else {
+            return;
+        };
+        let facts = self.session.facts(&self.model, self.tool_names.clone());
+        if let Err(text) = op(recorder, &facts) {
+            self.notice.get_or_insert(text);
+        }
+    }
+
+    /// The turn's input, before the first request: the prompt (`persistUserPrompt`, the text
+    /// the screen sends) or the idle notice batch (its body, without the reminder tags).
+    fn input(&mut self, input: TurnInput, messages: &[ModelMessage]) {
+        let Some(text) = last_user_text(messages) else {
+            return;
+        };
+        match input {
+            TurnInput::Prompt => self.write(|recorder, facts| recorder.user_prompt(facts, &text)),
+            TurnInput::TaskNotice => {
+                let body = text
+                    .strip_prefix("<system-reminder>\n")
+                    .and_then(|rest| rest.strip_suffix("\n</system-reminder>"))
+                    .unwrap_or(&text)
+                    .to_string();
+                self.write(|recorder, facts| recorder.task_notice(facts, &body));
+            }
+        }
+    }
+
+    /// A piece of reasoning or text: it continues the open part of its kind, else the open
+    /// part ends and a new one begins (the part list's own split).
+    fn piece(&mut self, reasoning: bool, piece: &str) {
+        if self.recorder.is_none() {
+            return;
+        }
+        let now = wall_ms();
+        if let Some(open) = self.open.as_mut()
+            && open.reasoning == reasoning
+        {
+            open.text.push_str(piece);
+            open.end = now;
+            return;
+        }
+        self.close_part();
+        self.open = Some(OpenPart {
+            reasoning,
+            text: piece.to_string(),
+            start: now,
+            end: now,
+        });
+    }
+
+    /// The open part ends (tool calls begin, the step's stream ended, the user stopped it).
+    fn close_part(&mut self) {
+        let Some(open) = self.open.take() else {
+            return;
+        };
+        if open.reasoning {
+            self.write(|recorder, _| recorder.reasoning(&open.text, open.start, open.end));
+        } else {
+            self.write(|recorder, _| recorder.text(&open.text, open.start, open.end));
+        }
+    }
+
+    /// The step's finish, written once its tool results are written (none when the stream
+    /// never finished: the turn's end completes that step).
+    fn finish_step(&mut self) {
+        if let Some((reason, usage)) = self.finish.take() {
+            self.write(|recorder, _| recorder.step_finished(&reason, &usage));
+        }
+    }
+
+    /// The turn ended: a stopped turn keeps what streamed of its open part; a failed one keeps
+    /// nothing of it (the original saves no part of a failed step).
+    fn end(&mut self, end: &TurnEnd) {
+        let outcome = match end {
+            TurnEnd::Complete => TurnOutcome::Completed,
+            TurnEnd::Stopped => {
+                self.close_part();
+                TurnOutcome::Interrupted
+            }
+            TurnEnd::Failed(message) => {
+                self.open = None;
+                TurnOutcome::Failed(message.clone())
+            }
+        };
+        self.write(|recorder, _| recorder.turn_ended(outcome));
+    }
+
+    /// The notices of failed writes during the turn (at most one: saving stops after it).
+    fn take_notices(&mut self) -> Vec<String> {
+        let mut notices: Vec<String> = self.notice.take().into_iter().collect();
+        notices.extend(self.session.take_store_notice());
+        notices
+    }
+}
+
+/// The token usage of a finished step as the store writes it (`toTokenUsageInfo`): absent
+/// numbers are 0, the total only when the endpoint sent one.
+fn step_usage(usage: &LanguageModelUsage) -> StepUsage {
+    StepUsage {
+        input: usage.input_tokens.unwrap_or(0),
+        output: usage.output_tokens.unwrap_or(0),
+        total: usage.total_tokens,
+        reasoning: usage
+            .reasoning_tokens
+            .or(usage.output_token_details.reasoning_tokens)
+            .unwrap_or(0),
+        cache_read: usage.input_token_details.cache_read_tokens.unwrap_or(0),
+        cache_write: usage.input_token_details.cache_write_tokens.unwrap_or(0),
+    }
+}
+
 /// The loop of steps.
-fn turn_loop(spec: &TurnSpec, step_started: &mut Instant, record: &mut PartList) -> TurnEnd {
+fn turn_loop(
+    spec: &TurnSpec,
+    input: TurnInput,
+    step_started: &mut Instant,
+    record: &mut PartList,
+    saver: &mut Saver,
+) -> TurnEnd {
     let mut ids = 0u64;
     let mut continuations = 0u32;
     let fetch: SharedFetch = spec.fetch.clone().unwrap_or_else(|| {
@@ -278,21 +552,49 @@ fn turn_loop(spec: &TurnSpec, step_started: &mut Instant, record: &mut PartList)
         // The system reminders of this step (none while a cut answer is being continued, as
         // ZCodium skips them during output-token recovery). The screen gets them after the
         // step's start, so that its copy files them under the same step.
-        let reminders = if continuations == 0 {
+        let mut reminders: Vec<ReminderPart> = Vec::new();
+        if continuations == 0 {
+            // R14, ZCodium's `drainPendingRuntimeCommandsForActiveLoop` (turn-loop.ts, only
+            // after the turn's first request): every completion notice queued since is its own
+            // user message, after the step's tool results and steered input and before the
+            // step's other reminders (lanes/t3/notice_probe.ts `mid.*.mcs=false`). A notice is
+            // handed out once; one that comes later waits for the next request or the screen's
+            // idle delivery.
+            if record.step > 1 {
+                reminders.extend(
+                    spec.tools
+                        .session()
+                        .exec
+                        .take_background_task_notices()
+                        .into_iter()
+                        .map(|body| ReminderPart {
+                            source: TASK_NOTIFICATION_SOURCE.to_string(),
+                            body,
+                        }),
+                );
+            }
             let mut entries = history.clone();
-            entries.push(ReminderHistoryEntry::real_user());
+            entries.push(input.history_entry());
             entries.extend(record.reminder_entries());
-            step_reminders(spec, entries)
-        } else {
-            Vec::new()
-        };
+            entries.extend(reminders.iter().map(ReminderPart::history_entry));
+            reminders.extend(step_reminders(spec, entries));
+        }
         for reminder in &reminders {
             record.apply(PartChange::Reminder(reminder.clone()), &mut ids);
+            // Saved: TodoWrite's reminder and a mid-turn notice (the recorder skips the rest,
+            // as the original keeps them in memory only).
+            saver.write(|recorder, facts| {
+                recorder.reminder(facts, &reminder.source, &reminder.body)
+            });
         }
         // The first step's reminders go in front of the prompt (the request projection moves
-        // attachments before the prompt they follow), later ones after the tool results.
+        // attachments before the prompt they follow) but after a notice turn's notice (a
+        // presented input stops them); later ones after the tool results.
         let mut request = spec.messages.clone();
-        let prompt_at = request.len().saturating_sub(1);
+        let prompt_at = match input {
+            TurnInput::Prompt => request.len().saturating_sub(1),
+            TurnInput::TaskNotice => request.len(),
+        };
         request.splice(prompt_at..prompt_at, record.lead_messages());
         request.extend(record.model_messages());
         let request = normalize_reasoning_history(request);
@@ -315,11 +617,21 @@ fn turn_loop(spec: &TurnSpec, step_started: &mut Instant, record: &mut PartList)
                 },
             );
         }
-        let step = run_step(spec, request, &fetch, *step_started, record, &mut ids);
+        saver.write(|recorder, facts| recorder.step_started(facts));
+        let step = run_step(
+            spec,
+            request,
+            &fetch,
+            *step_started,
+            record,
+            &mut ids,
+            saver,
+        );
         match step {
             StepEnd::Stopped => return TurnEnd::Stopped,
             StepEnd::Failed(message) => return TurnEnd::Failed(message),
             StepEnd::Answered { finish, raw_finish } => {
+                saver.finish_step();
                 match classify_output_token_continuation(
                     finish.as_deref(),
                     raw_finish.as_deref(),
@@ -368,8 +680,18 @@ fn turn_loop(spec: &TurnSpec, step_started: &mut Instant, record: &mut PartList)
                         )
                     };
                     let outcome = if spec.cancel.is_cancelled() {
+                        // Never ran: its saved state stays as the model sent it (the reopened
+                        // session counts it as interrupted).
                         failed("Tool execution cancelled")
                     } else if stop_turn {
+                        // The batch runner's result for a call after a stopping result.
+                        let execution = failed_execution(
+                            &call,
+                            CoreErrorType::ToolCancelled,
+                            TOOL_CANCELLED_AFTER_TURN_STOP.to_string(),
+                            None,
+                        );
+                        saver.write(|recorder, _| recorder.tool_settled(&call.id, &execution));
                         failed(TOOL_CANCELLED_AFTER_TURN_STOP)
                     } else {
                         let running = PartChange::ToolUpdate {
@@ -388,11 +710,17 @@ fn turn_loop(spec: &TurnSpec, step_started: &mut Instant, record: &mut PartList)
                                 change: running,
                             },
                         );
+                        // Running before the permission check (also for a call that is then
+                        // denied), settled with the executor's result.
+                        saver.write(|recorder, _| recorder.tool_running(&call.id));
                         let outcome = spec.tools.execute(
                             &call,
                             &spec.cancel,
                             Some(progress_sink(spec.tx.clone(), spec.turn, &call.id)),
                         );
+                        saver.write(|recorder, _| {
+                            recorder.tool_settled(&call.id, &outcome.execution)
+                        });
                         if outcome
                             .turn_control
                             .is_some_and(|control| control.stop_turn_after_result)
@@ -424,6 +752,9 @@ fn turn_loop(spec: &TurnSpec, step_started: &mut Instant, record: &mut PartList)
                         },
                     );
                 }
+                // The step ends once its results are in (an Escape keeps it when the stream
+                // had finished).
+                saver.finish_step();
                 if stop_turn {
                     // The turn ends after the stopping result (`turnMachine.complete(...,
                     // "success")`). Not ported: input another result of the same step handed on
@@ -435,6 +766,7 @@ fn turn_loop(spec: &TurnSpec, step_started: &mut Instant, record: &mut PartList)
                     };
                 }
                 for input in follow_ups {
+                    saver.write(|recorder, facts| recorder.follow_up(facts, &input));
                     let change = PartChange::FollowUp(input);
                     record.apply(change.clone(), &mut ids);
                     post(
@@ -471,6 +803,18 @@ fn step_reminders(spec: &TurnSpec, mut entries: Vec<ReminderHistoryEntry>) -> Ve
             body,
         });
     };
+    // The agent listing (`appendRuntimeAgentListing`, before the plan mode exit notice): every
+    // agent type on the first request that offers the Agent tool, later only what changed.
+    let definitions = create_agent_definitions_reader(&[], None)();
+    if let Some(listing) = collect_runtime_agent_listing(
+        &definitions,
+        &session.agent_listing(),
+        &spec.tools.names(),
+        EMBEDDED_SEARCH_BRANCH_ENABLED,
+    ) {
+        session.record_agent_listing(listing.delta);
+        attach(AGENT_LISTING_DELTA_SOURCE, listing.content, &mut entries);
+    }
     if session.take_plan_exit_reminder() {
         attach(
             "plan_mode_exit",
@@ -565,6 +909,7 @@ fn run_step(
     step_started: Instant,
     record: &mut PartList,
     ids: &mut u64,
+    saver: &mut Saver,
 ) -> StepEnd {
     let provider = create_openai_compatible(OpenAICompatibleProviderSettings {
         base_url: spec.endpoint.base_url.clone(),
@@ -615,10 +960,12 @@ fn run_step(
         };
         match part {
             TextStreamPart::ReasoningDelta { text, .. } => {
+                saver.piece(true, &text);
                 record.apply(PartChange::Reasoning(text.clone()), ids);
                 delta(Delta::Reasoning(text));
             }
             TextStreamPart::TextDelta { text, .. } => {
+                saver.piece(false, &text);
                 record.apply(PartChange::Text(text.clone()), ids);
                 delta(Delta::Text(text));
             }
@@ -628,6 +975,9 @@ fn run_step(
                     name: call.tool_name.clone(),
                     input: call.input.clone(),
                 };
+                // Pending as the model sent it, in the model's order, before any check.
+                saver.close_part();
+                saver.write(|recorder, _| recorder.tool_pending(&call.id, &call.name, &call.input));
                 let change = PartChange::ToolCall(Box::new(spec.tools.new_call(&call)));
                 record.apply(change.clone(), ids);
                 post(
@@ -663,6 +1013,7 @@ fn run_step(
                     });
                 }
                 let unified = finish_reason.as_str().to_string();
+                saver.finish = Some((unified.clone(), step_usage(&usage)));
                 let shown = raw_finish_reason.clone().unwrap_or_else(|| unified.clone());
                 delta(Delta::Finish(shown));
                 finish = Some(unified);
@@ -681,6 +1032,10 @@ fn run_step(
             change: PartChange::StepFinished,
         },
     );
+    // The open part ends with the stream; a failed stream's is not saved (nor replayed).
+    if failure.is_none() || aborted || spec.cancel.is_cancelled() {
+        saver.close_part();
+    }
     if aborted || spec.cancel.is_cancelled() {
         if calls.is_empty() {
             return StepEnd::Stopped;

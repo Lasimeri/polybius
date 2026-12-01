@@ -159,8 +159,9 @@ fn primary_weight(character: char) -> u32 {
 }
 
 /// `left.localeCompare(right)` for display names: the first-level weights over the whole
-/// names, then case from the left (lower case first).
-fn locale_compare(left: &str, right: &str) -> Ordering {
+/// names, then case from the left (lower case first). The agent listing sorts profile names
+/// with it too (`subagent::listing`).
+pub(crate) fn locale_compare(left: &str, right: &str) -> Ordering {
     left.chars()
         .map(primary_weight)
         .cmp(right.chars().map(primary_weight))

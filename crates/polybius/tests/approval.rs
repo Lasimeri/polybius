@@ -911,18 +911,29 @@ fn plan_feedback_reaches_the_model_as_a_user_message() {
     assert_eq!(message_text(&third[tool + 1]), "Use smaller steps.");
     assert_eq!(session.tui_mode(), CollaborationMode::Plan);
     let rows = tool_rows(&driven.chat);
-    // The broker trims the answer (`normalizePlanApprovalAnswer`), the row shows the reason.
+    // The broker trims the answer (`normalizePlanApprovalAnswer`). The feedback is the user's
+    // message (the band below); the row says what the tool answered the model.
     assert_eq!(
         rows[1],
         (
             ToolPartStatus::Failed,
-            Some("Use smaller steps.".to_string())
+            Some("The plan was not approved by the user.".to_string())
         )
     );
     assert!(!dir.join(".zcode/plans").exists());
-    // The feedback in the transcript, on the user's band, before the answer.
+    // The feedback in the transcript once, on the user's band, after the denied row and before
+    // the answer.
     let screen = paint_screen(&driven.chat, &Ui::default());
     let feedback = find(&screen, " Use smaller steps.");
+    assert_eq!(
+        screen
+            .iter()
+            .filter(|row| row.contains("Use smaller steps."))
+            .count(),
+        1,
+        "{screen:#?}"
+    );
+    assert!(find(&screen, "The plan was not approved by the user.") < feedback);
     assert!(feedback < find(&screen, "I will split step 2."));
     let _ = fs::remove_dir_all(&dir);
 }
@@ -1495,5 +1506,56 @@ fn skill_without_a_port_fails_as_the_original() {
         tool_result(&driven.fetch, 1)["content"],
         json!("SkillPort is not configured for Skill tool")
     );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// A subagent's question goes to the parent turn's approval panel (the original's broker hands
+/// it to the current turn's handler, lanes/t3/agent_probe.ts scenario A); the panel names the
+/// child that asks (the coordinator's D1, a deviation: the original's panel does not). The
+/// user declines, so no command runs; the child reads `Denied in TUI`, answers, and the parent
+/// reads the child's answer.
+#[test]
+fn a_childs_bash_call_asks_on_the_parent_panel_with_its_origin() {
+    let dir = scratch("child-asks");
+    let driven = drive(
+        &dir,
+        vec![
+            tool_step(
+                "call_agent",
+                "Agent",
+                &json!({"description": "Make a file", "prompt": "Create the file made-by-child, then report.", "subagent_type": "general-purpose"}),
+            ),
+            bash_step("child_1", "touch made-by-child"),
+            answer_step("I was not allowed to."),
+            answer_step("Done."),
+        ],
+        vec![Some(vec!["escape"])],
+    );
+    assert_eq!(driven.end, TurnEnd::Complete);
+    assert_eq!(driven.fetch.requests().len(), 4);
+    assert!(!dir.join("made-by-child").exists());
+    let panel = &driven.screens[0];
+    let origin = find(panel, "Agent general-purpose: Make a file");
+    let command = find(panel, "touch made-by-child");
+    assert!(origin < command, "the origin row leads the panel");
+    assert_eq!(driven.statuses, ["Permission denied for Bash."]);
+    // The child's second request carries the denial; the parent's second the child's answer.
+    assert_eq!(
+        tool_result(&driven.fetch, 2)["content"],
+        json!("Denied in TUI")
+    );
+    let parent = tool_result(&driven.fetch, 3);
+    let content = parent["content"].as_str().unwrap_or_default();
+    assert!(
+        content.starts_with("I was not allowed to.\nagentId: agent_"),
+        "{content}"
+    );
+    // The endpoint reported no usage: no `subagent_tokens` line, as the original.
+    assert!(
+        content.contains("\n<usage>tool_uses: 1\nduration_ms: "),
+        "{content}"
+    );
+    // The main transcript holds the Agent row alone.
+    assert_eq!(tool_rows(&driven.chat), [(ToolPartStatus::Completed, None)]);
     let _ = fs::remove_dir_all(&dir);
 }

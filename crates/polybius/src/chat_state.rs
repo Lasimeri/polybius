@@ -8,12 +8,19 @@
 
 use zc_aisdk::prompt::ModelMessage;
 use zc_contracts::tools::todo::TodoItem;
+use zc_core::tool::types::ExecutableToolCall;
 use zc_tui::app_events::todos_from_tool_result;
+use zc_tui::app_model::ToolPartStatus;
+use zc_tui::app_tool_transcript::ToolPartPatch;
 
 use crate::chat_agent::request_chars;
 use crate::chat_client::{Delta, ModelInfo, NetEvent, Progress, Timings, TurnEnd};
-use crate::chat_parts::{PartChange, PartKind, PartList, ToolCall};
+use crate::chat_parts::{
+    ModelToolResult, PartChange, PartKind, PartList, ReminderPart, ToolCall, notice_message,
+};
 use crate::chat_session::user_message;
+use crate::chat_store::{RestoredItem, RestoredPart, RestoredToolState};
+use crate::chat_subagent::SubagentChange;
 
 /// Where a reply stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -253,6 +260,10 @@ impl Reply {
 pub enum Item {
     /// What the user sent.
     User(String),
+    /// The completion notices of background commands that started a turn while none ran (the
+    /// reminder body, lane t2's `take_background_task_notice_batch`). Model-only: not drawn,
+    /// sent as the system reminder user message of source `task_notification`.
+    TaskNotice(String),
     /// What the model answered.
     Reply(Box<Reply>),
     /// A line from the program itself.
@@ -291,6 +302,10 @@ pub struct Conversation {
     pub last_recall: Option<String>,
     /// The session's todo list as the last TodoWrite result gave it (the sidebar's list).
     pub todos: Vec<TodoItem>,
+    /// The subagents the Agent tool started, oldest first (the sidebar's `Subagents (n)`).
+    pub subagents: Vec<crate::chat_subagent::SubagentRow>,
+    /// Notices that came while a reply streamed (text, error), shown when it ends.
+    pub held_notices: Vec<(String, bool)>,
 }
 
 impl Conversation {
@@ -375,10 +390,52 @@ impl Conversation {
         });
     }
 
-    /// Removes the transcript; the model and the system prompt stay.
+    /// Removes the transcript; the model and the system prompt stay (and the held notices, now
+    /// that no reply streams).
     pub fn clear(&mut self) {
         self.items.clear();
         self.todos.clear();
+        self.subagents.clear();
+        self.release_notices();
+    }
+
+    /// A reopened session's conversation (REQUESTS R15 G2): its prompts, idle notices and
+    /// replies, each reply rebuilt from its saved parts as the live turn built it, so that the
+    /// transcript paints its thought rows, answers and tool rows and the next request carries
+    /// the same history. `row` makes a tool call's row (`ChatTools::new_call`).
+    pub fn restore(
+        &mut self,
+        items: &[RestoredItem],
+        row: impl Fn(&ExecutableToolCall) -> ToolCall,
+    ) {
+        for item in items {
+            match item {
+                RestoredItem::User(text) => self.items.push(Item::User(text.clone())),
+                RestoredItem::TaskNotice(body) => self.items.push(Item::TaskNotice(body.clone())),
+                RestoredItem::Reply(saved) => {
+                    self.turn += 1;
+                    let mut reply = Reply::new(self.turn);
+                    restore_parts(&mut reply.parts, &saved.parts, &row, &mut self.part_ids);
+                    reply.parts.close_thoughts();
+                    reply.phase = match saved.error.as_deref() {
+                        None => Phase::Done,
+                        Some(TURN_CANCELLED) => Phase::Stopped,
+                        Some(message) => Phase::Failed(message.to_string()),
+                    };
+                    self.items.push(Item::Reply(Box::new(reply)));
+                }
+            }
+        }
+    }
+
+    /// Shows the notices held while a reply streamed, once none streams.
+    fn release_notices(&mut self) {
+        if self.is_streaming() {
+            return;
+        }
+        for (text, error) in std::mem::take(&mut self.held_notices) {
+            self.notice(text, error);
+        }
     }
 
     /// The conversation as model messages: every user message (after the reminders its reply
@@ -394,6 +451,14 @@ impl Conversation {
                     }
                     out.push(user_message(text));
                 }
+                // The first reminders of a notice turn follow the notice (see
+                // `chat_agent::TurnInput::TaskNotice`).
+                Item::TaskNotice(body) => {
+                    out.push(notice_message(body));
+                    if let Some(Item::Reply(reply)) = self.items.get(index + 1) {
+                        out.extend(reply.parts.lead_messages());
+                    }
+                }
                 Item::Reply(reply) => out.extend(reply.parts.model_messages()),
                 Item::Notice { .. } => {}
             }
@@ -405,8 +470,24 @@ impl Conversation {
     /// turn number and the messages of its first request (`prefix`, then the history with the
     /// new message).
     pub fn begin_turn(&mut self, text: &str, prefix: &[ModelMessage]) -> (u64, Vec<ModelMessage>) {
-        self.turn += 1;
         self.items.push(Item::User(text.to_string()));
+        self.open_reply(prefix)
+    }
+
+    /// Starts a notice turn (`chat_agent::run_notice_turn`): appends the hidden notice item and
+    /// an empty streaming reply. Returns the turn number and the messages of its first request
+    /// (`prefix`, then the history ending with the notice message).
+    pub fn begin_notice_turn(
+        &mut self,
+        body: &str,
+        prefix: &[ModelMessage],
+    ) -> (u64, Vec<ModelMessage>) {
+        self.items.push(Item::TaskNotice(body.to_string()));
+        self.open_reply(prefix)
+    }
+
+    fn open_reply(&mut self, prefix: &[ModelMessage]) -> (u64, Vec<ModelMessage>) {
+        self.turn += 1;
         let mut messages = prefix.to_vec();
         messages.extend(self.history_messages());
         let mut reply = Reply::new(self.turn);
@@ -520,17 +601,41 @@ impl Conversation {
                 if changed {
                     self.offline = None;
                 }
+                self.release_notices();
                 changed
             }
-            // The approval queue is the screen's (`chat::App`), not the conversation's.
-            NetEvent::Approval { .. } => false,
+            // The approval queue and the idle delivery of notices are the screen's (`chat::App`),
+            // not the conversation's.
+            NetEvent::Approval { .. } | NetEvent::TaskNotice => false,
             NetEvent::Recalled { turn, block } => {
                 let count = block.lines().count().saturating_sub(1);
                 self.last_recall = Some(block);
                 self.with_reply(turn, |reply, _| reply.recalled = Some(count))
             }
-            NetEvent::Notice { text } => {
-                self.notice(text, false);
+            // The streaming reply must stay the last item (its events find it there): a notice
+            // that comes meanwhile waits until the reply ends.
+            NetEvent::Notice { text, error } => {
+                if self.is_streaming() {
+                    self.held_notices.push((text, error));
+                    false
+                } else {
+                    self.notice(text, error);
+                    true
+                }
+            }
+            NetEvent::Subagent { change, .. } => {
+                match change {
+                    SubagentChange::Started(row) => self.subagents.push(row),
+                    SubagentChange::Ended { agent_id, status } => {
+                        if let Some(row) = self
+                            .subagents
+                            .iter_mut()
+                            .find(|row| row.agent_id == agent_id)
+                        {
+                            row.status = status;
+                        }
+                    }
+                }
                 true
             }
         }
@@ -559,6 +664,89 @@ impl Conversation {
                 true
             }
             _ => false,
+        }
+    }
+}
+
+/// The saved error of a turn the user stopped (the runtime's `TURN_CANCELLED` message).
+const TURN_CANCELLED: &str = "Turn was cancelled.";
+
+/// Applies a reply's saved parts to `parts` in the live turn's step order. A part list begins
+/// in step 1, so the first saved step start opens nothing; the live loop starts the next step
+/// right after a step's follow-ups, before that step's reminders, so after a step's finish the
+/// next reminder or step start (whichever comes first) opens the next step. A saved tool call
+/// is its row (`row`) with its end state; a completed one that read nothing gets the text the
+/// screen sends for an empty result.
+fn restore_parts(
+    parts: &mut PartList,
+    saved: &[RestoredPart],
+    row: &impl Fn(&ExecutableToolCall) -> ToolCall,
+    ids: &mut u64,
+) {
+    let mut started = false;
+    let mut advance = false;
+    for part in saved {
+        match part {
+            RestoredPart::StepStarted => {
+                if started && advance {
+                    parts.apply(PartChange::StepStarted, ids);
+                }
+                started = true;
+                advance = false;
+            }
+            RestoredPart::Reminder { source, body } => {
+                if advance {
+                    parts.apply(PartChange::StepStarted, ids);
+                    advance = false;
+                }
+                let reminder = ReminderPart {
+                    source: source.clone(),
+                    body: body.clone(),
+                };
+                parts.apply(PartChange::Reminder(reminder), ids);
+            }
+            RestoredPart::FollowUp(text) => parts.apply(PartChange::FollowUp(text.clone()), ids),
+            RestoredPart::Reasoning(text) => parts.apply(PartChange::Reasoning(text.clone()), ids),
+            RestoredPart::Text(text) => parts.apply(PartChange::Text(text.clone()), ids),
+            RestoredPart::Tool(tool) => {
+                let call = ExecutableToolCall {
+                    id: tool.call_id.clone(),
+                    name: tool.tool.clone(),
+                    input: tool.input.clone(),
+                };
+                parts.apply(PartChange::ToolCall(Box::new(row(&call))), ids);
+                let completed = matches!(tool.state, RestoredToolState::Completed { .. });
+                let mut content = tool.state.model_text();
+                if completed && content.is_empty() {
+                    content = format!("({} completed with no output)", tool.tool);
+                }
+                let (status, error) = match &tool.state {
+                    RestoredToolState::Completed { .. } => (ToolPartStatus::Completed, None),
+                    RestoredToolState::Error { error, .. } => {
+                        (ToolPartStatus::Failed, Some(error.clone()))
+                    }
+                    RestoredToolState::Interrupted => (ToolPartStatus::Failed, None),
+                };
+                parts.apply(
+                    PartChange::ToolUpdate {
+                        tool_call_id: tool.call_id.clone(),
+                        patch: Box::new(ToolPartPatch {
+                            status: Some(status),
+                            error,
+                            ..ToolPartPatch::default()
+                        }),
+                        result: Some(ModelToolResult {
+                            content,
+                            is_error: !completed,
+                        }),
+                    },
+                    ids,
+                );
+            }
+            RestoredPart::StepFinished { .. } => {
+                parts.apply(PartChange::StepFinished, ids);
+                advance = true;
+            }
         }
     }
 }

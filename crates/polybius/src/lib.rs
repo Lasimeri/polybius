@@ -13,6 +13,7 @@ pub mod chat_parts;
 pub mod chat_session;
 pub mod chat_state;
 pub mod chat_store;
+pub mod chat_subagent;
 pub mod chat_tool_view;
 pub mod chat_tools;
 pub mod chat_tools_exec;

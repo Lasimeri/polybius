@@ -1,5 +1,244 @@
 # Lane t2 requests (files lane t2 does not own)
 
+## 2026-12-01 (R-AGENT-2 in the store BUILT, the calls are R15b)
+
+### R15b (lane t3, addition to R15: chat_agent.rs, chat.rs) the agent listing and two tool states
+Self-contained; everything named exists in `crate::chat_store` and is tested on scratch databases
+(chat_store tests `the_agent_listing_is_written_and_reopened_as_the_original` and
+`a_validation_failure_and_a_call_cancelled_before_it_started_are_written_as_the_original`; rows
+from lanes/t2/agent_listing_probe.ts, facts in lanes/t2/STATUS.md "R-AGENT-2").
+1. WRITE. Where `chat_agent` attaches the listing (`collect_runtime_agent_listing(..)` gives
+   `listing`, then `session.record_agent_listing(listing.delta)` and `attach(AGENT_LISTING_DELTA_SOURCE,
+   ..)`), also call `recorder.agent_listing(&facts, &listing.delta, &listing.content)` (the body
+   without the `<system-reminder>` tags; clone the delta before `record_agent_listing` takes it).
+   Place: after the turn's `user_prompt` (or `task_notice`) row and before its first
+   `step_started`. The row: a synthetic user message, semantics kind `system_reminder`, source
+   `agent_listing_delta`, model-only, anchor `{turnId, origin: synthetic}`; its text part carries
+   `metadata.runtimeMessage.agentListingDelta` (the structured delta). The step's parent stays the
+   prompt; the round's ordered ids are prompt, listing, step. Do not route it through
+   `recorder.reminder` (that call writes nothing for this source).
+2. RESTORE. After `store.load(id)` on `/resume`, `--resume`, `--continue` (after the session's
+   listing state is reset): `for delta in loaded.agent_listing.clone() {
+   session.record_agent_listing(delta) }`, before the reopened session's first turn. Effect (probe
+   B, C, D): no listing is sent again when the agent types did not change; when they changed only
+   the delta is sent (`New agent types are now available for the Agent tool:` / `The following agent
+   types are no longer available:` + the ambient note). A malformed saved delta counts as none.
+3. HISTORY ORDER. A reopened reply's `RestoredPart::Reminder { source: "agent_listing_delta", .. }`
+   goes into the request IN FRONT OF its round's user prompt (probe requests after resume: req0
+   the listing, req1 `A prompt`; req5 the reviewer delta, req6 `C prompt`), as the live first
+   request has it (A.req0, A.req1), although the rows store the prompt first.
+4. TOOL STATES. A call that never started because the turn was cancelled (the
+   `failed("Tool execution cancelled")` branch of chat_agent, which today leaves the row pending):
+   `recorder.tool_settled(&call.id, &chat_tools::failed_execution(&call,
+   CoreErrorType::ToolCancelled, "Tool execution cancelled".to_string(), None))`; the row is error
+   `Tool execution cancelled`, state metadata `{}` (probe X), and a reopened session no longer
+   counts it as interrupted. A `validate_input` failure needs nothing new:
+   `recorder.tool_settled(id, &outcome.execution)` with the screen's own result writes the probe's
+   row (V: error `Task ID is required`, metadata `{"modelContent":"<tool_use_error>Task ID is
+   required</tool_use_error>"}`).
+Expected tests (lane t3, agent_loop.rs with a scratch store): a first turn saves the listing row
+after the prompt; the session reopened and a new prompt sent: the request carries no listing; an
+Escape during the first of two calls: the second call's row is error `Tool execution cancelled`.
+
+## 2026-12-01 (fifth brief: hooks for background subagents BUILT, the calls are R19)
+
+### R19 (lane t3: chat_subagent.rs, chat_session.rs) Agent stage 2 with calls only
+Everything named exists in `polybius::chat_tools_exec` and is tested at the port with a stand-in
+subagent port (crates/polybius/tests/bash_tool.rs
+`background_agents_notify_and_answer_task_output_and_task_stop_as_the_original` and
+`a_sealed_child_queues_no_notice_for_its_background_commands`; texts from
+lanes/t2/agent_task_probe.ts, facts in lanes/t2/STATUS.md "Brief 5, part 1"). All calls go to the
+PARENT session's ports (`host.session.exec`) unless a child's ports are named.
+1. The stop, once per session (before the first background launch): implement
+   `SubagentTaskStop::stop_task(&self, task_id) -> Result<Option<RuntimeTaskSnapshot>, PortError>`
+   as `Ok(parent_exec.stop_background_agent(task_id, &|| token.cancel(background_agent_stopped_reason(task_id))))`
+   where `token` is that background child's own `CancelToken` (keep a map agent id -> token; it
+   must NOT be the turn's token: in ZCodium a background agent is detached from the turn,
+   `taskAbort.detachParent`), and register it with `exec.set_subagent_task_stop(Arc::new(..))`.
+   From then on TaskStop on a `local_agent` id calls it (answer `{"message":"Successfully stopped
+   task: <id> (<description>)","task_id":"<id>","task_type":"local_agent","command":"<description>"}`,
+   the stopped notice follows mid-turn), and Escape/exit stop the running background agents
+   through it with no notice (the coordinator's D3; `ChatSession::stop_background_tasks` and
+   `shut_down` already call `exec.cancel_background_tasks()`, nothing new to call there).
+2. The background launch: register the entry as the probe printed it (`running_task` with
+   `is_backgrounded: Some(true)` and `output_file: Some(<root>/<parent session id>/<agent
+   id>/output.txt)`; the runner's `createSubagentLifecycle`, the CLI's root is
+   `<storage>/cli/agents`, the same storage as `chat_tools_exec::screen_adapter_options`'s
+   `<storage>/cli/exec`; tests: a scratch root), answer `AgentOutput::AsyncLaunched` (zc-core's
+   `formatAgentOutputForModel` gives the launch text of probe C) and run the child on its own
+   thread under its own token.
+3. The child's end, on the parent's ports: answered ->
+   `exec.complete_background_agent(&agent_id, &AgentOutput::Completed { .. })`; failed ->
+   `exec.fail_background_agent(&agent_id, &error_text)`. Both write the output files, end the
+   registry entry, queue the notice once and wake the screen through the R14 path (idle notice
+   turn, or the next mid-turn reminder); `false` means the task had already ended (it was
+   stopped): do nothing more. A stopped child's run ends with its token cancelled: call nothing
+   on the parent for it (the stop already ended the task; a `fail_background_agent` call is a
+   harmless `false`).
+4. Every child (foreground and background), when its run ends: on the CHILD's ports
+   `child.exec.seal_background_task_notifications(NoticeSealReason::SubagentCancelled)` when its
+   token was cancelled, else `NoticeSealReason::SubagentTerminal`; a cancelled child also stops
+   its own background commands (`child.shut_down()`, as now). The seal is what keeps an ended
+   child's background Bash from queueing notices nobody reads (probe S1/S1x).
+5. Drop `BACKGROUND_NOT_BUILT` for the launch.
+What the screen shows: the Agent row with the launch text; when the child ends, the idle notice
+turn (or a mid-turn reminder) whose `<task-notification>` is the probe's; TaskOutput rows
+(`not_ready` / `timeout` while it runs, `success` with `<output>` after); TaskStop row; after
+Escape no notice turn. Expected tests (lane t3, agent_loop.rs on the scripted provider): a
+background agent launched -> the parent's turn ends with the launch text in the Agent row -> the
+child answers -> the next request (idle notice turn) carries the completed notice; TaskOutput on
+the running agent -> the not_ready text; TaskStop -> the text above and the stopped notice in the
+next request; Escape during a running background agent -> registry killed, its request aborted,
+no notice turn.
+
+### Answer to lanes/t3/REQUESTS.md R-AGENT-2 (saved agent listing deltas): DONE in the store
+(coordinator's task of 05:30); the calls are R15b above.
+
+## 2026-12-01 (fourth brief: saved sessions; stage 1 of lane t2 BUILT, the calls are R15)
+
+### R15 (lane t3) the calls into chat_store.rs (everything named exists and is tested)
+Everything lives in `crate::chat_store` (crates/polybius/src/chat_store.rs; its module text
+lists the deviations; the probes: lanes/t2/session_rows_probe.ts, session_cases_probe.ts).
+Every write call returns `Result<(), String>`: `Err(text)` comes ONCE, on the write that failed
+(saving then stops for the run, later calls return `Ok` and write nothing): post `text` as one
+error notice (`Conversation::notice(text, true)` or `NetEvent::Notice`) and go on.
+
+A. Options (chat.rs `parse_args`, `ChatOptions`, `USAGE`). Add `--resume ID` (a value) and
+   `--continue` / `-c` (a flag): `ChatOptions { resume: Option<String>, continue_session: bool }`.
+   Both given: `Err(chat_store::RESUME_CONTINUE_CONFLICT.to_string())` (the original writes it to
+   stderr and exits 1). USAGE gains `[--resume ID] [--continue|-c]`. Tests: `["--resume", "x",
+   "-c"]` -> that error; `["-c"]` -> continue_session; `["--resume", "x"]` -> Some("x").
+
+B. Start (chat.rs, where the session is made, before the first draw; NEVER in a test):
+   ```rust
+   let vars: Vec<(String, String)> = std::env::vars().collect();
+   let home = zc_libs::fsx::home_dir().map(|p| p.to_string_lossy().into_owned());
+   let opened = chat_store::session_db_path(&vars, home.as_deref(), &cwd)
+       .and_then(|path| chat_store::ScreenStore::open(&path));
+   ```
+   `Ok(store)` -> `session = session.with_store(store)`; `Err(reason)` -> one error notice
+   `chat_store::open_failed_notice(&reason)` ("Sessions are not saved: <reason>"), run unsaved.
+   `--continue`: `store.latest_session(&cwd)`; `Ok(None)` -> print
+   `chat_store::no_resumable_session(&cwd)` to stderr and exit 1 (cli/src/resume.ts throws at
+   start). `--resume ID` or the found session: do E2 before the first draw; a load error: print
+   it to stderr ("Session not found: <id>") and exit 1.
+
+C. ChatSession (chat_session.rs): `todos: Arc<dyn ToolSessionStore>` (was
+   `Arc<ScreenTodoStore>`; chat_tools.rs `context.session_store = Some(self.session.todos
+   .clone())` stays); new field `store: Option<chat_store::ScreenStore>`; `ChatSession::new`
+   keeps the in-memory ScreenTodoStore and `store: None` (every test); `with_store(store)` sets
+   `todos = store.session_port()` and `store = Some(store)`. Add
+   `fn facts(&self, model_id: &str, tool_names: Vec<String>) -> chat_store::SessionFacts`:
+   `session_id`, `start_directory` = the start working directory, `cwd` =
+   `current_directory()`, `model_id`, `mode` = `mode().mode`, `plan_enabled` = `mode().plan_on()`,
+   `env_info: Some(env_info.clone())`, `tool_names` = `ChatTools::names()` (request order).
+   Build the facts fresh at every call below (cwd and mode move during a turn).
+
+D. The turn (chat_agent.rs). `TurnSpec` gains `recorder: Option<chat_store::TurnRecorder>`
+   (chat.rs: `session.store.as_ref().map(|s| s.begin_turn(&session.session_id))`, one per
+   turn). In `turn_loop`, in this order (the original's write order):
+   1. prompt turn: `recorder.user_prompt(&facts, text)` before the first request (text = what
+      the screen sends as the user message); notice turn (`run_notice_turn`):
+      `recorder.task_notice(&facts, body)` instead.
+   2. every `PartChange::Reminder(part)` when it is applied: `recorder.reminder(&facts,
+      &part.source, &part.body)` (writes `todo_reminder` and `task_notification`; `runtime_mode`
+      and `plan_mode_exit` are not saved by the original and the call does nothing).
+   3. `PartChange::StepStarted`: `recorder.step_started(&facts)`.
+   4. a reasoning part ends (the step's text or tool calls begin, or the step ends):
+      `recorder.reasoning(&text, start_ms, end_ms)`; an answer text part ends:
+      `recorder.text(&text, start_ms, end_ms)` (wall ms of the first and last delta).
+   5. each parsed tool call, in the model's order, before any permission check:
+      `recorder.tool_pending(&call.id, &call.name, &call.input)`.
+   6. just before `ChatTools::execute` for that call (also for calls that will be denied):
+      `recorder.tool_running(&call.id)`; after it: `recorder.tool_settled(&call.id,
+      &outcome.execution)` (see E).
+   7. `TextStreamPart::FinishStep`: after the step's tool results,
+      `recorder.step_finished(finish_reason.as_str(), &StepUsage { input, output, total,
+      reasoning, cache_read, cache_write })` from `usage` (absent numbers 0, total None).
+   8. `PartChange::FollowUp(text)`: `recorder.follow_up(&facts, &text)` (after step_finished,
+      before the next step). `PartChange::Continuation`: NO call (the original saves none).
+   9. end: normal -> `recorder.turn_ended(TurnOutcome::Completed)`. Escape: first
+      `reasoning`/`text` for the open parts with what streamed, `tool_settled` for each call
+      that ran (its cancellation outcome) and `step_finished` if the step's batch ended, then
+      `turn_ended(TurnOutcome::Interrupted)`. Endpoint or loop failure: no part calls for the
+      open parts (the original saves none), `turn_ended(TurnOutcome::Failed(message))`.
+   10. after every turn: `if let Some(text) = store.take_notice()` -> one error notice (a stop
+      inside TodoWrite's session port).
+   Screen: nothing new is drawn. Test (agent_loop.rs, scripted provider, store at
+   `ScreenStore::open(<beside the test exe>)`, NEVER the real root): after a turn with
+   reasoning, text, a TodoWrite and a Read call, `store.load(id)` gives 3 messages, the
+   RestoredParts [StepStarted, Reasoning, Text, Tool, Tool, StepFinished, StepStarted, Text,
+   StepFinished] and the todo; chat_store's own tests pin each row against the original.
+
+E. `ToolOutcome` (chat_tools.rs) gains `execution: ToolExecutionResult` on every path: the
+   handler's result as returned (before formatting); a denial: the result `denied_outcome`
+   builds (error.message = the denial text); runtime-schema failure: `success: false`,
+   `error.message: "Tool input failed inputSchema validation"`, `model_content:
+   Some(Text(<the <tool_use_error>InputValidationError ... text>))` (pinned); registry miss:
+   `error.message: "Tool not found: <name>"`, no model content (pinned); Escape during a
+   handler: error.message = the entry's `cancellation.user_visible_message` (Bash: "Bash was
+   cancelled and the child process was asked to stop", pinned); `validate_input` failure and
+   cancel-before-start: error.message = the message, model content = the `<tool_use_error>` text
+   (NOT pinned yet). `started_at`/`completed_at`: wall ms around the handler (0: the recorder
+   uses its own times).
+
+F. Mode and model. `ChatSession::set_mode` / `set_yolo` / the plan flag: before changing the
+   mode, `store.set_execution_state(&session_id, mode, plan_enabled)`; an `Err` is one notice
+   and the change still happens (D3). `/model ID`: `store.set_model(&session_id, ID)`.
+   Both write only once the session's row exists. Test: after `/mode plan` on a saved session,
+   `store.load(id).mode == Some((Plan, true))`.
+
+G. Commands (chat.rs `command`, COMMANDS list for /help):
+   1. `/resume` with no argument: `store.list_sessions(&cwd, 50)` ->
+      `chat_store::session_list_text(&list)` as a notice (title, prompt, per session the
+      title, `<short id> | <dir> | <YYYY-MM-DD HH:MM> | root` and `/resume <id>`; none: "No
+      saved sessions found for this directory.").
+   2. `/resume ID` (and `/continue` with no argument = `store.latest_session(&cwd)`, none ->
+      error notice `no_resumable_session(&cwd)`): `store.load(ID)`; `Err(text)` -> error notice
+      ("Session not found: <id>"); `Ok(loaded)` -> interrupt a running turn, clear the
+      transcript, `session.session_id = loaded.info.id`, `Conversation::restore(&loaded.items)`
+      (new in chat_state.rs: User -> Item::User, TaskNotice -> Item::TaskNotice, Reply -> a
+      finished Reply whose PartList gets, per RestoredPart, Reminder -> PartChange::Reminder,
+      FollowUp -> PartChange::FollowUp, StepStarted/StepFinished -> the same, Reasoning/Text ->
+      the same, Tool -> PartChange::ToolCall (the screen's row from tool + input) then its
+      result `ModelToolResult { content: state.model_text(), is_error: !Completed }`), sidebar
+      todos = `loaded.todos`, mode + plan = `loaded.mode` (no store write), the memory's session
+      id follows; notice `format_resume_result(&id, &loaded.info.directory, &loaded.counts)`.
+      `loaded.model` differing from the endpoint's model: keep the endpoint's (one model).
+   3. `/new` and `/clear`: an argument -> notice "Usage: /new"; else interrupt, clear the
+      transcript, `session.reset()` (new `sess_` id), notice
+      `chat_store::format_new_session_result(&id)` ("Started new session <id>."). The row comes
+      with the first prompt.
+   Tests: `/new x` -> "Usage: /new"; `/new` -> "Started new session sess_..."; with a scratch
+   store holding one written session: `/resume` lists it, `/resume <id>` restores it and the
+   next request's history equals the live one's (`Conversation::history_messages`), the
+   sidebar shows its todo; `/resume sess_none` -> "Session not found: sess_none".
+
+### R16 (coordinator) files for the session helpers, or leave them inside chat_store.rs
+The first stage needs: titleFromInput, slugify, projectIdFromDirectory
+(zc-core runtime/helpers/project.rs, skeleton), buildExecutionStateEntry
+(zc-core runtime/execution_state.rs, skeleton), formatResumeResult/formatNewSessionResult,
+buildSessionSelection, shortId/formatTime (zc-cli command_center/formatters.rs, selections.rs,
+utils.rs, skeletons). Either grant lane t2 these files (one TS file = one Rust file) or accept
+copies inside chat_store.rs with the TS names in their doc text.
+
+### R18 (owner of zc-contracts interfaces/session_store_port.rs, low) key order of two rows
+The store writes `data` by serializing the contract structs, so keys come in struct-field
+order; the original writes object-literal order. Same content, different bytes, in two
+places (found by chat_store's tests): `UserMessageInfo` (port: agent, modelSelection, tools,
+synthetic, source, visibility, semantics, anchor, metadata; original: agent, metadata,
+modelSelection, contextSnapshot, semantics, anchor, source, synthetic, tools, visibility) and
+`ToolPart` (port: tool, state, metadata; original: tool, metadata, state). Assistant messages,
+text/reasoning/step parts and the tool states already match. Readers parse JSON, so nothing
+breaks; byte equality with ZCodium's rows needs the field order changed.
+
+### R17 (owner of zc-core tool/types.rs, later) result fields the saved rows need
+`ToolExecutionResult` has no `display`, `serialization`, `readFileStateMetadata`. The
+original saves them in a completed tool part's metadata; resume restores the read-file state
+from `readFileState` (11 restored in the probe) and the TUI redraws diffs from `display`.
+Without them a reopened session needs a fresh Read before Edit, and Write/Edit rows reopen
+without their diff. Not needed for the first stage.
+
 ## 2026-12-01 (third brief)
 
 ### R14 (lane t3, chat_agent.rs + chat.rs) deliver background completion notices

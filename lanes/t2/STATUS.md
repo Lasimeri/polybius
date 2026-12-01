@@ -1,4 +1,386 @@
-# Lane t2 status -- 2026-12-01 (third brief: runtime task registry, TaskOutput, TaskStop)
+# Lane t2 status -- 2026-12-01 (fifth brief: hooks for background subagents)
+
+## R-AGENT-2 in the store (coordinator 05:30) -- BUILT and tested (STOP: report). Calls = R15b
+Probe `lanes/t2/agent_listing_probe.ts` (run: `HOME=$PWD/lanes/t2/scratch/sessions-probe/home
+./x js lanes/t2/agent_listing_probe.ts`; original AgentRuntime, in-memory SQLite store, one
+session, four runtimes: A first turn, B resumed same types, C resumed + profile `reviewer`, D
+resumed without it; V and X tool states). Facts:
+- The listing is its OWN synthetic user message (not a part of the prompt): semantics kind
+  `system_reminder`, source `agent_listing_delta`, origin agent_runtime, ui/transcript hidden,
+  provider visible, model-only, message metadata `{source, visibility}`, anchor `{turnId,
+  origin: synthetic}`; one text part (synthetic, time start=end) with metadata
+  `{runtimeMessage: {source, agentListingDelta: {addedTypes, addedLines, removedTypes, isInitial,
+  showConcurrencyNote}}, source, visibility}`. Row order: prompt, listing, assistant (parent =
+  prompt, orderedMessageIds = [prompt, listing, assistant]).
+- Request order: the listing goes IN FRONT OF its round's prompt (A req0 listing, req1 prompt),
+  live and after a resume (C req5 delta, req6 prompt).
+- "Already listed" is RESTORED from the rows (the hydrator reads `runtimeMessage.
+  agentListingDelta`, `parseAgentListingDelta`): B (same types) sends no listing and writes no
+  listing row; C sends and stores only `New agent types are now available for the Agent tool:\n-
+  reviewer: Reviews a diff. (Tools: Read)` (isInitial false); D the removal + ambient note.
+- V (TaskOutput `task_id: ""`): tool row error `Task ID is required`, state metadata
+  `{modelContent: "<tool_use_error>Task ID is required</tool_use_error>"}`, part metadata {}.
+- X (Escape during Bash `sleep 3`, Write second in the step): Bash error `Bash was cancelled and
+  the child process was asked to stop`; Write (never started) error `Tool execution cancelled`,
+  state metadata {}; the file was not written.
+Built in crates/polybius/src/chat_store.rs: `TurnRecorder::agent_listing(facts, &delta, body)`
+(row shape above), `LoadedSession::agent_listing: Vec<AgentListingDelta>` (restored in saved
+order, malformed deltas dropped as the hydrator drops them), module text updated.
+Tests (+2, chat_store now 11): `the_agent_listing_is_written_and_reopened_as_the_original` (3
+turns A/C/D through the screen's own collector with the embedded-search branch on: bodies equal
+to the probe's, message rows 1/4/7 and part rows 1/6/11 equal, parent + ordered ids; reopened
+deltas equal; the collector over them: B none, C reviewer, D removal, all none; reminder kept in
+the reply; malformed delta dropped, text kept) and
+`a_validation_failure_and_a_call_cancelled_before_it_started_are_written_as_the_original` (V
+through the screen's own ChatTools result, X through `failed_execution`; rows equal to the
+probe's). Both passed on their first run.
+Checks: `fmt-mine` clean; `clippy-mine -p polybius` none; `mine -p polybius` 0 errors 0 warnings
+(whole build, lane t3's in-progress files included); polybius lib 80, agent_loop 18, approval 23,
+bash_tool 19, file_tools 3, home_file 3, tools 3, 0 failed; chat_store 5 repeated runs 11/11,
+0.46-0.47 s.
+Not verified: the screen's calls (R15b, lane t3); the listing's order relative to a
+`todo_reminder` row in the same turn (not probed).
+
+## Brief 5, part 1: the original pinned (probe `lanes/t2/agent_task_probe.ts`) -- done
+Run: `HOME=$PWD/lanes/t2/scratch/agent-task-home ./x js --preload ./lanes/t3/sea_stub.ts
+lanes/t2/agent_task_probe.ts` (the real bootstrap app, scripted model, scratch HOME; ids, dates,
+HOME and durations normalized in the printout). Facts:
+- Registry entry of a `run_in_background` agent. Running: taskId = agentId, agentType,
+  childSessionId `sess_subagent_<id>`, description, isBackgrounded true, outputFile
+  `<storage>/cli/agents/<parent session>/<id>/output.txt`, parentToolCallId, parentSessionId,
+  prompt, startedAt, status running, taskType + type local_agent, traceContext, turnId,
+  branchGeneration 0, messageSink. Completed: messageSink dropped (`withoutRuntimeMessageState`),
+  + completedAt, output (the AgentOutput completed record), usage {durationMs, modelUsage,
+  toolUseCount, totalTokens}, notified true. Failed: + completedAt, error, usage {durationMs},
+  notified true. Stopped (TaskStop): status killed, error "Background agent task stopped.",
+  usage {durationMs}, notified true. `notified` is set when the notice is queued, at the end.
+- Notices (each a `<system-reminder>` with the notification prefix; mid-turn after the tool
+  results, idle as a new turn): completed `<task-id>/<tool-use-id>call_bg/<output-file>/
+  <status>completed/<summary>Agent general-purpose task &quot;Look around&quot; completed./
+  <result>` (text XML-escaped) `/<usage><subagent_tokens>7</subagent_tokens><tool_uses>0
+  </tool_uses><duration_ms>N</duration_ms></usage>`; failed: summary `... failed. child model
+  failed`, `<error>child model failed</error>`, `<usage><duration_ms>N</duration_ms></usage>`;
+  stopped: summary `... stopped.`, usage duration only, no result, no error.
+- TaskOutput, running: block false `not_ready` and block true (timeout 300) `timeout`, both
+  with task_id, task_type local_agent, status running and no output block. Ended: block false
+  and block true `success`, status completed, `<output>` = the agent's text unescaped. Stopped:
+  `success`, status killed, `<output>Background agent task stopped.</output>` (read from the
+  output file the runner writes) and `<error>Background agent task stopped.</error>`.
+- A notice FOLLOWS a TaskOutput read of a finished agent task (E1: read after the end; E2: a
+  block-true read that waited through the end): the notice is queued at the end, before any
+  read, and the read's `notified` mark does not take it back.
+- TaskStop on a running background agent: `{"message":"Successfully stopped task: <id> (Stop
+  me)","task_id":"<id>","task_type":"local_agent","command":"Stop me"}`; the registry entry is
+  killed, the child's model call is aborted with `Error: Background agent task stopped.: <id>`,
+  the stopped notice follows the TaskStop result mid-turn; a second TaskStop: `Task <id> is not
+  running (status: killed)`; no second notice from the aborted child (terminal check).
+- Sealed (S1 with a control S1x where the seal is a no-op): when a child's turn ends the
+  runner calls `sealBackgroundTaskNotifications({reason: subagent_terminal | subagent_cancelled})`
+  on the child runtime. Sealed, a child's background Bash that ends later queues nothing (the
+  tracker's `shouldEnqueueBackgroundTaskNotification` says no; queued ones are dropped when
+  drained): S1 enqueued [] and the child made 2 model calls. Unsealed (S1x) the child runtime
+  queued `child:Bash` and ran a third model call with the notice (an idle notice turn of an ended
+  child). Only Bash (tool name Bash or registry type local_bash) is sealed; a cancelled child
+  also stops its running background Bash tasks (`cancelRunningRuntimeBackgroundTasks`).
+
+## Brief 5, part 2: lane t2's side BUILT and tested (STOP: report). The calls are R19 (lane t3)
+- crates/polybius/src/chat_tools_exec.rs: trait `SubagentTaskStop` (`stopTask`), registered with
+  `ExecPorts::set_subagent_task_stop`; `ExecPorts::enqueue_task_notification(task_id, text)`
+  (`enqueueBackgroundNotification`: registry claim, title = trimmed description or id),
+  `complete_background_agent(id, &AgentOutput)`, `fail_background_agent(id, error)`,
+  `stop_background_agent(id, abort)` (the runner's finalize functions: output files
+  `output.txt` + `task.output`, registry entry, notice once), `seal_background_task_notifications
+  (NoticeSealReason)`; `format_local_agent_task_notification` + `LocalAgentTaskNotificationInput`
+  + `LocalAgentNoticeStatus` (copy of completion-notification.ts, lane t3's skeleton);
+  `BACKGROUND_AGENT_STOPPED_MESSAGE`, `background_agent_stopped_reason(id)`;
+  `BackgroundTaskNotice.tool_name`; `BackgroundControl` gained `task_registry`, `queue_notice`,
+  `seal_background_task_notifications`, `set_subagent_task_stop`. TaskStop's control routes
+  `local_agent` to the registered stop (none: "cannot be stopped"; `None`: not found, lost).
+  `cancel_background_tasks` claims and stops running background agents through the stop (commands
+  first in the returned ids; foreground agents untouched; a command claim only when the adapter
+  exists). The tracker's `should_enqueue_background_task_notification` and the notice drain apply
+  the seal (`should_suppress_sealed_subagent_bash_notification`, zc-core).
+- Tests (bash_tool.rs, +2): `background_agents_notify_and_answer_task_output_and_task_stop_as_the_
+  original` (stand-in subagent port; E1 running not_ready/timeout, completed entry, ended reads
+  block false/true, notice after the reads, once; E2 block-true read through the end + notice; F
+  failed entry, output file, idle batch; G TaskStop text, stop routed, token reason, killed entry,
+  stopped notice, no second notice, second TaskStop, TaskOutput on killed; Escape: background
+  agent stopped through the stop, no notice, foreground left running) and
+  `a_sealed_child_queues_no_notice_for_its_background_commands` (unsealed control delivers;
+  queued-then-sealed dropped; sealed before the end: nothing queued, entry `notified: false`;
+  every process group gone from /proc within 4 s). Found by the second test: the tracker
+  registers a command with `notified: false`, not absent (my expectation, corrected).
+- Checks 2026-12-01: `fmt-mine` clean; `clippy-mine -p polybius` none (3 clone-on-copy findings
+  fixed); `mine -p polybius` whole build 0 errors 0 warnings; tests: zc-core 176 passed 0 failed;
+  polybius lib 75 passed 2 FAILED (lane t3's in-progress chat_view.rs: its command panel tests
+  miss `/quit`, not lane t2's code), agent_loop 10, approval 23, bash_tool 19, file_tools 3,
+  home_file 3, tools 3, 0 failed; bash_tool 5 repeated runs 19/19 each, 1.97-1.98 s.
+- Deviations (module text): the end of an agent task is one atomic registry step (update +
+  claim; the original relies on one event loop and has a race between its artifact write and
+  update); a stop of a task the screen's Escape/exit claimed commits without a notice (the
+  original would roll it back and throw; it never claims a running agent); output-file write
+  errors ignored, `metadata.json` not written; no session events, no logger; the seal is not
+  checked against a child flag (the caller seals only a child's ports; ZCodium ignores a seal on
+  a main runtime); `subagentBackgroundBashMaxMs` (1 h cap of a child's background Bash) still not
+  ported (tracker module text).
+- NOT verified: anything on the screen (R19 not made); a real child thread racing a stop (the
+  atomic end is tested only sequentially and with one completing thread); TaskOutput of a FAILED
+  agent (not printed by the probe, not asserted).
+- R-AGENT-2 (lane t3's request, saved listing deltas): answered in REQUESTS.md, not done.
+
+## Brief 4, stage 1: BUILT and tested (STOP: report). The screen's calls are R15 (lane t3).
+- crates/polybius/src/chat_store.rs (whole file, lane t2): `session_db_path(vars, home, cwd)`,
+  `ScreenStore::{open, path, saving, take_notice, list_sessions, latest_session, load,
+  session_port, set_execution_state, set_model, begin_turn}`, `SessionFacts`, `TurnRecorder::
+  {user_prompt, follow_up, task_notice, reminder, step_started, reasoning, text, tool_pending,
+  tool_running, tool_settled, step_finished, turn_ended}`, `StepUsage`, `TurnOutcome`,
+  `LoadedSession`, `RestoredItem/RestoredReply/RestoredPart/RestoredTool/RestoredToolState`,
+  `ResumeCounts`, texts `format_resume_result`, `format_new_session_result`,
+  `session_list_text` (+ `session_selection_items`, `short_id`, `format_time`), constants
+  `ZCODIUM_CLI_VERSION` "0.17.0", `SCREEN_PROVIDER_ID` "polybius-endpoint",
+  `RESUME_CONTINUE_CONFLICT`, `no_resumable_session`, `open_failed_notice`,
+  `saving_stopped_notice`. R16 copies inside, each named with its TS file in the module text.
+- Tests (chat_store.rs, 9; scratch databases beside the test executable, home and cwd
+  injected, never the real root): data root (8 cases), a full turn vs the probe's rows
+  (3 messages, 10 parts, session columns, 2 entries, todo), pending/running states,
+  Escape mid-stream / mid-tool / endpoint failure, todo reminder + follow-up + mid and idle
+  notices + parents + completion anchors, refused calls (denied, invalid input, unknown tool),
+  reopen (counts 3/3, 10 parts, mode, model, todos, items, list, latest, not found, no second
+  row), D3 (open failure, one notice, todos kept in memory), texts.
+- Found and fixed by the tests: the model-selection entry carries the bare selection (the
+  storage adapter wraps it in `{ modelSelection }`, as the original's); written double-wrapped
+  first.
+- Found, not mine (R18): user message and tool part rows have the same content as the
+  original's but another key order (struct-field order); tests compare rows by content.
+- Checks 2026-12-01: `fmt-mine` clean; `clippy-mine -p polybius`: no findings; `mine -p
+  polybius`: 0 errors 0 warnings (whole build); `./x test -p polybius`: unit 74 (chat_store 9)
+  + agent_loop 7 + approval 22 + bash_tool 17 + file_tools 3 + home_file 3 + tools 3, 0
+  failed; chat_store 5 repeated runs: 9/9 each, 0.36-0.37 s.
+- Deviations (also in the module text): store open failure or a failed write -> one notice,
+  unsaved run (D3); not written: usage tables, generated title, shell-environment entry,
+  session-input ledger (follow-up `sourceCommandId`, `markSessionInputPromoted`), notices'
+  `originMeta`; completed tool metadata = `{ schemaVersion: 1 }` (R17: no read-file state, no
+  display: after a reopen an Edit needs a fresh Read, Write/Edit rows have no diff box); user
+  config file key `storage.sessionDbPath` not read; bare `/resume` = notice list (D4); part
+  order within a step follows the screen's events (the original's streaming coordinator
+  writes an early read-only tool before the reasoning part).
+- NOT verified: anything on the screen (R15 not made yet); `validate_input` and
+  cancel-before-start tool states (not pinned); the anchor of a notice that carries a turn id
+  (pinned with an empty trace context); a real ZCodium reading these rows (no ZCodium
+  installation here; D1 shares its file).
+- Scratch: 80 files under target/t2/.../out/chat_store_scratch after 8 test runs (no rm).
+
+## Brief 4, stage 1 build (coordinator 04:20: design accepted; D1 original root, D2 pin,
+## D3 notice + unsaved, D4 notice list, D5 pin, D6 /new + /clear, R16 copies in chat_store.rs)
+Second probe `lanes/t2/session_cases_probe.ts [case]` (same HOME rule), results:
+- escape_stream (abortSignal mid-text): reasoning + text parts saved with what streamed, NO
+  step-finish, assistant saved completed with no finish and error `{ name: "Error", data: {
+  message: "Turn was cancelled.", code: "TURN_CANCELLED", attribution: { providerErrorCode:
+  "20", retryable: false }, turnResult: "cancelled" } }`; session last_outcome "interrupted".
+- escape_tool (Bash sleep, abort 400 ms): tool pending, running, error "Bash was cancelled and
+  the child process was asked to stop" (metadata {}), step-finish tool-calls, assistant
+  completed finish tool-calls, no error; last_outcome "interrupted".
+- plan (planEnabled): NO reminder row (runtime_mode and plan_mode_exit stay in memory only,
+  turn-loop.ts commitTurnRequestEntries); entry execution_state {mode, planEnabled: true}.
+- continuation (finish "length"): NO continuation message; next step = next assistant
+  message (parent = the prompt).
+- follow_up (steer guide): a real user prompt message with metadata { turnSteerDelivery:
+  "guide" }, written after the step's assistant completed; the next assistant's parentID is it.
+- task notices (persistBackgroundTaskNotificationBatch): user message kind
+  background_notification, source "background_task", synthetic, visibility model-only, anchor
+  origin backgroundResult, metadata { inputPresentation: "task_notification" (idle) or
+  "task_notification_steer" (mid-turn), originMeta?, visibility, source }; part text = bodies
+  joined by a blank line, metadata { inputPresentation, originMeta?, visibility,
+  runtimeMessage: { source: "legacy_synthetic" }, source }.
+- refused: denied Write -> error "<denial message>" metadata {}; invalid TodoWrite -> error
+  "Tool input failed inputSchema validation", metadata.modelContent "<tool_use_error>..."; unknown
+  tool -> error "Tool not found: NoSuchTool". All parts pending at arrival, running, then error.
+- D2: a user-defined provider's id is the user's own key (legacy CLI config importer: "my-llama"
+  -> providerId "my-llama"; the desktop service seeds "new-provider"): no fixed id ->
+  `polybius-endpoint`. D5: version = apps/zcode-cli/package.json "0.17.0" (build.mjs
+  readRootPackageVersion -> __CLI_VERSION__ -> createApp version -> session.version).
+
+### Pinned on the original
+Probe `lanes/t2/session_rows_probe.ts` (run: `HOME=$PWD/lanes/t2/scratch/sessions-probe/home
+./x js lanes/t2/session_rows_probe.ts`; refuses to run unless HOME is inside that scratch
+directory; store = ":memory:"; ids and the scratch path are masked in its output). A real
+`AgentRuntime` (core/tests createTestAgentRuntime, streaming model, mode build, node file system
+adapter, title generation off) runs 3 turns: T1 = reasoning + text + TodoWrite + Read, then
+"Done."; T2 = 10 Read steps then text (fires the TodoWrite reminder); T3 after
+`resumeFromStore` on a new runtime. Store write calls are logged in order.
+- Data root: `getSessionDbPath(createConfig({ env }))` (bootstrap/src/app/session-store.ts):
+  default `~/.zcodium/cli/db/db.sqlite` (also `getDefaultSessionDbPath`), env
+  `ZCODE_SESSION_DB_PATH` or `ZCODE_SESSION_DB` (env-config.adapter.ts, prefix `ZCODE_`; with
+  both set the one later in the env object won: `rel/d.sqlite`), `~/x` -> home, a relative path
+  -> process cwd (with an explicit workingDirectory: that directory). User config file
+  `~/.zcodium/cli/config.json` key `storage.sessionDbPath` also sets it (read, not run).
+  Migrations write table backups under `<root>/backup` (`<root>` = the directory above
+  `cli/db/`; ported migration_runner.rs).
+- Tables written by T1 (row counts): session 1, session_entry 2, message 4, part 11, todo 1,
+  model_usage 2, tool_usage 2, turn_usage 1 (schema_migration 24 before any turn).
+- Write order of T1 (store calls): createSession; saveSessionEntry runtime/model_selection;
+  saveSessionEntry runtime/execution_state; saveMessage(user prompt) + savePart(text);
+  saveMessage(user, synthetic reminder) + savePart(text) [the agent listing; the screen's lead
+  reminders take this place]; per step: saveMessage(assistant, no `completed`) ; savePart
+  step-start; savePart tool `pending` (as the call arrives) ; savePart reasoning (at its end,
+  time start/end) ; savePart text (at its end) ; savePart tool `running` ; updateTodos (inside
+  TodoWrite's handler) ; savePart tool `completed` ; savePart step-finish ; saveMessage(assistant
+  with completed, finish, tokens). Turn end: saveMessage(last assistant again), updateSession
+  `{ id, lastOutcome: "completed", timeUpdated }`, upsertTurnUsage. Usage rows interleave
+  (upsertToolUsage per tool state, recordModelUsage per step).
+- Session row (lazy: written at the FIRST prompt, not at start; core runtime/methods/events.ts
+  `ensureSessionPersisted`/`persistSession`): id `sess_<uuid v4>` (the screen's format already),
+  projectID `proj_` + slugify(directory)[..80] (`projectIdFromDirectory`), slug =
+  slugify(id) (= the id), directory = path = the start directory, title = titleFromInput(prompt)
+  (whitespace runs -> one space, trimmed, > 60 chars -> first 57 + "..."; empty -> "Untitled
+  session"), titleSource "first_input", traceID, version, permission `{ "mode": <mode> }`,
+  task_type "interactive"; time_title_updated set; last_outcome after each turn.
+- Session entries: id `<session id>:runtime-model-selection` type `runtime/model_selection` data
+  `{ modelSelection: { providerId, modelId } }`; id `<session id>:runtime-execution-state` type
+  `runtime/execution_state` data `{ mode, planEnabled }` (rewritten by
+  applyRuntimeExecutionState on each mode/plan change, only once the session row exists; the
+  model entry by persistRuntimeModelSelection on a model switch).
+- User prompt message data: role user, time.created, agent "zcode-agent", modelSelection,
+  contextSnapshot.envInfo, semantics { origin real_user, kind user_prompt, ui/provider/transcript
+  visible }, anchor { turnId, origin realUser }, tools { <name>: true ... }, model { providerID,
+  modelID } (added by the codec); part: text = the prompt UNTRIMMED, time start = end.
+- Reminder message (persistRuntimeReminderMessage): role user, synthetic, visibility
+  model-only, metadata { source, visibility }, semantics { origin agent_runtime, kind =
+  the source ("todo_reminder"), source, ui hidden, provider visible, transcript hidden }, anchor
+  origin synthetic; part text = the body (no tags), synthetic, metadata { runtimeMessage: {
+  source }, source, visibility model-only }.
+- Assistant message per STEP: parentID = the prompt's message id, modelId, providerId, mode,
+  planEnabled, agent, path { cwd: current (moves with Bash cd), root: start }, cost 0, tokens {
+  input, output, reasoning, cache { read, write } }, finish, semantics assistant_response.
+  Parts: step-start; reasoning { text, time }; text { text, time }; tool { callID,
+  declarationIndex, tool, metadata {}, state }; step-finish { reason, cost 0, tokens }.
+- Tool state (tool-result-settlement.ts settleToolResults): completed { input, output =
+  stringifyToolResultOutput (the model's text), title = tool name, metadata { schemaVersion 1,
+  serialization {...}, readFileState {...} (Read), display (when the result has one) }, time };
+  error { input, error = result.error.message ?? content, metadata { modelContent (when a
+  string) }, time }.
+- Todos: table `todo` (session_id, content, status, priority, position, times) via
+  updateTodos from TodoWrite's handler (the port's `update_todos`).
+- Ids: message `msg_<8 base36 time>_<uuid>`, part `part_<8 base36 time>_<uuid>`.
+- listSessions({ directory, limit, roots: true }) matches the directory exactly (a subdirectory
+  lists nothing).
+- Resume (`resumeFromStore`): "Session not found: <id>" when absent or soft-deleted; result {
+  appliedMessageCount 17, messageCount 17, partCount 46, interruptedToolCount 0, directory,
+  readFileStateRestoredCount 11, ... }. The resumed request replays the saved rows: the
+  persisted reminders (agent listing, todo_reminder) come back in place; NOT the same as the
+  live history: the live "You have called Read with the same..." reminder is not saved (absent
+  after resume), and every resumed assistant message carries `toolCalls: []`.
+- Options (cli/src/arguments.ts, resume.ts, run.ts): `--resume <id>`, `--continue` / `-c`
+  (latest root session of the cwd: listSessions limit 1), both: "--resume and --continue cannot
+  be used together.", none: "No resumable session found for <cwd>" (an Error at start).
+- Slash commands (cli/src/command-center/slash-commands.ts, create.ts, formatters.ts,
+  selections.ts, utils.ts; all zc-cli skeletons): `/resume` bare = selection "Resume Session"
+  (prompt "Choose a session to resume.", help "Type to filter, Up/Down choose, Enter resumes,
+  Esc cancels", empty "No saved sessions found for this directory.", item primary = title or
+  id, secondary `<shortId> | <directory>`, meta `<YYYY-MM-DD HH:MM UTC> | root` or `fork of
+  <shortId>`, command `/resume <id>`; shortId = id if <= 18 chars else first 15 + "...");
+  list = 50 newest root sessions of the cwd. `/resume <id>`: that session; `/continue` (no
+  args): the latest of the cwd. Answer: "Resumed session <id>.\nDirectory: <dir>\nMessages:
+  <applied>/<total>; parts: <n>; interrupted tools: <n>" and the transcript is redrawn.
+  `/new` (alias `/clear`): new session, "Started new session <id>."; with args "Usage: /new".
+  The TUI generates an LLM title by default (TUI_TITLE_GENERATION_CONFIG = {}).
+
+### Design: the first stage (smallest faithful)
+1. Data root (COORDINATOR DECISION, see open decisions). `chat_store::session_db_path(env,
+   cwd) -> Result<String, String>` ports getSessionDbPath: `ZCODE_SESSION_DB_PATH` /
+   `ZCODE_SESSION_DB`, `~/` expansion, relative -> cwd, else the default.
+2. Store opened at start: `ScreenStore::open(db_path) -> Result<ScreenStore, String>` over
+   `zc_adapters::storage::session_store::SqliteSessionStore::open_startup` (WAL, busy 5 s, the
+   23 migrations). Failure: the screen runs unsaved and shows one notice (deviation: the
+   original exits).
+3. The session row is created at the first prompt (as the original), with the entries
+   model_selection and execution_state. Each turn is written as it happens, in the pinned
+   order and row shapes above, from the turn thread (synchronous, as the original awaits).
+4. Todos through the real repository: `ScreenStore::session_port() -> Arc<dyn
+   ToolSessionStore>` (read_todos/update_todos = todo table; get_session/messages = the
+   store), so ReadSessionContext finds the current session (after its first prompt) and every
+   earlier one by id.
+5. List and reopen: `--resume <id>`, `--continue`/`-c`, `/resume` (bare: the list), `/resume
+   <id>`, `/continue`, `/new` and `/clear` (= new session, message as the original). Reopen =
+   load rows -> the screen's items (user rows, replies with thinking/answer/tool rows, hidden
+   reminders/notices), the todo list (sidebar), mode + plan flag (execution_state entry), and
+   the session id; the next request is built from those items, so the model reads the saved
+   history (pinned rule: what was not saved is not replayed).
+
+### chat_store.rs API (lane t2 writes; lane t3 calls)
+- `pub fn session_db_path(env: impl Fn(&str) -> Option<String>, cwd: &str) -> Result<String,
+  String>`; `pub const RESUME_CONTINUE_CONFLICT: &str` ("--resume and --continue cannot be used
+  together."); `pub fn no_resumable_session(cwd: &str) -> String`.
+- `pub struct ScreenStore` (Clone; Arc<SqliteSessionStore> inside): `open(db_path)`,
+  `list_sessions(directory, limit) -> Result<Vec<SessionInfo>, String>` (roots, newest first),
+  `latest_session(directory)`, `load(session_id) -> Result<LoadedSession, String>`
+  ("Session not found: <id>"), `session_port() -> Arc<dyn ToolSessionStore>`,
+  `set_execution_state(&SessionFacts, mode, plan_enabled)`, `set_model(&SessionFacts, model)`
+  (both only once the row exists), `begin_turn(&SessionFacts) -> TurnRecorder`.
+- `pub struct SessionFacts { session_id, start_directory, model_id, provider_id, mode,
+  plan_enabled, env_info, tool_names, version }` (what the rows carry; built by lane t3 from
+  ChatSession).
+- `pub struct TurnRecorder` (one per turn, moved into the turn thread; every call returns
+  Result<(), String>): `user_prompt(text)` (row on first use + prompt message),
+  `task_notice(body)` (persistSyntheticUserNoticeForSession, source task_notification),
+  `reminder(source, body)`, `follow_up(text)`, `continuation(text)` (shapes pinned in the
+  build stage), `step_started(cwd)`, `reasoning(text, start_ms, end_ms)`, `text(text,
+  start_ms, end_ms)`, `tool_pending(call_id, tool, input, declaration_index)`,
+  `tool_running(call_id)`, `tool_settled(call_id, &ToolExecutionResult)` (settleToolResults'
+  state block), `step_finished(finish, usage)`, `turn_ended(outcome)` (updateSession
+  lastOutcome + timeUpdated).
+- `pub struct LoadedSession { info: SessionInfo, items: Vec<RestoredItem>, todos:
+  Vec<TodoItem>, mode: Option<(String, bool)>, model: Option<String>, counts: ResumeCounts }`;
+  `pub enum RestoredItem { User(String), TaskNotice(String), Reply(Vec<RestoredPart>) }`;
+  `pub enum RestoredPart { StepStarted, Reasoning(String), Text(String), Tool(RestoredTool),
+  Reminder { source, body }, Continuation(String), FollowUp(String), StepFinished }`;
+  `RestoredTool { call_id, tool, input, status: Completed { content } | Error { content,
+  message } | Interrupted, display: Option<Value> }` (screen-neutral: lane t3 turns them into
+  its PartChange/ToolCall rows with its own row builder).
+- Texts: `format_resume_result(id, directory, &ResumeCounts)`, `format_new_session_result(id)`,
+  `session_list_text(&[SessionInfo])` (the selection's rows as a notice, see D4).
+- Helpers ported inside it unless R16 grants the real files: titleFromInput, slugify,
+  projectIdFromDirectory (runtime/helpers/project.ts), buildExecutionStateEntry
+  (runtime/execution-state.ts), shortId/formatTime (command-center/utils.ts).
+- Tests in a `#[cfg(test)]` module of chat_store.rs: scratch database beside the test
+  executable, expected rows from the probe; never the real root (no new test file needed).
+
+### Out of the first stage (and why)
+- usage tables model_usage/tool_usage/turn_usage: no reader on the screen; statistics only.
+- LLM title generation: an extra request to the single local endpoint; first_input title only.
+- shell environment snapshot entry; agent listing reminder (no Agent tool on the screen).
+- forks, `/fork`, `/rewind`, revert, soft delete, session-input ledger, goals, workflows,
+  input history table (up/down recall stays in memory), media attachments.
+- readFileState / serialization / display in completed tool metadata: the port's
+  `ToolExecutionResult` has no such fields (R17); consequence: after a reopen an Edit needs a
+  fresh Read, and Write/Edit rows reopen without their diff box.
+- the selection panel (zc_tui app_selection_panel.rs, app_selection_state.rs are skeletons):
+  bare `/resume` prints the list as a notice with full `/resume <id>` commands (D4).
+
+### Open decisions (coordinator)
+- D1 data root: (a) the original's `~/.zcodium/cli/db/db.sqlite`, shared with a real ZCodium:
+  both programs write one WAL file (busy wait 5 s each; rows are per session, but the same
+  session open in both at once interleaves with no lease); each lists the other's sessions of
+  the same directory in /resume; a NEWER ZCodium's extra migrations are ignored by the port's
+  runner (unknown applied ids are skipped), after which the port inserts with the older column
+  set (fails on any new NOT NULL column without default) ; an older ZCodium reads a port-made
+  database unchanged (same ids + checksums); a changed historical migration SQL ->
+  "Migration checksum mismatch: <id>" -> unsaved run. (b) a polybius root with the same layout,
+  `~/.polybius/cli/db/db.sqlite` (backups `~/.polybius/backup`), with the ZCODE_ variables still
+  honoured to point at ZCodium's file on purpose. Recommendation: (b).
+- D2 modelSelection.providerId for the screen's endpoint (ZCodium cannot rebuild a model from
+  an unknown provider when it resumes a polybius session).
+- D3 write failure mid-turn: original fails the turn; proposal: one error notice, saving stops
+  for the run, the conversation goes on.
+- D4 bare `/resume` as a notice list (now) or the selection panel ported first.
+- D5 `version` value (polybius's version proposed); D6 `/clear` becomes `/new` (today it only
+  clears the screen).
+
+### Still to pin in the build stage (probe before each test)
+Escape mid-stream and mid-tool (cancelled/interrupted parts, lastOutcome values,
+interruptedToolCount), plan-mode reminders, continuation and follow-up rows, task_notification
+rows through the runtime, denied and invalid-input tool states, resumed request vs the screen's
+history_messages, the env precedence of the two ZCODE_ variables in a real environment.
 
 ## Brief 3, part 3: completion notices -- lane t2's side done (STOP: report); call = R14
 - Probe `lanes/t2/notice_probe.ts` (original): mid-turn each notice is its own user message

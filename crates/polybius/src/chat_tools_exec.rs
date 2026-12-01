@@ -34,6 +34,33 @@
 //! message (lanes/t2/notice_probe.ts). Not ported: the `originMeta` title of a batch (no row of
 //! ZCodium's terminal screen shows it) and the session-input ledger.
 //!
+//! Background subagents (the hooks of the Agent tool's stage 2; the subagent port is lane t3's
+//! `chat_subagent`; pinned by lanes/t2/agent_task_probe.ts): the registry, notice and output-file
+//! half of ZCodium's subagent/runner.ts for a `local_agent` task of the session's registry, so
+//! that the screen's port only calls: [`ExecPorts::complete_background_agent`]
+//! (`finalizeBackgroundCompletion`), [`ExecPorts::fail_background_agent`]
+//! (`finalizeBackgroundFailure`), [`ExecPorts::stop_background_agent`] (`stopTask` with
+//! `createBackgroundStoppedTask` and `finalizeBackgroundStopped`), each with its notice
+//! ([`format_local_agent_task_notification`], a copy of subagent/completion-notification.ts,
+//! lane t3's unported skeleton) queued once through [`ExecPorts::enqueue_task_notification`]
+//! (`enqueueBackgroundNotification`). TaskOutput reads such a task from the registry as it reads
+//! a command (zc-core's agent projection). TaskStop routes a `local_agent` task to the
+//! [`SubagentTaskStop`] the screen's port registers ([`ExecPorts::set_subagent_task_stop`]; the
+//! `local_agent` branch of `stopBackgroundTask`); [`ExecPorts::cancel_background_tasks`] stops
+//! the session's running background subagents through it too, after claiming their notices.
+//! A child session's ports are sealed when the child's run ends
+//! ([`ExecPorts::seal_background_task_notifications`], `sealBackgroundTaskNotifications`): from
+//! then on a background command of the child queues no notice and a queued one is dropped, so an
+//! ended child is never woken by its own commands. Differences: the end of an agent task is
+//! decided once, under the registry's lock (the update and the notice's claim are one step:
+//! threads, where the original relies on one event loop); a stop of a task whose notice the
+//! screen's Escape or exit claimed commits without a notice (the original rolls such a stop back,
+//! a case it never reaches because it never claims a running agent); the output files are
+//! written as the runner writes them (`output.txt` and `task.output` beside the registry's
+//! `outputFile`), a write error is ignored and `metadata.json` is not written (nothing on the
+//! screen reads it); no session events (`background_task_completed`, `subagent_stopped`) and no
+//! logger.
+//!
 //! As ZCodium's `create-app.ts` does, the adapter gets the output root `<storage>/cli/exec`
 //! and a temporary directory for Bash output files; the working-directory capture files go
 //! there too. Difference: ZCodium uses `os.tmpdir()` for both, which is `/tmp` when `TMPDIR` is
@@ -55,20 +82,28 @@ use zc_adapters::exec::execution_adapter_types::{
 };
 use zc_adapters::exec::execution_utils::{node_tmpdir, resolve_default_output_root_dir};
 use zc_adapters::exec::{NodeExecutionAdapter, NodeExecutionAdapterOptions};
+use zc_contracts::errors::index::{CoreErrorType, create_core_error};
 use zc_contracts::interfaces::execution_port::{
     BackgroundExecutionSnapshot, BackgroundExecutionStartResult, BackgroundExecutionStatus,
     ExecutionOptionalMethod, ExecutionPort, ExecutionRequest, ExecutionResult, ExecutionRunOptions,
 };
 use zc_contracts::interfaces::session_port::PortError;
 use zc_contracts::interfaces::subagent_port::SubagentTaskStatus;
+use zc_contracts::model::index::ModelUsage;
+use zc_contracts::tools::agent::AgentOutput;
 use zc_contracts::tracing::tracer::TraceContext;
+use zc_core::runtime_task::notification::{TaskNotificationInput, format_task_notification};
+use zc_core::runtime_task::notification_policy::{
+    SealedSubagentBashNotificationInput, should_suppress_sealed_subagent_bash_notification,
+};
 use zc_core::runtime_task::registry::{
     InMemoryRuntimeTaskRegistry, RuntimeTaskRegistry, RuntimeTaskSnapshot, RuntimeTaskType,
-    is_terminal_runtime_task,
+    RuntimeTaskUsageSnapshot, is_terminal_runtime_task,
 };
 use zc_core::tool::bash_timeout_policy::resolve_bash_timeout_policy;
 use zc_core::tool::executor::background_tasks::{
-    BackgroundTaskTracker, BackgroundTaskTrackerDeps, BackgroundTaskWaiter,
+    BackgroundTaskNotificationPolicyInput, BackgroundTaskTracker, BackgroundTaskTrackerDeps,
+    BackgroundTaskWaiter,
 };
 use zc_core::tool::handlers::bash::{CreateBashToolEntryOptions, create_bash_tool_entry};
 use zc_core::tool::handlers::bash_background_lifecycle::{
@@ -83,8 +118,9 @@ use zc_core::tool::handlers::task_stop::{
     BackgroundTaskControlStopResult, task_stop_tool_entry,
 };
 use zc_core::tool::types::{ExecutableToolCall, ToolEntry, ToolError};
+use zc_json::number::is_js_whitespace;
 use zc_rt::clock::SystemClock;
-use zc_rt::{CancelToken, Clock};
+use zc_rt::{CancelReason, CancelToken, Clock};
 use zc_shared::background_bash_output::BackgroundBashOutputResult;
 use zc_shared::runtime_env::EnvRecord;
 
@@ -185,14 +221,25 @@ fn screen_temp_dir(env: &EnvRecord, output_root: &str) -> String {
 
 /// Stops the background tasks of a session and holds their completion notices.
 pub trait BackgroundControl: Send + Sync {
-    /// Stops every running background task (their process groups get `SIGTERM`, `SIGKILL`
-    /// 1.5 s later) and returns their ids. Their completion notices are claimed first, so these
-    /// user stops queue no notice (see [`ExecPorts::cancel_background_tasks`]).
+    /// Stops every running background task (command process groups get `SIGTERM`, `SIGKILL`
+    /// 1.5 s later; background subagents go through the registered [`SubagentTaskStop`]) and
+    /// returns their ids. Their completion notices are claimed first, so these user stops queue
+    /// no notice (see [`ExecPorts::cancel_background_tasks`]).
     fn cancel_background_tasks(&self) -> Vec<String>;
-    /// Takes every queued completion notice, oldest first (each is handed out once).
+    /// Takes every queued completion notice, oldest first (each is handed out once; a sealed
+    /// child's command notices are dropped).
     fn take_background_task_notices(&self) -> Vec<BackgroundTaskNotice>;
     /// Calls `wake` after each notice is queued (from the tracker's thread).
     fn set_background_task_notice_wake(&self, wake: Arc<dyn Fn() + Send + Sync>);
+    /// The session's runtime task registry.
+    fn task_registry(&self) -> Arc<dyn RuntimeTaskRegistry>;
+    /// Queues a notice and wakes the screen (the runtime's `enqueueBackgroundTaskNotification`;
+    /// the claim in the registry is the caller's).
+    fn queue_notice(&self, notice: BackgroundTaskNotice);
+    /// Seals the notices of a child's commands (`sealBackgroundTaskNotifications`).
+    fn seal_background_task_notifications(&self, reason: NoticeSealReason);
+    /// Registers the stop of background subagents (TaskStop, Escape, exit).
+    fn set_subagent_task_stop(&self, stop: Arc<dyn SubagentTaskStop>);
 }
 
 /// A completion notice waiting for the model (ZCodium's `task-notification` runtime command).
@@ -204,6 +251,129 @@ pub struct BackgroundTaskNotice {
     pub text: String,
     /// What the task is called (`originMeta.title`).
     pub title: String,
+    /// The tool that started the task (`Bash`; none for a subagent's notice, as the runner
+    /// queues it).
+    pub tool_name: Option<String>,
+}
+
+/// Why a child's notices were sealed (`BackgroundTaskNotificationSealReason`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeSealReason {
+    /// `"subagent_terminal"`: the child's run ended.
+    SubagentTerminal,
+    /// `"subagent_cancelled"`: the child's run was cancelled.
+    SubagentCancelled,
+}
+
+/// Stops a background subagent: ZCodium's `SubagentPort.stopTask`, which the runtime's
+/// `stopBackgroundTask` calls for a `local_agent` task. The screen's subagent port provides it
+/// ([`ExecPorts::set_subagent_task_stop`]); its body is [`ExecPorts::stop_background_agent`] on
+/// the parent session's ports with the child run's cancel (reason
+/// [`background_agent_stopped_reason`]) as `abort`.
+pub trait SubagentTaskStop: Send + Sync {
+    /// Stops `task_id`: the registry entry after the stop (`None`: no such task).
+    fn stop_task(&self, task_id: &str) -> Result<Option<RuntimeTaskSnapshot>, PortError>;
+}
+
+/// The error and output text of a stopped background agent (`BACKGROUND_AGENT_STOPPED_STATE.
+/// message` of ZCodium's subagent/runner.ts).
+pub const BACKGROUND_AGENT_STOPPED_MESSAGE: &str = "Background agent task stopped.";
+
+/// The reason a stopped background agent's run is cancelled with (the runner aborts it with
+/// `Error("Background agent task stopped.: <id>")`, which the probe printed).
+pub fn background_agent_stopped_reason(task_id: &str) -> CancelReason {
+    CancelReason::Other(format!("{BACKGROUND_AGENT_STOPPED_MESSAGE}: {task_id}"))
+}
+
+/// The status word of an agent's notice (`LocalAgentTaskNotificationStatus`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalAgentNoticeStatus {
+    /// `"completed"`
+    Completed,
+    /// `"failed"`
+    Failed,
+    /// `"stopped"`
+    Stopped,
+}
+
+impl LocalAgentNoticeStatus {
+    /// The wire word.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LocalAgentNoticeStatus::Completed => "completed",
+            LocalAgentNoticeStatus::Failed => "failed",
+            LocalAgentNoticeStatus::Stopped => "stopped",
+        }
+    }
+}
+
+/// What an agent's notice says (`LocalAgentTaskNotificationInput`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LocalAgentTaskNotificationInput {
+    /// The agent (also the task id).
+    pub agent_id: String,
+    /// The agent's type.
+    pub agent_type: String,
+    /// The Agent call's description.
+    pub description: String,
+    /// The failure.
+    pub error: Option<String>,
+    /// The output file (empty: none).
+    pub output_file: String,
+    /// The Agent call (`<tool-use-id>`).
+    pub parent_tool_call_id: String,
+    /// The agent's answer.
+    pub result: Option<String>,
+    /// How it ended.
+    pub status: LocalAgentNoticeStatus,
+    /// Milliseconds.
+    pub total_duration_ms: Option<i64>,
+    /// Tokens in all.
+    pub total_tokens: Option<i64>,
+    /// Tool calls made.
+    pub total_tool_use_count: Option<i64>,
+    /// The model's usage.
+    pub usage: Option<ModelUsage>,
+}
+
+/// `formatLocalAgentTaskNotification` (subagent/completion-notification.ts, copied here: that
+/// file is lane t3's skeleton): the `local_agent` form of `formatTaskNotification` with the
+/// summary `Agent <type> task "<description>" <status>.` (a failure's error appended).
+pub fn format_local_agent_task_notification(input: &LocalAgentTaskNotificationInput) -> String {
+    let mut summary = format!(
+        "Agent {} task \"{}\" {}.",
+        input.agent_type,
+        input.description,
+        input.status.as_str()
+    );
+    if input.status == LocalAgentNoticeStatus::Failed
+        && let Some(error) = input
+            .error
+            .as_deref()
+            .filter(|error| !error.trim_matches(is_js_whitespace).is_empty())
+    {
+        summary = format!("{summary} {error}");
+    }
+    let mut notification = TaskNotificationInput::new(
+        input.agent_id.clone(),
+        RuntimeTaskType::LocalAgent,
+        input.status.as_str(),
+        summary,
+    );
+    notification.agent_id = Some(input.agent_id.clone());
+    notification.description = Some(input.description.clone());
+    notification.error = input.error.clone();
+    notification.output_file = Some(input.output_file.clone());
+    notification.result = input.result.clone();
+    notification.subagent_type = Some(input.agent_type.clone());
+    notification.tool_use_id = Some(input.parent_tool_call_id.clone());
+    notification.usage = Some(RuntimeTaskUsageSnapshot {
+        duration_ms: input.total_duration_ms.map(|ms| ms as f64),
+        model_usage: input.usage,
+        tool_use_count: input.total_tool_use_count.map(|count| count as f64),
+        total_tokens: input.total_tokens.map(|tokens| tokens as f64),
+    });
+    format_task_notification(&notification)
 }
 
 /// What ZCodium's request builder writes in front of a background notice, inside the
@@ -214,9 +384,12 @@ pub const TASK_NOTIFICATION_PREFIX: &str = "[SYSTEM NOTIFICATION - NOT USER INPU
 
 impl ExecPorts {
     /// The screen's order: Escape and the screen's exit stop every background task it started
-    /// (see [`BackgroundControl`]); returns their ids. A task stopped this way sends the model
-    /// no completion notice (in ZCodium Escape does not stop background tasks, so no notice
-    /// follows it either; a notice here would start a model turn right after the user's stop).
+    /// (see [`BackgroundControl`]): its background commands, and its running background
+    /// subagents through the registered [`SubagentTaskStop`] (the coordinator's D3; foreground
+    /// subagents end with the turn's cancel); returns their ids, commands first. A task stopped
+    /// this way sends the model no completion notice (in ZCodium Escape does not stop background
+    /// tasks, so no notice follows it either; a notice here would start a model turn right
+    /// after the user's stop).
     pub fn cancel_background_tasks(&self) -> Vec<String> {
         self.background_control
             .as_ref()
@@ -258,12 +431,335 @@ impl ExecPorts {
         }
     }
 
+    /// Registers the stop of the session's background subagents: TaskStop on a `local_agent`
+    /// task calls it, and so do Escape and exit ([`ExecPorts::cancel_background_tasks`]).
+    pub fn set_subagent_task_stop(&self, stop: Arc<dyn SubagentTaskStop>) {
+        if let Some(control) = &self.background_control {
+            control.set_subagent_task_stop(stop);
+        }
+    }
+
+    /// Seals a child session's notices when the child's run ends (the runner's
+    /// `sealBackgroundTaskNotifications`, `subagent_cancelled` when its run was cancelled, else
+    /// `subagent_terminal`): from then on the child's background commands queue no completion
+    /// notice and the queued ones are dropped (`shouldSuppressSealedSubagentBashNotification`),
+    /// so nothing wakes an ended child. Call it only on a child's ports (ZCodium ignores it on a
+    /// main runtime). A cancelled child also stops its running background commands
+    /// ([`ExecPorts::cancel_background_tasks`] on its ports, `cancelRunningRuntimeBackgroundTasks`).
+    pub fn seal_background_task_notifications(&self, reason: NoticeSealReason) {
+        if let Some(control) = &self.background_control {
+            control.seal_background_task_notifications(reason);
+        }
+    }
+
+    /// Queues the notice `text` of the registry task `task_id` (the runner's
+    /// `enqueueBackgroundNotification`): only when the task exists and was not notified yet;
+    /// the task is then marked notified, so a notice is queued once. Its title is the task's
+    /// description (trimmed) or its id. `false`: nothing queued.
+    pub fn enqueue_task_notification(&self, task_id: &str, text: &str) -> bool {
+        let Some(control) = &self.background_control else {
+            return false;
+        };
+        let registry = control.task_registry();
+        let mut title = None;
+        registry.update(task_id, &mut |current| {
+            if current.notified == Some(true) {
+                return current.clone();
+            }
+            title = Some(
+                current
+                    .description
+                    .trim_matches(is_js_whitespace)
+                    .to_string(),
+            );
+            RuntimeTaskSnapshot {
+                notified: Some(true),
+                ..current.clone()
+            }
+        });
+        let Some(title) = title else {
+            return false;
+        };
+        control.queue_notice(BackgroundTaskNotice {
+            task_id: task_id.to_string(),
+            text: text.to_string(),
+            title: if title.is_empty() {
+                task_id.to_string()
+            } else {
+                title
+            },
+            tool_name: None,
+        });
+        true
+    }
+
+    /// A background agent answered (the runner's `finalizeBackgroundCompletion`; `output` is
+    /// its `AgentOutput::Completed`): unless the task already ended, its output files get the
+    /// answer, the registry entry becomes `completed` (output, usage, no message sink) and the
+    /// completed notice is queued once. `true` when this call ended the task.
+    pub fn complete_background_agent(&self, task_id: &str, output: &AgentOutput) -> bool {
+        let AgentOutput::Completed {
+            agent_id,
+            agent_type,
+            description,
+            content,
+            total_tool_use_count,
+            total_duration_ms,
+            total_tokens,
+            usage,
+            ..
+        } = output
+        else {
+            return false;
+        };
+        let Some((registry, current)) = self.running_agent_task(task_id) else {
+            return false;
+        };
+        let text = content
+            .iter()
+            .map(|block| block.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        write_agent_output_files(current.output_file.as_deref(), &text);
+        let notice = format_local_agent_task_notification(&LocalAgentTaskNotificationInput {
+            agent_id: agent_id.clone(),
+            agent_type: agent_type.clone(),
+            description: description.clone(),
+            error: None,
+            output_file: current.output_file.clone().unwrap_or_default(),
+            parent_tool_call_id: parent_tool_call_id_text(&current),
+            result: Some(text),
+            status: LocalAgentNoticeStatus::Completed,
+            total_duration_ms: Some(*total_duration_ms),
+            total_tokens: *total_tokens,
+            total_tool_use_count: Some(*total_tool_use_count),
+            usage: *usage,
+        });
+        let completed_at = SystemClock::new().wall_ms();
+        let task_usage = RuntimeTaskUsageSnapshot {
+            duration_ms: Some(*total_duration_ms as f64),
+            model_usage: *usage,
+            tool_use_count: Some(*total_tool_use_count as f64),
+            total_tokens: total_tokens.map(|tokens| tokens as f64),
+        };
+        let end = |task: &RuntimeTaskSnapshot| RuntimeTaskSnapshot {
+            status: SubagentTaskStatus::Completed,
+            completed_at: Some(completed_at),
+            output: Some(output.clone()),
+            usage: Some(task_usage.clone()),
+            ..task.clone()
+        };
+        self.end_agent_task(registry.as_ref(), task_id, &end, notice)
+            .is_some()
+    }
+
+    /// A background agent's run failed (the runner's `finalizeBackgroundFailure`; `error` is the
+    /// failure's own message): unless the task already ended, its output files get the error,
+    /// the registry entry becomes `failed` (error, usage with the duration since its start) and
+    /// the failed notice is queued once. `true` when this call ended the task.
+    pub fn fail_background_agent(&self, task_id: &str, error: &str) -> bool {
+        let Some((registry, current)) = self.running_agent_task(task_id) else {
+            return false;
+        };
+        let completed_at = SystemClock::new().wall_ms();
+        let total_duration_ms = completed_at - current.started_at;
+        write_agent_output_files(current.output_file.as_deref(), error);
+        let notice = format_local_agent_task_notification(&LocalAgentTaskNotificationInput {
+            agent_id: task_id.to_string(),
+            agent_type: current.agent_type.clone(),
+            description: current.description.clone(),
+            error: Some(error.to_string()),
+            output_file: current.output_file.clone().unwrap_or_default(),
+            parent_tool_call_id: parent_tool_call_id_text(&current),
+            result: None,
+            status: LocalAgentNoticeStatus::Failed,
+            total_duration_ms: Some(total_duration_ms),
+            total_tokens: None,
+            total_tool_use_count: None,
+            usage: None,
+        });
+        let end = |task: &RuntimeTaskSnapshot| RuntimeTaskSnapshot {
+            status: SubagentTaskStatus::Failed,
+            completed_at: Some(completed_at),
+            error: Some(error.to_string()),
+            usage: Some(RuntimeTaskUsageSnapshot {
+                duration_ms: Some(total_duration_ms as f64),
+                ..RuntimeTaskUsageSnapshot::default()
+            }),
+            ..task.clone()
+        };
+        self.end_agent_task(registry.as_ref(), task_id, &end, notice)
+            .is_some()
+    }
+
+    /// Stops the background agent `task_id` (the runner's `stopTask`): a missing task is `None`,
+    /// a task of another type or one that already ended is returned as it is; otherwise its
+    /// output files get [`BACKGROUND_AGENT_STOPPED_MESSAGE`], the registry entry becomes
+    /// `killed` (that error, usage with the duration since its start), the stopped notice is
+    /// queued once, and only then `abort` runs (the child run's cancel). Returns the entry after
+    /// the stop. A task whose notice the screen's Escape or exit claimed is stopped without a
+    /// notice.
+    pub fn stop_background_agent(
+        &self,
+        task_id: &str,
+        abort: &dyn Fn(),
+    ) -> Option<RuntimeTaskSnapshot> {
+        let registry = self.background_control.as_ref()?.task_registry();
+        let current = registry.get(task_id)?;
+        if current.type_ != RuntimeTaskType::LocalAgent || is_terminal_runtime_task(current.status)
+        {
+            return Some(current);
+        }
+        let completed_at = SystemClock::new().wall_ms();
+        let total_duration_ms = (completed_at - current.started_at).max(0);
+        let notice = format_local_agent_task_notification(&LocalAgentTaskNotificationInput {
+            agent_id: current.agent_id.clone(),
+            agent_type: current.agent_type.clone(),
+            description: current.description.clone(),
+            error: None,
+            output_file: current.output_file.clone().unwrap_or_default(),
+            parent_tool_call_id: current
+                .parent_tool_call_id
+                .clone()
+                .unwrap_or_else(|| current.task_id.clone()),
+            result: None,
+            status: LocalAgentNoticeStatus::Stopped,
+            total_duration_ms: Some(total_duration_ms),
+            total_tokens: None,
+            total_tool_use_count: None,
+            usage: None,
+        });
+        if let Some(output_file) = current.output_file.as_deref() {
+            write_agent_output_files(
+                Some(output_file),
+                &format!("{BACKGROUND_AGENT_STOPPED_MESSAGE}\n"),
+            );
+        }
+        let end = |task: &RuntimeTaskSnapshot| RuntimeTaskSnapshot {
+            status: SubagentTaskStatus::Killed,
+            completed_at: Some(completed_at),
+            error: Some(BACKGROUND_AGENT_STOPPED_MESSAGE.to_string()),
+            usage: Some(RuntimeTaskUsageSnapshot {
+                duration_ms: Some(total_duration_ms as f64),
+                ..RuntimeTaskUsageSnapshot::default()
+            }),
+            ..task.clone()
+        };
+        let Some(committed) = self.end_agent_task(registry.as_ref(), task_id, &end, notice) else {
+            // It ended first (its own end won): nothing to stop.
+            return registry.get(task_id);
+        };
+        abort();
+        Some(committed)
+    }
+
+    /// The registry and the entry of a `local_agent` task that has not ended.
+    fn running_agent_task(
+        &self,
+        task_id: &str,
+    ) -> Option<(Arc<dyn RuntimeTaskRegistry>, RuntimeTaskSnapshot)> {
+        let registry = self.background_control.as_ref()?.task_registry();
+        let current = registry.get(task_id)?;
+        if is_terminal_runtime_task(current.status) {
+            return None;
+        }
+        Some((registry, current))
+    }
+
+    /// Ends the task with `end` applied to its entry as it is now (without the message sink and
+    /// the pending messages, `withoutRuntimeMessageState`) unless it ended meanwhile, claims its
+    /// notice in the same step and queues `notice` when the claim is new. The entry written, or
+    /// `None` when the task had already ended or is gone.
+    fn end_agent_task(
+        &self,
+        registry: &dyn RuntimeTaskRegistry,
+        task_id: &str,
+        end: &dyn Fn(&RuntimeTaskSnapshot) -> RuntimeTaskSnapshot,
+        notice: String,
+    ) -> Option<RuntimeTaskSnapshot> {
+        let control = self.background_control.as_ref()?;
+        let mut claimed = false;
+        let mut written = false;
+        let result = registry.update(task_id, &mut |current| {
+            if is_terminal_runtime_task(current.status) {
+                return current.clone();
+            }
+            written = true;
+            claimed = current.notified != Some(true);
+            RuntimeTaskSnapshot {
+                notified: Some(true),
+                message_sink: None,
+                pending_messages: None,
+                ..end(current)
+            }
+        });
+        let result = result.filter(|_| written)?;
+        if claimed {
+            let title = result.description.trim_matches(is_js_whitespace);
+            control.queue_notice(BackgroundTaskNotice {
+                task_id: task_id.to_string(),
+                text: notice,
+                title: if title.is_empty() {
+                    task_id.to_string()
+                } else {
+                    title.to_string()
+                },
+                tool_name: None,
+            });
+        }
+        Some(result)
+    }
+
     fn take_notices(&self) -> Vec<BackgroundTaskNotice> {
         self.background_control
             .as_ref()
             .map(|control| control.take_background_task_notices())
             .unwrap_or_default()
     }
+}
+
+/// `String(parentToolCallId)` of the runner (the Agent call always has one on the screen).
+fn parent_tool_call_id_text(task: &RuntimeTaskSnapshot) -> String {
+    task.parent_tool_call_id
+        .clone()
+        .unwrap_or_else(|| "undefined".to_string())
+}
+
+/// `writeAgentOutputFiles`: `content` into the output file and `task.output` beside it (their
+/// directory made first, `writeTextFile`). Nothing without an output file; a failed write is
+/// ignored (module text).
+fn write_agent_output_files(output_file: Option<&str>, content: &str) {
+    let Some(output_file) = output_file.filter(|file| !file.is_empty()) else {
+        return;
+    };
+    let path = Path::new(output_file);
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    let _ = std::fs::write(path, content);
+    let _ = std::fs::write(dir.join("task.output"), content);
+}
+
+/// `shouldSuppressSealedSubagentBashNotification` for this session's seal: a sealed child's
+/// command notice (tool `Bash` or a `local_bash` registry task).
+fn sealed_command_notice(
+    seal: &Mutex<Option<NoticeSealReason>>,
+    registry: &dyn RuntimeTaskRegistry,
+    tool_name: Option<&str>,
+    task_id: &str,
+) -> bool {
+    let sealed = lock(seal).is_some();
+    if !sealed {
+        return false;
+    }
+    let task = registry.get(task_id);
+    should_suppress_sealed_subagent_bash_notification(SealedSubagentBashNotificationInput {
+        is_subagent_child_runtime: true,
+        notification_sealed: sealed,
+        registry_task: task.as_ref(),
+        tool_name,
+    })
 }
 
 /// The queue of completion notices and the wake of the screen.
@@ -298,6 +794,11 @@ pub struct LazyExecutionAdapter {
     projection: Arc<Mutex<HashMap<String, Value>>>,
     /// Completion notices waiting for the model.
     notices: Arc<NoticeQueue>,
+    /// The seal of a child's command notices (`backgroundTaskNotificationsSealed` and its
+    /// reason).
+    seal: Arc<Mutex<Option<NoticeSealReason>>>,
+    /// The stop of background subagents, registered by the screen's subagent port.
+    agent_stop: Arc<Mutex<Option<Arc<dyn SubagentTaskStop>>>>,
 }
 
 impl LazyExecutionAdapter {
@@ -312,6 +813,8 @@ impl LazyExecutionAdapter {
             tracker: OnceLock::new(),
             projection: Arc::new(Mutex::new(HashMap::new())),
             notices: Arc::default(),
+            seal: Arc::default(),
+            agent_stop: Arc::default(),
         }
     }
 
@@ -326,6 +829,8 @@ impl LazyExecutionAdapter {
         Some(Arc::clone(self.tracker.get_or_init(|| {
             let projection = Arc::clone(&self.projection);
             let notices = Arc::clone(&self.notices);
+            let seal = Arc::clone(&self.seal);
+            let registry = self.registry.clone();
             Arc::new(BackgroundTaskTracker::new(BackgroundTaskTrackerDeps {
                 session_id: String::new(),
                 runtime_task_registry: Some(self.registry.clone()),
@@ -345,10 +850,22 @@ impl LazyExecutionAdapter {
                             .origin_meta
                             .map(|origin| origin.title)
                             .unwrap_or_default(),
+                        tool_name: Some(request.tool_name),
                     });
                     Ok(())
                 })),
-                should_enqueue_background_task_notification: None,
+                // `shouldEnqueueRuntimeBackgroundTaskNotification`: a sealed child queues no
+                // command notice.
+                should_enqueue_background_task_notification: Some(Arc::new(
+                    move |input: &BackgroundTaskNotificationPolicyInput| {
+                        !sealed_command_notice(
+                            &seal,
+                            registry.as_ref(),
+                            Some(&input.tool_name),
+                            &input.task_id,
+                        )
+                    },
+                )),
                 runtime_scope: None,
                 clock: Arc::new(SystemClock::new()),
             }))
@@ -472,6 +989,7 @@ impl BashBackgroundLifecycleExecutionPort for LazyExecutionAdapter {
                 registry: self.registry.clone(),
                 adapter: self.adapter.get().cloned(),
                 projection: Arc::clone(&self.projection),
+                agent_stop: Arc::clone(&self.agent_stop),
             })),
             tracker: self.tracker(),
         })
@@ -491,13 +1009,58 @@ impl BackgroundTaskWaiter for AdapterWaiter {
     }
 }
 
-/// TaskStop's control on the screen: the `local_bash` branch of ZCodium's runtime
-/// `stopBackgroundTask` (`runtime/methods/background.ts`). Agents and workflows do not run on
-/// the screen; a task of another type cannot be stopped here.
+/// TaskStop's control on the screen: the `local_bash` and `local_agent` branches of ZCodium's
+/// runtime `stopBackgroundTask` (`runtime/methods/background.ts`). Workflows do not run on the
+/// screen; a task of another type cannot be stopped here.
 pub struct ScreenBackgroundTaskControl {
     registry: Arc<dyn RuntimeTaskRegistry>,
     adapter: Option<Arc<NodeExecutionAdapter>>,
     projection: Arc<Mutex<HashMap<String, Value>>>,
+    agent_stop: Arc<Mutex<Option<Arc<dyn SubagentTaskStop>>>>,
+}
+
+impl ScreenBackgroundTaskControl {
+    /// `stopLocalAgentBackgroundTask`: through the subagent port's stop; without one the task
+    /// cannot be stopped.
+    fn stop_local_agent_background_task(
+        &self,
+        task_id: &str,
+        command: Option<String>,
+        current_status: Option<String>,
+    ) -> Result<BackgroundTaskControlStopResult, ToolError> {
+        let type_name = Some(RuntimeTaskType::LocalAgent.as_str().to_string());
+        let Some(stop) = lock(&self.agent_stop).clone() else {
+            return Ok(stop_failure(
+                task_id,
+                BackgroundTaskControlStopFailure::CancelNotSupported,
+                current_status,
+                type_name,
+            ));
+        };
+        let snapshot = stop.stop_task(task_id).map_err(|error| {
+            Box::new(create_core_error(
+                CoreErrorType::ToolExecutionFailed,
+                &error.message(),
+                None,
+            ))
+        })?;
+        let Some(snapshot) = snapshot else {
+            return Ok(stop_failure(
+                task_id,
+                BackgroundTaskControlStopFailure::NotFound,
+                Some("lost".to_string()),
+                type_name,
+            ));
+        };
+        Ok(BackgroundTaskControlStopResult {
+            command,
+            ok: true,
+            reason: None,
+            status: Some(wire_status(snapshot.status)),
+            task_id: task_id.to_string(),
+            type_: type_name,
+        })
+    }
 }
 
 impl BackgroundTaskControlPort for ScreenBackgroundTaskControl {
@@ -570,6 +1133,9 @@ impl BackgroundTaskControlPort for ScreenBackgroundTaskControl {
                 task_id: task_id.to_string(),
                 type_: type_name,
             });
+        }
+        if task_type == RuntimeTaskType::LocalAgent {
+            return self.stop_local_agent_background_task(task_id, command, current_status);
         }
         let Some(adapter) = self
             .adapter
@@ -684,28 +1250,84 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 impl BackgroundControl for LazyExecutionAdapter {
     fn cancel_background_tasks(&self) -> Vec<String> {
-        let Some(adapter) = self.adapter.get() else {
-            return Vec::new();
-        };
-        // Claim the notices of the running tasks first: the tracker then queues none for them.
+        let adapter = self.adapter.get();
+        let stop = lock(&self.agent_stop).clone();
+        // The tasks this stop ends: the background commands (when the adapter exists) and the
+        // background subagents (when the screen's port registered their stop).
+        let mut agents = Vec::new();
+        let mut claims = Vec::new();
         for (id, task) in self.registry.all() {
-            if task.status == SubagentTaskStatus::Running {
-                self.registry
-                    .update(&id, &mut |current| RuntimeTaskSnapshot {
-                        notified: Some(true),
-                        ..current.clone()
-                    });
+            if task.status != SubagentTaskStatus::Running {
+                continue;
+            }
+            if task.type_ == RuntimeTaskType::LocalAgent {
+                if task.is_backgrounded == Some(true) && stop.is_some() {
+                    claims.push(id.clone());
+                    agents.push(id);
+                }
+            } else if adapter.is_some() {
+                claims.push(id);
             }
         }
-        adapter.cancel_all_background_tasks()
+        // Claim their notices first: the tracker then queues none for a command, and a stopped
+        // subagent's stop queues none either.
+        for id in &claims {
+            self.registry
+                .update(id, &mut |current| RuntimeTaskSnapshot {
+                    notified: Some(true),
+                    ..current.clone()
+                });
+        }
+        let mut stopped = adapter
+            .map(|adapter| adapter.cancel_all_background_tasks())
+            .unwrap_or_default();
+        if let Some(stop) = stop {
+            for id in agents {
+                if let Ok(Some(task)) = stop.stop_task(&id)
+                    && task.status == SubagentTaskStatus::Killed
+                {
+                    stopped.push(id);
+                }
+            }
+        }
+        stopped
     }
 
     fn take_background_task_notices(&self) -> Vec<BackgroundTaskNotice> {
-        std::mem::take(&mut *lock(&self.notices.notices))
+        let notices = std::mem::take(&mut *lock(&self.notices.notices));
+        // A sealed child drops its queued command notices when they are drained
+        // (`shouldSuppressTaskNotificationRuntimeCommand`).
+        notices
+            .into_iter()
+            .filter(|notice| {
+                !sealed_command_notice(
+                    &self.seal,
+                    self.registry.as_ref(),
+                    notice.tool_name.as_deref(),
+                    &notice.task_id,
+                )
+            })
+            .collect()
     }
 
     fn set_background_task_notice_wake(&self, wake: Arc<dyn Fn() + Send + Sync>) {
         *lock(&self.notices.wake) = Some(wake);
+    }
+
+    fn task_registry(&self) -> Arc<dyn RuntimeTaskRegistry> {
+        self.registry.clone()
+    }
+
+    fn queue_notice(&self, notice: BackgroundTaskNotice) {
+        self.notices.push(notice);
+    }
+
+    fn seal_background_task_notifications(&self, reason: NoticeSealReason) {
+        *lock(&self.seal) = Some(reason);
+    }
+
+    fn set_subagent_task_stop(&self, stop: Arc<dyn SubagentTaskStop>) {
+        *lock(&self.agent_stop) = Some(stop);
     }
 }
 

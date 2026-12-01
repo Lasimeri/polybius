@@ -1,5 +1,487 @@
 # Lane t3 status
 
+## BRIEF-7 (2026-12-01): saved sessions on the screen (parts 1 and 2 DONE)
+
+What the screen does now: every turn of the screen's own session is written into ZCodium's
+session database (`~/.zcodium/cli/db/db.sqlite`, the `ZCODE_` variables move it) through lane
+t2's `chat_store`, in the original's write order; `--resume ID`, `--continue`/`-c`, `/resume`,
+`/resume <id>`, `/continue [<id>]` reopen a saved session (transcript, todos in the sidebar,
+mode and plan flag); `/new` (alias `/clear`) starts a new session with the original's answer.
+`--no-save` or `POLYBIUS_SAVE=off` turns saving off (the screen then behaves as before). A
+database that cannot be opened or a write that fails gives ONE error notice, the run goes on
+unsaved.
+
+Part 1 (R15 A to E):
+- chat.rs: options `resume`, `continue_session`, `save` (`--resume ID`, `--continue`/`-c`,
+  `--no-save`, `POLYBIUS_SAVE=off`); both resume flags: `RESUME_CONTINUE_CONFLICT`; a resume
+  flag with saving off: `RESUME_NEEDS_SAVE` (own text). USAGE updated. `run()` opens the store
+  before the terminal (`open_start_store`, never in a test) and resolves `--resume`/`--continue`
+  (`start_session`, testable); a missing session is the original's text on stderr, exit 1.
+- chat_session.rs: `todos: Arc<dyn ToolSessionStore>`, `store: Option<ScreenStore>` (None in
+  `new` and `child`), `with_store`, `facts`, `store_notice` slot (`keep_store_notice`,
+  `take_store_notice`), `record_model`, `restore_mode`, `reopen`. `apply_mode` writes the
+  execution state before switching (all mode paths: Shift+Tab, /mode, /yolo, F5, Enter/Exit
+  PlanMode).
+- chat_agent.rs: `Saver` (one `TurnRecorder` per turn, opened from `session.store` inside the
+  loop; see deviations): prompt or idle notice first, each reminder as applied, step start
+  before each request, reasoning/text parts at their end with wall times of first and last
+  piece, tool pending at the stream's tool call, running before `execute`, settled after it,
+  step finish after the step's results (only when the stream's FinishStep came), follow-ups
+  after it, turn end (Completed / Interrupted with what streamed / Failed without the open
+  part). Store notices are posted as `NetEvent::Notice { error: true }` before `Ended`.
+- chat_tools.rs: `ToolOutcome.execution` on every path (`failed_execution` public for the
+  loop's own refusals); success: handler output plus the formatter's model content; failures:
+  error message = row text, model content = what the model read when it differs; times around
+  the handler.
+- chat_client.rs / chat_state.rs: `NetEvent::Notice` has `error`; a notice that arrives while
+  a reply streams is held (`Conversation::held_notices`) and shown when the reply ends (before,
+  a `/memory` answer during a turn orphaned the turn's later events).
+
+Part 2 (R15 F, G, R-AGENT-2):
+- `Conversation::restore(items, row)` rebuilds each reply's PartList in the live step order
+  (first step start opens nothing; after a step finish the next reminder or step start opens
+  the next step; tool rows from `ChatTools::new_call` with their end state; an empty completed
+  result gets the screen's `(<tool> completed with no output)`).
+- chat.rs `reopen_session` (clear, `session.reopen(id)`, restore, todos, mode, agent listing,
+  reminder history rebuilt from the restored items, answer `format_resume_result`);
+  `session_command` for `/new`, `/clear`, `/resume`, `/continue`; `/model ID` writes the model
+  entry; failed writes outside a turn are shown on the next idle frame; on quit the screen waits
+  up to 3 s for a stopped turn to write its interrupted end. COMMANDS: 13 entries.
+
+Tests (new): agent_loop.rs `sessions::` (scratch database beside the test executable):
+`a_turn_with_tool_calls_is_saved_in_the_originals_order` (3 messages, parts [StepStarted,
+Reasoning, Text, Tool, Tool, StepFinished, StepStarted, Text, StepFinished], each tool state =
+what the model read in request 2, todo, mode, model, directory),
+`read_session_context_finds_the_session_once_its_first_prompt_is_saved` (saved: zc-core's
+`SAVED_SESSION_NOT_READABLE`, i.e. found; unsaved: not found),
+`escape_leaves_what_streamed_and_the_interrupted_outcome` (pinned escape_stream shape,
+`Turn was cancelled.`, last_outcome `interrupted`),
+`a_failing_store_gives_one_notice_and_the_turns_complete` (session table dropped by a second
+connection: one `Saving this session stopped: ...` notice after the reply, still one after a
+second turn), `a_reopened_session_paints_the_transcript_and_sends_the_same_history` (history,
+todos, agent listing, reminder history equal; painted screen equal except the status row; the
+next turn's first request body equal byte for byte), `the_session_commands_answer_as_the_original`,
+`mode_switches_are_written_once_the_session_row_exists` (pinned by lanes/t3/session_mode_probe.ts),
+`resume_and_continue_at_start_find_the_saved_session`; chat.rs
+`the_session_options_resume_continue_and_the_save_switch`. Updated: four chat_view panel tests
+(13 commands; `/clear` row text; name column 11 with `/continue`).
+
+Counts (2026-12-01, `ZC_LANE=t3 ./x test -p polybius --no-fail-fast`): polybius 147 passed
+(lib 78, agent_loop 18, approval 23, bash_tool 19, file_tools 3, home_file 3, tools 3), 0
+failed; zc-core 176 passed, 0 failed (no zc-core file changed). Clippy (`clippy-mine -p
+polybius`): 0 findings. After the run `~/.zcodium/cli/db` does not exist.
+
+Decisions and deviations:
+- The recorder is opened inside `chat_agent` from `session.store` (one per turn), not passed
+  as a `TurnSpec` field (R15 D): lane t2's tests/bash_tool.rs builds `TurnSpec` as a struct
+  literal, a new field would break a file this lane may not touch. Same effect: one recorder
+  per turn of the screen's session, none for subagents and tests.
+- R15 F's expected value was `(Plan, true)` after `/mode plan`; the original writes
+  `{"mode":"build","planEnabled":true}` (probe), the test pins that.
+- R-AGENT-2: the store does not save the agent listing reminder (`TurnRecorder::reminder`
+  writes only `todo_reminder` and `task_notification`). The screen rebuilds it on reopen: the
+  current listing counted as announced and its reminder put in front of the first reply's first
+  step. Exact while the built-in agent types do not change between runs (no `.zcode/agents`).
+- Calls cancelled by Escape before they ran are not settled (R15 D9); they reopen as
+  interrupted with an empty result where the live model read `Tool execution cancelled`. Calls
+  refused after a turn-stopping result are settled with `TOOL_CANCELLED_AFTER_TURN_STOP`.
+- A Bash failure the screen marks as an error result (`is_error`) is a completed state in the
+  store (success true), so it reopens as a normal result (same text).
+- Not saved (so a reopened session lacks them): `runtime_mode` and `plan_mode_exit` reminders
+  (the original keeps them in memory), output-token continuation prompts, the status row's
+  speed and context size, the Write/Edit diffs (R17).
+- `/retry` truncates the transcript and sends again: the store keeps the earlier attempt too.
+- A reopened session's mode wins over `--mode`/`--yolo` given with `--resume`/`--continue`.
+- `/new` with an argument answers `Usage: /new` as a normal notice (the original's response).
+- Bare `/resume` lists as a notice (no selection panel, coordinator's decision).
+
+Not verified: a live model run; a store on a full disk or read-only directory at start (the
+open-failure notice path is not reachable from a test without the real environment); the
+quit wait with a long-running Bash call.
+
+## BRIEF-6 (2026-12-01): the Agent tool, stage 1 (foreground subagents)
+
+### Part 1: zc-core (DONE)
+
+Files (all whole ports unless named): tool/handlers/agent.rs (Agent and Task entries, provider
+description with the workflow gate, `formatAgentOutputForModel`, handler), tool/compat.rs,
+tool/tool_visibility.rs, subagent/general_purpose.rs, explore.rs, explore_tools.rs, profile.rs,
+definitions.rs, tool_policy.rs, interaction_origin.rs, listing.rs, system_prompt.rs,
+context_builder.rs, agent/agent_listing_metadata.rs, runtime/helpers/agent_listing.rs (partial),
+runtime/helpers/subagent_interaction_broker.rs. context/sections/skills.rs: `locale_compare` is
+now `pub(crate)` (the listing sorts profile names with the pinned ICU order).
+
+Probe: lanes/t3/agent_texts_probe.ts (`./x js lanes/t3/agent_texts_probe.ts`) calls the
+original's functions with fixed inputs and writes lanes/t3/agent_texts.json (non-ASCII as JSON
+escapes); the tests read that file (`subagent::context_builder::agent_texts_fixture`). The agent
+listing is compared with the golden first request itself.
+
+Tests: 16 new in zc-core (all pass): the child's context for general-purpose (instructions,
+date, model), Explore, an empty prompt (system messages, meta bodies, section counts); the
+prompts, notes and environment block; the six result texts; both descriptions, Task alias,
+metadata, permission, cancellation text; handler without port and through a recording port;
+golden listing, sent once, delta of added and removed types; profile replacement in place;
+delta parsing; stacked brokers; tool filters; compat aliases. Clippy: 0 in lane files.
+
+Deviations and not ported (part 1):
+- `subagent/listing.rs`: the history is not the runtime's `RuntimeMessageEntry` list
+  (agent/message_history.rs is not ported); the caller hands the announced deltas.
+- `runtime/helpers/agent_listing.rs`: `collectRuntimeAgentListing` takes the definitions and the
+  search switch (no `AgentRuntimeInternal`); `appendRuntimeAgentListing` NOT PORTED (needs the
+  runtime's session store); the screen does it in its turn loop.
+- `SubagentContextBuilder` is its own struct (no class inheritance): `build`, `set_env_info`,
+  `base_config`.
+- The system prompt's model is the context builder's `ContextModel`.
+- Agent handler: launch options carry no model or override (the context has the tool model
+  port, not the contracts' `Model`).
+- Correction of the design's F3: the broker rewrites `sessionId` to the PARENT's session
+  (subagent-interaction-broker.ts); probe A's `permission.sessionId.isChild` only tested that the
+  id contains "agent", which the parent's id `sess_agent-probe-a` also does.
+
+### Part 2: polybius (DONE; seams in lanes/t3/API.md section 6c)
+
+What the screen does now: the model is offered Agent first (golden definition); the first
+request lists the agent types (`agent_listing_delta` reminder in front of the prompt, once per
+session; `/clear` lists again). An Agent call runs a foreground child: its own session
+(`sess_subagent_<agentId>`), the parent's mode, shared permission service and project rules,
+memory off, own command ports; the child's tools are the parent's minus Agent, SendMessage,
+EnterPlanMode, ExitPlanMode (Explore: its allowed tools); its request is the subagent context
+(system: CLI prefix + profile prompt + notes + environment; the skill listing; the context
+prefix with the home instructions for general-purpose) and the prompt. The child's rows stay
+out of the transcript; the Agent row shows the call and its result. A child's approval appears
+on the same panel with the row `Agent general-purpose: <description>` first. The sidebar shows
+`Subagents (n)` (running count, two rows per running child, `Ended (n)` folded) once a child
+ran. Escape during a child aborts the child's request; the Agent call fails with `Agent was
+cancelled before the subagent returned findings or background launch completed`; the parent
+turn stops with no further request; the child's background commands are stopped. The registry
+task `local_agent` goes running, then completed (output, usage) or failed (error). The queue
+hint reads `Submitted when the current turn ends.`.
+
+Tests (new): agent_loop.rs `subagents::a_foreground_agent_reads_a_file_and_answers` (child
+request: whole system message equal to CLI prefix + general-purpose prompt + notes + environment
+from the pinned zc-core functions, context prefix, prompt, no listing; child tools; parent reads
+`<answer>\nagentId: ... \n<usage>subagent_tokens: 35\ntool_uses: 1\nduration_ms: N</usage>`;
+transcript holds only the Agent row; sidebar `Subagents (0)`, `Ended (1)`; registry completed
+with usage), `subagents::escape_during_a_child_aborts_its_request_and_stops_the_parent`
+(registry running while the child waits, then Stopped, 2 requests in all, Agent row failed with
+the cancellation text, registry failed `Turn was cancelled.`),
+`subagents::run_in_background_is_refused_with_a_plain_text`; approval.rs
+`a_childs_bash_call_asks_on_the_parent_panel_with_its_origin` (painted panel: origin row above
+the command; denied, so no process; the child reads `Denied in TUI`); chat_tools
+`the_agent_definition_is_the_golden_one`; chat_subagent `a_childs_tools_drop_the_subagent_and_
+plan_tools`, `agent_types_resolve_as_the_original_resolves_them` (unknown and loose type pinned
+by lanes/t3/agent_probe.ts scenario D; the ambiguous text is read from runner.ts, not probed).
+Updated: three agent_loop tests (the listing reminder now precedes the first prompt), the queue
+panel test (hint).
+
+Counts (2026-12-01, `ZC_LANE=t3 ./x test -p <crate> --no-fail-fast`): polybius 136 passed
+(lib 77, agent_loop 10, approval 23, bash_tool 17, file_tools 3, home_file 3, tools 3), 0
+failed; zc-core 176 passed, 0 failed. Clippy (`clippy-mine`) 0 findings in lane files for both.
+
+Decisions and deviations (part 2):
+- `run_in_background: true` (and a profile with `background: true`) is refused with the plain
+  text `BACKGROUND_NOT_BUILT` ("Background agents are not available in this version of the chat
+  screen yet. Run this agent in the foreground (without run_in_background)."): the original's
+  only refusal of a background launch speaks of idle-time tasks, which would mislead the model.
+- D1 origin row on the approval panel (not on the question panel: a child's AskUserQuestion
+  shows no origin yet).
+- A failed child reports its own error text to the parent's model (the original wraps it as
+  `Explore subagent failed` with the error as cause).
+- Profile names are matched without NFKC (no normalizer ported; built-in names are ASCII).
+- A completed or failed child's background commands keep running (as the original) but are
+  adopted by the parent session, so Escape and exit stop them (R10); a cancelled child's are
+  stopped at once (as the original).
+- The sidebar section appears only after the first child (keeps the sidebar unchanged before).
+- The child's usage is the sum of the endpoint's prompt+completion tokens per request
+  (`subagent_tokens` absent when the endpoint reports none, as the original).
+- Not built in stage 1: background agents, TaskOutput/TaskStop on agent tasks, SendMessage
+  delivery, RespondToCoordinator, resume, the child view, `.zcode/agents` profiles, per-profile
+  model, the idle watchdog, the output and metadata files under `~/.zcodium/cli/agents`.
+
+Live check (coordinator): ask the model "Use an Explore agent to find where the queue hint is
+defined." The Agent row appears, the sidebar shows `Subagents (1)` while it runs, then
+`Ended (1)`; a general-purpose agent asked to create a file shows its Bash or Write approval
+with `Agent general-purpose: <description>` on top.
+
+Not verified: a live model run; a child's AskUserQuestion; a child's background command
+outliving the child (adoption path is untested).
+
+## BRIEF-5 part 3 (2026-12-01): the Agent tool, DESIGN ONLY (no Agent code written)
+
+Probe: lanes/t3/agent_probe.ts, the real bootstrap app with a scripted model and the CLI's
+permission broker (run: `HOME=<scratch> ./x js --preload ./lanes/t3/sea_stub.ts
+lanes/t3/agent_probe.ts`). A: foreground general-purpose agent whose child asks for Bash. B:
+Escape while the child waits on its model. C: `run_in_background`. Facts marked (probe X) were
+measured there, the rest read in the named source.
+
+### Facts that decide the design
+
+F1 Model-visible texts.
+- The definition is in ref/golden/req-001.json; Agent is the first offered tool (probe A
+  `A.parent.tools`: Agent, AskUserQuestion, Bash, ... the golden order).
+- The parent's first request carries the agent listing reminder `Available agent types for the
+  Agent tool:` with `- Explore: ...` and `- general-purpose: ...` and the closing line about
+  launching agents in one message (golden req-001). It is a delta listing
+  (runtime/helpers/agent-listing.ts, subagent/listing.ts, source `agent_listing_delta`): persisted
+  once, sent again only when the definitions change; committed before the plan mode exit notice
+  (turn-loop.ts line 133). The screen does not send it now; it must come with the tool.
+- Result texts (`formatAgentOutputForModel`, probe A): `<child text>\nagentId: <id> (use
+  SendMessage with to: '<id>' to continue this agent)\n<usage>subagent_tokens: N\ntool_uses:
+  N\nduration_ms: N</usage>`; empty child text: `(Subagent completed but returned no output.)`;
+  background launch (probe C): `Async agent launched successfully.` + the id line `(internal ID -
+  do not mention to user. ...)` + notified line + (caller has Read or Bash) the no-duplicate line,
+  `output_file: <path>` and the do-not-tail line. Cancelled: `Agent was cancelled before the
+  subagent returned findings or background launch completed`. No port: `SubagentPort is not
+  configured for Agent tool`.
+
+F2 What starts. A whole child `AgentRuntime` (runtime/methods/subagent.ts
+`createDefaultSubagentPort.runExploreAgent`): its own session (`sess_subagent_<agentId>`), its
+own history and turn loop, `executeTurn(prompt)` with `inputSource: "subagent"`,
+`inputPresentation: "coordinator_input"`; its events go to its own session and are relayed.
+- Profiles (subagent/profile.ts): built-in `general-purpose` (tools `*`, the general-purpose
+  prompt, AGENTS.md/user instructions injected) and `Explore` (tools Bash Glob Grep Read WebFetch
+  WebSearch TodoWrite, the explore tool set and `buildExploreAgentPrompt`, no instructions);
+  `.zcode/agents/*.md` profiles override by name. Default type general-purpose.
+- Child tool set (probe A `A.child.tools`): the parent's tools minus Agent, SendMessage,
+  EnterPlanMode, ExitPlanMode, plus `RespondToCoordinator`; the child has no subagents
+  (`subagents.enabled: false`).
+- Child request (probe A): two system messages (the ZCode system prompt, then `\nYou are an
+  agent for ZCode CLI. ...`), then user reminders (skills listing, the user instructions block),
+  then the prompt as the last user message. No agent listing.
+- Mode: the parent's (plan when plan is on), changed only by a profile's `permissionMode`
+  (`resolveSubagentPermissionMode`); the child SHARES the parent's permission service (session
+  grants and rules apply to it). Model: the profile's selection, else the parent's model. Working
+  directory: the parent's at the call.
+- `maxTurns` is set (`?? 4`) but nothing in core/src reads it (grep): the child runs until it
+  answers without tool calls. Idle watchdog 600,000 ms (`DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS`);
+  `autoBackgroundMs` is not set by the CLI (no automatic move to the background).
+
+F3 Approvals (probe A with the CLI broker). The child's question goes through the parent's
+broker wrapped with `origin: {kind: "subagent", agentId, agentType, childSessionId, childTurnId,
+description, parentSessionId, parentToolCallId, parentTurnId}`, `sessionId` = the child's, `mode`
+= the child's. The CLI hands every broker request to the CURRENT turn's approval handler
+(cli tui-prompt-handler.ts `activeRequestPermission`); with none (no parent turn running) it
+answers deny `No interactive approval handler configured for <tool>`. The TUI's approval panel
+does not show the origin (nothing in app-permission.ts / app-approval-panel.tsx). Permission
+events appear on both sessions.
+
+F4 Rows. The parent transcript shows only the Agent tool row (zc-tui app_tool_transcript.rs
+already has `agentDetails`: description, subagent_type, `background: true`, prompt preview) and
+its result. Child events and the mirrored child tool events (`payload.source == "subagent"`) are
+kept out of the main transcript (tui app-session-event-handler.ts `isMainSessionEvent`); they feed
+the sidebar section `Subagents (n running)` (app-sidebar-subagents.tsx: two rows per agent,
+ended list folded) and the read-only `SubagentView` (the child's transcript in place of the main
+one, a back row), both from the session store (`readSubagents`, `readSubagentTranscript`).
+
+F5 Escape (probe B). Foreground: the Agent call's cancel is the parent turn's; it aborts the
+child's model request (`B.child.aborted true`), the parent turn ends `Turn was cancelled.`, no
+further parent request. A background agent is detached from the parent's signal
+(`taskAbort.detachParent`): Escape does not stop it; TaskStop does. A cancelled child also
+cancels its own background tasks; any ended child seals its notices.
+
+F6 SendMessage (subagent/runner.ts `sendMessageToLocalAgent`): `to` is an agentId, a registry
+task of type `local_agent`. Running: `task.messageSink.send` (steers the child's active turn,
+subagent/message-steering.ts) else `registry.queueMessage`. Ended: the child is resumed from the
+session store (its persisted messages) as a background run with the message. Unknown: `No active
+local_agent task found for target <to>.`
+
+F7 Task registry (lane t2's crates/zc-core/src/runtime_task/registry.rs already has what is
+needed: `LocalAgent`, `message_sink`, `queue_message`, `drain_messages`, `request_background`,
+`wait_for_background_request`, `wait_for_terminal`). Every launch registers a `local_agent` task
+(foreground `isBackgrounded: false`), updated to completed / failed / killed with output and
+usage; TaskOutput and TaskStop act on it; the notice of a background agent (probe C) is the
+same `<task-notification>` form with `<summary>Agent general-purpose task &quot;Look
+around&quot; completed.</summary>`, `<result>...</result>` and `<usage><subagent_tokens>2
+</subagent_tokens><tool_uses>0</tool_uses><duration_ms>42</duration_ms></usage>`, delivered as
+the idle notice turn (the R14 path). Output files under `~/.zcodium/cli/agents/<session>/
+<agentId>/output.txt` (probe C, HOME-based).
+
+### The screen's shape for it
+
+- A child = one more `chat_agent::turn_loop` run (the screen has no ported AgentRuntime) on a
+  child `ChatTools` over a child `ChatSession`: own session id, todos, reminder history, plan
+  flag; mode copied from the parent at launch; the parent's `project_permission` shared (F2);
+  memory off; own `ExecPorts` (lane t2's `ports_with` with the same options: own task registry,
+  tracker and notice queue, so the child's background Bash notices reach the child's loop through
+  the R14 mid-turn path and never the parent).
+- The screen's `SubagentPort` (zc-contracts interfaces/subagent_port.rs already has the trait:
+  launch, run, start, get_task, background_task, wait_for_task, stop_task, send_message),
+  installed as `ToolExecutionContext::subagent_port` for the parent's tools only.
+- Approvals: the child's `ChatTools` gets the parent turn's `ScreenPrompter` (same panel, same
+  queue) with the origin attached; the panel adds one origin row (DEVIATION, see D1).
+- Rows: the Agent tool row as every tool row; nothing of the child in the main transcript
+  (faithful); the sidebar's running list in stage 1, the child view in stage 4.
+
+### Decisions for the coordinator
+
+- D1 Approval origin row (`Agent general-purpose: Make a file`) on the panel for a child's
+  question: the original TUI does not show it, so the user cannot tell whose question it is.
+  Proposed: show it.
+- D2 A background child that asks while no parent turn runs: the original CLI denies
+  (`No interactive approval handler configured for Bash`). Proposed: faithful deny in stage 2;
+  asking on an idle screen is a separate feature.
+- D3 Escape and exit with background agents: the original leaves them running; the screen's R10
+  rule stops background Bash on both. Proposed: the same R10 rule for background agents (stage 2).
+- D4 XKS memory for children: off (they are not the user's conversation).
+- D5 `maxTurns`: not ported (no reader in the original).
+
+### Staged build plan
+
+Stage 1 (smallest faithful, visible): a foreground Agent with the two built-in profiles.
+- zc-core, lane t3: tool/handlers/agent.rs (whole: description, schemas, formatter, handler,
+  entry; golden-compared), subagent/general_purpose.rs, explore.rs, explore_tools.rs, profile.rs
+  (built-ins and `normalizeAgentProfiles`; markdown profiles named as not ported), listing.rs +
+  runtime/helpers/agent_listing.rs (the delta listing; must equal golden req-001),
+  system_prompt.rs + context_builder.rs (the child's prompt; pinned by a probe of the child's full
+  request), tool_policy.rs (child tool filter), interaction_origin.rs,
+  runtime/helpers/subagent_interaction_broker.rs (origin on the request).
+- polybius, lane t3: chat_tools.rs (register Agent first in the offer order, install the port,
+  the child filter), chat_session.rs (`ChatSession::child`), chat_agent.rs (listing reminder,
+  child turn entry), chat_approval.rs (origin row, D1), chat_view.rs (sidebar `Subagents (n)`).
+  NEW FILE REQUESTED: `crates/polybius/src/chat_subagent.rs` (the screen's SubagentPort: launch,
+  run, registry task, result output) - needs `pub mod` in lib.rs and the manifest (coordinator).
+- Lane t2: none required; the registry's `register`/`update`/`get` suffice.
+- Tests: golden definition and listing, result texts from the probe, a child turn on the
+  scripted model (child request pinned), a child approval with origin, Escape mid-child, the
+  child's tool set, the registry task's states.
+
+Stage 2: `run_in_background` (port.start, async launch text, the notice through the screen's
+notice queue), TaskOutput/TaskStop on agent tasks, D2 and D3. Lane t2 request then: an entry to
+queue a non-Bash notice into the session's notice queue and `ExecPorts` sealing of a child's
+notices at its end; TaskStop's route to `SubagentPort::stop_task` for `local_agent` tasks.
+
+Stage 3: SendMessage delivery (message sink steering a running child: subagent/
+message_steering.rs) and resume of an ended child (its history from this screen run or lane t2's
+chat_store.rs once saved sessions exist); RespondToCoordinator (child to parent messages, drained
+like notices).
+
+Stage 4: the SubagentView (zc-tui app_subagents.rs, app_subagent_transcript.rs,
+app_subagent_view.rs, app_sidebar_subagents.rs, app_subagent_events.rs: lane t3), `.zcode/agents`
+profiles, per-profile model.
+
+Ownership: zc-core subagent/*, tool/handlers/agent.rs, runtime/methods/subagent.rs,
+runtime/helpers/{agent_listing, subagent_interaction_broker, subagent_selection,
+child_client_ports}.rs and the zc-tui subagent files are on lane t3's list (all one-line
+skeletons now); zc-contracts tools/agent.rs (287 lines) and interfaces/subagent_port.rs are
+ported (lanes q1/o5/q3); the registry is lane t2's.
+
+## BRIEF-5 (2026-12-01): completion notices, two screen repairs, the Agent design
+
+Part 1, R14 (completion notices of background commands): DONE and tested.
+- Probe lanes/t3/notice_probe.ts (the original's `buildProviderRequestMessages`, mid-conversation
+  system messages off and on, plus the reminder rules): mid-turn the order is tool results,
+  steered input (plan feedback), each notice as its own user message, then the step's other
+  reminders; in an idle notice turn the turn's first reminders FOLLOW the notice (a presented
+  input stops the attachment bubbling, `idle.notice.reminders.mcs=false`), unlike a real prompt,
+  where they go in front of it. A notice entry has metadata `{source: legacy_synthetic,
+  inputPresentation: task_notification(_steer)}`: neither a real user turn for the plan reminder
+  (`plan.after.reminder.then.5.notices` false, 5 prompts true, 4 prompts false) nor an assistant
+  turn for the TodoWrite reminder.
+- Lane t2's two checks: (1) filed as a synthetic user message (`Message { User,
+  "legacy_synthetic" }`), not as an attachment; both are equal for the two rules the screen has.
+  (2) The screen sends no mid-conversation system messages: the original reads
+  `model.properties.supportsMidConversationSystem` (the built-in catalogue, no entry for the
+  screen's endpoint) or `config.midConversationSystem.mode == "force"` (not on the screen).
+- chat_parts.rs: `TASK_NOTIFICATION_SOURCE`, `ReminderPart::history_entry`,
+  `notice_history_entry`, `notice_message`; `reminder_entries` files notices as synthetic users.
+- chat_agent.rs: `TurnInput { Prompt, TaskNotice }`, `run_notice_turn`, `spawn_notice_turn`
+  (TurnSpec unchanged: lane t2's tests build it). At the loop top, when `record.step > 1`
+  (a request was sent) and no cut answer is continued, `exec.take_background_task_notices()`
+  become `ReminderPart`s of source `task_notification` in front of the step's other reminders
+  (the rules see them before deciding the others). A notice turn: no memory recall and no memory
+  record of its input (its thoughts, calls and answers are recorded as in any turn), its first
+  reminders after the notice, its history entry synthetic.
+- chat_state.rs: `Item::TaskNotice(body)` (not drawn; in `history_messages` the notice message,
+  then its reply's first reminders), `Conversation::begin_notice_turn`.
+- chat_client.rs: `NetEvent::TaskNotice` (the wake). chat_view.rs: draws nothing for it.
+- chat.rs: `install_notice_wake(session, tx)` (App::new), `begin_idle_notice_turn(chat, session,
+  prefix)` (no turn runs and a batch is queued: opens the notice turn), `turn_prefix(...)` (the
+  prefix code start_turn had). App: `notice_due` set by the wake and by every `Ended`; when no
+  turn streams and a model is known, `deliver_notices` starts the turn (`launch`, shared with
+  `start_turn`). Without a model the notices stay queued.
+- Tests (tests/agent_loop.rs, module `notices`, scripted model whose answers can wait for the
+  wake; workspace commands wait for a file the model's script creates, so the order is fixed):
+  `a_notice_that_comes_during_a_turn_is_read_before_the_next_request` (request 3 ends: assistant,
+  tool `next`, the exact notice message, the plan mode exit reminder; request 2 has none; one
+  notice part in the screen's copy, none painted; reminder history 1 real user, 1 synthetic;
+  nothing left for the idle delivery), `a_notice_that_comes_while_no_turn_runs_starts_a_turn_by_
+  itself` (the wake arrives in the turn mailbox after the turn; `begin_idle_notice_turn` opens
+  turn 2: items User, Reply, TaskNotice, Reply; its request ends answer, notice, plan reminder;
+  `run it` painted once; delivered once), `a_command_stopped_by_task_stop_sends_its_notice_once`
+  (process group gone from /proc within 4 s; one `killed` notice "was stopped" after the TaskStop
+  result; one wake, none in the 300 ms after; nothing left). 3/3 passed in 5 of 5 runs, 1.60 to
+  1.62 s per run.
+- Not covered by a test: the App's event loop itself (it needs a terminal); it calls the tested
+  `begin_idle_notice_turn` and `run_notice_turn` (through `spawn_notice_turn`).
+- Deviations: `/retry` truncates at the last user prompt, so a notice turn after it is dropped
+  with its notice (the original has no `/retry`).
+
+Part 2a, the plan feedback on two rows: DONE and tested.
+- Cause: not one item drawn twice. Row 1 was the ExitPlanMode tool row: its error text is the
+  result's `error.message`, which the original keeps as the feedback (turn-control.ts
+  `withPlanExitDeniedTurnStop` sets only `followUpUserInput` and `modelContent`; the original
+  TUI draws `payload.error.message`, app-tool-transcript.ts `eventErrorMessage`). Row 2 was the
+  follow-up user band. Shown by the test before the fix: the row held `Use smaller steps.`.
+- Fix (chat_tools.rs `denied_outcome`): when a denial hands user input on as a follow-up, the
+  row shows the model's text (`The plan was not approved by the user.`), the feedback stays on
+  the user's band. DEVIATION from the original TUI's row rule, for this case only (the original
+  TUI has no plan review, the desktop path draws its own).
+- Test `plan_feedback_reaches_the_model_as_a_user_message`: row error is the model text, the
+  painted screen holds `Use smaller steps.` on exactly 1 row, row before band before answer.
+
+Part 2b, Enter while a turn runs: DONE and tested. STOPPED AND REPORTED after it (brief).
+- Cause on the screen: `submit` flashed `the model is still answering: esc interrupts it` and
+  kept the text; the flash was the only sign.
+- The original, read (tui app-submit.ts `submitDuringActiveTurn`, cli tui-prompt-handler.ts,
+  bootstrap input-facade.ts `sendInput`, core prompt-admission.ts `admitPrompt`, steering.ts
+  `steerTurn`, tui app-events.ts) and run (lanes/t3/queue_probe.ts, the real bootstrap app with a
+  scripted model through the TUI's own busy path and event handler; run as
+  `HOME=<scratch> ./x js --preload ./lanes/t3/sea_stub.ts lanes/t3/queue_probe.ts`, the preload
+  stubs `node:sea`, which bun lacks): the input box is emptied; statuses `Queueing input...`,
+  `Input queued.` (`Input queued (2 pending).` for a second); a panel ` Queue (1) ` above the
+  input box with the hint `Submitted after the next tool call.` and `1.  <text>`; the input
+  history keeps it; the box's placeholder while busy is `Type to queue input`. Delivery: NONE in
+  the terminal interface. `delivery: "auto"` lands in the turn's pending inputs on the `queue`
+  lane, which only the desktop protocol layer promotes (queue-auto-drain.ts); the TUI empties
+  the panel at `TurnComplete`/`TurnError`. Measured: 1 model call in the 1.5 s after the turn;
+  with a TodoRead call in between, 2 calls and the request after the tool result has no queued
+  text; the original's own test says "keeps sendInput(auto) queued until the command layer
+  promotes it".
+- Built: zc-tui app_queued_inputs.rs whole port (panel content, `upsert_queued_input`,
+  `remove_queued_inputs`, `queued_input_panel_height`; the React tree is replaced by a struct the
+  host draws), 2 tests. chat_view.rs `Ui::queued`, the panel between the suggestion panel and
+  the input box with one margin row (the original's order), rows fit inside the box (content
+  width = box width minus 4; the original passes the outer width and lets the box clip).
+  chat.rs `queue_input` (statuses), `queue_after_turn` -> `QueueStep`, App: Enter during a turn
+  queues, empties the box, keeps the history entry; the busy placeholder from the copy.
+- COORDINATOR'S DECISION 2026-12-01 04:30 (snapshot 0f27a5e): this deviation stands as built;
+  losing typed text silently, as the original's terminal interface does, is not acceptable on
+  this screen. Deviations 2 to 5 accepted.
+- DEVIATION (the user's input is never lost): at a turn's end the screen follows the original's
+  DESKTOP path instead of dropping the queue: a completed turn starts the oldest queued input as
+  the next prompt (user row, memory recall, all as typed), the rest stay queued for the turns
+  after it (head promotion, `shouldAutoDrainV4QueueHead`); a stopped (Escape) or failed turn
+  holds the queue in the original (turn.ts sets `queueAutoDrain = false`), and the screen then
+  puts every queued text back into the input box (one per line, before what is typed) with the
+  status `the turn ended early: the queued input is back in the input box`. The queued prompt
+  goes before completion notices (they wait for the end of that turn). If the coordinator wants
+  the terminal original exactly (drop at the turn's end), `queue_after_turn` is the one place.
+- Not ported: the original's `Queueing input...` transient status (the screen queues at once),
+  editing or removing a queued item (the desktop has it, the terminal does not).
+- Tests: chat.rs `prompts_sent_during_a_turn_are_queued_and_taken_up_after_it` (statuses,
+  complete starts the head and keeps the rest, stopped and failed restore `one\ntwo\ndraft`);
+  chat_view.rs `queued_prompts_stand_in_the_queue_panel_over_the_input_box` (80x30 painted:
+  title, hint, `1.  second prompt`, margin, then the input box; 5 queued: ` Queue (5) `, rows 2
+  and 3, `+ 2 more queued`, no `prompt 4`); zc-tui app_queued_inputs 2 (texts and cuts pinned by
+  the probe's `copy.*` and `row.*`).
+- Not covered by a test: the App's key handler and event loop (they need a terminal); they call
+  the tested functions.
+
+Final checks of parts 1 and 2 (2026-12-01): `x mine -p polybius` 0 diagnostics in lane files,
+whole build 0 errors 0 warnings; `x clippy-mine` 0 findings in polybius and zc-tui; `x fmt-mine`
+applied; tests polybius 120/120 (lib 65, agent_loop 7, approval 22, bash_tool 17 (lane t2's),
+file_tools 3, home_file 3, tools 3), zc-tui 30/30, zc-core 160/160; 0 failed, 0 ignored.
+
 ## BRIEF-4 (2026-12-01): plan review, prompt speed rows, message tools
 
 Parts 1 and 2 accepted by the coordinator (03:37). Part 3 DONE and tested; STOPPED AND REPORTED

@@ -7,10 +7,10 @@
 //! The texts the model reads are the ones the original produces for the same results
 //! (lanes/coord/bash_core_probe.ts and the adapter code paths ported in zc-adapters/src/exec).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use polybius::chat_agent::{TurnSpec, run_turn};
@@ -20,10 +20,16 @@ use polybius::chat_session::{ChatSession, user_message};
 use polybius::chat_tools::{
     ApprovalPrompter, ChatTools, PermissionAsk, ToolPermissionAnswer, ToolPermissionRequest,
 };
-use polybius::chat_tools_exec::{ExecPorts, ports_with};
+use polybius::chat_tools_exec::{
+    ExecPorts, NoticeSealReason, SubagentTaskStop, background_agent_stopped_reason, ports_with,
+};
 use serde_json::{Value, json};
 use zc_adapters::exec::NodeExecutionAdapterOptions;
 use zc_aisdk::fetch::{Canned, CannedFetch, SharedFetch};
+use zc_contracts::interfaces::session_port::PortError;
+use zc_contracts::model::index::ModelUsage;
+use zc_contracts::tools::agent::{AgentOutput, AgentTextContentBlock};
+use zc_core::runtime_task::registry::{RuntimeTaskSnapshot, RuntimeTaskType};
 use zc_rt::{CancelReason, CancelToken, mailbox};
 
 struct AllowAll;
@@ -1618,4 +1624,443 @@ fn completion_notices_are_handed_out_once_in_the_original_form() {
     assert_eq!(wakes.load(Ordering::SeqCst), 4);
     assert_eq!(ports.take_background_task_notice_batch(), None);
     assert!(ports.execution.as_ref().unwrap().close().is_ok());
+}
+
+// ---- Background subagents as tasks (lane t2, brief 5; lanes/t2/agent_task_probe.ts) ----
+
+/// A stand-in for the screen's subagent port: it registers agents as the original's runner does
+/// (`createRuntimeTaskSnapshot`) and stops them through the ports (`stopTask`), cancelling the
+/// run's token with the runner's reason.
+struct StandInSubagents {
+    ports: ExecPorts,
+    runs: Mutex<HashMap<String, CancelToken>>,
+    stops: Mutex<Vec<String>>,
+}
+
+impl StandInSubagents {
+    /// The running entry of an agent (probe `E1.registry.running`, ids of this test).
+    fn start(
+        &self,
+        id: &str,
+        description: &str,
+        output_file: &str,
+        background: bool,
+    ) -> CancelToken {
+        let started_at = i64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis(),
+        )
+        .unwrap();
+        let mut task = RuntimeTaskSnapshot::new(id, RuntimeTaskType::LocalAgent, started_at);
+        task.agent_id = id.to_string();
+        task.agent_type = "general-purpose".to_string();
+        task.child_session_id = Some(format!("sess_subagent_{id}"));
+        task.description = description.to_string();
+        task.is_backgrounded = Some(background);
+        task.output_file = Some(output_file.to_string());
+        task.parent_tool_call_id = Some("call_bg".to_string());
+        task.parent_session_id = Some("sess_parent".to_string());
+        task.prompt = Some("Look.".to_string());
+        task.task_type = Some(RuntimeTaskType::LocalAgent);
+        registry_of(&self.ports).register(task);
+        let token = CancelToken::new();
+        self.runs
+            .lock()
+            .unwrap()
+            .insert(id.to_string(), token.clone());
+        token
+    }
+
+    fn stops(&self) -> Vec<String> {
+        self.stops.lock().unwrap().clone()
+    }
+}
+
+impl SubagentTaskStop for StandInSubagents {
+    fn stop_task(&self, task_id: &str) -> Result<Option<RuntimeTaskSnapshot>, PortError> {
+        self.stops.lock().unwrap().push(task_id.to_string());
+        let token = self.runs.lock().unwrap().get(task_id).cloned();
+        Ok(self.ports.stop_background_agent(task_id, &|| {
+            if let Some(token) = &token {
+                token.cancel(background_agent_stopped_reason(task_id));
+            }
+        }))
+    }
+}
+
+/// `<duration_ms>` values measured at run time read `N` (as the probe prints them).
+fn durations_as_n(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("<duration_ms>") {
+        let (head, tail) = rest.split_at(at + "<duration_ms>".len());
+        out.push_str(head);
+        let digits = tail.chars().take_while(char::is_ascii_digit).count();
+        out.push('N');
+        rest = &tail[digits..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The completed record of an agent (`AgentCompletedOutput`) with the probe's usage.
+fn completed_output(id: &str, description: &str, text: &str, duration_ms: i64) -> AgentOutput {
+    AgentOutput::Completed {
+        agent_id: id.to_string(),
+        agent_type: "general-purpose".to_string(),
+        description: description.to_string(),
+        prompt: "Look.".to_string(),
+        content: vec![AgentTextContentBlock {
+            type_: Default::default(),
+            text: text.to_string(),
+        }],
+        total_tool_use_count: 0,
+        total_duration_ms: duration_ms,
+        total_tokens: Some(7),
+        usage: Some(ModelUsage {
+            input_tokens: Some(3),
+            output_tokens: Some(4),
+            total_tokens: Some(7),
+            ..ModelUsage::default()
+        }),
+    }
+}
+
+/// A background agent through its life as a task, at the screen's ports with a stand-in
+/// subagent port; every text the model reads is the probe's (lanes/t2/agent_task_probe.ts:
+/// E1, E2, F, G) with this test's ids, output files and the durations as `N`.
+#[test]
+fn background_agents_notify_and_answer_task_output_and_task_stop_as_the_original() {
+    use zc_contracts::interfaces::subagent_port::SubagentTaskStatus;
+    let dir = scratch("agent-tasks");
+    let (tools, ports) = tools_and_ports(&dir, "/bin/bash");
+    let registry = registry_of(&ports);
+    let subagents = Arc::new(StandInSubagents {
+        ports: ports.clone(),
+        runs: Mutex::default(),
+        stops: Mutex::default(),
+    });
+    ports.set_subagent_task_stop(subagents.clone());
+    let output_of = |id: &str| {
+        dir.join("agents")
+            .join("sess_parent")
+            .join(id)
+            .join("output.txt")
+            .display()
+            .to_string()
+    };
+    let task_output = |id: &str, block: bool, timeout: Option<u64>| {
+        let mut input = json!({"task_id": id, "block": block});
+        if let Some(timeout) = timeout {
+            input["timeout"] = json!(timeout);
+        }
+        call_as(&tools, "call_to", "TaskOutput", input)
+    };
+    let retrieval = |status: &str, id: &str, task_status: &str, tail: &str| {
+        format!(
+            "<retrieval_status>{status}</retrieval_status>\n\n<task_id>{id}</task_id>\n\n<task_type>local_agent</task_type>\n\n<status>{task_status}</status>{tail}"
+        )
+    };
+    let notice = |id: &str, file: &str, status: &str, summary: &str, tail: &str| {
+        format!(
+            "{NOTICE_PREFIX}<task-notification>\n<task-id>{id}</task-id>\n<tool-use-id>call_bg</tool-use-id>\n<output-file>{file}</output-file>\n<status>{status}</status>\n<summary>{summary}</summary>\n{tail}</task-notification>"
+        )
+    };
+
+    // E1: TaskOutput while the agent runs: not_ready (block false), timeout (block true, 300 ms).
+    let e1 = "agent_e1";
+    let file_e1 = output_of(e1);
+    subagents.start(e1, "Look around", &file_e1, true);
+    assert_eq!(
+        task_output(e1, false, None),
+        (retrieval("not_ready", e1, "running", ""), false)
+    );
+    assert_eq!(
+        task_output(e1, true, Some(300)),
+        (retrieval("timeout", e1, "running", ""), false)
+    );
+    assert!(ports.take_background_task_notices().is_empty());
+    // The agent answers: the entry is completed (E1.registry.completed), once.
+    let output = completed_output(
+        e1,
+        "Look around",
+        "Background child result.\nSecond line <b>&",
+        42,
+    );
+    assert!(ports.complete_background_agent(e1, &output));
+    assert!(!ports.complete_background_agent(e1, &output));
+    let task = registry.get(e1).unwrap();
+    assert_eq!(task.status, SubagentTaskStatus::Completed);
+    assert_eq!(task.notified, Some(true));
+    assert!(task.completed_at.is_some() && task.message_sink.is_none());
+    assert_eq!(task.output.as_ref(), Some(&output));
+    let usage = task.usage.unwrap();
+    assert_eq!(
+        (usage.duration_ms, usage.tool_use_count, usage.total_tokens),
+        (Some(42.0), Some(0.0), Some(7.0))
+    );
+    assert_eq!(
+        usage.model_usage.and_then(|usage| usage.total_tokens),
+        Some(7)
+    );
+    assert_eq!(
+        fs::read_to_string(&file_e1).unwrap(),
+        "Background child result.\nSecond line <b>&"
+    );
+    // TaskOutput after the end, block false and block true (E1.taskOutput.ended.*).
+    let ended = retrieval(
+        "success",
+        e1,
+        "completed",
+        "\n\n<output>\nBackground child result.\nSecond line <b>&\n</output>",
+    );
+    assert_eq!(task_output(e1, false, None), (ended.clone(), false));
+    assert_eq!(task_output(e1, true, Some(1000)), (ended, false));
+    // The notice still follows the reads (E1.call5.notice), handed out once.
+    assert_eq!(
+        ports.take_background_task_notices(),
+        [notice(
+            e1,
+            &file_e1,
+            "completed",
+            "Agent general-purpose task &quot;Look around&quot; completed.",
+            "<result>Background child result.\nSecond line &lt;b&gt;&amp;</result>\n<usage><subagent_tokens>7</subagent_tokens><tool_uses>0</tool_uses><duration_ms>42</duration_ms></usage>\n"
+        )]
+    );
+    assert!(ports.take_background_task_notices().is_empty());
+
+    // E2: a block-true read that waits through the end; the notice follows it too.
+    let e2 = "agent_e2";
+    let file_e2 = output_of(e2);
+    subagents.start(e2, "Wait through", &file_e2, true);
+    let finisher = {
+        let ports = ports.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(250));
+            ports.complete_background_agent(
+                "agent_e2",
+                &completed_output("agent_e2", "Wait through", "E2 result.", 250),
+            )
+        })
+    };
+    assert_eq!(
+        task_output(e2, true, Some(5000)),
+        (
+            retrieval(
+                "success",
+                e2,
+                "completed",
+                "\n\n<output>\nE2 result.\n</output>"
+            ),
+            false
+        )
+    );
+    assert!(finisher.join().unwrap());
+    let bodies: Vec<String> = ports
+        .take_background_task_notices()
+        .iter()
+        .map(|body| durations_as_n(body))
+        .collect();
+    assert_eq!(
+        bodies,
+        [notice(
+            e2,
+            &file_e2,
+            "completed",
+            "Agent general-purpose task &quot;Wait through&quot; completed.",
+            "<result>E2 result.</result>\n<usage><subagent_tokens>7</subagent_tokens><tool_uses>0</tool_uses><duration_ms>N</duration_ms></usage>\n"
+        )]
+    );
+
+    // F: the run fails; the idle notice (F.call3.last) and the entry (F.registry.final).
+    let f = "agent_f";
+    let file_f = output_of(f);
+    subagents.start(f, "Fail soon", &file_f, true);
+    assert!(ports.fail_background_agent(f, "child model failed"));
+    assert!(!ports.fail_background_agent(f, "child model failed"));
+    let task = registry.get(f).unwrap();
+    assert_eq!(task.status, SubagentTaskStatus::Failed);
+    assert_eq!(task.error.as_deref(), Some("child model failed"));
+    assert_eq!(task.notified, Some(true));
+    assert!(task.output.is_none() && task.completed_at.is_some());
+    let usage = task.usage.unwrap();
+    assert!(usage.duration_ms.is_some());
+    assert_eq!(
+        (usage.model_usage, usage.tool_use_count, usage.total_tokens),
+        (None, None, None)
+    );
+    assert_eq!(fs::read_to_string(&file_f).unwrap(), "child model failed");
+    assert_eq!(
+        ports
+            .take_background_task_notice_batch()
+            .map(|body| durations_as_n(&body)),
+        Some(notice(
+            f,
+            &file_f,
+            "failed",
+            "Agent general-purpose task &quot;Fail soon&quot; failed. child model failed",
+            "<error>child model failed</error>\n<usage><duration_ms>N</duration_ms></usage>\n"
+        ))
+    );
+
+    // G: TaskStop on the running agent through the screen's call path (G.taskStop, G.call3.notice,
+    // G.registry.stopped, G.childAborted, G.taskStop.second, G.taskOutput.stopped).
+    let g = "agent_g";
+    let file_g = output_of(g);
+    let run_g = subagents.start(g, "Stop me", &file_g, true);
+    assert_eq!(
+        call_as(&tools, "call_stop", "TaskStop", json!({"task_id": g})),
+        (
+            format!(
+                "{{\"message\":\"Successfully stopped task: {g} (Stop me)\",\"task_id\":\"{g}\",\"task_type\":\"local_agent\",\"command\":\"Stop me\"}}"
+            ),
+            false
+        )
+    );
+    assert_eq!(subagents.stops(), [g]);
+    assert_eq!(
+        run_g.reason(),
+        Some(CancelReason::Other(format!(
+            "Background agent task stopped.: {g}"
+        )))
+    );
+    let task = registry.get(g).unwrap();
+    assert_eq!(task.status, SubagentTaskStatus::Killed);
+    assert_eq!(
+        task.error.as_deref(),
+        Some("Background agent task stopped.")
+    );
+    assert_eq!(task.notified, Some(true));
+    assert!(task.usage.unwrap().duration_ms.is_some());
+    let bodies: Vec<String> = ports
+        .take_background_task_notices()
+        .iter()
+        .map(|body| durations_as_n(body))
+        .collect();
+    assert_eq!(
+        bodies,
+        [notice(
+            g,
+            &file_g,
+            "stopped",
+            "Agent general-purpose task &quot;Stop me&quot; stopped.",
+            "<usage><duration_ms>N</duration_ms></usage>\n"
+        )]
+    );
+    // The aborted run's own end changes nothing: the task already ended, no second notice.
+    assert!(!ports.fail_background_agent(g, "Turn was cancelled."));
+    assert_eq!(
+        call_as(&tools, "call_stop2", "TaskStop", json!({"task_id": g})),
+        (format!("Task {g} is not running (status: killed)"), true)
+    );
+    assert_eq!(
+        task_output(g, false, None),
+        (
+            retrieval(
+                "success",
+                g,
+                "killed",
+                "\n\n<output>\nBackground agent task stopped.\n</output>\n\n<error>Background agent task stopped.</error>"
+            ),
+            false
+        )
+    );
+    assert!(ports.take_background_task_notices().is_empty());
+
+    // Escape or exit (the screen's rule, D3): the running background agent is stopped through
+    // the same stop, its notice claimed first (no notice); a foreground agent is left to the
+    // turn's cancel.
+    let h = "agent_h";
+    let run_h = subagents.start(h, "Escape me", &output_of(h), true);
+    let foreground = "agent_fg";
+    subagents.start(foreground, "Foreground", &output_of(foreground), false);
+    assert_eq!(ports.cancel_background_tasks(), [h]);
+    assert_eq!(subagents.stops(), [g, h]);
+    assert!(run_h.is_cancelled());
+    let task = registry.get(h).unwrap();
+    assert_eq!(
+        (task.status, task.notified),
+        (SubagentTaskStatus::Killed, Some(true))
+    );
+    let task = registry.get(foreground).unwrap();
+    assert_eq!(
+        (task.status, task.notified),
+        (SubagentTaskStatus::Running, None)
+    );
+    assert_eq!(ports.take_background_task_notice_batch(), None);
+}
+
+/// A child's ports sealed at its end (probe S1 and its control S1x): a background command that
+/// ends after the seal queues nothing, a notice queued before the seal is dropped when drained,
+/// and unsealed ports deliver theirs. Every command's process group is gone at the end.
+#[test]
+fn a_sealed_child_queues_no_notice_for_its_background_commands() {
+    let dir = scratch("sealed");
+    let (child_tools, child) = tools_and_ports(&dir, "/bin/bash");
+    let control_dir = scratch("sealed-control");
+    let (control_tools, control) = tools_and_ports(&control_dir, "/bin/bash");
+    let mut groups = Vec::new();
+    let mut start = |tools: &ChatTools, ports: &ExecPorts, call: &str| -> String {
+        let (content, _) = call_as(
+            tools,
+            call,
+            "Bash",
+            json!({"command": "sleep 0.4; echo sealed-done", "description": "Sleep then print", "run_in_background": true}),
+        );
+        let id = background_task_id(&content);
+        let snapshot = ports
+            .execution
+            .as_ref()
+            .unwrap()
+            .get_background_task(&id)
+            .unwrap()
+            .unwrap();
+        groups.push(snapshot.pid.expect("the root shell's pid"));
+        id
+    };
+    // The control, unsealed: the notice is queued and handed out.
+    let a = start(&control_tools, &control, "call_a");
+    let control_registry = registry_of(&control);
+    wait_until(10, "the control's notice", || {
+        control_registry.get(&a).unwrap().notified == Some(true)
+    });
+    let batch = control.take_background_task_notice_batch().unwrap();
+    assert!(
+        batch.contains(&format!("<task-id>{a}</task-id>")),
+        "{batch}"
+    );
+    // Queued, then sealed: dropped when drained.
+    let b = start(&control_tools, &control, "call_b");
+    wait_until(10, "the second notice", || {
+        control_registry.get(&b).unwrap().notified == Some(true)
+    });
+    control.seal_background_task_notifications(NoticeSealReason::SubagentTerminal);
+    assert!(control.take_background_task_notices().is_empty());
+    // The child ends (sealed) while its command runs; the command's end queues nothing.
+    let c = start(&child_tools, &child, "call_c");
+    child.seal_background_task_notifications(NoticeSealReason::SubagentTerminal);
+    let child_registry = registry_of(&child);
+    wait_until(10, "the child's command to end", || {
+        child_registry.get(&c).unwrap().status
+            != zc_contracts::interfaces::subagent_port::SubagentTaskStatus::Running
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    // Registered unclaimed by the tracker (`notified: false`) and never claimed.
+    assert_eq!(child_registry.get(&c).unwrap().notified, Some(false));
+    assert_eq!(child.take_background_task_notice_batch(), None);
+    let deadline = Instant::now() + Duration::from_secs(4);
+    for pgid in groups {
+        while !group_members(pgid).is_empty() {
+            assert!(
+                Instant::now() < deadline,
+                "process group {pgid} outlived its command: {:?}",
+                group_members(pgid)
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    assert!(child.execution.as_ref().unwrap().close().is_ok());
+    assert!(control.execution.as_ref().unwrap().close().is_ok());
 }

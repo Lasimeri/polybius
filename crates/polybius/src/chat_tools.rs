@@ -28,19 +28,23 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 use zc_aisdk::tools::{ToolSet, tool};
 use zc_contracts::errors::index::CoreErrorType;
+use zc_contracts::interfaces::context_source_port::ResolvedUserInstructions;
 use zc_contracts::interfaces::permission_port::{
     PermissionApprovalMode, PermissionBrokerReasonSource, PermissionOptionsPolicy,
 };
 use zc_contracts::interfaces::session_port::{CollaborationMode, RiskLevel};
+use zc_contracts::interfaces::subagent_port::SubagentPort;
 use zc_contracts::model::index::{ModelMessageContent, model_message_content_to_text};
 use zc_contracts::tools::contract::ToolSideEffectScope;
 use zc_contracts::tools::tool_result_metadata::ToolResultDisplayPayload;
 use zc_core::permission::service::{PermissionBehavior, PermissionContext};
+use zc_core::subagent::interaction_origin::SubagentInteractionOriginContext;
 use zc_core::tool::executor::permission_capability::resolve_runtime_permission_capability;
 use zc_core::tool::executor::result_display::create_tool_result_display;
 use zc_core::tool::executor::turn_control::{
     with_plan_exit_denied_turn_stop, with_workflow_refine_denied_follow_up,
 };
+use zc_core::tool::handlers::agent::create_agent_tool_entry;
 use zc_core::tool::handlers::ask_user_question::ask_user_question_tool_entry;
 use zc_core::tool::handlers::bash::resolve_bash_permission_capability;
 use zc_core::tool::handlers::bash_model_content::is_bash_output_provider_error;
@@ -149,6 +153,18 @@ pub trait ApprovalPrompter: Send + Sync {
         ask: &PermissionAsk,
         cancel: &CancelToken,
     ) -> ToolPermissionAnswer;
+
+    /// The prompter a subagent of this turn asks through: the same panel, with the child's
+    /// session and origin (`createSubagentInteractionBroker`). `None` (the default): the child
+    /// uses this prompter as it is.
+    fn for_child(
+        &self,
+        session: &ChatSession,
+        origin: &SubagentInteractionOriginContext,
+    ) -> Option<Arc<dyn ApprovalPrompter>> {
+        let _ = (session, origin);
+        None
+    }
 }
 
 /// The permission decision of the session: ZCodium's `PermissionService.checkPermission` in the
@@ -273,7 +289,7 @@ impl ToolPermissionGate for SessionGate {
 }
 
 /// The outcome of one call: what the model reads and how the row changes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ToolOutcome {
     /// The model-visible result.
     pub result: ModelToolResult,
@@ -283,6 +299,50 @@ pub struct ToolOutcome {
     pub turn_control: Option<ToolExecutionTurnControl>,
     /// User input the turn takes in after this step's results (plan review feedback).
     pub follow_up: Option<ToolExecutionFollowUpUserInput>,
+    /// The executor's result as the session store saves it (REQUESTS R15 E): the handler's
+    /// output as returned with the formatter's model content, or the failure (`error.message`
+    /// the row's text, `model_content` what the model read when that differs). `started_at` and
+    /// `completed_at` frame the handler (0 when none ran: the store takes its own times).
+    pub execution: ToolExecutionResult,
+}
+
+/// The executor's result of a call that failed with `message` (the row's text);
+/// `model_content` is what the model read when it differs from `message`. Also the result the
+/// turn loop saves for a call it refuses itself (a call after a result that stopped the turn).
+pub fn failed_execution(
+    call: &ExecutableToolCall,
+    error_type: CoreErrorType,
+    message: String,
+    model_content: Option<ModelMessageContent>,
+) -> ToolExecutionResult {
+    ToolExecutionResult {
+        tool_call_id: call.id.clone(),
+        tool_name: call.name.clone(),
+        success: false,
+        output: Value::Null,
+        turn_control: None,
+        follow_up_user_input: None,
+        model_content,
+        error: Some(ToolExecutionError {
+            code: None,
+            detail: None,
+            type_: error_type.as_str().to_string(),
+            message,
+            reason_source: None,
+        }),
+        duration_ms: 0,
+        started_at: 0,
+        completed_at: 0,
+    }
+}
+
+/// Wall-clock milliseconds since the epoch (the times of a saved tool state).
+fn wall_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
+        })
 }
 
 /// The tools of a session.
@@ -294,6 +354,8 @@ pub struct ChatTools {
     gate: Arc<dyn ToolPermissionGate>,
     prompter: Option<Arc<dyn ApprovalPrompter>>,
     model: Option<Arc<dyn ToolModelPort>>,
+    subagent_port: Option<Arc<dyn SubagentPort>>,
+    user_instructions: Option<ResolvedUserInstructions>,
 }
 
 impl ChatTools {
@@ -305,40 +367,78 @@ impl ChatTools {
             embedded_search_enabled: Some(crate::chat_tools_exec::EMBEDDED_SEARCH_BRANCH_ENABLED),
         });
         ChatTools {
-            entries: [read_tool_entry(), write_tool_entry(), edit_tool_entry()]
-                .into_iter()
-                .chain(crate::chat_tools_exec::entries())
-                .chain([
-                    todo_read_tool_entry(),
-                    todo_write_tool_entry(),
-                    ask_user_question_tool_entry(),
-                    enter_plan_mode,
-                    exit_plan_mode_tool_entry(),
-                    web_fetch_tool_entry(),
-                    // SendMessage, ReadSessionContext and ReplyToChannel are not among the
-                    // sorted known names: they follow them in this order (the golden request's).
-                    // The two message tools are offered as the original offers them; on this
-                    // screen they refuse: no second agent (`Subagent port is not configured for
-                    // SendMessage`) and no bot conversation (`Channel reply is unavailable`).
-                    send_message_tool_entry(),
-                    read_session_context_tool_entry(),
-                    skill_tool_entry(),
-                    reply_to_channel_tool_entry(),
-                ])
-                // The built-in memory's tools after the others (none while it is off).
-                .chain(session.memory.entries())
-                .collect(),
+            // The Agent tool first (the request lists it first by name). The screen has no
+            // dynamic workflow tools, so its description leaves out the CreateWorkflow line, as
+            // the golden request's does.
+            entries: [
+                create_agent_tool_entry(Some(false)),
+                read_tool_entry(),
+                write_tool_entry(),
+                edit_tool_entry(),
+            ]
+            .into_iter()
+            .chain(crate::chat_tools_exec::entries())
+            .chain([
+                todo_read_tool_entry(),
+                todo_write_tool_entry(),
+                ask_user_question_tool_entry(),
+                enter_plan_mode,
+                exit_plan_mode_tool_entry(),
+                web_fetch_tool_entry(),
+                // SendMessage, ReadSessionContext and ReplyToChannel are not among the
+                // sorted known names: they follow them in this order (the golden request's).
+                // The two message tools are offered as the original offers them; on this
+                // screen they refuse: no second agent (`Subagent port is not configured for
+                // SendMessage`) and no bot conversation (`Channel reply is unavailable`).
+                send_message_tool_entry(),
+                read_session_context_tool_entry(),
+                skill_tool_entry(),
+                reply_to_channel_tool_entry(),
+            ])
+            // The built-in memory's tools after the others (none while it is off).
+            .chain(session.memory.entries())
+            .collect(),
             gate: Arc::new(SessionGate::new(session.clone())),
             session,
             model_context: ToolExecutionModelContext::default(),
             prompter: None,
             model: None,
+            subagent_port: None,
+            user_instructions: None,
         }
     }
 
     /// Sets the model the tools ask for their own completions (WebFetch's processing).
     pub fn set_model(&mut self, model: Arc<dyn ToolModelPort>) {
         self.model = Some(model);
+    }
+
+    /// Sets the port the Agent tool launches subagents through (the parent turn's
+    /// `chat_subagent::ScreenSubagentPort`; a child's tools have none).
+    pub fn set_subagent_port(&mut self, port: Arc<dyn SubagentPort>) {
+        self.subagent_port = Some(port);
+    }
+
+    /// Sets the user's instructions the turn's prefix carries (a subagent whose profile injects
+    /// them gets them too).
+    pub fn set_user_instructions(&mut self, instructions: Option<ResolvedUserInstructions>) {
+        self.user_instructions = instructions;
+    }
+
+    /// The user's instructions of the turn.
+    pub fn user_instructions(&self) -> Option<ResolvedUserInstructions> {
+        self.user_instructions.clone()
+    }
+
+    /// The prompter of the turn.
+    pub fn prompter(&self) -> Option<Arc<dyn ApprovalPrompter>> {
+        self.prompter.clone()
+    }
+
+    /// Keeps only the tools named in `names` (a subagent's tool set).
+    pub fn retain(&mut self, names: &[String]) {
+        self.entries
+            .retain(|entry| names.contains(&entry.metadata.name));
     }
 
     /// Adds a tool (a later entry with the same name replaces the earlier one).
@@ -445,9 +545,22 @@ impl ChatTools {
         cancel: &CancelToken,
         emit_event: Option<ToolEventEmitter>,
     ) -> ToolOutcome {
+        let mut outcome = self.run_call(call, cancel, emit_event);
+        outcome.execution.tool_call_id = call.id.clone();
+        outcome.execution.tool_name = call.name.clone();
+        outcome
+    }
+
+    fn run_call(
+        &self,
+        call: &ExecutableToolCall,
+        cancel: &CancelToken,
+        emit_event: Option<ToolEventEmitter>,
+    ) -> ToolOutcome {
         let Some(entry) = self.find(&call.name) else {
             if call.name.trim().is_empty() {
-                return failure(
+                return failure_of(
+                    CoreErrorType::ToolNotFound,
                     format!(
                         "<tool_use_error>Error: No such tool available: {}</tool_use_error>",
                         call.name
@@ -456,12 +569,12 @@ impl ChatTools {
                 );
             }
             let message = format!("Tool not found: {}", call.name);
-            return failure(message.clone(), message);
+            return failure_of(CoreErrorType::ToolNotFound, message.clone(), message);
         };
         let tool_name = entry.metadata.name.clone();
         if cancel.is_cancelled() {
             let message = "Tool execution cancelled".to_string();
-            return failure(message.clone(), message);
+            return failure_of(CoreErrorType::ToolCancelled, message.clone(), message);
         }
         if let Some(schema) = &entry.runtime_input_schema
             && let Err(error) = schema.parse(&call.input)
@@ -536,7 +649,7 @@ impl ChatTools {
         }
         if cancel.is_cancelled() {
             let message = "Tool execution cancelled".to_string();
-            return failure(message.clone(), message);
+            return failure_of(CoreErrorType::ToolCancelled, message.clone(), message);
         }
         let mut context = ToolExecutionContext::new(
             call.id.clone(),
@@ -555,63 +668,103 @@ impl ChatTools {
         context.execution_port = self.session.exec.execution.clone();
         context.bash_background_lifecycle = self.session.exec.bash_background.clone();
         context.set_working_directory = Some(self.session.working_directory_setter());
+        context.subagent_port = self.subagent_port.clone();
+        context.provider_visible_tool_names = Some(self.names());
         context.emit_event = emit_event;
-        match (entry.handler)(&execution_input, &context) {
+        let started_at = wall_ms();
+        let handled = (entry.handler)(&execution_input, &context);
+        let completed_at = wall_ms();
+        let mut outcome = match handled {
             // The executor races the handler with the call's signal (timeout.ts
             // `executeWithTimeout`): a call cancelled while its handler ran fails with the
             // entry's cancellation text, whatever the handler returned afterwards.
             Ok(_) if cancel.is_cancelled() => {
                 let message = entry.declaration.cancellation.user_visible_message.clone();
-                failure(message.clone(), message)
+                failure_of(CoreErrorType::ToolCancelled, message.clone(), message)
             }
-            Ok(output) => {
-                if let Some(handler_failure) = tool_handler_failure(&output) {
-                    // An expected failure the handler returned: the model reads it in the
-                    // tool_use_error envelope, the row shows the bare message.
-                    return failure(
-                        format!(
-                            "<tool_use_error>{}</tool_use_error>",
-                            handler_failure.message
-                        ),
-                        handler_failure.message,
-                    );
-                }
-                let content = match &entry.format_model_content {
-                    Some(format) => format(&output),
-                    None => ModelMessageContent::Text(match &output {
-                        Value::String(text) => text.clone(),
-                        other => zc_json::stringify::to_string(other),
-                    }),
-                };
-                let mut text = model_message_content_to_text(&content);
-                if text.is_empty() {
-                    // An empty result still answers the call, so that a silent success is not
-                    // read as a missing tool result.
-                    text = format!("({tool_name} completed with no output)");
-                }
-                ToolOutcome {
-                    result: ModelToolResult {
-                        content: text,
-                        is_error: is_error_output(&tool_name, &output),
-                    },
-                    patch: ToolPartPatch {
-                        status: Some(ToolPartStatus::Completed),
-                        result_display: result_display(&tool_name, &output),
-                        ..ToolPartPatch::default()
-                    },
-                    turn_control: None,
-                    follow_up: None,
-                }
-            }
+            // An expected failure the handler returned: the model reads it in the
+            // tool_use_error envelope, the row shows the bare message.
+            Ok(output) => match tool_handler_failure(&output) {
+                Some(handler_failure) => failure(
+                    format!(
+                        "<tool_use_error>{}</tool_use_error>",
+                        handler_failure.message
+                    ),
+                    handler_failure.message,
+                ),
+                None => Self::completed(entry, call, &tool_name, output),
+            },
             Err(error) => {
-                let message =
-                    if error.type_ == CoreErrorType::ToolCancelled || cancel.is_cancelled() {
-                        entry.declaration.cancellation.user_visible_message.clone()
-                    } else {
-                        error.message.clone()
-                    };
-                failure(message.clone(), message)
+                let cancelled =
+                    error.type_ == CoreErrorType::ToolCancelled || cancel.is_cancelled();
+                let message = if cancelled {
+                    entry.declaration.cancellation.user_visible_message.clone()
+                } else {
+                    error.message.clone()
+                };
+                let error_type = if cancelled {
+                    CoreErrorType::ToolCancelled
+                } else {
+                    CoreErrorType::ToolExecutionFailed
+                };
+                failure_of(error_type, message.clone(), message)
             }
+        };
+        outcome.execution.started_at = started_at;
+        outcome.execution.completed_at = completed_at;
+        outcome.execution.duration_ms = completed_at.saturating_sub(started_at);
+        outcome
+    }
+
+    /// A handler's output that is a result: the model's text (the formatter's, else the output
+    /// itself; an empty one says the tool completed with no output), the row's status and
+    /// diff, and the result the store saves.
+    fn completed(
+        entry: &ToolEntry,
+        call: &ExecutableToolCall,
+        tool_name: &str,
+        output: Value,
+    ) -> ToolOutcome {
+        let content = match &entry.format_model_content {
+            Some(format) => format(&output),
+            None => ModelMessageContent::Text(match &output {
+                Value::String(text) => text.clone(),
+                other => zc_json::stringify::to_string(other),
+            }),
+        };
+        let mut text = model_message_content_to_text(&content);
+        if text.is_empty() {
+            // An empty result still answers the call, so that a silent success is not read as
+            // a missing tool result.
+            text = format!("({tool_name} completed with no output)");
+        }
+        ToolOutcome {
+            result: ModelToolResult {
+                content: text,
+                is_error: is_error_output(tool_name, &output),
+            },
+            patch: ToolPartPatch {
+                status: Some(ToolPartStatus::Completed),
+                result_display: result_display(tool_name, &output),
+                ..ToolPartPatch::default()
+            },
+            turn_control: None,
+            follow_up: None,
+            // The handler's result as returned; the model content is the formatter's (a tool
+            // without one saves its output, `stringifyToolResultOutput`).
+            execution: ToolExecutionResult {
+                tool_call_id: call.id.clone(),
+                tool_name: tool_name.to_string(),
+                success: true,
+                model_content: entry.format_model_content.as_ref().map(|_| content),
+                output,
+                turn_control: None,
+                follow_up_user_input: None,
+                error: None,
+                duration_ms: 0,
+                started_at: 0,
+                completed_at: 0,
+            },
         }
     }
 
@@ -651,22 +804,46 @@ impl ChatTools {
             with_plan_exit_denied_turn_stop(result, mode.mode, mode.plan_enabled, tool_name),
             tool_name,
         );
+        let execution = result.clone();
         let message = result.error.map(|error| error.message).unwrap_or_default();
         // `stringifyToolResultOutput`: the model content, else the error's message.
         let content = result
             .model_content
             .as_ref()
             .map_or_else(|| message.clone(), model_message_content_to_text);
+        // The row shows the error's message (app-tool-transcript.ts `eventErrorMessage`),
+        // except when that message is user input handed on as a follow-up (plan feedback): the
+        // feedback is then drawn once, as the user's band after the row, and the row shows what
+        // the model read (`The plan was not approved by the user.`).
+        let row_error = if result.follow_up_user_input.is_some() {
+            content.clone()
+        } else {
+            message
+        };
         ToolOutcome {
             turn_control: result.turn_control,
             follow_up: result.follow_up_user_input,
-            ..failure(content, message)
+            execution,
+            ..failure(content, row_error)
         }
     }
 }
 
+/// A failed call: the model reads `content`, the row (and the saved result's error) shows
+/// `row_error`. The execution's call id and tool name are set by [`ChatTools::execute`].
 fn failure(content: String, row_error: String) -> ToolOutcome {
+    failure_of(CoreErrorType::ToolExecutionFailed, content, row_error)
+}
+
+fn failure_of(error_type: CoreErrorType, content: String, row_error: String) -> ToolOutcome {
+    let model_content = (content != row_error).then(|| ModelMessageContent::Text(content.clone()));
+    let unnamed = ExecutableToolCall {
+        id: String::new(),
+        name: String::new(),
+        input: Value::Null,
+    };
     ToolOutcome {
+        execution: failed_execution(&unnamed, error_type, row_error.clone(), model_content),
         result: ModelToolResult {
             content,
             is_error: true,
@@ -894,6 +1071,14 @@ mod tests {
         assert_golden_definition("Edit");
     }
 
+    /// The Agent tool is offered first, with the golden request's description (no workflow
+    /// line: the screen has no workflow tools) and parameters.
+    #[test]
+    fn the_agent_definition_is_the_golden_one() {
+        assert_eq!(tools().names()[0], "Agent");
+        assert_golden_definition("Agent");
+    }
+
     /// TodoRead, TodoWrite, AskUserQuestion and ExitPlanMode as the golden request offers them.
     /// The golden request was recorded with ZCodium's embedded-search branch on; the screen runs
     /// the branch off (Glob and Grep offered), where the original's EnterPlanMode names
@@ -907,6 +1092,7 @@ mod tests {
         assert_eq!(
             tools().names(),
             [
+                "Agent",
                 "AskUserQuestion",
                 "Bash",
                 "Edit",

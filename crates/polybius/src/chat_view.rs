@@ -20,9 +20,12 @@ use zc_term::widgets::textarea::TextArea;
 use zc_term::wrap::{self, Line, Span};
 use zc_tui::app_locale::default_tui_copy;
 use zc_tui::app_mode_command::{filter_mode_options, mode_command_query, mode_description};
+use zc_tui::app_model::QueuedInput;
+use zc_tui::app_queued_inputs::{QueuedInputPanel, queued_input_panel};
 use zc_tui::app_sidebar::{SidebarTone, todo_lines};
 
 use crate::chat_state::{Conversation, Item, Phase, Reply, compact_count, seconds};
+use crate::chat_subagent::{SubagentRow, SubagentRowStatus};
 use crate::chat_tool_view::reply_rows;
 
 /// The id of the transcript's scroll node (for `LayoutTree::scroll_metrics`).
@@ -45,8 +48,8 @@ pub const SPINNER_FRAMES: [&str; 10] = [
 pub const SPINNER_FRAME_MS: u64 = 80;
 
 /// The slash commands of the chat screen: name and what it does.
-pub const COMMANDS: [(&str, &str); 10] = [
-    ("/clear", "clear the conversation"),
+pub const COMMANDS: [(&str, &str); 13] = [
+    ("/clear", "start a new session (alias of /new)"),
     ("/model", "show the models, or switch: /model <id>"),
     (
         "/mode",
@@ -62,6 +65,15 @@ pub const COMMANDS: [(&str, &str); 10] = [
     ),
     ("/copy", "copy the last answer to the clipboard"),
     ("/retry", "send the last prompt again"),
+    ("/new", "start a new session"),
+    (
+        "/resume",
+        "list the saved sessions of this directory, or reopen one: /resume <id>",
+    ),
+    (
+        "/continue",
+        "reopen the newest saved session of this directory, or /continue <id>",
+    ),
     (
         "/memory",
         "the built-in memory: /memory, WORDS, search WORDS, all WORDS, sessions, remember TEXT, last",
@@ -106,6 +118,56 @@ pub struct Ui {
     pub mode: CollaborationMode,
     /// The built-in memory's state for the sidebar (`on, N memories` or `off: <reason>`).
     pub memory: String,
+    /// Prompts sent with Enter while a turn runs, oldest first: the original's queue panel
+    /// above the input box (`zc_tui::app_queued_inputs`).
+    pub queued: Vec<String>,
+}
+
+/// The queue panel of `queued` for an input box `inner` columns wide (the rows fit inside the
+/// box: its width minus border and padding).
+fn queue_panel_of(queued: &[String], inner: usize) -> Option<QueuedInputPanel> {
+    let inputs: Vec<QueuedInput> = queued
+        .iter()
+        .enumerate()
+        .map(|(index, text)| QueuedInput {
+            id: index.to_string(),
+            text: text.clone(),
+        })
+        .collect();
+    queued_input_panel(&inputs, Some(inner.saturating_sub(4)), default_tui_copy()).map(
+        |mut panel| {
+            panel.hint = QUEUE_HINT.to_string();
+            panel
+        },
+    )
+}
+
+/// The queue panel's hint. A DELIBERATE DIFFERENCE from the original's `Submitted after the next
+/// tool call.`: the original steers a queued input into the running turn after its next tool
+/// call; this screen submits the oldest queued input when the turn ends.
+pub const QUEUE_HINT: &str = "Submitted when the current turn ends.";
+
+/// The queue panel: the hint, the numbered inputs, `+ n more queued` (QueuedInputPanel's
+/// colours: muted hint, accent index, text).
+fn queue_panel(panel: &QueuedInputPanel, theme: &Theme) -> Node {
+    let muted = theme.style(Role::TextMuted);
+    let mut lines = vec![Line::new(vec![Span::new(panel.hint.clone(), muted)])];
+    for row in &panel.rows {
+        lines.push(Line::new(vec![
+            Span::new(row.index_label.clone(), theme.style(Role::Accent)),
+            Span::new(row.text.clone(), theme.style(Role::Text)),
+        ]));
+    }
+    if let Some(more) = &panel.more {
+        lines.push(Line::new(vec![Span::new(more.clone(), muted)]));
+    }
+    Node::boxed(Border::Rounded, Node::lines(lines).pad_xy(1, 0))
+        .title(vec![Span::new(
+            panel.title.clone(),
+            theme.style(Role::Border),
+        )])
+        .border_style(theme.style(Role::Border))
+        .fill(theme.style(Role::BackgroundPanel))
 }
 
 /// A panel in place of the input box, drawn as the original's approval panel: a rounded box
@@ -170,6 +232,7 @@ impl Default for Ui {
             tools: Vec::new(),
             mode: CollaborationMode::Build,
             memory: "off".to_string(),
+            queued: Vec::new(),
         }
     }
 }
@@ -279,9 +342,14 @@ pub fn build(frame: &Frame<'_>) -> Node {
         Some(panel) => panel.height(),
         None => editor_rows + 3,
     };
-    // Shell padding (2), margin under the transcript (1), the box, status row (1), transcript
-    // content padding (2).
-    let fixed = 2 + 1 + panel_rows + box_rows + 1 + 2;
+    // The queue panel over the input box, with its row of margin.
+    let queue = queue_panel_of(&frame.ui.queued, m.bottom);
+    let queue_rows = queue.as_ref().map_or(0, |panel| {
+        u16::try_from(panel.height + 1).unwrap_or(u16::MAX)
+    });
+    // Shell padding (2), margin under the transcript (1), the panels, the box, status row (1),
+    // transcript content padding (2).
+    let fixed = 2 + 1 + panel_rows + queue_rows + box_rows + 1 + 2;
     let viewport = usize::from(frame.rows.saturating_sub(fixed));
 
     let lines = if frame.chat.items.is_empty() {
@@ -307,7 +375,7 @@ pub fn build(frame: &Frame<'_>) -> Node {
 
     // The command bar: the input box over the status row, and the square to their right.
     // The square's row of column numbers stands beside the margin row above the box.
-    let bar_rows = panel_rows + box_rows + 1;
+    let bar_rows = panel_rows + queue_rows + box_rows + 1;
     let mut bar = vec![Node::spacer().height(Size::Fixed(1))];
     if !suggestions.is_empty() {
         let current_mode = mode_command_query(&frame.composer.text()).map(|_| frame.ui.mode);
@@ -315,6 +383,11 @@ pub fn build(frame: &Frame<'_>) -> Node {
             command_panel(&suggestions, selected, m.bottom, theme, current_mode)
                 .height(Size::Fixed(panel_rows)),
         );
+    }
+    // The original's order: the suggestion panels, the queue panel, the input pane.
+    if let Some(panel) = &queue {
+        bar.push(queue_panel(panel, theme).height(Size::Fixed(queue_rows - 1)));
+        bar.push(Node::spacer().height(Size::Fixed(1)));
     }
     match &frame.ui.panel {
         Some(panel) => bar.push(bottom_panel(panel, m.bottom, theme).height(Size::Fixed(box_rows))),
@@ -375,6 +448,8 @@ fn transcript(
     for item in &chat.items {
         match item {
             Item::User(text) => user_rows(&mut out, text, width, theme),
+            // Model-only: a notice turn shows its reply, not the notice (R14).
+            Item::TaskNotice(_) => {}
             Item::Reply(reply) => {
                 reply_rows(&mut out, &mut thoughts, reply, width, theme, &|id| {
                     ui.expanded(id)
@@ -1198,6 +1273,46 @@ fn sidebar(frame: &Frame<'_>) -> Node {
         ));
     }
 
+    // The original's subagent section (app-sidebar-subagents.tsx), once the Agent tool has
+    // started a child: the running count in the header, two rows per running child (its
+    // description, then its type and status), the ended ones folded under `Ended (n)`.
+    if !chat.subagents.is_empty() {
+        let labels = &copy.sidebar.subagents;
+        let running: Vec<&SubagentRow> = chat
+            .subagents
+            .iter()
+            .filter(|row| row.status == SubagentRowStatus::Running)
+            .collect();
+        let ended = chat.subagents.len() - running.len();
+        lines.push(Line::empty());
+        lines.push(Line::plain(
+            format!("\u{25bc} {} ({})", labels.title, running.len()),
+            text.bold(),
+        ));
+        for row in running {
+            lines.push(Line::plain(
+                wrap::truncate_with_ellipsis(&format!("\u{b7} {}", row.description), width),
+                text,
+            ));
+            lines.push(Line::plain(
+                wrap::truncate_with_ellipsis(
+                    &format!("  {} \u{b7} {}", row.agent_type, labels.status.running),
+                    width,
+                ),
+                muted,
+            ));
+        }
+        if ended > 0 {
+            lines.push(Line::plain(
+                format!(
+                    "\u{25b6} {}",
+                    (labels.ended)(i64::try_from(ended).unwrap_or(i64::MAX))
+                ),
+                muted,
+            ));
+        }
+    }
+
     lines.push(Line::empty());
     lines.push(section("Reply"));
     let last = chat.items.iter().rev().find_map(|item| match item {
@@ -1459,6 +1574,51 @@ mod tests {
             "{}",
             screen[28]
         );
+    }
+
+    /// Prompts sent while a turn runs stand in the original's queue panel between the
+    /// transcript and the input box (texts pinned by lanes/t3/queue_probe.ts): the title with
+    /// the count, the hint, numbered rows, `+ n more queued`, one row of margin, then the box.
+    /// The hint says what this screen does (submitted when the turn ends), not the original's
+    /// `Submitted after the next tool call.`.
+    #[test]
+    fn queued_prompts_stand_in_the_queue_panel_over_the_input_box() {
+        let ui = Ui {
+            queued: vec!["second prompt".to_string()],
+            ..Ui::default()
+        };
+        let screen = render(&sample(), &ui, 80, 30);
+        let top = screen
+            .iter()
+            .position(|line| line.contains(" Queue (1) "))
+            .unwrap_or_else(|| panic!("the queue panel: {screen:#?}"));
+        assert!(screen[top].contains('\u{256d}'));
+        assert!(screen[top + 1].contains("Submitted when the current turn ends."));
+        assert!(screen[top + 2].contains("1.  second prompt"));
+        assert!(screen[top + 3].contains('\u{2570}'));
+        assert!(screen[top + 4].trim().is_empty() || !screen[top + 4].contains('\u{2502}'));
+        assert!(
+            screen[top + 5].contains('\u{256d}'),
+            "the input box under the margin"
+        );
+        let five = Ui {
+            queued: (1..=5).map(|n| format!("prompt {n}")).collect(),
+            ..Ui::default()
+        };
+        let screen = render(&sample(), &five, 80, 30);
+        let top = screen
+            .iter()
+            .position(|line| line.contains(" Queue (5) "))
+            .expect("the title counts all five");
+        assert!(screen[top + 3].contains("2.  prompt 2"));
+        assert!(screen[top + 4].contains("3.  prompt 3"));
+        assert!(screen[top + 5].contains("+ 2 more queued"));
+        assert!(!screen.iter().any(|line| line.contains("prompt 4")));
+        // The status row stays the last row of the bar.
+        assert!(screen[28].contains("/ commands"), "{}", screen[28]);
+        // Without a queue, no panel.
+        let screen = render(&sample(), &Ui::default(), 80, 30);
+        assert!(!screen.iter().any(|line| line.contains("Queue (")));
     }
 
     #[test]
@@ -1853,7 +2013,7 @@ mod tests {
                 .map(|(name, _)| name)
                 .collect()
         };
-        assert_eq!(names("/c"), ["/clear", "/copy"]);
+        assert_eq!(names("/c"), ["/clear", "/copy", "/continue"]);
         assert_eq!(names("/"), COMMANDS.map(|(name, _)| name));
         assert!(names("/clear").is_empty());
         assert!(names("/model x").is_empty());
@@ -1931,10 +2091,10 @@ mod tests {
             act(KeyCode::Enter, "/", &ui),
             Some(SuggestAction::Run("/quit"))
         );
-        // A narrower list clamps the selection: "/c" lists /clear and /copy.
+        // A narrower list clamps the selection: "/c" lists /clear, /copy and /continue.
         assert_eq!(
             act(KeyCode::Tab, "/c", &ui),
-            Some(SuggestAction::Fill("/copy"))
+            Some(SuggestAction::Fill("/continue"))
         );
         // Other keys, keys with modifiers and inputs that are no command prefix pass through.
         assert_eq!(act(KeyCode::Char('x'), "/", &ui), None);
@@ -1989,7 +2149,7 @@ mod tests {
         let fifth = screen_for(4);
         assert!(find(&fifth, "/system").contains("> /system"));
         assert!(find(&fifth, "/clear").contains("  /clear"));
-        let last = screen_for(9);
+        let last = screen_for(COMMANDS.len() - 1);
         assert!(find(&last, "/quit").contains("> /quit"));
         assert!(!last.iter().any(|line| line.contains("/clear")));
     }
@@ -2023,8 +2183,8 @@ mod tests {
         };
         let draw = |composer: &TextArea| draw_at(composer, 140);
         // At 110 columns (where the rows ran together): every description starts two columns
-        // after the longest mode command, `/mode guarded`; the `/` list keeps its nine-column
-        // names (`/memory` and two spaces).
+        // after the longest mode command, `/mode guarded`; the `/` list's names take eleven
+        // columns (`/continue` and two spaces), a list without it nine (`/memory` and two).
         let narrow = draw_at(&TextArea::with_text("/mode"), 110);
         for (name, description) in mode_suggestions("/mode") {
             let row = find(&narrow, name);
@@ -2034,7 +2194,10 @@ mod tests {
         assert!(find(&narrow, "/mode guarded").contains("/mode guarded  yolo: Full"));
         let commands = draw_at(&TextArea::with_text("/"), 110);
         let clear = find(&commands, "/clear");
-        assert!(clear.contains("/clear   clear the conversation"), "{clear}");
+        assert!(
+            clear.contains("/clear     start a new session (alias of /new)"),
+            "{clear}"
+        );
         let memory_list = draw_at(&TextArea::with_text("/mem"), 110);
         let memory = find(&memory_list, "/memory");
         assert!(memory.contains("> /memory  "), "{memory}");

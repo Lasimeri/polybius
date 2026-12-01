@@ -2,8 +2,10 @@
 //!
 //! A conversation with one model over the OpenAI chat-completions wire format, with ZCodium's
 //! agent loop and its tools (`chat_agent`, `chat_tools`), drawn with `zc-term` in the layout of
-//! the original TUI (see `chat_view`). The system prompt is ZCodium's (`chat_session`). There
-//! are no saved sessions here.
+//! the original TUI (see `chat_view`). The system prompt is ZCodium's (`chat_session`). The
+//! conversation is saved in the original's session database (lane t2's `chat_store`; off with
+//! `--no-save` or `POLYBIUS_SAVE=off`) and reopened with `--resume`, `--continue`, `/resume`
+//! and `/continue`; `/new` (alias `/clear`) starts a new session.
 //!
 //! One thread owns the terminal and all state; every turn runs on its own thread and reports
 //! through a mailbox (`chat_client::NetEvent`).
@@ -23,24 +25,34 @@ use zc_term::theme::Theme;
 use zc_term::widgets::scroll::ScrollState;
 use zc_term::widgets::textarea::{Outcome, TextArea, TextAreaStyles};
 
+use zc_aisdk::prompt::ModelMessage;
+use zc_contracts::interfaces::context_source_port::ResolvedUserInstructions;
 use zc_contracts::interfaces::session_port::CollaborationMode;
 use zc_tui::app_approval::handle_approval_key;
+use zc_tui::app_locale::default_tui_copy;
 use zc_tui::app_mode::{TuiSetModeResult, switch_tui_mode};
 use zc_tui::app_model::ApprovalPrompt;
 use zc_tui::app_permission::apply_approval_queue_update;
 
-use crate::chat_agent::{TurnSpec, spawn_turn};
+use crate::chat_agent::{TurnInput, TurnSpec, spawn_notice_turn, spawn_turn};
 use crate::chat_approval::{self, ApprovalEvent, ScreenPrompter};
-use crate::chat_client::{Endpoint, NetEvent, Sampling, fetch_models, spawn_models};
+use crate::chat_client::{Endpoint, NetEvent, Sampling, TurnEnd, fetch_models, spawn_models};
 use crate::chat_home;
 use crate::chat_memory::Memory;
+use crate::chat_parts::{PartKind, ReminderPart, ReplyPart, notice_history_entry};
 use crate::chat_session::{self, ChatSession, PrefixInput};
 use crate::chat_state::{Conversation, Item};
+use crate::chat_store::{self, LoadedSession, ScreenStore};
 use crate::chat_tools::ChatTools;
+use crate::chat_tools_exec::EMBEDDED_SEARCH_BRANCH_ENABLED;
 use crate::chat_view::{
     COMMANDS, Frame, GLOW_LETTERS, SPINNER_FRAME_MS, SPINNER_FRAMES, SuggestAction, TRANSCRIPT, Ui,
     build, metrics, panel_content_width, screen_mode_label, suggestion_action, thought_row_at,
 };
+use zc_core::runtime::helpers::agent_listing::collect_runtime_agent_listing;
+use zc_core::runtime::helpers::runtime_reminders::ReminderHistoryEntry;
+use zc_core::subagent::definitions::create_agent_definitions_reader;
+use zc_core::subagent::listing::AGENT_LISTING_DELTA_SOURCE;
 
 /// The endpoint used when neither the flag nor the environment names one: the one the build
 /// was given in `POLYBIUS_DEFAULT_BASE_URL`, otherwise the default port of a local llama.cpp
@@ -77,14 +89,143 @@ pub struct ChatOptions {
     pub yolo: bool,
     /// The built-in memory (XKS-Memory); off with `--no-memory` or `POLYBIUS_MEMORY=off`.
     pub memory: bool,
+    /// `--resume ID`: reopen that saved session before the first draw.
+    pub resume: Option<String>,
+    /// `--continue` / `-c`: reopen the newest saved session of the working directory.
+    pub continue_session: bool,
+    /// Save the conversation in the original's session database; off with `--no-save` or
+    /// `POLYBIUS_SAVE=off` (the screen's own switch, BRIEF-7).
+    pub save: bool,
+}
+
+/// `--resume` or `--continue` with saving switched off (the screen's own text).
+pub const RESUME_NEEDS_SAVE: &str = "--resume and --continue read the saved sessions; they cannot be used with --no-save or POLYBIUS_SAVE=off.";
+
+/// The wake of the idle delivery (R14): every completion notice the session's port queues posts
+/// [`NetEvent::TaskNotice`] into the screen's mailbox (called from the tracker's thread).
+pub fn install_notice_wake(session: &ChatSession, tx: &Sender<NetEvent>) {
+    let tx = tx.clone();
+    session
+        .exec
+        .set_background_task_notice_wake(Arc::new(move || {
+            let _ = tx.send(NetEvent::TaskNotice);
+        }));
+}
+
+/// The idle delivery of completion notices (R14; ZCodium's `drainRuntimeCommandQueue` with
+/// `runTaskNotificationBatch`, which runs after every turn and when a notice is queued while no
+/// turn runs): when no turn runs, takes every queued notice as one body (the texts joined by a
+/// blank line) and opens the notice turn that answers it in `chat` with the request prefix
+/// `prefix` makes. Returns the turn and the messages of its first request for
+/// `chat_agent::spawn_notice_turn`; `None` while a turn runs (its next request takes the
+/// notices) or when nothing is queued. No user row, no prompt history entry.
+pub fn begin_idle_notice_turn(
+    chat: &mut Conversation,
+    session: &ChatSession,
+    prefix: impl FnOnce(&Conversation) -> Vec<ModelMessage>,
+) -> Option<(u64, Vec<ModelMessage>)> {
+    if chat.is_streaming() {
+        return None;
+    }
+    let body = session.exec.take_background_task_notice_batch()?;
+    let prefix = prefix(chat);
+    Some(chat.begin_notice_turn(&body, &prefix))
+}
+
+/// Enter while a turn runs, as the original's terminal interface answers it
+/// (app-submit.ts `submitDuringActiveTurn` on the runtime's `queued`, lanes/t3/queue_probe.ts):
+/// the input box is emptied, the input joins the queue panel and the status says
+/// `Input queued.` or `Input queued (n pending).`. Returns that status.
+pub fn queue_input(queued: &mut Vec<String>, text: &str) -> String {
+    queued.push(text.to_string());
+    if queued.len() > 1 {
+        format!("Input queued ({} pending).", queued.len())
+    } else {
+        "Input queued.".to_string()
+    }
+}
+
+/// What the screen does with its queue when a turn ends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QueueStep {
+    /// Nothing is queued.
+    Nothing,
+    /// The turn completed: the oldest input starts the next turn as the user's prompt; the
+    /// others stay queued for the turns after it.
+    Start(String),
+    /// The turn was stopped or failed: every queued input goes back into the input box, one per
+    /// line, in front of what is typed there; nothing is sent.
+    Restore(String),
+}
+
+/// The queue at a turn's end. THE ORIGINAL'S TERMINAL INTERFACE DROPS ITS QUEUE HERE: it empties
+/// the panel at `TurnComplete` and `TurnError` and no layer of the CLI ever sends the input
+/// (queue_probe.ts: one model call in the 1.5 s after the turn, none carrying the input, also
+/// with a tool call in between). The screen instead follows the original's desktop path, whose
+/// queue the protocol layer promotes head first when the session is idle and the queue is not
+/// held (zcode-protocol-v4/queue-auto-drain.ts `shouldAutoDrainV4QueueHead`; a cancelled or
+/// failed turn holds it, turn.ts), and hands a held queue back to the input box.
+pub fn queue_after_turn(queued: &mut Vec<String>, end: &TurnEnd, typed: &str) -> QueueStep {
+    if queued.is_empty() {
+        return QueueStep::Nothing;
+    }
+    if *end == TurnEnd::Complete {
+        return QueueStep::Start(queued.remove(0));
+    }
+    let mut texts = std::mem::take(queued);
+    if !typed.is_empty() {
+        texts.push(typed.to_string());
+    }
+    QueueStep::Restore(texts.join("\n"))
+}
+
+/// The request prefix of a turn (system prompt, environment, instructions, skill listing): the
+/// session's environment facts and date, as ZCodium keeps them for the whole session (the start
+/// directory, not the one a Bash `cd` moved to).
+pub fn turn_prefix(
+    chat: &Conversation,
+    home_path: Option<&std::path::Path>,
+    session: &ChatSession,
+    model: &str,
+    tool_names: Vec<String>,
+) -> Vec<ModelMessage> {
+    let instructions = turn_instructions(chat, home_path);
+    let custom = match (&chat.system, &chat.system_label) {
+        (Some(text), None) => Some(text.as_str()),
+        _ => None,
+    };
+    chat_session::request_prefix(PrefixInput {
+        env_info: &session.env_info,
+        model,
+        current_date: &session.current_date,
+        instructions,
+        custom_system_prompt: custom,
+        tool_names,
+        skills: session.skill_outcome.as_ref(),
+    })
+}
+
+/// The user's instructions of a turn: the home file's text with its path, when the instructions
+/// came from that file (a custom system prompt is no instruction file).
+pub fn turn_instructions(
+    chat: &Conversation,
+    home_path: Option<&std::path::Path>,
+) -> Option<ResolvedUserInstructions> {
+    match (&chat.system, home_path, &chat.system_label) {
+        (Some(text), Some(path), Some(_)) => Some(chat_session::home_instructions(path, text)),
+        _ => None,
+    }
 }
 
 /// The usage text of the subcommand.
 pub const USAGE: &str = "usage: polybius chat [--base-url URL] [--model ID] [--system TEXT] \
 [--temperature N] [--top-p N] [--max-tokens N] [--theme dark|light] [--thinking shown|folded] \
-[--mode build|edit|plan|yolo|guarded] [--yolo] [--no-memory] [--no-home-file] [--check]\n\
+[--mode build|edit|plan|yolo|guarded] [--yolo] [--no-memory] [--no-home-file] [--check] \
+[--resume ID] [--continue|-c] [--no-save]\n\
 environment: POLYBIUS_BASE_URL, POLYBIUS_MODEL, POLYBIUS_SYSTEM, POLYBIUS_API_KEY, POLYBIUS_MODE,\n\
-POLYBIUS_MEMORY=off\n\
+POLYBIUS_MEMORY=off, POLYBIUS_SAVE=off\n\
+sessions are saved in ZCodium's database (~/.zcodium/cli/db/db.sqlite, ZCODE_ variables move it);\n\
+--resume ID reopens one, --continue the newest of this directory; --no-save: nothing is saved in this run\n\
 --yolo (also f5 and /yolo on the screen): tool calls run without asking, dangerous commands still ask\n\
 (the original's guarded mode); --mode: the permission mode (build asks before changes; plan only reads;\n\
 yolo, shown as Unrestricted, asks for nothing); shift+tab cycles plan, build, guarded, yolo; /mode switches\n\
@@ -111,6 +252,9 @@ pub fn parse_args(
     };
     let mut yolo = false;
     let mut memory = set("POLYBIUS_MEMORY").is_none_or(|value| value.trim() != "off");
+    let mut save = set("POLYBIUS_SAVE").is_none_or(|value| value.trim() != "off");
+    let mut resume: Option<String> = None;
+    let mut continue_session = false;
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
         let mut value = || {
@@ -152,8 +296,18 @@ pub fn parse_args(
             "--no-memory" => memory = false,
             "--no-home-file" => home_file = false,
             "--check" => check = true,
+            "--resume" => resume = Some(value()?),
+            "--continue" | "-c" => continue_session = true,
+            "--no-save" => save = false,
             _ => return Err(format!("unknown argument {flag:?}\n{USAGE}")),
         }
+    }
+    // cli/src/resume.ts: both at once is refused before anything starts.
+    if resume.is_some() && continue_session {
+        return Err(chat_store::RESUME_CONTINUE_CONFLICT.to_string());
+    }
+    if !save && (resume.is_some() || continue_session) {
+        return Err(RESUME_NEEDS_SAVE.to_string());
     }
     Ok(ChatOptions {
         endpoint: Endpoint::new(&base_url, set("POLYBIUS_API_KEY")),
@@ -167,6 +321,9 @@ pub fn parse_args(
         mode,
         yolo,
         memory,
+        resume,
+        continue_session,
+        save,
     })
 }
 
@@ -197,6 +354,162 @@ pub fn mode_command(session: &ChatSession, args: &str) -> String {
         _ => "",
     };
     format!("Mode switched to {}.{shown}", requested.as_str())
+}
+
+/// `/resume` or `/continue` while the run saves nothing (the screen's own text).
+pub const SAVING_OFF: &str = "Sessions are not saved in this run (--no-save, POLYBIUS_SAVE=off, or the database could not be opened).";
+
+/// Reopens the saved session `loaded` (REQUESTS R15 G2; `--resume`, `--continue`, `/resume
+/// <id>`, `/continue`): the transcript is replaced by the saved one (prompts, answers, thought
+/// rows, tool rows, idle notices in their place), the session continues under the saved id
+/// with the saved todo list in the sidebar, the saved mode and plan flag (no store write), the
+/// reminder history the restored turns make, and the agent listing counted as announced. The
+/// endpoint's model stays (the screen talks to one model). Returns the original's answer
+/// (`formatResumeResult`).
+pub fn reopen_session(
+    chat: &mut Conversation,
+    session: &mut ChatSession,
+    loaded: &LoadedSession,
+) -> String {
+    chat.clear();
+    session.reopen(&loaded.info.id);
+    let tools = ChatTools::new(session.clone());
+    chat.restore(&loaded.items, |call| tools.new_call(call));
+    chat.todos = loaded.todos.clone();
+    if let Some((mode, plan_enabled)) = loaded.mode {
+        session.restore_mode(mode, plan_enabled);
+    }
+    restore_agent_listing(chat, session, &tools.names());
+    let mut entries = Vec::new();
+    for item in &chat.items {
+        match item {
+            Item::User(_) => entries.push(ReminderHistoryEntry::real_user()),
+            Item::TaskNotice(_) => entries.push(notice_history_entry()),
+            Item::Reply(reply) => entries.extend(reply.parts.reminder_entries()),
+            Item::Notice { .. } => {}
+        }
+    }
+    session.extend_reminder_history(entries);
+    chat_store::format_resume_result(&loaded.info.id, &loaded.info.directory, &loaded.counts)
+}
+
+/// R-AGENT-2 on the screen's side: the store does not save the agent listing reminder
+/// (`TurnRecorder::reminder` keeps only `todo_reminder` and `task_notification`), so a reopened
+/// session that has a reply counts the listing of the agent types as announced (the structured
+/// delta in `ChatSession::agent_listing`) and puts its reminder back in front of the first
+/// reply's first step, where the live turn sent it. The built-in agent types are fixed in this
+/// build, so the rebuilt listing is the one that was sent.
+fn restore_agent_listing(chat: &mut Conversation, session: &ChatSession, names: &[String]) {
+    let Some(at) = chat
+        .items
+        .iter()
+        .position(|item| matches!(item, Item::Reply(_)))
+    else {
+        return;
+    };
+    let definitions = create_agent_definitions_reader(&[], None)();
+    let Some(listing) =
+        collect_runtime_agent_listing(&definitions, &[], names, EMBEDDED_SEARCH_BRANCH_ENABLED)
+    else {
+        return;
+    };
+    session.record_agent_listing(listing.delta);
+    chat.part_ids += 1;
+    let id = chat.part_ids;
+    let Item::Reply(reply) = &mut chat.items[at] else {
+        return;
+    };
+    let listed = reply.parts.parts.iter().any(|part| {
+        matches!(&part.kind, PartKind::Reminder(reminder) if reminder.source == AGENT_LISTING_DELTA_SOURCE)
+    });
+    if !listed {
+        reply.parts.parts.insert(
+            0,
+            ReplyPart {
+                id,
+                step: 1,
+                kind: PartKind::Reminder(ReminderPart {
+                    source: AGENT_LISTING_DELTA_SOURCE.to_string(),
+                    body: listing.content,
+                }),
+            },
+        );
+    }
+}
+
+/// The session commands (REQUESTS R15 G; command-center/create.ts and slash-commands.ts): `/new`
+/// and its alias `/clear` start a new session, `/resume` lists the directory's saved sessions,
+/// `/resume <id>` and `/continue [<id>]` reopen one (`/continue` alone: the newest). `cancel` is
+/// the running turn's token: a command that replaces the conversation stops that turn and the
+/// session's background tasks first. Answers go into the transcript. Returns false for any
+/// other command.
+pub fn session_command(
+    name: &str,
+    argument: &str,
+    chat: &mut Conversation,
+    session: &mut ChatSession,
+    cancel: Option<&CancelToken>,
+) -> bool {
+    let stop = |session: &ChatSession| {
+        if let Some(cancel) = cancel {
+            cancel.cancel(CancelReason::User);
+        }
+        session.stop_background_tasks();
+    };
+    match name {
+        "/new" | "/clear" => {
+            if !argument.is_empty() {
+                chat.notice("Usage: /new", false);
+                return true;
+            }
+            stop(session);
+            chat.clear();
+            session.reset();
+            chat.notice(
+                chat_store::format_new_session_result(&session.session_id),
+                false,
+            );
+        }
+        "/resume" | "/continue" => {
+            let Some(store) = session.store.clone() else {
+                chat.notice(SAVING_OFF, true);
+                return true;
+            };
+            let directory = session.working_directory.clone();
+            if name == "/resume" && argument.is_empty() {
+                match store.list_sessions(&directory, 50) {
+                    Ok(list) => chat.notice(chat_store::session_list_text(&list), false),
+                    Err(text) => chat.notice(text, true),
+                }
+                return true;
+            }
+            let id = if argument.is_empty() {
+                match store.latest_session(&directory) {
+                    Ok(Some(info)) => info.id,
+                    Ok(None) => {
+                        chat.notice(chat_store::no_resumable_session(&directory), true);
+                        return true;
+                    }
+                    Err(text) => {
+                        chat.notice(text, true);
+                        return true;
+                    }
+                }
+            } else {
+                argument.to_string()
+            };
+            match store.load(&id) {
+                Ok(loaded) => {
+                    stop(session);
+                    let text = reopen_session(chat, session, &loaded);
+                    chat.notice(text, false);
+                }
+                Err(text) => chat.notice(text, true),
+            }
+        }
+        _ => return false,
+    }
+    true
 }
 
 /// The `--mode` value as the original CLI reads it (`run.ts`): build, edit, plan, yolo or
@@ -233,6 +546,69 @@ fn home_system(options: &ChatOptions) -> Result<Option<chat_home::HomeFile>, Str
     }
 }
 
+/// What the screen starts with besides its options: the session database (REQUESTS R15 B).
+#[derive(Debug, Default)]
+pub struct StartStore {
+    /// The open database (`None`: saving is off, or it could not be opened).
+    pub store: Option<ScreenStore>,
+    /// The notice of a database that could not be opened (the run goes on unsaved).
+    pub notice: Option<String>,
+    /// The session `--resume` or `--continue` reopens.
+    pub loaded: Option<LoadedSession>,
+}
+
+/// The saved session `--continue` (the newest root session of `cwd`) or `--resume ID` names,
+/// read from `store` (cli/src/resume.ts). `Err` is the text the original prints before it
+/// exits: `No resumable session found for directory: <cwd>`, `Session not found: <id>`.
+pub fn start_session(
+    store: &ScreenStore,
+    options: &ChatOptions,
+    cwd: &str,
+) -> Result<Option<LoadedSession>, String> {
+    if options.continue_session {
+        let latest = store
+            .latest_session(cwd)?
+            .ok_or_else(|| chat_store::no_resumable_session(cwd))?;
+        return store.load(&latest.id).map(Some);
+    }
+    match &options.resume {
+        Some(id) => store.load(id).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// Opens the user's session database (the original's path and `ZCODE_` variables) unless
+/// saving is off. Only the screen calls this, never a test. A database that cannot be opened
+/// is one notice and an unsaved run, except when `--resume` or `--continue` needs it.
+fn open_start_store(options: &ChatOptions, cwd: &str) -> Result<StartStore, String> {
+    let mut start = StartStore::default();
+    if !options.save {
+        return Ok(start);
+    }
+    let vars: Vec<(String, String)> = std::env::vars().collect();
+    let home = zc_libs::fsx::home_dir().map(|path| path.to_string_lossy().into_owned());
+    let opened = chat_store::session_db_path(&vars, home.as_deref(), cwd)
+        .and_then(|path| ScreenStore::open(&path));
+    match opened {
+        Ok(store) => {
+            start.loaded = start_session(&store, options, cwd)?;
+            start.store = Some(store);
+        }
+        Err(reason) if options.resume.is_some() || options.continue_session => {
+            return Err(chat_store::open_failed_notice(&reason));
+        }
+        Err(reason) => start.notice = Some(chat_store::open_failed_notice(&reason)),
+    }
+    Ok(start)
+}
+
+/// The directory the screen runs in (the session's start directory).
+fn start_directory() -> String {
+    std::env::current_dir()
+        .map(|dir| dir.display().to_string())
+        .unwrap_or_else(|_| "/".to_string())
+}
+
 /// Runs the subcommand: the model check or the screen. Returns a one-line summary.
 pub fn run(options: ChatOptions) -> Result<String, String> {
     if options.check {
@@ -259,13 +635,16 @@ pub fn run(options: ChatOptions) -> Result<String, String> {
                 .join(", ")
         ));
     }
+    // The saved session to reopen is found before the terminal opens: a missing one is the
+    // original's error text on stderr and exit status 1.
+    let start = open_start_store(&options, &start_directory())?;
     let terminal = Terminal::open_with(&TerminalOptions {
         mouse: MouseMode::Click,
         focus_events: false,
         ..TerminalOptions::default()
     })
     .map_err(|err| format!("cannot open the terminal: {err}"))?;
-    let mut app = App::new(options, terminal);
+    let mut app = App::new(options, terminal, start);
     let outcome = app.run();
     // Whatever ended the loop (quit, or a terminal error): no command the screen started
     // outlives it.
@@ -312,11 +691,18 @@ struct App {
     approvals: Vec<ApprovalPrompt>,
     /// The requester's status text while the queue is not empty.
     approval_status: Option<String>,
+    /// A completion notice was queued or a turn ended: look for notices to deliver once no
+    /// turn runs (R14).
+    notice_due: bool,
+    /// How the turn that just ended ended (the queue's next step, `queue_after_turn`).
+    turn_end: Option<TurnEnd>,
+    /// The input box shows the busy placeholder (`Type to queue input`).
+    busy_placeholder: bool,
     dirty: bool,
 }
 
 impl App {
-    fn new(options: ChatOptions, terminal: Terminal) -> App {
+    fn new(options: ChatOptions, terminal: Terminal, start: StartStore) -> App {
         let theme = if options.light {
             Theme::light()
         } else {
@@ -337,9 +723,7 @@ impl App {
             Ok(None) => {}
             Err(reason) => chat.notice(reason, true),
         }
-        let working_directory = std::env::current_dir()
-            .map(|dir| dir.display().to_string())
-            .unwrap_or_else(|_| "/".to_string());
+        let working_directory = start_directory();
         let thinking_shown = options.thinking_shown;
         let memory = if options.memory {
             Memory::start()
@@ -350,14 +734,26 @@ impl App {
         let skills = zc_adapters::skills::index::NodeSkillAdapter::new(
             zc_adapters::skills::index::NodeSkillAdapterOptions::default(),
         );
-        let session = ChatSession::new(&working_directory)
+        let mut session = ChatSession::new(&working_directory)
             .with_memory(memory)
             .with_skills(Arc::new(skills));
+        if let Some(store) = start.store {
+            session = session.with_store(store);
+        }
+        if let Some(notice) = start.notice {
+            chat.notice(notice, true);
+        }
         session.set_mode(options.mode);
         if options.yolo {
             session.set_yolo(Some(true));
         }
+        install_notice_wake(&session, &tx);
         let tools = ChatTools::new(session.clone()).names();
+        // `--resume` / `--continue`: the saved conversation, before the first draw.
+        if let Some(loaded) = &start.loaded {
+            let text = reopen_session(&mut chat, &mut session, loaded);
+            chat.notice(text, false);
+        }
         App {
             options,
             terminal,
@@ -387,6 +783,9 @@ impl App {
             home_path,
             approvals: Vec::new(),
             approval_status: None,
+            notice_due: false,
+            turn_end: None,
+            busy_placeholder: false,
             dirty: true,
         }
     }
@@ -400,11 +799,45 @@ impl App {
                         self.approval_event(event);
                         self.dirty = true;
                     }
-                    other => self.dirty |= self.chat.apply(other),
+                    NetEvent::TaskNotice => self.notice_due = true,
+                    other => {
+                        // Notices queued while the turn ran and not taken by its requests are
+                        // delivered after its end; the queue takes its next step.
+                        if let NetEvent::Ended { end, .. } = &other {
+                            self.notice_due = true;
+                            self.turn_end = Some(end.clone());
+                        }
+                        self.dirty |= self.chat.apply(other);
+                    }
                 }
             }
             if !self.chat.is_streaming() {
                 self.cancel = None;
+                // A store write that failed outside a turn (a mode or model switch).
+                if let Some(text) = self.session.take_store_notice() {
+                    self.chat.notice(text, true);
+                    self.dirty = true;
+                }
+                // The user's queued input goes first, then the notices (after that turn).
+                if let Some(end) = self.turn_end.take() {
+                    self.after_turn(&end);
+                }
+                if self.notice_due && !self.chat.is_streaming() {
+                    self.deliver_notices();
+                }
+            }
+            // The input box's placeholder while a turn runs (`InputPane`: `busyPlaceholder`).
+            let busy = self.chat.is_streaming();
+            if busy != self.busy_placeholder {
+                self.busy_placeholder = busy;
+                let copy = default_tui_copy();
+                let composer = std::mem::replace(&mut self.composer, TextArea::new());
+                self.composer = composer.with_placeholder(if busy {
+                    copy.input.busy_placeholder
+                } else {
+                    copy.input.placeholder
+                });
+                self.dirty = true;
             }
             self.tick();
             self.feed_glow();
@@ -428,6 +861,19 @@ impl App {
             }
         }
         self.interrupt();
+        // A turn stopped by leaving writes its interrupted end into the session store: wait
+        // for its end (3 s at most) before the process goes.
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let never = CancelToken::new();
+        while self.chat.is_streaming() && Instant::now() < deadline {
+            match self.rx.recv_timeout(Duration::from_millis(50), &never) {
+                Ok(Some(event)) => {
+                    self.chat.apply(event);
+                }
+                Ok(None) => {}
+                Err(_) => break,
+            }
+        }
         // The turns sent to the memory are stored before the screen leaves.
         self.session.memory.flush();
         let prompts = self
@@ -837,8 +1283,14 @@ impl App {
             self.history_at = None;
             return self.command(&trimmed);
         }
+        // A turn runs: the input is queued (`queue_input`) and the box is emptied; the input
+        // history keeps it (`recordAcceptedInputHistory(..., "steered_input")`).
         if self.chat.is_streaming() {
-            self.flash("the model is still answering: esc interrupts it");
+            self.history.push(trimmed.clone());
+            self.history_at = None;
+            self.composer.set_text("");
+            let status = queue_input(&mut self.ui.queued, &trimmed);
+            self.flash(status);
             return Ok(Flow::Continue);
         }
         if self.chat.model.is_none() {
@@ -858,36 +1310,70 @@ impl App {
             return;
         };
         let tools = ChatTools::new(self.session.clone());
-        // The session's environment facts and date, as ZCodium keeps them for the whole session
-        // (the start directory, not the one a Bash `cd` moved to).
-        let env_info = self.session.env_info.clone();
-        let date = self.session.current_date.clone();
-        let instructions = match (&self.chat.system, &self.home_path, &self.chat.system_label) {
-            (Some(text), Some(path), Some(_)) => Some(chat_session::home_instructions(path, text)),
-            _ => None,
-        };
-        let custom = match (&self.chat.system, &self.chat.system_label) {
-            (Some(text), None) => Some(text.as_str()),
-            _ => None,
-        };
-        let prefix = chat_session::request_prefix(PrefixInput {
-            env_info: &env_info,
-            model: &model,
-            current_date: &date,
-            instructions,
-            custom_system_prompt: custom,
-            tool_names: tools.names(),
-            skills: self.session.skill_outcome.as_ref(),
-        });
+        let prefix = turn_prefix(
+            &self.chat,
+            self.home_path.as_deref(),
+            &self.session,
+            &model,
+            tools.names(),
+        );
         let (turn, messages) = self.chat.begin_turn(text, &prefix);
-        let mut tools = tools;
+        self.launch(TurnInput::Prompt, turn, messages, model, tools);
+    }
+
+    /// The queue's step after a turn (`queue_after_turn`): the next queued prompt starts, or a
+    /// held queue goes back into the input box.
+    fn after_turn(&mut self, end: &TurnEnd) {
+        match queue_after_turn(&mut self.ui.queued, end, &self.composer.text()) {
+            QueueStep::Nothing => {}
+            QueueStep::Start(text) => self.start_turn(&text),
+            QueueStep::Restore(text) => {
+                self.composer.set_text(&text);
+                self.composer.move_buffer_end(false);
+                self.history_at = None;
+                self.flash("the turn ended early: the queued input is back in the input box");
+            }
+        }
+    }
+
+    /// Starts a notice turn when no turn runs and notices are queued (R14's idle delivery).
+    /// Without a model the notices stay queued and are looked for again on the next frame.
+    fn deliver_notices(&mut self) {
+        let Some(model) = self.chat.model.clone() else {
+            return;
+        };
+        self.notice_due = false;
+        let tools = ChatTools::new(self.session.clone());
+        let names = tools.names();
+        let home_path = self.home_path.clone();
+        let session = &self.session;
+        let started = begin_idle_notice_turn(&mut self.chat, session, |chat| {
+            turn_prefix(chat, home_path.as_deref(), session, &model, names)
+        });
+        if let Some((turn, messages)) = started {
+            self.launch(TurnInput::TaskNotice, turn, messages, model, tools);
+            self.dirty = true;
+        }
+    }
+
+    /// Spawns the turn `chat` has just opened, with the screen's permission requester.
+    fn launch(
+        &mut self,
+        input: TurnInput,
+        turn: u64,
+        messages: Vec<ModelMessage>,
+        model: String,
+        mut tools: ChatTools,
+    ) {
         tools.set_prompter(Arc::new(ScreenPrompter::new(
             self.tx.clone(),
             turn,
             self.session.clone(),
         )));
+        // A subagent whose profile injects the user's instructions gets the turn's.
+        tools.set_user_instructions(turn_instructions(&self.chat, self.home_path.as_deref()));
         let cancel = CancelToken::new();
-        spawn_turn(TurnSpec {
+        let spec = TurnSpec {
             turn,
             endpoint: self.options.endpoint.clone(),
             model,
@@ -898,7 +1384,11 @@ impl App {
             fetch: None,
             cancel: cancel.clone(),
             tx: self.tx.clone(),
-        });
+        };
+        match input {
+            TurnInput::Prompt => spawn_turn(spec),
+            TurnInput::TaskNotice => spawn_notice_turn(spec),
+        }
         self.cancel = Some(cancel);
         self.turn_started = Some(Instant::now());
         self.follow_tail();
@@ -911,16 +1401,20 @@ impl App {
         };
         match name {
             "/quit" | "/exit" => return Ok(Flow::Quit),
-            "/clear" => {
-                self.interrupt();
-                self.chat.clear();
-                self.session.reset();
+            "/new" | "/clear" | "/resume" | "/continue" => {
+                session_command(
+                    name,
+                    argument,
+                    &mut self.chat,
+                    &mut self.session,
+                    self.cancel.as_ref(),
+                );
                 self.follow_tail();
             }
             "/help" => {
                 let mut text = String::from("Commands:");
                 for (command, summary) in COMMANDS {
-                    text.push_str(&format!("\n  {command:<9}{summary}"));
+                    text.push_str(&format!("\n  {command:<11}{summary}"));
                 }
                 text.push_str(
                     "\nKeys: enter sends, shift+enter or ctrl+j starts a new line, esc interrupts, \
@@ -954,6 +1448,7 @@ with the command list open, up and down pick a command, tab fills it in, enter r
                         move || {
                             let _ = tx.send(NetEvent::Notice {
                                 text: memory.command(&args),
+                                error: false,
                             });
                         },
                     ));
@@ -994,6 +1489,7 @@ with the command list open, up and down pick a command, tab fills it in, enter r
                     spawn_models(self.options.endpoint.clone(), self.tx.clone());
                 } else {
                     self.chat.model = Some(argument.to_string());
+                    self.session.record_model(argument);
                     self.chat.notice(format!("model set to {argument}"), false);
                 }
                 self.follow_tail();
@@ -1094,6 +1590,37 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|text| (*text).to_string()).collect()
+    }
+
+    #[test]
+    fn the_session_options_resume_continue_and_the_save_switch() {
+        let none = |_: &str| None;
+        // REQUESTS R15 A; the conflict text is cli/src/resume.ts's (lane t2's constant).
+        assert_eq!(
+            parse_args(&args(&["--resume", "x", "-c"]), none).unwrap_err(),
+            chat_store::RESUME_CONTINUE_CONFLICT
+        );
+        let continued = parse_args(&args(&["-c"]), none).unwrap();
+        assert!(continued.continue_session && continued.resume.is_none());
+        assert!(
+            parse_args(&args(&["--continue"]), none)
+                .unwrap()
+                .continue_session
+        );
+        let resumed = parse_args(&args(&["--resume", "x"]), none).unwrap();
+        assert_eq!(resumed.resume.as_deref(), Some("x"));
+        assert!(!resumed.continue_session);
+        assert!(parse_args(&args(&["--resume"]), none).is_err());
+        // Saving is on unless switched off (the screen's own switch).
+        assert!(parse_args(&[], none).unwrap().save);
+        assert!(!parse_args(&args(&["--no-save"]), none).unwrap().save);
+        let off = |name: &str| (name == "POLYBIUS_SAVE").then(|| "off".to_string());
+        assert!(!parse_args(&[], off).unwrap().save);
+        assert_eq!(
+            parse_args(&args(&["--resume", "x"]), off).unwrap_err(),
+            RESUME_NEEDS_SAVE
+        );
+        assert!(USAGE.contains("[--resume ID] [--continue|-c] [--no-save]"));
     }
 
     #[test]
@@ -1257,5 +1784,45 @@ mod tests {
         session.set_mode(CollaborationMode::Build);
         session.set_mode(CollaborationMode::Plan);
         assert!(!session.take_plan_exit_reminder());
+    }
+
+    /// Enter while a turn runs: the statuses of the original (lanes/t3/queue_probe.ts
+    /// `busy.statuses`, `status.queued2`); at the turn's end a completed turn starts the oldest
+    /// input and keeps the rest, a stopped or failed one hands everything back to the input box
+    /// in front of what is typed there.
+    #[test]
+    fn prompts_sent_during_a_turn_are_queued_and_taken_up_after_it() {
+        let mut queued = Vec::new();
+        assert_eq!(queue_input(&mut queued, "first"), "Input queued.");
+        assert_eq!(
+            queue_input(&mut queued, "second"),
+            "Input queued (2 pending)."
+        );
+        assert_eq!(
+            queue_after_turn(&mut queued, &TurnEnd::Complete, ""),
+            QueueStep::Start("first".to_string())
+        );
+        assert_eq!(queued, ["second"]);
+        assert_eq!(
+            queue_after_turn(&mut queued, &TurnEnd::Complete, "typing"),
+            QueueStep::Start("second".to_string())
+        );
+        assert_eq!(
+            queue_after_turn(&mut queued, &TurnEnd::Complete, ""),
+            QueueStep::Nothing
+        );
+        for end in [TurnEnd::Stopped, TurnEnd::Failed("boom".to_string())] {
+            let mut queued = vec!["one".to_string(), "two".to_string()];
+            assert_eq!(
+                queue_after_turn(&mut queued, &end, "draft"),
+                QueueStep::Restore("one\ntwo\ndraft".to_string())
+            );
+            assert!(queued.is_empty());
+            let mut queued = vec!["one".to_string()];
+            assert_eq!(
+                queue_after_turn(&mut queued, &end, ""),
+                QueueStep::Restore("one".to_string())
+            );
+        }
     }
 }

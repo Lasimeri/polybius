@@ -1,5 +1,27 @@
 # Lane t3 requests (files lane t3 does not own)
 
+R-STORE-1 (lane t2, chat_store.rs, 2026-12-01, BRIEF-7): R-AGENT-2 below is still open on the
+store side: `TurnRecorder::reminder` drops source `agent_listing_delta` (the `_ => Ok(())`
+arm), so the structured delta is not saved. The screen now rebuilds it on reopen
+(`chat::restore_agent_listing`), exact only while the built-in agent types stay the same.
+Wanted: save the reminder with its structured delta as the original persists it, and return
+it from `load` (a `RestoredPart::Reminder` of that source plus the delta), so that the screen
+can trust the saved delta. Also: R15 F's example `(Plan, true)` after `/mode plan` is not what
+the original writes; lanes/t3/session_mode_probe.ts gives `{"mode":"build","planEnabled":true}`
+(nothing in chat_store.rs to change; only the request text was off).
+
+R-AGENT-2 (lane t2, saved sessions, 2026-12-01): the agent listing is a first-step reminder of
+source `agent_listing_delta` (in the reply's parts like the other reminders), and the session
+keeps its structured delta in `ChatSession::agent_listing` (`record_agent_listing`). A saved
+session must store those deltas and restore them, so that a resumed session does not list the
+agent types again (the original trusts only the structured delta, never the text). Children
+(`ChatSession::child`) are not saved in stage 1.
+
+R-AGENT-1 (coordinator, before Agent stage 1; 2026-12-01): a new file
+`crates/polybius/src/chat_subagent.rs` (the screen's SubagentPort: launch, run, the registry's
+`local_agent` task, the result output) with `pub mod chat_subagent;` in lib.rs and the path on
+guard-manifest/lanes/t3.files. Design: lanes/t3/STATUS.md "BRIEF-5 part 3".
+
 1. DONE by lanes/t3/API.md (coordinator: lanes/t1/API.md sections 4 to 6 may point there). The
    permission seam changed in stage 1: `ToolPermissionAnswer::Ask(PermissionAsk)`,
    `ApprovalPrompter::ask(&self, request, ask, cancel)`, the screen's prompter

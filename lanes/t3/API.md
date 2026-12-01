@@ -9,7 +9,8 @@ Files: `crates/polybius/src/chat_tools.rs`, `chat_approval.rs`, `chat_session.rs
 - A tool is a `zc_core::tool::types::ToolEntry` (contract, metadata, handler, optional
   `resolve_model_contract`, `validate_input`, `format_model_content`, `runtime_input_schema`).
   Models: `read_tool_entry()`, `write_tool_entry()`, `edit_tool_entry()`.
-- `ChatTools::new(session)` offers, in this order of registration: Read, Write, Edit,
+- `ChatTools::new(session)` offers, in this order of registration: Agent (section 6c), Read,
+  Write, Edit,
   `chat_tools_exec::entries()` (lane t2: Bash, Glob, Grep), TodoRead, TodoWrite,
   AskUserQuestion, EnterPlanMode (description of the screen's search switch
   `chat_tools_exec::EMBEDDED_SEARCH_BRANCH_ENABLED`), ExitPlanMode, `session.memory.entries()`
@@ -145,6 +146,48 @@ pub trait ApprovalPrompter: Send + Sync {
   one column of line numbers and diff tones, `... diff truncated`.
 - Progress: `tool_call_progress` events through `chat_agent::progress_sink` (`outputPreview.text`,
   else the tails).
+
+## 6b. Completion notices (R14) and the input queue (BRIEF-5)
+
+- Mid-turn: `chat_agent::turn_loop` takes `exec.take_background_task_notices()` before every
+  request after the first (not while a cut answer continues): `ReminderPart { source:
+  chat_parts::TASK_NOTIFICATION_SOURCE, body }`, in front of the step's other reminders;
+  `ReminderPart::history_entry` files it as a `legacy_synthetic` user message.
+- Idle: `chat::install_notice_wake(session, tx)` posts `NetEvent::TaskNotice`;
+  `chat::begin_idle_notice_turn(chat, session, prefix)` opens the turn (`Item::TaskNotice(body)`,
+  model-only, not drawn, then the streaming reply), `chat_agent::run_notice_turn` /
+  `spawn_notice_turn` run it (`TurnInput::TaskNotice`: no memory recall, first reminders after
+  the notice). `chat::turn_prefix(...)` is the prefix code every turn uses.
+- Queue: `Ui::queued` (drawn as the original's queue panel from
+  `zc_tui::app_queued_inputs::queued_input_panel`), `chat::queue_input`,
+  `chat::queue_after_turn -> QueueStep::{Nothing, Start, Restore}`.
+- A saved session (lane t2) must keep `Item::TaskNotice` in its place: `history_messages` sends
+  it as the notice message followed by its reply's first reminders.
+
+## 6c. Subagents (BRIEF-6, stage 1: foreground)
+
+- `ChatTools::new` offers Agent first (`create_agent_tool_entry(Some(false))`: no workflow line).
+  `ChatTools::set_subagent_port(port)` (every call's `ToolExecutionContext::subagent_port`;
+  `provider_visible_tool_names` is the offered list), `set_user_instructions` /
+  `user_instructions` (the home file the turn's prefix carries; `chat::launch` sets it from
+  `chat::turn_instructions`), `prompter()`, `retain(names)` (a child's tool set).
+- `chat_agent::run_turn*` installs `chat_subagent::ScreenSubagentPort::new(SubagentHost {..})`
+  when the tools offer Agent; `chat_agent::run_child_turn(spec) -> (TurnEnd, PartList)` runs a
+  child on the calling thread (its events go to `spec.tx`, a private mailbox).
+- `ChatSession::child(session_id, working_directory)`: own id, history, todos, read state, plan
+  flag, command ports; the parent's mode (copied), permission service and project rules
+  (shared), memory off. `adopt_child_commands(ports)`: an ended child's command ports, stopped by
+  `stop_background_tasks` and `shut_down`. `agent_listing()` / `record_agent_listing(delta)`: the
+  announced listing deltas (reset by `reset`); a saved session must keep them.
+- `ApprovalPrompter::for_child(session, origin)` (default `None`: share the prompter);
+  `ScreenPrompter` answers with a prompter that sends the request under the parent's session
+  with the child's `origin` (`with_subagent_origin`); `chat_approval::bottom_panel` adds the row
+  `chat_approval::origin_row` (`Agent <type>: <description>`) first (approval panel only, not the
+  question panel).
+- `NetEvent::Subagent { turn, change: SubagentChange::{Started(SubagentRow), Ended {..}} }`;
+  `Conversation::subagents`; the sidebar section `Subagents (n running)`, two rows per running
+  child, `Ended (n)` folded (shown once a child has run).
+- `chat_view::QUEUE_HINT` replaces the queue panel's hint.
 
 ## 7. Memory (coordinator's `chat_memory`)
 

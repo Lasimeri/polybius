@@ -42,7 +42,10 @@ use zc_contracts::interfaces::permission_port::{
     PermissionBrokerResult, PermissionRuleBehavior, PermissionRuleValue, PermissionUpdate,
     PermissionUpdateType,
 };
+use zc_contracts::interfaces::shared::InteractionRequestOrigin;
 use zc_contracts::tools::plan_mode::EXIT_PLAN_MODE_TOOL_NAME;
+use zc_core::runtime::helpers::subagent_interaction_broker::with_subagent_origin;
+use zc_core::subagent::interaction_origin::SubagentInteractionOriginContext;
 use zc_core::tool::executor::permission_response::{
     AskingDecision, PermissionFlowResult, PermissionResponderOutcome, PermissionResponderSource,
     PermissionResponseTransition, interpret_permission_response,
@@ -89,6 +92,8 @@ pub struct ScreenPrompter {
     requester: TuiRequestPermission,
     session: ChatSession,
     turn: u64,
+    /// The subagent that asks through this prompter (`None`: the main agent).
+    origin: Option<SubagentInteractionOriginContext>,
 }
 
 impl ScreenPrompter {
@@ -114,6 +119,7 @@ impl ScreenPrompter {
             requester,
             session,
             turn,
+            origin: None,
         }
     }
 }
@@ -125,7 +131,11 @@ impl ApprovalPrompter for ScreenPrompter {
         ask: &PermissionAsk,
         cancel: &CancelToken,
     ) -> ToolPermissionAnswer {
-        let broker = broker_request(request, ask, &self.session, self.turn, wall_ms());
+        let mut broker = broker_request(request, ask, &self.session, self.turn, wall_ms());
+        if let Some(origin) = &self.origin {
+            // A subagent asks under the parent's session with its own origin.
+            broker = with_subagent_origin(&broker, origin);
+        }
         let request_id = broker.request_id.clone();
         let mode = broker.mode;
         let result = match (self.requester)(broker, cancel) {
@@ -201,6 +211,30 @@ impl ApprovalPrompter for ScreenPrompter {
             }
         }
     }
+
+    fn for_child(
+        &self,
+        session: &ChatSession,
+        origin: &SubagentInteractionOriginContext,
+    ) -> Option<Arc<dyn ApprovalPrompter>> {
+        Some(Arc::new(ScreenPrompter {
+            requester: self.requester.clone(),
+            session: session.clone(),
+            turn: self.turn,
+            origin: Some(origin.clone()),
+        }))
+    }
+}
+
+/// THE COORDINATOR'S DECISION D1 (a deviation: the original's panel does not show where a
+/// request comes from): the panel row that names the subagent asking, `Agent <type>:
+/// <description>`.
+pub fn origin_row(origin: &InteractionRequestOrigin) -> String {
+    format!(
+        "Agent {}: {}",
+        origin.agent_type,
+        origin.description.as_deref().unwrap_or_default()
+    )
 }
 
 /// The request the executor hands to the broker for a call the gate asks about
@@ -373,6 +407,11 @@ pub fn bottom_panel(
         }
     };
     let mut rows = Vec::new();
+    if let Some(origin) = &approval.request.origin {
+        let text = origin_row(origin);
+        let height = word_wrapped_line_count(&text, width as f64);
+        rows.push(row_of(text, Role::Accent, height));
+    }
     for row in view.rows {
         let key = row.key.clone();
         // The whole command, never cut: the original cuts the input row at 120 cells but shows

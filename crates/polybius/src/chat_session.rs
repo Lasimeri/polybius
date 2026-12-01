@@ -40,15 +40,18 @@ use zc_contracts::tools::plan_mode::{
     SessionModeTransitionInput,
 };
 use zc_contracts::tools::todo::TodoItem;
+use zc_core::agent::agent_listing_metadata::AgentListingDelta;
 use zc_core::context::builder::ContextBuilder;
 use zc_core::context::types::{
-    ContextBuilderConfig, ContextMetaUserAttachmentSource, ContextModel, EnvInfo,
+    ContextBuildResult, ContextBuilderConfig, ContextMetaUserAttachmentSource, ContextModel,
+    EnvInfo,
 };
 use zc_core::permission::service::PermissionService;
 use zc_core::runtime::helpers::runtime_reminders::ReminderHistoryEntry;
 use zc_core::tool::types::ToolSessionStore;
 
 use crate::chat_memory::Memory;
+use crate::chat_store::{ScreenStore, SessionFacts};
 use zc_core::tool::types::ReadFileStateMap;
 
 /// The provider id the screen's endpoint is known by (the provider options key of the request
@@ -134,8 +137,17 @@ pub struct ChatSession {
     pub plan_exit_reminder: Arc<AtomicBool>,
     /// The mode the yolo toggle returns to when it is turned off.
     pub yolo_return: Arc<Mutex<Option<SessionMode>>>,
-    /// The session's todo list (TodoRead, TodoWrite).
-    pub todos: Arc<ScreenTodoStore>,
+    /// The session store the tools see: the todo lists (TodoRead, TodoWrite) and the saved
+    /// session (ReadSessionContext). In memory ([`ScreenTodoStore`]) unless the session saves
+    /// ([`ChatSession::with_store`]: the store's `session_port`).
+    pub todos: Arc<dyn ToolSessionStore>,
+    /// The session database (lane t2's `chat_store`). `None` (nothing is saved) unless the
+    /// screen opens one with [`ChatSession::with_store`]; every test that builds a session with
+    /// [`ChatSession::new`] saves nothing.
+    pub store: Option<ScreenStore>,
+    /// The notice of a store write that failed outside a turn (a mode switch, a model switch);
+    /// shown once ([`ChatSession::take_store_notice`]).
+    pub store_notice: Arc<Mutex<Option<String>>>,
     /// The network client of WebFetch: the adapters' web fetch client over `zc_net`, with the
     /// process environment (its proxy variables, the captured user proxy, an extra CA bundle).
     pub http_client: Arc<dyn HttpClientPort>,
@@ -157,6 +169,12 @@ pub struct ChatSession {
     /// discovers once per session, `discoverSkillsForContext`): the listing of the request
     /// prefix. `None` while the skills are off.
     pub skill_outcome: Option<SkillLoadOutcome>,
+    /// The agent listing deltas announced to the model (`agent_listing_delta` attachments; the
+    /// original reads them back from its history, the screen keeps them here). A saved session
+    /// must keep them with the listing's reminder, so that a resumed one does not list again.
+    pub agent_listing: Arc<Mutex<Vec<AgentListingDelta>>>,
+    /// The command ports of the session's ended subagents (stopped with the session's own).
+    pub child_commands: Arc<Mutex<Vec<crate::chat_tools_exec::ExecPorts>>>,
 }
 
 impl ChatSession {
@@ -179,6 +197,8 @@ impl ChatSession {
             plan_exit_reminder: Arc::new(AtomicBool::new(false)),
             yolo_return: Arc::new(Mutex::new(None)),
             todos: Arc::new(ScreenTodoStore::default()),
+            store: None,
+            store_notice: Arc::new(Mutex::new(None)),
             http_client: create_node_web_fetch_http_client_adapter(NodeHttpClientAdapterOptions {
                 env: Some(std::env::vars().collect()),
                 ..NodeHttpClientAdapterOptions::default()
@@ -188,6 +208,8 @@ impl ChatSession {
             project_permission: Arc::new(Mutex::new(PermissionRuleset::default())),
             skills: None,
             skill_outcome: None,
+            agent_listing: Arc::new(Mutex::new(Vec::new())),
+            child_commands: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -197,24 +219,191 @@ impl ChatSession {
         self
     }
 
+    /// The session saved into `store` (the screen's database, a test's scratch database): the
+    /// tools' todo lists and ReadSessionContext go through the store's session port, and every
+    /// turn writes its rows (`chat_agent`).
+    pub fn with_store(mut self, store: ScreenStore) -> ChatSession {
+        self.todos = store.session_port();
+        self.store = Some(store);
+        self
+    }
+
+    /// What the rows of a store call carry, as the session is now (the current directory and
+    /// the mode move during a turn, so the facts are built at every call).
+    pub fn facts(&self, model_id: &str, tool_names: Vec<String>) -> SessionFacts {
+        let mode = self.mode();
+        SessionFacts {
+            session_id: self.session_id.clone(),
+            start_directory: self.working_directory.clone(),
+            cwd: self.current_directory(),
+            model_id: model_id.to_string(),
+            mode: mode.mode,
+            plan_enabled: mode.plan_on(),
+            env_info: Some(self.env_info.clone()),
+            tool_names,
+        }
+    }
+
+    /// Keeps the notice of a failed store write for the screen (only the first one: saving
+    /// stops after it).
+    pub fn keep_store_notice(&self, text: String) {
+        self.store_notice
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get_or_insert(text);
+    }
+
+    /// The notice of a store write that failed since the last call: a mode or model switch,
+    /// else a stop inside the tools' session port. Asking consumes it.
+    pub fn take_store_notice(&self) -> Option<String> {
+        let kept = self
+            .store_notice
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        kept.or_else(|| self.store.as_ref().and_then(ScreenStore::take_notice))
+    }
+
+    /// `/model <id>` on a saved session: the model selection entry (once the session's row
+    /// exists). A failed write is kept as the store notice.
+    pub fn record_model(&self, model_id: &str) {
+        if let Some(store) = &self.store
+            && let Err(text) = store.set_model(&self.session_id, model_id)
+        {
+            self.keep_store_notice(text);
+        }
+    }
+
+    /// A reopened session's mode and plan flag, set without a store write and without the plan
+    /// mode exit notice (the session is continued, not switched).
+    pub fn restore_mode(&self, mode: CollaborationMode, plan_enabled: bool) {
+        *self
+            .mode
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = SessionMode {
+            mode,
+            plan_enabled: Some(plan_enabled),
+            pre_plan_mode: None,
+        };
+        self.plan_exit_reminder.store(false, Ordering::SeqCst);
+        *self
+            .yolo_return
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
+
+    /// Continues the saved session `session_id`: the session state of a new session (as
+    /// [`ChatSession::reset`]) under that id; the caller restores the transcript, the reminder
+    /// history, the agent listing and the mode.
+    pub fn reopen(&mut self, session_id: &str) {
+        self.reset();
+        self.session_id = session_id.to_string();
+    }
+
     /// Escape (the coordinator's order, lane t2's R10): stops every background task the
     /// session's commands started (`run_in_background`, or a command that overran its time
     /// limit): their process groups get `SIGTERM`, `SIGKILL` 1.5 s later. A turn's cancel token
     /// does not reach them (ZCodium detaches them from the turn on purpose). Returns their ids.
     pub fn stop_background_tasks(&self) -> Vec<String> {
-        self.exec.cancel_background_tasks()
+        let mut stopped = self.exec.cancel_background_tasks();
+        for ports in self.child_commands() {
+            stopped.extend(ports.cancel_background_tasks());
+        }
+        stopped
     }
 
     /// The screen's exit: stops the background tasks, then closes the execution port, which
     /// stops and joins whatever still runs. Returns the stopped task ids; a port that cannot
-    /// close (none was made, or it has no `close`) leaves nothing running to stop.
+    /// close (none was made, or it has no `close`) leaves nothing running to stop. The command
+    /// ports of the session's ended subagents are stopped and closed the same way.
     pub fn shut_down(&self) -> Vec<String> {
-        let stopped = self.exec.cancel_background_tasks();
+        let mut stopped = self.exec.cancel_background_tasks();
         if let Some(port) = &self.exec.execution {
             // The screen is leaving: a failed close has no one left to tell.
             let _ = port.close();
         }
+        for ports in self.child_commands() {
+            stopped.extend(ports.cancel_background_tasks());
+            if let Some(port) = &ports.execution {
+                let _ = port.close();
+            }
+        }
         stopped
+    }
+
+    /// The session of a subagent of this session (`sess_subagent_<agentId>`, the design's
+    /// `ChatSession::child`): its own id, history, todos, read state, plan flag and command
+    /// ports (a child's background commands and their notices stay the child's); the mode this
+    /// session has now; this session's permission service, project rules, file system, network
+    /// client, date and skills; the environment facts with `working_directory` as the working
+    /// directory (the parent's directory at the call). The built-in memory is off (the
+    /// coordinator's D4: a child's turns are not the user's conversation).
+    pub fn child(&self, session_id: &str, working_directory: &str) -> ChatSession {
+        let mut env_info = self.env_info.clone();
+        env_info.cwd = working_directory.to_string();
+        ChatSession {
+            session_id: session_id.to_string(),
+            working_directory: working_directory.to_string(),
+            current_directory: Arc::new(Mutex::new(working_directory.to_string())),
+            exec: if self.exec.execution.is_some() {
+                crate::chat_tools_exec::ports()
+            } else {
+                crate::chat_tools_exec::ExecPorts::default()
+            },
+            workspace_root: self.workspace_root.clone(),
+            file_system: self.file_system.clone(),
+            read_file_state: Arc::new(Mutex::new(ReadFileStateMap::new())),
+            env_info,
+            current_date: self.current_date.clone(),
+            memory: Memory::off("a subagent's turns are not recorded"),
+            mode: Arc::new(Mutex::new(self.mode())),
+            plan_exit_reminder: Arc::new(AtomicBool::new(false)),
+            yolo_return: Arc::new(Mutex::new(None)),
+            todos: Arc::new(ScreenTodoStore::default()),
+            // A child's session is not saved in this stage (BRIEF-7).
+            store: None,
+            store_notice: Arc::new(Mutex::new(None)),
+            http_client: self.http_client.clone(),
+            reminder_history: Arc::new(Mutex::new(Vec::new())),
+            permission_service: self.permission_service.clone(),
+            project_permission: self.project_permission.clone(),
+            skills: self.skills.clone(),
+            skill_outcome: self.skill_outcome.clone(),
+            agent_listing: Arc::new(Mutex::new(Vec::new())),
+            child_commands: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    /// Keeps the command ports of an ended subagent, so that Escape and the screen's exit stop
+    /// its background commands with this session's (the screen's R10 rule).
+    pub fn adopt_child_commands(&self, ports: crate::chat_tools_exec::ExecPorts) {
+        self.child_commands
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(ports);
+    }
+
+    fn child_commands(&self) -> Vec<crate::chat_tools_exec::ExecPorts> {
+        self.child_commands
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// The agent listing deltas the session announced, oldest first.
+    pub fn agent_listing(&self) -> Vec<AgentListingDelta> {
+        self.agent_listing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Records an announced agent listing delta (the original persists it with the notice).
+    pub fn record_agent_listing(&self, delta: AgentListingDelta) {
+        self.agent_listing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(delta);
     }
 
     /// The session with the skill port `skills` (the screen's adapter over the user's home, a
@@ -304,8 +493,16 @@ impl ChatSession {
     }
 
     /// Stores `next`; when plan mode changes, the next request carries the exit notice exactly
-    /// when plan mode went off.
+    /// when plan mode went off. A saved session writes the execution state first
+    /// (`applyRuntimeExecutionState`, once the session's row exists); a failed write is kept as
+    /// the store notice and the switch still happens (BRIEF-7: the run goes on unsaved).
     fn apply_mode(&self, next: SessionMode) {
+        if let Some(store) = &self.store
+            && let Err(text) =
+                store.set_execution_state(&self.session_id, next.mode, next.plan_on())
+        {
+            self.keep_store_notice(text);
+        }
         let mut mode = self
             .mode
             .lock()
@@ -351,6 +548,7 @@ impl ChatSession {
     pub fn reset(&mut self) {
         self.session_id = format!("sess_{}", zc_libs::ids::uuid_v4());
         self.reminder_history = Arc::new(Mutex::new(Vec::new()));
+        self.agent_listing = Arc::new(Mutex::new(Vec::new()));
         self.read_file_state = Arc::new(Mutex::new(ReadFileStateMap::new()));
         self.env_info = env_info(&self.working_directory);
         self.current_date = current_date();
@@ -625,6 +823,13 @@ pub fn request_prefix(input: PrefixInput<'_>) -> Vec<ModelMessage> {
     let Ok(built) = ContextBuilder::new(config).build() else {
         return Vec::new();
     };
+    prefix_messages(&built)
+}
+
+/// The messages of a built context (the main agent's or a subagent's): one system message (the
+/// leading system blocks joined as the OpenAI-compatible adapter joins them, with no
+/// separator), then each meta user body in `<system-reminder>` tags.
+pub fn prefix_messages(built: &ContextBuildResult) -> Vec<ModelMessage> {
     let mut out = Vec::new();
     let system: String = built
         .system_messages
@@ -637,7 +842,7 @@ pub fn request_prefix(input: PrefixInput<'_>) -> Vec<ModelMessage> {
             provider_options: None,
         });
     }
-    for attachment in built.meta_user_attachments {
+    for attachment in &built.meta_user_attachments {
         // Only the context prefix keeps a trailing newline after its closing tag.
         let trailing = if attachment.source == ContextMetaUserAttachmentSource::ContextPrefix {
             "\n"

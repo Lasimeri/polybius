@@ -186,11 +186,18 @@ pub enum NetEvent {
         /// The block.
         block: String,
     },
-    /// A text for the transcript that the model does not see (a `/memory` answer).
+    /// A text for the transcript that the model does not see (a `/memory` answer, a failed
+    /// write of the session store). One that comes while a reply streams is shown after it.
     Notice {
         /// The text.
         text: String,
+        /// Shown as an error.
+        error: bool,
     },
+    /// A background command's completion notice was queued (the wake of
+    /// `ExecPorts::set_background_task_notice_wake`, from the tracker's thread): when no turn
+    /// runs the screen starts a notice turn (`chat::begin_idle_notice_turn`).
+    TaskNotice,
     /// A tool call of the turn waits for the user, or stopped waiting (the approval queue and
     /// status of the permission requester, `chat_approval`).
     Approval {
@@ -198,6 +205,13 @@ pub enum NetEvent {
         turn: u64,
         /// The change.
         event: ApprovalEvent,
+    },
+    /// A subagent of the turn started or ended (`chat_subagent`; the sidebar's section).
+    Subagent {
+        /// The turn the event belongs to.
+        turn: u64,
+        /// The change.
+        change: crate::chat_subagent::SubagentChange,
     },
 }
 
