@@ -22,6 +22,12 @@
 //! ([`tool_wide_scope_row`]); the original suggests a rule for the call's subject (path, command,
 //! command prefix from the tool's rule policy) and shows Bash's scope rows.
 //!
+//! ExitPlanMode is reviewed instead of approved: the plan as wrapped text that scrolls, the
+//! option "Approve", a feedback field, Escape declines (the original's protocol broker's question
+//! to its desktop client, see the section "The plan review of ExitPlanMode" below). Feedback
+//! denies the call with the source `plan_approval_feedback`; `chat_tools` then hands it to the
+//! turn as a user message, and a decline stops the turn (`zc_core::tool::executor::turn_control`).
+//!
 //! Differences: the project's rules live in the chat session (ZCodium persists them in its
 //! session store, which the port does not have yet; they last until the screen exits); the TUI
 //! answers allow, deny, or (for questions) modify; `escalate` cannot arrive from it and would be
@@ -29,22 +35,31 @@
 
 use std::sync::Arc;
 
+use serde_json::{Map, Value};
+use zc_contracts::events::session_events::PermissionDecision;
 use zc_contracts::interfaces::permission_port::{
-    PermissionApprovalMode, PermissionBrokerRequest, PermissionRuleBehavior, PermissionRuleValue,
-    PermissionUpdate, PermissionUpdateType,
+    PermissionApprovalMode, PermissionBrokerReasonSource, PermissionBrokerRequest,
+    PermissionBrokerResult, PermissionRuleBehavior, PermissionRuleValue, PermissionUpdate,
+    PermissionUpdateType,
 };
+use zc_contracts::tools::plan_mode::EXIT_PLAN_MODE_TOOL_NAME;
 use zc_core::tool::executor::permission_response::{
     AskingDecision, PermissionFlowResult, PermissionResponderOutcome, PermissionResponderSource,
     PermissionResponseTransition, interpret_permission_response,
 };
 use zc_core::tool::executor::permission_rules::apply_permission_updates;
 use zc_rt::{CancelToken, Sender};
+use zc_shared::zcode_protocol::index::{
+    ZCodeUserInputAction, ZCodeUserInputOption, ZCodeUserInputQuestion, ZCodeUserInputResponse,
+};
 use zc_term::event::{KeyCode, KeyEvent, Mods};
 use zc_term::theme::Role;
 use zc_term::wrap::{self, Span};
 use zc_tui::app_approval::{decisions_for_approval, preview_permission_input};
 use zc_tui::app_approval_panel::{ApprovalRowTone, approval_panel};
-use zc_tui::app_model::{ApprovalDecision, ApprovalPrompt, QuestionPromptState};
+use zc_tui::app_model::{
+    ApprovalDecision, ApprovalPrompt, PlanReviewChoice, PlanReviewState, QuestionPromptState,
+};
 use zc_tui::app_permission::{
     ApprovalQueueUpdate, TuiPermissionRequesterInput, TuiRequestPermission,
     create_tui_permission_requester,
@@ -84,7 +99,7 @@ impl ScreenPrompter {
             set_approval_queue: Arc::new(move |update| {
                 let _ = queue_tx.send(NetEvent::Approval {
                     turn,
-                    event: ApprovalEvent::Queue(update),
+                    event: ApprovalEvent::Queue(with_plan_review(update)),
                 });
             }),
             set_status: Arc::new(move |status| {
@@ -167,9 +182,23 @@ impl ApprovalPrompter for ScreenPrompter {
                 }
             }
             Ok(PermissionResponseTransition::Complete(PermissionFlowResult::Denied(error)))
-            | Err(error) => ToolPermissionAnswer::Deny {
-                message: error.message,
-            },
+            | Err(error) => {
+                // A denial that carries the user's feedback keeps its source (plan review).
+                let source = error
+                    .context
+                    .as_ref()
+                    .and_then(|context| context.get("reasonSource"))
+                    .and_then(|source| serde_json::from_value(source.clone()).ok());
+                match source {
+                    Some(reason_source) => ToolPermissionAnswer::DenyWithFeedback {
+                        message: error.message,
+                        reason_source,
+                    },
+                    None => ToolPermissionAnswer::Deny {
+                        message: error.message,
+                    },
+                }
+            }
         }
     }
 }
@@ -327,6 +356,9 @@ pub fn bottom_panel(
     if let Some(state) = &approval.question_state {
         return question_bottom_panel(state, content_width, status);
     }
+    if let Some(review) = &approval.plan_review {
+        return plan_review_bottom_panel(review, content_width, status);
+    }
     let view = approval_panel(approval, Some(content_width as f64));
     let width = content_width.max(1);
     let row_of = |text: String, role: Role, height: usize| {
@@ -365,6 +397,357 @@ pub fn bottom_panel(
     BottomPanel {
         title: view.title,
         border: role_of(view.border),
+        rows,
+        status,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The plan review of ExitPlanMode
+// ---------------------------------------------------------------------------------------------
+//
+// A DELIBERATE USE OF THE ORIGINAL'S DESKTOP PATH (the coordinator's brief of 2026-12-01): the
+// original's terminal UI approves ExitPlanMode like any tool (its panel shows the input as one
+// line of JSON cut at 120 cells). Its protocol broker (bootstrap/src/zcode-protocol/
+// interaction-broker.ts, `requestExitPlanModeApproval`) asks the desktop client one question
+// instead, ported here because zc-bootstrap is not this lane's: header "Plan", "Review this
+// implementation plan.", one option "Approve", typed text as feedback, anything else a decline.
+// No standing grant: both of the v4 approvals (`allowOnce`, `allowAlways`) approve once. The
+// screen draws the plan as wrapped text that scrolls, the option, a feedback field and a help
+// row; Escape declines. Pinned by lanes/t3/plan_review_probe.ts.
+
+/// The question of the plan review (`EXIT_PLAN_MODE_APPROVAL_QUESTION`).
+pub const EXIT_PLAN_MODE_APPROVAL_QUESTION: &str = "Review this implementation plan.";
+
+/// The value of the "Approve" option (`EXIT_PLAN_MODE_APPROVAL_APPROVE`).
+pub const EXIT_PLAN_MODE_APPROVAL_APPROVE: &str = "approve";
+
+/// The question the broker sends for ExitPlanMode (`createExitPlanModeApprovalQuestion`).
+pub fn exit_plan_mode_approval_question() -> ZCodeUserInputQuestion {
+    ZCodeUserInputQuestion {
+        question: EXIT_PLAN_MODE_APPROVAL_QUESTION.to_string(),
+        header: "Plan".to_string(),
+        options: vec![ZCodeUserInputOption {
+            value: EXIT_PLAN_MODE_APPROVAL_APPROVE.to_string(),
+            label: "Approve".to_string(),
+            description: Some("Exit plan mode and start implementation.".to_string()),
+            preview: None,
+        }],
+        multi_select: None,
+    }
+}
+
+fn js_trim(text: &str) -> &str {
+    text.trim_matches(zc_json::number::is_js_whitespace)
+}
+
+/// `normalizeAnswerValue`: a non-blank string trimmed, the trimmed non-blank strings of an
+/// array joined by `, `; nothing else.
+fn normalize_answer_value(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(js_trim(text).to_string()).filter(|text| !text.is_empty()),
+        Value::Array(items) => Some(
+            items
+                .iter()
+                .map(|item| item.as_str().map(js_trim).unwrap_or(""))
+                .filter(|item| !item.is_empty())
+                .collect::<Vec<_>>()
+                .join(", "),
+        ),
+        _ => None,
+    }
+}
+
+/// `normalizePlanApprovalAnswer`: the answer to the review question, else `answer_0`, else
+/// `answer` (the first that is present and not null), trimmed; blank is none.
+fn normalize_plan_approval_answer(content: Option<&Map<String, Value>>) -> Option<String> {
+    let content = content?;
+    let present = |value: Option<&Value>| value.filter(|value| !value.is_null()).cloned();
+    let answers = content.get("answers").and_then(Value::as_object);
+    let picked = present(answers.and_then(|answers| answers.get(EXIT_PLAN_MODE_APPROVAL_QUESTION)))
+        .or_else(|| present(content.get("answer_0")))
+        .or_else(|| present(content.get("answer")))?;
+    normalize_answer_value(&picked)
+        .map(|answer| js_trim(&answer).to_string())
+        .filter(|answer| !answer.is_empty())
+}
+
+/// `planApprovalResponseToBrokerResult`: "approve" allows, other text denies with the text as
+/// the reason and `plan_approval_feedback` as its source, anything else denies.
+pub fn plan_approval_response_to_broker_result(
+    response: &ZCodeUserInputResponse,
+    now_ms: i64,
+) -> PermissionBrokerResult {
+    let result = |decision, reason: Option<String>, reason_source| PermissionBrokerResult {
+        decision,
+        reason,
+        preserve_reason_formatting: None,
+        reason_source,
+        modified_input: None,
+        permission_updates: None,
+        session_permission_updates: None,
+        input_adjustments: None,
+        resolved_at: Some(now_ms),
+    };
+    if response.action != ZCodeUserInputAction::Accept {
+        return result(PermissionDecision::Deny, response.reason.clone(), None);
+    }
+    match normalize_plan_approval_answer(response.content.as_ref()) {
+        Some(answer) if answer == EXIT_PLAN_MODE_APPROVAL_APPROVE => {
+            result(PermissionDecision::Allow, response.reason.clone(), None)
+        }
+        None => result(PermissionDecision::Deny, response.reason.clone(), None),
+        Some(feedback) => result(
+            PermissionDecision::Deny,
+            Some(feedback),
+            Some(PermissionBrokerReasonSource::PlanApprovalFeedback),
+        ),
+    }
+}
+
+/// The answer the screen gives as the desktop client would: the option's value, the typed
+/// feedback, or a decline.
+fn plan_review_response(answer: Option<&str>) -> ZCodeUserInputResponse {
+    match answer {
+        Some(answer) => {
+            let mut content = Map::new();
+            content.insert("answer".to_string(), Value::from(answer));
+            ZCodeUserInputResponse {
+                action: ZCodeUserInputAction::Accept,
+                content: Some(content),
+                reason: None,
+            }
+        }
+        None => ZCodeUserInputResponse {
+            action: ZCodeUserInputAction::Decline,
+            content: None,
+            reason: None,
+        },
+    }
+}
+
+/// Attaches the plan review to a queued ExitPlanMode prompt; other updates pass unchanged.
+pub fn with_plan_review(update: ApprovalQueueUpdate) -> ApprovalQueueUpdate {
+    match update {
+        ApprovalQueueUpdate::Push(mut prompt)
+            if prompt.request.tool_name == EXIT_PLAN_MODE_TOOL_NAME =>
+        {
+            prompt.plan_review = Some(PlanReviewState {
+                plan: prompt
+                    .request
+                    .input
+                    .get("plan")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                ..PlanReviewState::default()
+            });
+            ApprovalQueueUpdate::Push(prompt)
+        }
+        other => other,
+    }
+}
+
+/// Rows of the terminal the plan review leaves to everything but the plan (the transcript keeps
+/// at least six, the review's other rows, the frame and the status row take the rest).
+const PLAN_REVIEW_OTHER_ROWS: usize = 22;
+
+/// The plan rows a review shows on a terminal of `screen_rows` rows: what is left after
+/// [`PLAN_REVIEW_OTHER_ROWS`], at least three.
+pub fn plan_view_rows(screen_rows: u16) -> usize {
+    usize::from(screen_rows)
+        .saturating_sub(PLAN_REVIEW_OTHER_ROWS)
+        .max(3)
+}
+
+/// The plan wrapped to `content_width` columns (`\n` breaks; an empty plan is one empty row).
+fn plan_rows(plan: &str, content_width: usize) -> Vec<String> {
+    wrap::wrap_plain(plan, content_width.max(1))
+}
+
+/// Fits the review to the panel: the wrapped plan's height at `content_width`, the rows shown on
+/// a terminal of `screen_rows` rows, and the scroll position within them.
+pub fn fit_plan_review(review: &mut PlanReviewState, content_width: usize, screen_rows: u16) {
+    review.total_rows = plan_rows(&review.plan, content_width).len();
+    review.view_rows = review.total_rows.min(plan_view_rows(screen_rows));
+    review.scroll = review
+        .scroll
+        .min(review.total_rows.saturating_sub(review.view_rows));
+}
+
+/// What a key did in the plan review.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlanReviewOutcome {
+    /// The review stays open (scrolled, typed, switched).
+    Open,
+    /// The review stays open and says why (Enter on an empty feedback field).
+    Hint(String),
+    /// The user answered; the prompt left the queue with this status.
+    Answered(String),
+}
+
+/// A key while the first prompt of `queue` is a plan review: Up and Down scroll a row, Page Up
+/// and Page Down a page, Tab and Shift+Tab switch between Approve and the feedback, typed text
+/// goes into the feedback (Backspace deletes, Ctrl+U clears), Enter answers with the highlighted
+/// choice, Escape declines.
+pub fn plan_review_key(
+    key: &KeyEvent,
+    queue: &mut Vec<ApprovalPrompt>,
+    now_ms: i64,
+) -> PlanReviewOutcome {
+    let Some(review) = queue
+        .first_mut()
+        .and_then(|prompt| prompt.plan_review.as_mut())
+    else {
+        return PlanReviewOutcome::Open;
+    };
+    let page = review.view_rows.max(1);
+    let last = review.total_rows.saturating_sub(review.view_rows);
+    let ctrl = key.mods.contains(Mods::CTRL);
+    let answer = match key.code {
+        KeyCode::Esc => None,
+        KeyCode::Enter => match review.selected {
+            PlanReviewChoice::Approve => Some(EXIT_PLAN_MODE_APPROVAL_APPROVE.to_string()),
+            PlanReviewChoice::Feedback if js_trim(&review.feedback).is_empty() => {
+                return PlanReviewOutcome::Hint(
+                    "Type what the plan should change, or choose Approve.".to_string(),
+                );
+            }
+            PlanReviewChoice::Feedback => Some(review.feedback.clone()),
+        },
+        code => {
+            match code {
+                KeyCode::Up => review.scroll = review.scroll.saturating_sub(1),
+                KeyCode::Down => review.scroll = (review.scroll + 1).min(last),
+                KeyCode::PageUp => review.scroll = review.scroll.saturating_sub(page),
+                KeyCode::PageDown => review.scroll = (review.scroll + page).min(last),
+                KeyCode::Tab | KeyCode::BackTab => {
+                    review.selected = match review.selected {
+                        PlanReviewChoice::Approve => PlanReviewChoice::Feedback,
+                        PlanReviewChoice::Feedback => PlanReviewChoice::Approve,
+                    };
+                }
+                KeyCode::Backspace => {
+                    review.feedback.pop();
+                    review.selected = PlanReviewChoice::Feedback;
+                }
+                KeyCode::Char('u') if ctrl => {
+                    review.feedback.clear();
+                    review.selected = PlanReviewChoice::Feedback;
+                }
+                KeyCode::Char(character) if !ctrl && !key.mods.contains(Mods::ALT) => {
+                    review.feedback.push(character);
+                    review.selected = PlanReviewChoice::Feedback;
+                }
+                _ => {}
+            }
+            return PlanReviewOutcome::Open;
+        }
+    };
+    let prompt = queue.remove(0);
+    let result =
+        plan_approval_response_to_broker_result(&plan_review_response(answer.as_deref()), now_ms);
+    let status = match (&result.decision, &result.reason_source) {
+        (PermissionDecision::Allow, _) => "Plan approved.",
+        (_, Some(_)) => "Feedback sent; plan mode stays on.",
+        _ => "Plan declined; the turn stops.",
+    };
+    prompt.resolve.resolve(result);
+    PlanReviewOutcome::Answered(status.to_string())
+}
+
+/// Pasted text goes into the feedback of a plan review at the head of `queue`; false when there
+/// is none.
+pub fn plan_review_paste(queue: &mut [ApprovalPrompt], text: &str) -> bool {
+    let Some(review) = queue
+        .first_mut()
+        .and_then(|prompt| prompt.plan_review.as_mut())
+    else {
+        return false;
+    };
+    review.feedback.push_str(text);
+    review.selected = PlanReviewChoice::Feedback;
+    true
+}
+
+/// The help row of the plan review.
+pub const PLAN_REVIEW_HELP: &str = "Enter confirms, Tab switches, type to give feedback, arrows and PgUp/PgDn scroll, Esc declines";
+
+/// The panel of a plan review: the question, the plan rows the review shows (all of them before
+/// the first fit), where they are in the plan when it does not fit, the option, the feedback
+/// field and the help row.
+fn plan_review_bottom_panel(
+    review: &PlanReviewState,
+    content_width: usize,
+    status: Option<String>,
+) -> BottomPanel {
+    let width = content_width.max(1);
+    let row = |text: String, role: Role| {
+        let height = wrap::wrap(&[Span::plain(text.clone())], width).len().max(1);
+        PanelRow {
+            text,
+            role,
+            height: u16::try_from(height).unwrap_or(u16::MAX),
+        }
+    };
+    let plan = plan_rows(&review.plan, width);
+    let shown = if review.view_rows == 0 {
+        plan.len()
+    } else {
+        review.view_rows.min(plan.len())
+    };
+    let first = review.scroll.min(plan.len().saturating_sub(shown));
+    let mut rows = vec![row(
+        EXIT_PLAN_MODE_APPROVAL_QUESTION.to_string(),
+        Role::Text,
+    )];
+    rows.extend(
+        plan[first..first + shown]
+            .iter()
+            .map(|text| row(text.clone(), Role::Text)),
+    );
+    if shown < plan.len() {
+        rows.push(row(
+            format!(
+                "plan rows {}-{} of {}",
+                first + 1,
+                first + shown,
+                plan.len()
+            ),
+            Role::TextMuted,
+        ));
+    }
+    let question = exit_plan_mode_approval_question();
+    let option = &question.options[0];
+    let marked = |choice: PlanReviewChoice| {
+        if review.selected == choice {
+            ("> ", Role::Accent)
+        } else {
+            ("  ", Role::Text)
+        }
+    };
+    let (marker, role) = marked(PlanReviewChoice::Approve);
+    rows.push(row(
+        format!(
+            "{marker}{} - {}",
+            option.label,
+            option.description.as_deref().unwrap_or("")
+        ),
+        role,
+    ));
+    let (marker, role) = marked(PlanReviewChoice::Feedback);
+    let field = if review.feedback.is_empty() && review.selected != PlanReviewChoice::Feedback {
+        format!("{marker}Feedback - type what the plan should change")
+    } else if review.selected == PlanReviewChoice::Feedback {
+        format!("{marker}Feedback: {}_", review.feedback)
+    } else {
+        format!("{marker}Feedback: {}", review.feedback)
+    };
+    rows.push(row(field, role));
+    rows.push(row(PLAN_REVIEW_HELP.to_string(), Role::TextMuted));
+    BottomPanel {
+        title: question.header,
+        border: Role::Warning,
         rows,
         status,
     }
@@ -499,6 +882,7 @@ mod tests {
         let panel = bottom_panel(
             &ApprovalPrompt {
                 question_state: Some(state),
+                plan_review: None,
                 request: broker_request(&request, &ask, &session, 1, 0),
                 resolve: resolver,
                 selected_decision: ApprovalDecision::Deny,
@@ -567,6 +951,7 @@ mod tests {
                 let panel = bottom_panel(
                     &ApprovalPrompt {
                         question_state: Some(state),
+                        plan_review: None,
                         request: broker_request(&request, &ask, &session, 1, 0),
                         resolve: resolver,
                         selected_decision: ApprovalDecision::Deny,
@@ -641,6 +1026,7 @@ mod tests {
         let panel = bottom_panel(
             &ApprovalPrompt {
                 question_state: None,
+                plan_review: None,
                 request: broker,
                 resolve: resolver,
                 selected_decision: ApprovalDecision::Deny,
@@ -676,5 +1062,279 @@ mod tests {
             tool_wide_scope_row("Edit"),
             "Always allow grants: every Edit and Write call in this project"
         );
+    }
+
+    /// The broker's answers, pinned by lanes/t3/plan_review_probe.ts (`request`, `client ...`):
+    /// the question it sends, and the result of every kind of answer.
+    #[test]
+    fn the_plan_review_answers_as_the_original_broker() {
+        assert_eq!(
+            serde_json::to_value(exit_plan_mode_approval_question()).unwrap(),
+            json!({"header": "Plan", "options": [{"description": "Exit plan mode and start implementation.", "label": "Approve", "value": "approve"}], "question": "Review this implementation plan."})
+        );
+        let answer = |value: Value| {
+            let response: ZCodeUserInputResponse = serde_json::from_value(value).unwrap();
+            let mut result =
+                serde_json::to_value(plan_approval_response_to_broker_result(&response, 5))
+                    .unwrap();
+            assert_eq!(result["resolvedAt"], json!("1970-01-01T00:00:00.005Z"));
+            result.as_object_mut().unwrap().remove("resolvedAt");
+            result
+        };
+        let allow = json!({"decision": "allow"});
+        let deny = json!({"decision": "deny"});
+        let feedback = |text: &str| json!({"decision": "deny", "reason": text, "reasonSource": "plan_approval_feedback"});
+        let cases = [
+            (
+                json!({"action": "accept", "content": {"answer": "approve"}}),
+                allow.clone(),
+            ),
+            (
+                json!({"action": "accept", "content": {"answer": "  approve \n"}}),
+                allow,
+            ),
+            (
+                json!({"action": "accept", "content": {"answer": "Approve"}}),
+                feedback("Approve"),
+            ),
+            (
+                json!({"action": "accept", "content": {"answer": "  Use smaller steps.\n"}}),
+                feedback("Use smaller steps."),
+            ),
+            (
+                json!({"action": "accept", "content": {"answers": {"Review this implementation plan.": "Split step 2"}}}),
+                feedback("Split step 2"),
+            ),
+            (
+                json!({"action": "accept", "content": {"answer_0": "From answer_0"}}),
+                feedback("From answer_0"),
+            ),
+            (
+                json!({"action": "accept", "content": {"answer": "   "}}),
+                deny.clone(),
+            ),
+            (json!({"action": "accept"}), deny.clone()),
+            (json!({"action": "decline"}), deny.clone()),
+            (json!({"action": "cancel"}), deny),
+            (
+                json!({"action": "decline", "reason": "closed"}),
+                json!({"decision": "deny", "reason": "closed"}),
+            ),
+        ];
+        for (response, expected) in cases {
+            assert_eq!(answer(response.clone()), expected, "{response}");
+        }
+    }
+
+    fn plan_prompt(plan: &str) -> (ApprovalPrompt, zc_rt::Deferred<PermissionBrokerResult>) {
+        let session = ChatSession::new("/w");
+        let call = ExecutableToolCall {
+            id: "call_x".to_string(),
+            name: "ExitPlanMode".to_string(),
+            input: json!({ "plan": plan }),
+        };
+        let entry = zc_core::tool::handlers::plan_mode::exit_plan_mode_tool_entry();
+        let request = ToolPermissionRequest {
+            call: &call,
+            entry: &entry,
+            working_directory: "/w",
+        };
+        let ask = PermissionAsk {
+            reason: Some("Tool ExitPlanMode requires user interaction".to_string()),
+            rule_id: "tool.userInteraction".to_string(),
+            risk_level: RiskLevel::Low,
+            side_effect_scope: ToolSideEffectScope::UserInteraction,
+            approval_mode: None,
+            options_policy: None,
+        };
+        let (resolver, deferred) = zc_rt::deferred();
+        let prompt = ApprovalPrompt {
+            question_state: None,
+            plan_review: None,
+            request: broker_request(&request, &ask, &session, 1, 0),
+            resolve: resolver,
+            selected_decision: ApprovalDecision::Deny,
+        };
+        let ApprovalQueueUpdate::Push(prompt) =
+            with_plan_review(ApprovalQueueUpdate::Push(Box::new(prompt)))
+        else {
+            panic!("a push stays a push");
+        };
+        (*prompt, deferred)
+    }
+
+    fn press(queue: &mut Vec<ApprovalPrompt>, code: KeyCode, mods: Mods) -> PlanReviewOutcome {
+        plan_review_key(&KeyEvent { code, mods }, queue, 9)
+    }
+
+    fn texts(panel: &BottomPanel) -> Vec<String> {
+        panel.rows.iter().map(|row| row.text.clone()).collect()
+    }
+
+    /// A plan longer than the panel scrolls by rows and pages and says where it is; Tab and
+    /// typing move to the feedback, Backspace and Ctrl+U edit it, Enter on an empty field only
+    /// hints; Enter sends the feedback, Approve approves, Escape declines; only ExitPlanMode gets
+    /// the review.
+    #[test]
+    fn the_plan_review_scrolls_edits_and_answers() {
+        let plan = (1..=10)
+            .map(|step| format!("{step}. Step number {step}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let (prompt, deferred) = plan_prompt(&plan);
+        let mut queue = vec![prompt];
+        let review = queue[0].plan_review.as_mut().unwrap();
+        assert_eq!(review.plan, plan);
+        // 26 terminal rows leave 4 plan rows (at least 3 on any terminal).
+        fit_plan_review(review, 40, 26);
+        assert_eq!((review.view_rows, review.total_rows), (4, 10));
+        assert_eq!(plan_view_rows(10), 3);
+        let panel = bottom_panel(&queue[0], 40, None);
+        assert_eq!(panel.title, "Plan");
+        assert_eq!(panel.border, Role::Warning);
+        assert_eq!(
+            texts(&panel)[..8],
+            [
+                "Review this implementation plan.",
+                "1. Step number 1",
+                "2. Step number 2",
+                "3. Step number 3",
+                "4. Step number 4",
+                "plan rows 1-4 of 10",
+                "> Approve - Exit plan mode and start implementation.",
+                "  Feedback - type what the plan should change",
+            ]
+        );
+        assert_eq!(texts(&panel)[8], PLAN_REVIEW_HELP);
+        let roles: Vec<Role> = panel.rows.iter().map(|row| row.role).collect();
+        assert_eq!(
+            roles[5..],
+            [Role::TextMuted, Role::Accent, Role::Text, Role::TextMuted]
+        );
+        // At 40 columns the Approve and feedback rows wrap to two rows each, the help row to
+        // three; the question, the four plan rows and the position row take one each.
+        assert_eq!(panel.height(), 4 + 6 + 2 + 2 + 3);
+
+        assert_eq!(
+            press(&mut queue, KeyCode::Down, Mods::NONE),
+            PlanReviewOutcome::Open
+        );
+        assert_eq!(
+            press(&mut queue, KeyCode::PageDown, Mods::NONE),
+            PlanReviewOutcome::Open
+        );
+        assert_eq!(queue[0].plan_review.as_ref().unwrap().scroll, 5);
+        press(&mut queue, KeyCode::PageDown, Mods::NONE);
+        assert_eq!(queue[0].plan_review.as_ref().unwrap().scroll, 6);
+        assert_eq!(
+            texts(&bottom_panel(&queue[0], 40, None))[1],
+            "7. Step number 7"
+        );
+        assert_eq!(
+            texts(&bottom_panel(&queue[0], 40, None))[5],
+            "plan rows 7-10 of 10"
+        );
+        press(&mut queue, KeyCode::Up, Mods::NONE);
+        press(&mut queue, KeyCode::PageUp, Mods::NONE);
+        assert_eq!(queue[0].plan_review.as_ref().unwrap().scroll, 1);
+
+        press(&mut queue, KeyCode::Tab, Mods::NONE);
+        let panel = bottom_panel(&queue[0], 40, None);
+        assert_eq!(
+            texts(&panel)[6],
+            "  Approve - Exit plan mode and start implementation."
+        );
+        assert_eq!(texts(&panel)[7], "> Feedback: _");
+        assert_eq!(
+            press(&mut queue, KeyCode::Enter, Mods::NONE),
+            PlanReviewOutcome::Hint(
+                "Type what the plan should change, or choose Approve.".to_string()
+            )
+        );
+        press(&mut queue, KeyCode::BackTab, Mods::SHIFT);
+        for character in "Shorter".chars() {
+            press(&mut queue, KeyCode::Char(character), Mods::NONE);
+        }
+        press(&mut queue, KeyCode::Backspace, Mods::NONE);
+        assert_eq!(
+            texts(&bottom_panel(&queue[0], 40, None))[7],
+            "> Feedback: Shorte_"
+        );
+        press(&mut queue, KeyCode::Char('u'), Mods::CTRL);
+        assert!(plan_review_paste(&mut queue, "Keep the old API."));
+        press(&mut queue, KeyCode::Tab, Mods::NONE);
+        assert_eq!(
+            texts(&bottom_panel(&queue[0], 40, None))[7],
+            "  Feedback: Keep the old API."
+        );
+        press(&mut queue, KeyCode::Tab, Mods::NONE);
+        assert_eq!(
+            press(&mut queue, KeyCode::Enter, Mods::NONE),
+            PlanReviewOutcome::Answered("Feedback sent; plan mode stays on.".to_string())
+        );
+        assert!(queue.is_empty());
+        let cancel = CancelToken::new();
+        let result = deferred.wait(&cancel).unwrap();
+        assert_eq!(
+            (
+                result.decision,
+                result.reason.as_deref(),
+                result.reason_source
+            ),
+            (
+                PermissionDecision::Deny,
+                Some("Keep the old API."),
+                Some(PermissionBrokerReasonSource::PlanApprovalFeedback)
+            )
+        );
+        assert_eq!(result.permission_updates, None);
+
+        let (prompt, deferred) = plan_prompt("x");
+        let mut queue = vec![prompt];
+        assert_eq!(
+            press(&mut queue, KeyCode::Enter, Mods::NONE),
+            PlanReviewOutcome::Answered("Plan approved.".to_string())
+        );
+        let result = deferred.wait(&cancel).unwrap();
+        assert_eq!(
+            (result.decision, result.reason, result.permission_updates),
+            (PermissionDecision::Allow, None, None)
+        );
+        // Typed "approve" approves, as the broker reads the answer.
+        let (prompt, deferred) = plan_prompt("x");
+        let mut queue = vec![prompt];
+        assert!(plan_review_paste(&mut queue, " approve "));
+        press(&mut queue, KeyCode::Enter, Mods::NONE);
+        assert_eq!(
+            deferred.wait(&cancel).unwrap().decision,
+            PermissionDecision::Allow
+        );
+        let (prompt, deferred) = plan_prompt("x");
+        let mut queue = vec![prompt];
+        assert_eq!(
+            press(&mut queue, KeyCode::Esc, Mods::NONE),
+            PlanReviewOutcome::Answered("Plan declined; the turn stops.".to_string())
+        );
+        let result = deferred.wait(&cancel).unwrap();
+        assert_eq!(
+            (result.decision, result.reason),
+            (PermissionDecision::Deny, None)
+        );
+
+        // Other tools get no review.
+        let (resolver, _deferred) = zc_rt::deferred();
+        let (other, _) = plan_prompt("x");
+        let mut other = ApprovalPrompt {
+            resolve: resolver,
+            ..other
+        };
+        other.request.tool_name = "Write".to_string();
+        other.plan_review = None;
+        let ApprovalQueueUpdate::Push(other) =
+            with_plan_review(ApprovalQueueUpdate::Push(Box::new(other)))
+        else {
+            panic!("a push stays a push");
+        };
+        assert_eq!(other.plan_review, None);
     }
 }

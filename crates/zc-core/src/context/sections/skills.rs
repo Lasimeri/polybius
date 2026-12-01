@@ -1,9 +1,12 @@
 //! Port of `apps/zcode-cli/packages/core/src/context/sections/skills.ts`: the skill listing as a
 //! meta user section.
 //!
-//! Difference: `localeCompare` is the ICU root order of ASCII (punctuation before digits before
-//! letters, letters compared without case first, then lower case first), the approximation the
-//! other lanes pinned; locale tailoring is not applied. Lengths are JavaScript lengths.
+//! Difference: `localeCompare` is the ICU root order of printable ASCII as the original's runtime
+//! printed it (lanes/t3/skill_order_probe.ts: space, `_`, `-`, the other punctuation and symbols
+//! in ICU's order, digits, letters without case first, lower case before upper case on a tie),
+//! the same table as zc-adapters' `skills::index`; a character outside ASCII sorts after every
+//! ASCII one by code point (ICU would place `e` with an accent beside `e`). Lengths are
+//! JavaScript lengths.
 
 use std::cmp::Ordering;
 
@@ -116,26 +119,59 @@ fn bare_alias_suffix(skill: &SkillMetadata) -> String {
     }
 }
 
-fn primary_rank(c: char) -> (u8, char) {
-    if c.is_ascii_digit() {
-        (1, c)
-    } else if c.is_ascii_alphabetic() {
-        (2, c.to_ascii_lowercase())
-    } else if c.is_ascii() {
-        (0, c)
+/// Printable ASCII in the order `localeCompare` gives it (ICU root collation, punctuation not
+/// ignorable), as lanes/t3/skill_order_probe.ts printed it (`ascii` line). An upper-case letter
+/// follows its lower-case letter and shares its first-level weight (`groups` line).
+const ICU_ASCII_ORDER: &[u8; 95] =
+    b" _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ";
+
+/// The first-level weight of every ASCII byte, built from [`ICU_ASCII_ORDER`] by the compiler
+/// (control characters, outside the probe, weigh 0).
+const ICU_ASCII_PRIMARY: [u8; 128] = {
+    let mut table = [0_u8; 128];
+    let mut seen = [false; 128];
+    let mut weight = 0_u8;
+    let mut index = 0;
+    while index < ICU_ASCII_ORDER.len() {
+        let byte = ICU_ASCII_ORDER[index];
+        // The order names each printable character exactly once.
+        assert!(byte >= 0x20 && byte < 0x7f && !seen[byte as usize]);
+        seen[byte as usize] = true;
+        if byte.is_ascii_uppercase() {
+            table[byte as usize] = table[byte.to_ascii_lowercase() as usize];
+        } else {
+            weight += 1;
+            table[byte as usize] = weight;
+        }
+        index += 1;
+    }
+    table
+};
+
+/// A character's first-level weight: ASCII from the table, anything else after all of ASCII
+/// by code point.
+fn primary_weight(character: char) -> u32 {
+    if character.is_ascii() {
+        u32::from(ICU_ASCII_PRIMARY[character as usize])
     } else {
-        (3, c)
+        0x100 + u32::from(character)
     }
 }
 
+/// `left.localeCompare(right)` for display names: the first-level weights over the whole
+/// names, then case from the left (lower case first).
 fn locale_compare(left: &str, right: &str) -> Ordering {
     left.chars()
-        .map(primary_rank)
-        .cmp(right.chars().map(primary_rank))
+        .map(primary_weight)
+        .cmp(right.chars().map(primary_weight))
         .then_with(|| {
             left.chars()
-                .map(|c| c.is_ascii_uppercase())
-                .cmp(right.chars().map(|c| c.is_ascii_uppercase()))
+                .map(|character| character.is_ascii_uppercase())
+                .cmp(
+                    right
+                        .chars()
+                        .map(|character| character.is_ascii_uppercase()),
+                )
         })
 }
 
@@ -152,5 +188,71 @@ mod tests {
             Ordering::Greater
         );
         assert_eq!(locale_compare("a-b", "a1"), Ordering::Less);
+    }
+
+    /// The names of lanes/t3/skill_order_probe.ts (`names` line) without its two accented
+    /// names, sorted as the original's `localeCompare` sorted them: `_` before `-`, `:` before
+    /// `.`, `$` last of the symbols.
+    #[test]
+    fn names_sort_as_locale_compare_sorts_them() {
+        let pinned = [
+            "a",
+            "A",
+            "a b",
+            "a_",
+            "a_b",
+            "a-",
+            "a--b",
+            "a-b",
+            "a-B",
+            "a,b",
+            "a;b",
+            "a:b",
+            "a!b",
+            "a?b",
+            "a.b",
+            "a'b",
+            "a\"b",
+            "a(b",
+            "a[b",
+            "a{b",
+            "a@b",
+            "a*b",
+            "a\\b",
+            "a&b",
+            "a#b",
+            "a%b",
+            "a`b",
+            "a^b",
+            "a+b",
+            "a<b",
+            "a=b",
+            "a>b",
+            "a|b",
+            "a$b",
+            "a0",
+            "a1",
+            "a10",
+            "a2",
+            "a9",
+            "ab",
+            "aB",
+            "Ab",
+            "AB",
+            "b",
+            "b-a",
+            "B-a",
+            "e",
+            "eb",
+            "f",
+            "plugin-creator:y",
+            "x/y",
+            "x~y",
+            "zcode-guide:x",
+        ];
+        let mut names = pinned;
+        names.reverse();
+        names.sort_by(|left, right| locale_compare(left, right));
+        assert_eq!(names, pinned);
     }
 }

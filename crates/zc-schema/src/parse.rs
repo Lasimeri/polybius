@@ -626,7 +626,13 @@ impl Schema {
                     left.aborted = true;
                     return left;
                 }
-                let value = left.value.take();
+                // A preprocess closure sees `undefined` as `Value::Null`. The `null` it hands back
+                // for an `undefined` input is that `undefined` again, so a default or an optional
+                // behind it still applies (zod hands the closure's `undefined` on unchanged).
+                let value = match left.value.take() {
+                    Some(Value::Null) if def.preprocess && input.is_none() => None,
+                    other => other,
+                };
                 let next = Payload {
                     value: None,
                     issues: left.issues,
@@ -1514,6 +1520,26 @@ mod tests {
         );
     }
 
+    #[test]
+    fn preprocess_hands_an_absent_field_on_as_absent() {
+        // contracts/src/tools/task-output.ts: `semanticBoolean(z.boolean().default(true))`; the
+        // original parses `{}` to the default (lanes/t2/task_tools_probe.ts, `parse.defaults`).
+        let schema = crate::schema::object([(
+            "a",
+            crate::schema::preprocess(|v| v.clone(), crate::schema::boolean().default_(true)),
+        )]);
+        rows(
+            &schema,
+            &[
+                (r#"{}"#, r#"ok:{"a":true}"#),
+                (r#"{"a":false}"#, r#"ok:{"a":false}"#),
+                (
+                    r#"{"a":null}"#,
+                    r#"err:[{"expected":"boolean","code":"invalid_type","path":["a"],"message":"Invalid input: expected boolean, received null"}]"#,
+                ),
+            ],
+        );
+    }
     #[test]
     fn closures_suppliers_and_recursion_work() {
         let dynamic = crate::schema::object([("a", string().default_with(|| json!("made")))]);

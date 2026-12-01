@@ -89,6 +89,8 @@ pub fn reply_rows(
                 indented(out, body);
                 out.push(Line::empty());
             }
+            // The user's feedback on a plan, steered into the turn: drawn as the user's prompt.
+            PartKind::FollowUp(text) => crate::chat_view::user_rows(out, text, width, theme),
             PartKind::Continuation(_) | PartKind::Reminder(_) => {}
         }
     }

@@ -28,3 +28,24 @@
    arrives after the cancel is the entry's cancellation message (error result); `is_error_output`
    has the original's Bash branch (probe lanes/t3/tool_result_error_probe.ts, 15 rows). R3 was
    done in the first block (`outputPreview.text`).
+6. Coordinator (2026-12-01, optional), `crates/zc-contracts/src/skills/index.rs`: in
+   `SkillMetadata` declare `plugin_id` before `plugin_name`. The original's adapter builds the
+   object as `...(root.pluginId ? { pluginId } : {}), pluginName, qualifiedName`, so its JSON
+   carries `pluginId` first (lanes/t3/skill_probe.ts, `plugin namespaced` line); the port's
+   serialization puts `pluginName` first. Only key order; no model-visible text uses it. The test
+   `skills::index::tests::a_plugin_root_is_named_as_the_original_names_it` compares that case by
+   value until then.
+7. Coordinator (2026-12-01, optional): four copies of an ICU `localeCompare` approximation exist.
+   zc-shared plugin_store_ordering.rs already has the same punctuation order as the pinned
+   table (lanes/t3/skill_order_probe.ts); runtime_env.rs knows only `_`, which is complete for
+   environment variable names; lane t3's zc-adapters skills/index.rs and zc-core
+   context/sections/skills.rs now carry the pinned 95-character table (they ordered punctuation
+   by code point before: `a-b` before `a_b`, `a.b` before `a:b`, both opposite to ICU). One
+   shared helper in zc-shared would replace the copies; no behaviour depends on it.
+8. Coordinator (2026-12-01, optional), `crates/zc-bootstrap/src/zcode_protocol/interaction_broker.rs`
+   (not lane t3's): the plan approval of the protocol broker (`createExitPlanModeApprovalQuestion`,
+   `planApprovalResponseToBrokerResult`, `normalizePlanApprovalAnswer`, `normalizeAnswerValue`)
+   is ported in `polybius::chat_approval` for the screen's plan review. When the broker file is
+   ported, these four belong there and the screen should call them; the pinned cases are in
+   `chat_approval::tests::the_plan_review_answers_as_the_original_broker`
+   (lanes/t3/plan_review_probe.ts).

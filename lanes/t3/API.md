@@ -14,6 +14,10 @@ Files: `crates/polybius/src/chat_tools.rs`, `chat_approval.rs`, `chat_session.rs
   AskUserQuestion, EnterPlanMode (description of the screen's search switch
   `chat_tools_exec::EMBEDDED_SEARCH_BRANCH_ENABLED`), ExitPlanMode, `session.memory.entries()`
   (the five memory tools while the memory is on).
+- SendMessage and ReplyToChannel are registered (after Skill; offer order ends `Write,
+  SendMessage, ReadSessionContext, ReplyToChannel`). The screen sets neither
+  `ToolExecutionContext::subagent_port` nor `topic_resource_port`, so they refuse with the
+  original's texts; installing a real port is what would make them deliver.
 - Context ports every call gets: file system, read-file state, `session_store`
   (`ChatSession::todos`, a `zc_core::tool::types::ToolSessionStore`), `session_mode_port`
   (`ChatSession::mode_port()`), the execution ports, the working-directory setter. The request lists them in ZCodium's provider-visible order
@@ -47,7 +51,10 @@ pub struct PermissionAsk {
     pub approval_mode: Option<PermissionApprovalMode>,   // user-once: no "Always allow"
     pub options_policy: Option<PermissionOptionsPolicy>,
 }
-pub enum ToolPermissionAnswer { Allow, Deny { message: String }, Ask(PermissionAsk), Modify { input: Value } }
+pub enum ToolPermissionAnswer {
+    Allow, Deny { message: String }, Ask(PermissionAsk), Modify { input: Value },
+    DenyWithFeedback { message: String, reason_source: PermissionBrokerReasonSource }, // plan review
+}
 pub trait ToolPermissionGate: Send + Sync { fn decide(&self, request: &ToolPermissionRequest<'_>) -> ToolPermissionAnswer; }
 pub trait ApprovalPrompter: Send + Sync {
     fn ask(&self, request: &ToolPermissionRequest<'_>, ask: &PermissionAsk, cancel: &CancelToken) -> ToolPermissionAnswer;
@@ -72,6 +79,25 @@ pub trait ApprovalPrompter: Send + Sync {
   handler runs with it), deny. Answers the model reads: the tool's result, `Denied in TUI`,
   `Permission request cancelled`. "Always allow in this project" adds the rule to
   `ChatSession::project_permission` (kept for the screen's run).
+
+- Every permission denial goes through `ChatTools::denied_outcome` (createPermissionErrorResult's
+  fields, then `zc_core::tool::executor::turn_control::with_plan_exit_denied_turn_stop` and
+  `with_workflow_refine_denied_follow_up`). `ToolOutcome { result, patch, turn_control,
+  follow_up }`: `chat_agent::turn_loop` ends the turn after a result with
+  `stop_turn_after_result` (later calls of the step fail with
+  `chat_agent::TOOL_CANCELLED_AFTER_TURN_STOP`) and appends each trimmed follow-up as
+  `PartChange::FollowUp` (a real user message after the step's results, drawn as the user's band)
+  before the next request.
+
+## 4b. The plan review of ExitPlanMode (the screen's; the original broker's desktop question)
+
+- `ApprovalPrompt::plan_review: Option<zc_tui::app_model::PlanReviewState>`; the ScreenPrompter's
+  queue callback sets it for ExitPlanMode (`chat_approval::with_plan_review`).
+- `App::draw` calls `chat_approval::fit_plan_review(review, content_width, terminal_rows)`;
+  `bottom_panel` draws it; keys go to `chat_approval::plan_review_key` (returns
+  `PlanReviewOutcome::{Open, Hint, Answered}`), paste to `plan_review_paste`.
+- The answer becomes the broker result through `plan_approval_response_to_broker_result` (allow,
+  deny with `plan_approval_feedback`, plain deny).
 
 ## 4. Modes and the yolo toggle
 

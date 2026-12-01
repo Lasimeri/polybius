@@ -5,10 +5,11 @@
 //! request prefix built by the ported context builder (`zc_core::context::builder`).
 //!
 //! The request prefix is what ZCodium sends before the conversation: the system message (CLI
-//! prefix, identity, dynamic sections, environment, context management) and the `context_prefix`
-//! meta user message wrapped in `<system-reminder>` (the instruction file of the home directory
-//! under `# agentsMd`, then `# currentDate`). There is no memory directory and no skill listing in
-//! the port yet, so those sections are absent.
+//! prefix, identity, dynamic sections, environment, context management), the skill listing as
+//! its own `<system-reminder>` user message (when the session's skills are on and found any),
+//! and the `context_prefix` meta user message wrapped in `<system-reminder>` (the instruction
+//! file of the home directory under `# agentsMd`, then `# currentDate`). There is no memory
+//! directory in the port yet, so that section is absent.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -30,6 +31,10 @@ use zc_contracts::interfaces::permission_port::PermissionRuleset;
 use zc_contracts::interfaces::session_port::{CollaborationMode, PortError};
 use zc_contracts::interfaces::session_store_port::{MessageWithParts, SessionInfo};
 use zc_contracts::model::index::model_message_content_to_text;
+use zc_contracts::skills::index::{
+    SkillDiagnostic, SkillDiagnosticCode, SkillDiagnosticSeverity, SkillDiscoverRequest,
+    SkillLoadOutcome, SkillOperationOptions, SkillPort,
+};
 use zc_contracts::tools::plan_mode::{
     EnterPlanModeTransitionResult, ExitPlanModeTransitionResult, SessionModePort,
     SessionModeTransitionInput,
@@ -143,6 +148,15 @@ pub struct ChatSession {
     /// keeps them in its session store; the port has none yet, so they last as long as the
     /// chat screen runs (a cleared conversation keeps them: they belong to the project).
     pub project_permission: Arc<Mutex<PermissionRuleset>>,
+    /// The skill port (the Skill tool's `skillPort`: the adapters' `NodeSkillAdapter` over the
+    /// home's and the project's skill directories). Off unless the screen turns it on with
+    /// [`ChatSession::with_skills`], so that no test reads the user's skill directories; the
+    /// Skill tool then fails as ZCodium's does without a port.
+    pub skills: Option<Arc<dyn SkillPort>>,
+    /// What the skill port found in the start directory when the session started (ZCodium
+    /// discovers once per session, `discoverSkillsForContext`): the listing of the request
+    /// prefix. `None` while the skills are off.
+    pub skill_outcome: Option<SkillLoadOutcome>,
 }
 
 impl ChatSession {
@@ -172,12 +186,45 @@ impl ChatSession {
             reminder_history: Arc::new(Mutex::new(Vec::new())),
             permission_service: Arc::new(PermissionService::default()),
             project_permission: Arc::new(Mutex::new(PermissionRuleset::default())),
+            skills: None,
+            skill_outcome: None,
         }
     }
 
     /// The session with `memory` (the screen's `Memory::start()`, a test's scratch store).
     pub fn with_memory(mut self, memory: Memory) -> ChatSession {
         self.memory = memory;
+        self
+    }
+
+    /// Escape (the coordinator's order, lane t2's R10): stops every background task the
+    /// session's commands started (`run_in_background`, or a command that overran its time
+    /// limit): their process groups get `SIGTERM`, `SIGKILL` 1.5 s later. A turn's cancel token
+    /// does not reach them (ZCodium detaches them from the turn on purpose). Returns their ids.
+    pub fn stop_background_tasks(&self) -> Vec<String> {
+        self.exec.cancel_background_tasks()
+    }
+
+    /// The screen's exit: stops the background tasks, then closes the execution port, which
+    /// stops and joins whatever still runs. Returns the stopped task ids; a port that cannot
+    /// close (none was made, or it has no `close`) leaves nothing running to stop.
+    pub fn shut_down(&self) -> Vec<String> {
+        let stopped = self.exec.cancel_background_tasks();
+        if let Some(port) = &self.exec.execution {
+            // The screen is leaving: a failed close has no one left to tell.
+            let _ = port.close();
+        }
+        stopped
+    }
+
+    /// The session with the skill port `skills` (the screen's adapter over the user's home, a
+    /// test's adapter over a scratch home), and what it finds in the start directory now.
+    pub fn with_skills(mut self, skills: Arc<dyn SkillPort>) -> ChatSession {
+        self.skill_outcome = Some(discover_skills_for_context(
+            skills.as_ref(),
+            &self.working_directory,
+        ));
+        self.skills = Some(skills);
         self
     }
 
@@ -299,13 +346,18 @@ impl ChatSession {
     }
 
     /// Forgets what the tools have read (a cleared conversation starts a new session state,
-    /// with its environment facts and date taken again, an empty todo list and no history).
+    /// with its environment facts, date and skills taken again, an empty todo list and no
+    /// history).
     pub fn reset(&mut self) {
         self.session_id = format!("sess_{}", zc_libs::ids::uuid_v4());
         self.reminder_history = Arc::new(Mutex::new(Vec::new()));
         self.read_file_state = Arc::new(Mutex::new(ReadFileStateMap::new()));
         self.env_info = env_info(&self.working_directory);
         self.current_date = current_date();
+        self.skill_outcome = self
+            .skills
+            .as_deref()
+            .map(|skills| discover_skills_for_context(skills, &self.working_directory));
         *self
             .current_directory
             .lock()
@@ -521,6 +573,40 @@ pub struct PrefixInput<'a> {
     pub custom_system_prompt: Option<&'a str>,
     /// The tool names of the session.
     pub tool_names: Vec<String>,
+    /// What the session's skill port found ([`ChatSession::skill_outcome`]); the listing goes
+    /// into the prefix when the Skill tool is offered and a skill was found.
+    pub skills: Option<&'a SkillLoadOutcome>,
+}
+
+/// `discoverSkillsForContext`: the skills the port finds for `working_directory`; a failed
+/// discovery is an empty outcome with one `skill_scan_failed` warning.
+pub fn discover_skills_for_context(
+    skills: &dyn SkillPort,
+    working_directory: &str,
+) -> SkillLoadOutcome {
+    let request = SkillDiscoverRequest {
+        working_directory: working_directory.to_string(),
+        roots: None,
+        trace: None,
+    };
+    match skills.discover_skills(
+        &request,
+        &SkillOperationOptions::default(),
+        &zc_rt::CancelToken::new(),
+    ) {
+        Ok(outcome) => outcome,
+        Err(error) => SkillLoadOutcome {
+            skills: Vec::new(),
+            diagnostics: vec![SkillDiagnostic {
+                code: SkillDiagnosticCode::SkillScanFailed,
+                severity: SkillDiagnosticSeverity::Warning,
+                message: error.message(),
+                path: None,
+                skill_name: None,
+            }],
+            total_discovered: 0,
+        },
+    }
 }
 
 /// The messages before the conversation: one system message (the leading system blocks joined
@@ -535,6 +621,7 @@ pub fn request_prefix(input: PrefixInput<'_>) -> Vec<ModelMessage> {
     config.user_instructions = input.instructions;
     config.custom_system_prompt = input.custom_system_prompt.map(str::to_string);
     config.guidance_tool_names = Some(input.tool_names);
+    config.skills = input.skills.cloned();
     let Ok(built) = ContextBuilder::new(config).build() else {
         return Vec::new();
     };
@@ -630,6 +717,7 @@ mod tests {
             instructions: None,
             custom_system_prompt: None,
             tool_names: vec!["Read".to_string()],
+            skills: None,
         });
         let ModelMessage::System { content, .. } = &prefix[0] else {
             panic!("the prefix starts with the system message");
@@ -648,6 +736,7 @@ mod tests {
             instructions: Some(home_instructions(Path::new("/h/CLAUDE.md"), "be terse")),
             custom_system_prompt: None,
             tool_names: vec!["Read".to_string()],
+            skills: None,
         });
         assert_eq!(prefix.len(), 2);
         let ModelMessage::System { content, .. } = &prefix[0] else {

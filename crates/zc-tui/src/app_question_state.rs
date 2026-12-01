@@ -535,6 +535,7 @@ mod tests {
         let (resolver, deferred) = zc_rt::deferred();
         let mut queue = vec![ApprovalPrompt {
             question_state: Some(create_question_prompt_state(input())),
+            plan_review: None,
             request: request(),
             resolve: resolver,
             selected_decision: crate::app_model::ApprovalDecision::Deny,

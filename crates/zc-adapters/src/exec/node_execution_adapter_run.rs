@@ -13,11 +13,8 @@
 //!   `SIGTERM` and, 1.5 s later, `SIGKILL` from a pending-kill thread.
 //! - Events go to the callback synchronously; the progress of a generic (piped) execution comes
 //!   from the run loop's ticks instead of a `setInterval`.
-//! - Internal run options of the background lifecycle (`preparedBashOutput`,
-//!   `bashLifecycle`, `onPersistedLimit`, `shouldStopOnPersistedLimit`,
-//!   `sharePersistedOutputLimitAcrossStreams`, `shouldRetainExecutionAfterRootExit`,
-//!   `onOutputEncodingResolved`) are NOT YET PORTED (lane t2, stage 2); a foreground run behaves
-//!   as the original does without them.
+//! - The internal run options of the background lifecycle are [`RunHooks`] (see
+//!   `execution_adapter_types` for the members that are not ported and why).
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -35,7 +32,7 @@ use zc_rt::{CancelReason, CancelToken};
 use super::bash_file_output::BashFileOutput;
 use super::cwd_capture::read_captured_cwd;
 use super::execution_adapter_types::{
-    ExecutionOutputPaths, ExitState, PreparedBashOutput, StopReason,
+    ExecutionOutputPaths, ExitState, PreparedBashOutput, RunHooks, StopReason,
 };
 use super::execution_command::spawn_program;
 use super::execution_utils::{
@@ -106,6 +103,7 @@ struct RunContext<'a> {
     request_stop: StopFn,
     legacy_output_encoding: Option<String>,
     platform: String,
+    hooks: &'a RunHooks,
 }
 
 impl NodeExecutionAdapterBase {
@@ -153,7 +151,7 @@ impl NodeExecutionAdapterBase {
 
     /// Opens the Bash output file in the temporary directory, falling back to the output root
     /// when the temporary directory is unusable.
-    fn prepare_bash_output(
+    pub(crate) fn prepare_bash_output(
         &self,
         paths: &ExecutionOutputPaths,
         cancel: &CancelToken,
@@ -245,11 +243,26 @@ impl NodeExecutionAdapterBase {
         options: &ExecutionRunOptions,
         cancel: &CancelToken,
     ) -> ExecutionResult {
+        self.run_with_hooks(request, options, cancel, &RunHooks::default(), None, None)
+    }
+
+    /// `run` with the lifecycle hooks of a background run, an output file it prepared
+    /// (`preparedBashOutput`) and the output paths it published (the original keeps them per
+    /// request object).
+    pub(crate) fn run_with_hooks(
+        &self,
+        request: &ExecutionRequest,
+        options: &ExecutionRunOptions,
+        cancel: &CancelToken,
+        hooks: &RunHooks,
+        prepared: Option<PreparedBashOutput>,
+        known_paths: Option<ExecutionOutputPaths>,
+    ) -> ExecutionResult {
         let started_at = self.clock.wall_ms();
         let use_bash_merged_output = is_bash_merged_output_request(request);
-        let mut paths = self.output_paths_for_request(request);
-        let mut prepared_output = None;
-        if self.uses_bash_temp_output(request) {
+        let mut paths = known_paths.unwrap_or_else(|| self.output_paths_for_request(request));
+        let mut prepared_output = prepared;
+        if prepared_output.is_none() && self.uses_bash_temp_output(request) {
             match self.prepare_bash_output(&paths, cancel, started_at) {
                 Ok(prepared) => {
                     // The path is fixed before anything publishes it.
@@ -342,6 +355,7 @@ impl NodeExecutionAdapterBase {
             request_stop,
             legacy_output_encoding,
             platform,
+            hooks,
         };
         let result = self.run_started(
             request,
@@ -540,7 +554,14 @@ impl NodeExecutionAdapterBase {
                 Arc::new(move || stop(StopReason::OutputLimit)),
             );
         }
-        if let Some(on_event) = context.options.on_event.clone() {
+        let backgrounded = context
+            .hooks
+            .is_backgrounded
+            .as_ref()
+            .is_some_and(|is_backgrounded| is_backgrounded());
+        if let Some(on_event) = context.options.on_event.clone()
+            && !backgrounded
+        {
             let clock = self.clock.clone();
             let started_at = context.started_at;
             file.watch_progress(
@@ -583,6 +604,9 @@ impl NodeExecutionAdapterBase {
                 Ok(ChildEvent::Exit { status, signal }) => {
                     lock(&context.state).exited = true;
                     file.stop_watching();
+                    if let Some(on_exit) = &context.hooks.on_exit {
+                        on_exit();
+                    }
                     return ExitState {
                         code: status.map(i64::from),
                         signal: signal.map(signal_name),
@@ -596,6 +620,9 @@ impl NodeExecutionAdapterBase {
                         (current.stop_requested, current.timed_out)
                     };
                     file.stop_watching();
+                    if let Some(on_exit) = &context.hooks.on_exit {
+                        on_exit();
+                    }
                     if !stop_requested {
                         // The child's events ended without its exit: it is gone.
                         return ExitState {

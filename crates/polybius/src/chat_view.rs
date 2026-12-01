@@ -407,7 +407,7 @@ fn row_width(width: usize) -> usize {
 
 /// A user prompt: a full-width band on the user-message background with one row of padding
 /// above and below, as the original draws it.
-fn user_rows(out: &mut Vec<Line>, text: &str, width: usize, theme: &Theme) {
+pub(crate) fn user_rows(out: &mut Vec<Line>, text: &str, width: usize, theme: &Theme) {
     let band = theme.style(Role::BackgroundMessageUser);
     let style = theme.style(Role::Text).patch(band);
     out.push(padded(Vec::new(), width, band));
@@ -730,6 +730,12 @@ pub fn mode_suggestions(text: &str) -> Vec<(&'static str, &'static str)> {
 /// Rows the command panel shows at most, as in the original.
 pub const COMMAND_VISIBLE: usize = 6;
 
+/// The narrowest name column of the command panel (the `/` list's).
+const COMMAND_NAME_COLUMN: usize = 9;
+
+/// The columns between the longest listed name and its description.
+const COMMAND_NAME_GAP: usize = 2;
+
 /// The commands the panel lists for this input and view state, and the index of the selected
 /// one among them. Empty when the panel is closed.
 pub fn open_suggestions(text: &str, ui: &Ui) -> (Vec<(&'static str, &'static str)>, usize) {
@@ -797,6 +803,15 @@ fn command_panel(
 ) -> Node {
     let width = inner.saturating_sub(4);
     let (start, end) = command_window(suggestions.len(), selected);
+    // The name column: the longest listed name and a gap of two columns (the gap the `/` list
+    // has after its longest name, `/memory`, and the original mode panel's
+    // `MODE_ROW_DETAIL_GAP_WIDTH`), never narrower than the `/` list's nine columns.
+    let name_column = suggestions
+        .iter()
+        .map(|(name, _)| name.chars().count() + COMMAND_NAME_GAP)
+        .max()
+        .unwrap_or(0)
+        .max(COMMAND_NAME_COLUMN);
     let lines = suggestions[start..end]
         .iter()
         .enumerate()
@@ -806,7 +821,7 @@ fn command_panel(
             } else {
                 ("  ", theme.style(Role::Text))
             };
-            let head = format!("{marker}{name:<9}");
+            let head = format!("{marker}{name:<name_column$}");
             // The mode list marks the session's mode as the original's (`<description>  current`).
             let is_current = current_mode.is_some_and(|mode| {
                 MODE_COMMANDS
@@ -976,15 +991,19 @@ fn status_row(frame: &Frame<'_>, inner: usize) -> Node {
 /// and their running rate over the wait so far. Once the server has spoken: the new tokens
 /// it counted (or its own progress, when it reports processing) and the prompt speed. After
 /// the first piece: the prompt speed, the tokens generated so far and the generation speed.
+///
+/// THE COORDINATOR'S DECISION (2026-12-01): under `PROMPT_RATE_MIN_TOKENS` new prompt tokens
+/// the time takes the rate's place (`prompt 136 tokens  2.4 s`, after the first piece
+/// `prompt 136 new in 2.4 s`): a short prompt's rate is mostly the request's fixed cost.
 pub fn live_badge(reply: &Reply, elapsed_ms: Option<u64>, chars_per_token: f64) -> String {
     if reply.pieces == 0 {
-        if let Some((tokens, speed)) =
-            elapsed_ms.and_then(|elapsed| reply.prompt_live(elapsed, chars_per_token))
+        if let Some(work) =
+            elapsed_ms.and_then(|elapsed| reply.prompt_live_work(elapsed, chars_per_token))
         {
             return format!(
                 "prompt ~{} tokens  {}",
-                compact_count(tokens),
-                speed.label()
+                compact_count(work.tokens),
+                work.pace()
             );
         }
         let mut badge = match (reply.progress, reply.prompt_fresh()) {
@@ -996,15 +1015,15 @@ pub fn live_badge(reply: &Reply, elapsed_ms: Option<u64>, chars_per_token: f64) 
             (_, Some(fresh)) => format!("prompt {} tokens", compact_count(fresh)),
             _ => return String::new(),
         };
-        if let Some(speed) = reply.prompt_speed() {
+        if let Some(work) = reply.prompt_work() {
             badge.push_str("  ");
-            badge.push_str(&speed.label());
+            badge.push_str(&work.pace());
         }
         return badge;
     }
     let mut badge = String::new();
-    if let Some(speed) = reply.prompt_speed() {
-        badge.push_str(&format!("prompt {}  ", speed.label()));
+    if let Some(work) = reply.prompt_work() {
+        badge.push_str(&format!("prompt {}  ", work.value()));
     }
     if let Some((tokens, estimated)) = reply.generated() {
         let mark = if estimated { "~" } else { "" };
@@ -1017,11 +1036,12 @@ pub fn live_badge(reply: &Reply, elapsed_ms: Option<u64>, chars_per_token: f64) 
 }
 
 /// The speeds of a finished reply for the status row: `prompt 559.2 tok/s  gen 19.6 tok/s  `
-/// (each part only when known, an estimate marked with `~`).
+/// (each part only when known, an estimate marked with `~`); a prompt of fewer than
+/// `PROMPT_RATE_MIN_TOKENS` new tokens shows its count and time (`prompt 136 new in 2.4 s`).
 pub fn speeds_label(reply: &Reply) -> String {
     let mut label = String::new();
-    if let Some(speed) = reply.prompt_speed() {
-        label.push_str(&format!("prompt {}  ", speed.label()));
+    if let Some(work) = reply.prompt_work() {
+        label.push_str(&format!("prompt {}  ", work.value()));
     }
     if let Some(speed) = reply.speed() {
         label.push_str(&format!("gen {}  ", speed.label()));
@@ -1220,11 +1240,11 @@ fn sidebar(frame: &Frame<'_>) -> Node {
                 .ui
                 .elapsed_ms
                 .filter(|_| reply.phase == Phase::Streaming)
-                .and_then(|elapsed| reply.prompt_live(elapsed, chat.chars_per_token()))
-                .map(|(_, speed)| speed)
-                .or_else(|| reply.prompt_speed())
+                .and_then(|elapsed| reply.prompt_live_work(elapsed, chat.chars_per_token()))
+                .or_else(|| reply.prompt_work())
         })
-        .map_or_else(dash, |speed| speed.label()),
+        // `564.7 tok/s`, or under 512 new tokens `136 new in 2.4 s` (the coordinator's decision).
+        .map_or_else(dash, |work| work.value()),
         text,
     ));
     lines.push(row(
@@ -1635,6 +1655,126 @@ mod tests {
         assert!(!screen.iter().any(|line| line.contains("esc to interrupt")));
     }
 
+    /// THE COORDINATOR'S DECISION (2026-12-01): under 512 new prompt tokens the sidebar row
+    /// `prompt speed` and the status row show the count and the time, from 512 on the rate; the
+    /// server's timings stay the source (136 tokens at 136/2.4 tok/s took 2.4 s; 8,848 tokens
+    /// at 564.72 tok/s). Without timings, this side's estimate (the new tokens over the wait).
+    #[test]
+    fn prompt_speed_rows_show_count_and_time_under_512_new_tokens() {
+        let finished = |deltas: Vec<(u64, Delta)>| {
+            let mut chat = Conversation::new(Some("m".to_string()), None);
+            let (turn, _) = chat.begin_turn("hi", &[]);
+            for (millis, delta) in deltas {
+                piece(&mut chat, turn, millis, delta);
+            }
+            chat.apply(NetEvent::Ended {
+                turn,
+                millis: 2600,
+                end: TurnEnd::Complete,
+            });
+            let screen = render(&chat, &Ui::default(), 140, 40);
+            (
+                find(&screen, "prompt speed").to_string(),
+                find(&screen, "prompt ").to_string(),
+                screen
+                    .iter()
+                    .find(|line| line.contains("gen "))
+                    .cloned()
+                    .unwrap_or_default(),
+            )
+        };
+        let timed = |tokens: u64, speed: f64| {
+            finished(vec![
+                (2500, Delta::Text("ok".to_string())),
+                (
+                    2500,
+                    Delta::Timings(Timings {
+                        prompt_tokens: tokens,
+                        prompt_speed: speed,
+                        predicted_tokens: 1,
+                        speed: 20.0,
+                        draft: None,
+                    }),
+                ),
+            ])
+        };
+        let (side, _, status) = timed(136, 136.0 / 2.4);
+        assert!(
+            side.trim_end().ends_with("prompt speed 136 new in 2.4 s"),
+            "{side}"
+        );
+        assert!(!side.contains("tok/s"), "{side}");
+        assert!(
+            status.contains("prompt 136 new in 2.4 s  gen 20.0 tok/s"),
+            "{status}"
+        );
+        let (side, _, status) = timed(8848, 564.72);
+        assert!(side.trim_end().ends_with("564.7 tok/s"), "{side}");
+        assert!(
+            status.contains("prompt 564.7 tok/s  gen 20.0 tok/s"),
+            "{status}"
+        );
+        let (side, _, _) = timed(511, 511.0);
+        assert!(side.contains("511 new in 1.0 s"), "{side}");
+        let (side, _, _) = timed(512, 512.0);
+        assert!(side.contains("512.0 tok/s"), "{side}");
+        // No server timings: 59 new tokens until the first event at 1.1 s (an estimate).
+        let (side, _, status) = finished(vec![
+            (1100, Delta::Text("ok".to_string())),
+            (
+                1200,
+                Delta::Usage {
+                    prompt_tokens: 59,
+                    completion_tokens: 3,
+                },
+            ),
+        ]);
+        assert!(
+            side.trim_end().ends_with("prompt speed ~59 new in 1.1 s"),
+            "{side}"
+        );
+        assert!(status.contains("prompt ~59 new in 1.1 s  "), "{status}");
+
+        // While the server works: its progress (300 new of 400 in 0.6 s) shows the time, 2,000
+        // new tokens the rate; the estimate while nothing came back does the same.
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        let (turn, _) = chat.begin_turn("hi", &[]);
+        let progress = |processed, total, time_ms| {
+            Delta::Progress(Progress {
+                total,
+                cache: 0,
+                processed,
+                time_ms,
+            })
+        };
+        piece(&mut chat, turn, 600, progress(300, 400, 600));
+        let reply = chat.active_reply().unwrap();
+        assert_eq!(live_badge(reply, None, 3.6), "prompt 300/400  0.6 s");
+        piece(&mut chat, turn, 4000, progress(2000, 6000, 4000));
+        let reply = chat.active_reply().unwrap();
+        assert_eq!(live_badge(reply, None, 3.6), "prompt 2K/6K  500.0 tok/s");
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        let (turn, _) = chat.begin_turn("hi", &[]);
+        chat.apply(NetEvent::StepStarted {
+            turn,
+            sent_chars: 360,
+        });
+        let reply = chat.active_reply().unwrap();
+        assert_eq!(
+            live_badge(reply, Some(1500), 3.6),
+            "prompt ~100 tokens  1.5 s"
+        );
+        chat.apply(NetEvent::StepStarted {
+            turn,
+            sent_chars: 360 + 3600,
+        });
+        let reply = chat.active_reply().unwrap();
+        assert_eq!(
+            live_badge(reply, Some(1500), 3.6),
+            "prompt ~1K tokens  ~666.7 tok/s"
+        );
+    }
+
     #[test]
     fn without_server_timings_the_speed_is_an_estimate_marked_with_a_tilde() {
         let mut chat = Conversation::new(Some("m".to_string()), None);
@@ -1865,7 +2005,7 @@ mod tests {
             mode: CollaborationMode::Guarded,
             ..Ui::default()
         };
-        let draw = |composer: &TextArea| {
+        let draw_at = |composer: &TextArea, cols: u16| {
             let frame = Frame {
                 chat: &chat,
                 composer,
@@ -1873,14 +2013,31 @@ mod tests {
                 theme: &theme,
                 ui: &ui,
                 host: "h",
-                cols: 140,
+                cols,
                 rows: 60,
             };
-            let tree = layout(&build(&frame), Rect::from_size(140, 60));
-            let mut grid = Grid::new(140, 60);
+            let tree = layout(&build(&frame), Rect::from_size(cols, 60));
+            let mut grid = Grid::new(cols, 60);
             paint(&tree, &mut grid);
             grid.text_lines()
         };
+        let draw = |composer: &TextArea| draw_at(composer, 140);
+        // At 110 columns (where the rows ran together): every description starts two columns
+        // after the longest mode command, `/mode guarded`; the `/` list keeps its nine-column
+        // names (`/memory` and two spaces).
+        let narrow = draw_at(&TextArea::with_text("/mode"), 110);
+        for (name, description) in mode_suggestions("/mode") {
+            let row = find(&narrow, name);
+            let expected = format!("{name:<15}{}", &description[..12]);
+            assert!(row.contains(&expected), "{expected:?} in {row:?}");
+        }
+        assert!(find(&narrow, "/mode guarded").contains("/mode guarded  yolo: Full"));
+        let commands = draw_at(&TextArea::with_text("/"), 110);
+        let clear = find(&commands, "/clear");
+        assert!(clear.contains("/clear   clear the conversation"), "{clear}");
+        let memory_list = draw_at(&TextArea::with_text("/mem"), 110);
+        let memory = find(&memory_list, "/memory");
+        assert!(memory.contains("> /memory  "), "{memory}");
         let listed = draw(&TextArea::with_text("/mode"));
         find(&listed, " Modes ");
         assert!(find(&listed, "/mode plan").contains("> /mode plan"));

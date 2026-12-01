@@ -143,6 +143,9 @@ pub fn create_tui_permission_requester(input: TuiPermissionRequesterInput) -> Tu
             let asks_questions = question_state.is_some();
             (input.set_approval_queue)(ApprovalQueueUpdate::Push(Box::new(ApprovalPrompt {
                 question_state,
+                // The screen attaches its plan review to an ExitPlanMode prompt
+                // (`polybius::chat_approval::ScreenPrompter`); the original TUI has none.
+                plan_review: None,
                 request,
                 resolve: resolver,
                 selected_decision: ApprovalDecision::Deny,

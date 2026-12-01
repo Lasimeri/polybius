@@ -26,11 +26,15 @@ use zc_contracts::events::session_events::SessionEvent;
 use zc_contracts::interfaces::execution_port::{ExecutionPort, ExecutionShellSelection};
 use zc_contracts::interfaces::file_system_port::FileSystemPort;
 use zc_contracts::interfaces::http_client_port::HttpClientPort;
+use zc_contracts::interfaces::permission_port::PermissionBrokerReasonSource;
 use zc_contracts::interfaces::session_port::{PortError, RiskLevel};
 use zc_contracts::interfaces::session_store_port::{MessageWithParts, SessionInfo};
+use zc_contracts::interfaces::subagent_port::SubagentPort;
+use zc_contracts::interfaces::topic_resource_port::TopicResourcePort;
 use zc_contracts::model::index::{
     JsonSchema, ModelInputMessage, ModelMessageContent, ModelToolSideEffectScope,
 };
+use zc_contracts::skills::index::SkillPort;
 use zc_contracts::tools::contract::ToolContractDeclaration;
 use zc_contracts::tools::plan_mode::SessionModePort;
 use zc_contracts::tools::todo::TodoItem;
@@ -230,6 +234,13 @@ pub struct ToolExecutionContext {
     pub http_client_port: Option<Arc<dyn HttpClientPort>>,
     /// The session's model (`model`: WebFetch's prompt processing).
     pub model: Option<Arc<dyn ToolModelPort>>,
+    /// The skills (`skillPort`: the Skill tool).
+    pub skill_port: Option<Arc<dyn SkillPort>>,
+    /// The child agents (`subagentPort`: SendMessage).
+    pub subagent_port: Option<Arc<dyn SubagentPort>>,
+    /// The topic of the bot conversation the task came from (`topicResourcePort`:
+    /// ReplyToChannel).
+    pub topic_resource_port: Option<Arc<dyn TopicResourcePort>>,
     /// Changes the working directory of later calls.
     pub set_working_directory: Option<WorkingDirectorySetter>,
     /// The working directory.
@@ -276,6 +287,9 @@ impl ToolExecutionContext {
             session_mode_port: None,
             http_client_port: None,
             model: None,
+            skill_port: None,
+            subagent_port: None,
+            topic_resource_port: None,
             set_working_directory: None,
             working_directory: working_directory.into(),
             workspace_root: workspace_root.into(),
@@ -566,6 +580,21 @@ pub struct ToolExecutionError {
     pub type_: String,
     /// The message.
     pub message: String,
+    /// Where a denial's reason came from (plan or workflow feedback only; `createErrorResult`
+    /// keeps the message unshortened for these).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason_source: Option<PermissionBrokerReasonSource>,
+}
+
+/// User input a result hands to the turn (`ToolExecutionFollowUpUserInput`): the runtime steers
+/// it into the turn as a real user message before the next request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolExecutionFollowUpUserInput {
+    /// The text.
+    pub input: String,
+    /// Where it came from.
+    pub reason_source: PermissionBrokerReasonSource,
 }
 
 /// The result of one call.
@@ -581,6 +610,8 @@ pub struct ToolExecutionResult {
     pub output: Value,
     /// A turn control.
     pub turn_control: Option<ToolExecutionTurnControl>,
+    /// User input the turn takes in after this result.
+    pub follow_up_user_input: Option<ToolExecutionFollowUpUserInput>,
     /// What the model reads, when it is not derived from the output.
     pub model_content: Option<ModelMessageContent>,
     /// The error of a failed call.

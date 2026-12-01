@@ -266,7 +266,11 @@ pub fn run(options: ChatOptions) -> Result<String, String> {
     })
     .map_err(|err| format!("cannot open the terminal: {err}"))?;
     let mut app = App::new(options, terminal);
-    app.run()
+    let outcome = app.run();
+    // Whatever ended the loop (quit, or a terminal error): no command the screen started
+    // outlives it.
+    app.session.shut_down();
+    outcome
 }
 
 /// What a key or command asks the loop to do next.
@@ -342,7 +346,13 @@ impl App {
         } else {
             Memory::off("turned off at start")
         };
-        let session = ChatSession::new(&working_directory).with_memory(memory);
+        // The skills of the user's home and the project (ZCodium's default skill roots).
+        let skills = zc_adapters::skills::index::NodeSkillAdapter::new(
+            zc_adapters::skills::index::NodeSkillAdapterOptions::default(),
+        );
+        let session = ChatSession::new(&working_directory)
+            .with_memory(memory)
+            .with_skills(Arc::new(skills));
         session.set_mode(options.mode);
         if options.yolo {
             session.set_yolo(Some(true));
@@ -511,6 +521,18 @@ impl App {
         // it during a turn).
         self.ui.mode = self.session.tui_mode();
         self.ui.memory = self.session.memory.status_line();
+        // A plan review takes the plan rows the terminal leaves it and keeps its scroll inside.
+        if let Some(review) = self
+            .approvals
+            .first_mut()
+            .and_then(|approval| approval.plan_review.as_mut())
+        {
+            chat_approval::fit_plan_review(
+                review,
+                panel_content_width(cols, self.ui.sidebar),
+                rows,
+            );
+        }
         self.ui.panel = self.approvals.first().map(|approval| {
             chat_approval::bottom_panel(
                 approval,
@@ -565,7 +587,11 @@ impl App {
                 Ok(Flow::Continue)
             }
             // The input box is hidden while a tool call waits for the user: nothing is pasted.
-            Event::Paste(_) if !self.approvals.is_empty() => Ok(Flow::Continue),
+            // (A plan review takes the paste into its feedback field.)
+            Event::Paste(text) if !self.approvals.is_empty() => {
+                chat_approval::plan_review_paste(&mut self.approvals, &text);
+                Ok(Flow::Continue)
+            }
             Event::Paste(text) => {
                 self.composer.handle_paste(&text);
                 self.history_at = None;
@@ -591,6 +617,23 @@ impl App {
     /// While a tool call waits for the user every key belongs to the approval panel, as in the
     /// original: up and down choose, Enter confirms, Escape denies, the rest does nothing.
     fn approval_key(&mut self, key: &KeyEvent) {
+        // The plan review of ExitPlanMode has its own keys (the screen's, see chat_approval).
+        if self
+            .approvals
+            .first()
+            .is_some_and(|approval| approval.plan_review.is_some())
+        {
+            match chat_approval::plan_review_key(key, &mut self.approvals, chat_approval::wall_ms())
+            {
+                chat_approval::PlanReviewOutcome::Open => {}
+                chat_approval::PlanReviewOutcome::Hint(text)
+                | chat_approval::PlanReviewOutcome::Answered(text) => self.flash(text),
+            }
+            if self.approvals.is_empty() {
+                self.approval_status = None;
+            }
+            return;
+        }
         let mut status = None;
         handle_approval_key(
             &chat_approval::tui_key(key),
@@ -719,10 +762,13 @@ impl App {
         self.scroll.scroll_to_bottom();
     }
 
+    /// Escape: cancels the running turn and stops every background task (their process groups
+    /// end; the coordinator's order, lane t2's R10).
     fn interrupt(&mut self) {
         if let Some(cancel) = &self.cancel {
             cancel.cancel(CancelReason::User);
         }
+        self.session.stop_background_tasks();
     }
 
     /// A changed input starts the command panel over: first row selected, panel open.
@@ -831,6 +877,7 @@ impl App {
             instructions,
             custom_system_prompt: custom,
             tool_names: tools.names(),
+            skills: self.session.skill_outcome.as_ref(),
         });
         let (turn, messages) = self.chat.begin_turn(text, &prefix);
         let mut tools = tools;

@@ -213,4 +213,17 @@ mod tests {
             json!({"task_id": "t", "block": false, "timeout": 30000})
         );
     }
+
+    #[test]
+    fn an_absent_block_is_the_default() {
+        // The original: `runtimeInputSchema.parse({ task_id: "a" })` (lanes/t2/task_tools_probe.ts,
+        // `parse.defaults`).
+        let parsed = task_output_input_schema()
+            .parse(&json!({"task_id": "a"}))
+            .expect("the input parses");
+        assert_eq!(
+            parsed,
+            json!({"task_id": "a", "block": true, "timeout": 30000})
+        );
+    }
 }

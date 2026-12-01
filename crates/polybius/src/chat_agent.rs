@@ -347,20 +347,30 @@ fn turn_loop(spec: &TurnSpec, step_started: &mut Instant, record: &mut PartList)
             }
             StepEnd::Tools(calls) => {
                 continuations = 0;
+                // A result that stops the turn (a declined plan review) cancels the calls after
+                // it (batch-runner.ts: the screen runs every call as its own group); user input
+                // a result hands on (plan feedback) follows the step's results as a user message
+                // (tool-result-settlement.ts steers it into the turn, the next request carries it).
+                let mut stop_turn = false;
+                let mut follow_ups: Vec<String> = Vec::new();
                 for call in calls {
-                    let outcome = if spec.cancel.is_cancelled() {
-                        let message = "Tool execution cancelled".to_string();
+                    let failed = |message: &str| {
                         (
                             ModelToolResult {
-                                content: message.clone(),
+                                content: message.to_string(),
                                 is_error: true,
                             },
                             ToolPartPatch {
                                 status: Some(ToolPartStatus::Failed),
-                                error: Some(message),
+                                error: Some(message.to_string()),
                                 ..ToolPartPatch::default()
                             },
                         )
+                    };
+                    let outcome = if spec.cancel.is_cancelled() {
+                        failed("Tool execution cancelled")
+                    } else if stop_turn {
+                        failed(TOOL_CANCELLED_AFTER_TURN_STOP)
                     } else {
                         let running = PartChange::ToolUpdate {
                             tool_call_id: call.id.clone(),
@@ -383,6 +393,21 @@ fn turn_loop(spec: &TurnSpec, step_started: &mut Instant, record: &mut PartList)
                             &spec.cancel,
                             Some(progress_sink(spec.tx.clone(), spec.turn, &call.id)),
                         );
+                        if outcome
+                            .turn_control
+                            .is_some_and(|control| control.stop_turn_after_result)
+                        {
+                            stop_turn = true;
+                        }
+                        if let Some(follow_up) = &outcome.follow_up {
+                            // `enqueueFollowUpUserInputFromToolResult`: trimmed, never empty.
+                            let input = follow_up
+                                .input
+                                .trim_matches(zc_json::number::is_js_whitespace);
+                            if !input.is_empty() {
+                                follow_ups.push(input.to_string());
+                            }
+                        }
                         (outcome.result, outcome.patch)
                     };
                     let done = PartChange::ToolUpdate {
@@ -399,11 +424,37 @@ fn turn_loop(spec: &TurnSpec, step_started: &mut Instant, record: &mut PartList)
                         },
                     );
                 }
+                if stop_turn {
+                    // The turn ends after the stopping result (`turnMachine.complete(...,
+                    // "success")`). Not ported: input another result of the same step handed on
+                    // (the original moves it to the queue of the next turn); it is dropped.
+                    return if spec.cancel.is_cancelled() {
+                        TurnEnd::Stopped
+                    } else {
+                        TurnEnd::Complete
+                    };
+                }
+                for input in follow_ups {
+                    let change = PartChange::FollowUp(input);
+                    record.apply(change.clone(), &mut ids);
+                    post(
+                        spec,
+                        NetEvent::Part {
+                            turn: spec.turn,
+                            change,
+                        },
+                    );
+                }
             }
         }
         record.apply(PartChange::StepStarted, &mut ids);
     }
 }
+
+/// The result of a call that comes after a result that stopped the turn (batch-runner.ts
+/// `TOOL_CANCELLED_AFTER_TURN_STOP`, pinned by lanes/t3/plan_review_probe.ts).
+pub const TOOL_CANCELLED_AFTER_TURN_STOP: &str =
+    "Tool cancelled because a previous tool result requested a turn stop.";
 
 /// The reminders the turn loop attaches before a request (turn-loop.ts), in its order: the plan
 /// mode exit notice when plan mode went off since the last request, the plan mode reminder

@@ -10,11 +10,9 @@
 //! - `createHash("sha256")` is a small SHA-256 written here: zc-core has no hashing dependency
 //!   and the dependency set is closed. It is checked against the original's hashes.
 //! - `elapsedMsSince` reads the clock it is given instead of `Date.now()`.
-//! - NOT YET PORTED (lane t2, stage 3): the lookup of a single safe command name in
-//!   `BASH_COMMAND_REGISTRY` (`generated/bash-command-registry.ts`). Until then a single
-//!   parsed command (the simple subset of `bash_command_parser`) gets its count and the name
-//!   `"other"` where the original names a registered executable (`echo`, `ls`, ...). Telemetry
-//!   only; nothing the model reads.
+//! - The safe command name is looked up in the command registry
+//!   (`generated::bash_command_registry`); rows pinned in
+//!   `bash_command_permission_policy`'s registry table (lanes/t2/registry_probe.ts).
 
 use std::sync::OnceLock;
 
@@ -26,6 +24,7 @@ use zc_regex::JsRegex;
 use zc_rt::Clock;
 
 use super::bash_command_parser::analyze_bash_command;
+use super::generated::bash_command_registry::has_bash_command_registry_entry;
 use crate::tool::types::{ToolExecutionContext, ToolRuntimeScope};
 
 const COMMAND_HASH_LENGTH: usize = 16;
@@ -160,11 +159,17 @@ pub fn classify_safe_command_identity(command: &str) -> CommandIdentity {
         };
     }
     // Privacy boundary: only a static executable name of the public registry may reach a remote
-    // trace. The registry lookup is the stage-3 port (see the module text); until then no name
-    // passes it.
+    // trace; custom script names and undecidable expressions become "other", never a raw token.
+    let name = analysis.commands[0].name.as_str();
+    let executable = name.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase();
+    let known = has_bash_command_registry_entry(&executable);
     CommandIdentity {
         count: Some(command_count),
-        name: "other".to_string(),
+        name: if known {
+            executable
+        } else {
+            "other".to_string()
+        },
     }
 }
 

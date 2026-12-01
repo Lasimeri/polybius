@@ -2,9 +2,9 @@
 
 A Rust port of [ZCodium](https://github.com/ZCodium-project/ZCodium) (itself a fork of ZCode), an AI coding agent, as one program with a hand-written terminal interface.
 
-**Status: work in progress.** What runs today is `polybius chat`: a terminal chat screen that drives one model through the agent's turn loop, with file, shell, search, web, todo, question and plan tools, permission modes and a built-in long-term memory. Of the 17 tools of the original, eleven are ported (Read, Write, Edit, Bash, TodoWrite, TodoRead, AskUserQuestion, EnterPlanMode, ExitPlanMode, WebFetch, ReadSessionContext); Glob and Grep come from its alternate tool set. The other six tools (Skill, SendMessage, ReplyToChannel, Agent, TaskOutput, TaskStop), background commands, saved sessions, subagents and the remaining screens are not ported yet.
+**Status: work in progress.** What runs today is `polybius chat`: a terminal chat screen that drives one model through the agent's turn loop, with file, shell, search, web, todo, question, plan, skill and background-task tools, permission modes and a built-in long-term memory. Of the 17 tools of the original, 16 are ported (Read, Write, Edit, Bash, TodoWrite, TodoRead, AskUserQuestion, EnterPlanMode, ExitPlanMode, WebFetch, ReadSessionContext, Skill, TaskOutput, TaskStop, SendMessage, ReplyToChannel); Glob and Grep come from its alternate tool set. Not ported yet: the Agent tool (subagents), saved sessions, and the remaining screens.
 
-Verified on 2026-11-30: `cargo clippy --workspace --all-targets` is clean and `cargo test --workspace` gives 2,964 passed, 0 failed, 2 ignored. The tools added since 2026-11-26 are tested with a scripted model and a local HTTP server; they have not run against a live model yet.
+Verified on 2026-12-01: `cargo clippy --workspace --all-targets` is clean and `cargo test --workspace` gives 3,007 passed, 0 failed, 2 ignored. Run against a live model on a llama.cpp server: every tool in the table below except Skill, the approval panel, the plan review, the yolo switch, and the stop of background commands on Escape and on exit.
 
 ## The chat screen
 
@@ -18,7 +18,7 @@ cargo run --offline --locked --release -p polybius -- chat --base-url http://127
 
 - A turn is a chain of steps: the model answers or calls tools, reads their results and goes on until it answers without a tool.
 - Every step has its own thinking row, with the tool calls drawn between them. The rows fold and unfold (F3 for all, a click for one).
-- Escape stops the request and a running tool, together with everything the tool started.
+- Escape stops the request and a running tool, together with everything the tool started, background commands included. Leaving the screen stops them too.
 - Live numbers: tokens and tokens per second while generating, prompt speed, context use. With a llama.cpp server the screen reads the server's own timings.
 - The system prompt is the ported one of the original. The text of `~/CLAUDE.md` or `~/AGENTS.md` goes with it as your default instructions; `--system` replaces the body of the prompt.
 
@@ -31,12 +31,15 @@ cargo run --offline --locked --release -p polybius -- chat --base-url http://127
 | Grep | searches file contents; runs `rg` when it is installed, a built-in engine otherwise | no |
 | Write | writes a file | yes |
 | Edit | replaces text in a file; the diff is shown in the tool row | yes |
-| Bash | runs a command in your own shell, in the directory the screen was started in; a `cd` inside the project carries over to the next command | yes, unless the command only reads (`ls -la`, `cat f \| grep x`) |
+| Bash | runs a command in your own shell, in the directory the screen was started in; a `cd` inside the project carries over to the next command. With `run_in_background`, or when a command outlasts its time limit, it goes on in the background and writes its output to a file (the model is not yet told when it ends; it asks with TaskOutput) | yes, unless the command only reads (`ls -la`, `cat f \| grep x`) |
+| TaskOutput, TaskStop | read the output of a background command, wait for it, or stop it (the whole process group) | no |
 | TodoWrite, TodoRead | the task list of the conversation, shown in the sidebar | no |
 | AskUserQuestion | asks you a question with up to four options and a free answer; a panel takes the place of the input box | it is the question |
-| EnterPlanMode, ExitPlanMode | switch plan mode on, and hand the finished plan to you for approval; the approved plan is written to `.zcode/plans/` in the project | the plan asks |
+| EnterPlanMode, ExitPlanMode | switch plan mode on, and hand the finished plan to you for review: the plan is shown as text, and you approve it, type feedback for a revised plan, or decline; the approved plan is written to `.zcode/plans/` in the project | the review is the question |
 | WebFetch | fetches a page over HTTPS, turns it into markdown and answers a question about it with the model; local and private addresses are refused | yes, except a built-in list of documentation hosts |
 | ReadSessionContext | reads an earlier saved session; the screen saves no sessions yet, so every id answers "not found" | no |
+| Skill | loads a skill (`SKILL.md`) from `~/.zcodium/skills`, `~/.agents/skills`, or `.zcode/skills` and `.agents/skills` in the project; the available skills are listed to the model at the start | no |
+| SendMessage, ReplyToChannel | messages to another agent and to a chat channel; the screen has neither yet, so both refuse with the original's text | no |
 | MemoryRecall, MemorySearch, MemoryRemember, MemorySessions, MemoryStats | the built-in memory (below) | no |
 
 ### Permission modes and the yolo switch
@@ -47,7 +50,7 @@ cargo run --offline --locked --release -p polybius -- chat --base-url http://127
 - **Unrestricted** (the original's `yolo`): nothing asks.
 - Shift+Tab cycles through the modes, `/mode` lists and switches them, `--mode` and `POLYBIUS_MODE` set the mode at start.
 
-Command lines are read by a full shell parser (a port of the `unbash` package the original uses): quotes, pipes, lists, substitutions, redirections, compound commands. A command line counts as read-only when every command in it is on the original's read-only list and nothing is written. One deliberate difference: the original's parser silently stops at some words (`fi`, `done`, `then`, `)` or `;;` where no command can start, and the words `toString` and `valueOf`) and judges only what came before, so it takes `ls; valueOf; rm -rf build` for a read-only line. Here such a line counts as unreadable: it asks in build mode, and in yolo mode it asks whenever it contains a dangerous word.
+Command lines are read by a full shell parser (a port of the `unbash` package the original uses): quotes, pipes, lists, substitutions, redirections, compound commands. A command line counts as read-only when every command in it is on the original's read-only list and nothing is written. One deliberate difference: the original's parser silently stops at some words (`fi`, `done`, `then`, `)` or `;;` where no command can start, and the words `toString` and `valueOf`) and judges only what came before, so it takes `ls; valueOf; rm -rf build` for a read-only line. Here such a line counts as unreadable: it asks in build mode. In yolo mode a line the parser cannot read runs without asking, as in the original; the questions of yolo mode are for dangerous commands the parser does read.
 
 ### Memory
 
@@ -117,9 +120,9 @@ Environment: `POLYBIUS_BASE_URL`, `POLYBIUS_MODEL`, `POLYBIUS_SYSTEM`, `POLYBIUS
 | `crates/zc-aisdk` | replacement of the AI SDK subset the model adapters call: language model interface, OpenAI-compatible chat provider, the text stream loop, tools, retries; the Anthropic and OpenAI responses providers are still to come |
 | `crates/polybius` | the binary: the chat screen with the agent loop, the approval panel, the permission modes and the memory (`chat*.rs`), and three verification commands |
 | `crates/xksm` | XKS-Memory built in: its C core (vendored under `c/`, compiled by the build script against the bundled SQLite), Rust bindings with a generated layout check, and the agent-harness logic (store a turn, recall for a prompt, search, notes, sessions) |
-| `crates/zc-core` | partly ported: the tools named above, the shell command analysis with its read-only policy and command registry, the permission service, the dangerous-command matcher, the plan and todo reminders, the system prompt builder; the rest is skeleton |
-| `crates/zc-adapters` | partly ported: session storage on SQLite (41 modules), the device, network and file-system adapters with file and text search, the HTTP client for web fetches (proxy settings, extra CA bundle, body limit), the command execution adapter (shell selection, output files, time limits, stopping the whole process group); the rest is skeleton |
-| `crates/zc-tui` | partly ported: the transcript model, the tool and thought rows, the approval panel, the question panel, the todo section of the sidebar, the mode switch; the rest is skeleton |
+| `crates/zc-core` | partly ported: the tools named above, the shell command analysis with its read-only policy and command registry, the runtime task registry with background task tracking and completion notices, the permission service, the dangerous-command matcher, the plan and todo reminders, the system prompt builder; the rest is skeleton |
+| `crates/zc-adapters` | partly ported: session storage on SQLite (41 modules), the device, network and file-system adapters with file and text search, the HTTP client for web fetches (proxy settings, extra CA bundle, body limit), the command execution adapter (shell selection, output files, time limits, background runs, stopping the whole process group), the skill adapter; the rest is skeleton |
+| `crates/zc-tui` | partly ported: the transcript model, the tool and thought rows, the approval panel, the question panel, the plan review, the todo section of the sidebar, the mode switch; the rest is skeleton |
 | `crates/zc-dwf` | ported: the workflow journal and run types |
 | `crates/zc-bootstrap`, `zc-cli`, `zc-services` | generated skeleton: one empty Rust module per TypeScript file still to port |
 | `lanes/` | working notes of the porting lanes (status, decisions, requests, scripts that pin values against the original) |

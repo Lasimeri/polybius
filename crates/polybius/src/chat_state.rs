@@ -173,17 +173,17 @@ impl Reply {
     /// far. It falls as the wait goes on and ends at the real value when the first event
     /// arrives. `None` once an event has arrived or before a tenth of a second has passed.
     pub fn prompt_live(&self, elapsed_ms: u64, chars_per_token: f64) -> Option<(u64, Rate)> {
+        self.prompt_live_work(elapsed_ms, chars_per_token)
+            .map(|work| (work.tokens, work.rate))
+    }
+
+    /// [`Reply::prompt_live`] as prompt work (an estimate; the time is the wait so far).
+    pub fn prompt_live_work(&self, elapsed_ms: u64, chars_per_token: f64) -> Option<PromptWork> {
         if self.first_event_ms.is_some() || elapsed_ms < 100 || self.fresh_chars == 0 {
             return None;
         }
         let tokens = ((self.fresh_chars as f64 / chars_per_token).ceil() as u64).max(1);
-        Some((
-            tokens,
-            Rate {
-                per_second: tokens as f64 * 1000.0 / elapsed_ms as f64,
-                estimated: true,
-            },
-        ))
+        Some(PromptWork::new(tokens, elapsed_ms as f64, true))
     }
 
     /// True when the server itself reported processing prompt tokens (two or more).
@@ -200,24 +200,33 @@ impl Reply {
     /// side: the prompt tokens that are new since the previous request over the wait until the
     /// first stream event (it includes queueing and any hand-over inside the server).
     pub fn prompt_speed(&self) -> Option<Rate> {
+        self.prompt_work().map(|work| work.rate)
+    }
+
+    /// The prompt processing of this request, from the same sources as
+    /// [`Reply::prompt_speed`]: the server's progress report (new tokens and its time), its
+    /// timings (new tokens and its rate; the time is their quotient), else this side's estimate
+    /// (the new tokens over the wait until the first stream event).
+    pub fn prompt_work(&self) -> Option<PromptWork> {
         if let Some(progress) = self.progress {
             let done = progress.processed.saturating_sub(progress.cache);
             if done >= 2 && progress.time_ms > 0 {
-                return Some(Rate::exact(done as f64 * 1000.0 / progress.time_ms as f64));
+                return Some(PromptWork::new(done, progress.time_ms as f64, false));
             }
         }
         if let Some(timings) = self
             .timings
             .filter(|timings| timings.prompt_tokens >= 2 && timings.prompt_speed > 0.0)
         {
-            return Some(Rate::exact(timings.prompt_speed));
+            return Some(PromptWork {
+                tokens: timings.prompt_tokens,
+                ms: timings.prompt_tokens as f64 * 1000.0 / timings.prompt_speed,
+                rate: Rate::exact(timings.prompt_speed),
+            });
         }
         let fresh = self.prompt_fresh()?;
         let wait = self.first_event_ms?;
-        (fresh >= 1 && wait > 0).then(|| Rate {
-            per_second: fresh as f64 * 1000.0 / wait as f64,
-            estimated: true,
-        })
+        (fresh >= 1 && wait > 0).then(|| PromptWork::new(fresh, wait as f64, true))
     }
 
     /// True while thinking text of the current step is arriving.
@@ -575,6 +584,65 @@ impl Rate {
     pub fn label(&self) -> String {
         let mark = if self.estimated { "~" } else { "" };
         format!("{mark}{:.1} tok/s", self.per_second)
+    }
+}
+
+/// THE COORDINATOR'S DECISION FOR THIS SCREEN (2026-12-01, not a port): below this many new
+/// prompt tokens a request's prompt time is mostly its fixed cost (about 1.1 s a request on the
+/// rack's server: 59 new tokens read 52 tok/s while the same server does 564.72 tok/s on an
+/// 8,848-token prompt), so the screen shows the count and the time instead of a rate.
+pub const PROMPT_RATE_MIN_TOKENS: u64 = 512;
+
+/// The prompt processing of one request: the new tokens, the time they took and the rate.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PromptWork {
+    /// New prompt tokens processed.
+    pub tokens: u64,
+    /// Milliseconds the processing took (while it runs: the wait so far).
+    pub ms: f64,
+    /// Tokens per second; `estimated` when it was measured on this side, not by the server.
+    pub rate: Rate,
+}
+
+impl PromptWork {
+    fn new(tokens: u64, ms: f64, estimated: bool) -> PromptWork {
+        PromptWork {
+            tokens,
+            ms,
+            rate: Rate {
+                per_second: tokens as f64 * 1000.0 / ms,
+                estimated,
+            },
+        }
+    }
+
+    /// True when the rate means something ([`PROMPT_RATE_MIN_TOKENS`] or more new tokens).
+    pub fn shows_rate(&self) -> bool {
+        self.tokens >= PROMPT_RATE_MIN_TOKENS
+    }
+
+    /// `2.4 s`.
+    pub fn time(&self) -> String {
+        format!("{:.1} s", self.ms / 1000.0)
+    }
+
+    /// The pace where the count is shown beside it: the time under the threshold, else the rate.
+    pub fn pace(&self) -> String {
+        if self.shows_rate() {
+            self.rate.label()
+        } else {
+            self.time()
+        }
+    }
+
+    /// `136 new in 2.4 s` under the threshold, else `564.7 tok/s`; a leading `~` marks an
+    /// estimate made on this side.
+    pub fn value(&self) -> String {
+        if self.shows_rate() {
+            return self.rate.label();
+        }
+        let mark = if self.rate.estimated { "~" } else { "" };
+        format!("{mark}{} new in {}", self.tokens, self.time())
     }
 }
 
@@ -1061,6 +1129,7 @@ mod tests {
                 PartKind::Text(_) => "text",
                 PartKind::Continuation(_) => "continuation",
                 PartKind::Reminder(_) => "reminder",
+                PartKind::FollowUp(_) => "follow-up",
             })
             .collect();
         assert_eq!(kinds, ["thought", "tool", "thought", "text"]);

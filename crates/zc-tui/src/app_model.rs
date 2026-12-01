@@ -368,6 +368,39 @@ pub struct QuestionPromptState {
     pub selected_option_index: usize,
 }
 
+/// The choice highlighted in a plan review.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PlanReviewChoice {
+    /// The question's one option, "Approve".
+    #[default]
+    Approve,
+    /// The typed feedback.
+    Feedback,
+}
+
+/// The review of an ExitPlanMode plan. NOT IN THE ORIGINAL TUI (its approval panel shows the
+/// input as one cut line of JSON): the screen asks the question the original's protocol broker
+/// sends to its desktop client (`requestExitPlanModeApproval` in
+/// bootstrap/src/zcode-protocol/interaction-broker.ts: "Review this implementation plan.", one
+/// option "Approve", typed text as feedback, anything else a decline) and draws the plan as
+/// wrapped text that scrolls. The keys and the panel are the screen's
+/// (`polybius::chat_approval`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PlanReviewState {
+    /// The plan (`input.plan`).
+    pub plan: String,
+    /// The first plan row shown.
+    pub scroll: usize,
+    /// Plan rows the panel shows (the page of Page Up and Page Down; 0 before the first fit).
+    pub view_rows: usize,
+    /// Rows of the wrapped plan at the panel's width (0 before the first fit).
+    pub total_rows: usize,
+    /// The feedback typed so far.
+    pub feedback: String,
+    /// The highlighted choice.
+    pub selected: PlanReviewChoice,
+}
+
 /// One permission request waiting for the user (`ApprovalPrompt`).
 ///
 /// The TypeScript prompt also carries `cleanup` (it detaches the abort listener) and `reject`
@@ -377,6 +410,8 @@ pub struct QuestionPromptState {
 pub struct ApprovalPrompt {
     /// The questions of an AskUserQuestion request: the panel asks them instead of approving.
     pub question_state: Option<QuestionPromptState>,
+    /// The plan review of an ExitPlanMode request (the screen's; see [`PlanReviewState`]).
+    pub plan_review: Option<PlanReviewState>,
     /// The request.
     pub request: PermissionBrokerRequest,
     /// Settles the request; the first answer wins.
@@ -389,6 +424,7 @@ impl fmt::Debug for ApprovalPrompt {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ApprovalPrompt")
             .field("question_state", &self.question_state)
+            .field("plan_review", &self.plan_review)
             .field("request", &self.request)
             .field("selected_decision", &self.selected_decision)
             .finish()
@@ -402,6 +438,7 @@ impl PartialEq for ApprovalPrompt {
         self.request == other.request
             && self.selected_decision == other.selected_decision
             && self.question_state == other.question_state
+            && self.plan_review == other.plan_review
     }
 }
 

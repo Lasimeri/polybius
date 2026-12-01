@@ -57,6 +57,10 @@ pub enum PartKind {
     /// A system reminder the loop attached before the step's request (plan mode, plan mode
     /// exit, TodoWrite); not drawn.
     Reminder(ReminderPart),
+    /// The user's input a tool result handed to the turn (the plan review's feedback,
+    /// `followUpUserInput`): a real user message after the step's tool results, drawn as the
+    /// user's prompt is.
+    FollowUp(String),
 }
 
 /// A system reminder attachment of one step.
@@ -115,6 +119,8 @@ pub enum PartChange {
     Continuation(String),
     /// The loop attached a system reminder to the step's request.
     Reminder(ReminderPart),
+    /// A tool result handed user input to the turn.
+    FollowUp(String),
 }
 
 /// The parts of one reply.
@@ -207,6 +213,7 @@ impl PartList {
             }
             PartChange::Continuation(text) => self.push(PartKind::Continuation(text), next_id),
             PartChange::Reminder(reminder) => self.push(PartKind::Reminder(reminder), next_id),
+            PartChange::FollowUp(text) => self.push(PartKind::FollowUp(text), next_id),
         }
     }
 
@@ -270,12 +277,15 @@ impl PartList {
                 }
             }
             for part in &parts {
-                if let PartKind::Continuation(_) = part.kind {
-                    out.push(ReminderHistoryEntry::Message {
+                match part.kind {
+                    PartKind::Continuation(_) => out.push(ReminderHistoryEntry::Message {
                         role: ReminderHistoryRole::User,
                         source: None,
                         tool_call_names: Vec::new(),
-                    });
+                    }),
+                    // A steered input is a real user message (`realUserRuntimeMetadata`).
+                    PartKind::FollowUp(_) => out.push(ReminderHistoryEntry::real_user()),
+                    _ => {}
                 }
             }
         }
@@ -408,7 +418,9 @@ impl PartList {
                     PartKind::Thought(thought) => reasoning.push_str(&thought.text),
                     PartKind::Text(part) => text.push_str(&part.text),
                     PartKind::Tool(call) => calls.push(call),
-                    PartKind::Continuation(prompt) => continuations.push(prompt),
+                    PartKind::Continuation(prompt) | PartKind::FollowUp(prompt) => {
+                        continuations.push(prompt);
+                    }
                     PartKind::Reminder(_) => {}
                 }
             }
@@ -543,6 +555,7 @@ mod tests {
                     PartKind::Tool(_) => "tool",
                     PartKind::Continuation(_) => "continuation",
                     PartKind::Reminder(_) => "reminder",
+                    PartKind::FollowUp(_) => "follow-up",
                 };
                 (part.id, part.step, name)
             })

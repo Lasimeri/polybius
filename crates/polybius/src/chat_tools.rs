@@ -28,7 +28,9 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 use zc_aisdk::tools::{ToolSet, tool};
 use zc_contracts::errors::index::CoreErrorType;
-use zc_contracts::interfaces::permission_port::{PermissionApprovalMode, PermissionOptionsPolicy};
+use zc_contracts::interfaces::permission_port::{
+    PermissionApprovalMode, PermissionBrokerReasonSource, PermissionOptionsPolicy,
+};
 use zc_contracts::interfaces::session_port::{CollaborationMode, RiskLevel};
 use zc_contracts::model::index::{ModelMessageContent, model_message_content_to_text};
 use zc_contracts::tools::contract::ToolSideEffectScope;
@@ -36,6 +38,9 @@ use zc_contracts::tools::tool_result_metadata::ToolResultDisplayPayload;
 use zc_core::permission::service::{PermissionBehavior, PermissionContext};
 use zc_core::tool::executor::permission_capability::resolve_runtime_permission_capability;
 use zc_core::tool::executor::result_display::create_tool_result_display;
+use zc_core::tool::executor::turn_control::{
+    with_plan_exit_denied_turn_stop, with_workflow_refine_denied_follow_up,
+};
 use zc_core::tool::handlers::ask_user_question::ask_user_question_tool_entry;
 use zc_core::tool::handlers::bash::resolve_bash_permission_capability;
 use zc_core::tool::handlers::bash_model_content::is_bash_output_provider_error;
@@ -46,14 +51,18 @@ use zc_core::tool::handlers::plan_mode::{
 use zc_core::tool::handlers::plan_mode_prompts::EnterPlanModeDescriptionOptions;
 use zc_core::tool::handlers::read::read_tool_entry;
 use zc_core::tool::handlers::read_session_context::read_session_context_tool_entry;
+use zc_core::tool::handlers::reply_to_channel::reply_to_channel_tool_entry;
+use zc_core::tool::handlers::send_message::send_message_tool_entry;
+use zc_core::tool::handlers::skill::skill_tool_entry;
 use zc_core::tool::handlers::todo::{todo_read_tool_entry, todo_write_tool_entry};
 use zc_core::tool::handlers::webfetch::web_fetch_tool_entry;
 use zc_core::tool::handlers::write::write_tool_entry;
 use zc_core::tool::provider_visible_order::order_provider_visible_tool_contracts;
 use zc_core::tool::registry::tool_description_for_provider;
 use zc_core::tool::types::{
-    ExecutableToolCall, ToolEntry, ToolEventEmitter, ToolExecutionContext,
-    ToolExecutionModelContext, ToolHandlerFailure, ToolInputValidationContext,
+    ExecutableToolCall, ToolEntry, ToolEventEmitter, ToolExecutionContext, ToolExecutionError,
+    ToolExecutionFollowUpUserInput, ToolExecutionModelContext, ToolExecutionResult,
+    ToolExecutionTurnControl, ToolHandlerFailure, ToolInputValidationContext,
     ToolInputValidationResult, ToolModelPort, ToolRuntimePermissionCapability,
     ToolRuntimePermissionCapabilityContext,
 };
@@ -104,6 +113,14 @@ pub enum ToolPermissionAnswer {
         /// The reason given to the model.
         message: String,
     },
+    /// Do not run it; `message` is the user's feedback (the plan review's typed text). The
+    /// executor's turn control decides what the model reads (`turn_control.rs`).
+    DenyWithFeedback {
+        /// The feedback.
+        message: String,
+        /// Where it came from (`plan_approval_feedback`).
+        reason_source: PermissionBrokerReasonSource,
+    },
     /// The user decides: the executor asks the [`ApprovalPrompter`].
     Ask(PermissionAsk),
     /// Run the handler with this input instead of the model's (a `modify` answer: the answers
@@ -137,18 +154,19 @@ pub trait ApprovalPrompter: Send + Sync {
 /// The permission decision of the session: ZCodium's `PermissionService.checkPermission` in the
 /// session's mode (plan, build, edit, guarded, yolo), over the capability the executor resolves
 /// for the call (`resolveRuntimePermissionCapability`; for Bash with lane t2's
-/// `resolve_bash_permission_capability`, which in guarded mode names the dangerous-command rule
-/// `safety.bash.<rule>`, or `safety.bash.unread-command` for a command it cannot read yet that
-/// holds a dangerous word) and the project's rules, with one screen rule on top:
+/// `resolve_bash_permission_capability`: in every mode a read-only line gets the read-only
+/// capability, so it runs without a question in build mode (`mode.build.readOnly`); in guarded
+/// mode a dangerous line the shell parser reads gets its rule `safety.bash.<rule>`; a line the
+/// parser rejects gets none and runs, as in the original, by the user's decision of 2026-12-01)
+/// and the project's rules, with one screen rule on top:
 ///
 /// - THE USER'S ORDER (not the original's behaviour): "Always allow in this project" stores a
 ///   rule for the whole tool (see `chat_approval::broker_request`); a Bash command that the
 ///   dangerous-command matcher flags still asks under such a rule, with the single-use
 ///   confirmation. Only the original's yolo mode asks for nothing.
 ///
-/// Not ported yet (lane t2): read-only Bash commands (`ls`, `cat`, ... run without a question in
-/// build mode in the original) and the Bash rule policy; until then every Bash command asks in
-/// build mode.
+/// Not used, by the user's order: the Bash rule policy (`resolve_bash_permission_rule_policy`,
+/// prefix rules such as `npm run build:*`); saved rules apply to Bash as whole-tool rules.
 #[derive(Clone)]
 pub struct SessionGate {
     session: ChatSession,
@@ -161,8 +179,10 @@ impl SessionGate {
     }
 }
 
-/// The runtime capability of a Bash call in `mode` (lane t2's request R5): in guarded mode the
-/// dangerous-command rule of a command the matcher flags; `None` for any other tool.
+/// The runtime capability of a Bash call in `mode` (lane t2's requests R5, R5b): the read-only
+/// capability of a read-only line (every mode); in guarded mode the dangerous-command rule of a
+/// line the matcher flags; `None` otherwise (a line the shell parser rejects included) and for
+/// any other tool.
 fn bash_runtime_capability(
     request: &ToolPermissionRequest<'_>,
     mode: CollaborationMode,
@@ -259,6 +279,10 @@ pub struct ToolOutcome {
     pub result: ModelToolResult,
     /// The change of the tool row.
     pub patch: ToolPartPatch,
+    /// The turn stops after this result (a declined plan review).
+    pub turn_control: Option<ToolExecutionTurnControl>,
+    /// User input the turn takes in after this step's results (plan review feedback).
+    pub follow_up: Option<ToolExecutionFollowUpUserInput>,
 }
 
 /// The tools of a session.
@@ -291,7 +315,15 @@ impl ChatTools {
                     enter_plan_mode,
                     exit_plan_mode_tool_entry(),
                     web_fetch_tool_entry(),
+                    // SendMessage, ReadSessionContext and ReplyToChannel are not among the
+                    // sorted known names: they follow them in this order (the golden request's).
+                    // The two message tools are offered as the original offers them; on this
+                    // screen they refuse: no second agent (`Subagent port is not configured for
+                    // SendMessage`) and no bot conversation (`Channel reply is unavailable`).
+                    send_message_tool_entry(),
                     read_session_context_tool_entry(),
+                    skill_tool_entry(),
+                    reply_to_channel_tool_entry(),
                 ])
                 // The built-in memory's tools after the others (none while it is off).
                 .chain(session.memory.entries())
@@ -470,12 +502,16 @@ impl ChatTools {
             entry,
             working_directory: &current_directory,
         };
-        let denied = |message: String| failure(message.clone(), message);
+        let denied = |message: String| self.denied_outcome(&tool_name, message, None);
         let mut execution_input = call.input.clone();
         match self.gate.decide(&request) {
             ToolPermissionAnswer::Allow => {}
             ToolPermissionAnswer::Modify { input } => execution_input = input,
             ToolPermissionAnswer::Deny { message } => return denied(message),
+            ToolPermissionAnswer::DenyWithFeedback {
+                message,
+                reason_source,
+            } => return self.denied_outcome(&tool_name, message, Some(reason_source)),
             ToolPermissionAnswer::Ask(ask) => {
                 let answer = match &self.prompter {
                     Some(prompter) => prompter.ask(&request, &ask, cancel),
@@ -487,6 +523,10 @@ impl ChatTools {
                     ToolPermissionAnswer::Allow => {}
                     ToolPermissionAnswer::Modify { input } => execution_input = input,
                     ToolPermissionAnswer::Deny { message } => return denied(message),
+                    ToolPermissionAnswer::DenyWithFeedback {
+                        message,
+                        reason_source,
+                    } => return self.denied_outcome(&tool_name, message, Some(reason_source)),
                     // A prompter that cannot decide denies, as a request without a broker does.
                     ToolPermissionAnswer::Ask(_) => {
                         return denied(format!("Permission denied for {tool_name}"));
@@ -511,6 +551,7 @@ impl ChatTools {
         context.session_mode_port = Some(self.session.mode_port());
         context.http_client_port = Some(self.session.http_client.clone());
         context.model = self.model.clone();
+        context.skill_port = self.session.skills.clone();
         context.execution_port = self.session.exec.execution.clone();
         context.bash_background_lifecycle = self.session.exec.bash_background.clone();
         context.set_working_directory = Some(self.session.working_directory_setter());
@@ -558,6 +599,8 @@ impl ChatTools {
                         result_display: result_display(&tool_name, &output),
                         ..ToolPartPatch::default()
                     },
+                    turn_control: None,
+                    follow_up: None,
                 }
             }
             Err(error) => {
@@ -569,6 +612,55 @@ impl ChatTools {
                     };
                 failure(message.clone(), message)
             }
+        }
+    }
+
+    /// A call the permission stage denied (`createPermissionErrorResult`; the model reads the
+    /// denial's text, the row shows it), with the executor's turn controls of a denial
+    /// (call-runner.ts): a denied ExitPlanMode while plan mode is on hands the user's feedback to
+    /// the turn (the model reads `The plan was not approved by the user.`) or else stops the turn
+    /// after the result (`withPlanExitDeniedTurnStop`); a denied CreateWorkflow or AmendWorkflow
+    /// with Refine feedback hands it on (`withWorkflowRefineDeniedFollowUp`).
+    fn denied_outcome(
+        &self,
+        tool_name: &str,
+        message: String,
+        reason_source: Option<PermissionBrokerReasonSource>,
+    ) -> ToolOutcome {
+        let mode = self.session.mode();
+        let result = ToolExecutionResult {
+            tool_call_id: String::new(),
+            tool_name: tool_name.to_string(),
+            success: false,
+            output: Value::Null,
+            turn_control: None,
+            follow_up_user_input: None,
+            model_content: None,
+            error: Some(ToolExecutionError {
+                code: None,
+                detail: None,
+                type_: CoreErrorType::PermissionDenied.as_str().to_string(),
+                message,
+                reason_source,
+            }),
+            duration_ms: 0,
+            started_at: 0,
+            completed_at: 0,
+        };
+        let result = with_workflow_refine_denied_follow_up(
+            with_plan_exit_denied_turn_stop(result, mode.mode, mode.plan_enabled, tool_name),
+            tool_name,
+        );
+        let message = result.error.map(|error| error.message).unwrap_or_default();
+        // `stringifyToolResultOutput`: the model content, else the error's message.
+        let content = result
+            .model_content
+            .as_ref()
+            .map_or_else(|| message.clone(), model_message_content_to_text);
+        ToolOutcome {
+            turn_control: result.turn_control,
+            follow_up: result.follow_up_user_input,
+            ..failure(content, message)
         }
     }
 }
@@ -584,6 +676,8 @@ fn failure(content: String, row_error: String) -> ToolOutcome {
             error: Some(row_error),
             ..ToolPartPatch::default()
         },
+        turn_control: None,
+        follow_up: None,
     }
 }
 
@@ -821,11 +915,17 @@ mod tests {
                 "Glob",
                 "Grep",
                 "Read",
+                "Skill",
+                // Lane t2's background task tools (2026-12-01), in the golden request's places.
+                "TaskOutput",
+                "TaskStop",
                 "TodoRead",
                 "TodoWrite",
                 "WebFetch",
                 "Write",
-                "ReadSessionContext"
+                "SendMessage",
+                "ReadSessionContext",
+                "ReplyToChannel"
             ]
         );
         for name in [
@@ -835,6 +935,7 @@ mod tests {
             "ExitPlanMode",
             "WebFetch",
             "ReadSessionContext",
+            "Skill",
         ] {
             assert_golden_definition(name);
         }
@@ -878,7 +979,8 @@ mod tests {
         let decide = |url: &str| match ask(&tools, "WebFetch", json!({"url": url, "prompt": "x"})) {
             ToolPermissionAnswer::Allow => "allow".to_string(),
             ToolPermissionAnswer::Modify { .. } => "modify".to_string(),
-            ToolPermissionAnswer::Deny { message } => format!("deny {message}"),
+            ToolPermissionAnswer::Deny { message }
+            | ToolPermissionAnswer::DenyWithFeedback { message, .. } => format!("deny {message}"),
             ToolPermissionAnswer::Ask(ask) => {
                 format!("ask {} {}", ask.rule_id, ask.reason.unwrap_or_default())
             }
@@ -903,6 +1005,237 @@ mod tests {
         }
     }
 
+    /// Skill is read-only and never asks: build and edit mode allow it as read-only, plan mode
+    /// (alone or on top) as read-only plan work, guarded (the yolo switch) and yolo by their
+    /// bypass (lanes/t3/skill_probe.ts, `decide` lines).
+    #[test]
+    fn skill_is_decided_as_the_original() {
+        let tools = tools();
+        let rows = [
+            (CollaborationMode::Build, false, "mode.build.readOnly"),
+            (CollaborationMode::Build, true, "mode.plan.readOnly"),
+            (CollaborationMode::Guarded, false, "mode.yolo"),
+            (CollaborationMode::Guarded, true, "mode.plan.readOnly"),
+            (CollaborationMode::Yolo, false, "mode.yolo"),
+            (CollaborationMode::Edit, false, "mode.build.readOnly"),
+        ];
+        for (mode, plan, rule) in rows {
+            tools.session.set_mode(mode);
+            if plan {
+                tools.session.set_mode(CollaborationMode::Plan);
+            }
+            let answer = ask(&tools, "Skill", json!({"skill": "alpha"}));
+            assert!(
+                matches!(answer, ToolPermissionAnswer::Allow),
+                "{mode:?} plan={plan}"
+            );
+            assert_eq!(skill_rule(&tools), rule, "{mode:?} plan={plan}");
+        }
+    }
+
+    /// SendMessage and ReplyToChannel: the golden definitions, the original's decisions in every
+    /// mode, and what a call does on this screen (no second agent, no bot conversation): the
+    /// original's refusals, as the model and the row read them; invalid input as the original's
+    /// first validation words it. Pinned by lanes/t3/message_tools_probe.ts (`def`, `decide`,
+    /// `send no port`, `reply no ports`, `invalid` lines).
+    #[test]
+    fn send_message_and_reply_to_channel_are_offered_decided_and_refuse_as_the_original() {
+        assert_golden_definition("SendMessage");
+        assert_golden_definition("ReplyToChannel");
+        let tools = tools();
+        let send = json!({"to": "agent_1", "summary": "s", "message": "m"});
+        let reply = json!({"parts": [{"type": "text", "text": "hi"}]});
+        let rows = [
+            (
+                CollaborationMode::Build,
+                false,
+                "allow mode.build.sessionState",
+                "allow tool.channelReply.preapproved",
+            ),
+            (
+                CollaborationMode::Build,
+                true,
+                "deny Plan mode only allows read-only, non-destructive tools",
+                "allow tool.channelReply.preapproved",
+            ),
+            (
+                CollaborationMode::Guarded,
+                false,
+                "allow mode.yolo",
+                "allow mode.yolo",
+            ),
+            (
+                CollaborationMode::Guarded,
+                true,
+                "deny Plan mode only allows read-only, non-destructive tools",
+                "allow tool.channelReply.preapproved",
+            ),
+            (
+                CollaborationMode::Yolo,
+                false,
+                "allow mode.yolo",
+                "allow mode.yolo",
+            ),
+            (
+                CollaborationMode::Edit,
+                false,
+                "allow mode.build.sessionState",
+                "allow tool.channelReply.preapproved",
+            ),
+        ];
+        let decide = |name: &str, input: &Value| match ask(&tools, name, input.clone()) {
+            ToolPermissionAnswer::Allow => format!("allow {}", rule_of(&tools, name, input)),
+            ToolPermissionAnswer::Deny { message }
+            | ToolPermissionAnswer::DenyWithFeedback { message, .. } => format!("deny {message}"),
+            ToolPermissionAnswer::Modify { .. } => "modify".to_string(),
+            ToolPermissionAnswer::Ask(ask) => format!("ask {}", ask.rule_id),
+        };
+        for (mode, plan, send_rule, reply_rule) in rows {
+            tools.session.set_mode(mode);
+            if plan {
+                tools.session.set_mode(CollaborationMode::Plan);
+            }
+            assert_eq!(
+                decide("SendMessage", &send),
+                send_rule,
+                "{mode:?} plan={plan}"
+            );
+            assert_eq!(
+                decide("ReplyToChannel", &reply),
+                reply_rule,
+                "{mode:?} plan={plan}"
+            );
+        }
+        // Plan mode alone (`decide plan`): the same denial and preapproval.
+        tools.session.set_mode(CollaborationMode::Build);
+        tools.session.set_mode(CollaborationMode::Plan);
+        assert!(decide("SendMessage", &send).starts_with("deny Plan mode only allows"));
+
+        tools.session.set_mode(CollaborationMode::Build);
+        let run = |name: &str, input: Value| {
+            let outcome = tools.execute(
+                &ExecutableToolCall {
+                    id: "call_1".to_string(),
+                    name: name.to_string(),
+                    input,
+                },
+                &CancelToken::new(),
+                None,
+            );
+            (
+                outcome.result.content,
+                outcome.result.is_error,
+                outcome.patch.error,
+            )
+        };
+        let refused = |text: &str| (text.to_string(), true, Some(text.to_string()));
+        assert_eq!(
+            run("SendMessage", send.clone()),
+            refused("Subagent port is not configured for SendMessage")
+        );
+        assert_eq!(
+            run("ReplyToChannel", reply.clone()),
+            refused("Channel reply is unavailable")
+        );
+        // Invalid input (`invalid` lines: the original's first validation of the provider schema).
+        let invalid = [
+            (
+                "SendMessage",
+                json!({"to": "agent_1", "message": "m"}),
+                "<tool_use_error>InputValidationError: SendMessage failed due to the following issue:\nThe required parameter `summary` is missing</tool_use_error>",
+            ),
+            (
+                "SendMessage",
+                json!({"to": "agent_1", "summary": "s", "message": "m", "extra": 1}),
+                "<tool_use_error>InputValidationError: SendMessage failed due to the following issue:\nAn unexpected parameter `extra` was provided</tool_use_error>",
+            ),
+            (
+                "SendMessage",
+                json!({"to": 5, "summary": "s", "message": "m"}),
+                "<tool_use_error>InputValidationError: SendMessage failed due to the following issue:\nThe parameter `to` type is expected as `string` but provided as `number`</tool_use_error>",
+            ),
+            (
+                "ReplyToChannel",
+                json!({}),
+                "<tool_use_error>InputValidationError: ReplyToChannel failed due to the following issue:\nThe required parameter `parts` is missing</tool_use_error>",
+            ),
+        ];
+        for (name, input, expected) in invalid {
+            assert_eq!(run(name, input.clone()).0, expected, "{name} {input}");
+        }
+        assert_eq!(
+            run("ReplyToChannel", json!({"parts": []})).0,
+            "<tool_use_error>InputValidationError: [\n  {\n    \"origin\": \"array\",\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"inclusive\": true,\n    \"path\": [\n      \"parts\"\n    ],\n    \"message\": \"Too small: expected array to have >=1 items\"\n  }\n]</tool_use_error>"
+        );
+        // DEVIATION (recorded): a part the strict union rejects. The original checks the
+        // provider schema first (`invalid_value` at `parts.0.type` for an unknown type; nothing
+        // for a text part without text, whose handler then fails with the shortened union error);
+        // the screen checks the runtime schema only and lists the union's issues.
+        for input in [
+            json!({"parts": [{"type": "bogus"}]}),
+            json!({"parts": [{"type": "text"}]}),
+        ] {
+            let text = run("ReplyToChannel", input.clone()).0;
+            assert!(
+                text.starts_with(
+                    "<tool_use_error>InputValidationError: [\n  {\n    \"code\": \"invalid_union\""
+                ),
+                "{input}: {text}"
+            );
+        }
+    }
+
+    /// The rule the session's permission service names for a call of `name` now.
+    fn rule_of(tools: &ChatTools, name: &str, input: &Value) -> String {
+        let entry = tools.find(name).expect("the tool is offered");
+        let mode = tools.session.mode();
+        let capability = resolve_runtime_permission_capability(entry, None);
+        tools
+            .session
+            .permission_service
+            .check_permission(
+                &PermissionContext {
+                    tool_name: name.to_string(),
+                    input: input.clone(),
+                    risk_level: entry.metadata.risk_level,
+                    mode: mode.mode,
+                    plan_enabled: mode.plan_enabled,
+                    pre_plan_mode: mode.pre_plan_mode,
+                    working_directory: Some("/w".to_string()),
+                },
+                Some(&capability),
+                None,
+                None,
+            )
+            .rule_id
+    }
+
+    /// The rule the session's permission service names for a Skill call now.
+    fn skill_rule(tools: &ChatTools) -> String {
+        let entry = tools.find("Skill").expect("Skill is offered");
+        let input = json!({"skill": "alpha"});
+        let mode = tools.session.mode();
+        let capability = resolve_runtime_permission_capability(entry, None);
+        tools
+            .session
+            .permission_service
+            .check_permission(
+                &PermissionContext {
+                    tool_name: "Skill".to_string(),
+                    input,
+                    risk_level: RiskLevel::Low,
+                    mode: mode.mode,
+                    plan_enabled: mode.plan_enabled,
+                    pre_plan_mode: mode.pre_plan_mode,
+                    working_directory: Some("/w".to_string()),
+                },
+                Some(&capability),
+                None,
+                None,
+            )
+            .rule_id
+    }
+
     /// The decisions of the original's permission service for the five tools in every mode
     /// (lanes/t3/block_a_probe.ts, `decide` lines; `+plan` is plan mode on top of the mode).
     #[test]
@@ -911,7 +1244,8 @@ mod tests {
         let decide = |tool: &str, input: Value| match ask(&tools, tool, input) {
             ToolPermissionAnswer::Allow => "allow".to_string(),
             ToolPermissionAnswer::Modify { .. } => "modify".to_string(),
-            ToolPermissionAnswer::Deny { message } => format!("deny {message}"),
+            ToolPermissionAnswer::Deny { message }
+            | ToolPermissionAnswer::DenyWithFeedback { message, .. } => format!("deny {message}"),
             ToolPermissionAnswer::Ask(ask) => format!("ask {}", ask.rule_id),
         };
         let questions = json!({"questions": [{"question": "q?", "header": "h", "multiSelect": false, "options": [{"label": "a", "description": "A"}, {"label": "b", "description": "B"}]}]});
@@ -1076,7 +1410,8 @@ mod tests {
         let decide = |tool: &str, input: Value| match ask(&tools, tool, input) {
             ToolPermissionAnswer::Allow => "allow".to_string(),
             ToolPermissionAnswer::Modify { input } => format!("modify {input}"),
-            ToolPermissionAnswer::Deny { message } => format!("deny {message}"),
+            ToolPermissionAnswer::Deny { message }
+            | ToolPermissionAnswer::DenyWithFeedback { message, .. } => format!("deny {message}"),
             ToolPermissionAnswer::Ask(ask) => format!(
                 "ask {}{}",
                 ask.rule_id,
@@ -1190,6 +1525,21 @@ mod tests {
                 "Bash",
                 bash("cd x && rm -rf y"),
                 "ask safety.bash.remove-critical-path user-once",
+            ),
+            // The user's decision of 2026-12-01: a line the shell parser rejects (here an
+            // unterminated quote) gets no rule in yolo mode and runs, as in the original; build
+            // mode asks (lanes/t3/bash_rules_probe.ts, `mode guarded/build "rm -rf \"build"`).
+            (
+                CollaborationMode::Guarded,
+                "Bash",
+                bash("rm -rf \"build"),
+                "allow",
+            ),
+            (
+                CollaborationMode::Build,
+                "Bash",
+                bash("rm -rf \"build"),
+                "ask mode.build.highRisk",
             ),
             (CollaborationMode::Yolo, "Write", write(), "allow"),
             (

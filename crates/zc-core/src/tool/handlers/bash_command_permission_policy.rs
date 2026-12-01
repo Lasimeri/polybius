@@ -3,11 +3,8 @@
 //! be covered by an allow rule), and the rules an approval offers to remember (stable command
 //! prefixes such as `npm run build:*`).
 //!
-//! The command registry's data is not embedded yet (`generated::bash_command_registry`, see
-//! there): a stable prefix is then found only through the policy's own overrides (`python -m`,
-//! `npm|pnpm|yarn|bun run`, `deno task`, `make`, `just`, `docker compose`, `kubectl config`,
-//! `aws`, `az`, `gcloud`); for other executables the suggestion is the exact command and rule
-//! subjects are the raw command words.
+//! The command registry is `generated::bash_command_registry` (the original's table, embedded);
+//! its rows are pinned by the registry table of the tests (lanes/t2/registry_probe.ts).
 
 use serde_json::Value;
 use zc_contracts::interfaces::permission_port::{
@@ -538,8 +535,120 @@ mod tests {
             .collect()
     }
 
-    /// Values printed by `./x js lanes/t2/rule_policy_probe.ts`. Not here: its row
-    /// `pnpm --dir x run lint` -> `pnpm run lint:*` needs the registry's option table (R7).
+    /// Command lines of the registry table; lanes/t2/registry_probe.ts reads this block.
+    const REGISTRY_CASES: &str = r##"
+git status
+git commit -m x
+git -C dir log --oneline
+git --no-pager diff
+cargo build --release
+cargo test -p x
+cargo +nightly build
+docker compose up -d
+docker run -it x
+docker ps -a
+kubectl get pods
+kubectl config use-context x
+kubectl -n x describe pod y
+pnpm --dir x run lint
+pnpm install
+npm install left-pad
+npm run build
+npm test
+npx prettier --write .
+yarn add x
+bun run dev
+deno task dev
+gh pr list
+gh pr create --title x
+gh api repos/x/y
+brew install x
+pip install x
+python3 -m pytest -q
+python3 script.py
+make all
+make -j8
+just build
+go test ./...
+go build -o out .
+rustup update
+aws s3 ls
+az vm list
+gcloud compute instances list
+terraform plan
+helm install x y
+systemctl status x
+apt-get install x
+curl https://example.invalid/x
+ssh host
+ls -la
+echo hi
+tcc -run x.c
+unknownthing --flag
+env FOO=1 cargo build
+sudo apt install x
+time cargo build
+node x.js
+zoxide query x
+-
+FOO=bar npm test
+rm -f x
+git push origin main
+uv run pytest
+mvn package
+gradle build
+dotnet build
+cmake --build build
+ninja -C build
+rg -n foo
+find . -name x
+sed -n 1p f
+tar -xzf a.tgz
+chmod +x f
+ls && git status
+/usr/bin/git status
+GIT/STATUS
+Git status
+"##;
+
+    fn registry_row(line: &str) -> String {
+        let rules = rule_contents(&create_bash_permission_rule_policy(line, None)).join(",");
+        let identity = super::super::tool_perf::classify_safe_command_identity(line);
+        let count = identity
+            .count
+            .map_or(String::new(), |count| count.to_string());
+        format!("{rules}|{}|{count}", identity.name)
+    }
+
+    /// `./x js lanes/t2/registry_probe.ts`: row count and FNV-1a 32 over the rows joined by a
+    /// line feed (a row: suggested rule contents, safe command name, command count).
+    #[test]
+    fn the_registry_rows_equal_the_original() {
+        let lines: Vec<&str> = REGISTRY_CASES
+            .split('\n')
+            .filter(|l| !l.is_empty())
+            .collect();
+        let rows: Vec<String> = lines.iter().map(|line| registry_row(line)).collect();
+        let joined = rows.join("\n");
+        let mut hash: u32 = 0x811c_9dc5;
+        for unit in joined.encode_utf16() {
+            hash ^= unit as u32;
+            hash = hash.wrapping_mul(0x0100_0193);
+        }
+        let report: Vec<String> = lines
+            .iter()
+            .zip(&rows)
+            .map(|(line, row)| format!("{line:?}\t{row}"))
+            .collect();
+        assert_eq!(
+            (rows.len(), format!("{hash:08x}")),
+            (72, "e7ecd159".to_string()),
+            "\n{}",
+            report.join("\n")
+        );
+    }
+
+    /// Values printed by `./x js lanes/t2/rule_policy_probe.ts`.
     #[test]
     fn suggestions_and_rule_evaluation_follow_the_original() {
         assert_eq!(

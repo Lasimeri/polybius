@@ -10,24 +10,30 @@
 //!   computes its paths once and passes them on.
 //! - Waiting is blocking: [`NodeExecutionAdapterBase::close`] stops every running execution,
 //!   waits until each has settled and joins the pending kills and the snapshot clean-up.
-//! - NOT YET PORTED (lane t2, stage 2, background commands): `backgroundTasks`,
-//!   `createBackgroundTaskRecord`, `updateBackgroundTaskRecordFromEvent`,
-//!   `finalizeBackgroundTaskRecord`, `snapshot`.
+//! - A background execution runs on its own thread, which must outlive the call that started
+//!   it: the adapter keeps a weak reference to itself, set by [`NodeExecutionAdapterBase::new_shared`].
+//!   An adapter made with [`NodeExecutionAdapterBase::new`] has none and runs in the foreground
+//!   only (its background methods answer `None`).
+//! - `close` also cancels the running background tasks (they are running executions) and joins
+//!   their threads.
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
-use zc_contracts::interfaces::execution_port::{ExecutionPersistOutput, ExecutionRequest};
+use zc_contracts::interfaces::execution_port::{
+    BackgroundExecutionSnapshot, BackgroundExecutionStatus, ExecutionEvent, ExecutionPersistOutput,
+    ExecutionRequest, ExecutionResult, ExecutionStatus,
+};
 use zc_rt::latch::Latch;
 use zc_rt::registry::Handle;
-use zc_rt::{CancelToken, Clock, SystemClock};
+use zc_rt::{CancelReason, CancelToken, Clock, SystemClock};
 use zc_shared::runtime_env::EnvRecord;
 
 use super::bash_output_policy::resolve_bash_max_output_length;
 use super::execution_adapter_types::{
-    ExecutionOutputPaths, NodeExecutionAdapterOptions, StopReason,
+    BackgroundTaskRecord, ExecutionOutputPaths, NodeExecutionAdapterOptions, StopReason,
 };
 use super::execution_command::current_process_env;
 use super::execution_utils::{
@@ -63,6 +69,12 @@ pub struct NodeExecutionAdapterBase {
     pub(crate) shell_init_snapshots: ShellInitSnapshotManager,
     pub(crate) closing: AtomicBool,
     pub(crate) bash_temp_root: Mutex<Option<String>>,
+    /// `backgroundTasks`.
+    pub(crate) background_tasks: Mutex<HashMap<String, Arc<BackgroundTaskRecord>>>,
+    /// The threads of background executions, joined by `close`.
+    pub(crate) background_threads: Mutex<Vec<Handle<()>>>,
+    /// This adapter, when it is shared (see the module text).
+    pub(crate) self_ref: Weak<NodeExecutionAdapterBase>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -101,7 +113,104 @@ impl NodeExecutionAdapterBase {
             shell_init_snapshots: ShellInitSnapshotManager::default(),
             closing: AtomicBool::new(false),
             bash_temp_root: Mutex::new(None),
+            background_tasks: Mutex::new(HashMap::new()),
+            background_threads: Mutex::new(Vec::new()),
+            self_ref: Weak::new(),
         }
+    }
+
+    /// A shared adapter, which can also run executions in the background.
+    pub fn new_shared(options: NodeExecutionAdapterOptions) -> Arc<NodeExecutionAdapterBase> {
+        Arc::new_cyclic(|self_ref| {
+            let mut adapter = NodeExecutionAdapterBase::new(options);
+            adapter.self_ref = self_ref.clone();
+            adapter
+        })
+    }
+
+    /// `createBackgroundTaskRecord`.
+    pub(crate) fn create_background_task_record(
+        &self,
+        controller: CancelToken,
+        paths: &ExecutionOutputPaths,
+        started_at: i64,
+        task_id: &str,
+        request: &ExecutionRequest,
+    ) -> Arc<BackgroundTaskRecord> {
+        Arc::new(BackgroundTaskRecord {
+            snapshot: Mutex::new(BackgroundExecutionSnapshot {
+                task_id: task_id.to_string(),
+                status: BackgroundExecutionStatus::Running,
+                started_at,
+                completed_at: None,
+                pid: None,
+                stderr_bytes: None,
+                stderr_tail: None,
+                stdout_bytes: None,
+                stdout_tail: None,
+                output_path: paths.output_path.clone(),
+                stderr_persisted_output_path: paths.stderr_persisted_output_path.clone(),
+                stdout_persisted_output_path: paths.stdout_persisted_output_path.clone(),
+                result: None,
+                error: None,
+            }),
+            session_id: request
+                .trace
+                .as_ref()
+                .and_then(|trace| trace.session_id.clone()),
+            is_bash: is_bash_merged_output_request(request),
+            completion: Latch::new(),
+            controller,
+            external_abort: Mutex::new(None),
+        })
+    }
+
+    /// `updateBackgroundTaskRecordFromEvent`: the pid, and the sizes and tails of a progress.
+    pub(crate) fn update_background_task_record_from_event(
+        record: &BackgroundTaskRecord,
+        event: &ExecutionEvent,
+    ) {
+        let mut snapshot = lock(&record.snapshot);
+        match event {
+            ExecutionEvent::Started { pid, .. } => snapshot.pid = *pid,
+            ExecutionEvent::Progress {
+                pid,
+                stdout_bytes,
+                stderr_bytes,
+                stdout_tail,
+                stderr_tail,
+                ..
+            } => {
+                snapshot.pid = pid.or(snapshot.pid);
+                snapshot.stderr_bytes = Some(*stderr_bytes);
+                snapshot.stderr_tail = stderr_tail.clone();
+                snapshot.stdout_bytes = Some(*stdout_bytes);
+                snapshot.stdout_tail = stdout_tail.clone();
+            }
+            _ => {}
+        }
+    }
+
+    /// `finalizeBackgroundTaskRecord`: the result goes into the record and its completion is set.
+    pub(crate) fn finalize_background_task_record(
+        &self,
+        record: &BackgroundTaskRecord,
+        result: ExecutionResult,
+    ) {
+        {
+            let mut snapshot = lock(&record.snapshot);
+            snapshot.status = background_status(result.status);
+            snapshot.completed_at = Some(result.completed_at);
+            snapshot.pid = result.pid.or(snapshot.pid);
+            snapshot.error = result.error.clone();
+            snapshot.result = Some(result);
+        }
+        record.completion.set();
+    }
+
+    /// `snapshot`.
+    pub(crate) fn snapshot(&self, record: &BackgroundTaskRecord) -> BackgroundExecutionSnapshot {
+        lock(&record.snapshot).clone()
     }
 
     /// The output root of this adapter.
@@ -287,10 +396,20 @@ impl NodeExecutionAdapterBase {
         for (stop, _) in &active {
             stop(StopReason::Cancelled);
         }
+        // A background task may sit between its start and its run's registration.
+        let records: Vec<Arc<BackgroundTaskRecord>> =
+            lock(&self.background_tasks).values().cloned().collect();
+        for record in &records {
+            record.controller.cancel(CancelReason::Shutdown);
+        }
         let never = CancelToken::new();
         for (_, completion) in &active {
             // A settled execution sets its latch; waiting cannot be cancelled.
             let _ = completion.wait(&never);
+        }
+        let threads = std::mem::take(&mut *lock(&self.background_threads));
+        for thread in threads {
+            let _ = thread.join();
         }
         let kills = std::mem::take(&mut *lock(&self.pending_bash_process_tree_kills));
         for kill in kills {
@@ -300,6 +419,17 @@ impl NodeExecutionAdapterBase {
             let _ = cleanup.join();
         }
         self.shell_init_snapshots.cleanup();
+    }
+}
+
+/// The background status of a finished execution.
+pub(crate) fn background_status(status: ExecutionStatus) -> BackgroundExecutionStatus {
+    match status {
+        ExecutionStatus::Completed => BackgroundExecutionStatus::Completed,
+        ExecutionStatus::Failed => BackgroundExecutionStatus::Failed,
+        ExecutionStatus::TimedOut => BackgroundExecutionStatus::TimedOut,
+        ExecutionStatus::Cancelled => BackgroundExecutionStatus::Cancelled,
+        ExecutionStatus::SpawnError => BackgroundExecutionStatus::SpawnError,
     }
 }
 

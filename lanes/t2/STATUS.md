@@ -1,4 +1,161 @@
-# Lane t2 status -- 2026-11-30 (second brief, Block A in progress)
+# Lane t2 status -- 2026-12-01 (third brief: runtime task registry, TaskOutput, TaskStop)
+
+## Brief 3, part 3: completion notices -- lane t2's side done (STOP: report); call = R14
+- Probe `lanes/t2/notice_probe.ts` (original): mid-turn each notice is its own user message
+  `<system-reminder>\n{TASK_NOTIFICATION_PREFIX}{notice}\n</system-reminder>` after the whole
+  tool-result batch (drained before the step's reminders, only after the turn's first
+  request); idle: all pending notices joined by "\n\n" in one such message that starts a turn;
+  with mid-conversation system on, mid-turn notices merge into one `system` message (not the
+  screen's case). A Bash notice escapes every `<`, so the builder's tag escaping never applies.
+- polybius chat_tools_exec.rs: `BackgroundTaskNotice`, `TASK_NOTIFICATION_PREFIX` (copy of
+  incoming-message.ts's text, lane t3's unported file), the tracker's queue (`NoticeQueue`),
+  `ExecPorts::take_background_task_notices()` (mid-turn bodies),
+  `take_background_task_notice_batch()` (idle body), `set_background_task_notice_wake(..)`.
+  DECISION: `cancel_background_tasks()` (Escape, exit) claims the notices of the tasks it stops:
+  no notice and no wake follow a user's stop (ZCodium does not stop on Escape, so it never
+  wakes the model after one); TaskStop by the model still notifies, as in ZCodium.
+- Test bash_tool `completion_notices_are_handed_out_once_in_the_original_form`: idle batch of 2
+  (failed exit 3 + completed), handed out once, registry notified; mid-turn 2 bodies (completed
+  + TaskStop "was stopped"); Escape: no wake, no notice. task_output test pins `parse.defaults`
+  again (R13 fixed by the coordinator).
+- Checks 2026-12-01: `fmt-mine` clean; `clippy-mine` zc-core, polybius: none; `mine` 0/0;
+  tests zc-libs 150, zc-core 160, zc-adapters 113, polybius 63 unit + agent_loop 4 + approval 22
+  + bash_tool 17 + file_tools 3 + home_file 3 + tools 3, 0 failed; bash_tool 5 repeated runs
+  17/17 each, 1.97-2.02 s.
+- Not ported: the batch's `originMeta` title (titles joined by a middle dot, "+N"; no row of the terminal screen shows
+  it), the session-input ledger, the stale-branch drop (no rewind on the screen).
+
+## Brief 3, part 2: TaskOutput, TaskStop, background tracking -- done (STOP: report)
+- zc-core (whole files unless named): background_task_registry.rs, background_tasks.rs (Bash and
+  generic execution-port path), task_output.rs, task_output_bash.rs, task_output_projection.rs,
+  task_stop.rs (+ BackgroundTaskControlPort types from the original's tool/types.ts),
+  bash_background_lifecycle.rs: seam `RuntimeTaskPorts` + `runtime_task_ports(context)`
+  (REQUESTS R12).
+- polybius chat_tools_exec.rs: LazyExecutionAdapter holds the session's
+  InMemoryRuntimeTaskRegistry, the BackgroundTaskTracker (made with the adapter, closed with the
+  port) and a projection of the tracker's event payloads; the Bash entry's handler is wrapped to
+  track a backgrounded call (the executor's step after the handler); ScreenBackgroundTaskControl
+  ports the local_bash branch of runtime/methods/background.ts stopBackgroundTask; TaskOutput and
+  TaskStop are registered after Grep (request order is the provider-visible order anyway).
+- Probe `lanes/t2/task_tools_probe.ts` (original TaskOutput/TaskStop handlers with fakes, and the
+  original BackgroundTaskTracker on the original adapter: 3 background commands).
+- Tests (all values from the probe): zc-core task_output 3 (handler: 11 probe cases incl. the
+  30,000-byte running prefix, stdout+stderr files, same-file stderr, 8 MiB tail with
+  "[1024KB of earlier output omitted]", snapshot-text fallback, timeout, removal, abort, progress
+  event), task_output_projection 1, background_tasks 1; polybius bash_tool +3:
+  golden TaskOutput/TaskStop definitions; TaskOutput/TaskStop on the screen's call path (unknown
+  ids, not_ready with the first line, TaskStop text and key order, process group gone from /proc
+  within 4 s, success/killed/exit 137/"Execution cancelled", second stop "is not running (status:
+  killed)"); the tracker vs the original (registry states, 3 notification texts, origin meta,
+  started/completed key sets and statuses).
+- Deviations: the command in TaskStop's success text comes from the tracker's started payload,
+  as the original's projection gives it (`commandFromRuntimeTask` of background.ts, read, not
+  run: the original runtime was not started); TaskOutput's unknown-id
+  check runs in the handler (after permission) not in validateInput (no registry there, R12);
+  tracker events stay inside the port (no event log), session id empty; no stop events
+  (cancelRequestedAt) appended; no logger. Subagent/workflow tracking not ported (module text).
+- Found: R13 (absent `block` rejected by the contract's schema).
+- Checks 2026-12-01 (lane t3's files as they were): `fmt-mine` clean; `clippy-mine` zc-core and
+  polybius: none; `mine` whole build 0 errors 0 warnings; tests: zc-libs 150, zc-core 157,
+  zc-adapters 113, polybius 62 unit + agent_loop 4 + approval 22 + bash_tool 16 + file_tools 3 +
+  home_file 3 + tools 3, all passed, 0 failed; bash_tool repeated 5 times: 16/16 each,
+  1.97-1.98 s.
+- NOT DONE (part 3, not started by order): the notification queue on the screen
+  (`enqueue_background_task_notification` is None), delivery to the model.
+
+## Brief 3, part 1: runtime task registry, notification text, notification policy -- done
+- zc-core runtime_task/registry.rs (whole file): RuntimeTaskType, usage, pending messages,
+  message sink (Arc, equal by identity), RuntimeTaskSnapshot (SubagentTaskSnapshot's fields
+  flat), trait RuntimeTaskRegistry, InMemoryRuntimeTaskRegistry (stamping of off-peak id and
+  branch generation, Map order + JS object key order in `all()`, listeners as a Set by Arc,
+  blocking waits through zc_rt deferreds, cancel = Err(reason) and the waiter is dropped),
+  is_terminal_runtime_task(status), has_running_background_runtime_task.
+  Decision: `update`'s patcher runs under the registry lock (atomic claim, as single-threaded
+  JS); listeners and waiter resolution run after the lock is released.
+- notification.rs (whole file except the provider-stop block, see below): every task type's
+  shape, workflow guidance (all 3 terminal words x 5 stop reasons + fallback), usage lines,
+  120,000 UTF-16 cap, escapeXml / local-bash escaping. Em dashes of the original's guidance are
+  written `\u{2014}` in the source.
+- notification_policy.rs (whole file).
+- Probe `lanes/t2/runtime_task_probe.ts` (original): 37 registry/policy lines, 27 notification
+  cases (UTF-16 length + FNV-1a 64; 3 also in full) incl. astral characters cut at the cap.
+  Rust tests: registry 4, notification 2 (27 cases), policy 1 (48-row table): 7 passed, all
+  values equal on the first run. `clippy-mine -p zc-core` none.
+- NOT PORTED: notification.ts's re-exports of workflow-notification-copy.ts and the
+  provider-stop `<error>` block (`formatWorkflowProviderStopError`): that file is lane t3's
+  skeleton (REQUESTS R11). Unreachable on the screen (no workflows).
+
+## User's decision 2026-12-01 (coordinator 03:12): the interim unread-command rule is gone -- done
+- Removed from zc-core bash.rs: `INTERIM_UNREAD_DANGEROUS_RULE` ("safety.bash.unread-command"),
+  its helper `may_hold_dangerous_command`, the `Unsupported` arm in
+  `resolve_bash_permission_capability`, the doc bullet, the unused `analyze_bash_command` import.
+  A line the shell parser rejects carries no user-approval rule in guarded mode (the screen's
+  yolo), as in the original. Kept: the matcher's rules for lines the parser reads (`rm -rf build`
+  still asks once in yolo); the build-mode deviation (an early-stopped line is not read-only).
+- Original pinned (`./x js lanes/t2/capability_probe.ts`, guarded): `rm -rf 'unterminated` none,
+  `ls; valueOf; rm -rf build` readOnly; the port answers no rule for both (the second is not
+  read-only here, so its capability is none; guarded runs it without a question either way).
+- Tests: zc-core `--lib bash` 42 passed; polybius bash_tool 13 passed (guarded part now: `ls; rm
+  -rf y` asks with safety.bash.remove-critical-path and `y` stays; `ls; valueOf; rm -rf y` runs
+  without the panel and `y` is gone; recorded rules = [remove-critical-path] only). `mine -p
+  zc-core` 0/0, `clippy-mine -p polybius` none. Lane t3's chat_tools.rs still names the rule in
+  two doc comments and one decision test (coordinator tells lane t3).
+
+## Block B -- part 1 done (background commands), part 2 BLOCKED on R9
+- BLOCKED on R9 (REQUESTS.md): TaskOutput, TaskStop (via backgroundTaskControlPort ->
+  runtime/methods/background.ts stopBackgroundTask), the background tracker
+  (executor/background-tasks.ts, background-task-registry.ts) and the completion notifications
+  all read/write RuntimeTaskRegistry (runtime_task/registry.rs, owned by t1/t3, skeleton).
+  Until then the Bash result still says "You will be notified when it completes" (the
+  original's text) but no notification comes; the model can Read the output file.
+- DONE: zc-adapters node_execution_adapter_lifecycle.rs (start, runBashWithBackgroundLifecycle,
+  getBackgroundTask, waitForBackgroundTask, cancelBackgroundTask, readBackgroundBashOutput,
+  plus cancel_all_background_tasks), base.rs records + `new_shared` (weak self-reference) +
+  close stops/joins background tasks, run.rs RunHooks (on_exit, progress off in background),
+  results.rs normalisers, execution_adapter_types.rs lifecycle types, node_execution_adapter.rs
+  port methods (shared adapter only).
+- DONE: bridge (R4) in polybius chat_tools_exec.rs: LazyExecutionAdapter (shared adapter) is
+  ExecutionPort + BashBackgroundLifecycleExecutionPort + BackgroundControl; `ports_with`;
+  `ExecPorts::cancel_background_tasks`. Lane t3 must call it on Escape and exit (R10).
+- Original's text pinned by lanes/t2/background_probe.ts (original Bash handler on its own
+  adapter): explicit and auto-on-timeout both answer "Command running in background with ID:
+  exec_<uuid>. Output is being written to: <root>/<session>/<call>-stdout.log. You will be
+  notified when it completes. To check interim output, use Read on that file path."; snapshot
+  running with a pid; cancelBackgroundTask -> cancelled.
+- Behaviour change on the screen (as the original with a lifecycle port): a command that
+  overruns its time limit moves to the background instead of being stopped (test renamed
+  `echo_a_failure_and_a_command_moved_to_the_background_at_its_time_limit`).
+- Tests: bash_tool 13 passed (new: the time-limit move, and
+  `background_commands_run_on_and_the_stop_of_the_screen_kills_their_process_groups`: two
+  background tasks, process groups read from /proc/<pid>/stat field pgrp, all members gone
+  within 4 s of cancel_background_tasks, statuses cancelled); 5 repeated runs 13/13 each,
+  1.95 s per run.
+- Deviation (user's order): Escape stops background tasks; in the original they survive Escape.
+- Checks 2026-12-01 (lane t3's files in the tree as they were): `clippy-mine` on zc-libs,
+  zc-core, zc-adapters, polybius: none; `mine`: 0 errors, 0 warnings whole build; tests:
+  zc-libs 150, zc-core 143, zc-adapters 113, polybius 59 unit + 4 + 19 + 13 (bash_tool) + 3 +
+  3 + 3, all passed, 0 failed.
+- Not ported in the adapter (named in execution_adapter_types.rs): the piped-execution hooks
+  of the lifecycle (onPersistedLimit, shouldStopOnPersistedLimit,
+  sharePersistedOutputLimitAcrossStreams, shouldRetainExecutionAfterRootExit); the screen only
+  sends Bash commands (one output file) to the background.
+
+## Registry wired in (after the coordinator's commit 5c2cd75, R6 + R7 done) -- done
+- generated/bash_command_registry.rs: `include_str!("bash_command_registry.json")`. Lazy: the
+  first lookup indexes the top-level object with one byte scan (key -> value span), a node is
+  parsed from its span on first request; test compares all 707 lazy nodes with the full parse.
+- Release measurements (`ZC_LANE=t2 ./x test -p zc-core --release --lib embedded_registry --
+  --nocapture`, 3 runs): full serde parse 71,169 / 71,177 / 72,330 us; index scan 1,700 / 1,729
+  / 1,744 us; first lookup of `git` (index + node) 2,046 / 2,072 / 2,072 us. (Before the lazy
+  index: 5 full parses in one run 116,142 / 41,336 / 40,236 / 50,894 / 65,228 us.)
+- Release binary (`ZC_LANE=t2 ./x build -p polybius --release`, same code, only the data
+  constant switched): `"{}"` 16,295,536 bytes, embedded 18,204,272 bytes: +1,908,736 bytes for
+  1,906,184 bytes of JSON.
+- tool_perf: safe command name through `has_bash_command_registry_entry`; bash_output tests
+  now expect `echo` / `cd` (original: classifySafeCommandIdentity("echo hello") =
+  {"count":1,"name":"echo"}, ("cd /") = {"count":1,"name":"cd"}).
+- Registry table (lanes/t2/registry_probe.ts): 72 rows of suggested rules + safe name + count,
+  combined e7ecd159, equal. `ZC_LANE=t2 ./x test -p zc-core --lib`: 142 passed, 0 failed.
 
 ## Block A, piece 1: unbash 4.0.1 port (crates/zc-libs/src/bash) -- done
 - types.rs, chars.rs, word.rs, parts.rs, lexer.rs, arithmetic.rs, parser.rs: the whole package

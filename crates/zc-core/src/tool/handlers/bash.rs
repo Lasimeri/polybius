@@ -49,7 +49,6 @@ use super::bash_background_lifecycle::{
     BashBackgroundLifecycleMode, BashBackgroundLifecycleResult,
 };
 use super::bash_background_policy::is_bash_auto_background_eligible;
-use super::bash_command_parser::analyze_bash_command;
 use super::bash_cwd_policy::{BashCwdPolicyInput, decide_bash_cwd_policy};
 use super::bash_git_runtime_safety::BashReadonlyRuntimeContext;
 use super::bash_metadata::read_string_property;
@@ -86,10 +85,6 @@ use zc_contracts::interfaces::session_port::CollaborationMode;
 const GUARDED_DEFAULT_DIALECT: ExecutionShellSelectionDialect =
     ExecutionShellSelectionDialect::Posix;
 
-/// The rule id of the port's guarded question for a command the shell parser rejects (see
-/// [`resolve_bash_permission_capability`]); not a rule of the original.
-pub const INTERIM_UNREAD_DANGEROUS_RULE: &str = "safety.bash.unread-command";
-
 const MAX_INLINE_OUTPUT_BYTES: i64 = 30_000;
 const MAX_RUNTIME_PERSISTED_OUTPUT_BYTES: i64 = 5 * 1024 * 1024 * 1024;
 
@@ -108,16 +103,10 @@ pub fn get_bash_prompt(timeout_policy: &BashTimeoutPolicy) -> String {
 /// - Guarded mode: a dangerous command (`guarded::command::match_dangerous_command` answers
 ///   `Matched`) carries its rule (`user_approval_rule`, for example
 ///   `safety.bash.remove-critical-path`), which the permission service turns into a single-use
-///   question.
-/// - DEVIATION (guarded mode only): a command the shell parser rejects (a parse error, or a line
-///   the parser stops early on, see `bash_command_parser`) is `Unsupported` for the matcher; the
-///   original then runs it without a question (`mode.yolo`). Here, when such a command (POSIX or
-///   Git Bash shell) could hold a dangerous command (a word, after quote and backslash removal,
-///   named `rm`, `find`, `dd`, `mount`, `umount`, `mkfs`, `mkfs.<type>`, `rsync` or
-///   `robocopy`, or `git` together with `reset`, `clean`, `push`, `checkout`, `restore`,
-///   `stash` or `worktree`), the capability carries [`INTERIM_UNREAD_DANGEROUS_RULE`] and the
-///   question is asked. Commands the parser reads but the matcher does not support (a subshell,
-///   an `if` block, `bash -c`) run without a question, as in the original.
+///   question. A command the matcher does not support (a subshell, an `if` block, `bash -c`, a
+///   line the shell parser rejects) carries no rule and runs without a question, as in the
+///   original (`mode.yolo`; the user's decision of 2026-12-01 withdrew the port's interim
+///   question for unparseable lines).
 /// - Any mode: a read-only command (`isRuntimeReadOnlyBashCommand` in the call's working
 ///   directory) carries the read-only capability (no approval, low risk, no side effect).
 pub fn resolve_bash_permission_capability(
@@ -133,20 +122,9 @@ pub fn resolve_bash_permission_capability(
             .bash_shell_selection
             .as_ref()
             .map_or(GUARDED_DEFAULT_DIALECT, |selection| selection.dialect);
-        let rule = match match_dangerous_command(command, dialect) {
-            DangerousCommandResult::Matched { rule_id, .. } => Some(rule_id),
-            DangerousCommandResult::Unsupported
-                if matches!(
-                    dialect,
-                    ExecutionShellSelectionDialect::Posix | ExecutionShellSelectionDialect::GitBash
-                ) && analyze_bash_command(command).has_parse_errors
-                    && may_hold_dangerous_command(command) =>
-            {
-                Some(INTERIM_UNREAD_DANGEROUS_RULE.to_string())
-            }
-            _ => None,
-        };
-        if let Some(rule) = rule {
+        if let DangerousCommandResult::Matched { rule_id: rule, .. } =
+            match_dangerous_command(command, dialect)
+        {
             return Some(ToolRuntimePermissionCapability {
                 user_approval_rule: Some(rule),
                 ..ToolRuntimePermissionCapability::default()
@@ -193,43 +171,6 @@ pub fn is_bash_input_concurrency_safe(input: &Value) -> bool {
 /// capability without a context (a read-only command).
 pub fn check_bash_input_permissions(input: &Value) -> bool {
     resolve_bash_permission_capability(input, None).is_some()
-}
-
-/// Whether the words of an unreadable command could name a dangerous command (see
-/// [`resolve_bash_permission_capability`]).
-fn may_hold_dangerous_command(command: &str) -> bool {
-    let joined = command.replace("\\\n", "");
-    let unquoted: String = joined
-        .chars()
-        .filter(|character| !matches!(character, '\'' | '"' | '\\'))
-        .collect();
-    let tokens: Vec<&str> = unquoted
-        .split(|character: char| {
-            character.is_whitespace()
-                || matches!(
-                    character,
-                    ';' | '&' | '|' | '(' | ')' | '<' | '>' | '`' | '$' | '{' | '}' | '=' | ','
-                )
-        })
-        .filter(|token| !token.is_empty())
-        .map(|token| token.rsplit('/').next().unwrap_or(token))
-        .collect();
-    let named = |name: &str| tokens.iter().any(|token| token.eq_ignore_ascii_case(name));
-    let mkfs = tokens
-        .iter()
-        .any(|token| token.len() > 5 && token[..5].eq_ignore_ascii_case("mkfs."));
-    let dangerous_names = [
-        "rm", "find", "dd", "mount", "umount", "mkfs", "rsync", "robocopy",
-    ];
-    let git_subcommands = [
-        "reset", "clean", "push", "checkout", "restore", "stash", "worktree",
-    ];
-    dangerous_names.iter().any(|name| named(name))
-        || mkfs
-        || tokens
-            .iter()
-            .any(|token| token.eq_ignore_ascii_case("rm.exe"))
-        || (named("git") && git_subcommands.iter().any(|name| named(name)))
 }
 
 /// The permission matcher of a call's command; `None` when the input has no string `command`.
@@ -1031,8 +972,10 @@ mod tests {
                 "{command}"
             );
         }
-        // No rule in the original and here: harmless lines, a dynamic word, a subshell the
-        // matcher does not support, an unparseable line without a dangerous word.
+        // No rule in the original and here (capability_probe.ts, guarded: none or readOnly,
+        // never a rule): harmless lines, a dynamic word, a subshell the matcher does not
+        // support, lines the parser rejects (a parse error; an early stop, which the original
+        // even judges read-only).
         for command in [
             "ls | wc -l",
             "cat \"a b\"",
@@ -1040,17 +983,10 @@ mod tests {
             "git log --oneline | head",
             "(rm -rf x)",
             "echo 'unterminated",
+            "rm -rf 'unterminated",
+            "ls; valueOf; rm -rf build",
         ] {
             assert_eq!(rule(command, &guarded), None, "{command}");
-        }
-        // DEVIATION: a line the parser rejects that holds a dangerous word asks here; the
-        // original has no rule for both (the second it even judges read-only).
-        for command in ["rm -rf 'unterminated", "ls; valueOf; rm -rf build"] {
-            assert_eq!(
-                rule(command, &guarded).as_deref(),
-                Some(INTERIM_UNREAD_DANGEROUS_RULE),
-                "{command}"
-            );
         }
         // Read-only lines carry the read-only capability in every mode (capability_probe.ts).
         let build = mode(Some(CollaborationMode::Build));

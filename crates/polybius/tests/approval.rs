@@ -4,27 +4,37 @@
 //! in place of the input box, and answers with the panel's keys. Expected panel rows, statuses
 //! and model texts are the original's (lanes/t3/approval_probe.ts).
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use polybius::chat_agent::{TurnSpec, run_turn};
-use polybius::chat_approval::{ApprovalEvent, ScreenPrompter, bottom_panel};
+use polybius::chat_approval::{
+    ApprovalEvent, PlanReviewOutcome, ScreenPrompter, bottom_panel, fit_plan_review,
+    plan_review_key,
+};
 use polybius::chat_client::{Endpoint, NetEvent, Sampling, TurnEnd};
 use polybius::chat_parts::PartKind;
-use polybius::chat_session::ChatSession;
+use polybius::chat_session::{ChatSession, PrefixInput, request_prefix};
 use polybius::chat_state::{Conversation, Item};
 use polybius::chat_tools::ChatTools;
+use polybius::chat_tools_exec::ports_with;
 use polybius::chat_view::{Frame, Ui, build, panel_content_width};
 use serde_json::{Value, json};
+use zc_adapters::exec::NodeExecutionAdapterOptions;
+use zc_adapters::skills::index::{NodeSkillAdapter, NodeSkillAdapterOptions};
+use zc_adapters::skills::roots::SkillRootResolutionOptions;
 use zc_aisdk::fetch::{Canned, CannedFetch, SharedFetch};
+use zc_aisdk::prompt::{Content, ModelMessage};
 use zc_contracts::interfaces::http_client_port::{
     HttpClientPort, HttpClientPortError, HttpClientRequest, HttpClientResponse,
     HttpClientRunOptions,
 };
 use zc_contracts::interfaces::session_port::CollaborationMode;
 use zc_rt::{CancelReason, CancelToken, mailbox};
+use zc_term::event::{KeyCode, KeyEvent, Mods};
 use zc_term::grid::Grid;
 use zc_term::layout::layout;
 use zc_term::node::Rect;
@@ -188,10 +198,18 @@ fn drive_in(session: &ChatSession, steps: Vec<Canned>, answers: Vec<Option<Vec<&
                 }
             }
         }
+        // A plan review takes the plan rows of the screen, as `App::draw` fits it.
+        if let Some(review) = queue
+            .first_mut()
+            .and_then(|first| first.plan_review.as_mut())
+        {
+            fit_plan_review(review, panel_content_width(COLS, true), ROWS);
+        }
         // A prompt is answered once its status arrived (the requester queues, then sets it).
         if let Some(first) = queue.first()
             && status.is_some()
         {
+            let reviews_plan = first.plan_review.is_some();
             let ui = Ui {
                 panel: Some(bottom_panel(
                     first,
@@ -202,6 +220,17 @@ fn drive_in(session: &ChatSession, steps: Vec<Canned>, answers: Vec<Option<Vec<&
             };
             screens.push(paint_screen(&chat, &ui));
             match answers.next().expect("an answer for every prompt") {
+                Some(keys) if reviews_plan => {
+                    for key in keys {
+                        for event in plan_keys(key) {
+                            match plan_review_key(&event, &mut queue, 0) {
+                                PlanReviewOutcome::Open => {}
+                                PlanReviewOutcome::Hint(text)
+                                | PlanReviewOutcome::Answered(text) => statuses.push(text),
+                            }
+                        }
+                    }
+                }
                 Some(keys) => {
                     for key in keys {
                         handle_approval_key(
@@ -244,6 +273,29 @@ fn drive_in(session: &ChatSession, steps: Vec<Canned>, answers: Vec<Option<Vec<&
         queue,
         fetch,
     }
+}
+
+/// The keys of one plan review answer: `text:<typed>` types each character, the other names are
+/// the keys (`return`, `escape`, `tab`, `up`, `down`, `pageup`, `pagedown`, `backspace`).
+fn plan_keys(name: &str) -> Vec<KeyEvent> {
+    let key = |code| KeyEvent {
+        code,
+        mods: Mods::NONE,
+    };
+    if let Some(text) = name.strip_prefix("text:") {
+        return text.chars().map(|c| key(KeyCode::Char(c))).collect();
+    }
+    vec![key(match name {
+        "return" => KeyCode::Enter,
+        "escape" => KeyCode::Esc,
+        "tab" => KeyCode::Tab,
+        "up" => KeyCode::Up,
+        "down" => KeyCode::Down,
+        "pageup" => KeyCode::PageUp,
+        "pagedown" => KeyCode::PageDown,
+        "backspace" => KeyCode::Backspace,
+        other => panic!("no plan review key {other}"),
+    })]
 }
 
 /// The text the model read for the call of the second request.
@@ -759,9 +811,10 @@ fn plan_mode_is_entered_reminded_approved_and_left() {
             ),
             answer_step("Starting."),
         ],
-        vec![Some(vec!["up", "up", "return"])],
+        vec![Some(vec!["return"])],
     );
     assert_eq!(driven.end, TurnEnd::Complete);
+    assert_eq!(driven.statuses, ["Plan approved."]);
     let first = request_messages(&driven.fetch, 0);
     assert_eq!(message_text(first.last().unwrap()), "write the file");
     let second = request_messages(&driven.fetch, 1);
@@ -774,10 +827,31 @@ fn plan_mode_is_entered_reminded_approved_and_left() {
         "{reminder}"
     );
     assert!(reminder.ends_with("before implementation begins.\n</system-reminder>"));
-    // The approval of the plan: the original's panel for ExitPlanMode.
+    // The plan review (the original broker's question): the plan as text, Approve, the
+    // feedback field, the help row; no standing grant.
     let screen = &driven.screens[0];
-    find(screen, "Approval required: ExitPlanMode");
-    find(screen, "Tool ExitPlanMode requires user interaction");
+    let question = find(screen, "Review this implementation plan.");
+    let below = [
+        "1. Add the file",
+        "2. Test it",
+        "> Approve - Exit plan mode and start implementation.",
+        "Feedback - type what the plan should change",
+        "Enter confirms, Tab switches",
+    ];
+    for (offset, text) in below.iter().enumerate() {
+        assert!(
+            screen[question + 1 + offset].contains(text),
+            "{text} under the question:\n{}",
+            screen.join("\n")
+        );
+    }
+    assert!(
+        screen[question - 2].contains(" Plan "),
+        "{}",
+        screen.join("\n")
+    );
+    assert!(!screen.iter().any(|row| row.contains("Always allow")));
+    assert!(!screen.iter().any(|row| row.contains("{\"plan\"")));
     let third = request_messages(&driven.fetch, 2);
     let tool = &third[third.len() - 2];
     assert_eq!(
@@ -797,6 +871,128 @@ fn plan_mode_is_entered_reminded_approved_and_left() {
     assert_eq!(
         fs::read_to_string(plan_file).unwrap(),
         "1. Add the file\n2. Test it"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// Typed feedback denies ExitPlanMode with the source `plan_approval_feedback`: the model reads
+/// `The plan was not approved by the user.` and then the feedback as a user message in the
+/// same turn; plan mode stays on and the feedback shows as the user's prompt does.
+/// Pinned by lanes/t3/plan_review_probe.ts (`client feedback`, `settle feedback plan`).
+#[test]
+fn plan_feedback_reaches_the_model_as_a_user_message() {
+    let dir = scratch("plan-feedback");
+    let session = ChatSession::new(dir.to_str().unwrap());
+    let driven = drive_in(
+        &session,
+        vec![
+            tool_step("call_e", "EnterPlanMode", &json!({})),
+            tool_step(
+                "call_x",
+                "ExitPlanMode",
+                &json!({"plan": "1. Add the file\n2. Test it"}),
+            ),
+            answer_step("I will split step 2."),
+        ],
+        vec![Some(vec!["text:  Use smaller steps.", "return"])],
+    );
+    assert_eq!(driven.end, TurnEnd::Complete);
+    assert_eq!(driven.statuses, ["Feedback sent; plan mode stays on."]);
+    let third = request_messages(&driven.fetch, 2);
+    let tool = third
+        .iter()
+        .position(|message| message["tool_call_id"] == "call_x")
+        .expect("the result of ExitPlanMode");
+    assert_eq!(
+        message_text(&third[tool]),
+        "The plan was not approved by the user."
+    );
+    assert_eq!(third[tool + 1]["role"], "user");
+    assert_eq!(message_text(&third[tool + 1]), "Use smaller steps.");
+    assert_eq!(session.tui_mode(), CollaborationMode::Plan);
+    let rows = tool_rows(&driven.chat);
+    // The broker trims the answer (`normalizePlanApprovalAnswer`), the row shows the reason.
+    assert_eq!(
+        rows[1],
+        (
+            ToolPartStatus::Failed,
+            Some("Use smaller steps.".to_string())
+        )
+    );
+    assert!(!dir.join(".zcode/plans").exists());
+    // The feedback in the transcript, on the user's band, before the answer.
+    let screen = paint_screen(&driven.chat, &Ui::default());
+    let feedback = find(&screen, " Use smaller steps.");
+    assert!(feedback < find(&screen, "I will split step 2."));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// Escape declines the plan: ExitPlanMode is denied without a reason, the call after it in the
+/// same step is cancelled, and the turn ends without another request; plan mode stays on and the
+/// next turn's history carries both results. Pinned by lanes/t3/plan_review_probe.ts
+/// (`client decline`, `settle decline plan`, `batch after stop`).
+#[test]
+fn a_declined_plan_stops_the_turn_and_cancels_the_calls_after_it() {
+    let dir = scratch("plan-decline");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("notes.txt"), "hello\n").unwrap();
+    let session = ChatSession::new(dir.to_str().unwrap());
+    let read = json!({"file_path": dir.join("notes.txt").to_str().unwrap()}).to_string();
+    let two_calls = sse(&[
+        choice(
+            json!({"tool_calls": [
+                {"index": 0, "id": "call_x", "type": "function", "function": {"name": "ExitPlanMode", "arguments": json!({"plan": "1. Read"}).to_string()}},
+                {"index": 1, "id": "call_r", "type": "function", "function": {"name": "Read", "arguments": read}}
+            ]}),
+            None,
+        ),
+        choice(json!({}), Some("tool_calls")),
+    ]);
+    let driven = drive_in(
+        &session,
+        vec![tool_step("call_e", "EnterPlanMode", &json!({})), two_calls],
+        vec![Some(vec!["escape"])],
+    );
+    assert_eq!(driven.end, TurnEnd::Complete);
+    assert_eq!(driven.fetch.requests().len(), 2);
+    assert_eq!(driven.statuses, ["Plan declined; the turn stops."]);
+    assert_eq!(
+        tool_rows(&driven.chat),
+        [
+            (ToolPartStatus::Completed, None),
+            (
+                ToolPartStatus::Failed,
+                Some("Permission denied for ExitPlanMode".to_string())
+            ),
+            (
+                ToolPartStatus::Failed,
+                Some(
+                    "Tool cancelled because a previous tool result requested a turn stop."
+                        .to_string()
+                )
+            ),
+        ]
+    );
+    assert_eq!(session.tui_mode(), CollaborationMode::Plan);
+    let history = serde_json::to_value(driven.chat.history_messages()).unwrap();
+    let results: Vec<String> = history
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|message| message["role"] == "tool")
+        .map(|message| {
+            message["content"][0]["output"]["value"]
+                .as_str()
+                .unwrap_or("")
+                .to_string()
+        })
+        .collect();
+    assert_eq!(
+        results[1..],
+        [
+            "Permission denied for ExitPlanMode",
+            "Tool cancelled because a previous tool result requested a turn stop."
+        ]
     );
     let _ = fs::remove_dir_all(&dir);
 }
@@ -1072,6 +1268,232 @@ fn web_fetch_refuses_local_targets() {
     assert_eq!(
         tool_result(&driven.fetch, 2)["content"],
         json!("WebFetch requires a public hostname")
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// Skill on the screen over a scratch home and project (never the user's skill directories):
+/// the request prefix carries the listing as its own reminder between the system message and
+/// the context reminder; a call loads the home's alpha with its directory variables replaced,
+/// an unknown name fails with the adapter's text; no question is asked
+/// (lanes/t3/skill_probe.ts, `listing alpha gamma`, `handler alpha`, `handler missing` lines).
+#[test]
+fn skill_lists_and_loads_the_skills_of_a_scratch_home() {
+    let dir = scratch("skill");
+    let root = dir.to_str().unwrap().to_string();
+    for (path, content) in [
+        (
+            "home/.zcodium/skills/alpha/SKILL.md",
+            "---\nname: alpha\ndescription: Formats the build report\nwhen_to_use: \"When the user asks for a build report\"\n---\n\n# Alpha\n\nRun the script in ${ZCODE_SKILL_DIR}/run.sh, then read ${CLAUDE_SKILL_DIR}/notes.md.\nKeep ${OTHER_DIR} as it is.\n",
+        ),
+        (
+            "project/.zcode/skills/gamma/SKILL.md",
+            "---\nname: 'gamma'\ndescription: |\n  Line one\n    indented two\nlicense: MIT\n---\n\nGamma body line.\n",
+        ),
+    ] {
+        let file = dir.join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, content).unwrap();
+    }
+    // The project walk stops at the scratch directory.
+    fs::create_dir_all(dir.join(".git")).unwrap();
+    let skills = NodeSkillAdapter::new(NodeSkillAdapterOptions {
+        roots: SkillRootResolutionOptions {
+            home_directory: Some(format!("{root}/home")),
+            ..SkillRootResolutionOptions::default()
+        },
+        disabled_paths: Vec::new(),
+    });
+    let session = ChatSession::new(&format!("{root}/project")).with_skills(Arc::new(skills));
+    let tools = ChatTools::new(session.clone());
+    let prefix = request_prefix(PrefixInput {
+        env_info: &session.env_info,
+        model: "m",
+        current_date: "2026-12-01",
+        instructions: None,
+        custom_system_prompt: None,
+        tool_names: tools.names(),
+        skills: session.skill_outcome.as_ref(),
+    });
+    let texts: Vec<String> = prefix
+        .iter()
+        .map(|message| match message {
+            ModelMessage::System { content, .. } => format!("system {}", &content[..20]),
+            ModelMessage::User {
+                content: Content::Text(text),
+                ..
+            } => text.replace(&root, "<root>"),
+            other => panic!("an unexpected prefix message {other:?}"),
+        })
+        .collect();
+    assert_eq!(texts.len(), 3, "{texts:?}");
+    assert_eq!(texts[0], "system You are ZCode, an in");
+    assert_eq!(
+        texts[1],
+        "<system-reminder>\nThe following skills are available for use with the Skill tool:\n\n- alpha: Formats the build report - When the user asks for a build report (file: <root>/home/.zcodium/skills/alpha/SKILL.md)\n- gamma: Line one\n  indented two (file: <root>/project/.zcode/skills/gamma/SKILL.md)\n</system-reminder>"
+    );
+    assert!(texts[2].starts_with("<system-reminder>\nAs you answer the user's questions"));
+    let driven = drive_in(
+        &session,
+        vec![
+            tool_step("call_k", "Skill", &json!({"skill": "alpha"})),
+            tool_step(
+                "call_m",
+                "Skill",
+                &json!({"skill": "missing", "args": "--x"}),
+            ),
+            answer_step("Loaded."),
+        ],
+        Vec::new(),
+    );
+    assert!(driven.screens.is_empty());
+    assert_eq!(
+        tool_result(&driven.fetch, 1)["content"]
+            .as_str()
+            .unwrap()
+            .replace(&root, "<root>"),
+        "<skill_content name=\"alpha\">\n# Skill: alpha\n# Alpha\n\nRun the script in <root>/home/.zcodium/skills/alpha/run.sh, then read <root>/home/.zcodium/skills/alpha/notes.md.\nKeep ${OTHER_DIR} as it is.\nBase directory for this skill: <root>/home/.zcodium/skills/alpha\nRelative paths in this skill are relative to this base directory.\n</skill_content>"
+    );
+    assert_eq!(
+        tool_result(&driven.fetch, 2)["content"],
+        json!("Skill not found: missing")
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// The pids of the process group `pgid` that still live, from the process table (`pgrp`, the
+/// fifth field of /proc/<pid>/stat; zombies do not count).
+fn group_members(pgid: i64) -> Vec<i64> {
+    let mut members = Vec::new();
+    for entry in fs::read_dir("/proc").unwrap().flatten() {
+        let Ok(pid) = entry.file_name().to_string_lossy().parse::<i64>() else {
+            continue;
+        };
+        let Ok(stat) = fs::read_to_string(entry.path().join("stat")) else {
+            continue;
+        };
+        // After the command name in parentheses: state, ppid, pgrp, ...
+        let fields: Vec<&str> = stat
+            .rsplit_once(')')
+            .map_or("", |(_, rest)| rest)
+            .split_whitespace()
+            .collect();
+        if fields.get(2).and_then(|pgrp| pgrp.parse::<i64>().ok()) == Some(pgid)
+            && fields.first() != Some(&"Z")
+        {
+            members.push(pid);
+        }
+    }
+    members
+}
+
+/// Lane t2's R10, the coordinator's order: Escape and the screen's exit end every background
+/// command the screen started. Per case two tasks run on after the turn (one
+/// `run_in_background`, one moved to the background at its 300 ms time limit); the screen's
+/// Escape action (`ChatSession::stop_background_tasks`, called by the key handler) or exit
+/// action (`ChatSession::shut_down`, called when the screen leaves) runs, and every member of
+/// both process groups is gone from the process table within 4 s.
+#[test]
+fn escape_and_exit_end_the_process_groups_of_background_commands() {
+    for exit in [false, true] {
+        let dir = scratch(if exit { "bg-exit" } else { "bg-escape" });
+        let workspace = dir.join("ws");
+        fs::create_dir_all(&workspace).unwrap();
+        let mut env = BTreeMap::new();
+        env.insert(
+            "PATH".to_string(),
+            std::env::var("PATH").unwrap_or_default(),
+        );
+        env.insert("HOME".to_string(), dir.join("home").display().to_string());
+        env.insert("SHELL".to_string(), "/bin/bash".to_string());
+        let options = NodeExecutionAdapterOptions {
+            output_root_dir: Some(dir.join("out").display().to_string()),
+            cwd_capture_dir: Some(dir.join("cwd").display().to_string()),
+            process_env: Some(env),
+            ..NodeExecutionAdapterOptions::default()
+        };
+        let mut session = ChatSession::new(workspace.to_str().unwrap());
+        session.exec = ports_with(move || options.clone());
+        session.set_mode(CollaborationMode::Yolo);
+        let driven = drive_in(
+            &session,
+            vec![
+                tool_step(
+                    "call_a",
+                    "Bash",
+                    &json!({"command": "sleep 30", "run_in_background": true}),
+                ),
+                tool_step(
+                    "call_b",
+                    "Bash",
+                    &json!({"command": "echo part; sleep 30", "timeout": 300}),
+                ),
+                answer_step("Both run on."),
+            ],
+            Vec::new(),
+        );
+        assert!(driven.screens.is_empty(), "yolo asks nothing");
+        let execution = session.exec.execution.clone().unwrap();
+        let mut groups = Vec::new();
+        for request in [1, 2] {
+            let content = tool_result(&driven.fetch, request)["content"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            let rest = content
+                .strip_prefix("Command running in background with ID: ")
+                .unwrap_or_else(|| panic!("a background answer: {content}"));
+            let id = &rest[..rest.find('.').unwrap_or(rest.len())];
+            let snapshot = execution.get_background_task(id).unwrap().unwrap();
+            let pgid = snapshot
+                .pid
+                .expect("the root shell leads the task's process group");
+            assert!(!group_members(pgid).is_empty(), "group {pgid} of {id} runs");
+            groups.push(pgid);
+        }
+        let stopped = if exit {
+            session.shut_down()
+        } else {
+            session.stop_background_tasks()
+        };
+        assert_eq!(stopped.len(), 2, "exit={exit}");
+        let deadline = Instant::now() + Duration::from_secs(4);
+        for pgid in groups {
+            while !group_members(pgid).is_empty() {
+                assert!(
+                    Instant::now() < deadline,
+                    "exit={exit}: process group {pgid} survived: {:?}",
+                    group_members(pgid)
+                );
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        // Escape leaves the port open for the next turn; the screen's exit closes it.
+        assert!(session.stop_background_tasks().is_empty());
+        session.shut_down();
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+/// Without a skill port (every session a test builds with `ChatSession::new`) the Skill tool
+/// is still offered and fails as ZCodium's does without one (lanes/t3/skill_probe.ts,
+/// `handler no port`); the prefix has no listing.
+#[test]
+fn skill_without_a_port_fails_as_the_original() {
+    let dir = scratch("skill-off");
+    let session = ChatSession::new(dir.to_str().unwrap());
+    assert!(session.skill_outcome.is_none());
+    let driven = drive_in(
+        &session,
+        vec![
+            tool_step("call_k", "Skill", &json!({"skill": "alpha"})),
+            answer_step("No skills."),
+        ],
+        Vec::new(),
+    );
+    assert_eq!(
+        tool_result(&driven.fetch, 1)["content"],
+        json!("SkillPort is not configured for Skill tool")
     );
     let _ = fs::remove_dir_all(&dir);
 }

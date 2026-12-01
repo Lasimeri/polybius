@@ -221,6 +221,7 @@ mod tests {
         let panel = approval_panel(
             &ApprovalPrompt {
                 question_state: None,
+                plan_review: None,
                 request: request.clone(),
                 resolve: resolver,
                 selected_decision: selected,

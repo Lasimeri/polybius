@@ -1,6 +1,232 @@
 # Lane t3 status
 
-## BRIEF-2 Block B, first part (2026-11-30, in progress; WebFetch and ReadSessionContext)
+## BRIEF-4 (2026-12-01): plan review, prompt speed rows, message tools
+
+Parts 1 and 2 accepted by the coordinator (03:37). Part 3 DONE and tested; STOPPED AND REPORTED
+after it, as the brief says.
+
+Part 3, SendMessage and ReplyToChannel (2026-12-01):
+- What they can do on the screen: NOTHING REAL. The screen has no second agent and no bot
+  conversation, so no port is installed: every valid SendMessage call fails with the original's
+  `Subagent port is not configured for SendMessage` (configuration_error, not recoverable) and
+  every valid ReplyToChannel call with `Channel reply is unavailable`; the model and the row read
+  those texts. No mock delivers anything.
+- Probe lanes/t3/message_tools_probe.ts: the golden order and definitions (both equal; the one
+  non-ASCII character of each description: U+2014 in SendMessage, U+3001 in ReplyToChannel),
+  metadata, permission decisions in 7 mode combinations, both handlers without ports and with
+  recording ports, 9 SendMessage model texts, 8 ReplyToChannel session cases, the aborted case,
+  7 invalid inputs as call-runner.ts validates them (runtime issues passed on).
+- zc-core tool/handlers/send_message.rs and reply_to_channel.rs: whole ports (description,
+  provider and runtime schemas, entry, handler, SendMessage's model text formatter; ReplyToChannel's
+  owner lookup, `conversationInputIntent` before `inputIntent`, non-empty `sourceCommandId`, the
+  reply request). tool/types.rs: `ToolExecutionContext::subagent_port` and `topic_resource_port`
+  (None in `new`). Tests: send_message 2, reply_to_channel 1 (with test-double ports, zc-core only).
+- polybius chat_tools.rs: both registered; offer order now ends `Write, SendMessage,
+  ReadSessionContext, ReplyToChannel` (the golden request's: these three are not among the sorted
+  known names, so registration order places them). Test
+  `send_message_and_reply_to_channel_are_offered_decided_and_refuse_as_the_original`: golden
+  definitions, the 6 mode rows of decisions (SendMessage `mode.build.sessionState` in build and
+  edit, `mode.yolo` in guarded and yolo, denied in plan mode; ReplyToChannel
+  `tool.channelReply.preapproved`, `mode.yolo` in guarded and yolo), both refusals through
+  `ChatTools::execute`, 5 invalid-input texts equal to the original's.
+- Deviations: (1) a ReplyToChannel part the strict union rejects: the original validates the
+  provider schema first (unknown type: `invalid_value` at `parts.0.type`; a text part without
+  text passes it and the handler fails with the shortened union error); the screen validates the
+  runtime schema only and lists the union's issues (`invalid_union`). Measured on 2 of 7 pinned
+  invalid inputs; fixing it needs the executor's JSON Schema validation
+  (`validateJsonSchemaValue`, `projectInitialModelValidationIssues`) and errors/error_payload.rs,
+  both unported. (2) The original throws plain `Error`s in ReplyToChannel (result type `Error`);
+  the port uses `tool_execution_failed` with the same messages. (3) SendMessage passes no model
+  and no model override to the port, and both handlers build the trace from the context's trace
+  fields (no `traceContext` in the context). (4) ReplyToChannel's output schema is the tool JSON
+  Schema of `channel_reply_result_schema`, not `z.toJSONSchema` (not model-visible, not compared).
+- Final checks: `x mine -p polybius` 0 diagnostics, whole build 0 errors 0 warnings;
+  `x clippy-mine` 0 findings in zc-core and polybius; tests zc-core 160/160, zc-tui 28/28,
+  polybius 114/114 (lib 63, agent_loop 4, approval 22, bash_tool 16 (lane t2's), file_tools 3,
+  home_file 3, tools 3).
+
+Final checks (after lane t2's files compiled again): `x mine -p polybius` 0 diagnostics, whole
+build 0 errors 0 warnings; `x clippy-mine` 0 findings in zc-core, zc-tui, polybius; `x fmt-mine`
+applied; tests zc-core 156/156, zc-tui 28/28, zc-adapters 113/113, polybius 110/110 (lib 62,
+agent_loop 4, approval 22, bash_tool 13 (lane t2's), file_tools 3, home_file 3, tools 3), 0 failed,
+0 ignored. `chat_tools::tests::the_todo_question_and_plan_definitions_are_the_golden_ones` now
+expects lane t2's TaskOutput and TaskStop between Skill and TodoRead (the golden request's order).
+
+Part 1, the plan review of ExitPlanMode: DONE and tested.
+- A DELIBERATE USE OF THE ORIGINAL'S DESKTOP PATH in the terminal interface: the original's TUI
+  approves ExitPlanMode like any tool (one cut line of JSON); the screen asks the question of the
+  protocol broker (bootstrap/src/zcode-protocol/interaction-broker.ts
+  `requestExitPlanModeApproval`): header "Plan", "Review this implementation plan.", one option
+  "Approve" ("Exit plan mode and start implementation."), typed text = feedback, anything else a
+  decline; no standing grant.
+- Probe lanes/t3/plan_review_probe.ts (runs the broker with a fake protocol context, core's
+  turn-control.ts, errors.ts `createPermissionErrorResult`, tool-result.ts, batch-runner.ts
+  `executeToolSchedule`): the request params, 11 client answers, 6 v4 answers, 10 settle cases,
+  the workflow, automation and terminal controls, the calls after a stop.
+- zc-core tool/executor/turn_control.rs: whole port of turn-control.ts (4 functions, 3 texts),
+  2 tests. tool/types.rs: `ToolExecutionResult::follow_up_user_input`,
+  `ToolExecutionFollowUpUserInput`, `ToolExecutionError::reason_source` (types.ts fields).
+- zc-tui app_model.rs: `PlanReviewState`, `PlanReviewChoice`, `ApprovalPrompt::plan_review`
+  (the four zc-tui constructions set `None`; app_permission's requester stays the original's).
+- polybius chat_approval.rs: the broker's plan path ported (`exit_plan_mode_approval_question`,
+  `plan_approval_response_to_broker_result`, `normalizePlanApprovalAnswer`,
+  `normalizeAnswerValue`) because zc-bootstrap is not this lane's (REQUESTS item 8);
+  `with_plan_review` (ScreenPrompter's queue callback attaches the review to an ExitPlanMode
+  prompt), `fit_plan_review`, `plan_view_rows` (terminal rows minus 22, at least 3),
+  `plan_review_key` (Up/Down a row, PgUp/PgDn a page, Tab/Shift+Tab switch, typing and paste into
+  the feedback, Backspace, Ctrl+U, Enter answers the highlighted choice, an empty feedback only
+  hints, Esc declines), the panel (question, plan rows, `plan rows a-b of n` when cut, Approve,
+  the feedback field, help row). ScreenPrompter keeps the reason source of a feedback denial
+  (`ToolPermissionAnswer::DenyWithFeedback`).
+- polybius chat_tools.rs: every permission denial goes through `denied_outcome`
+  (createPermissionErrorResult's fields, then `with_plan_exit_denied_turn_stop` and
+  `with_workflow_refine_denied_follow_up`, as call-runner.ts); `ToolOutcome` carries
+  `turn_control` and `follow_up`.
+- polybius chat_agent.rs: after a stopping result the later calls of the step fail with
+  `Tool cancelled because a previous tool result requested a turn stop.` and the turn ends
+  `Complete` (Stopped when the cancel fired); follow-up inputs (trimmed, non-empty) become
+  `PartChange::FollowUp` after the step's results and the loop sends the next request.
+  chat_parts.rs `PartKind::FollowUp`: a user message after the tool results, a `real_user` entry
+  for the reminder rules; chat_tool_view draws it as the user's band (chat_view `user_rows`).
+- chat.rs: draw fits the review; keys and paste go to it while it is the first prompt.
+- Not ported: a stop and a follow-up from the same step (two ExitPlanMode calls in one step): the
+  original moves the input to the next turn's queue; the screen drops it (named in chat_agent).
+  The v4 answer path (`allowOnce`/`allowAlways`/`freeText`) is pinned by the probe but has no
+  screen counterpart (the screen answers as the protocol client does).
+- Read from source, not run by the probe: the steer of the feedback becomes a plain real user
+  message (steering.ts `createRuntimeUserEntry(buildUserContentFromTurn(input))`).
+- Tests: zc-core turn_control 2 (`plan_exit_denials_follow_up_or_stop_as_the_original`,
+  `workflow_limit_and_terminal_controls_are_the_originals`); polybius chat_approval 2
+  (`the_plan_review_answers_as_the_original_broker`: 11 answers; `the_plan_review_scrolls_edits_
+  and_answers`: fit 4 of 10 rows at 26 terminal rows and 40 columns, the painted rows and roles,
+  scroll, page, Tab, hint, typing, Backspace, Ctrl+U, paste, feedback, approve, typed "approve",
+  decline, no review for Write); tests/approval.rs 3 (`plan_mode_is_entered_reminded_approved_
+  and_left` now on the review panel; `plan_feedback_reaches_the_model_as_a_user_message`;
+  `a_declined_plan_stops_the_turn_and_cancels_the_calls_after_it`: 2 requests only, the Read
+  after ExitPlanMode cancelled, both results in the next turn's history).
+- Deviations kept: the review's keys, texts of the panel, help row and status lines are the
+  screen's (the original's desktop client draws its own); `Feedback - type what the plan should
+  change`, `plan rows a-b of n`, `Plan approved.`, `Feedback sent; plan mode stays on.`,
+  `Plan declined; the turn stops.`, `Type what the plan should change, or choose Approve.`.
+  The feedback is drawn as the user's band inside the reply.
+- What to type on a live model: `/mode plan` (or Shift+Tab to plan), ask for a plan; when the
+  model calls ExitPlanMode the review appears: arrows/PgUp/PgDn scroll, Enter approves, typing
+  then Enter sends feedback (the model revises in the same turn), Esc declines (turn ends).
+
+Part 2, the prompt speed rows (THE COORDINATOR'S DECISION, not a port): DONE.
+- chat_state.rs: `PROMPT_RATE_MIN_TOKENS` = 512; `PromptWork { tokens, ms, rate }` with
+  `value()` (`136 new in 2.4 s` under 512, else `564.7 tok/s`; `~` marks this side's estimate),
+  `pace()` (the time or the rate, where the count is already shown), `time()`;
+  `Reply::prompt_work()` from the same sources as before (server progress: new tokens and its
+  time; server timings: tokens and rate, time = tokens / rate; else the new tokens over the wait
+  until the first event), `prompt_live_work()`; `prompt_speed()` and `prompt_live()` now derive
+  from them.
+- chat_view.rs: sidebar row `prompt speed` shows `work.value()`; the status row of a finished
+  reply (`speeds_label`) `prompt 136 new in 2.4 s  gen ...`; while streaming (`live_badge`) the
+  pre-answer forms `prompt 300/400  0.6 s`, `prompt ~100 tokens  1.5 s` and after the first
+  piece `prompt <value>`.
+- Test `chat_view::tests::prompt_speed_rows_show_count_and_time_under_512_new_tokens` (painted
+  140x40 screens): 136 tokens at 136/2.4 tok/s -> sidebar `prompt speed 136 new in 2.4 s`, no
+  `tok/s`, status `prompt 136 new in 2.4 s  gen 20.0 tok/s`; 8,848 at 564.72 -> `564.7 tok/s`
+  in both; 511 -> `511 new in 1.0 s`; 512 -> `512.0 tok/s`; no timings, 59 new tokens, first
+  event at 1.1 s -> `~59 new in 1.1 s`; live progress 300/400 in 0.6 s, 2,000/6,000 in 4 s,
+  live estimates of 100 and 1,000 tokens.
+
+## Coordinator's list of 2026-12-01 03:12 (in progress; part 1 accepted as d757650)
+
+1. R10 (done): `ChatSession::stop_background_tasks()` (Escape: `App::interrupt` calls it after
+   cancelling the turn) and `ChatSession::shut_down()` (background tasks stopped, then the
+   execution port closed; `chat::run` calls it after the loop ends, whether by quit or by a
+   terminal error). Test tests/approval.rs
+   `escape_and_exit_end_the_process_groups_of_background_commands`: two background tasks per
+   case (`run_in_background`; a command over its 300 ms limit), their process groups have live
+   members in /proc before, none within 4 s after (3.81 s for both cases). Not covered by a
+   test: the key press itself (the App needs a terminal); the handler calls the tested method.
+1b. The user's decision of 2026-12-01 (coordinator, 03:12): in yolo mode (the original's
+   guarded) a line the shell parser cannot read does not ask; lane t2 removed
+   `safety.bash.unread-command`. Lane t3: the doc comments of `SessionGate` and
+   `bash_runtime_capability` no longer mention it; `the_four_modes_decide_as_the_original` gained
+   two rows pinned by lanes/t3/bash_rules_probe.ts (`rm -rf "build`, unterminated quote:
+   guarded `allow` by `mode.yolo`, build `ask mode.build.highRisk`). No help or status text
+   promised a question for such lines ("dangerous commands still ask" stays true for the lines
+   the parser reads). The only test expecting the old rule is lane t2's tests/bash_tool.rs.
+2. Plan approval panel: NOT STARTED (stopped for context). Findings to build on:
+   - The original's terminal UI has no plan review: tui/src/app-approval.ts
+     `previewPermissionInput` shows `JSON.stringify(input)` cut at 120 cells
+     (app-approval-panel.tsx `APPROVAL_PREVIEW_MAX_CELLS`), which is what the screen shows now.
+   - The plan review is the protocol broker's (bootstrap/src/zcode-protocol/interaction-broker.ts
+     `requestExitPlanModeApproval`): the input goes along as `input` (its `plan` field), one
+     question "Review this implementation plan." with header "Plan" and one option "Approve"
+     ("Exit plan mode and start implementation."), free text as feedback, anything else a
+     decline. No standing grant: v4 maps both `allowOnce` and `allowAlways` to the approval.
+   - Results (`planApprovalResponseToBrokerResult`): approve = allow; feedback = deny with
+     `reason: <feedback>`, `reasonSource: "plan_approval_feedback"`; decline = deny.
+   - Core (tool/executor/turn-control.ts `withPlanExitDeniedTurnStop`, errors.ts): in plan mode a
+     feedback deny gives the model `EXIT_PLAN_DENIED_BY_USER_MESSAGE` and the feedback becomes a
+     follow-up user message (`followUpUserInput`, steer); a plain deny stops the turn after the
+     result (`turnControl.reason = "plan_exit_denied"`, `stopTurnAfterResult`).
+   - To pin by probe before building: the two message constants, the broker's
+     permission options for ExitPlanMode, and what the screen's turn loop does with a stopped
+     turn and a follow-up input.
+3. Prompt speed rows: NOT STARTED.
+4. SendMessage, ReplyToChannel: NOT STARTED.
+
+## BRIEF-3 part 1 (2026-12-01, done and reported: Skill, R5b, R8, the /mode gap)
+
+Final checks: `x mine -p polybius` 0 diagnostics (whole build 0 errors, 0 warnings);
+`x clippy-mine` 0 findings in zc-adapters, zc-core, polybius; `x fmt-mine` applied; tests
+zc-adapters 113/113, zc-core 143/143, zc-tui 28/28, polybius 104/104 (0 failed, 0 ignored).
+
+The /mode gap (done): `chat_view::command_panel` sizes its name column to the longest listed
+name plus 2 columns, at least 9 (the `/` list's field, which leaves 2 after `/memory`), so the
+`/` list paints as before and every mode description starts 2 columns after `/mode guarded`.
+Test: `chat_view::tests::the_mode_list_the_input_title_and_the_sidebar_show_the_mode` at 110
+columns (each mode row `<name padded to 15><description>`, `/mode guarded  yolo: Full`,
+`/clear   clear the conversation`, `> /memory  `). Deviation kept: the original's mode panel
+right-aligns the description after a flexible gap (app-mode-suggestion-panel.tsx); the brief
+asks for the `/` list's column, which this is.
+
+Predecessor's half-written files, decided per file:
+- KEPT as left: zc-adapters skills/roots.rs, skills/scan.rs (line by line equal to roots.ts,
+  scan.ts), zc-core tool/handlers/skill.rs (handler, entry, test), tool/types.rs
+  (`ToolExecutionContext::skill_port`), chat_tools.rs doc comments (R5b already corrected).
+- KEPT AND REPAIRED: zc-adapters skills/index.rs: a lone quote scalar (`description: '`) is
+  empty as in `slice(1, -1)` (was accepted as `'`); a root's namespace name wins over the plugin
+  alias (spread last); an empty plugin id is left out; the test fixture no longer falls back to
+  `std::env::temp_dir` (/tmp); `localeCompare` is a 95-entry ICU table pinned by
+  lanes/t3/skill_order_probe.ts (was code-point order of punctuation: `a-b` before `a_b`,
+  `a.b` before `a:b`, both wrong). Same table in zc-core context/sections/skills.rs.
+- Probe lanes/t3/skill_probe.ts extended (fixture lanes/t3/scratch/skills-fixture gained
+  project/.zcode/skills/quoted, plugin/.zcode-plugin/plugin.json, plugin/skills/delta):
+  `plugin` lines, `decide` lines (Skill allowed in all seven mode combinations:
+  mode.build.readOnly, mode.plan.readOnly, mode.yolo).
+- Screen (done, tested: chat_tools `skill_is_decided_as_the_original`, golden definition and
+  offer order in `the_todo_question_and_plan_definitions_are_the_golden_ones`; tests/approval.rs
+  `skill_lists_and_loads_the_skills_of_a_scratch_home`, `skill_without_a_port_fails_as_the_original`):
+  `ChatSession::skills` / `skill_outcome`,
+  `with_skills(port)` (discovers in the start directory; `reset()` discovers again),
+  `discover_skills_for_context` (failure: empty outcome plus `skill_scan_failed`),
+  `PrefixInput::skills` into `ContextBuilderConfig::skills`; chat.rs starts the screen with
+  `NodeSkillAdapter` over the real home; `ChatSession::new` has no skills (no test reads the
+  user's skill directories); ChatTools registers `skill_tool_entry()` and gives every call
+  `skill_port`.
+- R8: not hooked up, by the user's order (tool-wide "always allow").
+- Offer order now: AskUserQuestion, Bash, Edit, EnterPlanMode, ExitPlanMode, Glob, Grep, Read,
+  Skill, TodoRead, TodoWrite, WebFetch, Write, ReadSessionContext (then the memory tools).
+- Requests 6 (SkillMetadata key order, zc-contracts) and 7 (one shared ICU collation helper) in
+  lanes/t3/REQUESTS.md.
+- Not ported (named in the module texts): `recordSkillTelemetryMetadata` (no telemetry);
+  the trace context of the discovery; node's error texts for file errors (the port gives the
+  operating system's); ICU's placement of accented letters (non-ASCII sorts after ASCII).
+- Not verified: a live model calling Skill on the real screen (no rack, by rule); the user's
+  real skill directories were never read by any test.
+- Next: part 2 (SendMessage, ReplyToChannel) only after the coordinator answers.
+
+## BRIEF-2 Block B, first part (2026-11-30, done and reported; WebFetch and ReadSessionContext)
+
+Final checks: `x mine` 0 diagnostics in zc-core, zc-tui, zc-adapters, polybius (whole build 0);
+`x clippy-mine` 0 findings; tests zc-core 139/139, zc-tui 28/28, zc-adapters 108/108,
+polybius 100/100.
 
 Coordinator's two settles from Block A, done:
 - Todos stay in memory for the screen's run (`ChatSession::todos`, `ScreenTodoStore`). The

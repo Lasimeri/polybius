@@ -2,13 +2,15 @@
 //! the command registry generated from `@withfig/autocomplete` 2.692.3 (subcommands and options
 //! of about 1,900 executables), used to find a stable command prefix for permission rules.
 //!
-//! NOT EMBEDDED YET: the data. The original's table is one line of 1.9 MB; it belongs in a JSON
-//! file beside this module, read with `include_str!`, which lane t2 cannot create (the file is
-//! outside its list; REQUESTS.md R7 gives the extraction command). Until then
-//! `bash_command_registry_node` finds no executable: the permission policy then derives a stable
-//! prefix only from its own overrides (`python -m`, `npm run`, `make`, `docker compose`, cloud
-//! CLIs), and saved prefix rules of other executables match the raw command only. The parser
-//! of the registry's JSON shape is complete and tested on a sample in the tests.
+//! The data is the original's table as JSON (`bash_command_registry.json` beside this module,
+//! 1,906,184 bytes, the object literal of the original's line 9, extracted by the coordinator),
+//! embedded with `include_str!` (+1,908,736 bytes of release binary, measured).
+//!
+//! A lookup needs one entry, and every Bash result asks for one (the safe command name of its
+//! telemetry), so the table is not parsed as a whole: the first lookup indexes the top-level
+//! object with one byte scan (key -> span of its value), and a node is parsed from its span when
+//! it is first asked for. The test compares every lazily parsed node with the full parse
+//! (`parse_bash_command_registry`).
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -36,16 +38,123 @@ pub struct BashCommandRegistryNode {
     pub children: Vec<BashCommandRegistryNode>,
 }
 
-/// The registry as JSON (`BASH_COMMAND_REGISTRY`); empty until the data file exists (see the
-/// module text).
-const BASH_COMMAND_REGISTRY_JSON: &str = "{}";
+/// The registry as JSON (`BASH_COMMAND_REGISTRY`).
+const BASH_COMMAND_REGISTRY_JSON: &str = include_str!("bash_command_registry.json");
 
-/// `BASH_COMMAND_REGISTRY[name]`.
+/// One top-level entry: where its value lies in the JSON text, and the node once parsed.
+struct RegistryEntry {
+    span: (usize, usize),
+    node: OnceLock<Option<BashCommandRegistryNode>>,
+}
+
+fn registry_index() -> &'static HashMap<String, RegistryEntry> {
+    static INDEX: OnceLock<HashMap<String, RegistryEntry>> = OnceLock::new();
+    INDEX.get_or_init(|| {
+        index_registry(BASH_COMMAND_REGISTRY_JSON)
+            .expect("the embedded registry is the original's table")
+            .into_iter()
+            .map(|(name, start, end)| {
+                let entry = RegistryEntry {
+                    span: (start, end),
+                    node: OnceLock::new(),
+                };
+                (name, entry)
+            })
+            .collect()
+    })
+}
+
+/// `Object.hasOwn(BASH_COMMAND_REGISTRY, name)`.
+pub fn has_bash_command_registry_entry(name: &str) -> bool {
+    registry_index().contains_key(name)
+}
+
+/// The number of executables in the registry.
+pub fn bash_command_registry_len() -> usize {
+    registry_index().len()
+}
+
+/// `BASH_COMMAND_REGISTRY[name]` (own keys only: `Object.hasOwn` in the original).
 pub fn bash_command_registry_node(name: &str) -> Option<&'static BashCommandRegistryNode> {
-    static REGISTRY: OnceLock<HashMap<String, BashCommandRegistryNode>> = OnceLock::new();
-    REGISTRY
-        .get_or_init(|| parse_bash_command_registry(BASH_COMMAND_REGISTRY_JSON).unwrap_or_default())
-        .get(name)
+    let entry = registry_index().get(name)?;
+    entry
+        .node
+        .get_or_init(|| {
+            let (start, end) = entry.span;
+            let value: Value =
+                serde_json::from_str(&BASH_COMMAND_REGISTRY_JSON[start..end]).ok()?;
+            parse_node(&value).ok()
+        })
+        .as_ref()
+}
+
+/// The top-level entries of a registry JSON text: (name, value start, value end), in text
+/// order (a repeated key: the later entry wins, as in the parsed object).
+fn index_registry(json: &str) -> Result<Vec<(String, usize, usize)>, String> {
+    let bytes = json.as_bytes();
+    let skip = |mut at: usize| {
+        while bytes.get(at).is_some_and(u8::is_ascii_whitespace) {
+            at += 1;
+        }
+        at
+    };
+    let mut at = skip(0);
+    if bytes.get(at) != Some(&b'{') {
+        return Err("the registry is not an object".to_string());
+    }
+    let mut entries = Vec::new();
+    at = skip(at + 1);
+    if bytes.get(at) == Some(&b'}') {
+        return Ok(entries);
+    }
+    loop {
+        let key_end = end_of_value(bytes, at)?;
+        let raw_key = &json[at..key_end];
+        let key: String = serde_json::from_str(raw_key).map_err(|error| error.to_string())?;
+        at = skip(key_end);
+        if bytes.get(at) != Some(&b':') {
+            return Err("a key is not followed by a colon".to_string());
+        }
+        let start = skip(at + 1);
+        let end = end_of_value(bytes, start)?;
+        entries.push((key, start, end));
+        at = skip(end);
+        match bytes.get(at) {
+            Some(b',') => at = skip(at + 1),
+            Some(b'}') => return Ok(entries),
+            _ => return Err("an entry is not followed by a comma or the end".to_string()),
+        }
+    }
+}
+
+/// The end of the JSON value (string, array, object or scalar) that starts at `start`.
+fn end_of_value(bytes: &[u8], start: usize) -> Result<usize, String> {
+    let truncated = || "the registry text ends inside a value".to_string();
+    let mut at = start;
+    let mut depth = 0usize;
+    loop {
+        match *bytes.get(at).ok_or_else(truncated)? {
+            b'"' => {
+                at += 1;
+                loop {
+                    match *bytes.get(at).ok_or_else(truncated)? {
+                        b'\\' => at += 2,
+                        b'"' => break,
+                        _ => at += 1,
+                    }
+                }
+            }
+            b'[' | b'{' => depth += 1,
+            b']' | b'}' if depth > 0 => depth -= 1,
+            b',' | b']' | b'}' if depth == 0 => return Ok(at),
+            byte if depth == 0 && byte.is_ascii_whitespace() => return Ok(at),
+            _ => {}
+        }
+        at += 1;
+        if depth == 0 && matches!(bytes.get(start), Some(b'"' | b'[' | b'{')) {
+            return Ok(at);
+        }
+    }
 }
 
 /// The registry from its JSON text: `{ name: [names, options, flags, children] }`.
@@ -123,6 +232,40 @@ mod tests {
         assert_eq!(query.names, ["query"]);
         assert!(query.options[1].takes_value && !query.options[0].takes_value);
         assert!(parse_bash_command_registry("[]").is_err());
-        assert!(bash_command_registry_node("git").is_none());
+    }
+
+    /// The lazy index answers as the full parse for every entry; the timings of both are
+    /// printed (`./x test -p zc-core --release --lib embedded_registry -- --nocapture`).
+    #[test]
+    fn the_embedded_registry_is_the_originals_table() {
+        let micros = |started: std::time::Instant| started.elapsed().as_micros();
+        let started = std::time::Instant::now();
+        let full = parse_bash_command_registry(BASH_COMMAND_REGISTRY_JSON)
+            .expect("the embedded registry parses");
+        let full_parse = micros(started);
+        let started = std::time::Instant::now();
+        let index = index_registry(BASH_COMMAND_REGISTRY_JSON).expect("the registry indexes");
+        let index_scan = micros(started);
+        let started = std::time::Instant::now();
+        let git = bash_command_registry_node("git").expect("git is registered");
+        let first_lookup = micros(started);
+        eprintln!(
+            "registry: full parse {full_parse} us, index scan {index_scan} us, \
+             first lookup of git (index + node) {first_lookup} us"
+        );
+        // Coordinator's count of the extracted table (jq): 707 top-level commands.
+        assert_eq!(
+            (full.len(), index.len(), bash_command_registry_len()),
+            (707, 707, 707)
+        );
+        assert_eq!(&full["git"], git);
+        for (name, node) in &full {
+            assert_eq!(bash_command_registry_node(name), Some(node), "{name}");
+        }
+        assert_eq!(full["-"].flags, 1);
+        assert!(has_bash_command_registry_entry("zoxide"));
+        assert!(!has_bash_command_registry_entry("toString"));
+        assert_eq!(index_registry("{}"), Ok(Vec::new()));
+        assert!(index_registry(r#"{"a":[1,"x\"y",{"b":[]}] "c":1}"#).is_err());
     }
 }

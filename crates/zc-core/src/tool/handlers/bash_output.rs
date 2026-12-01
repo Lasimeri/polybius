@@ -350,11 +350,11 @@ mod tests {
                 "stdoutBytes":6,"stderrBytes":0,"interrupted":false,"isImage":false,
                 "noOutputExpected":false})
         );
-        // The original names the command "echo" (in the public command registry); the registry
-        // lookup comes with stage 3 and reports "other" until then.
+        // The original names the command "echo" (in the public command registry; its
+        // classifySafeCommandIdentity("echo hello") is {"count":1,"name":"echo"}).
         assert_eq!(
             perf(&output),
-            r#"{"detail":{"kind":"command","command":{"runMs":12,"noOutputMs":12,"exitCode":0,"timedOut":false,"outputBytes":6,"category":"other","name":"other","count":1,"status":"completed","hash":"5924c5a73954bba4"}}}"#
+            r#"{"detail":{"kind":"command","command":{"runMs":12,"noOutputMs":12,"exitCode":0,"timedOut":false,"outputBytes":6,"category":"other","name":"echo","count":1,"status":"completed","hash":"5924c5a73954bba4"}}}"#
         );
     }
 
@@ -476,7 +476,7 @@ mod tests {
         assert_eq!(output.no_output_expected, Some(true));
         assert_eq!(
             perf(&output),
-            r#"{"detail":{"kind":"command","command":{"runMs":12,"firstOutputMs":3,"noOutputMs":3,"exitCode":0,"timedOut":false,"outputBytes":11,"category":"other","name":"other","count":1,"status":"completed","hash":"95a1fac76bc5ba37"}}}"#
+            r#"{"detail":{"kind":"command","command":{"runMs":12,"firstOutputMs":3,"noOutputMs":3,"exitCode":0,"timedOut":false,"outputBytes":11,"category":"other","name":"cd","count":1,"status":"completed","hash":"95a1fac76bc5ba37"}}}"#
         );
 
         let hints = ExecutionResult {

@@ -10,13 +10,24 @@
 //! - `OutputPersistenceMode` is the contract's `ExecutionPersistOutput`.
 //! - `PreparedChildSpawn.spawnOptions` is reduced to what a child of `zc_rt::child` takes: the
 //!   working directory and the whole environment.
-//! - NOT YET PORTED (lane t2, stage 2, background commands): `BackgroundTaskRecord`,
-//!   `InternalExecutionRunOptions` (its lifecycle hooks), `BashBackgroundLifecycleMode`,
-//!   `BashBackgroundLifecycleResult`.
+//! - `InternalExecutionRunOptions` is [`RunHooks`]: of its members a Bash run uses
+//!   `bashLifecycle.isBackgrounded` and `bashLifecycle.onExit`. NOT PORTED (they act on piped
+//!   generic executions only, which the screen never sends to the background):
+//!   `onPersistedLimit`, `shouldStopOnPersistedLimit`, `sharePersistedOutputLimitAcrossStreams`,
+//!   `shouldRetainExecutionAfterRootExit`; `bashLifecycle.onBackgrounded` (it restarts the
+//!   output-limit watchdog, which here runs for the whole run anyway); `preparedBashOutput` and
+//!   `onOutputEncodingResolved` (the run prepares its own file; the legacy encoding is Windows
+//!   only).
+//! - `BackgroundTaskRecord` keeps its snapshot behind a lock and its completion as a latch.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-use zc_rt::Clock;
+use zc_contracts::interfaces::execution_port::{
+    BackgroundExecutionSnapshot, BackgroundExecutionStartResult, ExecutionResult,
+};
+use zc_rt::cancel::CancelGuard;
+use zc_rt::latch::Latch;
+use zc_rt::{CancelToken, Clock};
 use zc_shared::runtime_env::EnvRecord;
 
 use super::bash_file_output::BashFileOutput;
@@ -104,6 +115,51 @@ impl std::fmt::Debug for NodeExecutionAdapterOptions {
             .field("cwd_capture_dir", &self.cwd_capture_dir)
             .finish()
     }
+}
+
+/// `BackgroundTaskRecord`: a background execution, its state and how to stop it.
+pub struct BackgroundTaskRecord {
+    /// The state (`BackgroundExecutionSnapshot` fields of the record).
+    pub(crate) snapshot: Mutex<BackgroundExecutionSnapshot>,
+    /// The session of the request's trace.
+    pub(crate) session_id: Option<String>,
+    /// A Bash command (one merged output file).
+    pub(crate) is_bash: bool,
+    /// Set once the record is finalized (`completion`).
+    pub(crate) completion: Latch,
+    /// Stops the execution (`controller`).
+    pub(crate) controller: CancelToken,
+    /// The link to the caller's cancellation until the task is in the background
+    /// (`externalAbort`).
+    pub(crate) external_abort: Mutex<Option<CancelGuard>>,
+}
+
+/// `BashBackgroundLifecycleMode`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BashBackgroundLifecycleMode {
+    /// `explicit`: the call asked for the background.
+    Explicit,
+    /// `auto_on_timeout`: moved there when the time limit passes.
+    AutoOnTimeout,
+}
+
+/// `BashBackgroundLifecycleResult`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BashBackgroundLifecycleResult {
+    /// `{ kind: "foreground", result }`
+    Foreground(Box<ExecutionResult>),
+    /// `{ kind: "backgrounded", task }`
+    Backgrounded(BackgroundExecutionStartResult),
+}
+
+/// The lifecycle hooks of one run (`InternalExecutionRunOptions`, see the module text).
+#[derive(Clone, Default)]
+pub struct RunHooks {
+    /// `bashLifecycle.isBackgrounded`: a Bash run that is in the background gets no progress
+    /// watch.
+    pub is_backgrounded: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+    /// `bashLifecycle.onExit`: the root process of a Bash run exited.
+    pub on_exit: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 /// Why a running execution is stopped.

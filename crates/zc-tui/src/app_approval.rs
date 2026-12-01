@@ -490,6 +490,7 @@ mod tests {
             let (resolver, deferred) = zc_rt::deferred();
             let mut queue = vec![ApprovalPrompt {
                 question_state: None,
+                plan_review: None,
                 request,
                 resolve: resolver,
                 selected_decision: ApprovalDecision::Deny,

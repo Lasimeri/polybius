@@ -5,10 +5,9 @@
 //! Differences from the TypeScript: `toFailure` takes the error's message (a spawn error's
 //! `cause` is not kept: an `io::Error` is no JSON value); `emit` calls the callback directly
 //! (it is synchronous here).
-//! NOT YET PORTED (lane t2, stage 2, background commands): `ensureBackgroundOutputFiles`,
-//! `normalizeBashBackgroundLifecycleForegroundResult`, `capForegroundArtifactStream` and
-//! `normalizeBashBackgroundOutputLimitResult`; the stream normalisation below is the part a
-//! foreground run uses (no artifact budget).
+//! The background normalisers (`ensureBackgroundOutputFiles`,
+//! `normalizeBashBackgroundLifecycleForegroundResult`, `capForegroundArtifactStream`,
+//! `normalizeBashBackgroundOutputLimitResult`) are at the end of the `impl`.
 
 use zc_contracts::interfaces::execution_port::{
     ExecutionEvent, ExecutionFailure, ExecutionFailureType, ExecutionPersistOutput,
@@ -19,6 +18,152 @@ use super::bash_file_output::{BashFileOutput, diagnose_lost_bash_output};
 use super::execution_adapter_types::ExitState;
 use super::execution_utils::format_timeout_duration;
 use super::node_execution_adapter_base::{NodeExecutionAdapterBase, persist_output_of};
+
+impl NodeExecutionAdapterBase {
+    /// `ensureBackgroundOutputFiles`: every output file exists (mode 0600, appended to).
+    pub(crate) fn ensure_background_output_files(
+        &self,
+        paths: &super::execution_adapter_types::ExecutionOutputPaths,
+    ) -> std::io::Result<()> {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut seen: Vec<&String> = Vec::new();
+        for path in [
+            &paths.output_path,
+            &paths.stdout_persisted_output_path,
+            &paths.stderr_persisted_output_path,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if seen.contains(&path) {
+                continue;
+            }
+            seen.push(path);
+            if let Some(parent) = std::path::Path::new(path).parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .mode(0o600)
+                .open(path)?;
+        }
+        Ok(())
+    }
+
+    /// `normalizeBashBackgroundLifecycleForegroundResult`: a lifecycle run that finished in the
+    /// foreground keeps only the artifacts its original request asked for.
+    pub(crate) fn normalize_bash_background_lifecycle_foreground_result(
+        &self,
+        mut result: ExecutionResult,
+        paths: &super::execution_adapter_types::ExecutionOutputPaths,
+        original_max_artifact_bytes: Option<i64>,
+        original_persist_output: ExecutionPersistOutput,
+    ) -> ExecutionResult {
+        result.stderr = normalize_lifecycle_foreground_stream(
+            std::mem::replace(&mut result.stderr, empty_stream()),
+            paths.stderr_persisted_output_path.as_deref(),
+            original_max_artifact_bytes,
+            original_persist_output,
+        );
+        result.stdout = normalize_lifecycle_foreground_stream(
+            std::mem::replace(&mut result.stdout, empty_stream()),
+            paths.stdout_persisted_output_path.as_deref(),
+            original_max_artifact_bytes,
+            original_persist_output,
+        );
+        result
+    }
+
+    /// `normalizeBashBackgroundOutputLimitResult`.
+    pub(crate) fn normalize_bash_background_output_limit_result(
+        &self,
+        result: ExecutionResult,
+        persisted_limit_reached: bool,
+    ) -> ExecutionResult {
+        if !persisted_limit_reached {
+            return result;
+        }
+        ExecutionResult {
+            status: ExecutionStatus::Cancelled,
+            exit_code: Some(137),
+            timed_out: false,
+            cancelled: true,
+            error: Some(failure(
+                ExecutionFailureType::OutputLimit,
+                "Background command killed: output file exceeded 5GB".to_string(),
+            )),
+            ..result
+        }
+    }
+}
+
+/// `normalizeBashBackgroundLifecycleForegroundStream`.
+fn normalize_lifecycle_foreground_stream(
+    stream: ExecutionStreamResult,
+    path: Option<&str>,
+    original_max_artifact_bytes: Option<i64>,
+    original_persist_output: ExecutionPersistOutput,
+) -> ExecutionStreamResult {
+    let should_keep_artifact = match original_persist_output {
+        ExecutionPersistOutput::Always => stream.artifact_path.is_some(),
+        ExecutionPersistOutput::OnTruncate => stream.truncated,
+        ExecutionPersistOutput::None => false,
+    };
+    // A Bash command keeps its whole file; only piped executions apply an artifact budget.
+    if should_keep_artifact && original_max_artifact_bytes.is_none() {
+        return stream;
+    }
+    if should_keep_artifact
+        && let Some(max_bytes) = original_max_artifact_bytes
+        && max_bytes > 0
+    {
+        return cap_foreground_artifact_stream(stream, path, max_bytes);
+    }
+    if let Some(path) = path {
+        // Best effort, as the original's `rm(path, { force: true })`.
+        let _ = std::fs::remove_file(path);
+    }
+    if stream.artifact_path.is_none()
+        && stream.artifact_bytes.is_none()
+        && stream.artifact_truncated.is_none()
+    {
+        return stream;
+    }
+    ExecutionStreamResult {
+        artifact_bytes: None,
+        artifact_path: None,
+        artifact_truncated: None,
+        ..stream
+    }
+}
+
+/// `capForegroundArtifactStream`: the artifact file is cut to `max_bytes`.
+fn cap_foreground_artifact_stream(
+    stream: ExecutionStreamResult,
+    path: Option<&str>,
+    max_bytes: i64,
+) -> ExecutionStreamResult {
+    let Some(path) = path else {
+        return stream;
+    };
+    if stream.artifact_bytes.is_none_or(|bytes| bytes <= max_bytes) {
+        return stream;
+    }
+    let cut = std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .and_then(|file| file.set_len(max_bytes as u64));
+    if cut.is_err() {
+        // A failed cut must not hold up a finished command; the real artifact facts stay.
+        return stream;
+    }
+    ExecutionStreamResult {
+        artifact_bytes: Some(max_bytes),
+        artifact_truncated: Some(true),
+        ..stream
+    }
+}
 
 /// The fields of [`NodeExecutionAdapterBase::create_result`].
 pub(crate) struct ResultParts {
