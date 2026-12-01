@@ -231,6 +231,8 @@ pub trait BackgroundControl: Send + Sync {
     fn take_background_task_notices(&self) -> Vec<BackgroundTaskNotice>;
     /// Calls `wake` after each notice is queued (from the tracker's thread).
     fn set_background_task_notice_wake(&self, wake: Arc<dyn Fn() + Send + Sync>);
+    /// Calls `admit` with each notice as it is queued, its ledger id given, before the wake.
+    fn set_background_task_notice_admission(&self, _admit: NoticeAdmission) {}
     /// The session's runtime task registry.
     fn task_registry(&self) -> Arc<dyn RuntimeTaskRegistry>;
     /// Queues a notice and wakes the screen (the runtime's `enqueueBackgroundTaskNotification`;
@@ -254,6 +256,26 @@ pub struct BackgroundTaskNotice {
     /// The tool that started the task (`Bash`; none for a subagent's notice, as the runner
     /// queues it).
     pub tool_name: Option<String>,
+    /// The notice's `originMeta` in the original's key order (`backgroundSource`, `title`,
+    /// `workId`: background-tasks.ts for a command, subagent/runner.ts for an agent).
+    pub origin_meta: Option<Value>,
+    /// The ledger id (`runtime_command_<n>`, `createRuntimeCommandId`), given when the notice
+    /// is queued; empty before.
+    pub ledger_id: String,
+}
+
+/// The admission of a queued notice to the session-input ledger (the store's
+/// `admit_background_notice`, set by the screen with
+/// [`ExecPorts::set_background_task_notice_admission`]).
+pub type NoticeAdmission = Arc<dyn Fn(&BackgroundTaskNotice) + Send + Sync>;
+
+/// `{ backgroundSource, title, workId }` of a notice, in the original's key order.
+pub fn notice_origin_meta(background_source: &str, title: &str, work_id: &str) -> Value {
+    serde_json::json!({
+        "backgroundSource": background_source,
+        "title": title,
+        "workId": work_id,
+    })
 }
 
 /// Why a child's notices were sealed (`BackgroundTaskNotificationSealReason`).
@@ -431,6 +453,16 @@ impl ExecPorts {
         }
     }
 
+    /// Admits every notice to the session-input ledger as it is queued (ZCodium's
+    /// `enqueueBackgroundTaskNotification` writes the ledger row at once; the screen passes
+    /// `ScreenStore::notice_admission(session id)`). The store then writes the notice's
+    /// `originMeta` and marks the row promoted when the notice is delivered.
+    pub fn set_background_task_notice_admission(&self, admit: NoticeAdmission) {
+        if let Some(control) = &self.background_control {
+            control.set_background_task_notice_admission(admit);
+        }
+    }
+
     /// Registers the stop of the session's background subagents: TaskStop on a `local_agent`
     /// task calls it, and so do Escape and exit ([`ExecPorts::cancel_background_tasks`]).
     pub fn set_subagent_task_stop(&self, stop: Arc<dyn SubagentTaskStop>) {
@@ -480,15 +512,18 @@ impl ExecPorts {
         let Some(title) = title else {
             return false;
         };
+        let title = if title.is_empty() {
+            task_id.to_string()
+        } else {
+            title
+        };
         control.queue_notice(BackgroundTaskNotice {
             task_id: task_id.to_string(),
             text: text.to_string(),
-            title: if title.is_empty() {
-                task_id.to_string()
-            } else {
-                title
-            },
+            origin_meta: Some(notice_origin_meta("subagent", &title, task_id)),
+            title,
             tool_name: None,
+            ledger_id: String::new(),
         });
         true
     }
@@ -696,15 +731,14 @@ impl ExecPorts {
         let result = result.filter(|_| written)?;
         if claimed {
             let title = result.description.trim_matches(is_js_whitespace);
+            let title = if title.is_empty() { task_id } else { title };
             control.queue_notice(BackgroundTaskNotice {
                 task_id: task_id.to_string(),
                 text: notice,
-                title: if title.is_empty() {
-                    task_id.to_string()
-                } else {
-                    title.to_string()
-                },
+                title: title.to_string(),
                 tool_name: None,
+                origin_meta: Some(notice_origin_meta("subagent", title, task_id)),
+                ledger_id: String::new(),
             });
         }
         Some(result)
@@ -767,11 +801,19 @@ fn sealed_command_notice(
 struct NoticeQueue {
     notices: Mutex<Vec<BackgroundTaskNotice>>,
     wake: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    admit: Mutex<Option<NoticeAdmission>>,
 }
 
 impl NoticeQueue {
-    /// `enqueueBackgroundTaskNotification`: queues the notice, then wakes the screen.
-    fn push(&self, notice: BackgroundTaskNotice) {
+    /// `enqueueBackgroundTaskNotification`: gives the notice its ledger id
+    /// (`createRuntimeCommandId`), queues it, admits it to the session-input ledger
+    /// (`saveSessionInput`, status admitted), then wakes the screen.
+    fn push(&self, mut notice: BackgroundTaskNotice) {
+        notice.ledger_id = crate::chat_store::next_runtime_command_id();
+        let admit = lock(&self.admit).clone();
+        if let Some(admit) = admit {
+            admit(&notice);
+        }
         lock(&self.notices).push(notice);
         let wake = lock(&self.wake).clone();
         if let Some(wake) = wake {
@@ -843,6 +885,13 @@ impl LazyExecutionAdapter {
                     }
                 }),
                 enqueue_background_task_notification: Some(Arc::new(move |request| {
+                    let origin_meta = request.origin_meta.as_ref().map(|origin| {
+                        let source = serde_json::to_value(origin.background_source)
+                            .ok()
+                            .and_then(|value| value.as_str().map(str::to_string))
+                            .unwrap_or_default();
+                        notice_origin_meta(&source, &origin.title, &origin.work_id)
+                    });
                     notices.push(BackgroundTaskNotice {
                         task_id: request.task_id,
                         text: request.text,
@@ -851,6 +900,8 @@ impl LazyExecutionAdapter {
                             .map(|origin| origin.title)
                             .unwrap_or_default(),
                         tool_name: Some(request.tool_name),
+                        origin_meta,
+                        ledger_id: String::new(),
                     });
                     Ok(())
                 })),
@@ -1312,6 +1363,10 @@ impl BackgroundControl for LazyExecutionAdapter {
 
     fn set_background_task_notice_wake(&self, wake: Arc<dyn Fn() + Send + Sync>) {
         *lock(&self.notices.wake) = Some(wake);
+    }
+
+    fn set_background_task_notice_admission(&self, admit: NoticeAdmission) {
+        *lock(&self.notices.admit) = Some(admit);
     }
 
     fn task_registry(&self) -> Arc<dyn RuntimeTaskRegistry> {

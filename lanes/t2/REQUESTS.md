@@ -1,5 +1,242 @@
 # Lane t2 requests (files lane t2 does not own)
 
+## 2026-12-01 (tenth brief: compaction stage 1, parts 1 and 2a BUILT; R23b part A callable now)
+
+### R23b, part A (lane t3: chat.rs, chat_agent.rs, chat_view.rs, main/option parsing) what exists
+Everything named is in `crate::chat_compact` and tested (lanes/t2/STATUS.md "Brief 10").
+Part B (the `compact(...)` call, rows, reopen) follows when lane t2 builds the host and store side.
+1. Option (D6.1): `--context-window N` and `POLYBIUS_CONTEXT_WINDOW=N`, parsed by
+   `chat_compact::parse_context_window_option(text) -> Result<u64, String>` (decimal digits,
+   > 0; the Err text is the message to print). The window for every check:
+   `chat_compact::context_window(option, Conversation::context_window())` (option, else n_ctx,
+   else 200,000). Test: "0", "+5", "8k" refused; "8192" -> 8192.
+2. Commands: in chat.rs, before the prompt path, `chat_compact::parse_compact_command(line)`:
+   `None` = a normal prompt; `Some(instructions)` = a `/compact` command turn (also `/compress`,
+   `/COMPACT`, "/compact\tfoo"; "/compactx" stays a prompt). Queued like a prompt while a turn
+   runs. Input history records the line (`records_slash_command`), no message row (probe A3).
+3. Check before every model request (turn_loop): one `chat_compact::CompactPolicy` per
+   `ChatSession` (failures persist across turns), `policy.begin_turn()` at turn start, then
+   `policy.decide(DecideInput { history: &request_messages, window, max_output: --max-tokens,
+   last_answer: Some(LastAnswerUsage { message_index, input_tokens, output_tokens, total_tokens })
+   of the newest answer in that history whose usage the endpoint reported })`; after a
+   compaction pass `last_answer: None` until the next answer (the original clears kept usage).
+   `Decision.rapid_refill_blocked` -> fail the turn with `chat_compact::rapid_refill_error_text()`.
+   `Decision.compact` -> compaction (part B); then `policy.record_success()` or, unless cancelled,
+   `policy.record_failure()` (the turn goes on with the old history). After each finished tool
+   batch `policy.tool_batch_done()`.
+4. Overflow: a failed request whose message `chat_compact::is_context_overflow(&message)` accepts
+   and `policy.take_reactive_attempt()` returns true -> reactive compaction (part B), then the
+   same request again; a second overflow in that step fails the turn with
+   `zc_core::runtime::methods::compact_active_helpers::MODEL_CONTEXT_EXCEEDED_FINISH_MESSAGE`
+   ("Model request exceeded the provider context window.", probe C3).
+5. Screen texts: `chat_compact::COMPACTING_STATUS`, `COMPACTED_STATUS`, `COMPACT_FAILED_STATUS`
+   on the status row; the separator row `chat_compact::separator_row(status, attempt,
+   max_attempts, command, content_width)` (failed/interrupted end with " | Ctrl-R to retry
+   /compact"; D6.6: Ctrl-R re-sends that command). Test: width 80 completed = 27 dashes,
+   " Context compressed ", 27 dashes.
+
+## 2026-12-01 (sixth brief: compaction DESIGN only; nothing to build before the coordinator answers)
+
+### R23a (coordinator) ownership for the compaction port
+zc-core `crates/zc-core/src/compact/{policy,manual,prompt,rounds,index}.rs` (one-line skeletons in
+the t1 and t3 lists) and zc-tui `crates/zc-tui/src/app_compact_timeline.rs` (t3 list): move to lane
+t2, or lane t3 ports them (decision D6.8 in lanes/t2/STATUS.md).
+
+### R23b (lane t3: chat.rs, chat_agent.rs, chat_state.rs, chat_parts.rs, chat_view.rs, chat_session.rs)
+The screen's calls, once the coordinator accepts the design (STATUS.md "Brief 6", pinned by
+lanes/t2/compact_probe.ts):
+1. chat.rs: `/compact [instructions]` and `/compress` through `chat_compact::parse_compact_command`;
+   a command turn (`chat_agent::run_compact_turn`), queued like a prompt while a turn runs.
+2. chat_agent::turn_loop: before every model request `CompactPolicy::decide` (window
+   `Conversation::context_window`, `--max-tokens`, the last answer's input + output tokens); on
+   `compact` run `chat_compact::compact` and continue with its history; on a request error that
+   `chat_compact::is_context_overflow` accepts, once per model step, a reactive compaction and the
+   same request again; `tool_batch_done` after each finished tool batch (rapid-refill breaker).
+3. chat_state.rs: `Item::Compaction` (the separator row; `history_messages` starts at the last
+   completed one with its messages); chat_parts.rs: a mid-turn marker in `PartList` so
+   `model_messages` starts there; reset the reminder history and the read-file state.
+4. chat_view.rs: the separator row (`chat_compact::separator_row`), status texts "Compressing
+   context...", "Conversation compacted.", "Context compression failed.", the meter =
+   truePostCompactTokenCount until the next answer.
+5. Children run through the same loop (no `/compact` for a child).
+
+## 2026-12-01 (ninth brief, part 2 BUILT: R22 for the screen; R21 of lane t3 answered)
+
+### R22 (lane t3: chat_agent.rs, chat.rs, chat_session.rs) checkpoints, /rewind, /fork
+All in `crate::chat_store`, tested on scratch roots (lanes/t2/STATUS.md "Brief 9, part 2 build").
+Snapshots go to `store.artifact_root()` = `session_artifact_root(db path)` (`~/.zcodium/cli/
+artifacts` for the default database; D9.1) and are never deleted (D9.2).
+1. Taking: right after `recorder.tool_settled(id, &result)` (or `tool_settled_with`) of every
+   call: `recorder.workspace_checkpoint(&result)` (returns `Some(checkpoint id)` only for a
+   successful Write or Edit result; nothing for others). Screen: nothing drawn.
+2. `/rewind` without argument: the original TUI opens a selection "Rewind To Checkpoint" of
+   `store.list_checkpoints(&session_id, 50)` (newest first; primary = `preview` or "message
+   <short id>", meta "1 file | <time>", command `/rewind <checkpointId>`; empty: "No workspace
+   checkpoints are available yet."). Until a selection panel exists, a notice listing them, or
+   `store.rewind_status(&session_id)` ("Latest checkpoint: <id> (1 file). Run /rewind latest to
+   restore workspace files from it." / "No workspace checkpoint is available yet.").
+3. `/rewind latest` and `/rewind <id>`: a control turn: `let mut recorder =
+   store.begin_turn(&session_id); let answer = recorder.rewind(&facts, target)` (`None` for
+   `latest`); `recorder.turn_ended(TurnOutcome::Completed)`; record the input history (`Prompt`,
+   as today); show `answer` (`Err(message)`: a file write failed; show it). Answers: "Rewound
+   workspace to checkpoint <id>: restored 1 file." plus " Refused <path>: the file changed after
+   the checkpoint." per refused file (D9.3); "Checkpoint <id> was not found." The model reads the
+   rewind notice saved in the session (load it into the conversation as the other reminders).
+4. `/fork` without argument: selection "Fork From Checkpoint" as 2. `/fork <id>` / `/fork latest`:
+   `store.fork_from_checkpoint(&facts, target)` -> `ForkAnswer { session_id, text, files }`; show
+   `text`, then switch the screen to `session_id` as `/resume` does (`store.load`), as the
+   original's `forkApp`. `Err(text)`: show it, stay. Test (agent_loop.rs, scratch root): a Write
+   turn, then `/rewind latest` removes the created file; after a hand edit, it refuses.
+5. D9.2 display (later): `store.snapshot_usage(Some(&session_id))` / `snapshot_usage(None)` ->
+   `SnapshotUsage { count, bytes }`, read only.
+
+### Answer to lanes/t3/REQUESTS.md R21 (subagent responses): BUILT
+`recorder.subagent_message(&facts, &block, &SubagentMessageIds { response_id, agent_id,
+agent_type, child_session_id, child_tool_call_id, parent_tool_call_id }, mid_turn)`: mid-turn
+(today's `reminder(facts, "subagent_message", body)` place) with `true`; the idle turn whose
+input is `TurnInput::SubagentMessage` with `false`, in place of a prompt (it becomes the next
+step's parent). On reopen the idle one is a `RestoredItem::Reply` whose FIRST part is
+`RestoredPart::Reminder { source: "subagent_message", body }` (restore it as
+`Item::SubagentMessage`); the mid-turn one a Reminder inside the reply. If you prefer a
+`RestoredItem::SubagentMessage` variant, say so: adding it breaks your exhaustive match in
+chat_state.rs, so it must land together with your arm.
+
+## 2026-12-01 (ninth brief: part 1 BUILT, calls R20 8.-9.; part 2 waits for D9.1-D9.4)
+
+### R20, continued (lane t3: chat_agent.rs, chat_session.rs, chat.rs)
+Everything named exists in `crate::chat_store` and is tested on scratch databases (lanes/t2/STATUS.md
+"Brief 9, part 1").
+8. R17b, the screen side (with lane t3's R17b on `ToolExecutionResult`). Where a call settles
+   (today `recorder.tool_settled(id, &result)`): `recorder.tool_settled_with(id, &result,
+   &ToolResultFields { serialization, display, read_file_state, perf })`, each `Option<Value>` in the
+   original's shape (STATUS names them); `tool_settled` stays for results without them. On resume:
+   `loaded.read_file_states()` (oldest first) into the session's read-file state, and
+   `RestoredTool::display` for a reopened diff box. `RestoredPart::Tool` now holds a
+   `Box<RestoredTool>` (field access unchanged). Screen: a reopened session shows the diff boxes and
+   an Edit right after resume needs no fresh Read. Test (agent_loop.rs): a Write turn, reopen, the
+   restored tool's `read_file_state.path` is the written file.
+9. Queued prompts. When a prompt is queued behind a running turn: `let id =
+   store.admit_queued_prompt(&session_id, recorder.turn_id(), &text)` (keep `id` with the queued
+   item). When it becomes the next turn: `recorder.queued_prompt(&facts, &text, &id)` in place of
+   `user_prompt`. When the user takes it back into the input box or removes it:
+   `store.settle_queued_prompt(&session_id, &id, QueuedPromptEnd::UserRemoved)`; dropped because
+   the running turn was cancelled or failed: `TurnCancelled` / `TurnFailed`. Rows left admitted at
+   exit are discarded by the next `load` (nothing to call). Screen: nothing new. Test: queue one
+   prompt during a scripted turn; after it ran, `session_input` has one row
+   `sendText|queue|promoted` whose `promoted_message_id` is the second prompt's message.
+
+## 2026-12-01 (eighth brief: pieces 1, 2, 3, 5 BUILT; the calls are R20 4.-7., R21)
+
+### R20, continued (lane t3: chat.rs, chat_agent.rs, chat_session.rs, chat_subagent.rs)
+Everything named exists in `crate::chat_store` / `crate::chat_tools_exec` and is tested on scratch
+databases (chat_store tests listed in lanes/t2/STATUS.md "Brief 8").
+4. Notice ledger. Wherever the session's `ExecPorts` gets its wake (chat.rs:106), and again when
+   the session id changes (`/new`, resume): `exec.set_background_task_notice_admission(
+   store.notice_admission(&session_id))`. Nothing else changes: `task_notice` and
+   `reminder("task_notification", ..)` keep their signatures and now write the bare text,
+   `originMeta`, the launching turn's anchor and the promotion; `ScreenStore::load` sweeps rows left
+   admitted. Screen: nothing new. Test (agent_loop.rs, scratch store): a background Bash ends while
+   idle; `session_input` has one row `backgroundNotification|queue|promoted` whose
+   `promoted_message_id` is the notice message, and that message's `metadata.originMeta` is
+   `{"backgroundSource":"bash","title":"<description>","workId":"<task id>"}`.
+5. Generated title. Right after `recorder.user_prompt(..)`: `if let Some(seed) =
+   recorder.take_title_seed() { thread::spawn(move || store.generate_session_title(&seed, ask)) }`
+   (do not wait for it; the turn goes on). `ask(&TitleRequest) -> Result<TitleAnswer, String>`: one
+   non-streamed chat completion at the screen's endpoint with `request.model_id`, the two
+   `request.messages` WITH their roles (system, user: `EndpointModel::generate_text` sends every
+   message as a user message, so it cannot be used as is), no tools, max tokens
+   `min(request.max_output_tokens, --max-tokens)`, cancelled after `request.timeout_ms`; the answer's
+   text, finish reason, tool-call count and usage. A transport error is `Err(message)`. Screen:
+   nothing drawn; `/resume` lists the generated title. Test: a scripted provider that answers
+   `{"title":"Probe generated title"}` to a request whose first message is
+   `SESSION_TITLE_SYSTEM_PROMPT`; after the turn, `list_sessions` gives that title, and a prompt
+   under 10 code points asks nothing.
+6. Subagent child session (chat_subagent.rs). At the child's start:
+   `store.begin_child_session(&child_facts, &parent_session_id, &format!("zcode-{agent_type}"),
+   &prompt)` (child_facts.session_id = `ScreenStore::child_session_id(agent_id)`, the id lane t3
+   already makes). The child's turn: `let mut recorder = store.begin_turn(&child_id)` and the same
+   recorder calls as a main turn (user_prompt, steps, tools, turn_ended). SendMessage to an agent not
+   running in this run: `store.load_child(&parent_session_id, &agent_id)` gives the child's saved
+   conversation (`LoadedSession.items`), then `begin_child_session` (writes nothing again) and its
+   turns as above. `store.child_sessions(parent)` lists a parent's children. Screen: nothing new.
+   Test: a foreground Agent call in agent_loop.rs; the scratch db has a `subagent_child` row whose
+   parent is the session, messages with agent `zcode-general-purpose`, a model usage row with query
+   source `subagent`.
+7. Project mode (coordinator decision of brief 8). At start, when none of `--mode`, `--yolo`,
+   `POLYBIUS_MODE` was given: `store.project_mode(&cwd)` is the start mode. After every mode change
+   (F5, `/mode`, `/yolo`, entering and leaving plan): `store.save_project_mode(&start_directory,
+   mode)` with the mode the session is now in. Screen: the screen opens in the project's last mode.
+   POINT FOR THE COORDINATOR: the original saves every mode, so the screen's yolo switch (stored as
+   `guarded`) would then come back at the next start in that project. Test: save plan, a new screen
+   on the same scratch db and cwd starts in plan; with `--mode build` it starts in build.
+
+### R21 (lane t3: chat_approval.rs, chat_session.rs) NOT TO BE MADE BEFORE THE USER DECIDES
+Making "always allow in this project" permanent. Store side built and tested
+(`project_settings_are_stored_as_the_original`): `store.allow_tool_in_project(&start_directory,
+tool)` writes the original's row `{"version":1,"allow":[{"toolName":"<tool>"}]}` (scope project,
+namespace permission, key ruleset; duplicates dropped); `store.project_rules(&cwd)` reads it (at
+start, into the run's grant set); `store.remove_tool_from_project(&cwd, tool)` drops it (no
+counterpart in the original's TUI). Today the grant lasts for the run by the user's order.
+
+### R18b status: the ignored test exists
+`chat_store::tests::rows_are_byte_equal_in_key_order` (`#[ignore]`), expected orders verified on the
+original's rows with json_each: prompt `role,time,agent,modelSelection,contextSnapshot,semantics,
+anchor,tools,model`; notice `role,time,agent,metadata,modelSelection,semantics,anchor,source,
+synthetic,tools,visibility,model`; tool part `type,callID,declarationIndex,tool,metadata,state`.
+Run today with `--include-ignored`: fails on the prompt (port: `...,modelSelection,tools,semantics,
+anchor,model`). After the field order change in `UserMessageInfo` and `ToolPart`, remove the
+`#[ignore]`.
+
+## 2026-12-01 (seventh brief: the whole database, part 2 partly built; the calls are R20)
+
+### R20 (lane t3: chat_agent.rs, chat.rs, chat_session.rs) usage, input history, delete
+Everything named exists in `crate::chat_store` and is tested on scratch databases (chat_store tests
+listed in lanes/t2/STATUS.md "Brief 7, part 2"). Nothing new is drawn on the screen.
+1. Usage. After `begin_turn`: `recorder.set_tool_metadata(<every offered entry>.map(|e| &e.metadata))`.
+   Where the stream's FinishStep is read (chat_agent.rs, `saver.finish = Some(..)`):
+   `recorder.model_request_ended(Some(&reason), Some(&usage), &UsageEnd::Completed)` (without it
+   `step_finished` writes the row later and its duration includes the step's tools). A model call
+   that fails: `UsageEnd::Failed { error_type: "Error", code: None, message, retryable: None }`
+   (Escape needs nothing: `turn_ended(Interrupted)` cancels the open request). The approval
+   prompter: `recorder.tool_permission(id, ToolPermissionStep::Requested)` when it asks,
+   `Resolved { allowed }` with the answer, `Denied` for a denial. Test (agent_loop.rs, scratch
+   store): after a turn with a TodoWrite call, `model_usage` has one row per step (query_source
+   main_turn), `tool_usage` one row (status completed, approval none), `turn_usage` one row.
+2. Input history. A prompt that starts a turn: `store.record_input_history(&cwd, &session_id,
+   &text, InputHistoryKind::Prompt)`; a prompt queued behind a running turn: `SteeredInput`; a typed
+   slash command: `SlashCommand` (all but `/login` with an API key). Up/Down beyond the run's own
+   list: `store.recall_previous_input_history(&cwd, skip)` (skip 0 = newest). Test: two prompts,
+   a new ScreenStore on the same file recalls them newest first.
+3. Delete (no command in the original's TUI; its protocol server's deleteSession): only if the
+   coordinator wants a `/delete <id>`: `store.delete_session(id)`.
+
+### R18b (owner of zc-contracts interfaces/session_store_port.rs) field order for byte-equal rows
+Measured on the inventory probe's real rows (json_each order) against chat_store's scratch rows:
+- user prompt message `data`: original `role, time, agent, modelSelection, contextSnapshot,
+  semantics, anchor, tools, model`; port `role, time, agent, modelSelection, tools, semantics,
+  anchor, model` -> in `UserMessageInfo` move `context_snapshot` after `model_selection` and
+  `tools` after `anchor`.
+- synthetic user message (notices, reminders): original `role, time, agent, metadata,
+  modelSelection, semantics, anchor, source, synthetic, tools, visibility, model` (R18 lists the
+  port's order) -> `metadata` first, then model selection, semantics, anchor, source, synthetic,
+  tools, visibility.
+- tool part `data`: original `type, callID, declarationIndex, tool, metadata, state`; port `..., tool,
+  state, metadata` -> in `ToolPart` put `metadata` before `state`. The tool state's own order
+  (`status, input, output, title, metadata, time`) already matches.
+The ignored byte-order test asked by the brief is NOT written yet (lane t2 stopped on context).
+
+### R17b (owner of zc-core tool/types.rs, lane t3's handlers) what ToolExecutionResult must carry
+- `serialization: Option<Value>` (`{ returnedBytes, originalBytes, truncated, ... }`, set by the
+  result-persistence formatter): usage `output_bytes`/`truncated` and the completed part's
+  `metadata.serialization`.
+- `display: Option<Value>` (file diffs of Write/Edit, Bash's display): the completed part's
+  `metadata.display`, the reopened diff box.
+- `read_file_state: Option<Value>` (Read, Write, Edit: path, mtime, range): the completed part's
+  `metadata.readFileState`, restored on resume (the original restored 2 in the inventory run).
+- `perf: Option<Value>` (`detail.command.exitCode` for Bash): usage `exit_code`.
+Lane t2's store side for these (save + restore) is NOT built yet; today the usage row takes the
+UTF-8 length of the model text and `output.exitCode`.
+
 ## 2026-12-01 (R-AGENT-2 in the store BUILT, the calls are R15b)
 
 ### R15b (lane t3, addition to R15: chat_agent.rs, chat.rs) the agent listing and two tool states

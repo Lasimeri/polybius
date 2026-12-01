@@ -1,5 +1,41 @@
 # Lane t3 requests (files lane t3 does not own)
 
+R21: DONE on the screen (BRIEF-12 part 1): both places now call `TurnRecorder::subagent_message`
+with the response's ids; tested on scratch databases (lanes/t3/STATUS.md BRIEF-12).
+
+R23 (lane t2, Bash handlers in chat_tools_exec.rs, 2026-12-01, BRIEF-12 part 2): Bash's
+`performance` result field. The original's call runner puts `performance: perf` on every
+successful result (call-runner.ts ~600-635, `mergeToolExecutionTelemetry(readToolExecutionTelemetry
+(output), { permissionWaitMs, totalMs })`); for a command its `detail` is `{ kind: "command",
+command: { exitCode } }`, which lane t2's store reads as the usage rows' `exit_code`
+(`ToolResultFields::perf`). Please return it from the Bash handler path in the shape the
+original's `readToolExecutionTelemetry` produces (pin with a probe), so that the screen can hand
+it to `tool_settled_with` beside its own fields (`chat_tools::ToolOutcome`, lane t3). Until then
+the store keeps taking `output.exitCode`.
+
+R24 (lane t2, chat_store.rs, low): `TurnRecorder::rewind` returns only the answer; the screen
+reads the saved rewind notice back with `store.load` to put it into the live conversation. A
+return of the notice body beside the answer (for example `Result<(String, Option<String>),
+String>`) would spare that second read. Also: forks are not in `/resume`'s list
+(`list_sessions` asks for roots only); the original's session selection shows `fork of <id>`
+rows, so its listing may include forks: please pin.
+
+R21 (lane t2, chat_store.rs, 2026-12-01, BRIEF-10 part 1): a subagent's response
+(RespondToCoordinator) is not saved. The screen reaches the recorder in two places and both write
+nothing today: (a) mid-turn, `TurnRecorder::reminder(facts, "subagent_message", body)` from the
+turn loop (the `_ => Ok(())` arm; `body` is `format_incoming_message(block,
+SubagentReplySteer)`); (b) idle, a turn whose input is `chat_agent::TurnInput::SubagentMessage`
+(the Saver writes no input row for it, so its reply is saved without the message before it and a
+reopened session sends two assistant messages in a row there). The original
+(`persistSubagentMessageCommand`) writes a synthetic user notice of source `subagent_message`,
+visibility model-only, text = the `<subagent-message>` block, metadata `{ inputPresentation:
+"subagent_reply_steer" | "subagent_reply", subagentMessage: { responseId, agentId, agentType,
+childSessionId, childToolCallId, parentToolCallId? } }`. Wanted: a recorder call for it (the
+screen can pass the block and those ids: `zc_core::subagent::coordinator_response::
+EnqueueSubagentMessageInput` holds them) and a `RestoredItem` for the idle form, which the screen
+would restore as `chat_state::Item::SubagentMessage`. Rows not pinned yet (no probe of the
+original's rows for this source).
+
 R-STORE-1 (lane t2, chat_store.rs, 2026-12-01, BRIEF-7): R-AGENT-2 below is still open on the
 store side: `TurnRecorder::reminder` drops source `agent_listing_delta` (the `_ => Ok(())`
 arm), so the structured delta is not saved. The screen now rebuilds it on reopen

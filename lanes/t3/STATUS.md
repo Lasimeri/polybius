@@ -1,5 +1,612 @@
 # Lane t3 status
 
+## BRIEF-12 (2026-12-01): checkpoints, /rewind and /fork on the screen; result fields
+
+### Part 1: R22 and the R21 calls (DONE)
+
+Tests (7 new; agent_loop 38 -> 45; every database, snapshot and workspace beside the test
+executable under `checkpoint_scratch/` or `session_scratch/`; the real turn loop, scripted model):
+- `sessions::checkpoints::a_write_is_checkpointed_listed_and_rewound_and_the_model_reads_the_notice`:
+  one checkpoint after a Write (preview = the prompt, 1 file, 1 snapshot); bare `/rewind` and
+  `/fork` lists; `/rewind status` (t2 probe C3 text); `/rewind checkpoint_nope` (C6); `/rewind
+  latest` removes the created file (C4 text); the next request carries the 9-line rewind notice
+  between the last answer and the prompt (P4); a reopened session sends the same history and
+  reminder history.
+- `..::a_file_changed_after_its_checkpoint_is_refused_and_left_as_it_is`: `restored 0 files.
+  Refused <path>: the file changed after the checkpoint.`, file untouched; `/fork` refuses it too.
+- `..::fork_switches_to_a_new_session_whose_next_request_carries_the_copied_conversation`: two
+  Write turns, `/fork latest`: answer + `Switched to forked session <id>.`, the screen's session
+  is the fork (parent id = the old one), the checkpoint's file deleted, the earlier file kept;
+  the fork's next request carries turn 1 whole and turn 2's prompt, not turn 2's answer.
+- `..::without_saving_there_is_no_rewind_and_no_fork_and_message_rewinds_are_named`: four
+  commands answer CHECKPOINTS_NEED_SAVE; a message rewind answers MESSAGE_REWIND_NOT_PORTED;
+  empty list text; 12 `parseRewindCommand` cases.
+- `subagents::background::messages::a_subagents_write_is_checkpointed_in_its_own_session`: the
+  child has the 1 checkpoint (preview = its prompt), the parent none (`No workspace checkpoint is
+  available yet.`), snapshots 1 / 0; threads proven ended.
+- `subagents::background::responses::a_saved_parents_mid_turn_response_is_saved_with_its_ids_and_reopened`
+  and `..::a_saved_parents_idle_response_is_its_turns_input_and_reopened`: one saved
+  `subagent_message` row each with `subagent_reply_steer` / `subagent_reply` and all six ids;
+  the reopened parent sends the same history (the idle one restored as the hidden response item).
+Controls: with the checkpoint call, the idle save, the notice injection and the steer restore
+disabled, 6 of the 7 fail (the parse/no-save test is independent); with only the notice
+injection disabled, the rewind test fails at the P4 assertion. Restored: 45/45 pass.
+
+Counts: `-p polybius` lib 100, agent_loop 45, approval 23, bash_tool 19, file_tools 3,
+home_file 3, tools 3: all passed. `clippy-mine -p polybius` 0 findings, `fmt-mine` clean, 0
+non-ASCII characters in the 8 touched files.
+
+Deviations (with reason):
+- `/rewind` and `/fork` while a turn runs answer CHECKPOINTS_WAIT_FOR_TURN (the original's
+  terminal interface queues the line as input of the running turn; a file restore under a
+  running turn is unsafe).
+- Conversation rewinds (`/rewind <scope> <message id>`, `/rewind cascade ...`) are not ported
+  (lane t2's store has no message rewind); they answer MESSAGE_REWIND_NOT_PORTED.
+- The lists are notices (no selection panel), as `/resume`.
+- D9.3 (coordinator): a file changed after its checkpoint is refused, the original overwrites.
+- `/rewind fork [<id>]` runs the store's fork inside a control turn and stays (the original's
+  runtime path, no switch); `/fork <id>` switches (`forkApp`).
+- The rewind notice is read back from the store after the rewind (`store.load`, newest `rewind`
+  reminder) because `TurnRecorder::rewind` returns only the answer.
+- Forks are not in `/resume`'s list (lane t2's `list_sessions` asks for roots only); not mine.
+
+### Part 2: R17b and R20 item 8 (NOT STARTED: stopped on context; R23 written for Bash perf)
+
+Facts for whoever takes it (all files named are lane t3's unless said):
+- In the original the fields come from the call runner, not the handlers: call-runner.ts ~475-635
+  sets `serialization` (result-serialization.ts, 389 lines; every successful result), `display`
+  (the handler's), `performance` (telemetry; Bash = lane t2, R23) and `readFileStateMetadata`
+  (handlers call `context.recordReadFileStateMetadata(metadata)`; tool/read-file-state-metadata.ts,
+  161 lines). Resume: runtime/methods/resume.ts:142 `hydrateReadFileStateFromSession`
+  (agent/read-file-state-hydrator.ts, 200 lines: the staleness check).
+- Port state: `zc-core/src/tool/read_file_state_metadata.rs`, `zc-core/src/agent/
+  read_file_state_hydrator.rs`, `zc-core/src/tool/executor/result_serialization.rs` and
+  `call_runner.rs` are one-line skeletons; the screen's call path (`chat_tools::execute`) builds
+  results itself. So part 2 = port the metadata builder and the hydrator, a recording hook in
+  `ToolExecutionContext` (tool/types.rs) called by read.rs / write.rs / edit.rs, the
+  serialization object for the screen's results, `ToolOutcome` fields, `tool_settled_with` in
+  the turn loop, `loaded.read_file_states()` into the session's read state on reopen through the
+  hydrator; probe the diff of a restored Write/Edit row (lane t2: only MCP results carry
+  `display`). Estimated 750 to 1,100 lines of TypeScript to read.
+
+Pinned by lanes/t3/checkpoint_screen_probe.ts (run with HOME=lanes/t3/scratch/checkpoint-home and
+the sea_stub preload; printout lanes/t3/scratch/checkpoint-out/1796139758761.txt, masked):
+- P1: a subagent's Write leaves its checkpoint in the CHILD session (task `subagent_child`, 1
+  entry, its own artifact directory); the parent lists none and its status answers `No workspace
+  checkpoint is available yet.` (subagent.ts builds the child runtime with the parent's
+  artifactStore and the child's session id; tools.ts `emitFileMutationCheckpoint` uses
+  `this.sessionId`).
+- P4: after `/rewind latest` the next request carries the rewind notice as a `<system-reminder>`
+  user message after the previous turn's last assistant message and before the new prompt.
+- P6/P7 inconclusive: in this harness a reopened session (also the parent itself, control P7)
+  sends no history, so the fork's first request could not be pinned on the original.
+
+Code: chat_agent.rs (checkpoint after each executed call's `tool_settled`; subagent responses
+saved with `subagent_message`, mid-turn and idle), chat_subagent.rs (`SubagentResponse` = block +
+ids in the queue, `take_delivered`), chat_state.rs (restore of saved responses,
+`Conversation::model_notice`), chat.rs (`checkpoint_command`, `checkpoint_list_text`,
+`parse_rewind_args`, three screen texts), chat_view.rs (`/rewind`, `/fork` in COMMANDS).
+
+## BRIEF-11 (2026-12-01): the remaining database calls of the screen
+
+### Part 1: R20 items 4 to 7 and 9 (DONE; part 2 NOT STARTED, stopped on context)
+
+Tests (agent_loop.rs, scratch databases, the real turn loop with scripted models; 5 new):
+- `notices::an_idle_notice_of_a_saved_session_is_admitted_and_promoted`: a background Bash ends
+  while idle; one ledger row `backgroundNotification|queue|admitted` with `taskId` and
+  `originMeta` `{"backgroundSource":"bash","title":"Wait for go","workId":"<task id>"}`, after
+  the idle notice turn `promoted` and the promoted message's `metadata.originMeta` equal to it.
+- `subagents::background::messages::a_child_of_a_saved_session_is_saved_and_messaged_after_a_reopen`:
+  a foreground Agent call in a saved session: `child_sessions(parent)` = 1 row (the child id,
+  title `Say one.`), the child's messages assistant/user/assistant all `zcode-general-purpose`,
+  one `model_usage` row `subagent|subagent_child|completed`; a SECOND session object (empty task
+  registry) reopens the parent, SendMessage to the ended child answers the original's
+  `was stopped (completed); resumed it in the background` text, the resumed child's request is
+  the first child request + `one` + `Say two.` (byte-equal prefix), its notice carries
+  `<result>two</result>`, its task ends completed with description `Next`, `load_child` gives
+  both prompts; child threads proven ended (`wait_for_threads`).
+- `sessions::the_first_prompt_of_a_saved_session_gets_a_generated_title`: the title request goes
+  to the turn's transport (TitleTransport::Turn) with messages `[system
+  SESSION_TITLE_SYSTEM_PROMPT, user <prompt>]`, no `tools`, `max_tokens` 5000, model `m`;
+  `list_sessions` and `session_list_text` give `Probe generated title`; the second prompt, a
+  prompt of 8 code points and a session with titles off ask nothing; title threads proven ended
+  (`SessionTitles::wait`).
+- `sessions::a_queued_prompt_is_admitted_and_promoted_with_its_turns_message`: queued from inside
+  the running turn: ticket `pending_turn_<uuid>_1`; after the next turn one row
+  `sendText|queue|promoted` whose promoted message is the user message with text `second
+  prompt`; Restore after Stopped / Failed: `cancelled|turn_cancelled`, `cancelled|turn_failed`;
+  saving off: no ticket.
+- `sessions::the_project_starts_in_its_last_chosen_mode`: rows and start modes as the probe
+  (below), `--mode build`, `POLYBIUS_MODE=plan`, `--yolo` win and are not stored; the yolo
+  switch stored as `guarded`; no store: build.
+Control: with the notice admission and the prompt promotion disabled, the notice and the queue
+tests fail (2 of 2), restored they pass.
+
+Counts (HEAD 48338f3 + this part, uncommitted): `-p polybius` lib 100 (lane t2's committed
+test count; no lib test of mine added), agent_loop 38 (33 + 5), approval 23, bash_tool 19,
+file_tools 3, home_file 3, tools 3: all passed, 0 failed. `clippy-mine -p polybius` 0
+findings; `fmt-mine` clean; 0 non-ASCII characters in the 8 touched files. zc-core unchanged.
+
+Deviations (with reason):
+- SendMessage to an agent the run's task registry does not know, in a saved parent: resumed from
+  the store (the brief's order). The original's registry lives as long as its runtime, so a
+  reopened parent there answers `No active local_agent task found for target <id>.`
+  (runner.ts `sendMessageToLocalAgent`); the store is read only for a terminal resume within the
+  run (`resumeFromStore`). The resumed task's description is the summary, else the child
+  session's title; its old status comes from the session's last outcome (error = failed,
+  interrupted = cancelled, else completed).
+- Titles are off for `ChatSession::new` (every test) and on for the screen; the title thread is
+  not awaited at exit (the original does not await it either).
+- The project mode is saved after the user's switches only (Shift+Tab, `/mode`, F5, `/yolo`),
+  not after EnterPlanMode / ExitPlanMode calls (the original saves in `setMode` only; the tools go
+  through the runtime's mode port). The stored value is the permission mode: entering plan
+  stores the mode under it, so a project never starts in plan unless `--mode plan` or another
+  client stored `plan` (the brief's "save plan, starts in plan" test was replaced by the probe's
+  facts). `--yolo` at start is configuration and not stored; F5 and `/yolo` store `guarded`.
+- A queued prompt is admitted only once the running turn's recorder exists (a prompt queued in
+  the first milliseconds of a turn, before its thread made the recorder, names the previous
+  turn, or gets no row in a run's first turn and is saved as a plain prompt); the running turn
+  id is kept after the turn ends.
+- A child session's own command ports get no notice admission (the original's child runtime
+  would admit its notices to the child's ledger; not asked, not pinned).
+- A failed `begin_child_session` write becomes the parent's store notice.
+
+Not verified: a live model run; the screen's own key paths (F5, Shift+Tab, `/yolo`, Enter while a
+turn runs) are covered only through the public functions they call (`mode_command`,
+`remember_project_mode`, `queue_prompt`, `queue_step`); a title request against a real
+llama.cpp server (non-streamed completion with a system message).
+
+Part 2 (R17b, R20 item 8) NOT STARTED. Facts for whoever takes it: `ToolExecutionResult {`
+literals: zc-core tool/executor/turn_control.rs 11, tool/types.rs 1, polybius chat_tools.rs 4
+(lane t3), chat_store.rs 12 (lane t2): adding the four fields breaks lane t2's file unless the
+struct gets a Default derive and lane t2 writes `..` (request needed), or the fields travel in
+`chat_tools::ToolOutcome` beside the result.
+
+Code (all compiled, `./x mine -p polybius` 0 diagnostics; existing polybius tests all pass):
+- Notice ledger (item 4): `ChatSession::admit_notices` (private) sets
+  `exec.set_background_task_notice_admission(store.notice_admission(session_id))` in
+  `with_store`, `with_exec_options`, `reset` (`/new`) and `reopen` (resume).
+- Generated title (item 5): `chat_agent::ask_title` (one `generate_text` at the endpoint, system
+  + user messages with their roles, no tools, max tokens min(5000, --max-tokens), no retry,
+  `with_deadline(timeout_ms)`); `Saver::start_title` after the prompt row spawns
+  `polybius-session-title` running `store.generate_session_title`; the thread is kept in
+  `ChatSession::titles` (`SessionTitles::wait(timeout)`). Titles are OFF unless
+  `ChatSession::with_titles(TitleTransport::Turn | Fetch(..))`; the screen turns them on
+  (`Turn`). Nothing drawn: the original's TUI shows a session title nowhere but its session list
+  (`/resume` lists `list_sessions`, which carries the generated title).
+- Child sessions (item 6): `ChatSession::child` carries the parent's store (todos through the
+  store port); `run_child` calls `begin_child_session(child facts, request.session_id,
+  "zcode-<agent_type>", prompt)` before the child's turn; the turn loop's `Saver` records the
+  child's turns. SendMessage to an id the run's registry does not know:
+  `ScreenSubagentPort::resume_saved_child` (`load_child`, agent type from the saved agent name,
+  conversation = child prefix + restored history, background resume as for an ended child of
+  this run). `Conversation::reminder_entries` (chat_state.rs) now serves `reopen_session` too.
+- Project mode (item 7): `ChatOptions::mode_given` (`--mode`, `POLYBIUS_MODE`);
+  `chat::apply_start_mode` (project mode unless a mode or `--yolo` was given);
+  `ChatSession::remember_project_mode` after Shift+Tab, `/mode`, F5, `/yolo`.
+  Pinned by lanes/t3/project_mode_probe.ts (run with HOME=lanes/t3/scratch/mode-home and the
+  sea_stub preload): the stored value is the permission mode (`runtime.getMode()`), entering plan
+  stores the mode under it (`set.plan` from build -> `{"mode":"build"}`, from guarded ->
+  `{"mode":"guarded"}`), a second app starts in the stored mode with plan off, `--mode build`
+  wins and leaves the row unchanged.
+- Queued prompts (item 9): `chat::queue_prompt` / `chat::queue_step` with the ledger tickets
+  (`ChatSession::admit_queued_prompt`, `promote_next_prompt`, `take_next_prompt`,
+  `settle_queued_prompt`; the running turn's id is set by the Saver). A Start promotes, a Restore
+  settles `turn_cancelled` (stopped) or `turn_failed` (failed).
+
+## BRIEF-10 (2026-12-01): RespondToCoordinator, then the database calls of the screen
+
+### Part 1: RespondToCoordinator (DONE)
+
+What the screen does now: every subagent (general-purpose, Explore, a profile with a narrowed
+tool list) is offered RespondToCoordinator, after Write and before ReadSessionContext (the
+original's registration order after SendMessage); the parent is not. The child reads `Response
+response_<uuid> was queued for the coordinator. Continue the current task unless the coordinator
+explicitly changed or ended it.` The response goes into the parent session's queue as the
+`<subagent-message>` block (values XML-escaped):
+- while a parent turn runs (a foreground child always; a background child during a later parent
+  turn): the parent's next request carries it as its own user message `<system-reminder>\n` +
+  `format_incoming_message(block, SubagentReplySteer)` + `\n</system-reminder>` after the step's
+  tool results (the Agent result for a foreground child), before task notices;
+- while no turn runs: the screen wakes (`NetEvent::TaskNotice`), and the idle delivery opens a
+  turn whose last message is the plain user message `format_incoming_message(block,
+  SubagentReply)` (not drawn, model-only); one turn per response; responses before notices, so a
+  background child's response turn comes before its completion notice turn.
+Each response is handed out once. A child's calls run in the subagent scope (`runtime_scope`
+subagent: as in the original, a child's Bash `cd` no longer moves the child's directory).
+
+Code:
+- zc-core (whole ports): tool/handlers/respond_to_coordinator.rs (entry, handler with the
+  original's configuration refusal, formatter), subagent/coordinator_response.rs
+  (`create_coordinator_response_port`, `EnqueueSubagentMessageInput`); part:
+  runtime/methods/subagent_messages.rs (`format_subagent_message`; enqueue and persist are the
+  screen's queue and lane t2's store). tool/types.rs: `ToolExecutionContext::
+  coordinator_response_port`.
+- polybius: chat_subagent.rs `SubagentMessages` (push + wake, `take_all`, `take_first`), the
+  port bound in `run_child`, `child_tool_names` appends RespondToCoordinator
+  (`appendChildControlTool`); chat_session.rs field `subagent_messages`; chat_tools.rs entry after
+  SendMessage, `set_coordinator_response_port` (offers it, sets port + subagent scope on calls;
+  without the port neither offered nor found); chat_parts.rs `SUBAGENT_MESSAGE_SOURCE`
+  (`legacy_synthetic` for the reminder rules); chat_agent.rs mid-turn drain, `TurnInput::
+  SubagentMessage`, `run_subagent_message_turn` / `spawn_subagent_message_turn`; chat_state.rs
+  `Item::SubagentMessage`, `begin_subagent_message_turn`; chat.rs `install_notice_wake` also
+  wakes for responses, `begin_idle_subagent_message_turn`, `deliver_notices` (responses first).
+
+Probes: lanes/t3/respond_probe.ts (live runs F and B, see BRIEF-9 part 2 below);
+lanes/t3/respond_texts_probe.ts (`./x js lanes/t3/respond_texts_probe.ts`: formatter forms,
+the three refusals, the port's results, the allowlists of Explore / narrowed / main,
+formatSubagentMessage).
+
+Tests: zc-core 4 new (respond_to_coordinator 2, coordinator_response 1, subagent_messages 1).
+polybius: lib unit test `a_childs_tools_drop_the_subagent_and_plan_tools` updated (three lists
+end with RespondToCoordinator); agent_loop `subagents::background::responses` 2 new on the real
+loop with the scripted model, scratch sessions, child threads proven ended
+(`wait_for_threads`): `a_foreground_childs_response_follows_the_agent_result_in_the_parents_
+next_request` (offered order, definition equal to the probe's, child's result text, the
+parent's reminder after the Agent result, nothing left for the idle delivery, no approval asked
+in Build mode), `a_background_childs_response_while_the_parent_is_idle_starts_a_turn_by_itself`
+(the plain message after `parent 2`, not drawn, then the notice turn with one tool use, each once).
+Control: with the mid-turn drain disabled the foreground test fails (run, then reverted).
+
+Counts: `-p zc-core` all passed (186 = 182 + 4; filtered run of the 4 new ones: 4 passed);
+`-p polybius`: lib 94, agent_loop 30, approval 23, bash_tool 19, file_tools 3, home_file 3,
+tools 3, all passed, 0 failed. Clippy (`clippy-mine` zc-core and polybius) 0 findings;
+`fmt-mine` clean; no non-ASCII character in the 14 touched files.
+
+Deviations:
+- The original drains responses and task notices from one queue in the order they came; the
+  screen has two queues (notices are lane t2's) and puts responses first, both mid-turn and idle.
+  Different only when a notice was queued before a response for the same request.
+- No stale-branch drop (`enqueueSubagentMessage` compares branch generations): the screen has no
+  branches; a response that comes after `/new` reaches the new conversation, as notices do.
+- A response is not saved (lane t2's recorder writes nothing for it): REQUESTS.md R21.
+- A response queued before a parent turn's first request waits for that turn's second request
+  or the idle delivery after it (the original would run the response's own turn first).
+
+Not verified: a live model run; a response from a background child while a parent turn runs
+(same drain as the foreground case, untested); a failing queue (the screen's never refuses).
+
+### Part 2: R20, the part that exists (DONE)
+
+All functions used are in the committed store (HEAD; `git show HEAD:crates/polybius/src/
+chat_store.rs`): `set_tool_metadata`, `model_request_ended` + `UsageEnd`, `tool_permission` +
+`ToolPermissionStep`, `record_input_history`, `recall_previous_input_history`.
+
+Usage (R20 item 1): `Saver::new` gives the recorder the offered tools' metadata
+(`ChatTools::offered_metadata`); at the stream's FinishStep `model_request_ended(finish, usage,
+Completed)` (`Saver::request_ended`); a failed request (stream_text error or an Error part)
+`UsageEnd::Failed { error_type: "Error", code: None, message, retryable: None }`; Escape needs
+nothing (the store's `turn_ended(Interrupted)`). Permission steps: `ChatTools::execute` returns
+them in `ToolOutcome::permission` (gate Ask: `Requested`, then `Resolved { allowed }`, then
+`Denied` when not allowed; a gate Deny: `Denied`; a gate Allow: none); the turn loop writes them
+after the call ran and before `tool_settled` (same order of recorder calls as the original's
+events; the intermediate upserts get the time of writing, the settled row overwrites them).
+
+Input history (R20 item 2): `chat::InputHistory` (public, testable) replaces the screen's own
+list. With a store (saving on) Up/Down walk only the store, as the original's `useInputHistory`
+walks only `recallPreviousInputHistory(skip)`: Up = skip `index`, then index + 1 (nothing found:
+the box keeps its text); Down = the draft at index <= 1, else index - 1 and skip index - 1. Per
+project (the store's `project_id_from_directory` of the session's working directory: a slug cut
+at 80 UTF-16 units, so two long paths with the same first 80 slug characters share a history, as
+in the original), newest first, across sessions and runs. Saving off: the run's own inputs, same
+walk. Recorded: a prompt that starts a turn (`Prompt`), one queued behind a running turn
+(`SteeredInput`), a typed slash command (`SlashCommand`) unless it is `/login` with
+`bigmodel-coding-plan-api-key` or `zai-coding-plan-api-key` among its arguments
+(`chat::records_slash_command`, command-center/history.ts). An edit of the box ends the walk (the
+screen's existing rule).
+
+Delete (R20 item 3): nothing built. The original's terminal interface has no delete command
+(`grep deleteSession|/delete|name: "delete"` over cli/src and tui/src: 0 matches); its
+`deleteSession` is the protocol server's only.
+
+Tests (agent_loop `sessions`, scratch database beside the test executable):
+`a_turns_usage_rows_are_written_as_the_original` (a TodoWrite turn: 2 `model_usage` rows
+main_turn completed with finish, call count, tokens 100/20 and 120/5 and the prompt as parent; 1
+`tool_usage` row completed, approval none, TodoWrite's own scope/read-only/destructive; 1
+`turn_usage` row completed, 2 requests, 1 call, 0 errors, 220/25 tokens; columns as lane t2's
+pinned `the_usage_tables_are_written_as_the_original`; the first request's `completed_at` <=
+the tool row's `completed_at`), `an_asked_call_reports_its_permission_steps` (Write in Build
+mode without a prompter: Requested, Resolved false, Denied, no file written; TodoWrite: none),
+`the_input_history_is_recalled_across_a_restart_newest_first` (a second `ScreenStore` on the same
+file recalls `/mode plan`, `queued prompt`, `first prompt`, then nothing; Down back to the draft;
+another project's input not recalled; a new input restarts the walk; saving off: the run's own).
+Control: with `request_ended` skipped the usage test fails 3 of 3 runs (`before` 0), with it it
+passes 3 of 3 (measured row times of one run: request 383 to 393 ms, tool row 390 to 396 ms; the
+tool row's `started_at` is when its call streamed in, not the handler start).
+
+Counts after part 2: `-p polybius` lib 97 (the 3 over part 1 are lane t2's uncommitted
+chat_store tests), agent_loop 33 (30 + 3), approval 23, bash_tool 19, file_tools 3, home_file 3,
+tools 3: all passed, 0 failed. `-p zc-core` 186 passed (measured after part 1; part 2 changed no
+zc-core file). agent_loop repeated 5 times and `responses` 10 times: all passed. Clippy
+(`clippy-mine` polybius and zc-core) 0 findings; `fmt-mine` clean; no non-ASCII character in
+the touched files.
+
+Deviations and limits:
+- The Up/Down walk follows the original's hook by reading its source (tui/src/app-input-history.
+  ts); it was not run (a React hook, no harness for it here). Its statuses (`restoredPreviousInput`,
+  `noPreviousInput`, ...) are not shown.
+- A slash command is recorded as the trimmed line the screen reads (the original records its
+  prompt input; untested whether that keeps surrounding white space).
+- Permission steps are written after the call ran, not at the moment of asking (rows end equal;
+  intermediate row times differ).
+
+Not verified: a live run; the rows of an asked and allowed call through the screen's panel
+(only the step list is tested); a failed request's `model_usage` row (code path written, no
+test with a failing scripted stream).
+
+## BRIEF-9 (2026-12-01): the Agent tool, stage 3 (messages to and from subagents)
+
+### Part 1: SendMessage to a subagent (DONE)
+
+What the screen does now: SendMessage is no longer refused. The screen's subagent port
+(`ScreenSubagentPort`, installed on every parent turn that offers Agent) implements
+`send_message` as the original runner's `sendMessageToLocalAgent`:
+- `to` is a running `local_agent` task: the message goes through the task's message sink into
+  the child's running turn. The parent reads `Message msg_<uuid> was sent to its active turn for
+  local agent <id>.`; the child's next request carries it as its own user message
+  `<system-reminder>\nThe coordinator sent a message while you were working:\n<summary>\n\n
+  <message>\n\nAddress this before completing your current task.\n</system-reminder>` after the
+  step's tool results (before notices and other reminders). A text-only answer does not end the
+  child's turn while a message waits: the turn goes on with one more request that carries it.
+  The summary is trimmed (JavaScript white space), a blank one leaves the message alone; nested
+  `<system-reminder` / `</system-reminder` tags have their `<` written as `&lt;`.
+- A running task without a sink, or whose sink refuses (its turn just ended; the sink tries
+  again 20 times 10 ms apart on `no_active_turn`, as the original): queued on the task,
+  `Message queued for delivery to <id> at its next tool round.`
+- An ended task (completed, failed, killed, ...; foreground or background): the child is
+  resumed in the background with its whole earlier conversation (kept for the run of the screen)
+  and the message as a plain user message; a new running task under the SendMessage call id with
+  the summary as description; output file where the first run's was. The parent reads `Agent
+  "<id>" was stopped (<status>); resumed it in the background with your message. You'll be
+  notified when it finishes. Output: <file>`; the answer arrives as the usual notice
+  (`<tool-use-id>` = the SendMessage call, `Agent general-purpose task "<summary>" completed.`,
+  usage of the resumed run only). The sidebar keeps one row per agent (a resumed child's row runs
+  again with the new description).
+- Refusals with the original's texts: `No active local_agent task found for target <to>.`
+  (unknown id, or a task that is no local agent), `SendMessage was aborted for <to>.`,
+  `Cannot resume local agent <id>: profile <type> is unavailable.`, `Cannot resume local agent
+  <id>: missing child session id.`
+
+Code:
+- zc-core (whole ports, pinned): system_reminder/incoming_message.rs (`format_incoming_message`
+  for all 7 presentations, `is_mid_turn_input_presentation`); subagent/message_steering.rs
+  (`SteerableRuntime`, `SubagentSteerInput`, `create_subagent_message_sink` with the retry,
+  `format_subagent_coordinator_message`).
+- zc-core (parts, the rest named in the module text): system_reminder/source.rs
+  (`sanitize_system_reminder_body`, `wrap_system_reminder`; not the source descriptor table);
+  subagent/runner.rs (`create_runtime_task_pending_message`, `create_send_message_success`,
+  `create_send_message_failure`, the refusal texts, `task_status_text`; not the runner, which the
+  screen does in chat_subagent.rs).
+- polybius chat_subagent.rs: `CoordinatorInbox` (open while a child's turn runs; implements
+  `SteerableRuntime`; `take`, `hold_open_for_pending`, `close`), `EndedChild` + `BackgroundAgents::
+  keep_ended` / `ended_child` (waits while a stopped child's thread unwinds),
+  `register_message_sink` (sink on the task + flush of queued messages), `run_child` with
+  `ChildLaunch` (resume: carries todos, read state, reminder history; first request = earlier
+  conversation + message), `run_in_background` (shared by start and resume), port
+  `implements(SendMessage)`, `send_message`, `deliver_to_running`, `resume_in_background`.
+- chat_session.rs: field `coordinator_inbox`. chat_agent.rs: the inbox drained before every
+  request after the first (source `incoming_message`, before notices); at a text-only answer
+  `hold_open_for_pending` continues the turn. chat_parts.rs: `INCOMING_MESSAGE_SOURCE`.
+  chat_state.rs: `SubagentChange::Started` for a known id replaces its row.
+
+Probes: lanes/t3/send_message_probe.ts (`HOME=$PWD/lanes/t3/scratch/agent-probe ./x js --preload
+./lanes/t3/sea_stub.ts lanes/t3/send_message_probe.ts`; scenarios S steer after a tool call, T
+steer at a text-only answer, R resume, U unknown), lanes/t3/message_texts_probe.ts (`./x js
+lanes/t3/message_texts_probe.ts`: formatIncomingMessage, the sanitizer, the sink's attempts and
+input, the runner's sendMessage on crafted registry tasks).
+
+Tests: zc-core 6 new (incoming_message 1, source 1, message_steering 2, runner 2). agent_loop
+`subagents::background::messages` 4 new on the real loop with the scripted model (scratch
+session, each proves its child threads ended): `a_message_to_a_running_child_reaches_its_next_
+request_after_the_tool_result`, `a_message_waiting_at_a_text_only_answer_continues_the_childs_
+turn`, `a_message_to_an_ended_child_resumes_it_with_its_conversation` (the resumed request equals
+the first request + the answer + the message), `unknown_targets_unreachable_children_and_
+cancelled_calls_answer_as_the_original`. Control: with the inbox's `take` and
+`hold_open_for_pending` broken, the two steering tests fail (run, then reverted).
+
+Counts: `-p zc-core` 182 passed, 0 failed. `-p polybius`: agent_loop 28, approval 23, bash_tool
+19, file_tools 3, home_file 3, tools 3 passed; lib 84 passed, 1 FAILED:
+`chat_store::tests::follow_ups_notices_and_reminders_are_written_as_the_original` (lane t2's
+file, which t2 is changing now: its uncommitted diff rewrites the restore of task notices; none
+of my files is involved). agent_loop repeated 10 times and the `messages` filter 30 times: all
+passed. Clippy (`clippy-mine` polybius and zc-core): 0 findings; `fmt-mine` clean; no non-ASCII
+character in the touched files. `~/.zcodium/cli/agents` does not exist after the runs.
+
+Decisions and deviations:
+- The screen has no child runtime: the "active turn" is the child's run of `turn_loop`; its
+  inbox is open from before its first request until its loop ends (the original's 20 retries on
+  `no_active_turn` only matter after the end).
+- Ended children are kept in memory for the run of the screen (not from a store); `/new` and
+  `/resume` do not clear them (the registry entries that point at them stay too).
+- A message taken by a child turn that then ends by Escape or a failure is dropped.
+
+Not verified: a live model run; SendMessage while a resumed child is itself still stopping
+(the wait in `ended_child`, untested); a resumed foreground child (same code path as a
+background one, untested).
+
+### Part 2: RespondToCoordinator (NOT BUILT; facts pinned, plan below)
+
+Stopped after part 1 because the context had grown large (the brief's rule). No part 2 code is
+written. Probe: lanes/t3/respond_probe.ts (`HOME=$PWD/lanes/t3/scratch/agent-probe ./x js
+--preload ./lanes/t3/sea_stub.ts lanes/t3/respond_probe.ts`). F: a foreground child responds,
+then answers. B: a background child responds after the parent's turn ended.
+
+Facts (pinned):
+- The child's definition (`F.child.respondTool`): description `Respond to the coordinator that
+  owns this subagent.\n\nUsage:\n- ` + the six `modelInstructions` of
+  core/src/tool/handlers/respond-to-coordinator.ts joined with `\n- `; input schema `{"type":
+  "object","properties":{"summary":{"type":"string","minLength":1,"maxLength":200,"description":
+  "Short summary of the response."},"message":{"type":"string","minLength":1,"maxLength":20000,
+  "description":"Response or progress update for the coordinator."}},"required":["summary",
+  "message"],"additionalProperties":false,"$schema":"https://json-schema.org/draft/2020-12/
+  schema"}`. Offered only to children, right after Write (`F.child.toolNames`: ..., TodoWrite,
+  WebFetch, Write, RespondToCoordinator, ReadSessionContext, ...).
+- The child reads (`F.child.2.tail`): `Response response_<uuid> was queued for the coordinator.
+  Continue the current task unless the coordinator explicitly changed or ended it.` (failure
+  form in the handler's `formatRespondToCoordinatorModelContent`).
+- The parent's text (runtime/methods/subagent-messages.ts `formatSubagentMessage`, values
+  through `escapeXml`): `<subagent-message>\n<agent-id>ID</agent-id>\n<agent-type>general-purpose
+  </agent-type>\n<summary>Halfway</summary>\n<message>Found &lt;two&gt; files &amp; more.
+  </message>\n</subagent-message>` (no blanks inside the tags; written here across lines).
+- While a parent turn runs (`F.parent.2.tail`, foreground child): the parent's next request
+  after the Agent result carries a user `<system-reminder>\n` + `format_incoming_message(text,
+  SubagentReplySteer)` + `\n</system-reminder>` after the tool result (the PEER guidance with
+  the SendMessage reply line).
+- While the parent is idle (`B.parent.3.tail`, background child): a parent turn starts by
+  itself; its last message is a plain user message (not wrapped) `format_incoming_message(text,
+  SubagentReply)`; the child's completion notice comes later in its own notice turn
+  (`B.parent.4.tail`, `<tool_uses>1</tool_uses>`).
+
+Plan (all files are lane t3's): zc-core tool/handlers/respond_to_coordinator.rs (entry,
+handler: refuses `Coordinator response port is not configured for RespondToCoordinator` unless
+`runtime_scope` is subagent and the port is set; formatter); subagent/coordinator_response.rs
+(`create_coordinator_response_port`: `response_<uuid>`, enqueue, success/failed texts);
+runtime/methods/subagent_messages.rs (`format_subagent_message`); tool/types.rs: a
+`coordinator_response_port` field on `ToolExecutionContext`. polybius: chat_tools.rs (the entry
+in the child's set after Write, the port and `runtime_scope` on a child's calls); a parent-side
+queue of formatted subagent messages on `ChatSession`, drained by `turn_loop` like the
+coordinator inbox (mid-turn reminder) and, while idle, through the notice wake in chat.rs as a
+turn whose input is the plain user message (a new `TurnInput` kind). Not pinned yet: the order
+of a subagent message and a task notice queued for the same request.
+
+## BRIEF-8 (2026-12-01): the Agent tool, stage 2 (background subagents)
+
+### Part 1: R19 (DONE)
+
+What the screen does now: `Agent` with `run_in_background: true` (or a profile with
+`background: true`) answers at once with the original's launch text (zc-core's formatter on
+`AgentOutput::AsyncLaunched`, output file line included when the caller has Read or Bash); the
+child runs on its own registry thread (`polybius-subagent`) under its own cancel token, detached
+from the turn; the sidebar lists it as running until it ends. Its answer or failure goes to the
+parent's ports (lane t2's `complete_background_agent` / `fail_background_agent`: output file,
+registry entry, one notice, the wake), so the model reads the `<task-notification>` in an idle
+notice turn or as a mid-turn reminder. TaskOutput reads it (`not_ready` / `timeout` while it
+runs, `success` with `<output>` after); TaskStop stops it (the original's answer, one `stopped`
+notice, its model request aborted); Escape, `/new`, `/resume` and exit stop it with no notice.
+A background child's question goes to the approval panel of whichever parent turn runs then;
+with no turn running it is denied with `No interactive approval handler configured for <tool>`.
+Every child's command ports (foreground too) are sealed when its run ends.
+
+Code:
+- chat_subagent.rs: `BackgroundAgents` (session-level: agent id -> token, the threads,
+  `wait_for_threads`, `running`, the stop registered once on the parent's ports, the prompter
+  slot `enter_turn` / `turn_prompter` with `TurnPrompterGuard` that clears only its own
+  generation); `BackgroundAgentStop` (R19 step 1, weak links to the ports and the agents);
+  `TurnRoutedPrompter` (a background child's prompter); `run_child` (shared by foreground and
+  background: child session, tools, prompter, request, usage, then the seal: `SubagentCancelled`
+  + `child.shut_down()` after a cancel, else `SubagentTerminal` + adoption by the parent);
+  `start_background`; `agent_output_file`; `BACKGROUND_NOT_BUILT` removed;
+  `BACKGROUND_WITHOUT_REGISTRY` for a session without command ports (unreachable on the screen).
+- chat_session.rs: fields `background_agents`, `agent_output_root` (`default_agent_output_root`:
+  `<storage>/cli/agents` beside `<storage>/cli/exec`, nothing written until a background child
+  ends), `exec_options` + `with_exec_options(options)` (a child's command ports are now made from
+  the parent's adapter options, before they always used the screen's real options);
+  `shut_down` waits up to 3 s for stopped background children's threads.
+- chat_approval.rs: `ScreenPrompter::without_handler(session, origin)` and
+  `no_approval_handler_reason(tool)`: the CLI broker's deny, interpreted as every broker answer.
+- chat_agent.rs: a turn whose tools offer Agent and have a prompter holds the session's prompter
+  slot for its run.
+
+Probe: lanes/t3/background_agent_probe.ts (`HOME=$PWD/lanes/t3/scratch/agent-probe ./x js
+--preload ./lanes/t3/sea_stub.ts lanes/t3/background_agent_probe.ts`): a CLI-like broker, a
+background child asking for Bash after the parent's turn ended. Printed: the child reads
+`No interactive approval handler configured for Bash` (role tool), the handler is not called
+(0), no file made, the idle notice `<result>The command was not allowed.</result>` with
+`<tool_uses>1</tool_uses>`.
+
+Tests (new, agent_loop.rs `subagents::background`, scratch session: commands, HOME and agent
+output files under the test executable's directory; each proves the child's thread ended with
+`wait_for_threads`): `a_background_agent_answers_and_its_notice_starts_an_idle_turn` (launch
+text = agent_texts.json `resultLaunched` with id and file; running task backgrounded with the
+output file; sidebar `Subagents (1)`; one wake; idle request carries the completed notice;
+output file; `Subagents (0)` / `Ended (1)`), `task_output_reads_a_running_background_agent_and_
+then_its_answer` (not_ready; blocking read through the end; notice in the next request once),
+`task_stop_stops_a_background_agent_and_aborts_its_request` (answer text, one stopped notice,
+killed, output file `Background agent task stopped.\n`, one child request),
+`escape_stops_a_running_background_agent_without_a_notice` (no notice, no wake, row cancelled),
+`a_background_childs_question_with_no_parent_turn_running_is_denied` (slot held during the turn,
+empty after; pinned denial; no approval event; no file),
+`a_sealed_child_is_not_woken_by_its_own_background_command` (child's command completes after
+the child ended: child queue empty, parent queue holds only the agent's notice, no wake, no
+child request). Removed: `run_in_background_is_refused_with_a_plain_text`. Control: with the
+terminal seal removed the sealed test fails at the child-queue assertion (run, then reverted).
+
+Counts (`ZC_LANE=t3 ./x test -p polybius --no-fail-fast`): polybius 154 passed (lib 80,
+agent_loop 23, approval 23, bash_tool 19, file_tools 3, home_file 3, tools 3), 0 failed.
+Repeats: the `background` filter 40 times, the whole agent_loop binary 10 times, all passed
+(a first run of 10 had 1 failure: the test's placeholder substitution broke when a random id
+began with `agent_2`; fixed with markers). Clippy (`clippy-mine -p polybius`): 0 findings.
+After the run `~/.zcodium/cli/agents` and `~/.zcodium/cli/db` do not exist.
+
+Decisions and deviations:
+- Escape, `/new`, `/resume` and exit stop background children (the coordinator's D3).
+- The child's output files: only `output.txt` and `task.output` (lane t2's writer);
+  `metadata.json` is not written; a foreground child's registry entry has no output file.
+- A launch whose Agent call was already cancelled answers `Cancelled` and registers nothing
+  (the original's start throws and removes the entry).
+- A notice turn's prompter also serves background children (the screen opens notice turns with
+  its own panel; in the CLI a runtime-started turn has no `activeRequestPermission`).
+
+Not verified: a live model run; a background child's question while a later parent turn runs
+(routed to that turn's panel; untested); exit with a child blocked in a long foreground Bash
+call (the 3 s wait).
+
+### Part 2a: R15b (DONE)
+
+- chat_agent.rs: the agent listing reminder is saved with `recorder.agent_listing(facts, delta,
+  body)` (the delta `step_reminders` has just recorded as the session's last), in the reminder
+  loop, so after the prompt (or idle notice) row and before the first `step_started`; a call
+  never started because the turn was cancelled is settled with `failed_execution(..,
+  ToolCancelled, "Tool execution cancelled")`.
+- chat.rs: `reopen_session` records `loaded.agent_listing` (the saved deltas) instead of
+  rebuilding the listing; the restored listing parts stand in front of their round's prompt
+  through the existing step-1 lead messages. `restore_agent_listing` removed (the stage-7
+  deviation "rebuilt on reopen" is gone). A session saved by an earlier build has no listing row:
+  the next request sends the full listing, as the original would.
+- Tests: `sessions::a_call_cancelled_before_it_started_is_saved_as_cancelled` (two calls in one
+  step, Escape while the first waits on the panel: the second's row is error `Tool execution
+  cancelled` without model text, its file not written, no process started); updated
+  `a_turn_with_tool_calls_is_saved_in_the_originals_order` (4 messages: prompt, listing, two
+  assistant; first part the listing) and `escape_leaves_what_streamed_..` (listing first);
+  `a_reopened_session_paints_..` also checks one listing in the next request and the saved
+  deltas equal the live ones.
+
+### Part 2b: prompt rate (DONE)
+
+Cause of `prompt ~5650.6 tok/s`: the `~` marks this side's estimate (new tokens over the wait
+until the first event). After a reopen the screen knows no previous request (`prior_prompt` 0),
+so the whole history counted as new; a server that answered from its cache reports
+`prompt_n` 0 or 1, which the server branch ignores (< 2), so the estimate was shown as a rate.
+Rule now (`PromptWork::shows_rate`): a rate only for 512 or more tokens the server itself
+reported processing (progress report or timings); an estimate always shows count and time
+(`~6000 new in 1.1 s`). The estimate is kept as the source when the server reports fewer than
+two tokens (the predecessor's test of a server that reports a fresh 5,300-token prompt as cached
+after 9.5 s: the count and the wait are the only real figures there). Tests: the painted rows of
+`prompt_speed_rows_show_count_and_time_under_512_new_tokens` gained the live case (6,000 tokens
+until 1.062 s, without timings and with timings of 1 processed token: sidebar `prompt speed
+~6000 new in 1.1 s`, status `prompt ~6000 new in 1.1 s  gen ..`); four pins changed with the
+rule (estimate rates `~12000.0 tok/s` and `~666.7 tok/s` now `~1200 new in 0.1 s` and `1.5 s`;
+at 80 columns the longer badge leaves no room for the `/ commands` hint in three panel tests).
+
+### Part 2c: `/resume` time (DONE, no code change)
+
+Probe lanes/t3/resume_time_probe.ts (`TZ=America/Chicago ./x js lanes/t3/resume_time_probe.ts`):
+the original's `buildSessionSelection` prints `meta` `2026-12-01 11:34 | root` for an update at
+2026-12-01 11:34:56 UTC while the local time is 05:34 (offset 360 min), for a Date, a number
+and an ISO string alike; `formatTime` is `toISOString()` (UTC) cut to the minute, and the TUI's
+selection panel prints `meta` as it is in parentheses. Lane t2's `chat_store::format_time` does
+the same, so the live reading (11:34 at local 05:34) is the original's behaviour. Test: the
+session commands test pins `2026-12-01 11:34 | root` for that instant (run also with
+TZ=America/Chicago).
+
+### Counts after part 2
+
+`ZC_LANE=t3 ./x test -p polybius --no-fail-fast`: 155 passed (lib 80, agent_loop 24, approval
+23, bash_tool 19, file_tools 3, home_file 3, tools 3), 0 failed; `-p zc-core`: 176 passed, 0
+failed (no zc-core file changed). agent_loop binary repeated 15 times: 15/15 ok. Clippy
+(`clippy-mine -p polybius`): 0 findings; `fmt-mine` clean; no non-ASCII character in the touched
+files. `~/.zcodium/cli/agents` and `~/.zcodium/cli/db` do not exist after the runs.
+
 ## BRIEF-7 (2026-12-01): saved sessions on the screen (parts 1 and 2 DONE)
 
 What the screen does now: every turn of the screen's own session is written into ZCodium's

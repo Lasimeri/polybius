@@ -122,6 +122,40 @@ impl ScreenPrompter {
             origin: None,
         }
     }
+
+    /// The prompter of a question asked while no turn runs (a background subagent after its
+    /// parent's turn ended): the CLI's broker has no active approval handler and answers deny
+    /// with [`no_approval_handler_reason`] (cli tui-prompt-handler.ts), interpreted as every
+    /// broker answer is (the model reads the reason; lanes/t3/background_agent_probe.ts).
+    pub fn without_handler(
+        session: ChatSession,
+        origin: Option<SubagentInteractionOriginContext>,
+    ) -> ScreenPrompter {
+        let requester: TuiRequestPermission = Arc::new(|request, _cancel| {
+            Ok(PermissionBrokerResult {
+                decision: PermissionDecision::Deny,
+                reason: Some(no_approval_handler_reason(&request.tool_name)),
+                preserve_reason_formatting: None,
+                reason_source: None,
+                modified_input: None,
+                permission_updates: None,
+                session_permission_updates: None,
+                input_adjustments: None,
+                resolved_at: Some(wall_ms()),
+            })
+        });
+        ScreenPrompter {
+            requester,
+            session,
+            turn: 0,
+            origin,
+        }
+    }
+}
+
+/// The CLI broker's reason when no turn's approval handler is active.
+pub fn no_approval_handler_reason(tool_name: &str) -> String {
+    format!("No interactive approval handler configured for {tool_name}")
 }
 
 impl ApprovalPrompter for ScreenPrompter {

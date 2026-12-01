@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use zc_contracts::errors::index::CoreError;
 use zc_contracts::events::session_events::SessionEvent;
+use zc_contracts::interfaces::coordinator_response_port::CoordinatorResponsePort;
 use zc_contracts::interfaces::execution_port::{ExecutionPort, ExecutionShellSelection};
 use zc_contracts::interfaces::file_system_port::FileSystemPort;
 use zc_contracts::interfaces::http_client_port::HttpClientPort;
@@ -238,6 +239,8 @@ pub struct ToolExecutionContext {
     pub skill_port: Option<Arc<dyn SkillPort>>,
     /// The child agents (`subagentPort`: SendMessage).
     pub subagent_port: Option<Arc<dyn SubagentPort>>,
+    /// The parent of a subagent (`coordinatorResponsePort`: RespondToCoordinator).
+    pub coordinator_response_port: Option<Arc<dyn CoordinatorResponsePort>>,
     /// The topic of the bot conversation the task came from (`topicResourcePort`:
     /// ReplyToChannel).
     pub topic_resource_port: Option<Arc<dyn TopicResourcePort>>,
@@ -289,6 +292,7 @@ impl ToolExecutionContext {
             model: None,
             skill_port: None,
             subagent_port: None,
+            coordinator_response_port: None,
             topic_resource_port: None,
             set_working_directory: None,
             working_directory: working_directory.into(),

@@ -27,32 +27,32 @@ use zc_term::widgets::textarea::{Outcome, TextArea, TextAreaStyles};
 
 use zc_aisdk::prompt::ModelMessage;
 use zc_contracts::interfaces::context_source_port::ResolvedUserInstructions;
+use zc_contracts::interfaces::runtime_input_presentation::RuntimeInputPresentation;
 use zc_contracts::interfaces::session_port::CollaborationMode;
+use zc_core::system_reminder::incoming_message::format_incoming_message;
 use zc_tui::app_approval::handle_approval_key;
 use zc_tui::app_locale::default_tui_copy;
 use zc_tui::app_mode::{TuiSetModeResult, switch_tui_mode};
 use zc_tui::app_model::ApprovalPrompt;
 use zc_tui::app_permission::apply_approval_queue_update;
 
-use crate::chat_agent::{TurnInput, TurnSpec, spawn_notice_turn, spawn_turn};
+use crate::chat_agent::{
+    TurnInput, TurnSpec, spawn_notice_turn, spawn_subagent_message_turn, spawn_turn,
+};
 use crate::chat_approval::{self, ApprovalEvent, ScreenPrompter};
 use crate::chat_client::{Endpoint, NetEvent, Sampling, TurnEnd, fetch_models, spawn_models};
 use crate::chat_home;
 use crate::chat_memory::Memory;
-use crate::chat_parts::{PartKind, ReminderPart, ReplyPart, notice_history_entry};
-use crate::chat_session::{self, ChatSession, PrefixInput};
+use crate::chat_parts::ReminderPart;
+use crate::chat_session::{self, ChatSession, PrefixInput, QueuedTicket, TitleTransport};
 use crate::chat_state::{Conversation, Item};
-use crate::chat_store::{self, LoadedSession, ScreenStore};
+use crate::chat_store::{self, LoadedSession, QueuedPromptEnd, ScreenStore, TurnOutcome};
 use crate::chat_tools::ChatTools;
-use crate::chat_tools_exec::EMBEDDED_SEARCH_BRANCH_ENABLED;
 use crate::chat_view::{
     COMMANDS, Frame, GLOW_LETTERS, SPINNER_FRAME_MS, SPINNER_FRAMES, SuggestAction, TRANSCRIPT, Ui,
     build, metrics, panel_content_width, screen_mode_label, suggestion_action, thought_row_at,
 };
-use zc_core::runtime::helpers::agent_listing::collect_runtime_agent_listing;
-use zc_core::runtime::helpers::runtime_reminders::ReminderHistoryEntry;
-use zc_core::subagent::definitions::create_agent_definitions_reader;
-use zc_core::subagent::listing::AGENT_LISTING_DELTA_SOURCE;
+use zc_contracts::interfaces::input_history_port::InputHistoryKind;
 
 /// The endpoint used when neither the flag nor the environment names one: the one the build
 /// was given in `POLYBIUS_DEFAULT_BASE_URL`, otherwise the default port of a local llama.cpp
@@ -85,6 +85,9 @@ pub struct ChatOptions {
     pub check: bool,
     /// The permission mode the session starts in (`--mode`, `POLYBIUS_MODE`; build by default).
     pub mode: CollaborationMode,
+    /// `--mode` or `POLYBIUS_MODE` named the start mode (else the project's last mode is the
+    /// start mode, R20 item 7).
+    pub mode_given: bool,
     /// Start with the yolo toggle on (`--yolo`): guarded mode, returning to `mode` when off.
     pub yolo: bool,
     /// The built-in memory (XKS-Memory); off with `--no-memory` or `POLYBIUS_MEMORY=off`.
@@ -101,15 +104,40 @@ pub struct ChatOptions {
 /// `--resume` or `--continue` with saving switched off (the screen's own text).
 pub const RESUME_NEEDS_SAVE: &str = "--resume and --continue read the saved sessions; they cannot be used with --no-save or POLYBIUS_SAVE=off.";
 
-/// The wake of the idle delivery (R14): every completion notice the session's port queues posts
-/// [`NetEvent::TaskNotice`] into the screen's mailbox (called from the tracker's thread).
+/// The wake of the idle delivery (R14): every completion notice the session's port queues and
+/// every response a subagent queues (RespondToCoordinator) posts [`NetEvent::TaskNotice`] into
+/// the screen's mailbox (called from the tracker's or the child's thread).
 pub fn install_notice_wake(session: &ChatSession, tx: &Sender<NetEvent>) {
-    let tx = tx.clone();
+    let notices = tx.clone();
     session
         .exec
         .set_background_task_notice_wake(Arc::new(move || {
-            let _ = tx.send(NetEvent::TaskNotice);
+            let _ = notices.send(NetEvent::TaskNotice);
         }));
+    let responses = tx.clone();
+    session.subagent_messages.set_wake(Arc::new(move || {
+        let _ = responses.send(NetEvent::TaskNotice);
+    }));
+}
+
+/// The idle delivery of a subagent's response (ZCodium's `drainRuntimeCommandQueue` running a
+/// `subagent-message` command as its own turn): when no turn runs, takes the oldest queued
+/// response and opens the turn that answers it in `chat`, its user message
+/// `format_incoming_message(response, SubagentReply)` (lanes/t3/respond_probe.ts
+/// `B.parent.3.tail`). `None` while a turn runs (its next request takes the responses) or when
+/// none is queued. The screen delivers responses before notices.
+pub fn begin_idle_subagent_message_turn(
+    chat: &mut Conversation,
+    session: &ChatSession,
+    prefix: impl FnOnce(&Conversation) -> Vec<ModelMessage>,
+) -> Option<(u64, Vec<ModelMessage>)> {
+    if chat.is_streaming() {
+        return None;
+    }
+    let response = session.subagent_messages.take_first()?;
+    let text = format_incoming_message(&response, RuntimeInputPresentation::SubagentReply);
+    let prefix = prefix(chat);
+    Some(chat.begin_subagent_message_turn(&text, &prefix))
 }
 
 /// The idle delivery of completion notices (R14; ZCodium's `drainRuntimeCommandQueue` with
@@ -143,6 +171,99 @@ pub fn queue_input(queued: &mut Vec<String>, text: &str) -> String {
     } else {
         "Input queued.".to_string()
     }
+}
+
+/// The input history Up and Down walk (R20 item 2; ZCodium's `useInputHistory`,
+/// tui/src/app-input-history.ts, on `recallPreviousInputHistory`): with a session store, the
+/// project's recorded inputs across sessions and runs, newest first; without one (saving off),
+/// this run's inputs. Every accepted input is recorded first (`recordAcceptedInputHistory`), so
+/// the newest is the input just sent.
+pub struct InputHistory {
+    store: Option<ScreenStore>,
+    directory: String,
+    own: Vec<String>,
+    /// How many inputs back the box shows (the original's `inputHistoryIndexRef`; 0: none).
+    index: usize,
+    /// What was typed before the first Up (given back after the newest on Down).
+    draft: Option<String>,
+}
+
+impl InputHistory {
+    /// The history of the project `directory` (the session's working directory) in `store`.
+    pub fn new(store: Option<ScreenStore>, directory: &str) -> InputHistory {
+        InputHistory {
+            store,
+            directory: directory.to_string(),
+            own: Vec::new(),
+            index: 0,
+            draft: None,
+        }
+    }
+
+    /// An accepted input of session `session_id` (a prompt that starts a turn, one queued behind
+    /// a running turn, a typed slash command); the walk starts again from the newest.
+    pub fn record(&mut self, session_id: &str, text: &str, kind: InputHistoryKind) {
+        self.own.push(text.to_string());
+        if let Some(store) = &self.store {
+            let _ = store.record_input_history(&self.directory, session_id, text, kind);
+        }
+        self.reset();
+    }
+
+    /// The walk ends (the box was edited or emptied): the next Up shows the newest again.
+    pub fn reset(&mut self) {
+        self.index = 0;
+        self.draft = None;
+    }
+
+    /// The input `skip` back from the newest.
+    fn recall(&self, skip: usize) -> Option<String> {
+        let text = match &self.store {
+            Some(store) => {
+                store
+                    .recall_previous_input_history(&self.directory, i64::try_from(skip).ok()?)?
+                    .text
+            }
+            None => self.own.iter().rev().nth(skip)?.clone(),
+        };
+        (!text.is_empty()).then_some(text)
+    }
+
+    /// Up (`recallPreviousInput`): the input before the one shown, `typed` kept as the draft at
+    /// the first step; `None` when there is none (the box keeps its text).
+    pub fn older(&mut self, typed: &str) -> Option<String> {
+        if self.draft.is_none() {
+            self.draft = Some(typed.to_string());
+        }
+        let text = self.recall(self.index)?;
+        self.index += 1;
+        Some(text)
+    }
+
+    /// Down (`recallNextInput`): the newer input, the draft after the newest; `None` when no
+    /// walk runs or the newer input cannot be read (the box keeps its text).
+    pub fn newer(&mut self) -> Option<String> {
+        let draft = self.draft.clone()?;
+        if self.index <= 1 {
+            self.reset();
+            return Some(draft);
+        }
+        self.index -= 1;
+        self.recall(self.index - 1)
+    }
+}
+
+/// Whether a typed slash command goes into the input history: every one but `/login` with an
+/// API key method (command-center/history.ts `shouldRecordSlashCommand`, its pattern
+/// `(?:^|\s)(?:bigmodel|zai)-coding-plan-api-key(?:\s|$)` on the arguments).
+pub fn records_slash_command(line: &str) -> bool {
+    let (name, args) = line
+        .split_once(zc_json::number::is_js_whitespace)
+        .unwrap_or((line, ""));
+    name != "/login"
+        || !args
+            .split(zc_json::number::is_js_whitespace)
+            .any(|word| word == "bigmodel-coding-plan-api-key" || word == "zai-coding-plan-api-key")
 }
 
 /// What the screen does with its queue when a turn ends.
@@ -246,8 +367,12 @@ pub fn parse_args(
     let (mut light, mut check) = (false, false);
     let mut home_file = true;
     let mut thinking_shown = false;
+    let mut mode_given = false;
     let mut mode = match set("POLYBIUS_MODE") {
-        Some(value) => parse_mode(&value)?,
+        Some(value) => {
+            mode_given = true;
+            parse_mode(&value)?
+        }
         None => CollaborationMode::Build,
     };
     let mut yolo = false;
@@ -291,7 +416,10 @@ pub fn parse_args(
                     _ => return Err(format!("--thinking: {name:?} is neither shown nor folded")),
                 };
             }
-            "--mode" => mode = parse_mode(&value()?)?,
+            "--mode" => {
+                mode = parse_mode(&value()?)?;
+                mode_given = true;
+            }
             "--yolo" => yolo = true,
             "--no-memory" => memory = false,
             "--no-home-file" => home_file = false,
@@ -319,6 +447,7 @@ pub fn parse_args(
         home_file,
         check,
         mode,
+        mode_given,
         yolo,
         memory,
         resume,
@@ -347,6 +476,7 @@ pub fn mode_command(session: &ChatSession, args: &str) -> String {
         _ => return format!("Unsupported mode: {args}. Available modes: {AVAILABLE}."),
     };
     session.set_mode(requested);
+    session.remember_project_mode();
     // The original's text, and for the two modes the screen renames, its name here.
     let shown = match requested {
         CollaborationMode::Guarded => " On this screen: yolo, dangerous commands still ask.",
@@ -354,6 +484,76 @@ pub fn mode_command(session: &ChatSession, args: &str) -> String {
         _ => "",
     };
     format!("Mode switched to {}.{shown}", requested.as_str())
+}
+
+/// The mode the screen starts in (R20 item 7; create-app.ts reads `readProjectPermissionMode`
+/// only when the start configuration names no mode): the one `--mode`, `POLYBIUS_MODE` or
+/// `--yolo` named, else the last mode chosen in the project of the session's directory
+/// (`ScreenStore::project_mode`), else build. A start mode is configuration, not a switch: it is
+/// not saved as the project's mode (lanes/t3/project_mode_probe.ts `fourth.start.with.mode.build`).
+/// A reopened session's own saved mode wins over it afterwards (`reopen_session`).
+pub fn apply_start_mode(session: &ChatSession, options: &ChatOptions) {
+    let project = if options.mode_given || options.yolo {
+        None
+    } else {
+        session
+            .store
+            .as_ref()
+            .and_then(|store| store.project_mode(&session.working_directory))
+    };
+    session.set_mode(project.unwrap_or(options.mode));
+    if options.yolo {
+        session.set_yolo(Some(true));
+    }
+}
+
+/// Enter while a turn runs, with the session store's ledger (R20 item 9): [`queue_input`], and
+/// the prompt's `TurnSteerQueued` row (`ChatSession::admit_queued_prompt`) kept in `tickets` in
+/// the queue's order (`None`: nothing saved for it).
+pub fn queue_prompt(
+    session: &ChatSession,
+    queued: &mut Vec<String>,
+    tickets: &mut Vec<Option<QueuedTicket>>,
+    text: &str,
+) -> String {
+    tickets.push(session.admit_queued_prompt(text));
+    queue_input(queued, text)
+}
+
+/// [`queue_after_turn`] with the ledger (R20 item 9): the prompt that starts the next turn
+/// promotes its row with its message (`ChatSession::promote_next_prompt`); the prompts handed
+/// back to the input box because the turn was stopped or failed are dropped from the queue
+/// with that reason (`turn_cancelled`, `turn_failed`: the runtime discards a cancelled or failed
+/// turn's pending inputs whatever the interface does with their text).
+pub fn queue_step(
+    session: &ChatSession,
+    queued: &mut Vec<String>,
+    tickets: &mut Vec<Option<QueuedTicket>>,
+    end: &TurnEnd,
+    typed: &str,
+) -> QueueStep {
+    let step = queue_after_turn(queued, end, typed);
+    match &step {
+        QueueStep::Nothing => {}
+        QueueStep::Start(_) => {
+            let ticket = if tickets.is_empty() {
+                None
+            } else {
+                tickets.remove(0)
+            };
+            session.promote_next_prompt(ticket);
+        }
+        QueueStep::Restore(_) => {
+            let reason = match end {
+                TurnEnd::Failed(_) => QueuedPromptEnd::TurnFailed,
+                _ => QueuedPromptEnd::TurnCancelled,
+            };
+            for ticket in tickets.drain(..).flatten() {
+                session.settle_queued_prompt(&ticket, reason);
+            }
+        }
+    }
+    step
 }
 
 /// `/resume` or `/continue` while the run saves nothing (the screen's own text).
@@ -379,62 +579,14 @@ pub fn reopen_session(
     if let Some((mode, plan_enabled)) = loaded.mode {
         session.restore_mode(mode, plan_enabled);
     }
-    restore_agent_listing(chat, session, &tools.names());
-    let mut entries = Vec::new();
-    for item in &chat.items {
-        match item {
-            Item::User(_) => entries.push(ReminderHistoryEntry::real_user()),
-            Item::TaskNotice(_) => entries.push(notice_history_entry()),
-            Item::Reply(reply) => entries.extend(reply.parts.reminder_entries()),
-            Item::Notice { .. } => {}
-        }
+    // R15b: the listing deltas the session announced count as announced again, so the next
+    // request lists only what changed (nothing while the agent types are the same); their
+    // reminders came back as restored parts, in front of their round's prompt.
+    for delta in loaded.agent_listing.clone() {
+        session.record_agent_listing(delta);
     }
-    session.extend_reminder_history(entries);
+    session.extend_reminder_history(chat.reminder_entries());
     chat_store::format_resume_result(&loaded.info.id, &loaded.info.directory, &loaded.counts)
-}
-
-/// R-AGENT-2 on the screen's side: the store does not save the agent listing reminder
-/// (`TurnRecorder::reminder` keeps only `todo_reminder` and `task_notification`), so a reopened
-/// session that has a reply counts the listing of the agent types as announced (the structured
-/// delta in `ChatSession::agent_listing`) and puts its reminder back in front of the first
-/// reply's first step, where the live turn sent it. The built-in agent types are fixed in this
-/// build, so the rebuilt listing is the one that was sent.
-fn restore_agent_listing(chat: &mut Conversation, session: &ChatSession, names: &[String]) {
-    let Some(at) = chat
-        .items
-        .iter()
-        .position(|item| matches!(item, Item::Reply(_)))
-    else {
-        return;
-    };
-    let definitions = create_agent_definitions_reader(&[], None)();
-    let Some(listing) =
-        collect_runtime_agent_listing(&definitions, &[], names, EMBEDDED_SEARCH_BRANCH_ENABLED)
-    else {
-        return;
-    };
-    session.record_agent_listing(listing.delta);
-    chat.part_ids += 1;
-    let id = chat.part_ids;
-    let Item::Reply(reply) = &mut chat.items[at] else {
-        return;
-    };
-    let listed = reply.parts.parts.iter().any(|part| {
-        matches!(&part.kind, PartKind::Reminder(reminder) if reminder.source == AGENT_LISTING_DELTA_SOURCE)
-    });
-    if !listed {
-        reply.parts.parts.insert(
-            0,
-            ReplyPart {
-                id,
-                step: 1,
-                kind: PartKind::Reminder(ReminderPart {
-                    source: AGENT_LISTING_DELTA_SOURCE.to_string(),
-                    body: listing.content,
-                }),
-            },
-        );
-    }
 }
 
 /// The session commands (REQUESTS R15 G; command-center/create.ts and slash-commands.ts): `/new`
@@ -510,6 +662,234 @@ pub fn session_command(
         _ => return false,
     }
     true
+}
+
+/// `/rewind` or `/fork` while the run saves nothing (the screen's own text, one line):
+/// checkpoints live beside the session database.
+pub const CHECKPOINTS_NEED_SAVE: &str = "Checkpoints are kept only for saved sessions: /rewind and /fork are not available with --no-save or POLYBIUS_SAVE=off.";
+
+/// `/rewind` or `/fork` while a turn runs (the screen's own text; the original's terminal
+/// interface would queue the line as input for the running turn).
+pub const CHECKPOINTS_WAIT_FOR_TURN: &str =
+    "/rewind and /fork wait for the running turn: press Esc to stop it, or wait for its end.";
+
+/// `/rewind <scope> <message id>` and `/rewind cascade ...` (the original's conversation
+/// rewinds; the screen's own text: not ported, lanes/t3/STATUS.md).
+pub const MESSAGE_REWIND_NOT_PORTED: &str = "Rewinding the conversation to a message is not available on this screen; /rewind <checkpoint id> or /rewind latest restores workspace files.";
+
+/// The selection `buildCheckpointSelection` builds for bare `/rewind` and `/fork`
+/// (command-center/selections.ts), as a notice (the selection panel is not ported): its title
+/// and prompt, then per checkpoint the primary line (the prompt's preview, else `message <short
+/// id>`), the short id with the meta (`1 file | <time>`), and the command to type; the
+/// selection's empty text when there is none.
+pub fn checkpoint_list_text(fork: bool, checkpoints: &[chat_store::CheckpointSummary]) -> String {
+    if checkpoints.is_empty() {
+        return "No workspace checkpoints are available yet.".to_string();
+    }
+    let (action, title, verb) = if fork {
+        ("fork", "Fork From Checkpoint", "fork from")
+    } else {
+        ("rewind", "Rewind To Checkpoint", "rewind to")
+    };
+    let mut text = format!("{title}\nChoose a checkpoint to {verb}.");
+    for checkpoint in checkpoints {
+        let files = match checkpoint.file_count {
+            None => "unknown files".to_string(),
+            Some(1) => "1 file".to_string(),
+            Some(count) => format!("{count} files"),
+        };
+        let primary = checkpoint
+            .preview
+            .clone()
+            .unwrap_or_else(|| format!("message {}", chat_store::short_id(&checkpoint.message_id)));
+        text.push_str(&format!(
+            "\n{primary}\n  {} | {files} | {}\n  /{action} {}",
+            chat_store::short_id(&checkpoint.checkpoint_id),
+            chat_store::format_time(checkpoint.created_at),
+            checkpoint.checkpoint_id
+        ));
+    }
+    text
+}
+
+/// What `/rewind <args>` asks for (`parseRewindCommand`, runtime/helpers/commands.ts, on the
+/// arguments the terminal interface hands on).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RewindRequest {
+    /// `status`, `help`, `-h`: `formatRewindStatus`.
+    Status,
+    /// `fork [<id> | latest]`: the runtime's fork (the session stays).
+    Fork(Option<String>),
+    /// `<scope> <message id>` or `cascade <scope> <message id>`: a conversation rewind (not
+    /// ported).
+    Message,
+    /// `latest` (`None`) or a checkpoint id: the workspace rewind.
+    Apply(Option<String>),
+}
+
+/// `parseRewindCommand` for `/rewind <args>` with non-empty `args` (bare `/rewind` lists).
+pub fn parse_rewind_args(args: &str) -> RewindRequest {
+    let args = args.trim_matches(zc_json::number::is_js_whitespace);
+    let fork_target = |rest: &str| {
+        let rest = rest.trim_matches(zc_json::number::is_js_whitespace);
+        (!rest.is_empty() && rest != "latest").then(|| rest.to_string())
+    };
+    let is_message_rewind = |rest: &str| {
+        let words: Vec<&str> = rest
+            .split(zc_json::number::is_js_whitespace)
+            .filter(|word| !word.is_empty())
+            .collect();
+        words.len() == 2
+            && matches!(
+                words[0],
+                "conversation" | "message" | "code" | "workspace" | "both"
+            )
+    };
+    if args.is_empty() || matches!(args, "status" | "help" | "-h") {
+        return RewindRequest::Status;
+    }
+    if args == "fork" {
+        return RewindRequest::Fork(None);
+    }
+    if let Some(rest) = args.strip_prefix("fork ") {
+        return RewindRequest::Fork(fork_target(rest));
+    }
+    if let Some(rest) = args.strip_prefix("cascade ")
+        && is_message_rewind(rest.trim_matches(zc_json::number::is_js_whitespace))
+    {
+        return RewindRequest::Message;
+    }
+    if is_message_rewind(args) {
+        return RewindRequest::Message;
+    }
+    if args == "latest" {
+        return RewindRequest::Apply(None);
+    }
+    RewindRequest::Apply(Some(args.to_string()))
+}
+
+/// The rewind commands (R22; command-center/create.ts, runtime/methods/rewind.ts): bare
+/// `/rewind` and `/fork` list the session's checkpoints (newest first, at most 50);
+/// `/rewind <args>` runs as the original's control turn (`begin_turn`, the rewind, the turn's
+/// end; no model call) and answers with the store's text: the files of the checkpoint go back
+/// to their state before the call, a file changed after the checkpoint is refused and named
+/// (D9.3), and the rewind notice the store saved joins the conversation so that the next
+/// request carries it; `/fork <id | latest>` forks a new session from the checkpoint and
+/// switches the screen to it (`forkApp`: the store's answer, then `Switched to forked session
+/// <id>.`). Not while a turn runs; not with saving off. Answers go into the transcript.
+/// Returns false for any other command.
+pub fn checkpoint_command(
+    name: &str,
+    argument: &str,
+    chat: &mut Conversation,
+    session: &mut ChatSession,
+) -> bool {
+    if name != "/rewind" && name != "/fork" {
+        return false;
+    }
+    let Some(store) = session.store.clone() else {
+        chat.notice(CHECKPOINTS_NEED_SAVE, true);
+        return true;
+    };
+    if chat.is_streaming() {
+        chat.notice(CHECKPOINTS_WAIT_FOR_TURN, true);
+        return true;
+    }
+    let argument = argument.trim_matches(zc_json::number::is_js_whitespace);
+    if argument.is_empty() {
+        let list = store.list_checkpoints(&session.session_id, 50);
+        chat.notice(checkpoint_list_text(name == "/fork", &list), false);
+        return true;
+    }
+    let model = chat.model.clone().unwrap_or_default();
+    let facts = session.facts(&model, ChatTools::new(session.clone()).names());
+    if name == "/fork" {
+        let target = (argument != "latest").then_some(argument);
+        match store.fork_from_checkpoint(&facts, target) {
+            Ok(answer) => {
+                let text = format!(
+                    "{}\nSwitched to forked session {}.",
+                    answer.text, answer.session_id
+                );
+                match store.load(&answer.session_id) {
+                    Ok(loaded) => {
+                        session.stop_background_tasks();
+                        reopen_session(chat, session, &loaded);
+                        chat.notice(text, false);
+                    }
+                    Err(error) => chat.notice(format!("{}\n{error}", answer.text), true),
+                }
+            }
+            Err(text) => chat.notice(text, true),
+        }
+        return true;
+    }
+    let request = parse_rewind_args(argument);
+    if request == RewindRequest::Message {
+        chat.notice(MESSAGE_REWIND_NOT_PORTED, true);
+        return true;
+    }
+    // The control turn (`executeRewindCommand`): its own turn in the session, no model call.
+    let mut recorder = store.begin_turn(&session.session_id);
+    let answer = match &request {
+        RewindRequest::Status => Ok(store.rewind_status(&session.session_id)),
+        RewindRequest::Fork(target) => store
+            .fork_from_checkpoint(&facts, target.as_deref())
+            .map(|answer| answer.text),
+        RewindRequest::Apply(target) => recorder.rewind(&facts, target.as_deref()),
+        // Answered above without a turn.
+        RewindRequest::Message => Err(MESSAGE_REWIND_NOT_PORTED.to_string()),
+    };
+    let outcome = match &answer {
+        Ok(_) => TurnOutcome::Completed,
+        Err(text) => TurnOutcome::Failed(text.clone()),
+    };
+    let ended = recorder.turn_ended(outcome);
+    match answer {
+        Ok(text) => {
+            if matches!(request, RewindRequest::Apply(_)) && text.starts_with(REWOUND_PREFIX) {
+                take_rewind_notice(chat, session, &store);
+            }
+            chat.notice(text, false);
+        }
+        Err(text) => chat.notice(text, true),
+    }
+    if let Err(text) = ended {
+        chat.notice(text, true);
+    }
+    true
+}
+
+/// The start of a rewind answer whose rewind wrote its notice (`rewindWorkspaceToCheckpoint`).
+const REWOUND_PREFIX: &str = "Rewound workspace to checkpoint ";
+
+/// The rewind notice the store has just saved, read back from the session (its newest
+/// `rewind` reminder) into the conversation and the reminder history, as a reopen restores it.
+fn take_rewind_notice(chat: &mut Conversation, session: &ChatSession, store: &ScreenStore) {
+    let Ok(loaded) = store.load(&session.session_id) else {
+        return;
+    };
+    let notice = loaded.items.iter().rev().find_map(|item| match item {
+        chat_store::RestoredItem::Reply(reply) => {
+            reply.parts.iter().rev().find_map(|part| match part {
+                chat_store::RestoredPart::Reminder { source, body } if source == "rewind" => {
+                    Some(body.clone())
+                }
+                _ => None,
+            })
+        }
+        _ => None,
+    });
+    if let Some(body) = notice {
+        let reminder = ReminderPart {
+            source: "rewind".to_string(),
+            body,
+        };
+        let entry = reminder.history_entry();
+        if chat.model_notice(reminder) {
+            session.extend_reminder_history(vec![entry]);
+        }
+    }
 }
 
 /// The `--mode` value as the original CLI reads it (`run.ts`): build, edit, plan, yolo or
@@ -670,9 +1050,7 @@ struct App {
     tx: Sender<NetEvent>,
     rx: Mailbox<NetEvent>,
     cancel: Option<CancelToken>,
-    history: Vec<String>,
-    history_at: Option<usize>,
-    draft: String,
+    history: InputHistory,
     started: Instant,
     flash_until: Option<Instant>,
     turn_started: Option<Instant>,
@@ -698,6 +1076,8 @@ struct App {
     turn_end: Option<TurnEnd>,
     /// The input box shows the busy placeholder (`Type to queue input`).
     busy_placeholder: bool,
+    /// The ledger rows of the queued prompts, in the order of `ui.queued` (R20 item 9).
+    queue_tickets: Vec<Option<QueuedTicket>>,
     dirty: bool,
 }
 
@@ -734,19 +1114,18 @@ impl App {
         let skills = zc_adapters::skills::index::NodeSkillAdapter::new(
             zc_adapters::skills::index::NodeSkillAdapterOptions::default(),
         );
+        // A saved session's first prompt gets a generated title from the screen's endpoint.
         let mut session = ChatSession::new(&working_directory)
             .with_memory(memory)
-            .with_skills(Arc::new(skills));
+            .with_skills(Arc::new(skills))
+            .with_titles(TitleTransport::Turn);
         if let Some(store) = start.store {
             session = session.with_store(store);
         }
         if let Some(notice) = start.notice {
             chat.notice(notice, true);
         }
-        session.set_mode(options.mode);
-        if options.yolo {
-            session.set_yolo(Some(true));
-        }
+        apply_start_mode(&session, &options);
         install_notice_wake(&session, &tx);
         let tools = ChatTools::new(session.clone()).names();
         // `--resume` / `--continue`: the saved conversation, before the first draw.
@@ -769,9 +1148,7 @@ impl App {
             tx,
             rx,
             cancel: None,
-            history: Vec::new(),
-            history_at: None,
-            draft: String::new(),
+            history: InputHistory::new(session.store.clone(), &session.working_directory),
             started: Instant::now(),
             flash_until: None,
             turn_started: None,
@@ -786,6 +1163,7 @@ impl App {
             notice_due: false,
             turn_end: None,
             busy_placeholder: false,
+            queue_tickets: Vec::new(),
             dirty: true,
         }
     }
@@ -1040,7 +1418,7 @@ impl App {
             }
             Event::Paste(text) => {
                 self.composer.handle_paste(&text);
-                self.history_at = None;
+                self.history.reset();
                 Ok(Flow::Continue)
             }
             Event::Resize(..) | Event::Focus(_) | Event::Reply(_) => Ok(Flow::Continue),
@@ -1107,6 +1485,7 @@ impl App {
             let session = self.session.clone();
             let mut set_mode = |mode: CollaborationMode| {
                 session.set_mode(mode);
+                session.remember_project_mode();
                 Ok(TuiSetModeResult {
                     mode,
                     response: Some(format!("Mode switched to {}.", screen_mode_label(mode))),
@@ -1119,6 +1498,7 @@ impl App {
         // THE USER'S ORDER: F5 toggles yolo (guarded mode) on and off.
         if key.code == KeyCode::F(5) {
             let status = self.session.set_yolo(None);
+            self.session.remember_project_mode();
             self.flash(status);
             return Ok(Flow::Continue);
         }
@@ -1132,7 +1512,7 @@ impl App {
                     self.interrupt();
                 } else if !self.composer.is_empty() {
                     self.composer.set_text("");
-                    self.history_at = None;
+                    self.history.reset();
                 } else {
                     return Ok(Flow::Quit);
                 }
@@ -1171,13 +1551,13 @@ impl App {
             KeyCode::End if ctrl => self.follow_tail(),
             KeyCode::Enter if key.mods.intersects(Mods::SHIFT | Mods::ALT) => {
                 self.composer.insert_newline();
-                self.history_at = None;
+                self.history.reset();
             }
             _ => match self.composer.handle(&key) {
                 Outcome::Submit => return self.submit(),
                 Outcome::HistoryPrev => self.recall(false),
                 Outcome::HistoryNext => self.recall(true),
-                Outcome::Changed => self.history_at = None,
+                Outcome::Changed => self.history.reset(),
                 Outcome::Handled | Outcome::Ignored => {}
             },
         }
@@ -1236,11 +1616,11 @@ impl App {
             Some(SuggestAction::Fill(name)) => {
                 self.composer.set_text(&format!("{name} "));
                 self.composer.move_buffer_end(false);
-                self.history_at = None;
+                self.history.reset();
             }
             Some(SuggestAction::Run(name)) => {
                 self.composer.set_text("");
-                self.history_at = None;
+                self.history.reset();
                 return self.command(name).map(Some);
             }
             Some(SuggestAction::Dismiss) => self.ui.command_dismissed = true,
@@ -1248,28 +1628,18 @@ impl App {
         Ok(Some(Flow::Continue))
     }
 
-    /// Up on the first row and Down on the last row walk through earlier prompts.
+    /// Up on the first row and Down on the last row walk through earlier inputs
+    /// ([`InputHistory`]: the project's saved ones when the session saves).
     fn recall(&mut self, newer: bool) {
-        if self.history.is_empty() {
-            return;
+        let text = if newer {
+            self.history.newer()
+        } else {
+            self.history.older(&self.composer.text())
+        };
+        if let Some(text) = text {
+            self.composer.set_text(&text);
+            self.composer.move_buffer_end(false);
         }
-        let next = match (self.history_at, newer) {
-            (None, false) => {
-                self.draft = self.composer.text();
-                Some(self.history.len() - 1)
-            }
-            (None, true) => return,
-            (Some(at), false) => Some(at.saturating_sub(1)),
-            (Some(at), true) if at + 1 < self.history.len() => Some(at + 1),
-            (Some(_), true) => None,
-        };
-        let text = match next {
-            Some(at) => self.history[at].clone(),
-            None => std::mem::take(&mut self.draft),
-        };
-        self.history_at = next;
-        self.composer.set_text(&text);
-        self.composer.move_buffer_end(false);
     }
 
     fn submit(&mut self) -> Result<Flow, String> {
@@ -1280,16 +1650,28 @@ impl App {
         }
         if trimmed.starts_with('/') {
             self.composer.set_text("");
-            self.history_at = None;
+            if records_slash_command(&trimmed) {
+                let session_id = self.session.session_id.clone();
+                self.history
+                    .record(&session_id, &trimmed, InputHistoryKind::SlashCommand);
+            } else {
+                self.history.reset();
+            }
             return self.command(&trimmed);
         }
         // A turn runs: the input is queued (`queue_input`) and the box is emptied; the input
         // history keeps it (`recordAcceptedInputHistory(..., "steered_input")`).
         if self.chat.is_streaming() {
-            self.history.push(trimmed.clone());
-            self.history_at = None;
+            let session_id = self.session.session_id.clone();
+            self.history
+                .record(&session_id, &trimmed, InputHistoryKind::SteeredInput);
             self.composer.set_text("");
-            let status = queue_input(&mut self.ui.queued, &trimmed);
+            let status = queue_prompt(
+                &self.session,
+                &mut self.ui.queued,
+                &mut self.queue_tickets,
+                &trimmed,
+            );
             self.flash(status);
             return Ok(Flow::Continue);
         }
@@ -1298,8 +1680,9 @@ impl App {
             spawn_models(self.options.endpoint.clone(), self.tx.clone());
             return Ok(Flow::Continue);
         }
-        self.history.push(trimmed.clone());
-        self.history_at = None;
+        let session_id = self.session.session_id.clone();
+        self.history
+            .record(&session_id, &trimmed, InputHistoryKind::Prompt);
         self.composer.set_text("");
         self.start_turn(&trimmed);
         Ok(Flow::Continue)
@@ -1324,13 +1707,20 @@ impl App {
     /// The queue's step after a turn (`queue_after_turn`): the next queued prompt starts, or a
     /// held queue goes back into the input box.
     fn after_turn(&mut self, end: &TurnEnd) {
-        match queue_after_turn(&mut self.ui.queued, end, &self.composer.text()) {
+        let step = queue_step(
+            &self.session,
+            &mut self.ui.queued,
+            &mut self.queue_tickets,
+            end,
+            &self.composer.text(),
+        );
+        match step {
             QueueStep::Nothing => {}
             QueueStep::Start(text) => self.start_turn(&text),
             QueueStep::Restore(text) => {
                 self.composer.set_text(&text);
                 self.composer.move_buffer_end(false);
-                self.history_at = None;
+                self.history.reset();
                 self.flash("the turn ended early: the queued input is back in the input box");
             }
         }
@@ -1347,6 +1737,17 @@ impl App {
         let names = tools.names();
         let home_path = self.home_path.clone();
         let session = &self.session;
+        // A subagent's response first, one per turn; the notices after it (the next delivery
+        // comes at that turn's end).
+        if let Some((turn, messages)) =
+            begin_idle_subagent_message_turn(&mut self.chat, session, |chat| {
+                turn_prefix(chat, home_path.as_deref(), session, &model, names.clone())
+            })
+        {
+            self.launch(TurnInput::SubagentMessage, turn, messages, model, tools);
+            self.dirty = true;
+            return;
+        }
         let started = begin_idle_notice_turn(&mut self.chat, session, |chat| {
             turn_prefix(chat, home_path.as_deref(), session, &model, names)
         });
@@ -1388,6 +1789,7 @@ impl App {
         match input {
             TurnInput::Prompt => spawn_turn(spec),
             TurnInput::TaskNotice => spawn_notice_turn(spec),
+            TurnInput::SubagentMessage => spawn_subagent_message_turn(spec),
         }
         self.cancel = Some(cancel);
         self.turn_started = Some(Instant::now());
@@ -1409,6 +1811,10 @@ impl App {
                     &mut self.session,
                     self.cancel.as_ref(),
                 );
+                self.follow_tail();
+            }
+            "/rewind" | "/fork" => {
+                checkpoint_command(name, argument, &mut self.chat, &mut self.session);
                 self.follow_tail();
             }
             "/help" => {
@@ -1467,6 +1873,7 @@ with the command list open, up and down pick a command, tab fills it in, enter r
                     }
                 };
                 let status = self.session.set_yolo(on);
+                self.session.remember_project_mode();
                 self.flash(status.clone());
                 self.chat.notice(status, false);
                 self.follow_tail();

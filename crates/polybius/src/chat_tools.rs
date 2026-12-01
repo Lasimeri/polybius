@@ -29,6 +29,7 @@ use serde_json::{Map, Value};
 use zc_aisdk::tools::{ToolSet, tool};
 use zc_contracts::errors::index::CoreErrorType;
 use zc_contracts::interfaces::context_source_port::ResolvedUserInstructions;
+use zc_contracts::interfaces::coordinator_response_port::CoordinatorResponsePort;
 use zc_contracts::interfaces::permission_port::{
     PermissionApprovalMode, PermissionBrokerReasonSource, PermissionOptionsPolicy,
 };
@@ -36,6 +37,7 @@ use zc_contracts::interfaces::session_port::{CollaborationMode, RiskLevel};
 use zc_contracts::interfaces::subagent_port::SubagentPort;
 use zc_contracts::model::index::{ModelMessageContent, model_message_content_to_text};
 use zc_contracts::tools::contract::ToolSideEffectScope;
+use zc_contracts::tools::respond_to_coordinator::RESPOND_TO_COORDINATOR_TOOL_NAME;
 use zc_contracts::tools::tool_result_metadata::ToolResultDisplayPayload;
 use zc_core::permission::service::{PermissionBehavior, PermissionContext};
 use zc_core::subagent::interaction_origin::SubagentInteractionOriginContext;
@@ -56,6 +58,7 @@ use zc_core::tool::handlers::plan_mode_prompts::EnterPlanModeDescriptionOptions;
 use zc_core::tool::handlers::read::read_tool_entry;
 use zc_core::tool::handlers::read_session_context::read_session_context_tool_entry;
 use zc_core::tool::handlers::reply_to_channel::reply_to_channel_tool_entry;
+use zc_core::tool::handlers::respond_to_coordinator::respond_to_coordinator_tool_entry;
 use zc_core::tool::handlers::send_message::send_message_tool_entry;
 use zc_core::tool::handlers::skill::skill_tool_entry;
 use zc_core::tool::handlers::todo::{todo_read_tool_entry, todo_write_tool_entry};
@@ -67,8 +70,8 @@ use zc_core::tool::types::{
     ExecutableToolCall, ToolEntry, ToolEventEmitter, ToolExecutionContext, ToolExecutionError,
     ToolExecutionFollowUpUserInput, ToolExecutionModelContext, ToolExecutionResult,
     ToolExecutionTurnControl, ToolHandlerFailure, ToolInputValidationContext,
-    ToolInputValidationResult, ToolModelPort, ToolRuntimePermissionCapability,
-    ToolRuntimePermissionCapabilityContext,
+    ToolInputValidationResult, ToolMetadata, ToolModelPort, ToolRuntimePermissionCapability,
+    ToolRuntimePermissionCapabilityContext, ToolRuntimeScope,
 };
 use zc_rt::CancelToken;
 use zc_schema::issue::{Issue, IssueCode, PathSegment};
@@ -78,6 +81,7 @@ use zc_tui::app_tool_transcript::{ToolPartPatch, build_tool_transcript_projectio
 
 use crate::chat_parts::{ModelToolResult, ToolCall};
 use crate::chat_session::ChatSession;
+use crate::chat_store::ToolPermissionStep;
 
 /// What the permission gate is asked about.
 pub struct ToolPermissionRequest<'a> {
@@ -304,6 +308,10 @@ pub struct ToolOutcome {
     /// the row's text, `model_content` what the model read when that differs). `started_at` and
     /// `completed_at` frame the handler (0 when none ran: the store takes its own times).
     pub execution: ToolExecutionResult,
+    /// The call's permission steps in order (R20, the usage row's `approvalStatus`): an asked
+    /// call `Requested` then `Resolved` with the answer, a denied one `Denied` last; none for a
+    /// call the gate allowed by itself.
+    pub permission: Vec<ToolPermissionStep>,
 }
 
 /// The executor's result of a call that failed with `message` (the row's text);
@@ -355,6 +363,7 @@ pub struct ChatTools {
     prompter: Option<Arc<dyn ApprovalPrompter>>,
     model: Option<Arc<dyn ToolModelPort>>,
     subagent_port: Option<Arc<dyn SubagentPort>>,
+    coordinator_response_port: Option<Arc<dyn CoordinatorResponsePort>>,
     user_instructions: Option<ResolvedUserInstructions>,
 }
 
@@ -391,6 +400,10 @@ impl ChatTools {
                 // screen they refuse: no second agent (`Subagent port is not configured for
                 // SendMessage`) and no bot conversation (`Channel reply is unavailable`).
                 send_message_tool_entry(),
+                // A subagent's channel to its coordinator, offered only with the port a child's
+                // tools get (`includeRespondToCoordinator`: a subagent child with the port); in
+                // the original's registration order, after SendMessage.
+                respond_to_coordinator_tool_entry(),
                 read_session_context_tool_entry(),
                 skill_tool_entry(),
                 reply_to_channel_tool_entry(),
@@ -404,8 +417,31 @@ impl ChatTools {
             prompter: None,
             model: None,
             subagent_port: None,
+            coordinator_response_port: None,
             user_instructions: None,
         }
+    }
+
+    /// Makes these a subagent's tools: RespondToCoordinator is offered and answers through
+    /// `port`, and every call runs in the subagent scope (`runtimeScope: "subagent"`: a Bash
+    /// `cd` does not move the child's directory).
+    pub fn set_coordinator_response_port(&mut self, port: Arc<dyn CoordinatorResponsePort>) {
+        self.coordinator_response_port = Some(port);
+    }
+
+    /// The metadata of the offered tools (the usage rows' scope, read-only and destructive
+    /// facts, R20).
+    pub fn offered_metadata(&self) -> Vec<&ToolMetadata> {
+        self.offered()
+            .into_iter()
+            .map(|entry| &entry.metadata)
+            .collect()
+    }
+
+    /// True for an entry these tools offer: RespondToCoordinator only with its port.
+    fn available(&self, entry: &ToolEntry) -> bool {
+        self.coordinator_response_port.is_some()
+            || entry.metadata.name != RESPOND_TO_COORDINATOR_TOOL_NAME
     }
 
     /// Sets the model the tools ask for their own completions (WebFetch's processing).
@@ -476,6 +512,7 @@ impl ChatTools {
             .entries
             .iter()
             .filter(|entry| entry.metadata.provider_visible != Some(false))
+            .filter(|entry| self.available(entry))
             .collect();
         order_provider_visible_tool_contracts(visible, |entry| entry.metadata.name.as_str())
     }
@@ -509,7 +546,8 @@ impl ChatTools {
 
     fn find(&self, name: &str) -> Option<&ToolEntry> {
         self.entries.iter().find(|entry| {
-            entry.metadata.name == name || entry.aliases.iter().any(|alias| alias == name)
+            self.available(entry)
+                && (entry.metadata.name == name || entry.aliases.iter().any(|alias| alias == name))
         })
     }
 
@@ -545,9 +583,11 @@ impl ChatTools {
         cancel: &CancelToken,
         emit_event: Option<ToolEventEmitter>,
     ) -> ToolOutcome {
-        let mut outcome = self.run_call(call, cancel, emit_event);
+        let mut permission = Vec::new();
+        let mut outcome = self.run_call(call, cancel, emit_event, &mut permission);
         outcome.execution.tool_call_id = call.id.clone();
         outcome.execution.tool_name = call.name.clone();
+        outcome.permission = permission;
         outcome
     }
 
@@ -556,6 +596,7 @@ impl ChatTools {
         call: &ExecutableToolCall,
         cancel: &CancelToken,
         emit_event: Option<ToolEventEmitter>,
+        permission: &mut Vec<ToolPermissionStep>,
     ) -> ToolOutcome {
         let Some(entry) = self.find(&call.name) else {
             if call.name.trim().is_empty() {
@@ -617,7 +658,20 @@ impl ChatTools {
         };
         let denied = |message: String| self.denied_outcome(&tool_name, message, None);
         let mut execution_input = call.input.clone();
-        match self.gate.decide(&request) {
+        let decision = self.gate.decide(&request);
+        // The usage row's approval steps (R20): asked, answered, denied.
+        if let ToolPermissionAnswer::Ask(_) = &decision {
+            permission.push(ToolPermissionStep::Requested);
+        }
+        match &decision {
+            ToolPermissionAnswer::Deny { .. } | ToolPermissionAnswer::DenyWithFeedback { .. } => {
+                permission.push(ToolPermissionStep::Denied);
+            }
+            ToolPermissionAnswer::Allow
+            | ToolPermissionAnswer::Modify { .. }
+            | ToolPermissionAnswer::Ask(_) => {}
+        }
+        match decision {
             ToolPermissionAnswer::Allow => {}
             ToolPermissionAnswer::Modify { input } => execution_input = input,
             ToolPermissionAnswer::Deny { message } => return denied(message),
@@ -632,6 +686,14 @@ impl ChatTools {
                         message: format!("Permission denied for {tool_name}"),
                     },
                 };
+                let allowed = matches!(
+                    answer,
+                    ToolPermissionAnswer::Allow | ToolPermissionAnswer::Modify { .. }
+                );
+                permission.push(ToolPermissionStep::Resolved { allowed });
+                if !allowed {
+                    permission.push(ToolPermissionStep::Denied);
+                }
                 match answer {
                     ToolPermissionAnswer::Allow => {}
                     ToolPermissionAnswer::Modify { input } => execution_input = input,
@@ -669,6 +731,10 @@ impl ChatTools {
         context.bash_background_lifecycle = self.session.exec.bash_background.clone();
         context.set_working_directory = Some(self.session.working_directory_setter());
         context.subagent_port = self.subagent_port.clone();
+        if let Some(port) = &self.coordinator_response_port {
+            context.coordinator_response_port = Some(port.clone());
+            context.runtime_scope = Some(ToolRuntimeScope::Subagent);
+        }
         context.provider_visible_tool_names = Some(self.names());
         context.emit_event = emit_event;
         let started_at = wall_ms();
@@ -765,6 +831,7 @@ impl ChatTools {
                 started_at: 0,
                 completed_at: 0,
             },
+            permission: Vec::new(),
         }
     }
 
@@ -855,6 +922,7 @@ fn failure_of(error_type: CoreErrorType, content: String, row_error: String) -> 
         },
         turn_control: None,
         follow_up: None,
+        permission: Vec::new(),
     }
 }
 

@@ -67,6 +67,15 @@ pub enum PartKind {
 /// `ExecPorts::take_background_task_notices`, ZCodium's `task-notification` runtime command).
 pub const TASK_NOTIFICATION_SOURCE: &str = "task_notification";
 
+/// The source of an input steered into a running turn (ZCodium's `incoming_message`
+/// attachment: the coordinator's message to a subagent, `coordinator_steer`).
+pub const INCOMING_MESSAGE_SOURCE: &str = "incoming_message";
+
+/// The source of a subagent's response read inside the parent's running turn (ZCodium's
+/// `subagent-message` runtime command drained by `drainPendingRuntimeCommandsForActiveLoop`,
+/// presentation `subagent_reply_steer`).
+pub const SUBAGENT_MESSAGE_SOURCE: &str = "subagent_message";
+
 /// A system reminder of one step: an attachment the loop adds (plan mode, plan mode exit,
 /// TodoWrite) or a completion notice the loop drained ([`TASK_NOTIFICATION_SOURCE`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,9 +100,10 @@ impl ReminderPart {
     /// notice, which the original records as a user message with `legacy_synthetic` metadata
     /// (`createRuntimeUserEntry(text, runtimeInputMetadata("task_notification_steer"))`,
     /// lanes/t3/notice_probe.ts `notice.metadata.*`): neither a real user turn for the plan
-    /// mode reminder nor an assistant turn for the TodoWrite reminder.
+    /// mode reminder nor an assistant turn for the TodoWrite reminder. A subagent's response is
+    /// the same kind of message (`runtimeInputMetadata("subagent_reply_steer")`).
     pub fn history_entry(&self) -> ReminderHistoryEntry {
-        if self.source == TASK_NOTIFICATION_SOURCE {
+        if self.source == TASK_NOTIFICATION_SOURCE || self.source == SUBAGENT_MESSAGE_SOURCE {
             notice_history_entry()
         } else {
             ReminderHistoryEntry::attachment(&self.source)

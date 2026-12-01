@@ -1009,6 +1009,9 @@ pub struct UserMessageInfo {
     pub summary: Option<MessageSummary>,
     /// The agent.
     pub agent: String,
+    /// Metadata.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<Map<String, Value>>,
     /// Synthetic messages not bound to a session and old messages without model information do
     /// not fake a request source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1016,30 +1019,27 @@ pub struct UserMessageInfo {
     /// The system prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<String>,
-    /// Tool switches.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tools: Option<Map<String, Value>>,
     /// The environment snapshot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_snapshot: Option<MessageContextSnapshot>,
-    /// Whether the runtime injected it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub synthetic: Option<bool>,
-    /// The synthetic source.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<SyntheticUserMessageSource>,
-    /// Who may see it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub visibility: Option<MessageVisibility>,
     /// The read-side semantics.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub semantics: Option<MessageSemantics>,
     /// The v4 anchor.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<MessageProjectionAnchor>,
-    /// Metadata.
+    /// The synthetic source.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<Map<String, Value>>,
+    pub source: Option<SyntheticUserMessageSource>,
+    /// Whether the runtime injected it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synthetic: Option<bool>,
+    /// Tool switches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Map<String, Value>>,
+    /// Who may see it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<MessageVisibility>,
     /// Keys the type does not name.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -2233,11 +2233,11 @@ pub struct ToolPart {
     pub declaration_index: Option<i64>,
     /// The tool.
     pub tool: String,
-    /// The state.
-    pub state: ToolState,
     /// Metadata.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<Map<String, Value>>,
+    /// The state.
+    pub state: ToolState,
     /// Keys the type does not name.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -3621,7 +3621,7 @@ mod tests {
 
     #[test]
     fn user_message_keeps_role_position_and_unknown_keys() {
-        let text = r#"{"id":"msg_1","sessionID":"sess_1","role":"user","time":{"created":5},"agent":"build","synthetic":true,"source":"workflow_launch","legacyKey":{"a":1}}"#;
+        let text = r#"{"id":"msg_1","sessionID":"sess_1","role":"user","time":{"created":5},"agent":"build","source":"workflow_launch","synthetic":true,"legacyKey":{"a":1}}"#;
         let info: MessageInfo = round_trip(text);
         match &info {
             MessageInfo::User(user) => {

@@ -2,9 +2,9 @@
 
 A Rust port of [ZCodium](https://github.com/ZCodium-project/ZCodium) (itself a fork of ZCode), an AI coding agent, as one program with a hand-written terminal interface.
 
-**Status: work in progress.** What runs today is `polybius chat`: a terminal chat screen that drives one model through the agent's turn loop, with file, shell, search, web, todo, question, plan, skill, background-task and subagent tools, permission modes, saved sessions and a built-in long-term memory. All 17 tools of the original are offered (Read, Write, Edit, Bash, TodoWrite, TodoRead, AskUserQuestion, EnterPlanMode, ExitPlanMode, WebFetch, ReadSessionContext, Skill, TaskOutput, TaskStop, Agent, SendMessage, ReplyToChannel); Glob and Grep come from its alternate tool set. Not ported yet: background subagents and messages to a subagent, custom agent profiles, and the remaining screens of the original.
+**Status: work in progress.** What runs today is `polybius chat`: a terminal chat screen that drives one model through the agent's turn loop, with file, shell, search, web, todo, question, plan, skill, background-task and subagent tools, permission modes, saved sessions with checkpoints, and a built-in long-term memory. All 17 tools of the original are offered and work (Read, Write, Edit, Bash, TodoWrite, TodoRead, AskUserQuestion, EnterPlanMode, ExitPlanMode, WebFetch, ReadSessionContext, Skill, TaskOutput, TaskStop, Agent, SendMessage, ReplyToChannel; ReplyToChannel only refuses, there is no channel); Glob and Grep come from its alternate tool set. Not ported yet: context compaction on the screen (its core is ported and tested, the screen does not call it, so a conversation that reaches the model's window fails), custom agent profiles, the view of a subagent's own transcript, and the remaining screens of the original.
 
-Verified on 2026-12-01: `cargo clippy --workspace --all-targets` is clean and `cargo test --workspace` gives 3,059 passed, 0 failed, 2 ignored. Run against a live model on a llama.cpp server: every tool in the table below except SendMessage and ReplyToChannel (which only refuse), the approval panel, the plan review, the yolo switch, the stop of background commands on Escape and on exit, completion notices, the input queue, both built-in subagent types, and saving and reopening a session.
+Verified on 2026-12-01: `cargo clippy --workspace --all-targets` is clean and `cargo test --workspace` gives 3,163 passed, 0 failed, 2 ignored. Run against a live model on a llama.cpp server: every tool in the table below except ReplyToChannel, the approval panel, the plan review, the yolo switch, the stop of background commands on Escape and on exit, completion notices, the input queue, subagents (foreground, background, a message to an ended subagent, a subagent's message to its parent), saving and reopening a session, generated titles, the per-project start mode, the input history across a restart, and a rewind that refuses a file edited by hand.
 
 ## The chat screen
 
@@ -41,8 +41,9 @@ cargo run --offline --locked --release -p polybius -- chat --base-url http://127
 | WebFetch | fetches a page over HTTPS, turns it into markdown and answers a question about it with the model; local and private addresses are refused | yes, except a built-in list of documentation hosts |
 | ReadSessionContext | reads an earlier saved session; the screen saves no sessions yet, so every id answers "not found" | no |
 | Skill | loads a skill (`SKILL.md`) from `~/.zcodium/skills`, `~/.agents/skills`, or `.zcode/skills` and `.agents/skills` in the project; the available skills are listed to the model at the start | no |
-| Agent | starts a subagent for a task: a child conversation with its own turn loop and the same tools except Agent, SendMessage and the plan tools. Two built-in types: general-purpose and Explore (read-only search). The transcript shows the call and its result, the sidebar the running and ended subagents; a subagent's approval question names the subagent. Foreground only for now | no (the subagent's own calls ask as usual) |
-| SendMessage, ReplyToChannel | messages to a subagent and to a chat channel; the screen has no channel and cannot message a subagent yet, so both refuse with the original's text | no |
+| Agent | starts a subagent for a task: a child conversation with its own turn loop and the same tools except Agent, SendMessage and the plan tools, plus a tool to send a message to its parent. Two built-in types: general-purpose and Explore (read-only search). In the foreground the call waits for the answer; with `run_in_background` the subagent runs on while the conversation goes on, and its answer starts a turn by itself. The transcript shows the call and its result, the sidebar the running and ended subagents; a subagent's approval question names the subagent. TaskOutput and TaskStop work on a background subagent; Escape and leaving the screen stop it | no (the subagent's own calls ask as usual) |
+| SendMessage | sends a message to a subagent: a running one reads it with its next request, an ended one is resumed in the background with its earlier conversation | no |
+| ReplyToChannel | a reply to a chat channel; the screen has no channel, so it refuses with the original's text | no |
 | MemoryRecall, MemorySearch, MemoryRemember, MemorySessions, MemoryStats | the built-in memory (below) | no |
 
 ### Permission modes and the yolo switch
@@ -52,6 +53,7 @@ cargo run --offline --locked --release -p polybius -- chat --base-url http://127
 - **Plan**: only reads; the model works out a plan and hands it to you with ExitPlanMode. Plan mode sits on top of the mode you were in, which comes back when the plan is approved.
 - **Unrestricted** (the original's `yolo`): nothing asks.
 - Shift+Tab cycles through the modes, `/mode` lists and switches them, `--mode` and `POLYBIUS_MODE` set the mode at start.
+- With saved sessions on, the mode last chosen in a project is stored (yolo included) and is the mode the screen starts in for that project; a mode given at start wins and is not stored.
 
 Command lines are read by a full shell parser (a port of the `unbash` package the original uses): quotes, pipes, lists, substitutions, redirections, compound commands. A command line counts as read-only when every command in it is on the original's read-only list and nothing is written. One deliberate difference: the original's parser silently stops at some words (`fi`, `done`, `then`, `)` or `;;` where no command can start, and the words `toString` and `valueOf`) and judges only what came before, so it takes `ls; valueOf; rm -rf build` for a read-only line. Here such a line counts as unreadable: it asks in build mode. In yolo mode a line the parser cannot read runs without asking, as in the original; the questions of yolo mode are for dangerous commands the parser does read.
 
@@ -59,9 +61,11 @@ Command lines are read by a full shell parser (a port of the `unbash` package th
 
 - Every turn is written, as it happens, into the session database of the original: `~/.zcodium/cli/db/db.sqlite` (or the path in `ZCODE_SESSION_DB_PATH` / `ZCODE_SESSION_DB`), in its tables and row shapes. The file is created at the first prompt.
 - `polybius chat -c` (or `--continue`) reopens the newest session of the directory, `--resume ID` a named one: the transcript, the todo list, the mode and the conversation the model sees come back.
+- Saved besides the conversation, in the original's tables: a usage row per model step, tool call and turn; the input history (Up and Down recall earlier prompts of the project, across restarts); a generated title for each session (asked from the model after the first prompt; shown in the `/resume` list); a subagent's own conversation as a child session (so a reopened session can still message an ended subagent); the queue of prompts and notices.
+- Checkpoints: after every successful Write or Edit of a saved session, the file as it was before is kept under `~/.zcodium/cli/artifacts`. `/rewind` lists the checkpoints, `/rewind ID` (or `latest`) puts that file back, or removes a file the tool had created. `/fork ID` starts a new session from that point with the conversation up to it. One deliberate difference: a file that changed after its checkpoint is never overwritten or removed; the command refuses it and names it. Snapshots are whole copies and are never deleted, as in the original.
 - In the screen: `/resume` lists the saved sessions of the directory, `/resume ID` and `/continue` reopen one, `/new` (or `/clear`) starts a new one.
 - `--no-save` or `POLYBIUS_SAVE=off` turns saving off for a run. If the database cannot be opened or written, the screen says so once and goes on unsaved.
-- Not saved or restored yet: a subagent's own conversation, the diff shown on Write and Edit rows, and the file-read state (after reopening, an Edit needs a fresh Read first).
+- Not restored yet after a reopen: the diff shown on Write and Edit rows, and the file-read state (an Edit needs a fresh Read first). Rewinding the conversation itself to an earlier message is not ported; `/rewind` restores files.
 
 ### Memory
 
@@ -80,6 +84,7 @@ Command lines are read by a full shell parser (a port of the `unbash` package th
 |---|---|
 | `/new`, `/clear` | start a new session |
 | `/resume [ID]`, `/continue` | list the saved sessions, or reopen one |
+| `/rewind [ID]`, `/fork [ID]` | list the checkpoints, put a file back, or start a new session from a checkpoint |
 | `/model [ID]` | show the models, or switch |
 | `/mode [ID]` | show the permission modes, or switch |
 | `/yolo [on\|off]` | yolo on or off |
@@ -96,7 +101,7 @@ Command lines are read by a full shell parser (a port of the `unbash` package th
 | Shift+Enter, Ctrl+J | new line |
 | Esc | stop the request and the running tool |
 | PgUp, PgDn | scroll |
-| Up, Down | earlier prompts |
+| Up, Down | earlier prompts (of the project, across restarts, when sessions are saved) |
 | F2 | mouse: wheel scrolls, or the terminal's own selection |
 | F3 | thinking rows folded or shown |
 | F4 | sidebar |
@@ -133,7 +138,7 @@ Environment: `POLYBIUS_BASE_URL`, `POLYBIUS_MODEL`, `POLYBIUS_SYSTEM`, `POLYBIUS
 | `crates/zc-aisdk` | replacement of the AI SDK subset the model adapters call: language model interface, OpenAI-compatible chat provider, the text stream loop, tools, retries; the Anthropic and OpenAI responses providers are still to come |
 | `crates/polybius` | the binary: the chat screen with the agent loop, the approval panel, the permission modes, the subagents, the saved sessions and the memory (`chat*.rs`), and three verification commands |
 | `crates/xksm` | XKS-Memory built in: its C core (vendored under `c/`, compiled by the build script against the bundled SQLite), Rust bindings with a generated layout check, and the agent-harness logic (store a turn, recall for a prompt, search, notes, sessions) |
-| `crates/zc-core` | partly ported: the tools named above, the shell command analysis with its read-only policy and command registry, the runtime task registry with background task tracking and completion notices, the subagent profiles, prompts and tool filter, the permission service, the dangerous-command matcher, the plan and todo reminders, the system prompt builder; the rest is skeleton |
+| `crates/zc-core` | partly ported: the tools named above, the shell command analysis with its read-only policy and command registry, the runtime task registry with background task tracking and completion notices, the subagent profiles, prompts, tool filter and messages, workspace checkpoints with rewind and fork, the core of context compaction (policy, selection, summary request), the permission service, the dangerous-command matcher, the plan and todo reminders, the system prompt builder; the rest is skeleton |
 | `crates/zc-adapters` | partly ported: session storage on SQLite (41 modules), the device, network and file-system adapters with file and text search, the HTTP client for web fetches (proxy settings, extra CA bundle, body limit), the command execution adapter (shell selection, output files, time limits, background runs, stopping the whole process group), the skill adapter; the rest is skeleton |
 | `crates/zc-tui` | partly ported: the transcript model, the tool and thought rows, the approval panel, the question panel, the plan review, the todo section of the sidebar, the mode switch; the rest is skeleton |
 | `crates/zc-dwf` | ported: the workflow journal and run types |

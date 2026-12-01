@@ -1,4 +1,694 @@
-# Lane t2 status -- 2026-12-01 (fifth brief: hooks for background subagents)
+# Lane t2 status -- 2026-12-01 (tenth brief: compaction stage 1 BUILD; design = Brief 6 below)
+
+## Brief 10 (lanes/t2/BRIEF-10.md): compaction stage 1 -- part 1 IN PROGRESS
+Probes: `lanes/t2/compact_pure_probe.ts` (`./x js lanes/t2/compact_pure_probe.ts`, printout
+lanes/t2/scratch/gen/pure-probe.txt, 66 lines: summary cleanup, read-file reminders, round
+selection, overflow reselection, truncation, post entries) and `lanes/t2/gen_compact_prompt.ts`
+(generates the three prompt constants from the original's source; control: they join to
+`buildCompactPrompt(undefined)`, 5,977 units; printout lanes/t2/scratch/gen/compact_prompt_consts.rs.txt).
+Piece 1a DONE (zc-core, `ZC_LANE=t2 ./x test -p zc-core compact`: 25 passed, 0 failed; clippy 0):
+- compact/rounds.rs, policy.rs, manual.rs, prompt.rs, index.rs: whole files. Pinned: P.threshold
+  (6 configs + 4 of compact-policy.test.ts), P.decide, P.estimate, P.prompt (5,977 units, two
+  U+2014 as escapes, trailer 172, instructions +49), P.summaryMessage (497, one U+2014), format.*.
+- runtime/helpers/compact_selection.rs (generic over trait `CompactRuntimeEntry`: role, prefix,
+  attachment, provider messages, plain user; the error walk = `PromptTooLongCause { texts }`),
+  compact.rs (phase/reason by trigger, failure reason, post entries via `CompactPostEntry::
+  invalidated`), compact_post_reminders.rs (returns `PostCompactReminder {source, content}`),
+  compact_preservation.rs (`select_persisted_compact_tail` over `PreservableMessage {id, role}`
+  given by the caller; SYSTEM_REMINDER_PERSISTED_SOURCES copied: system-reminder/source.ts is
+  not ported and not mine).
+- Not ported (reason): microcompact.rs and helpers' maybeLocalMicrocompactRuntimeEntries (off in
+  the original app); compact_media.rs (the screen sends no media); the truncation retry's logger.
+- Deviation found while pinning: none in behaviour. Notes: `formatCompactSummary` replaces with an
+  expression WITHOUT a group, so "$1" in a summary stays literal (probe format.* case).
+Piece 1b DONE (zc-core runtime/methods; `./x test -p zc-core compact`: 37 passed, 0 failed;
+clippy 0; fmt applied; no non-ASCII byte in any of the 12 files):
+- compact_summary_model_request.rs: `CompactSummaryModel<M>` port (`stream_text` folds the stream
+  and reports the original's stream checks + `committed_content_block`; `generate_text`), the
+  fallback rule (no fallback on cancel, overflow, media, setup failure, committed content),
+  `CompactRequestError` (message, chain messages, markers, gap texts, core type, retryable,
+  cancelled, media, setup), and model-errors.ts' overflow rules (`is_model_context_exceeded_
+  {error,marker,message}`; that file is not ported and not mine, so they live here).
+- compact_active_helpers.rs: tool-use/empty-summary errors (`Box<CoreError>`), prompt-too-long
+  error, finish-reason overflow (incl. empty `length` answer), `create_model_context_exceeded_
+  finish_error` ("Model request exceeded the provider context window.").
+- compact_active.rs: `compact_active_conversation(host, input, cancel)` over trait
+  `CompactActiveHost<E>` (request messages, model, max output, timeline upsert, usage record,
+  post reminders, summary entry, persisted tail, persist summary, latest message id, ids, time).
+  Timeline payload = compact-persistence.ts `buildCompactTimelinePayload`. Tested with a scripted
+  host: manual (all rounds, 12 request messages, boundary 9 summarized, kept 0), auto (keeps last
+  round, attempts 1/3, willRetrigger), B4 (6 requests, started 1/3, retrying 2/3 and 3/3 with the
+  reason, failed 3/3), D1 skip, D3 model error (2 requests), D4 tool call, D5 empty summary,
+  summary overflow (manual marker; auto keeps 2 rounds, kept 4; 4 overflows -> "Conversation too
+  long to compact automatically..."), cancel (before start: no row; during: interrupted + reason).
+- Deviation (recorded): `preCompactDiscoveredTools` is always [] (no tool search on the screen);
+  the error is `CompactActiveError::{Cancelled(reason), Failed(CompactFailureError)}`.
+- Not ported (reason): methods/compact.ts (`executeManualCompact`, `autoCompactIfNeeded`,
+  `reactiveCompactAfterContextExceeded`, the provider-usage token override): runtime glue over
+  events and RuntimeMessageEntry; its decisions go into polybius chat_compact.rs (CompactPolicy)
+  as designed. compact_persistence.rs (rows) and agent/compact_session.rs (reopen from the
+  boundary): the screen's store is chat_store.rs, where part 2 puts them. compact_log_context.rs,
+  context_usage_log_compact.rs (logging/telemetry), microcompact*.rs, compact_media.rs.
+Piece 2a DONE (polybius; `./x test -p polybius`: 203 passed, 0 failed over 9 test binaries,
+of which chat_compact 7; clippy 0; fmt applied):
+- chat_compact.rs: `parse_compact_command` (TUI regex then core rule; P.parse 7 cases + 1),
+  `context_window(option, n_ctx)`, `parse_context_window_option`, `auto_threshold(window,
+  max_output)` with the D6.1 floor (8,192 -> 4,096; 40,000 -> 20,000; others = P.threshold),
+  `compact_messages` (aisdk -> CompactModelMessage: one message per tool result, calls outside
+  content, reasoning kept, no media), `provider_usage_override` / `context_tokens` (B2 measure
+  970,012), `CompactPolicy` (`begin_turn`, `decide(DecideInput) -> Decision {compact, reason,
+  tokens, threshold, rapid_refill_blocked}`, `record_success`, `record_failure`,
+  `tool_batch_done`, `take_reactive_attempt`, `evaluate_rapid_refill`), `rapid_refill_error_text`,
+  `request_error` / `is_context_overflow(message)` (P.overflow), `separator_row(status, attempt,
+  max, command, width)` (CompactTimelineRow's arithmetic; labels copied from zc-i18n en-US because
+  polybius does not depend on zc-i18n), status constants.
+- Deviation found while porting: the original does NOT read the response body for the overflow
+  rule (`responseBody` is no key it walks; probe P.overflow.badRequestOnly false), so
+  `is_context_overflow` takes the error message only.
+- chat_store.rs title (coordinator decision): `clean_generated_title` now accepts a title only
+  when the answer holds the `{"title": ...}` object (bare or fenced, after `<think>` removal);
+  else `None` (first-input title stays). The original's cleanup stays as
+  `clean_generated_title_as_original` with its 35 pinned cases; the test also checks the screen
+  rule on all 35 plus 2 more. Recorded deviation.
+NOT BUILT yet (next piece, stopped here for context): the screen's `compact(...)` host
+(`CompactActiveHost` over zc-aisdk stream/generate with the turn's tools, the screen's entry type
+implementing `CompactRuntimeEntry`/`CompactPostEntry`, reminders: agent listing, plan file,
+read-file state), chat_store.rs `TurnRecorder::compact_timeline`, `compact_summary`,
+`ScreenStore::begin_compact_turn`, the boundary in `load` (+ recoverInterruptedCompactTimelines),
+rewind `file_only` before a boundary, fork copying pre-compaction messages, the scratch-database
+tests against probe rows (A3, B2, C2, A6, B4, D6), and R23b in full.
+
+
+## Brief 6 (lanes/t2/BRIEF-6.md + update 09:32): context compaction -- DESIGN WRITTEN, STOPPED
+Nothing is built. Probe `lanes/t2/compact_probe.ts` (`HOME=$PWD/lanes/t2/scratch/compact-home ./x js
+--preload ./lanes/t3/sea_stub.ts lanes/t2/compact_probe.ts`; refuses unless HOME, os.homedir() and
+the workspace are under lanes/t2/scratch; real bootstrap app, scripted model, real file db, a
+logger keeping the `compact.*` events; printout masked to lanes/t2/scratch/compact-out/<stamp>.txt).
+Verified run: stamp 1796139724167 (1,035 lines, 529 entries; 5 thrown, all expected: C3, D3-D6).
+Part P runs the original's pure functions; A manual `/compact` + rewind + fork + reopen; B auto
+before a turn (provider usage) + auto failing 3 times; E auto mid-turn; C endpoint overflow
+(llama.cpp's error text); D nothing to compact, failures, Escape, `/compact` twice; F todos and plan
+mode. The test registry's model: window 1,000,000, output max 1,000,000 -> threshold 966,000, so an
+answer with usage 970,000 triggers.
+
+### Pinned: the two mechanisms and their difference
+- Microcompaction: replaces the CONTENT of older tool results (Read, Bash, Grep, Glob, WebFetch,
+  WebSearch, Edit, Write, ApplyPatch; not error results, not media) by "[Old tool result content
+  cleared]", keeping the newest 5 tool batches, when idle > 60 min since the last answer or the
+  estimate >= min(floor(0.9 x threshold), threshold - 2,000) (153,720 for 204,800; P.threshold),
+  and only if >= 256 tokens are saved; no model call, no summary. OFF in the original app: on only
+  when `config.compact.microcompact.enabled === true`, which nothing sets; every request of every
+  run logs `compact.micro.skipped` reason `disabled`.
+- Full compaction: one model request writes a summary; the history the model sees is replaced by
+  the context prefix + summary + (auto/reactive only) the last round kept verbatim + reminders.
+
+### Pinned: triggers
+- Threshold (P.threshold) = max(0, W - min(min(O, 21,000), W) - 13,000), W = the model's window
+  (200,000 when unknown), O = the model's output max (32,000 when unknown): 204,800 -> 170,800;
+  204,800 with O 4,096 -> 187,704; unknown -> 166,000; 8,192 -> 0 (compacts before every request
+  once 2 rounds exist).
+- Measure (B2 log `compact.auto.started`): tokenSource provider_usage = input + output tokens of
+  the latest committed answer (970,000 + 7 = 970,007) + estimate of the messages after it (+5) =
+  970,012 >= 966,000. Without such usage (right after a compaction; C2 next check) the estimate:
+  sum over messages of ceil(chars / 3), reasoning and tool-call name + JSON input counted
+  (P.estimate: 30 chars -> 10).
+- Checked before EVERY model request: step 0 phase pre_request (B2: sequence `summary main`),
+  later steps mid_turn (E2: `main summary main main`). Needs >= 2 assistant-started rounds and one
+  assistant message outside the context prefix (D1 fresh session: "Context is up to date; no
+  compression needed"; the same check makes `/compact` right after a compaction a skip, D7.again),
+  and < 3 consecutive failures (P.decide.breaker). Rapid refill (code): the 3rd compaction in a row
+  with fewer than 3 tool batches since the previous one fails the turn with "Autocompact stopped
+  because the context refilled within fewer than 3 tool turns after compaction 3 times in a row. A
+  file or tool output may be too large. Read it in smaller chunks, or start a new session."
+- Manual (P.parse): the core takes trimmed "/compact" or "/compact " + instructions (trimmed;
+  empty = none). The TUI maps `/^\/(?:compact|compress)(?:\s+([\s\S]*))?$/iu` to "/compact <instr>"
+  first, so "/COMPACT", "/compact\tfoo", "/compress keep it short" work there; "/compactx" is a
+  prompt. Its own turn: answer "Compacted" (A3) or "Context is up to date; no compression
+  needed" (D1); the command text is NOT a message row (input_history row only).
+- Overflow (P.overflow, C2): llama.cpp's HTTP 400 "request (N tokens) exceeds the available
+  context size (M tokens), try increasing it" is recognized (message holds "context"+"exceed"); a
+  bare "Bad Request" is not. Reactive compaction once per model step, then the same request again
+  (C2 `main summary main` -> "Three."). A second overflow in that step fails the turn: "Model
+  request exceeded the provider context window." (type model_context_exceeded, C3).
+
+### Pinned: the summary request
+- Messages: the same leading messages as a turn request (system prompt, skills listing, agentsMd
+  context), the selected rounds, then a user message `buildCompactPrompt` (5,977 UTF-16 units, two
+  U+2014; instructions add "\n\nAdditional Instructions:\n" + the instructions before the 172-unit
+  trailer, P.prompt). Selection: manual = ALL rounds (A3: 15 messages); auto and reactive keep the
+  last assistant-started round out of the summary (B2 kept [answer "Read done.", prompt "Continue
+  please"]; E2 kept [Read call, its result]; C2 kept [answer "Two.", prompt "Third"]).
+- Tools: the turn's whole tool list (28 in the probe), toolSearchEnabled false; options
+  {maxOutputTokens 20,000, reasoningLevel = the turn's}. (A normal request's maxOutputTokens is
+  window - estimate - 1,000: A4 992,911.)
+- Transport (code + D3/B4 logs): streamed first; on a stream failure one non-streamed retry (log
+  `compact.summary.stream_to_non_stream_fallback`) unless cancelled, overflow, media, an HTTP setup
+  rejection, or content already committed.
+- Auto: up to 3 attempts (B4: 6 summary requests = 3 x (stream + fallback), timeline `retrying`
+  2/3 and 3/3, then `failed` reason "summary endpoint down"); the turn then GOES ON with the
+  uncompacted history ("B4 done anyway."), failure count 1.
+- Manual failures fail the command turn with "Compact failed" (type unknown_error): model error
+  (D3), a tool call in the answer (D4; code text "Tool use is not allowed during compaction"),
+  empty summary (D5; code text "Failed to generate compact summary"); the timeline row keeps the
+  real reason (D3 "summary endpoint down"). Escape (D6): "Turn was cancelled.", timeline
+  `interrupted` reason "user escape".
+- The summary request itself overflowing (code): auto/reactive keep one more recent round per
+  retry (llama.cpp's text has no "N tokens > M" gap); manual drops the oldest 20% of rounds per
+  retry (marker "[earlier conversation truncated for compaction retry]"), at most 3 times, then
+  "Conversation too long to compact automatically. Try /compact again after narrowing the active
+  context."
+
+### Pinned: the conversation after
+- A4 (after manual): prefix + summary message + the FULL agent listing again + one read-file
+  reminder per recently Read file ("Called the Read tool with the following input:
+  {"file_path":"..."}\nResult of calling the Read tool:\n<n>\t<line>..."; newest 5, each <= 5,000
+  approx tokens, 50,000 total, else "Note: <path> was read before the last conversation was
+  summarized, but the contents are too large to include. Use Read tool if you need to access it.")
+  + the new prompt. B2 order: summary, kept "Read done.", agent listing, kept "Continue please",
+  read-file reminder. E2: summary, kept Read call + result, agent listing. C2: summary, "Two.",
+  agent listing, "Third". C3: an earlier summary is summarized like any user message.
+- Summary message (P.summaryMessage, 497 units, one U+2014): "This session is being continued from
+  a previous conversation that ran out of context. The summary below covers the earlier portion of
+  the conversation.\n\n" + formatCompactSummary (first <analysis>..</analysis> removed,
+  "<summary>x</summary>" -> "Summary:\n" + x trimmed, blank-line runs collapsed, trimmed) +
+  "\nContinue the conversation from where it left off without asking ...".
+- Plan mode: the full plan-mode reminder follows (F3.m7). Todos stay (store); no todo reminder
+  right after (the rule counts turns over the compacted entries). Read-file state is cleared and
+  project memory recall reset (code). An approved plan file `<workspace>/.zcode/plans/plan-<session
+  >.md` returns as a `plan_file_reference` reminder (code; ported: helpers/plan_file_continuity.rs).
+  Media: only stripped on a media-too-large retry (the screen sends none).
+- Meter: the result's projection.contextUsed = truePostCompactTokenCount after a compaction (A3
+  6,085; F2 6,012); after the next answer its input + output (16).
+
+### Pinned: the store and reopen
+- A3 (manual) writes: a timeline assistant message (semantics timeline_event, providerVisibility
+  hidden) with parts `timeline` {timelineType context_compaction, display separator, status,
+  operationId cmp_<uuid>, trigger, phase, compactReason, boundaryId, summaryMessageId, pre/post/
+  truePost token counts, attempt, maxAttempts, reason, time} and `compaction` {auto, trigger,
+  phase, compactReason, operationId, timelineStatus, timelineDisplay, replace, ..., tail_start_id},
+  written `started` and rewritten (same ids) `completed`/`skipped`/`failed`/`interrupted`; the
+  summary user message (summary {title "Compact summary", body = formatted summary, diffs []},
+  semantics compact_summary, uiVisibility hidden, providerVisibility visible) + synthetic text part
+  (the summary message) + `compaction` part with compactBoundary {boundaryId compact_<uuid>,
+  preCompactDiscoveredTools [], trigger manual, phase standalone_turn, compactReason
+  user_requested, summarySource model, preCompactTokenCount 6,013, postCompactTokenCount 940 (=
+  the summary answer's total tokens), truePostCompactTokenCount 6,085, summarizedMessageCount 9,
+  keptMessageCount 0, lastSummarizedMessageId, summaryMessageIds, customInstructions true, traceId,
+  turnId}; one message per reminder. Delta: message +4, part +6, model_usage +1, turn_usage +1,
+  input_history +1, NO session_entry. Skip (D1): the timeline message only. Failure (D3): timeline
+  message + model_usage.
+- Reopen (A6): the model gets prefix + summary + its reminders + everything after the boundary;
+  nothing before it (agent/compact-session.ts: from the boundary message on, a kept segment
+  head..tail inserted after the anchor).
+- Rewind after (A5): a checkpoint before the boundary -> answer "Rewound workspace to checkpoint
+  <id>: restored 1 file. Workspace files were restored; conversation history stayed at the
+  compacted context." and notice line "strategy: file_only" (contracts rewind evaluateRewindTarget:
+  target covered by a compaction). Fork from it copies the ORIGINAL pre-compaction messages up to
+  the target prompt (A5.fork.messages: user_prompt, timeline_event, fork_notice).
+- Subagent children (code, runtime/methods/subagent.ts:277): the child runtime config has no
+  `compact` key, so a child auto- and reactive-compacts with the same policy and its model's
+  window, rows in the child session; a child has no `/compact`.
+
+### Design: the smallest faithful first stage (proposal)
+Manual `/compact [instructions]` (+ the TUI's `/compress` mapping), automatic before every request
+(pre_request and mid_turn), reactive on the endpoint's overflow error, the original's rows,
+reopen from the boundary, rewind `file_only` after a boundary, the separator row, status texts and
+meter; children through the same loop. The window is the endpoint's `meta.n_ctx`
+(`Conversation::context_window`, llama.cpp slot n_ctx), else 200,000; O = `--max-tokens` else
+32,000 (so 170,800 on the user's 204,800 server).
+- zc-core (pure ports, tested against the probe): compact/policy.rs, manual.rs, prompt.rs,
+  rounds.rs (owned by t1/t3 today: request R23a), runtime/helpers/compact_selection.rs,
+  compact_post_reminders.rs, compact_preservation.rs, compact.rs (mine).
+- `crates/polybius/src/chat_compact.rs` (lane t2) offers:
+  `parse_compact_command(line) -> Option<Option<String>>` (the TUI regex, then the core rule);
+  `auto_threshold(window: Option<u64>, max_output: Option<u64>) -> u64`;
+  `context_tokens(history: &[ModelMessage], last_answer: Option<LastUsage>) -> TokenCount`;
+  `CompactPolicy` (per ChatSession: consecutive failures, rapid-refill tracking; `decide(..) ->
+  Decision {compact, reason, tokens, threshold}`, `record_success`, `record_failure`,
+  `tool_batch_done`); `is_context_overflow(error_text) -> bool`;
+  `compact(job: CompactJob, port: &dyn SummaryPort, progress: &mut dyn FnMut(TimelineChange),
+  cancel) -> Result<Compacted, CompactFailure>` (selection by trigger, prompt, the summary request
+  with the turn's tools, 20,000 output, stream then non-stream fallback, auto 3 attempts, overflow
+  reselection, tool-call/empty checks, the new history = summary message + kept round + reminders,
+  boundary payload and token counts); `separator_row(status, width) -> String` (the original's
+  dashes, labels from zc-i18n en_us.rs:314-354).
+- chat_store.rs (lane t2): `TurnRecorder::compact_timeline(&TimelineState)` (upsert of the
+  timeline message), `TurnRecorder::compact_summary(&Compacted)` (summary + text + compaction part
+  + reminder messages in one transaction), `ScreenStore::begin_compact_turn(session, command)`
+  (input_history, turn_usage, lastOutcome; no message for the command); `load` ->
+  `RestoredItem::Compaction {..}` and the model history from the last boundary (a started/retrying
+  row left by a killed screen read as interrupted, recoverInterruptedCompactTimelines);
+  `rewind` -> strategy `file_only` + the extra answer sentence when the target precedes the
+  boundary (today fixed `active_chain`, chat_store.rs:57/4269/4300); fork copies compaction parts.
+- Lane t3 (R23): `/compact`, `/compress` in chat.rs (queued like a prompt while a turn runs);
+  chat_agent::turn_loop calls `CompactPolicy::decide` before every request and `compact` when
+  told, reactive on `is_context_overflow` once per step; chat_state.rs `Item::Compaction` (drawn as
+  the separator row; `history_messages` starts at the last completed one) and a mid-turn marker in
+  chat_parts.rs PartList; reminder history and read state reset; chat_view.rs status texts
+  ("Compressing context...", "Conversation compacted.", "Context compression failed.") and the
+  meter = truePostCompactTokenCount until the next answer.
+Out of the first stage: microcompaction (off in the original app, no visible effect), tool-search
+announcement and discovered tools (no ToolSearch/DeferredToolCall on the screen), media stripping
+(no media), session_memory/partial triggers and goal compaction (not reachable from `/compact`),
+telemetry and log events, the v4 projection's own 200,000 window (the screen shows n_ctx).
+Size of the original involved (TS lines): policy 160, manual 166, prompt 165, rounds 35,
+compact-selection 419, compact-post-reminders 126, compact-preservation 59, helpers/compact 188,
+compact-active 783, compact-active-helpers 128, compact-summary-model-request 429,
+compact-persistence 381, compact-session 87, methods/compact 468 (runtime glue mostly).
+
+### Decisions for the coordinator
+- D6.1 Window: n_ctx of `/v1/models` (slot n_ctx), else 200,000; a `--context-window` flag?
+  Windows below 34,000 give threshold 0 (compaction before every request): keep the original's
+  arithmetic or floor it.
+- D6.2 Tools in the summary request: the original sends the turn's whole set (a call fails the
+  compaction). Keep (same request prefix, so llama.cpp can reuse the slot's cached prompt: my
+  inference, not measured) or send none.
+- D6.3 Summary transport: streamed with one non-streamed fallback (original) or streamed only.
+- D6.4 Overflow reselection/truncation of the summary request in stage 1 (recommended: a reactive
+  compaction's summary request carries almost the same history and overflows too without it).
+- D6.5 Mid-turn compaction in stage 1 (recommended; needs the PartList marker of lane t3).
+- D6.6 "Ctrl-R to retry /compact" on a failed or interrupted row: bind Ctrl-R, or show the text
+  only, or drop the suffix.
+- D6.7 Reopened transcript: draw the turns before the boundary (the model does not get them) or
+  start the transcript at the separator.
+- D6.8 Ownership: zc-core compact/{policy,manual,prompt,rounds,index}.rs (t1/t3 lists) and
+  zc-tui app_compact_timeline.rs (t3 list) to lane t2, or lane t3 ports them.
+- D6.9 The original caps every normal request's output at window - estimate - 1,000 (A4); the
+  screen sends no cap unless `--max-tokens`. Not compaction; leave as it is?
+
+### Code reading (kept; superseded where the pins above differ)
+- Policy (code, core/src/compact/policy.ts): window = model.properties.contextWindow, else
+  DEFAULT_COMPACT_CONTEXT_WINDOW 200_000; output reserve = min(maxOutputTokens ?? 32_000, 21_000)
+  where maxOutputTokens = resolveNormalRequestMaxOutputTokens(model max) = model max else 32_000;
+  effective = window - reserve; threshold = effective - AUTOCOMPACT_BUFFER_TOKENS 13_000.
+  For a 204,800 window: 204_800 - 21_000 - 13_000 = 170_800. Compact when tokenCount >= threshold,
+  enough messages (>= 2 assistant-started rounds after dropping system and `<system-reminder>`
+  user messages, and one assistant), and consecutive failures < 3 (circuit breaker).
+- Token count (code): the latest committed assistant's provider usage (contextUsageTokens ??
+  inputTokens) + estimate of the messages after it; else estimate = sum over messages of
+  ceil(chars / 3) (ESTIMATED_TOKEN_CHAR_DIVISOR 3; reasoning text counted; tool call name + JSON
+  input counted).
+- Microcompaction (code, compact/microcompact.ts, runtime/methods/microcompact.ts): replaces old
+  tool results of Read, Bash, Grep, Glob, WebFetch, WebSearch, Edit, Write, ApplyPatch with the
+  text "[Old tool result content cleared]", keeping the newest 5 groups; OFF unless
+  `config.compact.microcompact.enabled === true` (the bootstrap app never sets `compact`).
+- Where (code, turn-loop.ts:83-121): before EVERY model request of a turn: microcompactIfNeeded,
+  then autoCompactIfNeeded (phase pre_request at step 0, mid_turn later). Rapid-refill breaker
+  (turn-loop-state.ts): a compaction fewer than 3 completed tool batches after the previous one
+  counts; the 3rd such in a row throws "Autocompact stopped because the context refilled within
+  fewer than 3 tool turns after compaction 3 times in a row. A file or tool output may be too
+  large. Read it in smaller chunks, or start a new session." Auto: up to 3 attempts of the
+  summary request (retry on a retryable error), timeline status `retrying`.
+- Reactive (code, turn-model-step.ts:821): a model request failing with a context-exceeded error
+  (markers context_exceeded, context_length_exceeded, context_window_exceeded,
+  model_context_window_exceeded, prompt_too_long, model_context_exceeded; or a message holding
+  "context"+"exceed", "context"+"too long", "prompt"+"too long"; or finish reason with such a
+  marker) compacts once per model step (trigger reactive) and retries the request. llama.cpp
+  (desktop source f5b9bd3, server-context.cpp:3136) answers HTTP 400 type
+  exceed_context_size_error "request (N tokens) exceeds the available context size (M tokens),
+  try increasing it": matched by the message rule; its form has no "N tokens > M" so no token gap.
+  llama.cpp `/v1/models` meta.n_ctx = slot_n_ctx (server-context.cpp:5064): what the screen reads.
+- `/compact [instructions]` (code, runtime/helpers/commands.ts): trimmed input "/compact" or
+  starting "/compact " (instructions trimmed, empty = none); the TUI also maps `/compress`
+  (app-compact-timeline.ts, case-insensitive). Manual = one attempt, phase standalone_turn,
+  reason user_requested, its own turn (input model-only).
+- Summary request (code, compact-active.ts): messages = context prefix + the selected rounds +
+  a user message `buildCompactPrompt(instructions)` (NO_TOOLS_PREAMBLE + BASE_COMPACT_PROMPT +
+  "\n\nAdditional Instructions:\n<instr>" + NO_TOOLS_TRAILER, prompt.ts, holds U+2014); tools sent
+  = the turn's tools minus ToolSearch/DeferredToolCall when tool search is off (none if > 100);
+  output limit min(model max ?? 32_000, 20_000, model max); a tool call in the answer fails it
+  ("Tool use is not allowed during compaction"); empty summary fails ("Failed to generate compact
+  summary", retryable). Selection (compact-selection.ts): manual summarizes ALL rounds, auto and
+  reactive keep the last assistant-started round verbatim (when there are 2 or more).
+- After (code): history = context prefix + summary user message ("This session is being
+  continued from a previous conversation that ran out of context. The summary below covers the
+  earlier portion of the conversation.\n\n" + formatted summary (analysis removed, "<summary>..."
+  -> "Summary:\n...") + "\nContinue the conversation from where it left off without asking ...")
+  + preserved round + reminders: agent listing, approved plan file, up to 5 recently Read files
+  (<= 5,000 approx tokens each, 50,000 total, else a "Note: <path> was read before ..." line),
+  tool-search announcement. readFileState cleared; project memory recall reset.
+- Store (code, compact-persistence.ts): user message (summary {title "Compact summary", body},
+  semantics kind compact_summary, uiVisibility hidden, providerVisibility visible) + text part
+  (synthetic) + `compaction` part with `compactBoundary`; reminder messages; an assistant
+  timeline message (timelineType context_compaction, status started -> completed/skipped/failed/
+  interrupted) with its own `compaction` part. Reopen (agent/compact-session.ts): messages from
+  the last boundary message on, the preserved segment (head..tail ids) inserted after it.
+- TUI (code, i18n en-US + app-transcript-components.tsx): one separator row
+  `-----  <label>  -----` with labels "Compressing context", "Retrying context compression (a/m)",
+  "Context compressed", "Context is up to date; no compression needed", "Context compression
+  failed", "Context compression interrupted", plus " | Ctrl-R to retry /compact" when failed or
+  interrupted; status texts "Compressing context...", "Conversation compacted.", "Context
+  compression failed.". zc-i18n already holds these texts (en_us.rs:314-354).
+
+## Brief 9 (lanes/t2/BRIEF-9.md), part 1: the three small pieces -- BUILT, tested
+Checks 2026-12-01: fmt-mine clean; clippy-mine -p polybius 0 findings; mine -p polybius 0 errors
+0 warnings (whole build); ./x test -p polybius: lib 97 (chat_store 28: 25 before + 3 new),
+agent_loop 30, approval 23, bash_tool 19, file_tools 3, home_file 3, tools 3 = 178 passed, 0 failed.
+- Counter (coordinator's decision, recorded deviation): `ScreenStore::open` raises the process-wide
+  `runtime_command_<n>` sequence to the ledger's highest `<n>` (`raise_runtime_command_sequence`,
+  read-only query, best effort). Test `the_runtime_command_counter_counts_on_after_the_ledger` (two
+  opens of one scratch db: the second run's id is above the first run's row, both rows kept).
+- R17b store side: `ToolResultFields { serialization, display, read_file_state, perf }` (all
+  `Option<Value>`, the original's shapes) and `TurnRecorder::tool_settled_with(call, result, &fields)`
+  (`tool_settled` = no fields, unchanged). Part metadata = tool-part-metadata.ts
+  `completedToolPartMetadata`: `schemaVersion`, `display`, `serialization` (rebuilt: truncated,
+  originalBytes, returnedBytes, budgetStrategy, artifactPath when truthy), `readFileState`; usage:
+  output_bytes = returnedBytes, truncated, exit_code = perf.detail.command.exitCode (turn-tool-usage.ts,
+  usage-observability.ts). Restore: `RestoredTool::{display, read_file_state}`,
+  `LoadedSession::read_file_states()`. `RestoredPart::Tool` now holds `Box<RestoredTool>` (clippy
+  large_enum_variant; field access in chat_state.rs and agent_loop.rs unchanged, both compile and
+  pass). Test `result_fields_are_saved_and_restored_as_the_original` (the inventory's Read row and
+  second Bash row byte-equal with a placeholder path; usage rows; restore).
+  Finding: the inventory run has NO `display` in any completed part (Write included): the
+  original's Write/Edit result carries no display in that harness; only MCP results build one in
+  tool-part-metadata.ts. `perf` is read from `result.performance` (the R17b name is kept).
+- Queued prompts: `ScreenStore::admit_queued_prompt(session, running_turn_id, text) -> ledger id`
+  (`pending_<turn id>_<n>`, n per session in this run from 1; row sendText|queue|{text}|admitted),
+  `TurnRecorder::turn_id()`, `TurnRecorder::queued_prompt(facts, text, ledger_id)` (the prompt
+  message + part written with the promotion in one transaction, `promote_session_input`),
+  `ScreenStore::settle_queued_prompt(session, id, QueuedPromptEnd)` (UserRemoved =
+  cancelled/user_removed, TurnCancelled = cancelled/turn_cancelled, TurnFailed =
+  cancelled/turn_failed, SessionResumed = discarded/session_resumed); `load` already sweeps rows left
+  admitted. Test `queued_prompts_go_through_the_session_input_ledger_as_the_original`.
+  Pinned: inventory rows P6/P13 (ids, kind, delivery, payload, sequences, resume sweep);
+  steering.ts/events.ts for the reasons (code reading, not run). Deviation: the original's TUI
+  queue promotes through its v4 protocol layer, whose prompt row carries `metadata.inputIntent` and
+  an anchor `sourceCommandId`; not pinned, not written (the screen has no intent object).
+  "Back into the input box" is the original's `user_removed` = status `cancelled`, not `discarded`.
+
+## Brief 9, part 2 build (coordinator 09:17: D9.1-D9.4 decided) -- BUILT, tested (STOP: report)
+Checks 2026-12-01: fmt-mine clean; clippy-mine 0 findings in zc-core and polybius; mine 0 errors
+0 warnings (whole build); zc-core lib 191 passed (5 new); polybius 185 passed, 0 failed (lib 100:
+chat_store 31 = 28 + 3 new: `checkpoints_are_taken_listed_and_rewound_as_the_original_with_the_d93_check`,
+`a_fork_copies_the_conversation_and_restores_the_file_as_the_original_with_the_d93_check`,
+`a_subagent_response_is_saved_and_reopened`). Every test file and snapshot is in a scratch root
+beside the test executable (`chat_store_scratch/<name>-<pid>-<ms>/{cli/db,cli/artifacts,project}`).
+- Fork (`ScreenStore::fork_from_checkpoint(facts, target)`): the probe's rows (session row, 1
+  entry, copied messages with forkOrigin and mapped parentID, `session_fork` timeline part with
+  the original's part id form, fork_notice with the original's `runtimeMessage.source`
+  `rewind_notice`), D9.3 refusal named in the answer; restoredFileCount counts restored files only.
+- Lane t3's R21: `TurnRecorder::subagent_message(facts, text, &SubagentMessageIds, mid_turn)`;
+  shapes from the original's code (synthetic-notice-metadata.ts, runtime-reminders.ts,
+  projection-anchor.ts), NOT run on the original (a probe needs a background subagent answering
+  with RespondToCoordinator; not done for context). Idle form reopens as a reply starting with its
+  reminder (no new RestoredItem: it would break chat_state.rs's exhaustive match).
+- The six other skeletons (rewind.rs, rewind_message.rs, session_fork.rs, stable_fork_boundary.rs,
+  file_rewind.rs, workspace_checkpoints.rs) now name what is built where and what is not ported.
+- zc-core done, tested (5 tests): `runtime/helpers/rewind.rs` (candidate, artifact text byte-equal
+  to the inventory's Write artifact, selection, notice bodies, unavailable answers),
+  `runtime/methods/workspace_fork.rs` (`checkpoint_after_state`, `matches_checkpoint`,
+  `restore_workspace_checkpoint_files` with the D9.3 refusal), `runtime/methods/
+  workspace_checkpoint_persistence.rs` (entry id and data, read back). Texts compared instead of
+  SHA-256 hashes (zc-core has no SHA-256 dependency; equal texts = equal hashes).
+- chat_store.rs (written, compiles in my files): `session_artifact_root(db_path)` (D9.1:
+  `<root>/cli/artifacts` for `<root>/cli/db/db.sqlite`, else `artifacts` beside the db),
+  `ScreenStore::{artifact_root, list_checkpoints, rewind_status, snapshot_usage}` (D9.2, read
+  only), `TurnRecorder::workspace_checkpoint(&result)` (after tool_settled of a Write/Edit),
+  `TurnRecorder::rewind(facts, target)` (inside the command's own turn), `refused_file_text`.
+  Test `checkpoints_are_taken_listed_and_rewound_as_the_original_with_the_d93_check` written.
+  Entry `sequenceNumber` = the session's checkpoint count + 1 (no event log; deviation).
+
+## Brief 9, part 2: checkpoints, rewind, fork -- PINNED, design STOPPED for the coordinator
+Nothing of part 2 is built: the design writes outside the scratch area (the user's data directory
+and project files), so by the brief it is reported first. Probe `lanes/t2/checkpoint_probe.ts`
+(`HOME=$PWD/lanes/t2/scratch/checkpoint-home ./x js --preload ./lanes/t3/sea_stub.ts
+lanes/t2/checkpoint_probe.ts`; refuses unless HOME, os.homedir() and the workspace are under
+lanes/t2/scratch; real bootstrap app, scripted model, real file db; printout masked to
+lanes/t2/scratch/checkpoint-out/<stamp>.txt). Verified run: stamp 1796137418613 (89 lines).
+Scenario: a.txt "alpha\n", b.txt "beta\n"; turn 1 Read a, Edit a (alpha->ALPHA) + Write made.txt
+"one\n"; turn 2 Read b, Write b "BETA\n"; list; bare `/rewind`; `/rewind <Edit a>`; user edits
+made.txt then `/rewind <Write made>`; `/rewind checkpoint_nope`; fork from turn 2's checkpoint.
+What a checkpoint is (tools.ts `emitFileMutationCheckpoint`, helpers/rewind.ts):
+- ONE per successful file-mutation call (output has `filePath`, an array `structuredPatch`, and
+  `originalFile` string or null: Write and Edit in the run; any other tool whose output has that
+  shape, not checked), taken right after the call; Read and Bash take none. 3 calls -> 3
+  checkpoints, 3 artifacts.
+- Snapshot = a tool-result artifact FILE `<storage.dir>/cli/artifacts/<session id>/<call id>-
+  tool-result-<uuid>.json` (create-app.ts:371; storage.dir = `~/.zcodium` for the real app),
+  content type `application/vnd.zcode.workspace-checkpoint+json`, `JSON.stringify(artifact, null,
+  2)`: `{createdAt, files:[{afterContent?, afterContentLength?, beforeContent, existedBefore, path,
+  structuredPatch}], kind:"workspace_file_before_change", toolCallId, toolName, version:1}`;
+  afterContent only when the output has `content` (Write yes, Edit no). Sizes in the run: 598
+  (Edit, 6-byte file), 461 (Write new), 660 (Write overwrite). Each holds the WHOLE file before the
+  change (and after, for Write). NOTHING deletes them (retention "session" is a label; no pruning
+  code in adapters/storage): they grow with every Write/Edit for ever.
+- Entry row: `session_entry` id `workspace-checkpoint:<event uuid>`, type
+  `runtime/workspace_checkpoint`, data `{eventId, payload:{checkpointId:"checkpoint_<uuid>",
+  messageId, targetMessageId (= the turn's USER PROMPT message), toolMessageId (the step's
+  assistant message), scope:"workspace", snapshotRef, diffRef (= snapshotRef, the
+  `zcode-artifact://<session>/<artifact id>` uri), fileCount:1}, sequenceNumber, traceId, turnId}`.
+- `listCheckpoints({limit:50})`: newest first, `{checkpointId, createdAt, diffRef, fileCount,
+  messageId, targetMessageId, toolMessageId, preview (the target prompt's text), scope,
+  snapshotRef}`. `/rewind` and `/fork` without argument open a selection of these in the TUI
+  (selections.ts: "Rewind To Checkpoint", "No workspace checkpoints are available yet.").
+What `/rewind <checkpointId>` does (rewind.ts `rewindWorkspaceToCheckpoint`, workspace-fork.ts
+`restoreWorkspaceCheckpointFiles`):
+- restores ONLY that checkpoint's file: `existedBefore` false or beforeContent null -> the file is
+  DELETED (missingOk); else beforeContent is written back (atomic, parents created). No conflict
+  check: made.txt edited by the user after the Write was deleted anyway (C5). Later checkpoints of
+  the same file are not undone, earlier ones not applied.
+- conversation NOT changed (strategy active_chain, reason target_in_active_chain); rows: one
+  synthetic user message (semantics kind rewind_notice, source rewind, model-only, hidden) + text
+  part "Workspace rewind applied.\nrewindId: rewind_<uuid>\ncheckpointId: <id>\nstrategy:
+  active_chain\nrestoredFiles: 1\nrestore <path>\nConversation history was not rewritten by this file
+  restore." (`delete <path>` for a deleted file), input_history +1, turn_usage +1, session
+  lastOutcome. The `/rewind` text itself is NOT saved as a message. Answers: "Rewound workspace to
+  checkpoint <id>: restored 1 file."; bare: "Latest checkpoint: <id> (1 file). Run /rewind latest
+  to restore workspace files from it."; unknown: "Checkpoint checkpoint_nope was not found." (no
+  message row).
+What fork does (`forkFromCheckpoint({targetCheckpointId})`, workspace-checkpoints.ts):
+- new session row: task_type fork, parent_id = source, title "Fork of <title>", title_source
+  generated, permission {mode}; one `runtime/execution_state` entry (id `<fork id>:runtime-execution-
+  state`); copies the source's messages up to and including the target prompt (6 in the run: the
+  prompt with contextSnapshot, its agent-listing reminder with `metadata.forkOrigin {sessionId,
+  messageId}`, turn 1's 3 assistant messages, turn 2's prompt) with new ids; then a timeline
+  assistant message (kind timeline_event, finish completed) and a fork_notice user message
+  (metadata `forkContext {kind session_fork, parentSessionId, targetMessageId, targetCheckpointId,
+  restoredFileCount}`, text "This session was forked from a previous session checkpoint.\n
+  parentSessionId: ...\ncheckpointId: ...\ntargetMessageId: ...\nrestoredSnapshotRef: ...\n
+  restoredFiles: 1\nrestore <path>\nContinue from this fork. Do not assume messages after the fork
+  point happened in this session."). Rows: message +8, part +15, session +1, session_entry +1.
+- AND it restores the checkpoint's file IN THE SAME WORKSPACE (b.txt back to "beta\n"): a fork
+  rewrites the user's project files too; no worktree, no copy.
+Decisions for the coordinator (before anything is built that writes outside scratch):
+- D9.1 Where snapshots go: the original's `~/.zcodium/cli/artifacts/<session>/` (the screen
+  already uses the original's data root for the db, decision D1), or another directory.
+- D9.2 Disk: the original never deletes them (whole-file copies per Write/Edit). Keep that, or a
+  cap (per file size, per session, age).
+- D9.3 Rewind and fork overwrite or DELETE project files with no conflict check (the user's later
+  edits are lost). Keep the original's behaviour, or refuse when the file's current content is not
+  the checkpoint's after state (file-rewind.ts has such a safe/unsafe plan with content hashes for
+  its `file_summary_rewind`, not used by `/rewind`).
+- D9.4 Fork switches the screen to the new session (the TUI's `forkApp`) while the files of the
+  ONE workspace change under the parent session too.
+Size of the port (TS lines): rewind.ts 391, rewind-message.ts 740, workspace-checkpoints.ts 357,
+session-fork.ts 1498, file-rewind.ts 717, helpers/rewind.ts 324, workspace-checkpoint-persistence.ts
+266, stable-fork-boundary.ts 155, workspace-fork.ts 297 = 4,745. The `/rewind` + `/fork` path above
+needs from them: candidate + artifact text + notice texts + checkpoint selection (helpers/rewind),
+the entry (persistence), list/fork/copy (workspace-checkpoints, session-fork's createForkedSession
+and copy), restore (workspace-fork). The conversation rewind, file_summary_rewind, goal and
+verifier copies and the stable boundary are not reachable from the original TUI's two commands.
+Port pieces available: `zc_adapters::storage::index::NodeToolArtifactStore` (root_dir option), the
+Write/Edit outputs carry filePath, structuredPatch, originalFile, content (zc-contracts tools).
+
+## Brief 8 (lanes/t2/BRIEF-8.md) -- STOPPED at a finished piece (context). Calls = R20 4.-7., R21
+Built and tested: pieces 1, 2, 3, 5 and part 2's R18b ignored test; R20/R21 written. NOT built:
+piece 4 (rewind and fork) and piece 6 (R17b store side). Checks 2026-12-01: fmt-mine clean;
+clippy-mine -p polybius 0; mine -p polybius 0 errors 0 warnings (whole build); ./x test -p polybius:
+lib 93 (chat_store 24 + 1 ignored), agent_loop 28, approval 23, bash_tool 19, file_tools 3,
+home_file 3, tools 3 = 172 passed, 0 failed, 1 ignored.
+
+### Piece 4: rewind and fork -- NOT BUILT (pinned only)
+The original's `/rewind <checkpoint>` and `/fork` (bootstrap `listCheckpoints`, `submitPrompt
+("/rewind <id>")`, `forkFromCheckpoint`) work on `runtime/workspace_checkpoint` entries and artifact
+snapshots (`zcode-artifact://<session>/tool-result-<uuid>`), written after a step whose file tools
+changed files (workspace-checkpoint-persistence.ts). Both lists are empty without them, and the
+screen writes none. Inventory P10: a workspace rewind is a control turn: input history `prompt`,
+a user message + text part (CORRECTED by brief 9's probe: that message is the synthetic
+rewind_notice, the `/rewind <id>` text is not saved), lastOutcome, turn_usage; files restored on disk (1); no
+messages removed (strategy active_chain, scope workspace). P11: getSession, messages, createSession
+(task_type fork, title "Fork of <title>", title_source generated, parent_id), an execution_state
+entry, the copied messages up to the target (1 user message + part), a `session_fork` timeline
+(assistant + timeline part), a user message + text part; the deleted file restored. Needed first:
+the checkpoint entries and the snapshot artifacts (a subsystem of its own). Next run.
+
+### Piece 5: project settings (`local_setting`) -- BUILT, tested
+Pinned: inventory rows (mode `{"mode":"build"}`; ruleset `{"version":1,"allow":[{"toolName":"Write",
+"ruleContent":"<path>"}]}` from the probe broker's path-scoped suggestion), session-facade.ts setMode
+(saves the mode the session ends in, unless group-scoped), create-app.ts:258 (read only when no
+start mode is configured), permission-rules-persistence.ts (only addRules; merge with
+`applyPermissionUpdates`). Built: `project_mode`, `save_project_mode` (best effort),
+`project_rules`, `allow_tool_in_project` (whole-tool row; error = the original's tool failure),
+`remove_tool_from_project` (no original counterpart). Test (+1):
+`project_settings_are_stored_as_the_original`. Calls: R20 7., R21 (not before the user decides).
+
+### Part 2: R18b test -- WRITTEN (ignored), see REQUESTS R18b status.
+
+### Piece 6: R17b store side -- NOT BUILT (context); unchanged from brief 7.
+
+### Piece 1: session-input ledger of completion notices + `originMeta` -- BUILT, tested
+Pinned: inventory run 1796133903946 rows (P3, P13) and the original's code
+(background-notifications.ts, steering.ts `discardPersistedPendingSteerInputs`, command-queue.ts);
+`lanes/t2/notice_origin_probe.ts` (`./x js lanes/t2/notice_origin_probe.ts`, no HOME, no database:
+10 cases of `resolveBackgroundTaskNotificationOriginMeta`). Built:
+- chat_tools_exec.rs: `BackgroundTaskNotice` + `origin_meta` (original key order backgroundSource,
+  title, workId; `notice_origin_meta`) + `ledger_id`; the queue gives `runtime_command_<n>`
+  (`chat_store::next_runtime_command_id`, process-wide counter; every prompt also takes one, as
+  turn.ts) and calls the admission hook before the wake; `ExecPorts::set_background_task_notice_admission`.
+- chat_store.rs: `admit_background_notice(session, notice)` / `notice_admission(session)` (row
+  `{text, taskId, originMeta}`, kind backgroundNotification, delivery queue, admitted; best effort);
+  `task_notice` and `reminder("task_notification")` unchanged in signature: they match the
+  admitted notices in the body, write the BARE text (the original stores it without
+  TASK_NOTIFICATION_PREFIX and prefixes at projection, incoming-message.ts), `originMeta` in message
+  and part metadata, anchor `turnId` = the turn that LAUNCHED the task (pinned: offset -3 in the
+  inventory = P3's turn, found through the `<tool-use-id>`), then `markSessionInputPromoted`;
+  `load` sweeps admitted rows to discarded/session_resumed; restore re-prefixes notice texts.
+- Finding (original's defect, reproduced): `runtime_command_<n>` restarts at 1 per process and
+  session_input's key is `id` alone: in a second run the first notice's `on conflict(id)` rewrites
+  an OLD row's kind/payload and keeps its session and status, so the new admission is lost and its
+  promotion matches nothing. Kept as the original; a fix would be a deviation (coordinator).
+- NOT built: the `sendText` ledger rows of queued/steered prompts (`pending_turn_<id>_<n>`; the
+  screen's queue is lane t3's, R20 4.).
+
+### Piece 2: the generated title -- BUILT, tested
+Pinned: `lanes/t2/title_clean_probe.ts` (`./x js lanes/t2/title_clean_probe.ts`; cuts the private
+functions out of title-generation-sidecar.ts and runs them through Bun's transpiler: 35
+cleanGeneratedTitle cases, 5 normalizeTitleInput, 4 guard cases), the prompt's UTF-16 length 997 and
+FNV-1a 6c377100 (notice_origin_probe.ts), inventory P1 rows (title row, `session_title` usage row).
+When: the first prompt of a NEW session (resume.ts sets turnNumber to the user-message count, so a
+reopened session never asks), right after the prompt is saved, beside the turn (turn.ts:758),
+normalised input >= 10 code points. Model: the session's, lowest reasoning level, max output
+min(5000, model max), no tools, 60 s. Failure: logged only; the first-input title stays.
+Built: `normalize_title_input`, `should_generate_title`, `clean_generated_title` (zc_regex JsRegex),
+`title_messages`, `SESSION_TITLE_SYSTEM_PROMPT`, `TurnRecorder::take_title_seed`,
+`ScreenStore::generate_session_title(seed, ask)` (ask = the screen's model call, returns
+`TitleAnswer {text, finish_reason, tool_calls, usage}`; writes the usage row either way; guarded
+update with expectedTitleSources default/first_input/generated + titleMessageID; skips child,
+custom, first-query-edited), `set_custom_title` (setCustomSessionTitle).
+Tests (chat_store 16 -> 22, +6): `background_notices_go_through_the_session_input_ledger_as_the_original`,
+`a_batch_and_a_mid_turn_notice_are_promoted_with_their_message`,
+`the_batch_origin_is_resolved_as_the_original` (10 cases), `the_title_functions_answer_as_the_original`
+(35+5+4 cases + prompt hash), `a_generated_title_replaces_the_first_input_title_as_the_original`,
+`a_title_request_that_fails_or_answers_nothing_keeps_the_title`. Changed:
+`follow_ups_notices_and_reminders_are_written_as_the_original` (restored notice bodies carry the
+prefix again). Checks: clippy-mine 0, chat_store 22/22.
+Deviations: title usage row `variant` null (no reasoning level on the screen's endpoint), rawUsage in
+the port's usage shape (as main_turn rows).
+
+### Piece 3: the subagent child session -- BUILT, tested
+Pinned: inventory P4 rows (child row: task_type subagent_child, parent_id, title = first input
+"Look.", first_input, permission {mode}, trace_id = the PARENT's trace id, last_outcome; 3 entries;
+messages timeline_event, user_prompt, assistant_response all with agent `zcode-<agentType>`
+(subagent.ts:310); usage row query_source `subagent`, task_type subagent_child, id
+`usage_model_subagent_<assistant msg>_0`; 1 turn_usage row, 0 tool rows); runner.ts:811 child id =
+`createSessionId("subagent_" + agentId)` (the agent id alone finds the child after a restart; the
+parent's Agent row holds only `agentId: agent_<uuid>` in its output); subagent.ts:463-483 +
+timeline-persistence.ts: a NEW child (or a resumed one whose model changed) gets a model-change
+separator before its first prompt (message id `msg_<part id>_message`, its own parentID; part
+`part_<part id>_timeline`, toModel only).
+Built: `ScreenStore::child_session_id(agent_id)`, `begin_child_session(child facts, parent id, agent
+name, prompt)` (row + entries + separator; nothing again for an existing child),
+`begin_turn(child id)` records the child's turns (agent, `subagent`, `subagent_child`: the recorder
+carries a `SessionRole`), `child_sessions(parent)`, `load_child(parent, agent_id)` (checks the
+parent link; registers the child so its next turns are the child's). `to_part` accepts timeline
+parts; restore skips timeline-only messages (providerVisibility hidden).
+Test (+1, chat_store 23): `a_subagent_child_session_is_written_and_found_again_as_the_original`
+(row, entries, message kinds and agents, separator message and part content equal to the
+original's, usage rows, listing, reopened child, wrong parent refused, resumed child without a
+second separator). Checks: fmt-mine clean, clippy-mine 0, chat_store 23/23.
+Not built: a resumed child whose model changed gets no `fromModel` separator (the screen's child
+always runs the parent's model); `notifySessionReady`/SubagentSpawned events (no event log).
+
+## Brief 7, part 1: the inventory (probe `lanes/t2/db_inventory_probe.ts`) -- done
+Run: `HOME=$PWD/lanes/t2/scratch/inventory-home ./x js --preload ./lanes/t3/sea_stub.ts
+lanes/t2/db_inventory_probe.ts` (refuses unless HOME and os.homedir() are under lanes/t2/scratch;
+the real bootstrap app through `createRegistryBackedTestApp`, scripted model, title generation ON
+as the TUI (`TUI_TITLE_GENERATION_CONFIG = {}`), the TUI's own input path `app.sendInput`, a REAL
+FILE database `lanes/t2/scratch/inventory/<stamp>/db/db.sqlite` opened with
+`SqliteSessionStore.openStartup` behind a proxy that logs every store call per phase; the printout
+goes to `lanes/t2/scratch/inventory-out/<stamp>.txt`, masked). Verified run: stamp 1796133903946;
+the scratch HOME has no `~/.zcodium` before or after. Phases: P1 turn with TodoWrite, Read, Write
+(answered "always allow in this project"), Bash; P2 `setMode(plan)`, a turn, back to build; P3 a
+background Bash and its idle notice turn; P4 a foreground Agent; P5 Escape mid-tool; P6 steer +
+queued input during a turn; P7 slash-command history + Up recall; P8 `/goal` (setTarget, paused,
+clear); P9 custom title; P10 `/rewind <checkpoint>`; P11 `/fork` (forkFromCheckpoint); P12 `/new`
+(a second app, new session); P13 resume of A in a new app; P14 soft delete of the second session.
+Final row counts: session 4, message 37, part 70, todo 1, session_entry 11, model_usage 19,
+tool_usage 7, turn_usage 11, input_history 12, session_input 3, local_setting 2, schema_migration 24;
+every other table 0 (session_target was 1 between setTarget and clearTarget).
+Probe limits: P5's abort through `sendInput({abortSignal})` did NOT cancel the Bash call in this
+harness (the call completed after 3 s); the Escape rows stay the ones pinned at runtime level by
+`session_cases_probe.ts` (Brief 4). P6's steer and queued input were not drained (the TUI drains its
+queue itself, `completeExternalQueueDrain`), so they stayed `queued` until P13's resume discarded
+them.
+
+| table | written by the original (code, when) | read by | screen today |
+|---|---|---|---|
+| schema_migration | migration runner at every open (24 ids) | runner | W+R (ported runner) |
+| session | core events.ts `persistSession` at the first prompt; `updateSession` lastOutcome+timeUpdated at every turn end; title: session-title.ts (first_input at creation, generated by the title sidecar after the first prompt, custom by `setCustomSessionTitle`); fork: session-fork.ts (task_type fork, title "Fork of <title>", parent_id); subagent child (task_type subagent_child, parent_id, title = first input of the child prompt); soft delete: `softDeleteSession` only from the protocol server's deleteSession (`zcode agent-server`/`app-server`), not the TUI | resume, `/resume` list, `--continue`, fork, rewind | W+R (first_input title, lastOutcome); no generated/custom title, no fork, no child, no delete |
+| message, part | core message-persistence (prompt, steps, tools, reminders, notices), rewind (a user row for `/rewind`), fork (copied rows + a `timeline` part), goal (user rows for set/pause/clear), child session (own rows) | resume, rewind, fork, transcript | W+R (prompt, steps, tools, reminders, notices, agent listing); no rewind/fork/goal/child rows |
+| todo | TodoWrite handler `updateTodos` | todo reminder (`readTodos` each turn), resume | W+R |
+| session_entry | `runtime/model_selection` (session-facade at creation + model switch), `runtime/bash_shell_selection` (bash-shell-snapshot.ts at creation), `runtime/execution_state` (creation + every setMode), `runtime/workspace_checkpoint` (workspace-checkpoint-persistence.ts after a step whose file tools changed files), fork copies, dynamic-workflow activation | resume (5 `sessionEntries` reads), `/rewind` and `/fork` lists (checkpoints) | W+R model_selection, execution_state; not bash_shell_selection, workspace_checkpoint |
+| model_usage | usage-observability.ts `recordModelUsage` per model request (main_turn, session_title, goal_summary_title, child) | protocol server only (queryAppUsage/queryTaskUsage); the TUI reads none | none |
+| tool_usage | usage-observability.ts / turn-tool-usage.ts `upsertToolUsage` at running, completed, error (one row per call, upserted) | protocol server only | none |
+| turn_usage | usage-observability.ts `upsertTurnUsage` at every turn end (also `/rewind`'s control turn) | protocol server only | none |
+| input_history | input-facade.ts: `prompt` (a started turn), `steered_input` (a queued input), `slash_command` (command-center history.ts) | Up/Down recall `recallPreviousInputHistory` (per project, newest first) | none (Up/Down in memory) |
+| session_input | core events.ts ledger: `sendText` at TurnSteerQueued (steer/queue), `backgroundNotification` at a notice's admission (then `markSessionInputPromoted` with the message id); resume settles leftovers `discarded`/`session_resumed` | resume (`listSessionInputs`) | none |
+| local_setting | session-facade setMode -> `saveProjectPermissionMode` (namespace permission, key mode); "always allow in this project" -> `saveProjectPermission` (namespace permission, key ruleset) | app start `getProjectPermissionMode` (the project's default mode); every tool call `getProjectPermission` | none (the user's order: the project rule is not saved; the mode default is not read) |
+| permission | NOTHING writes it (legacy table; `getProjectPermission` falls back to it when local_setting has no ruleset) | legacy fallback read | none |
+| session_target | `/goal` (setTarget, updateTargetStatus, clearTarget deletes), goal runs (start/heartbeat/finish), `updateTargetSummaryTitle` (goal_summary_title request) | `readTarget` before every turn and in resume | none |
+| dwf_run, dwf_node, dwf_event, dwf_actor | dynamic workflows (`/dwf`, CreateWorkflow; bootstrap dynamic-workflow-run-*); `workflowJournalStore()` opened at app start, no rows without a workflow | workflow status/replay | none (no workflow feature) |
+| workflow_run, workflow_event, workflow_activity, workflow_definition, session_task_link | script workflows (`/workflow`, bootstrap script-workflow-*) | workflow status | none (no workflow feature) |
+| zcode_database_identity | NOTHING writes it (created empty by the shared legacy migration; read with `WHERE 0`) | none | none |
+| sqlite_sequence | SQLite's own (no AUTOINCREMENT table had rows) | SQLite | n/a |
+
+## Brief 7, part 2: PARTLY BUILT (STOPPED at a finished piece: context). Calls = R20
+Second probe `lanes/t2/db_path_config_probe.ts` (`HOME=$PWD/lanes/t2/scratch/dbpath-home ./x js
+lanes/t2/db_path_config_probe.ts`; 21 cases of getSessionDbPath(createConfig({env,
+workingDirectory}))): env over project files over the user file; a ZCODE_ variable set but EMPTY
+gives the default even when a file names a path; "", a number, bad JSON or a `//` comment in a file
+count as not set; project files = `zcode.json` then `.zcode/config.json` in each directory from the
+nearest `.git` above the working directory down to it (last wins); relative paths and a bare `~`
+resolve against the process cwd, `~/x` against home.
+Built in crates/polybius/src/chat_store.rs (module text lists every deviation):
+- usage tables: `TurnRecorder::set_tool_metadata`, `tool_permission(call, ToolPermissionStep)`,
+  `model_request_ended(finish, usage, &UsageEnd)` (falls back to `step_finished` / `turn_ended`),
+  tool rows upserted at pending (scheduled), permission steps, settle (event + result writers, the
+  store's merge gives the final row), model row per step, turn row after the session update;
+  best effort (a failed usage write never stops saving).
+- input history: `ScreenStore::record_input_history(dir, session, text, kind)` and
+  `recall_previous_input_history(dir, skip)` (per project, newest first, survives a restart).
+- `runtime/bash_shell_selection` entry at session creation, between model selection and execution
+  state (`open` resolves the shell with `resolve_effective_bash_shell_selection`;
+  `set_shell_selection` overrides).
+- `session_db_path` reads the user and project config files with the pinned precedence (same
+  signature: chat.rs needs no change).
+- soft delete: `ScreenStore::delete_session(id)`.
+- one trace id per session and run (session row and usage rows share it, as the original's app).
+Tests (chat_store 11 -> 16, +5): `the_usage_tables_are_written_as_the_original` (2 tool rows incl.
+a permission ask and an error, 2 model rows, turn row; Escape mid-stream: cancelled request and
+turn), `the_input_history_survives_a_restart_and_recalls_newest_first`,
+`a_new_session_writes_the_shell_selection_entry_between_the_others`,
+`the_config_files_place_the_database_as_the_original` (18 of the probe's cases),
+`a_deleted_session_is_neither_listed_nor_reopened`. Changed: `a_turn_is_written_in_the_original_rows`
+leaves the shell entry to its own test. Found by the tests: an error row has no exit code and 0
+output bytes (as the original's error row of probe run 1796133815156), absent token counts are 0
+in the store (its integer default), the id keys are `assistantMessageID` / `parentUserMessageID` /
+`userMessageID`.
+Checks 2026-12-01: `fmt-mine` clean; `clippy-mine -p polybius` none (2 fixed); `mine -p polybius`
+0 errors 0 warnings (whole build); `./x test -p polybius`: lib 85, agent_loop 24, approval 23,
+bash_tool 19, file_tools 3, home_file 3, tools 3 = 160 passed, 0 failed; chat_store 3 repeated
+runs 16/16, 0.75-0.76 s.
+NOT built (left for the next run of this brief, in this order): the session-input ledger of
+background notices + `originMeta` on the notice rows (pinned: ledger row id `runtime_command_<n>`,
+kind backgroundNotification, delivery queue, payload {text, taskId, originMeta {backgroundSource
+"bash", title, workId}}, status promoted with the message id; resume settles leftovers
+discarded/session_resumed); the generated title (pinned: SESSION_TITLE_SYSTEM_PROMPT request after
+the first prompt, input >= 10 chars, updateSession with expectedTitleSources; cleanGeneratedTitle
+not yet pinned case by case); the subagent child session (pinned in the inventory: task_type
+subagent_child, parent_id, title = first input, its own 3 entries); rewind and fork rows; the
+project mode preference in local_setting (a coordinator decision: it changes the start mode); the
+ignored byte-order test of R18b; nothing of this is called by the screen yet (R20).
 
 ## R-AGENT-2 in the store (coordinator 05:30) -- BUILT and tested (STOP: report). Calls = R15b
 Probe `lanes/t2/agent_listing_probe.ts` (run: `HOME=$PWD/lanes/t2/scratch/sessions-probe/home

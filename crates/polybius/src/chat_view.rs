@@ -48,7 +48,7 @@ pub const SPINNER_FRAMES: [&str; 10] = [
 pub const SPINNER_FRAME_MS: u64 = 80;
 
 /// The slash commands of the chat screen: name and what it does.
-pub const COMMANDS: [(&str, &str); 13] = [
+pub const COMMANDS: [(&str, &str); 15] = [
     ("/clear", "start a new session (alias of /new)"),
     ("/model", "show the models, or switch: /model <id>"),
     (
@@ -73,6 +73,14 @@ pub const COMMANDS: [(&str, &str); 13] = [
     (
         "/continue",
         "reopen the newest saved session of this directory, or /continue <id>",
+    ),
+    (
+        "/rewind",
+        "list the checkpoints, or restore the files of one: /rewind <id> or /rewind latest",
+    ),
+    (
+        "/fork",
+        "list the checkpoints, or continue in a new session from one: /fork <id> or latest",
     ),
     (
         "/memory",
@@ -448,8 +456,9 @@ fn transcript(
     for item in &chat.items {
         match item {
             Item::User(text) => user_rows(&mut out, text, width, theme),
-            // Model-only: a notice turn shows its reply, not the notice (R14).
-            Item::TaskNotice(_) => {}
+            // Model-only: a notice turn shows its reply, not the notice (R14); so does a
+            // subagent response turn (`visibility: "model-only"`).
+            Item::TaskNotice(_) | Item::SubagentMessage(_) => {}
             Item::Reply(reply) => {
                 reply_rows(&mut out, &mut thoughts, reply, width, theme, &|id| {
                     ui.expanded(id)
@@ -1561,8 +1570,13 @@ mod tests {
         assert!(screen[top + 5].contains("Deny"));
         assert!(screen[top + 7].contains('\u{2570}'));
         assert!(!screen.iter().any(|line| line.contains(" Input ")));
-        // The status row stays under the panel.
-        assert!(screen[28].contains("/ commands"), "{}", screen[28]);
+        // The status row stays under the panel (at 80 columns the prompt's count and time leave
+        // no room for the `/ commands` hint).
+        assert!(
+            screen[28].contains("gen 50.0 tok/s") && screen[28].trim_end().ends_with("polybius"),
+            "{}",
+            screen[28]
+        );
         panel.status = Some("Approval required for Write.".to_string());
         let ui = Ui {
             panel: Some(panel),
@@ -1615,7 +1629,11 @@ mod tests {
         assert!(screen[top + 5].contains("+ 2 more queued"));
         assert!(!screen.iter().any(|line| line.contains("prompt 4")));
         // The status row stays the last row of the bar.
-        assert!(screen[28].contains("/ commands"), "{}", screen[28]);
+        assert!(
+            screen[28].contains("gen 50.0 tok/s") && screen[28].trim_end().ends_with("polybius"),
+            "{}",
+            screen[28]
+        );
         // Without a queue, no panel.
         let screen = render(&sample(), &Ui::default(), 80, 30);
         assert!(!screen.iter().any(|line| line.contains("Queue (")));
@@ -1675,12 +1693,14 @@ mod tests {
         assert!(model.trim_end().ends_with("Q R S T U"), "{model}");
         // 90 tokens over the 1.8 s between the first piece and the end; context 1,290 of 8,000.
         let status = &screen[22];
+        // The longest hint that fits beside the badge: since BRIEF-8 2b the badge's prompt part
+        // is the estimate's count and time (54 columns in all), which leaves no room for any.
         assert!(
-            status.contains("/ commands") && !status.contains("enter send"),
+            !status.contains("/ commands") && !status.contains("enter send"),
             "{status}"
         );
         assert!(
-            status.contains("prompt ~12000.0 tok/s  gen 50.0 tok/s  1.3K (16%)"),
+            status.contains("prompt ~1200 new in 0.1 s  gen 50.0 tok/s  1.3K (16%)"),
             "{status}"
         );
         assert!(status.trim_end().ends_with("polybius"), "{status}");
@@ -1894,6 +1914,44 @@ mod tests {
             "{side}"
         );
         assert!(status.contains("prompt ~59 new in 1.1 s  "), "{status}");
+        // BRIEF-8 2b (seen live after reopening a session: `prompt ~5650.6 tok/s`): this side's
+        // estimate never shows a rate, above the threshold too. 6,000 tokens count as new (the
+        // screen knows no previous request) until the first event at 1.062 s: without server
+        // timings, and with timings in which the server processed one token (its cache answered
+        // the rest), the rows show the count and the time.
+        for processed in [None, Some(1)] {
+            let mut deltas = vec![
+                (1062, Delta::Text("ok".to_string())),
+                (
+                    1100,
+                    Delta::Usage {
+                        prompt_tokens: 6000,
+                        completion_tokens: 3,
+                    },
+                ),
+            ];
+            if let Some(tokens) = processed {
+                deltas.push((
+                    1100,
+                    Delta::Timings(Timings {
+                        prompt_tokens: tokens,
+                        prompt_speed: 9400.0,
+                        predicted_tokens: 3,
+                        speed: 20.0,
+                        draft: None,
+                    }),
+                ));
+            }
+            let (side, _, status) = finished(deltas);
+            assert!(
+                side.trim_end().ends_with("prompt speed ~6000 new in 1.1 s"),
+                "{processed:?}: {side}"
+            );
+            assert!(
+                status.contains("prompt ~6000 new in 1.1 s  gen "),
+                "{processed:?}: {status}"
+            );
+        }
 
         // While the server works: its progress (300 new of 400 in 0.6 s) shows the time, 2,000
         // new tokens the rate; the estimate while nothing came back does the same.
@@ -1931,7 +1989,8 @@ mod tests {
         let reply = chat.active_reply().unwrap();
         assert_eq!(
             live_badge(reply, Some(1500), 3.6),
-            "prompt ~1K tokens  ~666.7 tok/s"
+            // BRIEF-8 2b: an estimate shows no rate, also above the threshold.
+            "prompt ~1K tokens  1.5 s"
         );
     }
 

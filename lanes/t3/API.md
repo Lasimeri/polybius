@@ -188,6 +188,52 @@ pub trait ApprovalPrompter: Send + Sync {
   `Conversation::subagents`; the sidebar section `Subagents (n running)`, two rows per running
   child, `Ended (n)` folded (shown once a child has run).
 - `chat_view::QUEUE_HINT` replaces the queue panel's hint.
+- Stage 2 (BRIEF-8): `ChatSession::background_agents` (`chat_subagent::BackgroundAgents`:
+  `running()`, `wait_for_threads(timeout)`, `enter_turn(prompter) -> TurnPrompterGuard`,
+  `turn_prompter()`), `ChatSession::agent_output_root` (scratch root in tests),
+  `ChatSession::with_exec_options(options)` (the session's and its children's command ports from
+  one options maker; use it in tests that run commands in a child). The session's
+  `SubagentTaskStop` is registered on its ports at the first background launch.
+  `chat_approval::ScreenPrompter::without_handler(session, origin)`: the CLI broker's deny.
+- Stage 3 part 1 (BRIEF-9, SendMessage): `ScreenSubagentPort` implements `send_message`.
+  `ChatSession::coordinator_inbox` (`chat_subagent::CoordinatorInbox`): open only while a
+  child's turn runs; `chat_agent::turn_loop` takes it before every request after the first
+  (`ReminderPart` source `chat_parts::INCOMING_MESSAGE_SOURCE`, before notices) and at a text-only
+  answer continues the turn while it holds a message (`hold_open_for_pending`). Every ended child
+  is kept in `BackgroundAgents` (`EndedChild`: session + conversation) for a resume. A saved
+  session would have to keep the child's conversation for a resume across screen runs (lane
+  t2's child-session API).
+- Stage 3 part 2 (BRIEF-10, RespondToCoordinator): `ChatTools::set_coordinator_response_port`
+  (a child's tools: offers RespondToCoordinator, calls run with `runtime_scope` subagent);
+  `ChatSession::subagent_messages` (`chat_subagent::SubagentMessages`: `push`, `take_all`,
+  `take_first`, `set_wake`); `chat_agent::turn_loop` takes them before every request after the
+  first (`ReminderPart` source `chat_parts::SUBAGENT_MESSAGE_SOURCE`, after the coordinator inbox,
+  before notices); idle: `chat::begin_idle_subagent_message_turn` ->
+  `chat_agent::run_subagent_message_turn` / `spawn_subagent_message_turn`
+  (`TurnInput::SubagentMessage`, `Item::SubagentMessage(text)`: model-only, not drawn; a saved
+  session must keep it in its place, R21). `chat::install_notice_wake` wakes for both queues.
+- R20 (BRIEF-10 part 2): `ChatTools::offered_metadata()` (the usage rows' tool facts);
+  `ToolOutcome::permission: Vec<chat_store::ToolPermissionStep>` (written by the turn loop before
+  `tool_settled`); `chat::InputHistory` (`new(store, directory)`, `record(session_id, text,
+  kind)`, `older(typed)`, `newer()`, `reset()`) and `chat::records_slash_command(line)`.
+
+## 6d. Checkpoints, `/rewind`, `/fork` (BRIEF-12, R22) and saved subagent responses (R21)
+
+- `chat_agent::turn_loop`: after `tool_settled` of every executed call,
+  `recorder.workspace_checkpoint(&execution)` (only a successful Write or Edit makes one; a
+  child's goes into the child's session).
+- `chat::checkpoint_command(name, argument, chat, session) -> bool` (`/rewind`, `/fork`),
+  `chat::checkpoint_list_text(fork, &[CheckpointSummary])`, `chat::parse_rewind_args(args) ->
+  RewindRequest::{Status, Fork(target), Message, Apply(target)}`, texts
+  `CHECKPOINTS_NEED_SAVE`, `CHECKPOINTS_WAIT_FOR_TURN`, `MESSAGE_REWIND_NOT_PORTED`.
+- `Conversation::model_notice(ReminderPart) -> bool`: a model-only notice of a control turn
+  joins the newest reply after its last step (as a reopen restores it); not drawn.
+- `chat_subagent::SubagentMessages` holds `SubagentResponse { block, ids: SubagentMessageIds }`:
+  `push(response)`, `take_all() -> Vec<SubagentResponse>`, `take_first() -> Option<String>` (the
+  block; the response is kept for `take_delivered()`, the idle turn's saver). Saved with
+  `TurnRecorder::subagent_message` (mid-turn `true`, idle `false`); `Conversation::restore` turns
+  a reply's first `subagent_message` reminder into `Item::SubagentMessage` and formats a mid-turn
+  one with `SubagentReplySteer`.
 
 ## 7. Memory (coordinator's `chat_memory`)
 

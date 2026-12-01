@@ -16,11 +16,15 @@ use zc_tui::app_tool_transcript::ToolPartPatch;
 use crate::chat_agent::request_chars;
 use crate::chat_client::{Delta, ModelInfo, NetEvent, Progress, Timings, TurnEnd};
 use crate::chat_parts::{
-    ModelToolResult, PartChange, PartKind, PartList, ReminderPart, ToolCall, notice_message,
+    ModelToolResult, PartChange, PartKind, PartList, ReminderPart, SUBAGENT_MESSAGE_SOURCE,
+    ToolCall, notice_history_entry, notice_message,
 };
 use crate::chat_session::user_message;
 use crate::chat_store::{RestoredItem, RestoredPart, RestoredToolState};
 use crate::chat_subagent::SubagentChange;
+use zc_contracts::interfaces::runtime_input_presentation::RuntimeInputPresentation;
+use zc_core::runtime::helpers::runtime_reminders::ReminderHistoryEntry;
+use zc_core::system_reminder::incoming_message::format_incoming_message;
 
 /// Where a reply stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -214,6 +218,13 @@ impl Reply {
     /// [`Reply::prompt_speed`]: the server's progress report (new tokens and its time), its
     /// timings (new tokens and its rate; the time is their quotient), else this side's estimate
     /// (the new tokens over the wait until the first stream event).
+    ///
+    /// The estimate is the work whenever the server reports fewer than two processed prompt
+    /// tokens or nothing at all; it is shown as count and time, never as a rate
+    /// ([`PromptWork::shows_rate`]): its "new" tokens may have come from the server's cache
+    /// (after a reopened session the screen knows no previous request, so the whole history
+    /// counted as new: `prompt ~5650.6 tok/s` was seen live), or from another server that
+    /// processed them (a prefill server hands its cache over; the wait is then the real cost).
     pub fn prompt_work(&self) -> Option<PromptWork> {
         if let Some(progress) = self.progress {
             let done = progress.processed.saturating_sub(progress.cache);
@@ -264,6 +275,10 @@ pub enum Item {
     /// reminder body, lane t2's `take_background_task_notice_batch`). Model-only: not drawn,
     /// sent as the system reminder user message of source `task_notification`.
     TaskNotice(String),
+    /// A subagent's response that started a turn while none ran: the plain user message the
+    /// model reads (`format_incoming_message(<subagent-message>, SubagentReply)`). Model-only:
+    /// not drawn.
+    SubagentMessage(String),
     /// What the model answered.
     Reply(Box<Reply>),
     /// A line from the program itself.
@@ -413,9 +428,24 @@ impl Conversation {
                 RestoredItem::User(text) => self.items.push(Item::User(text.clone())),
                 RestoredItem::TaskNotice(body) => self.items.push(Item::TaskNotice(body.clone())),
                 RestoredItem::Reply(saved) => {
+                    // A subagent's response that opened an idle turn is saved as the reply's
+                    // first part (lane t2's answer to R21): it is the turn's input again, the
+                    // plain user message `format_incoming_message(block, SubagentReply)`.
+                    let mut parts = saved.parts.as_slice();
+                    if let Some((RestoredPart::Reminder { source, body }, rest)) =
+                        parts.split_first()
+                        && source == SUBAGENT_MESSAGE_SOURCE
+                    {
+                        self.items
+                            .push(Item::SubagentMessage(format_incoming_message(
+                                body,
+                                RuntimeInputPresentation::SubagentReply,
+                            )));
+                        parts = rest;
+                    }
                     self.turn += 1;
                     let mut reply = Reply::new(self.turn);
-                    restore_parts(&mut reply.parts, &saved.parts, &row, &mut self.part_ids);
+                    restore_parts(&mut reply.parts, parts, &row, &mut self.part_ids);
                     reply.parts.close_thoughts();
                     reply.phase = match saved.error.as_deref() {
                         None => Phase::Done,
@@ -438,6 +468,24 @@ impl Conversation {
         }
     }
 
+    /// What the reminder rules read of the conversation's turns: a real user entry per prompt, a
+    /// synthetic one per idle notice or subagent response, each reply's own entries (a reopened
+    /// session's history, `chat::reopen_session`, and a child reopened from the store).
+    pub fn reminder_entries(&self) -> Vec<ReminderHistoryEntry> {
+        let mut entries = Vec::new();
+        for item in &self.items {
+            match item {
+                Item::User(_) => entries.push(ReminderHistoryEntry::real_user()),
+                Item::TaskNotice(_) | Item::SubagentMessage(_) => {
+                    entries.push(notice_history_entry());
+                }
+                Item::Reply(reply) => entries.extend(reply.parts.reminder_entries()),
+                Item::Notice { .. } => {}
+            }
+        }
+        entries
+    }
+
     /// The conversation as model messages: every user message (after the reminders its reply
     /// attached before its first request) and every reply's steps (reasoning, text, tool calls,
     /// tool results, later reminders). Notices are not sent.
@@ -455,6 +503,13 @@ impl Conversation {
                 // `chat_agent::TurnInput::TaskNotice`).
                 Item::TaskNotice(body) => {
                     out.push(notice_message(body));
+                    if let Some(Item::Reply(reply)) = self.items.get(index + 1) {
+                        out.extend(reply.parts.lead_messages());
+                    }
+                }
+                // Also a presented input: its turn's first reminders follow it.
+                Item::SubagentMessage(text) => {
+                    out.push(user_message(text));
                     if let Some(Item::Reply(reply)) = self.items.get(index + 1) {
                         out.extend(reply.parts.lead_messages());
                     }
@@ -484,6 +539,45 @@ impl Conversation {
     ) -> (u64, Vec<ModelMessage>) {
         self.items.push(Item::TaskNotice(body.to_string()));
         self.open_reply(prefix)
+    }
+
+    /// Starts a subagent response turn (`chat_agent::run_subagent_message_turn`): appends the
+    /// hidden response item (`text`: the user message the model reads) and an empty streaming
+    /// reply. Returns the turn number and the messages of its first request.
+    pub fn begin_subagent_message_turn(
+        &mut self,
+        text: &str,
+        prefix: &[ModelMessage],
+    ) -> (u64, Vec<ModelMessage>) {
+        self.items.push(Item::SubagentMessage(text.to_string()));
+        self.open_reply(prefix)
+    }
+
+    /// A model-only notice a control turn saved (the rewind notice of `/rewind`): it joins the
+    /// newest reply after that reply's last step, where a reopened session restores it (lane
+    /// t2's load files a synthetic message into the reply it follows), so the next request
+    /// carries it as a `<system-reminder>` user message after that reply and before the next
+    /// prompt (lanes/t3/checkpoint_screen_probe.ts P4). Not drawn. False when no reply exists.
+    pub fn model_notice(&mut self, reminder: ReminderPart) -> bool {
+        let Some(reply) = self.items.iter_mut().rev().find_map(|item| match item {
+            Item::Reply(reply) => Some(reply),
+            _ => None,
+        }) else {
+            return false;
+        };
+        let after_reminder = matches!(
+            reply.parts.parts.last(),
+            Some(part) if matches!(part.kind, PartKind::Reminder(_))
+        );
+        if !after_reminder {
+            reply
+                .parts
+                .apply(PartChange::StepStarted, &mut self.part_ids);
+        }
+        reply
+            .parts
+            .apply(PartChange::Reminder(reminder), &mut self.part_ids);
+        true
     }
 
     fn open_reply(&mut self, prefix: &[ModelMessage]) -> (u64, Vec<ModelMessage>) {
@@ -625,7 +719,16 @@ impl Conversation {
             }
             NetEvent::Subagent { change, .. } => {
                 match change {
-                    SubagentChange::Started(row) => self.subagents.push(row),
+                    // A child resumed by SendMessage starts again under its id: its row runs
+                    // again, in its place, with the new description.
+                    SubagentChange::Started(row) => match self
+                        .subagents
+                        .iter_mut()
+                        .find(|known| known.agent_id == row.agent_id)
+                    {
+                        Some(known) => *known = row,
+                        None => self.subagents.push(row),
+                    },
                     SubagentChange::Ended { agent_id, status } => {
                         if let Some(row) = self
                             .subagents
@@ -699,9 +802,16 @@ fn restore_parts(
                     parts.apply(PartChange::StepStarted, ids);
                     advance = false;
                 }
+                // A subagent's response read inside the turn is saved as its block; the model
+                // read it as `format_incoming_message(block, SubagentReplySteer)`.
+                let body = if source == SUBAGENT_MESSAGE_SOURCE {
+                    format_incoming_message(body, RuntimeInputPresentation::SubagentReplySteer)
+                } else {
+                    body.clone()
+                };
                 let reminder = ReminderPart {
                     source: source.clone(),
-                    body: body.clone(),
+                    body,
                 };
                 parts.apply(PartChange::Reminder(reminder), ids);
             }
@@ -804,9 +914,12 @@ impl PromptWork {
         }
     }
 
-    /// True when the rate means something ([`PROMPT_RATE_MIN_TOKENS`] or more new tokens).
+    /// True when the rate means something: [`PROMPT_RATE_MIN_TOKENS`] or more new tokens that
+    /// the server reported processing (BRIEF-8 2b: a rate from this side's estimate alone, the
+    /// new tokens over the wait, also counts tokens the server's cache answered, so it shows
+    /// the count and the time like a small prompt).
     pub fn shows_rate(&self) -> bool {
-        self.tokens >= PROMPT_RATE_MIN_TOKENS
+        self.tokens >= PROMPT_RATE_MIN_TOKENS && !self.rate.estimated
     }
 
     /// `2.4 s`.

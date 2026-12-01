@@ -16,6 +16,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use zc_adapters::exec::NodeExecutionAdapterOptions;
 use zc_adapters::fs::index::{NodeFileSystemAdapter, NodeFileSystemAdapterOptions};
 use zc_adapters::http::index::{
     NodeHttpClientAdapterOptions, create_node_web_fetch_http_client_adapter,
@@ -175,7 +176,136 @@ pub struct ChatSession {
     pub agent_listing: Arc<Mutex<Vec<AgentListingDelta>>>,
     /// The command ports of the session's ended subagents (stopped with the session's own).
     pub child_commands: Arc<Mutex<Vec<crate::chat_tools_exec::ExecPorts>>>,
+    /// The session's background subagents: their tokens and threads, their stop, the prompter
+    /// of the running turn (`chat_subagent`). A child session gets its own, empty one.
+    pub background_agents: Arc<crate::chat_subagent::BackgroundAgents>,
+    /// The coordinator's messages to this session while it runs as a subagent (SendMessage
+    /// steering its running turn): open only while a child's turn runs, so a top-level session
+    /// never takes one.
+    pub coordinator_inbox: Arc<crate::chat_subagent::CoordinatorInbox>,
+    /// The responses of this session's subagents (their RespondToCoordinator calls): the running
+    /// turn's next request carries them, else each starts a turn of its own. A child session
+    /// gets its own, empty one (a child has no subagents).
+    pub subagent_messages: Arc<crate::chat_subagent::SubagentMessages>,
+    /// Where background subagents' output files go (`<root>/<session id>/<agent id>/
+    /// output.txt`): the CLI's `<storage>/cli/agents`, beside the command output root
+    /// (`ZCODE_STORAGE_DIR`, else `~/.zcodium`). Nothing is written there until a background
+    /// subagent ends; a test sets a scratch root.
+    pub agent_output_root: String,
+    /// The adapter options of the session's command ports, from which a subagent's own ports
+    /// are made (the screen's `screen_adapter_options` unless [`ChatSession::with_exec_options`]
+    /// set others).
+    pub exec_options: ExecOptions,
+    /// The store's ids of the screen's prompt queue (R20 item 9): the turn the store records
+    /// now and the queued prompt the next prompt turn promotes. A child session gets its own.
+    pub prompt_ledger: Arc<Mutex<PromptLedger>>,
+    /// The generated titles of a saved session's first prompt (R20 item 5): off unless the
+    /// screen turns them on ([`ChatSession::with_titles`]), so that a scripted test model is
+    /// asked for none it did not expect. A child session's are off (the original generates
+    /// titles for root interactive sessions only).
+    pub titles: Arc<SessionTitles>,
 }
+
+/// A queued prompt's row in the session-input ledger (`ScreenStore::admit_queued_prompt`): the
+/// session it was admitted under and its ledger id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueuedTicket {
+    session_id: String,
+    ledger_id: String,
+}
+
+impl QueuedTicket {
+    /// The ledger id (`pending_<running turn id>_<n>`).
+    pub fn ledger_id(&self) -> &str {
+        &self.ledger_id
+    }
+}
+
+/// The ledger ids the screen's prompt queue needs (R20 item 9).
+#[derive(Debug, Default)]
+pub struct PromptLedger {
+    /// The id of the turn the store records now (or recorded last): a prompt queued behind it
+    /// takes it into its ledger id.
+    running_turn: Option<String>,
+    /// The queued prompt the next prompt turn of the session promotes.
+    next_prompt: Option<QueuedTicket>,
+}
+
+/// Where a generated title asks the model (R20 item 5).
+#[derive(Clone, Default)]
+pub enum TitleTransport {
+    /// No title is generated.
+    #[default]
+    Off,
+    /// The turn's endpoint and transport (the screen: the network).
+    Turn,
+    /// The turn's endpoint over this transport (a test's scripted model).
+    Fetch(zc_aisdk::fetch::SharedFetch),
+}
+
+/// The title requests of a session (`maybeStartSessionTitleGeneration` runs beside the turn and
+/// is not awaited): where they go and the threads that run them.
+#[derive(Default)]
+pub struct SessionTitles {
+    transport: Mutex<TitleTransport>,
+    threads: Mutex<Vec<zc_rt::registry::Handle<()>>>,
+}
+
+impl SessionTitles {
+    /// Where title requests go now.
+    pub fn transport(&self) -> TitleTransport {
+        self.transport
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Keeps the thread of a title request (a test waits for its end).
+    pub fn keep(&self, handle: zc_rt::registry::Handle<()>) {
+        self.threads
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(handle);
+    }
+
+    /// Waits up to `timeout` for every title request started so far to end and joins their
+    /// threads; true when none is left running.
+    pub fn wait(&self, timeout: std::time::Duration) -> bool {
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            let finished: Vec<zc_rt::registry::Handle<()>> = {
+                let mut threads = self
+                    .threads
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let (done, live): (Vec<_>, Vec<_>) = threads
+                    .drain(..)
+                    .partition(zc_rt::registry::Handle::is_finished);
+                *threads = live;
+                done
+            };
+            for handle in finished {
+                // A panicked request has nothing left to write.
+                let _ = handle.join();
+            }
+            let left = self
+                .threads
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .len();
+            if left == 0 {
+                return true;
+            }
+            if std::time::Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+}
+
+/// What makes the adapter options of a session's command ports.
+pub type ExecOptions = Arc<dyn Fn() -> NodeExecutionAdapterOptions + Send + Sync>;
 
 impl ChatSession {
     /// A session rooted at `working_directory` with the local file system.
@@ -210,7 +340,115 @@ impl ChatSession {
             skill_outcome: None,
             agent_listing: Arc::new(Mutex::new(Vec::new())),
             child_commands: Arc::new(Mutex::new(Vec::new())),
+            background_agents: Arc::default(),
+            coordinator_inbox: Arc::default(),
+            subagent_messages: Arc::default(),
+            agent_output_root: default_agent_output_root(),
+            exec_options: Arc::new(crate::chat_tools_exec::screen_adapter_options),
+            prompt_ledger: Arc::default(),
+            titles: Arc::default(),
         }
+    }
+
+    /// The session's first prompts get a generated title through `transport` (the screen:
+    /// [`TitleTransport::Turn`]; a test: its scripted model). Only a saved session asks.
+    pub fn with_titles(self, transport: TitleTransport) -> ChatSession {
+        *self
+            .titles
+            .transport
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = transport;
+        self
+    }
+
+    /// R20 item 4: the session's command ports admit every completion notice to this session's
+    /// session-input ledger as it is queued (`ScreenStore::notice_admission`); set whenever the
+    /// store, the ports or the session id change.
+    fn admit_notices(&self) {
+        if let Some(store) = &self.store {
+            self.exec
+                .set_background_task_notice_admission(store.notice_admission(&self.session_id));
+        }
+    }
+
+    /// R20 item 7, after a mode switch of the user's (Shift+Tab, `/mode`, F5, `/yolo`):
+    /// `saveProjectPermissionMode` with the permission mode the session is now in (the original's
+    /// `runtime.getMode()`: plan mode is a flag on top and never stored; the yolo switch is
+    /// stored as `guarded`; lanes/t3/project_mode_probe.ts). Best effort, as the original's.
+    pub fn remember_project_mode(&self) {
+        if let Some(store) = &self.store {
+            store.save_project_mode(&self.working_directory, self.mode().mode);
+        }
+    }
+
+    /// The store's id of the turn it records now (the turn loop's recorder sets it).
+    pub fn set_running_turn(&self, turn_id: &str) {
+        self.prompt_ledger
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .running_turn = Some(turn_id.to_string());
+    }
+
+    /// R20 item 9: a prompt queued behind the running turn gets its ledger row
+    /// (`TurnSteerQueued`); `None` when nothing is saved or no turn was recorded yet.
+    pub fn admit_queued_prompt(&self, text: &str) -> Option<QueuedTicket> {
+        let store = self.store.as_ref()?;
+        let turn = self
+            .prompt_ledger
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .running_turn
+            .clone()?;
+        Some(QueuedTicket {
+            session_id: self.session_id.clone(),
+            ledger_id: store.admit_queued_prompt(&self.session_id, &turn, text),
+        })
+    }
+
+    /// The queued prompt `ticket` starts the session's next prompt turn: that turn's prompt
+    /// promotes its row.
+    pub fn promote_next_prompt(&self, ticket: Option<QueuedTicket>) {
+        self.prompt_ledger
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .next_prompt = ticket;
+    }
+
+    /// The ledger id the prompt turn starting now promotes (asking consumes it); none when the
+    /// ticket was admitted under another session.
+    pub fn take_next_prompt(&self) -> Option<String> {
+        let ticket = self
+            .prompt_ledger
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .next_prompt
+            .take()?;
+        (ticket.session_id == self.session_id).then_some(ticket.ledger_id)
+    }
+
+    /// A queued prompt left the queue without becoming a turn: its row's terminal state.
+    pub fn settle_queued_prompt(
+        &self,
+        ticket: &QueuedTicket,
+        end: crate::chat_store::QueuedPromptEnd,
+    ) {
+        if let Some(store) = &self.store {
+            store.settle_queued_prompt(&ticket.session_id, &ticket.ledger_id, end);
+        }
+    }
+
+    /// The session's commands (and its subagents' commands) run with `options` (a test's
+    /// scratch output root and environment).
+    pub fn with_exec_options(
+        mut self,
+        options: impl Fn() -> NodeExecutionAdapterOptions + Send + Sync + 'static,
+    ) -> ChatSession {
+        let options: ExecOptions = Arc::new(options);
+        let made = options.clone();
+        self.exec = crate::chat_tools_exec::ports_with(move || made());
+        self.exec_options = options;
+        self.admit_notices();
+        self
     }
 
     /// The session with `memory` (the screen's `Memory::start()`, a test's scratch store).
@@ -225,6 +463,7 @@ impl ChatSession {
     pub fn with_store(mut self, store: ScreenStore) -> ChatSession {
         self.todos = store.session_port();
         self.store = Some(store);
+        self.admit_notices();
         self
     }
 
@@ -298,6 +537,7 @@ impl ChatSession {
     pub fn reopen(&mut self, session_id: &str) {
         self.reset();
         self.session_id = session_id.to_string();
+        self.admit_notices();
     }
 
     /// Escape (the coordinator's order, lane t2's R10): stops every background task the
@@ -315,9 +555,13 @@ impl ChatSession {
     /// The screen's exit: stops the background tasks, then closes the execution port, which
     /// stops and joins whatever still runs. Returns the stopped task ids; a port that cannot
     /// close (none was made, or it has no `close`) leaves nothing running to stop. The command
-    /// ports of the session's ended subagents are stopped and closed the same way.
+    /// ports of the session's ended subagents are stopped and closed the same way, after the
+    /// stopped background subagents' threads ended (up to 3 s: their model requests are
+    /// aborted, their tools cancelled).
     pub fn shut_down(&self) -> Vec<String> {
         let mut stopped = self.exec.cancel_background_tasks();
+        self.background_agents
+            .wait_for_threads(std::time::Duration::from_secs(3));
         if let Some(port) = &self.exec.execution {
             // The screen is leaving: a failed close has no one left to tell.
             let _ = port.close();
@@ -336,8 +580,9 @@ impl ChatSession {
     /// ports (a child's background commands and their notices stay the child's); the mode this
     /// session has now; this session's permission service, project rules, file system, network
     /// client, date and skills; the environment facts with `working_directory` as the working
-    /// directory (the parent's directory at the call). The built-in memory is off (the
-    /// coordinator's D4: a child's turns are not the user's conversation).
+    /// directory (the parent's directory at the call); this session's store (a child of a saved
+    /// session is saved, BRIEF-11). The built-in memory is off (the coordinator's D4: a child's
+    /// turns are not the user's conversation).
     pub fn child(&self, session_id: &str, working_directory: &str) -> ChatSession {
         let mut env_info = self.env_info.clone();
         env_info.cwd = working_directory.to_string();
@@ -346,7 +591,8 @@ impl ChatSession {
             working_directory: working_directory.to_string(),
             current_directory: Arc::new(Mutex::new(working_directory.to_string())),
             exec: if self.exec.execution.is_some() {
-                crate::chat_tools_exec::ports()
+                let options = self.exec_options.clone();
+                crate::chat_tools_exec::ports_with(move || options())
             } else {
                 crate::chat_tools_exec::ExecPorts::default()
             },
@@ -359,9 +605,13 @@ impl ChatSession {
             mode: Arc::new(Mutex::new(self.mode())),
             plan_exit_reminder: Arc::new(AtomicBool::new(false)),
             yolo_return: Arc::new(Mutex::new(None)),
-            todos: Arc::new(ScreenTodoStore::default()),
-            // A child's session is not saved in this stage (BRIEF-7).
-            store: None,
+            // BRIEF-11: a child of a saved session is saved too (its own session row, its turns
+            // and its todos, through the parent's store; `chat_subagent::run_child` begins it).
+            todos: match &self.store {
+                Some(store) => store.session_port(),
+                None => Arc::new(ScreenTodoStore::default()),
+            },
+            store: self.store.clone(),
             store_notice: Arc::new(Mutex::new(None)),
             http_client: self.http_client.clone(),
             reminder_history: Arc::new(Mutex::new(Vec::new())),
@@ -371,6 +621,13 @@ impl ChatSession {
             skill_outcome: self.skill_outcome.clone(),
             agent_listing: Arc::new(Mutex::new(Vec::new())),
             child_commands: Arc::new(Mutex::new(Vec::new())),
+            background_agents: Arc::default(),
+            coordinator_inbox: Arc::default(),
+            subagent_messages: Arc::default(),
+            agent_output_root: self.agent_output_root.clone(),
+            exec_options: self.exec_options.clone(),
+            prompt_ledger: Arc::default(),
+            titles: Arc::default(),
         }
     }
 
@@ -560,6 +817,7 @@ impl ChatSession {
             .current_directory
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = self.workspace_root.clone();
+        self.admit_notices();
     }
 
     /// The directory the next tool call starts in.
@@ -869,6 +1127,22 @@ pub fn user_message(text: &str) -> ModelMessage {
         })]),
         provider_options: None,
     }
+}
+
+/// The CLI's root of subagent output files: `<storage>/cli/agents` beside the command output
+/// root `<storage>/cli/exec` (the runner's `outputRootDir`; lanes/t3/background_agent_probe.ts
+/// printed `<HOME>/.zcodium/cli/agents/<session>/<agent>/output.txt`). Computing it touches no
+/// file.
+pub fn default_agent_output_root() -> String {
+    let process_env = std::env::vars().collect();
+    let exec_root =
+        zc_adapters::exec::execution_utils::resolve_default_output_root_dir(&process_env);
+    Path::new(&exec_root)
+        .parent()
+        .unwrap_or_else(|| Path::new(&exec_root))
+        .join("agents")
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// Today's local date as `YYYY-MM-DD`.

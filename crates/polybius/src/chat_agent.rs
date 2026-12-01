@@ -68,14 +68,19 @@ use zc_tui::app_tool_transcript::ToolPartPatch;
 use crate::chat_client::{Delta, Endpoint, NetEvent, Sampling, TurnEnd, parse_chunk};
 use crate::chat_memory::{Memory, Role};
 use crate::chat_parts::{
-    ModelToolResult, PartChange, PartKind, PartList, ReminderPart, TASK_NOTIFICATION_SOURCE,
-    notice_history_entry,
+    INCOMING_MESSAGE_SOURCE, ModelToolResult, PartChange, PartKind, PartList, ReminderPart,
+    SUBAGENT_MESSAGE_SOURCE, TASK_NOTIFICATION_SOURCE, notice_history_entry,
 };
-use crate::chat_session::{ChatSession, PROVIDER_ID, user_message};
-use crate::chat_store::{SessionFacts, StepUsage, TurnOutcome, TurnRecorder};
-use crate::chat_subagent::{ScreenSubagentPort, SubagentHost};
+use crate::chat_session::{ChatSession, PROVIDER_ID, TitleTransport, user_message};
+use crate::chat_store::{
+    SessionFacts, StepUsage, TitleAnswer, TitleRequest, ToolPermissionStep, TurnOutcome,
+    TurnRecorder, UsageEnd,
+};
+use crate::chat_subagent::{ScreenSubagentPort, SubagentHost, SubagentResponse};
 use crate::chat_tools::{ChatTools, failed_execution};
 use crate::chat_tools_exec::EMBEDDED_SEARCH_BRANCH_ENABLED;
+use zc_contracts::interfaces::runtime_input_presentation::RuntimeInputPresentation;
+use zc_core::system_reminder::incoming_message::format_incoming_message;
 
 /// Everything one turn needs.
 pub struct TurnSpec {
@@ -113,6 +118,12 @@ pub enum TurnInput {
     /// first reminders follow it (a presented input stops the request projection's bubbling of
     /// attachments, lanes/t3/notice_probe.ts `idle.notice.reminders.mcs=false`).
     TaskNotice,
+    /// A subagent's response that came while no turn ran, as a plain user message
+    /// `format_incoming_message(<subagent-message>, SubagentReply)` (ZCodium's `subagent-message`
+    /// runtime command: `executeTurnCommand` with input source `subagent_message`, model-only, no
+    /// hooks, no input record; lanes/t3/respond_probe.ts `B.parent.3.tail`). For the reminder
+    /// rules, the memory and the first reminders it is what a notice is.
+    SubagentMessage,
 }
 
 impl TurnInput {
@@ -120,7 +131,7 @@ impl TurnInput {
     fn history_entry(self) -> ReminderHistoryEntry {
         match self {
             TurnInput::Prompt => ReminderHistoryEntry::real_user(),
-            TurnInput::TaskNotice => notice_history_entry(),
+            TurnInput::TaskNotice | TurnInput::SubagentMessage => notice_history_entry(),
         }
     }
 }
@@ -135,6 +146,14 @@ pub fn spawn_turn(spec: TurnSpec) {
 pub fn spawn_notice_turn(spec: TurnSpec) {
     let name = format!("polybius-turn-{}", spec.turn);
     drop(zc_rt::registry::spawn(&name, move || run_notice_turn(spec)));
+}
+
+/// Runs a subagent response turn ([`TurnInput::SubagentMessage`]) on its own named thread.
+pub fn spawn_subagent_message_turn(spec: TurnSpec) {
+    let name = format!("polybius-turn-{}", spec.turn);
+    drop(zc_rt::registry::spawn(&name, move || {
+        run_subagent_message_turn(spec)
+    }));
 }
 
 /// The session's model as the tools see it (WebFetch's prompt processing): the turn's model at
@@ -198,6 +217,79 @@ impl ToolModelPort for EndpointModel {
     }
 }
 
+/// R20 item 5: the title request of a session's first prompt at the screen's endpoint
+/// (`generateText` of title-generation-sidecar.ts): one non-streamed completion with
+/// `request.model_id`, the system and user messages with their roles, no tools, at most
+/// `min(request.max_output_tokens, --max-tokens)` output tokens, no retry, given up after
+/// `request.timeout_ms` (`AbortSignal.timeout`). The answer's text, finish reason, tool call
+/// count and token counts; a transport or provider error is its message.
+pub fn ask_title(
+    endpoint: &Endpoint,
+    max_tokens: Option<u64>,
+    fetch: Option<SharedFetch>,
+    request: &TitleRequest,
+) -> Result<TitleAnswer, String> {
+    let fetch: SharedFetch = fetch.unwrap_or_else(|| {
+        Arc::new(NetFetch::new(Client::new(ClientOptions {
+            idle_timeout: None,
+            ..ClientOptions::default()
+        })))
+    });
+    let provider = create_openai_compatible(OpenAICompatibleProviderSettings {
+        base_url: endpoint.base_url.clone(),
+        name: PROVIDER_ID.to_string(),
+        api_key: endpoint.api_key.clone(),
+        fetch: Some(fetch),
+        include_usage: Some(true),
+        supports_structured_outputs: Some(false),
+        ..OpenAICompatibleProviderSettings::default()
+    });
+    let model: Arc<dyn LanguageModel> = Arc::new(provider.chat_model(&request.model_id));
+    let messages = request
+        .messages
+        .iter()
+        .map(|(role, content)| match *role {
+            "system" => ModelMessage::System {
+                content: content.clone(),
+                provider_options: None,
+            },
+            _ => user_message(content),
+        })
+        .collect();
+    let limit = max_tokens
+        .and_then(|tokens| i64::try_from(tokens).ok())
+        .map_or(request.max_output_tokens, |tokens| {
+            tokens.min(request.max_output_tokens)
+        });
+    let mut options = GenerateTextOptions::new(model, messages);
+    options.settings = CallSettings {
+        max_output_tokens: Some(limit as f64),
+        ..CallSettings::default()
+    };
+    options.max_retries = Some(0.0);
+    let (abort, _deadline) = CancelToken::new().with_deadline(
+        &zc_rt::SystemClock::new(),
+        std::time::Duration::from_millis(request.timeout_ms),
+    );
+    options.abort = abort;
+    let result = generate_text(options).map_err(|error| error.message())?;
+    let step = result.final_step();
+    Ok(TitleAnswer {
+        text: result.text(),
+        finish_reason: Some(step.finish_reason.as_str().to_string()),
+        tool_calls: i64::try_from(step.tool_calls().len()).unwrap_or(i64::MAX),
+        usage: Some(step_usage(&result.total_usage)),
+    })
+}
+
+/// Where a turn's title request goes: the turn's endpoint, output limit and transport.
+#[derive(Clone)]
+struct TitleAsk {
+    endpoint: Endpoint,
+    max_tokens: Option<u64>,
+    fetch: Option<SharedFetch>,
+}
+
 /// Runs a turn on this thread (blocking) and returns how it ended.
 pub fn run_turn(spec: TurnSpec) -> TurnEnd {
     run_turn_on(spec, TurnInput::Prompt)
@@ -207,6 +299,12 @@ pub fn run_turn(spec: TurnSpec) -> TurnEnd {
 /// message (`ReminderPart::message` of source `task_notification`).
 pub fn run_notice_turn(spec: TurnSpec) -> TurnEnd {
     run_turn_on(spec, TurnInput::TaskNotice)
+}
+
+/// Runs a subagent response turn on this thread (blocking): `spec.messages` ends with the
+/// response's plain user message (`chat::begin_idle_subagent_message_turn`).
+pub fn run_subagent_message_turn(spec: TurnSpec) -> TurnEnd {
+    run_turn_on(spec, TurnInput::SubagentMessage)
 }
 
 /// Runs a subagent's turn on this thread (blocking; `chat_subagent`): `spec.messages` is the
@@ -231,12 +329,20 @@ fn run_turn_recorded(spec: TurnSpec, input: TurnInput) -> (TurnEnd, PartList) {
     }));
     // The Agent tool launches its subagents through the turn's port: the turn's endpoint,
     // model, prompter and instructions (a child's tools offer no Agent tool and get none).
-    if spec
+    // While the turn runs, the session's background subagents ask through its prompter (the
+    // CLI broker's `activeRequestPermission`); the guard ends that at the turn's end.
+    let offers_agent = spec
         .tools
         .names()
         .iter()
-        .any(|name| name == AGENT_TOOL_NAME)
-    {
+        .any(|name| name == AGENT_TOOL_NAME);
+    let _turn_prompter = match spec.tools.prompter() {
+        Some(prompter) if offers_agent => {
+            Some(spec.tools.session().background_agents.enter_turn(prompter))
+        }
+        _ => None,
+    };
+    if offers_agent {
         let host = SubagentHost {
             session: spec.tools.session().clone(),
             tool_names: spec.tools.names(),
@@ -391,15 +497,30 @@ struct Saver {
     open: Option<OpenPart>,
     finish: Option<(String, StepUsage)>,
     notice: Option<String>,
+    title: Option<TitleAsk>,
 }
 
 impl Saver {
     fn new(spec: &TurnSpec) -> Saver {
         let session = spec.tools.session().clone();
-        let recorder = session
-            .store
-            .as_ref()
-            .map(|store| store.begin_turn(&session.session_id));
+        // The usage rows carry the offered tools' facts (R20 item 1); a prompt queued behind
+        // this turn takes its id (R20 item 9).
+        let recorder = session.store.as_ref().map(|store| {
+            let mut recorder = store.begin_turn(&session.session_id);
+            recorder.set_tool_metadata(spec.tools.offered_metadata());
+            session.set_running_turn(recorder.turn_id());
+            recorder
+        });
+        let title = match session.titles.transport() {
+            TitleTransport::Off => None,
+            TitleTransport::Turn => Some(spec.fetch.clone()),
+            TitleTransport::Fetch(fetch) => Some(Some(fetch)),
+        }
+        .map(|fetch| TitleAsk {
+            endpoint: spec.endpoint.clone(),
+            max_tokens: spec.sampling.max_tokens,
+            fetch,
+        });
         Saver {
             recorder,
             model: spec.model.clone(),
@@ -408,7 +529,29 @@ impl Saver {
             open: None,
             finish: None,
             notice: None,
+            title,
         }
+    }
+
+    /// R20 item 5: right after the session's first prompt is saved, its title request starts
+    /// on a thread of its own (the turn does not wait for it; a failure leaves the first-input
+    /// title, as the original only logs it). The session keeps the thread.
+    fn start_title(&mut self) {
+        let (Some(recorder), Some(ask)) = (self.recorder.as_mut(), self.title.clone()) else {
+            return;
+        };
+        let Some(seed) = recorder.take_title_seed() else {
+            return;
+        };
+        let Some(store) = self.session.store.clone() else {
+            return;
+        };
+        let handle = zc_rt::registry::spawn("polybius-session-title", move || {
+            let _ = store.generate_session_title(&seed, |request| {
+                ask_title(&ask.endpoint, ask.max_tokens, ask.fetch.clone(), request)
+            });
+        });
+        self.session.titles.keep(handle);
     }
 
     /// One recorder call with the facts of now; the first failure becomes the notice (saving
@@ -430,7 +573,16 @@ impl Saver {
             return;
         };
         match input {
-            TurnInput::Prompt => self.write(|recorder, facts| recorder.user_prompt(facts, &text)),
+            // A queued prompt promotes its ledger row with its message (R20 item 9).
+            TurnInput::Prompt => {
+                match self.session.take_next_prompt() {
+                    Some(ledger) => {
+                        self.write(|recorder, facts| recorder.queued_prompt(facts, &text, &ledger))
+                    }
+                    None => self.write(|recorder, facts| recorder.user_prompt(facts, &text)),
+                }
+                self.start_title();
+            }
             TurnInput::TaskNotice => {
                 let body = text
                     .strip_prefix("<system-reminder>\n")
@@ -438,6 +590,15 @@ impl Saver {
                     .unwrap_or(&text)
                     .to_string();
                 self.write(|recorder, facts| recorder.task_notice(facts, &body));
+            }
+            // The response that opened this idle turn (`subagent_reply`, R21): its block with
+            // its ids, the turn's input (the next step's parent).
+            TurnInput::SubagentMessage => {
+                if let Some(response) = self.session.subagent_messages.take_delivered() {
+                    self.write(|recorder, facts| {
+                        recorder.subagent_message(facts, &response.block, &response.ids, false)
+                    });
+                }
             }
         }
     }
@@ -474,6 +635,39 @@ impl Saver {
             self.write(|recorder, _| recorder.reasoning(&open.text, open.start, open.end));
         } else {
             self.write(|recorder, _| recorder.text(&open.text, open.start, open.end));
+        }
+    }
+
+    /// The step's model request ended with the stream (R20 item 1: its `model_usage` row, so
+    /// that the row's duration leaves out the step's tools).
+    fn request_ended(&mut self, finish: &str, usage: &StepUsage) {
+        self.write(|recorder, _| {
+            recorder.model_request_ended(Some(finish), Some(usage), &UsageEnd::Completed);
+            Ok(())
+        });
+    }
+
+    /// The step's model request failed (a non-core error: type `Error`).
+    fn request_failed(&mut self, message: &str) {
+        let end = UsageEnd::Failed {
+            error_type: "Error".to_string(),
+            code: None,
+            message: message.to_string(),
+            retryable: None,
+        };
+        self.write(|recorder, _| {
+            recorder.model_request_ended(None, None, &end);
+            Ok(())
+        });
+    }
+
+    /// A call's permission steps, between its running row and its result (R20 item 1).
+    fn permission(&mut self, call_id: &str, steps: &[ToolPermissionStep]) {
+        for step in steps {
+            self.write(|recorder, _| {
+                recorder.tool_permission(call_id, *step);
+                Ok(())
+            });
         }
     }
 
@@ -553,6 +747,9 @@ fn turn_loop(
         // ZCodium skips them during output-token recovery). The screen gets them after the
         // step's start, so that its copy files them under the same step.
         let mut reminders: Vec<ReminderPart> = Vec::new();
+        // The responses read in this step, in their order, for the store (R21).
+        let mut responses: std::collections::VecDeque<SubagentResponse> =
+            std::collections::VecDeque::new();
         if continuations == 0 {
             // R14, ZCodium's `drainPendingRuntimeCommandsForActiveLoop` (turn-loop.ts, only
             // after the turn's first request): every completion notice queued since is its own
@@ -561,6 +758,34 @@ fn turn_loop(
             // handed out once; one that comes later waits for the next request or the screen's
             // idle delivery.
             if record.step > 1 {
+                // A subagent's turn: the coordinator's messages steered in since the last
+                // request (SendMessage; `drainInlineGuideForNextRequest` after the tool batch or
+                // the text-only answer), each its own user message after the step's results
+                // and before the notices (lanes/t3/send_message_probe.ts `S.child.2.shape`).
+                reminders.extend(
+                    spec.tools
+                        .session()
+                        .coordinator_inbox
+                        .take()
+                        .into_iter()
+                        .map(|body| ReminderPart {
+                            source: INCOMING_MESSAGE_SOURCE.to_string(),
+                            body,
+                        }),
+                );
+                // The session's subagents' responses queued since (RespondToCoordinator; the
+                // same drain as the notices, `subagent_reply_steer`), each its own user message
+                // after the step's results (lanes/t3/respond_probe.ts `F.parent.2.tail`). The
+                // original drains responses and notices in the order they were queued; the
+                // screen keeps them in two queues and puts the responses first.
+                responses.extend(spec.tools.session().subagent_messages.take_all());
+                reminders.extend(responses.iter().map(|response| ReminderPart {
+                    source: SUBAGENT_MESSAGE_SOURCE.to_string(),
+                    body: format_incoming_message(
+                        &response.block,
+                        RuntimeInputPresentation::SubagentReplySteer,
+                    ),
+                }));
                 reminders.extend(
                     spec.tools
                         .session()
@@ -581,8 +806,28 @@ fn turn_loop(
         }
         for reminder in &reminders {
             record.apply(PartChange::Reminder(reminder.clone()), &mut ids);
-            // Saved: TodoWrite's reminder and a mid-turn notice (the recorder skips the rest,
-            // as the original keeps them in memory only).
+            // Saved: the agent listing with its structured delta (R15b item 1; `step_reminders`
+            // has just recorded that delta as the session's last), TodoWrite's reminder and a
+            // mid-turn notice (the recorder skips the rest, as the original keeps them in memory
+            // only).
+            if reminder.source == AGENT_LISTING_DELTA_SOURCE {
+                if let Some(delta) = spec.tools.session().agent_listing().last().cloned() {
+                    saver.write(|recorder, facts| {
+                        recorder.agent_listing(facts, &delta, &reminder.body)
+                    });
+                }
+                continue;
+            }
+            // A subagent's response read inside the turn: its block with its ids
+            // (`subagent_reply_steer`, R21).
+            if reminder.source == SUBAGENT_MESSAGE_SOURCE {
+                if let Some(response) = responses.pop_front() {
+                    saver.write(|recorder, facts| {
+                        recorder.subagent_message(facts, &response.block, &response.ids, true)
+                    });
+                }
+                continue;
+            }
             saver.write(|recorder, facts| {
                 recorder.reminder(facts, &reminder.source, &reminder.body)
             });
@@ -593,7 +838,7 @@ fn turn_loop(
         let mut request = spec.messages.clone();
         let prompt_at = match input {
             TurnInput::Prompt => request.len().saturating_sub(1),
-            TurnInput::TaskNotice => request.len(),
+            TurnInput::TaskNotice | TurnInput::SubagentMessage => request.len(),
         };
         request.splice(prompt_at..prompt_at, record.lead_messages());
         request.extend(record.model_messages());
@@ -638,7 +883,22 @@ fn turn_loop(
                     0,
                     continuations,
                 ) {
-                    OutputTokenContinuationDecision::None => return TurnEnd::Complete,
+                    OutputTokenContinuationDecision::None => {
+                        // A text-only answer ends the turn unless the coordinator's message
+                        // waits: then the turn goes on with it as the next request's user
+                        // message (turn-stop.ts, lanes/t3/send_message_probe.ts
+                        // `T.child.2.shape`). The check closes the inbox when nothing waits, so
+                        // a later message is refused and queued on the task instead.
+                        if !spec
+                            .tools
+                            .session()
+                            .coordinator_inbox
+                            .hold_open_for_pending()
+                        {
+                            return TurnEnd::Complete;
+                        }
+                        continuations = 0;
+                    }
                     OutputTokenContinuationDecision::Exhausted => {
                         return TurnEnd::Failed(OUTPUT_TOKEN_LIMIT_ERROR_MESSAGE.to_string());
                     }
@@ -680,8 +940,16 @@ fn turn_loop(
                         )
                     };
                     let outcome = if spec.cancel.is_cancelled() {
-                        // Never ran: its saved state stays as the model sent it (the reopened
-                        // session counts it as interrupted).
+                        // Never ran: saved as the executor's cancelled result (R15b item 4: error
+                        // `Tool execution cancelled`, state metadata `{}`), so a reopened session
+                        // does not count it as interrupted.
+                        let execution = failed_execution(
+                            &call,
+                            CoreErrorType::ToolCancelled,
+                            "Tool execution cancelled".to_string(),
+                            None,
+                        );
+                        saver.write(|recorder, _| recorder.tool_settled(&call.id, &execution));
                         failed("Tool execution cancelled")
                     } else if stop_turn {
                         // The batch runner's result for a call after a stopping result.
@@ -718,8 +986,16 @@ fn turn_loop(
                             &spec.cancel,
                             Some(progress_sink(spec.tx.clone(), spec.turn, &call.id)),
                         );
+                        saver.permission(&call.id, &outcome.permission);
+                        // R22: a successful Write or Edit of a saved session leaves a workspace
+                        // checkpoint right after its result (`emitFileMutationCheckpoint`, in the
+                        // session the call ran in: a subagent's in its own child session,
+                        // lanes/t3/checkpoint_screen_probe.ts P1). A snapshot that cannot be
+                        // written leaves none (the original logs that and goes on).
                         saver.write(|recorder, _| {
-                            recorder.tool_settled(&call.id, &outcome.execution)
+                            recorder.tool_settled(&call.id, &outcome.execution)?;
+                            recorder.workspace_checkpoint(&outcome.execution);
+                            Ok(())
                         });
                         if outcome
                             .turn_control
@@ -928,7 +1204,11 @@ fn run_step(
     });
     let mut result = match stream_text(stream_options(spec, model, request)) {
         Ok(result) => result,
-        Err(error) => return StepEnd::Failed(error.message()),
+        Err(error) => {
+            let message = error.message();
+            saver.request_failed(&message);
+            return StepEnd::Failed(message);
+        }
     };
     let delta = |delta: Delta| {
         post(
@@ -1013,7 +1293,9 @@ fn run_step(
                     });
                 }
                 let unified = finish_reason.as_str().to_string();
-                saver.finish = Some((unified.clone(), step_usage(&usage)));
+                let usage = step_usage(&usage);
+                saver.request_ended(&unified, &usage);
+                saver.finish = Some((unified.clone(), usage));
                 let shown = raw_finish_reason.clone().unwrap_or_else(|| unified.clone());
                 delta(Delta::Finish(shown));
                 finish = Some(unified);
@@ -1045,6 +1327,7 @@ fn run_step(
         return StepEnd::Tools(calls);
     }
     if let Some(message) = failure {
+        saver.request_failed(&message);
         return StepEnd::Failed(message);
     }
     if calls.is_empty() {
