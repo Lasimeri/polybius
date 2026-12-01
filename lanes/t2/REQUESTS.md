@@ -1,5 +1,216 @@
 # Lane t2 requests (files lane t2 does not own)
 
+## 2026-12-01 (fourteenth brief: project settings identity) -- no request
+
+Update after the coordinator's decision of 14:35 (settings ids `proj_<63 slug units>~<16 hex>`
+for every directory): no test in lane t3's files pins a settings scope id literally. Search:
+`proj_` and `scope_id` over crates/polybius/tests and every polybius src file outside lane t2's
+list print nothing (only `mcp__proj__` tool names in chat_mcp.rs, lane t2's). agent_loop.rs:4750
+selects the mode row by scope, namespace and key only. Lane t3's suites pass unchanged on the
+new ids: agent_loop 62 passed, approval 24 passed, 0 failed.
+
+Checked every caller of a project setting outside chat_store.rs: chat.rs (project_mode,
+project_auto_compact, save_project_auto_compact), chat_session.rs (save_project_mode,
+project_rules, allow_tool_in_project), chat_mcp.rs (trusted_workspace_servers,
+trust_workspace_server). Each passes a directory into a ScreenStore method; none builds a project
+id itself, so all now reach `chat_store::project_settings_id`. Nothing to change in lane t3's
+files. Note for lane t3: crates/polybius/tests/agent_loop.rs:4750 reads the mode row without a
+`scope_id` filter (unaffected); `compaction::the_setting_is_stored_for_the_project_and_loaded_at_start`
+passes in lane t2's tree but its directories there diverge at slug unit 79, so it does not reach
+the long case; covering it there would need a scratch directory with a common slug prefix over
+80 units (optional; chat_store's own tests cover it).
+
+## 2026-12-01 (thirteenth brief: MCP stage 1 BUILT; the screen's calls are R26)
+
+### R26 (lane t3: chat_session.rs, chat_agent.rs, chat.rs, chat_view.rs, chat_approval.rs) MCP on
+the screen. Everything named exists in `crates/polybius/src/chat_mcp.rs` (+ `chat_store.rs`) and is
+tested (`chat_mcp::tests::the_session_starts_asks_calls_and_stops` shows the whole sequence).
+1. Start (session creation, `chat::launch` and every `/new` / reopen): 
+   `let servers = chat_mcp::McpServers::load(home, &cwd);` (home = `$HOME`; tests: a scratch dir)
+   `let trusted = store.map(|s| s.trusted_workspace_servers(&cwd)).unwrap_or_default();`
+   `let mcp = chat_mcp::McpSession::start(servers, &trusted, env, &cwd, env!("CARGO_PKG_VERSION"));`
+   (`env`: `std::env::vars().collect::<EnvRecord>()`; it returns at once, servers connect on a
+   thread). Keep `Option<Arc<McpSession>>` in `ChatSession` (None in tests unless they set one;
+   NO test may load the real home). `servers.diagnostics` (invalid declarations): one dim notice
+   each, `"<file_path>: <path>: <message>"`.
+2. Turn loop, before the first request of every turn: `mcp.wait_ready(&cancel)` (the original's
+   first request waits for every server; Escape cancels the wait), then when `mcp.revision()`
+   differs from the one last registered: remove the names of `mcp.tool_names()` registered before,
+   then `for entry in mcp.tool_entries() { tools.register(entry) }` AFTER the built-in and memory
+   tools (O5). The permission gate needs nothing new: the entries declare `permission: "mcp"`,
+   risk from the hints, scope network (build: ask, plan: `mode.plan.mcp`, guarded/yolo: allow).
+   "Always allow in this project" grants the one tool name (`mcp__<server>__<tool>`), as today.
+3. Rows: after an MCP call settles, `tool_settled_with(..., mcp.result_fields(&tool_name,
+   output))` (`Some` only for MCP tools; pass `Some(&output)` for a completed call, `None` for a
+   failed one): the part's `metadata.display` (`kind: "mcp_tool"`, raw server and tool names) and,
+   for a completed call, `serialization` (`truncated`, `originalBytes`, `returnedBytes`,
+   `budgetStrategy`). The store now writes `display` on failed parts too. The tool row itself:
+   the generic row (the original TUI has no MCP row).
+4. Workspace servers (O2): `mcp.questions()` lists the servers waiting for the user's word (status
+   `untrusted`, no process). Show one panel per question (like the approval panel): title
+   `q.title()` (`Start MCP server <name>?`), rows `q.rows()` (file, command line, directory,
+   environment keys, one warning line), options `WorkspaceServerQuestion::OPTIONS` (Start once /
+   Always start in this project / Do not start). Answer: `mcp.answer(&q.name, answer,
+   store_if_saving)` gives a notice line to show; the server then connects on a thread and its
+   tools arrive through step 2 (revision). Show the panel when the screen starts (before the first
+   prompt is sent; a prompt typed meanwhile waits for the answer or goes on without those tools,
+   your choice) and again after `/new` in another directory.
+5. `/mcp [args]`: `mcp.command(args)` (original texts: `MCP servers:\n- <name>: <status> via
+   <transport>; <n> tool(s) (<error>)` by name, `MCP server <s>: connected via stdio; 2 tools.`,
+   `Unable to connect MCP server nope: MCP server is not configured: nope`, `MCP server is not
+   connected: nope`, the usage line, `MCP is not available in this client.` when `features.mcp`
+   is false). `connect` blocks until the server answers: run it on a worker thread like
+   `/memory`, answer as `NetEvent::Notice`. `connect` of a waiting workspace server starts it once
+   (the user named it). Help line: `chat_mcp::MCP_HELP_LINE`; suggest `/mcp` in the command list.
+6. Sidebar: a section `MCP` (the original's title) with `mcp.sidebar_lines()` (`SidebarLine {
+   text, tone }`, 40 cells; tones Text, Muted, Success, Accent, Danger, Warning = the original's
+   palette roles), redrawn when the status may change (the original polls every 5,000 ms).
+7. Stop: `mcp.shut_down()` where `stop_background_tasks` / `shut_down` run, on `/new`, on exit
+   (stops every server's process tree: SIGINT, 250 ms, SIGTERM, 750 ms, SIGKILL).
+8. Tests to add on your side (scratch HOME, scratch db, the stand-in of `chat_mcp::tests` or
+   your own sh script beside the test executable; prove by the process table that no server
+   process is left): a scripted turn calls `mcp__mine__echo` and the next request carries
+   `echo: hi` as the tool result; the tool list of the request ends with the MCP tools after the
+   memory tools; a workspace server's panel appears and "Do not start" starts no process;
+   `/mcp list` text; Escape during a slow MCP call ends the call with `MCP tool <name> was
+   cancelled` and the server receives `notifications/cancelled`.
+
+## 2026-12-01 (thirteenth brief, interrupted by the coordinator's order of 13:55)
+
+### R27 (lane t3: the turn loop's check before a request, `/autocompact`, the option, the stored
+setting) automatic compaction by the user's setting: BUILT in `crates/polybius/src/chat_compact.rs`
+DEVIATION ordered by the user: replaces the original's threshold formula and D6.1. Nothing old was
+removed or changed in signature (`auto_threshold`, `CompactPolicy::decide`, `Decision` stay).
+- `AutoCompact { Off, Percent(u8) }` (Copy, Clone, Debug, PartialEq, Eq); `AUTO_COMPACT_DEFAULT =
+  Percent(95)`; a new `CompactPolicy` starts with it.
+- `parse_auto_compact(text) -> Result<AutoCompact, String>`: `75`, `80`, `90`, `95`, each with an
+  optional trailing `%`, and `off`, any letter case, blanks around ignored. Error: `Automatic
+  compaction takes 75, 80, 90, 95 (percent of the context window) or off, not "<text>"`.
+- `auto_compact_label(setting)`: `95%`, `off`.
+- `auto_compact_threshold(window, setting) -> Option<u64>`: None for Off, else `window * p / 100`
+  (204,800: 153,600 / 163,840 / 184,320 / 194,560 at 75 / 80 / 90 / 95).
+- `CONTEXT_FULL_RESERVE = 1_000`; `context_full_limit(window)` = window - 1,000, at least 1.
+- `CompactPolicy::set_auto_compact(setting)`, `auto_compact()`, `reactive_allowed()` (false when
+  Off: a server overflow then ends the turn as today without compaction; with a percentage the
+  once-per-step `take_reactive_attempt` still applies).
+- `CompactPolicy::decide_with_setting(DecideInput) -> ContextDecision::{Fine, CompactDue { tokens,
+  threshold }, ContextFull { tokens, window }}` (tokens counted as `decide` counts them):
+  - Percent: `CompactDue` when tokens >= min(threshold, context_full_limit(window)) and the breaker
+    is closed. The min is my decision: with a small window the percentage lies above the full
+    limit (8,192 at 95%: 7,782 > 7,192) and would otherwise never compact before the guard.
+    A history too short to compact (the original's `not_enough_messages`) gives `Fine`.
+  - `ContextFull` when tokens >= context_full_limit(window) and the setting is Off or the breaker
+    is open (3 failed automatic compactions in a row); else `Fine`.
+  - The rapid-refill breaker is NOT folded into `CompactDue`: before running a `CompactDue`, check
+    `policy.evaluate_rapid_refill().should_block` as the old `Decision::rapid_refill_blocked` did
+    (then fail the turn with `rapid_refill_error_text()`).
+  - A manual `/compact` never asks this.
+- `context_full_text(tokens, window, setting)`: Off: `Context is full (198,900 of 204,800 tokens).
+  Automatic compaction is off. Type /compact to summarize the conversation, or /autocompact 95 to
+  turn it on.`; a percentage (only reached with the breaker open): `Context is full (23,000 of
+  24,000 tokens) and automatic compaction failed 3 times. Type /compact to try again.`
+- Subagents: give the child's policy the parent's setting (`set_auto_compact(parent.auto_compact())`).
+- R28 addition (store side BUILT in `chat_store.rs`, the calls for lane t3):
+  `store.project_auto_compact(directory) -> Option<AutoCompact>` at start and on every new or
+  reopened session (as `project_mode`; None = keep `AUTO_COMPACT_DEFAULT` or the option), and
+  `store.save_project_auto_compact(directory, setting) -> Result<(), String>` after `/autocompact`
+  changed it (an error is a saving failure to show; nothing is written while saving is off).
+  Row: scope project, namespace `compaction`, key `autoCompact`, value `{"setting":"95%"}` /
+  `{"setting":"off"}`, schema version 1; no counterpart in the original. Missing or malformed:
+  None. Test: `chat_store::tests::project_auto_compact_survives_a_reopen_in_its_own_row`.
+- Tests: `chat_compact::tests::{auto_compact_settings_parse_and_scale_the_window,
+  the_setting_decides_compaction_and_the_guard, the_context_full_line_names_the_way_out}` (windows
+  204,800, 24,000, 8,192; all five settings; the guard; the breaker).
+
+## 2026-12-01 (twelfth brief: R23 and R24 BUILT; MCP design in lanes/t2/STATUS.md)
+
+### R23, the call (lane t3: chat_tools.rs `execute`, the turn loop's `tool_settled_with`)
+1. Right after `let handled = (entry.handler)(&execution_input, &context);` (same thread, before
+   anything else runs a handler there), for EVERY call:
+   `let handler_perf = chat_tools_exec::take_handler_telemetry(&context.tool_call_id);`
+   (Some only for a Bash call whose handler succeeded; each call empties the slot).
+2. On a successful result: `perf: chat_tools_exec::tool_performance(handler_perf.as_ref(),
+   permission_wait_ms, total_ms)` into `ToolResultFields` (`permission_wait_ms`: the permission
+   step's wait in ms when the call was asked, else None; `total_ms`: from the registry lookup to
+   the end of the result). A failed result carries no performance (the original sets it on the
+   success path only). The store reads `detail.command.exitCode` from it.
+
+### R24, the call (lane t3: chat.rs `checkpoint_command`)
+`RewindRequest::Apply(target) => recorder.rewind_with_notice(&facts, target.as_deref())` gives
+`RewindAnswer { text, notice }`; put `notice` (Some only when it rewound) into the conversation
+as `take_rewind_notice` does now, without `store.load`. `rewind` stays (returns `.text`).
+`/resume` and forks: the original lists roots only (lanes/t2/resume_list_probe.ts); nothing to
+change.
+
+### R25 (coordinator), MCP: decisions O1 to O8 in lanes/t2/STATUS.md "Brief 12 part 2" D9; for a
+first stage: a new file `crates/polybius/src/chat_mcp.rs` (`pub mod chat_mcp;` in lib.rs) and the
+ownership of the D8 files (today all on lane t3's manifest).
+
+## 2026-12-01 (eleventh brief: the compact call and its rows BUILT; R23b part B)
+
+### R23b, part B (lane t3: chat_agent.rs `compact`, chat.rs, chat_state.rs, chat_session.rs)
+Everything named here exists in `crate::chat_compact` / `crate::chat_store` and is tested
+(lanes/t2/STATUS.md "Brief 11"). Fill `chat_agent::compact(CompactCall) -> CompactOutcome` with
+ONE call of `chat_compact::compact(job, &mut model, rows, &mut progress, &cancel)`.
+1. What `CompactCall` must carry in addition (from the turn loop / `chat::compact_command`):
+   the `TurnSpec` (endpoint, model, sampling, tools, fetch, cancel, tx, turn), the count of
+   context-prefix messages at the head of `history` (`chat::turn_prefix(..).len()`), the phase
+   (`Some(CompactPhase::MidTurn)` for a check after the turn's first request, else `None`),
+   the endpoint's error message for `Reactive`, and the turn's `TurnRecorder` with its
+   `SessionFacts` when the screen saves (the `Saver`'s recorder).
+2. The job: `CompactJob { trigger: Manual | Auto | Reactive (zc_contracts CompactTrigger),
+   phase, instructions, messages: history, prefix_len, threshold: Some(chat_compact::
+   auto_threshold(Some(window), --max-tokens)), max_output: --max-tokens, overflow: the error
+   message (Reactive), reminders: CompactReminders { agent_listing: Some((&delta, &body)) when
+   the tools offer Agent (the WHOLE listing as an initial delta, as a fresh session announces
+   it; body without tags), plan_file: the approved plan file reminder body if plan mode
+   approved one, read_file_state: Some(&session read-file state map) } }`.
+3. The model: `chat_compact::EndpointSummaryModel { endpoint, model, sampling, tools:
+   spec.tools.tool_set(), fetch: spec.fetch.clone() }` (streamed, one non-streamed retry,
+   output limit min(20,000, --max-tokens), the turn's tools, requests shaped by
+   `normalize_reasoning_history`). Tests pass a stand-in `CompactSummaryModel<ModelMessage>`
+   (pattern: `chat_store::tests::Scripted`).
+4. Rows: `Some(CompactRows { recorder, facts })`, else `None`. A `/compact` command turn:
+   `recorder.compact_command(&facts, line)` first (session row when it is the first input,
+   title = the command, probe D1; no message for the command), at its end `turn_ended
+   (Completed)` after "Compacted" or the skip, `compact_command_failed()` then
+   `turn_ended(Failed("Compact failed"))` after a failure, `turn_ended(Interrupted)` after
+   Escape. Automatic/reactive: inside the running turn's recorder, nothing else to call.
+5. Progress: `progress(&CompactTimelinePayload)` is called at every status (started, retrying
+   n/3, completed, skipped, failed, interrupted); post it so `Item::Compaction` and the status
+   row follow it (`separator_row(payload.status, payload.attempt, payload.max_attempts, ..)`;
+   `COMPACTING_STATUS` while started/retrying).
+6. Outcomes to add: `Ok(Compacted { display_text, skipped, history, boundary,
+   true_post_compact_tokens, notice })` -> history = prefix + `history` (it holds NO prefix:
+   summary, kept round, reminders); `policy.record_success()`; the meter =
+   `true_post_compact_tokens` and `last_answer = None` until the next answer; a manual command
+   answers `display_text` ("Compacted" / "Context is up to date; no compression needed").
+   `Err(CompactFailure { error: Failed(e), notice })`: `policy.record_failure()`, the row reads
+   failed with `e.message()`; manual answers "Compact failed"; auto/reactive go on with the old
+   history. `Err(.. Cancelled(reason))`: no failure count; the turn ends as interrupted. Show
+   `notice` once when present (saving stopped).
+7. Reactive: after `Ok`, send the SAME request again with the new history; a second overflow in
+   the step fails the turn with `MODEL_CONTEXT_EXCEEDED_FINISH_MESSAGE` (probe C2/C3).
+8. Reopen: `LoadedSession::compactions` (`RestoredCompaction { item_index, status, trigger,
+   attempt, max_attempts, reason, true_post_compact_token_count, summary }`; `items` holds the
+   conversation WITHOUT the compaction rows). Draw `Item::Compaction` before
+   `items[item_index]` for each. The model gets, from the LAST one with `summary: Some(s)`:
+   user message `s.content`, then the messages of `s.kept` (items as usual), then each
+   `s.reminders` `(source, body)` as `ReminderPart { source, body }.message()`, then the items
+   from `item_index` on; nothing before. `/rewind` to a checkpoint before the boundary now
+   answers "... Workspace files were restored; conversation history stayed at the compacted
+   context." (strategy file_only, nothing to change on the screen).
+9. Expected tests (scripted provider, scratch database, `ChatSession` memory off): a manual
+   `/compact` (rows as `chat_store::tests::a_manual_compaction_is_written_and_reopened_as_the_
+   original`, answer "Compacted", next request = prefix + summary + listing reminder + prompt);
+   an automatic compaction at the threshold before a turn (usage 970,000 + 7 with
+   `--context-window 1000000`, or 170,800 for 204,800) and one in the middle of a turn
+   (phase mid_turn, the kept round = the step's tool call and result); the overflow retry
+   (llama.cpp's 400 text, then the same request answered); a reopened compacted session (the
+   request after reopen starts at the summary); three failed attempts in a row (rows retrying
+   2/3, 3/3, failed; the turn answers anyway; failure count 1); Escape during a compaction
+   (interrupted row, turn interrupted).
+
 ## 2026-12-01 (tenth brief: compaction stage 1, parts 1 and 2a BUILT; R23b part A callable now)
 
 ### R23b, part A (lane t3: chat.rs, chat_agent.rs, chat_view.rs, main/option parsing) what exists

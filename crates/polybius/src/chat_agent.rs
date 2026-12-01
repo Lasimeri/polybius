@@ -65,12 +65,19 @@ use zc_rt::{CancelToken, Sender};
 use zc_tui::app_model::ToolPartStatus;
 use zc_tui::app_tool_transcript::ToolPartPatch;
 
-use crate::chat_client::{Delta, Endpoint, NetEvent, Sampling, TurnEnd, parse_chunk};
-use crate::chat_compact::{DecideInput, Decision, is_context_overflow, rapid_refill_error_text};
+use crate::chat_client::{
+    CompactionEvent, Delta, Endpoint, NetEvent, Sampling, TurnEnd, parse_chunk,
+};
+use crate::chat_compact::{
+    self, AutoCompact, CompactFailure, CompactJob, CompactReminders, CompactRows, Compacted,
+    ContextDecision, DecideInput, EndpointSummaryModel, context_full_text, context_tokens,
+    is_context_overflow, rapid_refill_error_text,
+};
 use crate::chat_memory::{Memory, Role};
 use crate::chat_parts::{
-    INCOMING_MESSAGE_SOURCE, ModelToolResult, PartChange, PartKind, PartList, ReminderPart,
-    SUBAGENT_MESSAGE_SOURCE, TASK_NOTIFICATION_SOURCE, notice_history_entry,
+    CompactionEntry, INCOMING_MESSAGE_SOURCE, ModelToolResult, PartChange, PartKind, PartList,
+    ReminderPart, SUBAGENT_MESSAGE_SOURCE, TASK_NOTIFICATION_SOURCE, notice_history_entry,
+    project_compacted_history,
 };
 use crate::chat_session::AnswerUsage;
 use crate::chat_session::{ChatSession, PROVIDER_ID, TitleTransport, user_message};
@@ -81,10 +88,14 @@ use crate::chat_store::{
 use crate::chat_subagent::{ScreenSubagentPort, SubagentHost, SubagentResponse};
 use crate::chat_tools::{ChatTools, failed_execution};
 use crate::chat_tools_exec::EMBEDDED_SEARCH_BRANCH_ENABLED;
+use zc_contracts::compact::index::{
+    CompactPhase, CompactTimelinePayload, CompactTrigger as ContractCompactTrigger,
+};
 use zc_contracts::interfaces::runtime_input_presentation::RuntimeInputPresentation;
-use zc_core::compact::policy::AutoCompactTokenSource;
+use zc_core::runtime::methods::compact_active::CompactActiveError;
 use zc_core::runtime::methods::compact_active_helpers::MODEL_CONTEXT_EXCEEDED_FINISH_MESSAGE;
 use zc_core::system_reminder::incoming_message::format_incoming_message;
+use zc_tui::app_compact_timeline::compact_timeline_message_from_payload;
 
 /// Everything one turn needs.
 pub struct TurnSpec {
@@ -98,7 +109,8 @@ pub struct TurnSpec {
     pub sampling: Sampling,
     /// Ask a llama.cpp server for prompt progress and per-token timings.
     pub live_stats: bool,
-    /// The request so far: prefix, earlier history, the user's message.
+    /// The request so far: prefix (`tools.prefix_len()` messages), earlier history, the user's
+    /// message.
     pub messages: Vec<ModelMessage>,
     /// The tools.
     pub tools: ChatTools,
@@ -319,7 +331,27 @@ pub fn run_child_turn(spec: TurnSpec) -> (TurnEnd, PartList) {
 }
 
 fn run_turn_on(spec: TurnSpec, input: TurnInput) -> TurnEnd {
+    let mut spec = spec;
+    offer_mcp_tools(&mut spec);
     run_turn_recorded(spec, input).0
+}
+
+/// R26 item 2: before the turn's first request the session's MCP servers settle (the
+/// original's first request waits in `initializeMcp`; Escape ends the wait, and with it the
+/// turn), then the tools of the connected servers are offered after the built-in and memory
+/// tools (decision O5), project servers' first. The tools are taken again at every turn, as the
+/// original re-lists them at a turn's start only. A subagent's turn does not come here: its
+/// tools are the parent's, filtered by its profile (`chat_subagent`).
+fn offer_mcp_tools(spec: &mut TurnSpec) {
+    let Some(mcp) = spec.tools.session().mcp.clone() else {
+        return;
+    };
+    if mcp.wait_ready(&spec.cancel).is_err() {
+        return;
+    }
+    for entry in mcp.tool_entries() {
+        spec.tools.register(entry);
+    }
 }
 
 fn run_turn_recorded(spec: TurnSpec, input: TurnInput) -> (TurnEnd, PartList) {
@@ -397,8 +429,12 @@ fn run_turn_recorded(spec: TurnSpec, input: TurnInput) -> (TurnEnd, PartList) {
     if memory.is_on() {
         record_trace(&memory, &session.session_id, &cwd, &record);
     }
-    // What the reminder rules of later turns read: this input and what the turn committed.
-    let mut entries = vec![input.history_entry()];
+    // What the reminder rules of later turns read: this input and what the turn committed (after
+    // a compaction of the turn only what followed it: `ChatSession::compacted` cleared the rest).
+    let mut entries = Vec::new();
+    if record.after_compaction().0.is_none() {
+        entries.push(input.history_entry());
+    }
     entries.extend(record.reminder_entries());
     session.extend_reminder_history(entries);
     // A failed write: one error notice (the conversation holds it until the reply ends).
@@ -746,7 +782,6 @@ fn turn_loop(
     // R23b: the rapid-refill tracking and the reactive attempt belong to the turn; the failures
     // in a row to the session.
     spec.tools.session().compaction().policy.begin_turn();
-    let mut compact_noticed = false;
     loop {
         if spec.cancel.is_cancelled() {
             return TurnEnd::Stopped;
@@ -806,8 +841,12 @@ fn turn_loop(
                         }),
                 );
             }
-            let mut entries = history.clone();
-            entries.push(input.history_entry());
+            // After a compaction of this turn the rules read only what followed it.
+            let mut entries = Vec::new();
+            if record.after_compaction().0.is_none() {
+                entries.extend(history.iter().cloned());
+                entries.push(input.history_entry());
+            }
             entries.extend(record.reminder_entries());
             entries.extend(reminders.iter().map(ReminderPart::history_entry));
             reminders.extend(step_reminders(spec, entries));
@@ -840,20 +879,12 @@ fn turn_loop(
                 recorder.reminder(facts, &reminder.source, &reminder.body)
             });
         }
-        // The first step's reminders go in front of the prompt (the request projection moves
-        // attachments before the prompt they follow) but after a notice turn's notice (a
-        // presented input stops them); later ones after the tool results.
-        let mut request = spec.messages.clone();
-        let prompt_at = match input {
-            TurnInput::Prompt => request.len().saturating_sub(1),
-            TurnInput::TaskNotice | TurnInput::SubagentMessage => request.len(),
-        };
-        request.splice(prompt_at..prompt_at, record.lead_messages());
-        request.extend(record.model_messages());
-        let request = normalize_reasoning_history(request);
+        let mut request = turn_request(spec, input, record);
         // R23b item 3: the compaction check before every model request.
-        if let Some(end) = check_context(spec, &request, &mut compact_noticed) {
-            return end;
+        match check_context(spec, input, &request, record, &mut ids, saver) {
+            ContextCheck::Go => {}
+            ContextCheck::Compacted => request = turn_request(spec, input, record),
+            ContextCheck::End(end) => return end,
         }
         if record.step > 1 {
             *step_started = Instant::now();
@@ -875,7 +906,7 @@ fn turn_loop(
             );
         }
         saver.write(|recorder, facts| recorder.step_started(facts));
-        let step = run_step(
+        let mut step = run_step(
             spec,
             request.clone(),
             &fetch,
@@ -884,12 +915,32 @@ fn turn_loop(
             &mut ids,
             saver,
         );
+        // R23b items 4 and 7: a request larger than the endpoint's window compacts once in the
+        // step and goes again with the new history; a second overflow ends the turn.
+        if let StepEnd::Failed(message) = &step
+            && is_context_overflow(message)
+        {
+            match context_overflow(spec, input, &request, message, record, &mut ids, saver) {
+                ContextCheck::End(end) => return end,
+                ContextCheck::Go | ContextCheck::Compacted => {}
+            }
+            request = turn_request(spec, input, record);
+            saver.write(|recorder, facts| recorder.step_started(facts));
+            step = run_step(
+                spec,
+                request.clone(),
+                &fetch,
+                *step_started,
+                record,
+                &mut ids,
+                saver,
+            );
+            if matches!(&step, StepEnd::Failed(message) if is_context_overflow(message)) {
+                return TurnEnd::Failed(MODEL_CONTEXT_EXCEEDED_FINISH_MESSAGE.to_string());
+            }
+        }
         match step {
             StepEnd::Stopped => return TurnEnd::Stopped,
-            // R23b item 4: a request larger than the endpoint's window.
-            StepEnd::Failed(message) if is_context_overflow(&message) => {
-                return context_overflow_end(spec, &request);
-            }
             StepEnd::Failed(message) => return TurnEnd::Failed(message),
             StepEnd::Answered { finish, raw_finish } => {
                 saver.finish_step();
@@ -1009,7 +1060,12 @@ fn turn_loop(
                         // lanes/t3/checkpoint_screen_probe.ts P1). A snapshot that cannot be
                         // written leaves none (the original logs that and goes on).
                         saver.write(|recorder, _| {
-                            recorder.tool_settled(&call.id, &outcome.execution)?;
+                            // R20 item 8 / R23: the result fields beside the result.
+                            recorder.tool_settled_with(
+                                &call.id,
+                                &outcome.execution,
+                                &outcome.fields,
+                            )?;
                             recorder.workspace_checkpoint(&outcome.execution);
                             Ok(())
                         });
@@ -1077,6 +1133,30 @@ fn turn_loop(
     }
 }
 
+/// The messages of the step's request. The first step's reminders go in front of the prompt
+/// (the request projection moves attachments before the prompt they follow) but after a notice
+/// turn's notice (a presented input stops them); later ones after the tool results. After a
+/// compaction of this turn: the context prefix, then the compacted history and what followed
+/// it (`model_messages`).
+fn turn_request(spec: &TurnSpec, input: TurnInput, record: &PartList) -> Vec<ModelMessage> {
+    let request = if record.after_compaction().0.is_some() {
+        let prefix_len = spec.tools.prefix_len().min(spec.messages.len());
+        let mut request = spec.messages[..prefix_len].to_vec();
+        request.extend(record.model_messages());
+        request
+    } else {
+        let mut request = spec.messages.clone();
+        let prompt_at = match input {
+            TurnInput::Prompt => request.len().saturating_sub(1),
+            TurnInput::TaskNotice | TurnInput::SubagentMessage => request.len(),
+        };
+        request.splice(prompt_at..prompt_at, record.lead_messages());
+        request.extend(record.model_messages());
+        request
+    };
+    normalize_reasoning_history(request)
+}
+
 /// The result of a call that comes after a result that stopped the turn (batch-runner.ts
 /// `TOOL_CANCELLED_AFTER_TURN_STOP`, pinned by lanes/t3/plan_review_probe.ts).
 pub const TOOL_CANCELLED_AFTER_TURN_STOP: &str =
@@ -1085,9 +1165,14 @@ pub const TOOL_CANCELLED_AFTER_TURN_STOP: &str =
 /// What asks for a context compaction (R23b).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CompactTrigger {
-    /// The check before a request (`autoCompactIfNeeded`) found the context at or above the
-    /// threshold; the decision says by how much.
-    Auto(Decision),
+    /// The check before a request (`autoCompactIfNeeded`, under the user's setting R27) found
+    /// the context at or above the threshold.
+    Auto {
+        /// The measured tokens.
+        tokens: u64,
+        /// The threshold they reached.
+        threshold: u64,
+    },
     /// The endpoint refused the request as larger than its window (once per model step).
     Reactive,
     /// `/compact [instructions]` or `/compress`.
@@ -1098,56 +1183,318 @@ pub enum CompactTrigger {
 }
 
 /// What a compaction did.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum CompactOutcome {
-    /// This build has no compaction call yet (R23b part B, lane t2's `chat_compact::compact` and
-    /// its rows): nothing changed. The screen says so in one line and goes on.
-    NotBuilt,
+    /// It ran (`history` is what the conversation continues with, without the context prefix)
+    /// or had nothing to do (`skipped`).
+    Compacted(Box<Compacted>),
+    /// It failed: the separator row reads failed with `reason`; the conversation goes on with
+    /// its history (an automatic one counts a failure).
+    Failed {
+        /// The error's message.
+        reason: String,
+        /// The notice of a failed save (saving stopped), to show once.
+        notice: Option<String>,
+    },
+    /// Escape: the row reads interrupted; no failure is counted.
+    Cancelled {
+        /// The notice of a failed save, to show once.
+        notice: Option<String>,
+    },
 }
 
-/// A compaction request.
+/// A compaction request (R23b part B item 1).
 pub struct CompactCall<'a> {
-    /// The session whose history is compacted.
-    pub session: &'a ChatSession,
+    /// The turn it runs in: the endpoint, model, sampling and tools of the summary request, its
+    /// transport, its Escape (`cancel`), its session and its prefix (`tools.prefix_len()`).
+    pub spec: &'a TurnSpec,
     /// What asked for it.
     pub trigger: CompactTrigger,
-    /// The history as the next request would send it (prefix included).
+    /// The messages as the next request would send them: the context prefix
+    /// (`spec.tools.prefix_len()` messages), then the history.
     pub history: &'a [ModelMessage],
+    /// `mid_turn` for an automatic check after the turn's first request; `None` = by trigger.
+    pub phase: Option<CompactPhase>,
+    /// The endpoint's error message of a reactive compaction.
+    pub overflow: Option<&'a str>,
+    /// The rows (the turn's recorder and the session's facts); `None` when the screen does not
+    /// save.
+    pub rows: Option<CompactRows<'a>>,
+    /// Each status of the entry as the separator row shows it (started, retrying n/3,
+    /// completed with the history, skipped, failed, interrupted).
+    pub progress: &'a mut dyn FnMut(CompactionEntry),
 }
 
 /// THE compaction of the screen: the turn loop's automatic and reactive passes and the
-/// `/compact` command all go through here. Until R23b part B exists it answers
-/// [`CompactOutcome::NotBuilt`]; part B fills it with the summary request and the store's rows.
-pub fn compact(_call: CompactCall<'_>) -> CompactOutcome {
-    CompactOutcome::NotBuilt
-}
-
-/// The start of the one line the screen shows for [`CompactOutcome::NotBuilt`].
-pub const COMPACT_NOT_BUILT: &str = "Context compaction is not built into this build yet";
-
-/// The one line for [`CompactOutcome::NotBuilt`]: what asked, and what happens instead.
-pub fn compact_not_built_text(trigger: &CompactTrigger, window: u64) -> String {
-    match trigger {
-        CompactTrigger::Auto(decision) => {
-            let source = match decision.tokens.source {
-                AutoCompactTokenSource::ProviderUsage => "the last answer's usage",
-                AutoCompactTokenSource::Estimate => "an estimate",
-            };
-            format!(
-                "{COMPACT_NOT_BUILT}: the context holds {} tokens ({source}), at or above the \
-                 threshold of {} for a window of {window}; the turn goes on without it.",
-                decision.tokens.tokens, decision.threshold
+/// `/compact` command all go through here: ONE call of lane t2's `chat_compact::compact` with
+/// the summary request at the turn's endpoint (`EndpointSummaryModel`), the reminders after the
+/// summary (the whole agent listing again when the tools offer Agent, the files read), the
+/// session's threshold and output limit. A completed compaction resets the session's state as
+/// compact-active.ts does after `replaceMessages` (`ChatSession::compacted`); every finished one
+/// counts as a success of the policy, a failure (not a cancel) as a failure.
+pub fn compact(call: CompactCall<'_>) -> CompactOutcome {
+    let CompactCall {
+        spec,
+        trigger,
+        history,
+        phase,
+        overflow,
+        rows,
+        progress,
+    } = call;
+    let session = spec.tools.session();
+    let names = spec.tools.names();
+    // `collectRuntimeAgentListing` after the history was replaced: the whole listing, as a
+    // fresh session announces it.
+    let listing = names
+        .iter()
+        .any(|name| name == "Agent")
+        .then(|| {
+            collect_runtime_agent_listing(
+                &create_agent_definitions_reader(&[], None)(),
+                &[],
+                &names,
+                EMBEDDED_SEARCH_BRANCH_ENABLED,
             )
+        })
+        .flatten();
+    let read_state = session
+        .read_file_state
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    let (job_trigger, instructions) = match &trigger {
+        CompactTrigger::Auto { .. } => (ContractCompactTrigger::Auto, None),
+        CompactTrigger::Reactive => (ContractCompactTrigger::Reactive, None),
+        CompactTrigger::Manual { instructions } => {
+            (ContractCompactTrigger::Manual, instructions.as_deref())
         }
-        CompactTrigger::Reactive => format!(
-            "{COMPACT_NOT_BUILT}: the request exceeded the provider's context window of \
-             {window}, so the turn ends."
-        ),
-        CompactTrigger::Manual { .. } => {
-            format!("{COMPACT_NOT_BUILT}: /compact changed nothing.")
+    };
+    let job = CompactJob {
+        trigger: job_trigger,
+        phase,
+        instructions,
+        messages: history,
+        prefix_len: spec.tools.prefix_len().min(history.len()),
+        // R27: the user's threshold (none while automatic compaction is off).
+        threshold: session.compaction().auto_threshold(),
+        max_output: spec.sampling.max_tokens,
+        overflow,
+        reminders: CompactReminders {
+            agent_listing: listing
+                .as_ref()
+                .map(|listing| (&listing.delta, listing.content.as_str())),
+            plan_file: None,
+            read_file_state: Some(&read_state),
+        },
+    };
+    let mut model = EndpointSummaryModel {
+        endpoint: spec.endpoint.clone(),
+        model: spec.model.clone(),
+        sampling: spec.sampling.clone(),
+        tools: spec.tools.tool_set(),
+        fetch: spec.fetch.clone(),
+    };
+    let mut last: Option<CompactionEntry> = None;
+    let outcome = {
+        let mut status = |payload: &CompactTimelinePayload| {
+            if let Some(entry) = compaction_entry(payload) {
+                last = Some(entry.clone());
+                progress(entry);
+            }
+        };
+        chat_compact::compact(job, &mut model, rows, &mut status, &spec.cancel)
+    };
+    match outcome {
+        Ok(done) => {
+            if !done.skipped {
+                session.compacted(listing.map(|listing| listing.delta));
+                // The completed entry again, now with the history the turn goes on from.
+                if let Some(entry) = last {
+                    progress(CompactionEntry {
+                        history: Some(project_compacted_history(done.history.clone())),
+                        tokens: done.true_post_compact_tokens,
+                        ..entry
+                    });
+                }
+            }
+            session.compaction().policy.record_success();
+            CompactOutcome::Compacted(Box::new(done))
         }
+        Err(CompactFailure { error, notice }) => match error {
+            CompactActiveError::Cancelled(_) => CompactOutcome::Cancelled { notice },
+            CompactActiveError::Failed(failure) => {
+                session.compaction().policy.record_failure();
+                CompactOutcome::Failed {
+                    reason: failure.message().to_string(),
+                    notice,
+                }
+            }
+        },
     }
 }
+
+/// The separator row's entry of a compaction status (`compactTimelineMessageFromPayload`).
+fn compaction_entry(payload: &CompactTimelinePayload) -> Option<CompactionEntry> {
+    let value = serde_json::to_value(payload).ok()?;
+    let message = compact_timeline_message_from_payload(value.as_object()?)?;
+    Some(CompactionEntry {
+        timeline: message.timeline?,
+        history: None,
+        tokens: None,
+    })
+}
+
+/// What a compaction check or a reactive compaction leaves the turn with.
+enum ContextCheck {
+    /// Send the request as it is.
+    Go,
+    /// The history was compacted: build the request again.
+    Compacted,
+    /// The turn ends.
+    End(TurnEnd),
+}
+
+/// A compaction inside the running turn (automatic or reactive): its entry joins the turn's
+/// parts (drawn as the separator row; completed, it holds the history the turn goes on from),
+/// its rows go into the turn's recorder.
+fn turn_compaction(
+    spec: &TurnSpec,
+    (trigger, phase, overflow): (CompactTrigger, Option<CompactPhase>, Option<&str>),
+    request: &[ModelMessage],
+    record: &mut PartList,
+    ids: &mut u64,
+    saver: &mut Saver,
+) -> ContextCheck {
+    let mut progress = |entry: CompactionEntry| {
+        let change = PartChange::Compaction(Box::new(entry));
+        record.apply(change.clone(), ids);
+        post(
+            spec,
+            NetEvent::Part {
+                turn: spec.turn,
+                change,
+            },
+        );
+    };
+    let facts = saver.session.facts(&saver.model, saver.tool_names.clone());
+    let rows = saver.recorder.as_mut().map(|recorder| CompactRows {
+        recorder,
+        facts: &facts,
+    });
+    let outcome = compact(CompactCall {
+        spec,
+        trigger,
+        history: request,
+        phase,
+        overflow,
+        rows,
+        progress: &mut progress,
+    });
+    let (check, notice) = match outcome {
+        CompactOutcome::Compacted(done) if done.skipped => (ContextCheck::Go, done.notice),
+        CompactOutcome::Compacted(done) => (ContextCheck::Compacted, done.notice),
+        CompactOutcome::Failed { notice, .. } => (ContextCheck::Go, notice),
+        CompactOutcome::Cancelled { notice } => (ContextCheck::End(TurnEnd::Stopped), notice),
+    };
+    if let Some(notice) = notice {
+        saver.notice.get_or_insert(notice);
+    }
+    check
+}
+
+/// A `/compact` command turn (`chat::begin_compact_command` opened its entry): the session row
+/// when it is the first input and no message for the command (`recorder.compact_command`), THE
+/// compaction over `spec.messages` (the prefix, then the history), its statuses as
+/// [`CompactionEvent::Progress`], then [`CompactionEvent::Ended`] with the answer (`Compacted`,
+/// the skip text, `Compact failed`) and the turn's end (R23b part B item 4).
+pub fn run_compact_command(spec: TurnSpec, line: &str, instructions: Option<String>) -> TurnEnd {
+    let session = spec.tools.session().clone();
+    let facts = session.facts(&spec.model, spec.tools.names());
+    let mut recorder = session
+        .store
+        .as_ref()
+        .map(|store| store.begin_turn(&session.session_id));
+    let mut notice: Option<String> = None;
+    let keep = |result: Result<(), String>, notice: &mut Option<String>| {
+        if let Err(text) = result {
+            notice.get_or_insert(text);
+        }
+    };
+    if let Some(recorder) = recorder.as_mut() {
+        keep(recorder.compact_command(&facts, line), &mut notice);
+    }
+    let mut progress = |entry: CompactionEntry| {
+        post(
+            &spec,
+            NetEvent::Compaction(CompactionEvent::Progress(Box::new(entry))),
+        );
+    };
+    let outcome = compact(CompactCall {
+        spec: &spec,
+        trigger: CompactTrigger::Manual { instructions },
+        history: &spec.messages,
+        phase: None,
+        overflow: None,
+        rows: recorder.as_mut().map(|recorder| CompactRows {
+            recorder,
+            facts: &facts,
+        }),
+        progress: &mut progress,
+    });
+    let (answer, end, saved) = match outcome {
+        CompactOutcome::Compacted(done) => {
+            notice = notice.or(done.notice);
+            (
+                Some(done.display_text.to_string()),
+                TurnEnd::Complete,
+                TurnOutcome::Completed,
+            )
+        }
+        CompactOutcome::Failed {
+            reason,
+            notice: failed,
+        } => {
+            notice = notice.or(failed);
+            if let Some(recorder) = recorder.as_mut() {
+                recorder.compact_command_failed();
+            }
+            (
+                Some(COMPACT_FAILED_ANSWER.to_string()),
+                TurnEnd::Failed(reason),
+                TurnOutcome::Failed(COMPACT_FAILED_ANSWER.to_string()),
+            )
+        }
+        CompactOutcome::Cancelled { notice: cancelled } => {
+            notice = notice.or(cancelled);
+            (None, TurnEnd::Stopped, TurnOutcome::Interrupted)
+        }
+    };
+    if let Some(recorder) = recorder.as_mut() {
+        keep(recorder.turn_ended(saved), &mut notice);
+    }
+    notice = notice.or_else(|| session.take_store_notice());
+    post(
+        &spec,
+        NetEvent::Compaction(CompactionEvent::Ended {
+            answer,
+            notice,
+            end: end.clone(),
+        }),
+    );
+    end
+}
+
+/// Runs a `/compact` command turn ([`run_compact_command`]) on its own named thread.
+pub fn spawn_compact_command(spec: TurnSpec, line: String, instructions: Option<String>) {
+    let name = format!("polybius-compact-{}", spec.turn);
+    drop(zc_rt::registry::spawn(&name, move || {
+        run_compact_command(spec, &line, instructions)
+    }));
+}
+
+/// The answer of a `/compact` command that failed (the original's `Compact failed`).
+pub const COMPACT_FAILED_ANSWER: &str = "Compact failed";
 
 /// The index of the newest assistant message of a request: where the session's last answer
 /// usage belongs.
@@ -1157,80 +1504,155 @@ fn last_assistant_index(request: &[ModelMessage]) -> Option<usize> {
         .rposition(|message| matches!(message, ModelMessage::Assistant { .. }))
 }
 
-/// The check before every model request (turn-loop.ts `autoCompactIfNeeded`, R23b item 3):
-/// the count of `request` (the newest answer's usage plus the estimate after it, else the
-/// estimate) against the threshold of the session's window and `--max-tokens`. A due
-/// compaction goes through [`compact`]; `noticed` keeps the not-built line to one per turn.
-/// Returns how the turn ends when the rapid-refill breaker trips.
-fn check_context(spec: &TurnSpec, request: &[ModelMessage], noticed: &mut bool) -> Option<TurnEnd> {
-    let session = spec.tools.session();
-    let (decision, window) = {
-        let state = session.compaction();
-        let window = state.window();
+/// The check before every model request (turn-loop.ts `autoCompactIfNeeded`, R23b item 3,
+/// under the user's setting R27): the count of `request` (the newest answer's usage plus the
+/// estimate after it, else the estimate) against the setting's threshold of the session's
+/// window. A due compaction goes through [`compact`] inside the turn (`mid_turn` after the
+/// turn's first request). The turn ends when the rapid-refill breaker trips, when Escape stops
+/// the compaction, and at the guard: a full context that may not compact (setting off, or the
+/// breaker open after three failures) is not sent ([`context_full`]).
+fn check_context(
+    spec: &TurnSpec,
+    input: TurnInput,
+    request: &[ModelMessage],
+    record: &mut PartList,
+    ids: &mut u64,
+    saver: &mut Saver,
+) -> ContextCheck {
+    let (decision, setting) = {
+        let state = spec.tools.session().compaction();
         let last_answer = state
             .last_answer
             .zip(last_assistant_index(request))
             .map(|(usage, index)| usage.at(index));
-        let decision = state.policy.decide(DecideInput {
+        let decision = state.policy.decide_with_setting(DecideInput {
             history: request,
-            window,
+            window: state.window(),
             max_output: spec.sampling.max_tokens,
             last_answer,
         });
-        (decision, window)
+        (decision, state.policy.auto_compact())
     };
-    if decision.rapid_refill_blocked {
-        return Some(TurnEnd::Failed(rapid_refill_error_text()));
-    }
-    if !decision.compact {
-        return None;
-    }
-    let trigger = CompactTrigger::Auto(decision);
-    let outcome = compact(CompactCall {
-        session,
-        trigger: trigger.clone(),
-        history: request,
-    });
-    match outcome {
-        CompactOutcome::NotBuilt => {
-            if !std::mem::replace(noticed, true) {
-                post(
-                    spec,
-                    NetEvent::Notice {
-                        text: compact_not_built_text(&trigger, window),
-                        error: false,
-                    },
-                );
-            }
+    let (tokens, threshold) = match decision {
+        ContextDecision::Fine => return ContextCheck::Go,
+        ContextDecision::ContextFull { tokens, window } => {
+            let text = context_full_text(tokens, window, setting);
+            // The saved turn fails with the guard's line on an assistant message of its own (a
+            // reopened session shows it), as a request the endpoint refused would.
+            saver.write(|recorder, facts| recorder.step_started(facts));
+            return context_full(spec, input, record, text);
         }
+        ContextDecision::CompactDue { tokens, threshold } => (tokens, threshold),
+    };
+    let blocked = spec
+        .tools
+        .session()
+        .compaction()
+        .policy
+        .evaluate_rapid_refill()
+        .should_block;
+    if blocked {
+        return ContextCheck::End(TurnEnd::Failed(rapid_refill_error_text()));
     }
-    None
+    let phase = (record.step > 1).then_some(CompactPhase::MidTurn);
+    turn_compaction(
+        spec,
+        (CompactTrigger::Auto { tokens, threshold }, phase, None),
+        request,
+        record,
+        ids,
+        saver,
+    )
+}
+
+/// The guard (R27): the request is not sent and the turn fails with `text`
+/// (`chat_compact::context_full_text`). Before the first request of a prompt turn the prompt
+/// was not sent at all: [`NetEvent::ContextFull`] tells the screen to take it out of the
+/// conversation and put it back into the input box (`first_request`); later in the turn the
+/// turn's steps stay as they are and the reply shows the text.
+fn context_full(
+    spec: &TurnSpec,
+    input: TurnInput,
+    record: &PartList,
+    text: String,
+) -> ContextCheck {
+    post(
+        spec,
+        NetEvent::ContextFull {
+            turn: spec.turn,
+            text: text.clone(),
+            first_request: record.step <= 1 && input == TurnInput::Prompt,
+        },
+    );
+    ContextCheck::End(TurnEnd::Failed(text))
+}
+
+/// The counts of an endpoint's overflow message (llama.cpp: "request (N tokens) exceeds the
+/// available context size (M tokens)"): the first two numbers written as `(<digits> tokens)`.
+pub fn overflow_counts(message: &str) -> Option<(u64, u64)> {
+    let mut counts = message.split('(').skip(1).filter_map(|piece| {
+        let end = piece.find(" tokens)")?;
+        piece[..end].parse::<u64>().ok()
+    });
+    Some((counts.next()?, counts.next()?))
 }
 
 /// A request the endpoint refused as larger than its window (`isModelContextExceededError`):
-/// the step's one reactive compaction through [`compact`], else (and while it is not built) the
-/// turn fails with the original's text (turn-errors.ts, `ModelContextExceeded`).
-fn context_overflow_end(spec: &TurnSpec, request: &[ModelMessage]) -> TurnEnd {
-    let session = spec.tools.session();
-    let first = session.compaction().policy.take_reactive_attempt();
-    if first {
-        let trigger = CompactTrigger::Reactive;
-        let outcome = compact(CompactCall {
-            session,
-            trigger: trigger.clone(),
-            history: request,
-        });
-        match outcome {
-            CompactOutcome::NotBuilt => post(
-                spec,
-                NetEvent::Notice {
-                    text: compact_not_built_text(&trigger, session.context_window()),
-                    error: false,
-                },
-            ),
-        }
+/// the step's one reactive compaction through [`compact`]; `Compacted` when the same request
+/// may go again with the new history, else the turn ends (Escape: stopped; otherwise with the
+/// original's text, turn-errors.ts `ModelContextExceeded`).
+fn context_overflow(
+    spec: &TurnSpec,
+    input: TurnInput,
+    request: &[ModelMessage],
+    message: &str,
+    record: &mut PartList,
+    ids: &mut u64,
+    saver: &mut Saver,
+) -> ContextCheck {
+    let exceeded = || {
+        ContextCheck::End(TurnEnd::Failed(
+            MODEL_CONTEXT_EXCEEDED_FINISH_MESSAGE.to_string(),
+        ))
+    };
+    // R27: with automatic compaction off nothing compacts; the turn ends with the guard's text,
+    // counted from the endpoint's message (else from the request and the session's window).
+    let off_counts = {
+        let state = spec.tools.session().compaction();
+        (!state.policy.reactive_allowed()).then(|| {
+            overflow_counts(message).unwrap_or_else(|| {
+                let last_answer = state
+                    .last_answer
+                    .zip(last_assistant_index(request))
+                    .map(|(usage, index)| usage.at(index));
+                (context_tokens(request, last_answer).tokens, state.window())
+            })
+        })
+    };
+    if let Some((tokens, window)) = off_counts {
+        let text = context_full_text(tokens, window, AutoCompact::Off);
+        return context_full(spec, input, record, text);
     }
-    TurnEnd::Failed(MODEL_CONTEXT_EXCEEDED_FINISH_MESSAGE.to_string())
+    if !spec
+        .tools
+        .session()
+        .compaction()
+        .policy
+        .take_reactive_attempt()
+    {
+        return exceeded();
+    }
+    match turn_compaction(
+        spec,
+        (CompactTrigger::Reactive, None, Some(message)),
+        request,
+        record,
+        ids,
+        saver,
+    ) {
+        ContextCheck::Go => exceeded(),
+        other => other,
+    }
 }
 
 /// The reminders the turn loop attaches before a request (turn-loop.ts), in its order: the plan

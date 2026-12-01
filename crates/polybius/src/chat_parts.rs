@@ -18,8 +18,12 @@ use zc_aisdk::prompt::{
 };
 use zc_aisdk::types::{ReasoningPart, TextPart, ToolCallPart, ToolResultOutput, ToolResultPart};
 use zc_core::runtime::helpers::runtime_reminders::{ReminderHistoryEntry, ReminderHistoryRole};
+use zc_tui::app_compact_timeline::{
+    LOCAL_COMPACT_OPERATION_PREFIX, is_running_compact_timeline_status,
+};
 use zc_tui::app_model::{
-    TextTranscriptPart, ThoughtStatus, ThoughtTranscriptPart, ToolPartStatus, ToolTranscriptPart,
+    TextTranscriptPart, ThoughtStatus, ThoughtTranscriptPart, TimelineMessage, ToolPartStatus,
+    ToolTranscriptPart,
 };
 use zc_tui::app_tool_transcript::{ToolPartPatch, apply_patch};
 
@@ -61,6 +65,54 @@ pub enum PartKind {
     /// `followUpUserInput`): a real user message after the step's tool results, drawn as the
     /// user's prompt is.
     FollowUp(String),
+    /// A context compaction inside the turn (automatic before a request, or reactive after an
+    /// overflow): drawn as the separator row; once completed, the history the turn goes on
+    /// from (what the model saw before it is not sent again).
+    Compaction(Box<CompactionEntry>),
+}
+
+/// A context compaction as the screen keeps it (the original's `timeline` message and, once it
+/// completed, the history after its boundary).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CompactionEntry {
+    /// The separator row's entry (status, attempt, command).
+    pub timeline: TimelineMessage,
+    /// The history the model continues with, without the context prefix (the summary, the
+    /// kept round, the reminders); `None` while it runs, and when it failed or was skipped.
+    pub history: Option<Vec<ModelMessage>>,
+    /// The estimate of that history (`truePostCompactTokenCount`): the context meter until the
+    /// next answer reports its usage.
+    pub tokens: Option<i64>,
+}
+
+impl CompactionEntry {
+    /// True when this entry is an update of `other` (`upsertCompactTimelineMessage`: the same
+    /// operation, or a running local entry that a runtime entry replaces).
+    pub fn updates(&self, other: &CompactionEntry) -> bool {
+        let (next, current) = (&self.timeline, &other.timeline);
+        let local = |operation: &str| operation.starts_with(LOCAL_COMPACT_OPERATION_PREFIX);
+        next.operation_id == current.operation_id
+            || (local(&current.operation_id)
+                && is_running_compact_timeline_status(current.status)
+                && !local(&next.operation_id))
+    }
+
+    /// Takes the update `next`: its timeline (keeping a command it lacks) and its history.
+    pub fn merge(&mut self, next: CompactionEntry) {
+        let command = next
+            .timeline
+            .command
+            .clone()
+            .or_else(|| self.timeline.command.take());
+        self.timeline = TimelineMessage {
+            command,
+            ..next.timeline
+        };
+        if next.history.is_some() {
+            self.history = next.history;
+            self.tokens = next.tokens;
+        }
+    }
 }
 
 /// The source of a background command's completion notice (lane t2's
@@ -168,6 +220,9 @@ pub enum PartChange {
     Reminder(ReminderPart),
     /// A tool result handed user input to the turn.
     FollowUp(String),
+    /// A compaction inside the turn started, changed status or ended (joins the entry it
+    /// updates, [`CompactionEntry::updates`]).
+    Compaction(Box<CompactionEntry>),
 }
 
 /// The parts of one reply.
@@ -261,6 +316,41 @@ impl PartList {
             PartChange::Continuation(text) => self.push(PartKind::Continuation(text), next_id),
             PartChange::Reminder(reminder) => self.push(PartKind::Reminder(reminder), next_id),
             PartChange::FollowUp(text) => self.push(PartKind::FollowUp(text), next_id),
+            PartChange::Compaction(entry) => {
+                let current = self
+                    .parts
+                    .iter_mut()
+                    .rev()
+                    .find_map(|part| match &mut part.kind {
+                        PartKind::Compaction(current) if entry.updates(current) => Some(current),
+                        _ => None,
+                    });
+                match current {
+                    Some(current) => current.merge(*entry),
+                    None => {
+                        self.close_thoughts();
+                        self.push(PartKind::Compaction(entry), next_id);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The history of the newest completed compaction of this turn and the parts after it
+    /// (without one: nothing and every part).
+    pub fn after_compaction(&self) -> (Option<&Vec<ModelMessage>>, &[ReplyPart]) {
+        let cut = self.parts.iter().rposition(
+            |part| matches!(&part.kind, PartKind::Compaction(entry) if entry.history.is_some()),
+        );
+        match cut {
+            Some(index) => {
+                let history = match &self.parts[index].kind {
+                    PartKind::Compaction(entry) => entry.history.as_ref(),
+                    _ => None,
+                };
+                (history, &self.parts[index + 1..])
+            }
+            None => (None, &self.parts),
         }
     }
 
@@ -285,10 +375,11 @@ impl PartList {
     /// answered call; a failed step keeps only its reminders.
     pub fn reminder_entries(&self) -> Vec<ReminderHistoryEntry> {
         let mut out = Vec::new();
-        let last_step = self.parts.iter().map(|part| part.step).max().unwrap_or(0);
+        // After a compaction of this turn the rules read only what follows its boundary.
+        let (_, tail) = self.after_compaction();
+        let last_step = tail.iter().map(|part| part.step).max().unwrap_or(0);
         for step in 1..=last_step {
-            let parts: Vec<&ReplyPart> =
-                self.parts.iter().filter(|part| part.step == step).collect();
+            let parts: Vec<&ReplyPart> = tail.iter().filter(|part| part.step == step).collect();
             for part in &parts {
                 if let PartKind::Reminder(reminder) = &part.kind {
                     out.push(reminder.history_entry());
@@ -436,15 +527,16 @@ impl PartList {
     /// text, tool calls), then a tool message per answered call; continuation prompts as user
     /// messages. A step with nothing to send produces no message.
     pub fn model_messages(&self) -> Vec<ModelMessage> {
-        let mut out = Vec::new();
-        let last_step = self.parts.iter().map(|part| part.step).max().unwrap_or(0);
+        // A compaction of this turn: its history, then only what follows its boundary.
+        let (compacted, tail) = self.after_compaction();
+        let mut out = compacted.cloned().unwrap_or_default();
+        let last_step = tail.iter().map(|part| part.step).max().unwrap_or(0);
         for step in 1..=last_step {
             // The reminders attached before this step's request (the first step's go in front
-            // of the prompt: `lead_messages`).
-            if step > 1 {
+            // of the prompt: `lead_messages`, unless a compaction replaced what came before).
+            if step > 1 || compacted.is_some() {
                 out.extend(
-                    self.parts
-                        .iter()
+                    tail.iter()
                         .filter(|part| part.step == step)
                         .filter_map(|part| match &part.kind {
                             PartKind::Reminder(reminder) => Some(reminder.message()),
@@ -460,7 +552,7 @@ impl PartList {
             let mut text = String::new();
             let mut calls: Vec<&ToolCall> = Vec::new();
             let mut continuations: Vec<&str> = Vec::new();
-            for part in self.parts.iter().filter(|part| part.step == step) {
+            for part in tail.iter().filter(|part| part.step == step) {
                 match &part.kind {
                     PartKind::Thought(thought) => reasoning.push_str(&thought.text),
                     PartKind::Text(part) => text.push_str(&part.text),
@@ -468,7 +560,7 @@ impl PartList {
                     PartKind::Continuation(prompt) | PartKind::FollowUp(prompt) => {
                         continuations.push(prompt);
                     }
-                    PartKind::Reminder(_) => {}
+                    PartKind::Reminder(_) | PartKind::Compaction(_) => {}
                 }
             }
             if !reasoning.is_empty() {
@@ -528,6 +620,46 @@ impl PartList {
             }
         }
         out
+    }
+}
+
+/// A compacted history as the request projection sends it (`reorderAttachmentLikeEntries` in
+/// provider-request-messages.ts, the rule [`PartList::lead_messages`] follows): the reminders
+/// that close it after a kept prompt (a compaction before a turn's first request keeps that
+/// prompt, then adds its reminders) go in front of that prompt.
+pub fn project_compacted_history(mut history: Vec<ModelMessage>) -> Vec<ModelMessage> {
+    let is_reminder = |message: &ModelMessage| {
+        matches!(message, ModelMessage::User { content, .. }
+            if user_content_text(content).starts_with("<system-reminder>\n"))
+    };
+    let reminders = history
+        .iter()
+        .rev()
+        .take_while(|message| is_reminder(message))
+        .count();
+    let prompt_at = history.len() - reminders;
+    if reminders > 0
+        && prompt_at > 1
+        && matches!(history[prompt_at - 1], ModelMessage::User { .. })
+        && !is_reminder(&history[prompt_at - 1])
+    {
+        let moved: Vec<ModelMessage> = history.drain(prompt_at..).collect();
+        history.splice(prompt_at - 1..prompt_at - 1, moved);
+    }
+    history
+}
+
+/// The text of a user message's content.
+fn user_content_text(content: &Content<UserContentPart>) -> String {
+    match content {
+        Content::Text(text) => text.clone(),
+        Content::Parts(parts) => parts
+            .iter()
+            .filter_map(|part| match part {
+                UserContentPart::Text(text) => Some(text.text.as_str()),
+                _ => None,
+            })
+            .collect(),
     }
 }
 
@@ -603,6 +735,7 @@ mod tests {
                     PartKind::Continuation(_) => "continuation",
                     PartKind::Reminder(_) => "reminder",
                     PartKind::FollowUp(_) => "follow-up",
+                    PartKind::Compaction(_) => "compaction",
                 };
                 (part.id, part.step, name)
             })

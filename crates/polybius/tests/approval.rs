@@ -509,6 +509,128 @@ fn always_allow_on_bash_covers_other_commands_but_not_dangerous_ones_or_writes()
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// The user's order of 2026-12-01: "Always allow in this project" survives a restart (lane t2's
+/// project rule row): a second session object on the same database and directory runs Bash
+/// without the panel, a dangerous command still asks, another directory asks, `/permissions
+/// remove Bash` takes it back (also after a restart); without saving nothing is stored.
+#[test]
+fn always_allow_in_this_project_survives_a_restart_and_can_be_taken_back() {
+    use polybius::chat::permissions_command;
+    use polybius::chat_store::ScreenStore;
+    let dir = scratch("grant-stored");
+    let (project, other) = (dir.join("project"), dir.join("other"));
+    fs::create_dir_all(&project).unwrap();
+    fs::create_dir_all(&other).unwrap();
+    let db = dir.join("sessions.sqlite").display().to_string();
+    let session_in = |directory: &Path| {
+        ChatSession::new(directory.to_str().unwrap()).with_store(ScreenStore::open(&db).unwrap())
+    };
+    let first = session_in(&project);
+    assert_eq!(
+        permissions_command("", &first),
+        "No tool is allowed in this project without asking."
+    );
+    let driven = drive_in(
+        &first,
+        vec![
+            bash_step("call_1", "echo one > one.txt"),
+            answer_step("Done."),
+        ],
+        vec![Some(vec!["up", "return"])],
+    );
+    assert_eq!(driven.screens.len(), 1);
+    assert_eq!(
+        driven.statuses,
+        ["Permission approved for this project for Bash."]
+    );
+
+    // A restart: the stored rule is the new session's; Bash runs without the panel, the
+    // dangerous command asks once (and is denied).
+    let second = session_in(&project);
+    assert_eq!(
+        permissions_command("", &second),
+        "Allowed in this project without asking (dangerous commands still ask): Bash. \
+         /permissions remove <tool> takes one back."
+    );
+    let driven = drive_in(
+        &second,
+        vec![
+            bash_step("call_2", "echo two > two.txt"),
+            bash_step("call_3", "rm -rf one.txt"),
+            answer_step("Done."),
+        ],
+        vec![Some(vec!["return"])],
+    );
+    assert_eq!(driven.end, TurnEnd::Complete);
+    assert_eq!(driven.screens.len(), 1);
+    find(
+        &driven.screens[0],
+        "Dangerous command requires your approval for this",
+    );
+    assert_eq!(
+        fs::read_to_string(project.join("two.txt")).unwrap(),
+        "two\n"
+    );
+    assert!(
+        project.join("one.txt").exists(),
+        "the denied rm did not run"
+    );
+
+    // Another project still asks.
+    let driven = drive_in(
+        &session_in(&other),
+        vec![bash_step("call_4", "echo x > x.txt"), answer_step("Done.")],
+        vec![Some(vec!["return"])],
+    );
+    assert_eq!(driven.screens.len(), 1);
+
+    // Taken back: it asks again in this session and after a restart.
+    assert_eq!(
+        permissions_command("remove Bash", &second),
+        "Removed Bash: it asks again in this project."
+    );
+    assert_eq!(
+        permissions_command("remove Bash", &second),
+        "Bash is not allowed in this project."
+    );
+    for session in [second.clone(), session_in(&project)] {
+        let driven = drive_in(
+            &session,
+            vec![
+                bash_step("call_5", "echo five > five.txt"),
+                answer_step("Done."),
+            ],
+            vec![Some(vec!["return"])],
+        );
+        assert_eq!(driven.screens.len(), 1);
+    }
+
+    // Saving off: the grant lasts for the run, nothing is stored.
+    let unsaved = ChatSession::new(project.to_str().unwrap());
+    drive_in(
+        &unsaved,
+        vec![
+            bash_step("call_6", "echo six > six.txt"),
+            answer_step("Done."),
+        ],
+        vec![Some(vec!["up", "return"])],
+    );
+    assert_eq!(
+        permissions_command("", &unsaved),
+        "Allowed in this project without asking (dangerous commands still ask): Bash. \
+         /permissions remove <tool> takes one back. Saving is off: grants last for this run only."
+    );
+    assert_eq!(
+        permissions_command("", &session_in(&project)),
+        "No tool is allowed in this project without asking."
+    );
+    assert_eq!(
+        permissions_command("forget Bash", &unsaved),
+        "Usage: /permissions, or /permissions remove <tool>"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// Guarded mode (the user's "yolo"): commands run without the panel; a dangerous one asks once
 /// (Allow once, Deny); yolo mode asks for nothing at all.
 #[test]
@@ -1558,4 +1680,835 @@ fn a_childs_bash_call_asks_on_the_parent_panel_with_its_origin() {
     // The main transcript holds the Agent row alone.
     assert_eq!(tool_rows(&driven.chat), [(ToolPartStatus::Completed, None)]);
     let _ = fs::remove_dir_all(&dir);
+}
+
+/// R26: MCP on the screen against a stand-in stdio server (POSIX sh, written into the test's
+/// scratch directory) declared in a scratch HOME's `.zcodium/cli/config.json`; the servers
+/// inherit the scratch HOME and PATH only, the workspace has its own `.git` (no project file
+/// above it is read). Every test ends with no server process left: the process table, by the
+/// process group each stand-in logs (it is its group's leader).
+mod mcp {
+    use super::*;
+    use polybius::chat::{permissions_command, session_command};
+    use polybius::chat_store::ScreenStore;
+    use zc_adapters::mcp::process_tree::process_table;
+    use zc_contracts::interfaces::mcp_port::McpServerStatusKind;
+    use zc_shared::runtime_env::EnvRecord;
+
+    /// The stand-in (argument `<log>`): `initialize`, `tools/list` (`echo`, read-only, and
+    /// `slow`, which answers after `seconds` from a subshell so that the server reads on),
+    /// `tools/call`, `ping`. It logs `<pid>\tspawn`, every line it reads and `slow-finished`.
+    const STAND_IN: &str = r#"log="$1"
+note() { printf '%s\t%s\n' "$$" "$1" >> "$log"; }
+send() { printf '%s\n' "$1"; }
+note "spawn"
+while IFS= read -r line; do
+  note "recv $line"
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\)}$/\1/p')
+  method=$(printf '%s' "$line" | sed -n 's/.*"method":"\([^"]*\)".*/\1/p')
+  result() { send '{"jsonrpc":"2.0","id":'"$id"',"result":'"$1"'}'; }
+  case "$method" in
+    initialize) result '{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"stand-in","version":"0.0.1"}}' ;;
+    tools/list) result '{"tools":[{"name":"echo","description":"Echoes the text back.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}}},"annotations":{"readOnlyHint":true}},{"name":"slow","description":"Answers after seconds.","inputSchema":{"type":"object","properties":{"seconds":{"type":"number"}}}}]}' ;;
+    tools/call)
+      name=$(printf '%s' "$line" | sed -n 's/.*"params":{"name":"\([^"]*\)".*/\1/p')
+      case "$name" in
+        echo) text=$(printf '%s' "$line" | sed -n 's/.*"arguments":{"text":"\([^"]*\)".*/\1/p')
+              result '{"content":[{"type":"text","text":"echo: '"$text"'"}]}' ;;
+        slow) seconds=$(printf '%s' "$line" | sed -n 's/.*"arguments":{"seconds":\([0-9][0-9]*\)}.*/\1/p')
+              ( sleep "$seconds"; note "slow-finished"; result '{"content":[{"type":"text","text":"slept"}]}' ) & ;;
+      esac ;;
+    ping) result '{}' ;;
+  esac
+done
+"#;
+
+    /// A scratch tree: `home/` (the scratch HOME), `work/.git` (the session's directory), the
+    /// stand-in and its log.
+    struct Stand {
+        root: PathBuf,
+        home: PathBuf,
+        work: PathBuf,
+        log: PathBuf,
+    }
+
+    fn stand(name: &str) -> Stand {
+        let root = scratch(&format!("mcp-{name}"));
+        let home = root.join("home");
+        let work = root.join("work");
+        fs::create_dir_all(home.join(".zcodium/cli")).unwrap();
+        fs::create_dir_all(work.join(".git")).unwrap();
+        fs::write(root.join("server.sh"), STAND_IN).unwrap();
+        let log = root.join("server.log");
+        fs::write(&log, "").unwrap();
+        Stand {
+            root,
+            home,
+            work,
+            log,
+        }
+    }
+
+    impl Stand {
+        /// The stand-in's declaration, with `extra` keys (`timeoutMs`).
+        fn server(&self, extra: Value) -> Value {
+            let mut server = json!({
+                "command": "sh",
+                "args": [
+                    self.root.join("server.sh").display().to_string(),
+                    self.log.display().to_string()
+                ]
+            });
+            for (key, value) in extra.as_object().unwrap() {
+                server[key] = value.clone();
+            }
+            server
+        }
+
+        /// Writes the user file of the scratch HOME with `servers`.
+        fn declare(&self, servers: Value) {
+            fs::write(
+                self.home.join(".zcodium/cli/config.json"),
+                json!({"mcp": {"servers": servers}}).to_string(),
+            )
+            .unwrap();
+        }
+
+        /// The environment the servers inherit: PATH and the scratch HOME.
+        fn env(&self) -> EnvRecord {
+            std::env::vars()
+                .filter(|(key, _)| key == "PATH")
+                .chain([("HOME".to_string(), self.home.display().to_string())])
+                .collect()
+        }
+
+        /// `session` with MCP turned on from the scratch HOME (no invalid declaration).
+        fn start(&self, mut session: ChatSession) -> ChatSession {
+            let home = self.home.display().to_string();
+            assert_eq!(
+                session.start_mcp(Some(&home), self.env()),
+                Vec::<String>::new()
+            );
+            session
+        }
+
+        fn session(&self) -> ChatSession {
+            self.start(ChatSession::new(self.work.to_str().unwrap()))
+        }
+
+        fn log_text(&self) -> String {
+            fs::read_to_string(&self.log).unwrap_or_default()
+        }
+
+        /// The process groups of every stand-in started so far.
+        fn groups(&self) -> Vec<i32> {
+            self.log_text()
+                .lines()
+                .filter(|line| line.ends_with("\tspawn"))
+                .filter_map(|line| line.split('\t').next()?.parse().ok())
+                .collect()
+        }
+
+        /// Waits up to 10 s for a log line holding `needle`.
+        fn wait_for(&self, needle: &str) -> String {
+            let started = Instant::now();
+            loop {
+                if let Some(line) = self.log_text().lines().find(|line| line.contains(needle)) {
+                    return line.to_string();
+                }
+                assert!(
+                    started.elapsed() < Duration::from_secs(10),
+                    "no {needle:?} in the log:\n{}",
+                    self.log_text()
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+
+        /// The screen leaves: the session shuts down and no server process is left.
+        fn finish(&self, session: &ChatSession) {
+            let groups = self.groups();
+            assert!(!groups.is_empty(), "a server was started");
+            session.shut_down();
+            assert_eq!(living(&groups), 0, "no server process is left");
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    /// The members of `groups` that still run (zombies excluded).
+    fn living(groups: &[i32]) -> usize {
+        process_table()
+            .iter()
+            .filter(|row| groups.contains(&row.pgid) && !row.zombie)
+            .count()
+    }
+
+    /// The tools of request `index` as the model got them.
+    fn offered(fetch: &CannedFetch, index: usize) -> Vec<Value> {
+        let body: Value =
+            serde_json::from_str(fetch.requests()[index].body.as_deref().unwrap()).unwrap();
+        body["tools"].as_array().unwrap().clone()
+    }
+
+    fn names(tools: &[Value]) -> Vec<String> {
+        tools
+            .iter()
+            .map(|tool| tool["function"]["name"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    /// A call that asks: the original's panel for the MCP tool, "Allow once" runs it, the next
+    /// request carries the server's text as the result; the tools come after every built-in tool
+    /// in the server's order, with the server's description and input schema.
+    #[test]
+    fn an_mcp_call_asks_then_runs_and_the_next_request_reads_its_result() {
+        let s = stand("asks");
+        s.declare(json!({"mine": s.server(json!({}))}));
+        let session = s.session();
+        let driven = drive_in(
+            &session,
+            vec![
+                tool_step("call_1", "mcp__mine__echo", &json!({"text": "hi"})),
+                answer_step("Done."),
+            ],
+            vec![Some(vec!["up", "up", "return"])],
+        );
+        assert_eq!(driven.end, TurnEnd::Complete);
+        assert_eq!(
+            driven.statuses,
+            ["Permission approved for mcp__mine__echo."]
+        );
+        let screen = &driven.screens[0];
+        let top = find(screen, "Approval required: mcp__mine__echo");
+        assert!(screen[top + 2].contains("Tool has side effects and requires approval"));
+        find(screen, "  Always allow in this project");
+        assert_eq!(tool_result(&driven.fetch, 1)["content"], json!("echo: hi"));
+        assert_eq!(tool_rows(&driven.chat), [(ToolPartStatus::Completed, None)]);
+        let tools = offered(&driven.fetch, 0);
+        let offered_names = names(&tools);
+        assert_eq!(
+            offered_names[offered_names.len() - 2..],
+            ["mcp__mine__echo", "mcp__mine__slow"]
+        );
+        assert!(
+            offered_names[..offered_names.len() - 2]
+                .iter()
+                .all(|name| !name.starts_with("mcp__"))
+        );
+        let echo = &tools[tools.len() - 2]["function"];
+        assert_eq!(echo["description"], json!("Echoes the text back."));
+        assert_eq!(
+            echo["parameters"],
+            json!({"type": "object", "properties": {"text": {"type": "string"}}})
+        );
+        assert_eq!(s.log_text().matches("\"method\":\"tools/call\"").count(), 1);
+        s.finish(&session);
+    }
+
+    /// The screen's yolo switch (guarded mode) runs MCP tools without the panel; the part keeps
+    /// the tool's `display` and the MCP result's `serialization` (D6).
+    #[test]
+    fn yolo_runs_an_mcp_tool_unasked_and_the_part_keeps_its_display() {
+        use zc_core::tool::types::ExecutableToolCall;
+        let s = stand("yolo");
+        s.declare(json!({"mine": s.server(json!({}))}));
+        let session = s.session();
+        session.set_mode(CollaborationMode::Guarded);
+        let driven = drive_in(
+            &session,
+            vec![
+                tool_step("call_1", "mcp__mine__echo", &json!({"text": "unasked"})),
+                answer_step("Done."),
+            ],
+            Vec::new(),
+        );
+        assert_eq!(driven.end, TurnEnd::Complete);
+        assert!(driven.screens.is_empty());
+        assert_eq!(
+            tool_result(&driven.fetch, 1)["content"],
+            json!("echo: unasked")
+        );
+        // The turn registered the tools; a call through the same session's tools has the
+        // saved fields.
+        let mut tools = ChatTools::new(session.clone());
+        for entry in session.mcp.as_ref().unwrap().tool_entries() {
+            tools.register(entry);
+        }
+        let outcome = tools.execute(
+            &ExecutableToolCall {
+                id: "call_2".to_string(),
+                name: "mcp__mine__echo".to_string(),
+                input: json!({"text": "hi"}),
+            },
+            &CancelToken::new(),
+            None,
+        );
+        assert!(outcome.execution.success);
+        assert_eq!(
+            outcome.fields.display,
+            Some(
+                json!({"kind": "mcp_tool", "serverName": "mine", "toolName": "echo", "description": "Echoes the text back."})
+            )
+        );
+        assert_eq!(
+            outcome.fields.serialization,
+            Some(
+                json!({"truncated": false, "originalBytes": 8, "returnedBytes": 8, "budgetStrategy": "truncate"})
+            )
+        );
+        s.finish(&session);
+    }
+
+    /// "Always allow in this project" on an MCP tool stores a rule for that one tool: after a
+    /// restart (a second session object on the same database) it runs without the panel, the
+    /// server's other tool still asks.
+    #[test]
+    fn always_allow_on_an_mcp_tool_is_stored_for_that_tool_only() {
+        let s = stand("grant");
+        s.declare(json!({"mine": s.server(json!({}))}));
+        let db = s.root.join("sessions.sqlite").display().to_string();
+        let session_in = || {
+            s.start(
+                ChatSession::new(s.work.to_str().unwrap())
+                    .with_store(ScreenStore::open(&db).unwrap()),
+            )
+        };
+        let first = session_in();
+        let driven = drive_in(
+            &first,
+            vec![
+                tool_step("call_1", "mcp__mine__echo", &json!({"text": "one"})),
+                answer_step("Done."),
+            ],
+            vec![Some(vec!["up", "return"])],
+        );
+        // The panel's scope row, wrapped after "this".
+        find(
+            &driven.screens[0],
+            "Always allow grants: every mcp__mine__echo call in this",
+        );
+        assert_eq!(
+            driven.statuses,
+            ["Permission approved for this project for mcp__mine__echo."]
+        );
+        let first_groups = s.groups();
+        first.shut_down();
+        assert_eq!(living(&first_groups), 0);
+
+        let second = session_in();
+        assert_eq!(
+            permissions_command("", &second),
+            "Allowed in this project without asking (dangerous commands still ask): \
+             mcp__mine__echo. /permissions remove <tool> takes one back."
+        );
+        let driven = drive_in(
+            &second,
+            vec![
+                tool_step("call_2", "mcp__mine__echo", &json!({"text": "two"})),
+                tool_step("call_3", "mcp__mine__slow", &json!({"seconds": 0})),
+                answer_step("Done."),
+            ],
+            vec![Some(vec!["return"])],
+        );
+        assert_eq!(driven.end, TurnEnd::Complete);
+        assert_eq!(driven.screens.len(), 1, "only the other tool asks");
+        find(&driven.screens[0], "Approval required: mcp__mine__slow");
+        assert_eq!(driven.statuses, ["Permission denied for mcp__mine__slow."]);
+        assert_eq!(tool_result(&driven.fetch, 1)["content"], json!("echo: two"));
+        assert_eq!(
+            s.log_text().matches("\"name\":\"slow\"").count(),
+            0,
+            "the denied call never reached the server"
+        );
+        s.finish(&second);
+    }
+
+    /// A call that outlives the server's `timeoutMs` (1,200 ms; the tool answers after 3 s).
+    fn timed_out_call(name: &str) -> (Stand, ChatSession, Driven) {
+        let s = stand(name);
+        s.declare(json!({"mine": s.server(json!({"timeoutMs": 1200}))}));
+        let session = s.session();
+        session.set_mode(CollaborationMode::Guarded);
+        let driven = drive_in(
+            &session,
+            vec![
+                tool_step("call_1", "mcp__mine__slow", &json!({"seconds": 3})),
+                answer_step("Done."),
+            ],
+            Vec::new(),
+        );
+        (s, session, driven)
+    }
+
+    /// A call that outlives its timeout: the call fails, the model reads the failure as the
+    /// call's result, the server gets `notifications/cancelled` before the tool answered and
+    /// keeps running. (Which text the model reads is the next test's.)
+    #[test]
+    fn a_call_that_outlives_its_timeout_fails_and_cancels_on_the_server() {
+        let (s, session, driven) = timed_out_call("timeout");
+        assert_eq!(driven.end, TurnEnd::Complete);
+        let rows = tool_rows(&driven.chat);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, ToolPartStatus::Failed);
+        let error = rows[0].1.clone().expect("the row's error");
+        assert_eq!(tool_result(&driven.fetch, 1)["content"], json!(error));
+        let cancelled = s.wait_for("notifications/cancelled");
+        assert!(cancelled.contains("\"requestId\":"), "{cancelled}");
+        let log = s.log_text();
+        let at = log.find("notifications/cancelled").unwrap();
+        assert!(
+            log.find("slow-finished")
+                .is_none_or(|finished| at < finished),
+            "{log}"
+        );
+        let status = session.mcp.as_ref().unwrap().status();
+        assert_eq!(status[0].1.status, McpServerStatusKind::Connected);
+        s.finish(&session);
+    }
+
+    /// The original's text for that timeout (lanes/t2/mcp_probe.ts T2: the executor's timer is
+    /// set before the SDK's request timer and fires first): the model reads `Tool execution
+    /// timed out after 1200ms`, the server gets it as the cancellation's reason. The port's
+    /// adapter timer wins the race today (`MCP error -32001: Request timed out`): lane t2's
+    /// files, lanes/t3/REQUESTS.md R-MCP-1.
+    #[test]
+    #[ignore = "waits for lanes/t3/REQUESTS.md R-MCP-1 (lane t2: the executor's timeout must win)"]
+    fn a_call_that_outlives_its_timeout_reads_the_executors_text() {
+        let (s, session, driven) = timed_out_call("timeout-text");
+        assert_eq!(
+            tool_result(&driven.fetch, 1)["content"],
+            json!("Tool execution timed out after 1200ms")
+        );
+        let cancelled = s.wait_for("notifications/cancelled");
+        assert!(
+            cancelled.contains("\"reason\":\"Error: Tool execution timed out after 1200ms\""),
+            "{cancelled}"
+        );
+        s.finish(&session);
+    }
+
+    /// A server that cannot start: the turn still runs with the other server's tools, the
+    /// sidebar's MCP section shows the failure with its error.
+    #[test]
+    fn a_server_that_fails_at_start_is_shown_and_the_turn_runs() {
+        let s = stand("failed");
+        let missing = s.root.join("no-such-program").display().to_string();
+        s.declare(json!({"mine": s.server(json!({})), "gone": {"command": missing}}));
+        let session = s.session();
+        session.set_mode(CollaborationMode::Guarded);
+        let driven = drive_in(
+            &session,
+            vec![
+                tool_step("call_1", "mcp__mine__echo", &json!({"text": "still"})),
+                answer_step("Done."),
+            ],
+            Vec::new(),
+        );
+        assert_eq!(driven.end, TurnEnd::Complete);
+        assert_eq!(
+            tool_result(&driven.fetch, 1)["content"],
+            json!("echo: still")
+        );
+        assert!(
+            names(&offered(&driven.fetch, 0))
+                .iter()
+                .all(|name| !name.starts_with("mcp__gone"))
+        );
+        let ui = Ui {
+            mcp: session.mcp.as_ref().unwrap().sidebar_lines(),
+            ..Ui::default()
+        };
+        let screen = paint_screen(&driven.chat, &ui);
+        let header = find(&screen, "\u{25bc} MCP");
+        assert!(screen[header + 1].contains("Servers   1/2 connected"));
+        assert!(screen[header + 2].contains("failed       gone stdio 0 tools"));
+        assert!(screen[header + 3].contains("ENOENT: no such file or directory"));
+        assert!(screen[header + 4].contains("connected    mine stdio 2 tools"));
+        s.finish(&session);
+    }
+
+    /// Escape during a slow call: the call ends with the original's cancellation text, the
+    /// server gets `notifications/cancelled` and keeps running, and the next turn's request
+    /// carries the cancellation as the call's result.
+    #[test]
+    fn escape_cancels_an_mcp_call_and_the_server_keeps_running() {
+        let s = stand("escape");
+        s.declare(json!({"mine": s.server(json!({}))}));
+        let session = s.session();
+        session.set_mode(CollaborationMode::Guarded);
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        let run =
+            |chat: &mut Conversation, prompt: &str, steps: Vec<Canned>, cancel_on: Option<&str>| {
+                let fetch = CannedFetch::new(steps);
+                let shared: SharedFetch = fetch.clone();
+                let (tx, rx) = mailbox();
+                let (turn, messages) = chat.begin_turn(prompt, &[]);
+                let cancel = CancelToken::new();
+                let spec = TurnSpec {
+                    turn,
+                    endpoint: Endpoint::new("http://127.0.0.1:9/v1", None),
+                    model: "m".to_string(),
+                    sampling: Sampling::default(),
+                    live_stats: false,
+                    messages,
+                    tools: ChatTools::new(session.clone()),
+                    fetch: Some(shared),
+                    cancel: cancel.clone(),
+                    tx,
+                };
+                let worker = std::thread::spawn(move || run_turn(spec));
+                let started = Instant::now();
+                loop {
+                    let mut idle = true;
+                    while let Some(event) = rx.try_recv() {
+                        idle = false;
+                        chat.apply(event);
+                    }
+                    if let Some(needle) = cancel_on
+                        && !cancel.is_cancelled()
+                        && s.log_text().contains(needle)
+                    {
+                        cancel.cancel(CancelReason::User);
+                    }
+                    if idle && worker.is_finished() {
+                        break;
+                    }
+                    assert!(started.elapsed() < Duration::from_secs(10), "the turn ends");
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                let end = worker.join().unwrap();
+                while let Some(event) = rx.try_recv() {
+                    chat.apply(event);
+                }
+                (end, fetch)
+            };
+        let (end, _) = run(
+            &mut chat,
+            "wait",
+            vec![
+                tool_step("call_1", "mcp__mine__slow", &json!({"seconds": 5})),
+                answer_step("never sent"),
+            ],
+            Some("\"name\":\"slow\""),
+        );
+        assert_eq!(end, TurnEnd::Stopped);
+        assert_eq!(
+            tool_rows(&chat),
+            [(
+                ToolPartStatus::Failed,
+                Some("MCP tool mcp__mine__slow was cancelled".to_string())
+            )]
+        );
+        let cancelled = s.wait_for("notifications/cancelled");
+        assert!(cancelled.contains("\"requestId\":"), "{cancelled}");
+        assert!(!s.log_text().contains("slow-finished"));
+        assert!(living(&s.groups()) >= 1, "the server keeps running");
+        let status = session.mcp.as_ref().unwrap().status();
+        assert_eq!(status[0].1.status, McpServerStatusKind::Connected);
+
+        let (end, fetch) = run(&mut chat, "again", vec![answer_step("Fine.")], None);
+        assert_eq!(end, TurnEnd::Complete);
+        let body: Value =
+            serde_json::from_str(fetch.requests()[0].body.as_deref().unwrap()).unwrap();
+        let result = body["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|message| message["role"] == "tool" && message["tool_call_id"] == "call_1")
+            .expect("the cancelled call's result");
+        assert_eq!(
+            result["content"],
+            json!("MCP tool mcp__mine__slow was cancelled")
+        );
+        s.finish(&session);
+    }
+
+    /// `/new` closes the session's servers (the kill sequence, nothing left of them) and the new
+    /// session starts them again; leaving the screen closes those.
+    #[test]
+    fn a_new_session_restarts_the_servers_and_leaving_stops_them() {
+        let s = stand("new");
+        s.declare(json!({"mine": s.server(json!({}))}));
+        let mut session = s.session();
+        session
+            .mcp
+            .as_ref()
+            .unwrap()
+            .wait_ready(&CancelToken::new())
+            .unwrap();
+        let before = s.groups();
+        assert_eq!(before.len(), 1);
+        assert!(living(&before) >= 1);
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        assert!(session_command("/new", "", &mut chat, &mut session, None));
+        assert_eq!(living(&before), 0, "the first session's server is gone");
+        session
+            .mcp
+            .as_ref()
+            .unwrap()
+            .wait_ready(&CancelToken::new())
+            .unwrap();
+        let after = s.groups();
+        assert_eq!(after.len(), 2, "the new session started its own");
+        assert_eq!(
+            session.mcp.as_ref().unwrap().status()[0].1.status,
+            McpServerStatusKind::Connected
+        );
+        s.finish(&session);
+    }
+
+    fn key(code: KeyCode) -> KeyEvent {
+        KeyEvent {
+            code,
+            mods: Mods::NONE,
+        }
+    }
+
+    /// Presses `codes` on the open MCP server question; returns the notice of the answer.
+    fn answer(session: &ChatSession, codes: &[KeyCode]) -> String {
+        let mut choice = polybius::chat_approval::MCP_QUESTION_DEFAULT;
+        let mut notice = None;
+        for code in codes {
+            let step = polybius::chat::mcp_question_key(session, &key(*code), &mut choice)
+                .expect("a question is open");
+            notice = notice.or(step);
+        }
+        notice.expect("the keys answered the question")
+    }
+
+    /// Writes the workspace file `zcode.json` of the scratch tree with server `proj`.
+    fn declare_in_workspace(s: &Stand, extra: Value) {
+        fs::write(
+            s.work.join("zcode.json"),
+            json!({"mcp": {"servers": {"proj": s.server(extra)}}}).to_string(),
+        )
+        .unwrap();
+    }
+
+    /// Decision O2: a server declared in the workspace starts only after the user's word. The
+    /// panel names the server, its file and its command line; "Do not start" starts nothing
+    /// and is not asked again in this run; "Start once" starts it for this run (again after
+    /// `/new`, asked again by a new screen); "Always start in this project" is stored, a
+    /// second session object on the same database starts it without a question, a changed
+    /// declaration asks again.
+    #[test]
+    fn a_workspace_server_asks_before_it_starts() {
+        let s = stand("workspace");
+        s.declare(json!({}));
+        declare_in_workspace(&s, json!({}));
+        let db = s.root.join("sessions.sqlite").display().to_string();
+        let session_in = || {
+            s.start(
+                ChatSession::new(s.work.to_str().unwrap())
+                    .with_store(ScreenStore::open(&db).unwrap()),
+            )
+        };
+        let script = s.root.join("server.sh").display().to_string();
+        let log = s.log.display().to_string();
+
+        // The panel in place of the input box.
+        let mut declined = session_in();
+        let questions = declined.mcp_questions();
+        assert_eq!(questions.len(), 1);
+        let panel = polybius::chat_approval::mcp_question_panel(
+            &questions[0],
+            polybius::chat_approval::MCP_QUESTION_DEFAULT,
+            panel_content_width(COLS, true),
+        );
+        let chat = Conversation::new(Some("m".to_string()), None);
+        let screen = paint_screen(
+            &chat,
+            &Ui {
+                panel: Some(panel),
+                ..Ui::default()
+            },
+        );
+        let top = find(&screen, "Start MCP server proj?");
+        assert!(screen[top].contains('\u{256d}'), "{}", screen[top]);
+        // The long paths wrap: the rows' texts are checked whole below.
+        find(&screen, "Declared in ");
+        find(&screen, "Command: sh");
+        find(&screen, "A project file declares this server;");
+        let once = find(&screen, "  Start once");
+        assert!(screen[once + 1].contains("  Always start in this project"));
+        assert!(screen[once + 2].contains("> Do not start"));
+        assert!(screen[once + 3].contains("Up/Down choose, Enter confirms, Esc does not start it"));
+        find(&screen, "MCP server proj waits for your answer");
+        assert_eq!(
+            questions[0].rows()[..2],
+            [
+                format!("Declared in {}", s.work.join("zcode.json").display()),
+                format!("Command: sh {script} {log}"),
+            ]
+        );
+
+        // "Do not start": nothing runs, the question is not asked again in this run.
+        assert_eq!(
+            answer(&declined, &[KeyCode::Esc]),
+            "MCP server proj was not started."
+        );
+        assert!(declined.mcp_questions().is_empty());
+        declined
+            .mcp
+            .as_ref()
+            .unwrap()
+            .wait_ready(&CancelToken::new())
+            .unwrap();
+        assert_eq!(
+            polybius::chat::mcp_command(&declined, "list"),
+            "MCP servers:\n- proj: untrusted via stdio; 0 tools"
+        );
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        assert!(session_command("/new", "", &mut chat, &mut declined, None));
+        assert!(declined.mcp_questions().is_empty());
+        assert!(s.groups().is_empty(), "no server process was started");
+        declined.shut_down();
+
+        // "Start once": started for this run, also after /new; a new screen asks again.
+        let mut once = session_in();
+        assert_eq!(
+            answer(&once, &[KeyCode::Down, KeyCode::Enter]),
+            "Starting MCP server proj."
+        );
+        once.mcp
+            .as_ref()
+            .unwrap()
+            .wait_ready(&CancelToken::new())
+            .unwrap();
+        assert_eq!(s.groups().len(), 1);
+        once.set_mode(CollaborationMode::Guarded);
+        let driven = drive_in(
+            &once,
+            vec![
+                tool_step("call_1", "mcp__proj__echo", &json!({"text": "proj"})),
+                answer_step("Done."),
+            ],
+            Vec::new(),
+        );
+        assert_eq!(
+            tool_result(&driven.fetch, 1)["content"],
+            json!("echo: proj")
+        );
+        assert!(session_command("/new", "", &mut chat, &mut once, None));
+        assert!(once.mcp_questions().is_empty());
+        once.mcp
+            .as_ref()
+            .unwrap()
+            .wait_ready(&CancelToken::new())
+            .unwrap();
+        assert_eq!(
+            s.groups().len(),
+            2,
+            "started again after /new without a question"
+        );
+        let groups = s.groups();
+        once.shut_down();
+        assert_eq!(living(&groups), 0);
+        let asks_again = session_in();
+        assert_eq!(asks_again.mcp_questions().len(), 1);
+        asks_again.shut_down();
+
+        // "Always start in this project": stored; a restart starts it unasked.
+        let always = session_in();
+        assert_eq!(
+            answer(&always, &[KeyCode::Up, KeyCode::Enter]),
+            "Starting MCP server proj."
+        );
+        always
+            .mcp
+            .as_ref()
+            .unwrap()
+            .wait_ready(&CancelToken::new())
+            .unwrap();
+        always.shut_down();
+        let restarted = session_in();
+        assert!(restarted.mcp_questions().is_empty());
+        restarted
+            .mcp
+            .as_ref()
+            .unwrap()
+            .wait_ready(&CancelToken::new())
+            .unwrap();
+        assert_eq!(
+            polybius::chat::mcp_command(&restarted, "status"),
+            "MCP servers:\n- proj: connected via stdio; 2 tools"
+        );
+        restarted.shut_down();
+        assert_eq!(s.groups().len(), 4);
+
+        // A changed declaration asks again.
+        declare_in_workspace(&s, json!({"env": {"PROBE_FLAG": "1"}}));
+        let changed = session_in();
+        let questions = changed.mcp_questions();
+        assert_eq!(questions.len(), 1);
+        assert!(
+            questions[0]
+                .rows()
+                .contains(&"Environment: PROBE_FLAG".to_string())
+        );
+        assert_eq!(s.groups().len(), 4, "nothing started before the answer");
+        s.finish(&changed);
+    }
+
+    /// `/mcp` with the original's texts (lanes/t2/mcp_probe.ts M.*), the command in the list.
+    #[test]
+    fn the_mcp_command_answers_as_the_original() {
+        use polybius::chat::mcp_command;
+        let s = stand("command");
+        let missing = s.root.join("no-such-program").display().to_string();
+        s.declare(json!({"mine": s.server(json!({})), "gone": {"command": missing}}));
+        declare_in_workspace(&s, json!({}));
+        let session = s.session();
+        session
+            .mcp
+            .as_ref()
+            .unwrap()
+            .wait_ready(&CancelToken::new())
+            .unwrap();
+        let list = format!(
+            "MCP servers:\n- gone: failed via stdio; 0 tools (ENOENT: no such file or directory, posix_spawn '{missing}')\n- mine: connected via stdio; 2 tools\n- proj: untrusted via stdio; 0 tools"
+        );
+        for args in ["", "list", "status", "LIST"] {
+            assert_eq!(mcp_command(&session, args), list, "{args:?}");
+        }
+        assert_eq!(
+            mcp_command(&session, "disconnect mine"),
+            "MCP server mine: disconnected via stdio; 0 tools."
+        );
+        assert_eq!(
+            mcp_command(&session, "connect mine"),
+            "MCP server mine: connected via stdio; 2 tools."
+        );
+        assert_eq!(
+            mcp_command(&session, "connect nope"),
+            "Unable to connect MCP server nope: MCP server is not configured: nope"
+        );
+        assert_eq!(
+            mcp_command(&session, "disconnect nope"),
+            "MCP server is not connected: nope"
+        );
+        let usage = "Usage: /mcp [list|status|connect <server>|disconnect <server>]";
+        assert_eq!(mcp_command(&session, "bogus"), usage);
+        assert_eq!(mcp_command(&session, "connect"), usage);
+        // `connect` of a waiting workspace server starts it once (the user named it).
+        assert_eq!(
+            mcp_command(&session, "connect proj"),
+            "MCP server proj: connected via stdio; 2 tools."
+        );
+        assert!(session.mcp_questions().is_empty());
+        assert_eq!(
+            mcp_command(&ChatSession::new(s.work.to_str().unwrap()), "list"),
+            "MCP is not available in this client."
+        );
+        let listed = polybius::chat_view::COMMANDS
+            .iter()
+            .find(|(name, _)| *name == "/mcp")
+            .expect("/mcp in the command list");
+        let summary = polybius::chat_mcp::MCP_HELP_LINE
+            .split_once("  ")
+            .unwrap()
+            .1;
+        assert!(listed.1.starts_with(summary), "{}", listed.1);
+        s.finish(&session);
+    }
 }

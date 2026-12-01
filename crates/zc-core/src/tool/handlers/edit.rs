@@ -11,7 +11,8 @@
 //!
 //! Not carried: `stampMemoryOriginSessionId` (memory files under the session's memory root,
 //! which the chat screen does not set), the execution telemetry (a non-enumerable `perf` that no
-//! model text or display reads), and the read-state metadata recorder (the context has none).
+//! model text or display reads). The edited file's read-file state goes to the context's
+//! `record_read_file_state_metadata` (none: nothing is recorded).
 
 use std::sync::Arc;
 
@@ -42,6 +43,7 @@ use crate::tool::edit_matchers::{
     normalize_replacement_for_match, preserve_quote_style,
 };
 use crate::tool::handlers::read::{create_read_trace, find_similar_filename};
+use crate::tool::handlers::write::record_read_file_state_metadata;
 use crate::tool::path_normalization::ToolPathPlatform;
 use crate::tool::path_policy::{
     ToolPathOperation, ToolWorkspacePathOptions, resolve_workspace_path,
@@ -49,6 +51,7 @@ use crate::tool::path_policy::{
 use crate::tool::read_file_state::{
     create_read_file_state_key, find_editable_read_file_state, normalize_read_file_state_mtime_ms,
 };
+use crate::tool::read_file_state_metadata::PersistedReadFileStateTool;
 use crate::tool::types::{
     ReadFileStateEntry, ReadFileStateMap, ReadFileStateTool, ToolEntry, ToolError,
     ToolExecutionContext, ToolHandlerFailure, ToolMetadata,
@@ -571,7 +574,7 @@ fn write_edit_result(
             &context.cancel,
         )
         .map_err(file_system_failure)?;
-    if let Some(state) = &context.read_file_state {
+    let entry = context.read_file_state.as_ref().map(|state| {
         update_read_file_state_after_edit(
             &mut state
                 .lock()
@@ -579,8 +582,9 @@ fn write_edit_result(
             edit.file_path,
             &edit.new_content,
             write_result.revision.as_ref(),
-        );
-    }
+        )
+    });
+    record_read_file_state_metadata(context, entry.as_ref(), PersistedReadFileStateTool::Edit);
     let structured_patch: Vec<DiffHunk> =
         create_structured_patch(edit.input_file_path, &edit.new_content, &edit.original_file)
             .into_iter()
@@ -616,7 +620,7 @@ fn update_read_file_state_after_edit(
     file_path: &str,
     content: &str,
     revision: Option<&FileSystemRevision>,
-) {
+) -> ReadFileStateEntry {
     let entry = ReadFileStateEntry {
         path: file_path.to_string(),
         content: content.to_string(),
@@ -637,8 +641,9 @@ fn update_read_file_state_after_edit(
     };
     read_file_state.set(
         create_read_file_state_key(file_path, Some(1), None, ToolPathPlatform::Posix),
-        entry,
+        entry.clone(),
     );
+    entry
 }
 
 /// Non-overlapping occurrences of `needle` (`indexOf` from the end of the previous one).

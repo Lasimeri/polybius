@@ -751,6 +751,14 @@ fn run_child(
         child.reminder_history = earlier.session.reminder_history.clone();
     }
     let mut tools = ChatTools::new(child.clone());
+    // R26: the parent's MCP tools, borrowed (`resolveSubagentToolAllowlist`: a profile that
+    // inherits the available tools gets them all, a profile with its own list only those it
+    // names, built-in Explore none); `host.tool_names` holds the ones the parent's turn offers.
+    if let Some(mcp) = &child.mcp {
+        for entry in mcp.tool_entries() {
+            tools.register(entry);
+        }
+    }
     tools.retain(&child_tool_names(&host.tool_names, profile));
     // BRIEF-11 (R20 item 6): the child of a saved session is saved: its session row
     // (`subagent_child` under the parent, agent `zcode-<type>`; a resumed child keeps its row),
@@ -801,6 +809,7 @@ fn run_child(
             }
         }
     }
+    let resumed = earlier.is_some();
     let messages = match earlier {
         // The resumed run's prompt is the coordinator's message as a plain user message
         // (`coordinator_input`) after the earlier conversation (lanes/t3/send_message_probe.ts
@@ -827,6 +836,18 @@ fn run_child(
             &request.trace,
         );
     }
+    // The context prefix a compaction keeps: a fresh child's request is its prefix and its
+    // prompt; a resumed one keeps its leading system messages (its earlier conversation does not
+    // record where its prefix ended).
+    let prefix_len = if resumed {
+        messages
+            .iter()
+            .take_while(|message| matches!(message, ModelMessage::System { .. }))
+            .count()
+    } else {
+        messages.len().saturating_sub(1)
+    };
+    tools.set_prefix_len(prefix_len);
     let (tx, rx) = mailbox();
     let (end, record) = run_child_turn(TurnSpec {
         turn: host.turn,
@@ -1357,7 +1378,9 @@ impl ScreenSubagentPort {
             .child(&loaded.info.id, &request.working_directory);
         let tools = ChatTools::new(session.clone());
         let mut chat = Conversation::new(Some(self.host.model.clone()), None);
-        chat.restore(&loaded.items, |call| tools.new_call(call));
+        chat.restore(&loaded.items, &loaded.compactions, |call| {
+            tools.new_call(call)
+        });
         session.extend_reminder_history(chat.reminder_entries());
         let mut conversation = child_request(
             &session,

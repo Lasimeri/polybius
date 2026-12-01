@@ -37,13 +37,17 @@ use zc_tui::app_model::ApprovalPrompt;
 use zc_tui::app_permission::apply_approval_queue_update;
 
 use crate::chat_agent::{
-    CompactCall, CompactOutcome, CompactTrigger, TurnInput, TurnSpec, compact,
-    compact_not_built_text, spawn_notice_turn, spawn_subagent_message_turn, spawn_turn,
+    TurnInput, TurnSpec, spawn_compact_command, spawn_notice_turn, spawn_subagent_message_turn,
+    spawn_turn,
 };
 use crate::chat_approval::{self, ApprovalEvent, ScreenPrompter};
-use crate::chat_client::{Endpoint, NetEvent, Sampling, TurnEnd, fetch_models, spawn_models};
+use crate::chat_client::{
+    CompactionEvent, Endpoint, NetEvent, Sampling, TurnEnd, fetch_models, spawn_models,
+};
 use crate::chat_compact;
+use crate::chat_compact::{AUTO_COMPACT_DEFAULT, AutoCompact};
 use crate::chat_home;
+use crate::chat_mcp;
 use crate::chat_memory::Memory;
 use crate::chat_parts::ReminderPart;
 use crate::chat_session::{self, ChatSession, PrefixInput, QueuedTicket, TitleTransport};
@@ -105,6 +109,10 @@ pub struct ChatOptions {
     /// `--context-window N` / `POLYBIUS_CONTEXT_WINDOW=N` (R23b, D6.1): the window in tokens the
     /// screen works against instead of the server's.
     pub context_window: Option<u64>,
+    /// `--auto-compact 75|80|90|95|off` / `POLYBIUS_AUTO_COMPACT` (R27, the user's order): the
+    /// automatic compaction setting for this run; it wins over the project's stored setting and
+    /// is not stored. `None`: the stored one, else 95.
+    pub auto_compact: Option<AutoCompact>,
 }
 
 /// `--resume` or `--continue` with saving switched off (the screen's own text).
@@ -348,10 +356,12 @@ pub fn turn_instructions(
 pub const USAGE: &str = "usage: polybius chat [--base-url URL] [--model ID] [--system TEXT] \
 [--temperature N] [--top-p N] [--max-tokens N] [--theme dark|light] [--thinking shown|folded] \
 [--mode build|edit|plan|yolo|guarded] [--yolo] [--no-memory] [--no-home-file] [--check] \
-[--resume ID] [--continue|-c] [--no-save] [--context-window N]\n\
+[--resume ID] [--continue|-c] [--no-save] [--context-window N] [--auto-compact 75|80|90|95|off]\n\
 environment: POLYBIUS_BASE_URL, POLYBIUS_MODEL, POLYBIUS_SYSTEM, POLYBIUS_API_KEY, POLYBIUS_MODE,\n\
-POLYBIUS_MEMORY=off, POLYBIUS_SAVE=off, POLYBIUS_CONTEXT_WINDOW=N\n\
+POLYBIUS_MEMORY=off, POLYBIUS_SAVE=off, POLYBIUS_CONTEXT_WINDOW=N, POLYBIUS_AUTO_COMPACT=95\n\
 --context-window N: the context window in tokens, instead of the one the server reports\n\
+--auto-compact: compact automatically at 75, 80, 90 or 95 (default) percent of the window, or off\n\
+(off: a full context stops the request; /compact still works; /autocompact changes it on the screen)\n\
 sessions are saved in ZCodium's database (~/.zcodium/cli/db/db.sqlite, ZCODE_ variables move it);\n\
 --resume ID reopens one, --continue the newest of this directory; --no-save: nothing is saved in this run\n\
 --yolo (also f5 and /yolo on the screen): tool calls run without asking, dangerous commands still ask\n\
@@ -391,6 +401,13 @@ pub fn parse_args(
         Some(value) => Some(
             chat_compact::parse_context_window_option(&value)
                 .map_err(|error| format!("POLYBIUS_CONTEXT_WINDOW: {error}"))?,
+        ),
+        None => None,
+    };
+    let mut auto_compact = match set("POLYBIUS_AUTO_COMPACT") {
+        Some(value) => Some(
+            chat_compact::parse_auto_compact(&value)
+                .map_err(|error| format!("POLYBIUS_AUTO_COMPACT: {error}"))?,
         ),
         None => None,
     };
@@ -444,6 +461,12 @@ pub fn parse_args(
             "--context-window" => {
                 context_window = Some(chat_compact::parse_context_window_option(&value()?)?);
             }
+            "--auto-compact" => {
+                auto_compact = Some(
+                    chat_compact::parse_auto_compact(&value()?)
+                        .map_err(|error| format!("--auto-compact: {error}"))?,
+                );
+            }
             _ => return Err(format!("unknown argument {flag:?}\n{USAGE}")),
         }
     }
@@ -471,6 +494,7 @@ pub fn parse_args(
         continue_session,
         save,
         context_window,
+        auto_compact,
     })
 }
 
@@ -592,7 +616,9 @@ pub fn reopen_session(
     chat.clear();
     session.reopen(&loaded.info.id);
     let tools = ChatTools::new(session.clone());
-    chat.restore(&loaded.items, |call| tools.new_call(call));
+    chat.restore(&loaded.items, &loaded.compactions, |call| {
+        tools.new_call(call)
+    });
     chat.todos = loaded.todos.clone();
     if let Some((mode, plan_enabled)) = loaded.mode {
         session.restore_mode(mode, plan_enabled);
@@ -604,6 +630,8 @@ pub fn reopen_session(
         session.record_agent_listing(delta);
     }
     session.extend_reminder_history(chat.reminder_entries());
+    // R20 item 8: what the model had read, so that an Edit of an unchanged file needs no Read.
+    session.restore_read_file_state(loaded);
     chat_store::format_resume_result(&loaded.info.id, &loaded.info.directory, &loaded.counts)
 }
 
@@ -680,6 +708,35 @@ pub fn session_command(
         _ => return false,
     }
     true
+}
+
+/// `/mcp [list|status|connect <server>|disconnect <server>]` (R26 item 5; cli command-center
+/// handlers/mcp.ts): the answer of the session's servers with the original's texts, or `MCP is
+/// not available in this client.` for a session without MCP. `connect` waits until the server
+/// answered or failed: the screen calls this on a thread of its own.
+pub fn mcp_command(session: &ChatSession, args: &str) -> String {
+    match &session.mcp {
+        Some(mcp) => mcp.command(args),
+        None => chat_mcp::MCP_NOT_AVAILABLE.to_string(),
+    }
+}
+
+/// A key while the question about a workspace-declared MCP server is open (R26 item 4, decision
+/// O2): `None` when no question is open (the key is not its); `Some(None)` when the key only
+/// moved the selection (or did nothing); `Some(Some(notice))` when it answered the first
+/// question (`choice` goes back to "Do not start" for the next one). Start once and always
+/// start connect the server on a thread; its tools come with the next turn.
+pub fn mcp_question_key(
+    session: &ChatSession,
+    key: &KeyEvent,
+    choice: &mut usize,
+) -> Option<Option<String>> {
+    let question = session.mcp_questions().into_iter().next()?;
+    let Some(answer) = chat_approval::mcp_question_key(key, choice) else {
+        return Some(None);
+    };
+    *choice = chat_approval::MCP_QUESTION_DEFAULT;
+    Some(Some(session.answer_mcp(&question.name, answer)))
 }
 
 /// `/rewind` or `/fork` while the run saves nothing (the screen's own text, one line):
@@ -849,15 +906,23 @@ pub fn checkpoint_command(
     }
     // The control turn (`executeRewindCommand`): its own turn in the session, no model call.
     let mut recorder = store.begin_turn(&session.session_id);
-    let answer = match &request {
-        RewindRequest::Status => Ok(store.rewind_status(&session.session_id)),
-        RewindRequest::Fork(target) => store
-            .fork_from_checkpoint(&facts, target.as_deref())
-            .map(|answer| answer.text),
-        RewindRequest::Apply(target) => recorder.rewind(&facts, target.as_deref()),
-        // Answered above without a turn.
-        RewindRequest::Message => Err(MESSAGE_REWIND_NOT_PORTED.to_string()),
-    };
+    // R24: a rewind hands back the notice it saved (Some only when it rewound).
+    let mut notice: Option<String> = None;
+    let answer =
+        match &request {
+            RewindRequest::Status => Ok(store.rewind_status(&session.session_id)),
+            RewindRequest::Fork(target) => store
+                .fork_from_checkpoint(&facts, target.as_deref())
+                .map(|answer| answer.text),
+            RewindRequest::Apply(target) => recorder
+                .rewind_with_notice(&facts, target.as_deref())
+                .map(|answer| {
+                    notice = answer.notice;
+                    answer.text
+                }),
+            // Answered above without a turn.
+            RewindRequest::Message => Err(MESSAGE_REWIND_NOT_PORTED.to_string()),
+        };
     let outcome = match &answer {
         Ok(_) => TurnOutcome::Completed,
         Err(text) => TurnOutcome::Failed(text.clone()),
@@ -865,8 +930,8 @@ pub fn checkpoint_command(
     let ended = recorder.turn_ended(outcome);
     match answer {
         Ok(text) => {
-            if matches!(request, RewindRequest::Apply(_)) && text.starts_with(REWOUND_PREFIX) {
-                take_rewind_notice(chat, session, &store);
+            if let Some(body) = notice {
+                rewind_notice(chat, session, body);
             }
             chat.notice(text, false);
         }
@@ -878,72 +943,183 @@ pub fn checkpoint_command(
     true
 }
 
-/// The start of a rewind answer whose rewind wrote its notice (`rewindWorkspaceToCheckpoint`).
-const REWOUND_PREFIX: &str = "Rewound workspace to checkpoint ";
-
-/// The rewind notice the store has just saved, read back from the session (its newest
-/// `rewind` reminder) into the conversation and the reminder history, as a reopen restores it.
-fn take_rewind_notice(chat: &mut Conversation, session: &ChatSession, store: &ScreenStore) {
-    let Ok(loaded) = store.load(&session.session_id) else {
-        return;
+/// The rewind notice the store has just saved, into the conversation (the model reads it with
+/// the next request) and the reminder history, as a reopen restores it.
+fn rewind_notice(chat: &mut Conversation, session: &ChatSession, body: String) {
+    let reminder = ReminderPart {
+        source: "rewind".to_string(),
+        body,
     };
-    let notice = loaded.items.iter().rev().find_map(|item| match item {
-        chat_store::RestoredItem::Reply(reply) => {
-            reply.parts.iter().rev().find_map(|part| match part {
-                chat_store::RestoredPart::Reminder { source, body } if source == "rewind" => {
-                    Some(body.clone())
-                }
-                _ => None,
-            })
-        }
-        _ => None,
-    });
-    if let Some(body) = notice {
-        let reminder = ReminderPart {
-            source: "rewind".to_string(),
-            body,
-        };
-        let entry = reminder.history_entry();
-        if chat.model_notice(reminder) {
-            session.extend_reminder_history(vec![entry]);
-        }
+    let entry = reminder.history_entry();
+    if chat.model_notice(reminder) {
+        session.extend_reminder_history(vec![entry]);
     }
 }
 
-/// The `--mode` value as the original CLI reads it (`run.ts`): build, edit, plan, yolo or
-/// guarded, with its error text for anything else.
-/// `/compact [instructions]` and `/compress` while no turn runs (R23b part A; app-submit.ts
-/// `submitIdleTurn` with a compact command): no message row, a running separator row with the
-/// command (`compactCommandFromText`), then THE compaction (`chat_agent::compact`) over the
-/// history the next request would carry (`prefix`, then the conversation). While it is not
-/// built the row fails with the reason (`failLatestStartedCompactTimeline`) and the reason is
-/// the error line (the original's `setLastError`). `None` for any other line; else how the
-/// command turn ended (a queue behind it is held as after a failed turn).
-pub fn compact_command(
-    line: &str,
+/// The automatic compaction setting at start (R27, R28): `--auto-compact` or
+/// `POLYBIUS_AUTO_COMPACT` when given (not stored), else the project's stored setting (the
+/// last `/autocompact VALUE` there while saving), else 95.
+pub fn apply_start_auto_compact(
     chat: &mut Conversation,
     session: &ChatSession,
+    options: &ChatOptions,
+) {
+    let setting = options
+        .auto_compact
+        .or_else(|| {
+            session
+                .store
+                .as_ref()
+                .and_then(|store| store.project_auto_compact(&session.working_directory))
+        })
+        .unwrap_or(AUTO_COMPACT_DEFAULT);
+    chat.auto_compact = Some(setting);
+    session.set_auto_compact(setting);
+}
+
+/// `/autocompact [75|80|90|95|off]` (R27, the screen's own command; the user's order replaces
+/// the original's threshold formula): bare, the setting, the window, the threshold and the
+/// context in use; with a value, the new setting and its threshold in one line. A value that is
+/// none of these is an error with lane t2's text. While the screen saves, the setting is stored
+/// for the project (R28; a failed write is the store's error, the setting holds for the run);
+/// without saving it lasts for this run and the answer says so. New and reopened sessions and
+/// subagents keep it.
+pub fn auto_compact_command(
+    argument: &str,
+    chat: &mut Conversation,
+    session: &ChatSession,
+) -> Result<String, String> {
+    session.set_server_context_window(chat.server_context_window());
+    let window = session.context_window();
+    let full = chat_compact::context_full_limit(window);
+    if !argument.trim().is_empty() {
+        let setting = chat_compact::parse_auto_compact(argument)?;
+        chat.auto_compact = Some(setting);
+        session.set_auto_compact(setting);
+        let stored = match &session.store {
+            Some(store) if store.saving() => {
+                store.save_project_auto_compact(&session.working_directory, setting)?;
+                ""
+            }
+            _ => " Kept for this run.",
+        };
+        let label = chat_compact::auto_compact_label(setting);
+        return Ok(match session.compaction().auto_threshold() {
+            Some(threshold) => format!(
+                "Automatic compaction at {label}: from {} tokens of the {}-token window.{stored}",
+                grouped(threshold),
+                grouped(window)
+            ),
+            None => format!(
+                "Automatic compaction is off: a context of {} of {} tokens stops the request; /compact still works.{stored}",
+                grouped(full),
+                grouped(window)
+            ),
+        });
+    }
+    let setting = session.auto_compact();
+    let label = chat_compact::auto_compact_label(setting);
+    let used = chat.context_tokens().map_or_else(
+        || "none measured yet".to_string(),
+        |tokens| format!("{} tokens", grouped(tokens)),
+    );
+    Ok(match session.compaction().auto_threshold() {
+        Some(threshold) => format!(
+            "Automatic compaction: {label} of the {}-token window, at {} tokens. Context in use: {used}. /autocompact 75|80|90|95|off changes it.",
+            grouped(window),
+            grouped(threshold)
+        ),
+        None => format!(
+            "Automatic compaction: off. Window {} tokens; a context of {} tokens stops the request. Context in use: {used}. /autocompact 75|80|90|95|off changes it.",
+            grouped(window),
+            grouped(full)
+        ),
+    })
+}
+
+/// `204800` as `204,800`.
+fn grouped(value: u64) -> String {
+    let digits = value.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+/// `/permissions [remove <tool>]` (the screen's own command: the original's terminal program
+/// has none for a project's rules): lists the tools "Always allow in this project" granted (the
+/// stored ones when the screen saves), or takes one back (`ChatSession::remove_project_grant`).
+pub fn permissions_command(argument: &str, session: &ChatSession) -> String {
+    let saving = session.store.is_some();
+    let words: Vec<&str> = argument.split_whitespace().collect();
+    match words.as_slice() {
+        [] => {
+            let grants = session.project_tool_grants();
+            let mut text = if grants.is_empty() {
+                "No tool is allowed in this project without asking.".to_string()
+            } else {
+                format!(
+                    "Allowed in this project without asking (dangerous commands still ask): {}. \
+                     /permissions remove <tool> takes one back.",
+                    grants.join(", ")
+                )
+            };
+            if !saving {
+                text.push_str(" Saving is off: grants last for this run only.");
+            }
+            text
+        }
+        ["remove", tool] => match session.remove_project_grant(tool) {
+            Ok(true) => format!("Removed {tool}: it asks again in this project."),
+            Ok(false) => format!("{tool} is not allowed in this project."),
+            Err(error) => format!("Could not remove {tool}: {error}"),
+        },
+        _ => "Usage: /permissions, or /permissions remove <tool>".to_string(),
+    }
+}
+
+/// The line `/compact` answers when no model is selected (the screen's own: the summary request
+/// needs one).
+pub const COMPACT_NEEDS_A_MODEL: &str = "/compact needs a model: none is selected.";
+
+/// A `/compact` command turn to run ([`begin_compact_command`] opened its entry).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CompactCommand {
+    /// The line as typed (the session row's title when it is the first input).
+    pub line: String,
+    /// The trimmed instructions.
+    pub instructions: Option<String>,
+    /// The messages the next request would carry: the prefix, then the conversation.
+    pub messages: Vec<ModelMessage>,
+    /// How many of `messages` are the prefix.
+    pub prefix_len: usize,
+}
+
+/// `/compact [instructions]` and `/compress` while no turn runs (R23b; app-submit.ts
+/// `submitIdleTurn` with a compact command): no message row, a running separator row with the
+/// command (`compactCommandFromText`), and the command turn to run
+/// (`chat_agent::run_compact_command`) over the history the next request would carry
+/// (`prefix`, then the conversation). `None` for any other line.
+pub fn begin_compact_command(
+    line: &str,
+    chat: &mut Conversation,
     prefix: &[ModelMessage],
-) -> Option<TurnEnd> {
+) -> Option<CompactCommand> {
     let instructions = chat_compact::parse_compact_command(line)?;
     let command = compact_command_from_text(line).unwrap_or_else(|| "/compact".to_string());
     chat.begin_compaction(&command);
-    let mut history = prefix.to_vec();
-    history.extend(chat.history_messages());
-    let trigger = CompactTrigger::Manual { instructions };
-    let outcome = compact(CompactCall {
-        session,
-        trigger: trigger.clone(),
-        history: &history,
-    });
-    match outcome {
-        CompactOutcome::NotBuilt => {
-            let reason = compact_not_built_text(&trigger, session.context_window());
-            chat.fail_compaction(&reason);
-            chat.notice(reason.clone(), true);
-            Some(TurnEnd::Failed(reason))
-        }
-    }
+    let mut messages = prefix.to_vec();
+    messages.extend(chat.history_messages());
+    Some(CompactCommand {
+        line: line.to_string(),
+        instructions,
+        messages,
+        prefix_len: prefix.len(),
+    })
 }
 
 fn parse_mode(value: &str) -> Result<CollaborationMode, String> {
@@ -1130,8 +1306,17 @@ struct App {
     busy_placeholder: bool,
     /// The ledger rows of the queued prompts, in the order of `ui.queued` (R20 item 9).
     queue_tickets: Vec<Option<QueuedTicket>>,
+    /// When the sidebar's MCP section was last taken from the servers (R26 item 6).
+    mcp_polled: Option<Instant>,
+    /// The selected answer of the open MCP server question (R26 item 4).
+    mcp_choice: usize,
     dirty: bool,
 }
+
+/// How often the sidebar's MCP section is taken again. A DELIBERATE DIFFERENCE from the
+/// original's 5,000 ms (app-mcp-status.ts): the screen asks its own servers in memory, so a
+/// server that finished connecting shows within a second.
+const MCP_POLL: Duration = Duration::from_millis(1_000);
 
 impl App {
     fn new(options: ChatOptions, terminal: Terminal, start: StartStore) -> App {
@@ -1181,12 +1366,20 @@ impl App {
         // R23b: `--context-window` wins over the server's window (sidebar, meter, compaction).
         chat.context_window_option = options.context_window;
         session.set_context_window_option(options.context_window);
+        apply_start_auto_compact(&mut chat, &session, &options);
         install_notice_wake(&session, &tx);
         let tools = ChatTools::new(session.clone()).names();
         // `--resume` / `--continue`: the saved conversation, before the first draw.
         if let Some(loaded) = &start.loaded {
             let text = reopen_session(&mut chat, &mut session, loaded);
             chat.notice(text, false);
+        }
+        // R26 item 1: the MCP servers of the user's file and the project's files (decision O1),
+        // after a reopen so that they start once; they connect on their own threads and the
+        // first request waits for them. An invalid declaration is one dim notice.
+        let home = std::env::var("HOME").ok();
+        for notice in session.start_mcp(home.as_deref(), std::env::vars().collect()) {
+            chat.notice(notice, false);
         }
         App {
             options,
@@ -1219,6 +1412,8 @@ impl App {
             turn_end: None,
             busy_placeholder: false,
             queue_tickets: Vec::new(),
+            mcp_polled: None,
+            mcp_choice: chat_approval::MCP_QUESTION_DEFAULT,
             dirty: true,
         }
     }
@@ -1236,11 +1431,26 @@ impl App {
                     other => {
                         // Notices queued while the turn ran and not taken by its requests are
                         // delivered after its end; the queue takes its next step.
-                        if let NetEvent::Ended { end, .. } = &other {
+                        if let NetEvent::Ended { end, .. }
+                        | NetEvent::Compaction(CompactionEvent::Ended { end, .. }) = &other
+                        {
                             self.notice_due = true;
                             self.turn_end = Some(end.clone());
                         }
                         self.dirty |= self.chat.apply(other);
+                        // R27's guard handed the turn's prompt back: into the input box, in
+                        // front of what was typed meanwhile.
+                        if let Some(prompt) = self.chat.returned_prompt.take() {
+                            let typed = self.composer.text();
+                            let text = if typed.is_empty() {
+                                prompt
+                            } else {
+                                format!("{prompt}\n{typed}")
+                            };
+                            self.composer.set_text(&text);
+                            self.composer.move_buffer_end(false);
+                            self.history.reset();
+                        }
                     }
                 }
             }
@@ -1387,6 +1597,20 @@ impl App {
             self.ui.flash = None;
             self.dirty = true;
         }
+        // R26 item 6: the MCP section follows the servers' states.
+        if self.mcp_polled.is_none_or(|at| at.elapsed() >= MCP_POLL) {
+            self.mcp_polled = Some(Instant::now());
+            let lines = self
+                .session
+                .mcp
+                .as_ref()
+                .map(|mcp| mcp.sidebar_lines())
+                .unwrap_or_default();
+            if lines != self.ui.mcp {
+                self.ui.mcp = lines;
+                self.dirty = true;
+            }
+        }
     }
 
     fn flash(&mut self, text: impl Into<String>) {
@@ -1419,6 +1643,16 @@ impl App {
                 self.approval_status.clone(),
             )
         });
+        // R26 item 4: a workspace server's question, while no tool call waits for the user.
+        if self.ui.panel.is_none() {
+            self.ui.panel = self.session.mcp_questions().first().map(|question| {
+                chat_approval::mcp_question_panel(
+                    question,
+                    self.mcp_choice,
+                    panel_content_width(cols, self.ui.sidebar),
+                )
+            });
+        }
         let host = self.options.endpoint.host().to_string();
         let tree_of = |app: &App| {
             let frame = Frame {
@@ -1471,6 +1705,8 @@ impl App {
                 chat_approval::plan_review_paste(&mut self.approvals, &text);
                 Ok(Flow::Continue)
             }
+            // The MCP server question hides the input box too.
+            Event::Paste(_) if !self.session.mcp_questions().is_empty() => Ok(Flow::Continue),
             Event::Paste(text) => {
                 self.composer.handle_paste(&text);
                 self.history.reset();
@@ -1531,6 +1767,17 @@ impl App {
     fn key(&mut self, key: KeyEvent) -> Result<Flow, String> {
         if !self.approvals.is_empty() {
             self.approval_key(&key);
+            return Ok(Flow::Continue);
+        }
+        // R26 item 4: while a workspace server's question is open every key is its (as the
+        // approval panel's); the answer is a notice, a started server's tools come with the
+        // next turn.
+        if let Some(answered) = mcp_question_key(&self.session, &key, &mut self.mcp_choice) {
+            if let Some(text) = answered {
+                self.chat.notice(text, false);
+                self.mcp_polled = None;
+                self.follow_tail();
+            }
             return Ok(Flow::Continue);
         }
         // Shift+Tab cycles the permission mode (`isModeSwitchKey`): plan, build, guarded, yolo.
@@ -1765,7 +2012,8 @@ impl App {
             tools.names(),
         );
         let (turn, messages) = self.chat.begin_turn(text, &prefix);
-        self.launch(TurnInput::Prompt, turn, messages, model, tools);
+        let opened = (turn, messages, prefix.len());
+        self.launch(TurnInput::Prompt, opened, model, tools);
     }
 
     /// The queue's step after a turn (`queue_after_turn`): the next queued prompt starts, or a
@@ -1783,9 +2031,7 @@ impl App {
             // A queued `/compact` runs as its command turn; what is queued behind it follows that
             // turn's end.
             QueueStep::Start(text) if chat_compact::parse_compact_command(&text).is_some() => {
-                if let Some(end) = self.run_compact(&text) {
-                    self.after_turn(&end);
-                }
+                self.run_compact(&text);
             }
             QueueStep::Start(text) => self.start_turn(&text),
             QueueStep::Restore(text) => {
@@ -1808,32 +2054,41 @@ impl App {
         let names = tools.names();
         let home_path = self.home_path.clone();
         let session = &self.session;
+        let mut prefix_len = 0;
         // A subagent's response first, one per turn; the notices after it (the next delivery
         // comes at that turn's end).
         if let Some((turn, messages)) =
             begin_idle_subagent_message_turn(&mut self.chat, session, |chat| {
-                turn_prefix(chat, home_path.as_deref(), session, &model, names.clone())
+                let prefix =
+                    turn_prefix(chat, home_path.as_deref(), session, &model, names.clone());
+                prefix_len = prefix.len();
+                prefix
             })
         {
-            self.launch(TurnInput::SubagentMessage, turn, messages, model, tools);
+            let opened = (turn, messages, prefix_len);
+            self.launch(TurnInput::SubagentMessage, opened, model, tools);
             self.dirty = true;
             return;
         }
         let started = begin_idle_notice_turn(&mut self.chat, session, |chat| {
-            turn_prefix(chat, home_path.as_deref(), session, &model, names)
+            let prefix = turn_prefix(chat, home_path.as_deref(), session, &model, names);
+            prefix_len = prefix.len();
+            prefix
         });
         if let Some((turn, messages)) = started {
-            self.launch(TurnInput::TaskNotice, turn, messages, model, tools);
+            let opened = (turn, messages, prefix_len);
+            self.launch(TurnInput::TaskNotice, opened, model, tools);
             self.dirty = true;
         }
     }
 
-    /// Spawns the turn `chat` has just opened, with the screen's permission requester.
+    /// Spawns the turn `chat` has just opened (`opened`: its number, the messages of its first
+    /// request and how many of them are the context prefix), with the screen's permission
+    /// requester.
     fn launch(
         &mut self,
         input: TurnInput,
-        turn: u64,
-        messages: Vec<ModelMessage>,
+        (turn, messages, prefix_len): (u64, Vec<ModelMessage>, usize),
         model: String,
         mut tools: ChatTools,
     ) {
@@ -1844,7 +2099,9 @@ impl App {
         )));
         // A subagent whose profile injects the user's instructions gets the turn's.
         tools.set_user_instructions(turn_instructions(&self.chat, self.home_path.as_deref()));
-        // R23b: the compaction check works against the window of the turn's model.
+        // R23b: a compaction keeps the prefix; the check works against the window of the
+        // turn's model.
+        tools.set_prefix_len(prefix_len);
         self.session
             .set_server_context_window(self.chat.server_context_window());
         let cancel = CancelToken::new();
@@ -1882,26 +2139,45 @@ impl App {
         self.run_compact(line);
     }
 
-    /// Runs a compact command now ([`compact_command`]); returns how its command turn ended.
-    fn run_compact(&mut self, line: &str) -> Option<TurnEnd> {
-        let prefix = match self.chat.model.clone() {
-            Some(model) => {
-                let names = ChatTools::new(self.session.clone()).names();
-                turn_prefix(
-                    &self.chat,
-                    self.home_path.as_deref(),
-                    &self.session,
-                    &model,
-                    names,
-                )
-            }
-            None => Vec::new(),
+    /// Starts a compact command turn now ([`begin_compact_command`], then
+    /// `chat_agent::spawn_compact_command` on its own thread; Escape stops it, its end comes
+    /// back as [`CompactionEvent::Ended`]).
+    fn run_compact(&mut self, line: &str) {
+        let Some(model) = self.chat.model.clone() else {
+            self.chat.notice(COMPACT_NEEDS_A_MODEL, true);
+            return;
         };
+        let mut tools = ChatTools::new(self.session.clone());
+        let prefix = turn_prefix(
+            &self.chat,
+            self.home_path.as_deref(),
+            &self.session,
+            &model,
+            tools.names(),
+        );
+        let Some(command) = begin_compact_command(line, &mut self.chat, &prefix) else {
+            return;
+        };
+        tools.set_prefix_len(command.prefix_len);
         self.session
             .set_server_context_window(self.chat.server_context_window());
-        let end = compact_command(line, &mut self.chat, &self.session, &prefix);
+        let cancel = CancelToken::new();
+        let spec = TurnSpec {
+            turn: self.chat.turn,
+            endpoint: self.options.endpoint.clone(),
+            model,
+            sampling: self.options.sampling.clone(),
+            live_stats: false,
+            messages: command.messages,
+            tools,
+            fetch: None,
+            cancel: cancel.clone(),
+            tx: self.tx.clone(),
+        };
+        spawn_compact_command(spec, command.line, command.instructions);
+        self.cancel = Some(cancel);
+        self.turn_started = Some(Instant::now());
         self.follow_tail();
-        end
     }
 
     fn command(&mut self, line: &str) -> Result<Flow, String> {
@@ -1925,14 +2201,33 @@ impl App {
                 );
                 self.follow_tail();
             }
+            "/permissions" => {
+                let text = permissions_command(argument, &self.session);
+                self.chat.notice(text, false);
+                self.follow_tail();
+            }
+            "/autocompact" => {
+                match auto_compact_command(argument, &mut self.chat, &self.session) {
+                    Ok(text) => self.chat.notice(text, false),
+                    Err(text) => self.chat.notice(text, true),
+                }
+                self.follow_tail();
+            }
             "/rewind" | "/fork" => {
                 checkpoint_command(name, argument, &mut self.chat, &mut self.session);
                 self.follow_tail();
             }
             "/help" => {
                 let mut text = String::from("Commands:");
+                // The longest name (`/permissions`) and one space.
+                let width = COMMANDS
+                    .iter()
+                    .map(|(command, _)| command.len() + 1)
+                    .max()
+                    .unwrap_or(11)
+                    .max(11);
                 for (command, summary) in COMMANDS {
-                    text.push_str(&format!("\n  {command:<11}{summary}"));
+                    text.push_str(&format!("\n  {command:<width$}{summary}"));
                 }
                 text.push_str(
                     "\nKeys: enter sends, shift+enter or ctrl+j starts a new line, esc interrupts, \
@@ -1971,6 +2266,21 @@ with the command list open, up and down pick a command, tab fills it in, enter r
                         },
                     ));
                 }
+                self.follow_tail();
+            }
+            "/mcp" => {
+                // R26 item 5: `connect` waits for the server's answer, so the command runs on
+                // its own thread and its answer comes back as a notice (as `/memory`).
+                let session = self.session.clone();
+                let tx = self.tx.clone();
+                let args = argument.to_string();
+                drop(zc_rt::registry::spawn("polybius-mcp-command", move || {
+                    let _ = tx.send(NetEvent::Notice {
+                        text: mcp_command(&session, &args),
+                        error: false,
+                    });
+                }));
+                self.mcp_polled = None;
                 self.follow_tail();
             }
             "/yolo" => {

@@ -26,6 +26,7 @@ use zc_tui::app_queued_inputs::{QueuedInputPanel, queued_input_panel};
 use zc_tui::app_sidebar::{SidebarTone, todo_lines};
 
 use crate::chat_compact::separator_row;
+use crate::chat_mcp::{SidebarLine, SidebarTone as McpTone};
 use crate::chat_state::{Conversation, Item, Phase, Reply, compact_count, seconds};
 use crate::chat_subagent::{SubagentRow, SubagentRowStatus};
 use crate::chat_tool_view::reply_rows;
@@ -50,7 +51,7 @@ pub const SPINNER_FRAMES: [&str; 10] = [
 pub const SPINNER_FRAME_MS: u64 = 80;
 
 /// The slash commands of the chat screen: name and what it does.
-pub const COMMANDS: [(&str, &str); 17] = [
+pub const COMMANDS: [(&str, &str); 20] = [
     ("/clear", "start a new session (alias of /new)"),
     ("/model", "show the models, or switch: /model <id>"),
     (
@@ -86,9 +87,22 @@ pub const COMMANDS: [(&str, &str); 17] = [
     ),
     (
         "/compact",
-        "Compact the current conversation: /compact [instructions] (not built into this build yet)",
+        "Compact the current conversation: /compact [instructions]",
     ),
     ("/compress", "alias of /compact"),
+    (
+        "/autocompact",
+        "automatic compaction: show it, or set it: /autocompact 75|80|90|95|off",
+    ),
+    (
+        "/permissions",
+        "the tools always allowed in this project; /permissions remove TOOL takes one back",
+    ),
+    // R26 item 5: the original's summary (`chat_mcp::MCP_HELP_LINE`) and its arguments.
+    (
+        "/mcp",
+        "Show or manage MCP servers: /mcp [list|status|connect|disconnect]",
+    ),
     (
         "/memory",
         "the built-in memory: /memory, WORDS, search WORDS, all WORDS, sessions, remember TEXT, last",
@@ -136,6 +150,9 @@ pub struct Ui {
     /// Prompts sent with Enter while a turn runs, oldest first: the original's queue panel
     /// above the input box (`zc_tui::app_queued_inputs`).
     pub queued: Vec<String>,
+    /// R26 item 6: the lines of the sidebar's `MCP` section (`chat_mcp::McpSession::
+    /// sidebar_lines`); empty while the session has no MCP (the section is then left out).
+    pub mcp: Vec<SidebarLine>,
 }
 
 /// The queue panel of `queued` for an input box `inner` columns wide (the rows fit inside the
@@ -248,6 +265,7 @@ impl Default for Ui {
             mode: CollaborationMode::Build,
             memory: "off".to_string(),
             queued: Vec::new(),
+            mcp: Vec::new(),
         }
     }
 }
@@ -482,8 +500,8 @@ fn transcript(
                 );
                 out.push(Line::empty());
             }
-            Item::Compaction(timeline) => {
-                out.push(compaction_row(timeline, width, theme));
+            Item::Compaction(entry) => {
+                out.push(compaction_row(&entry.timeline, width, theme));
                 out.push(Line::empty());
             }
         }
@@ -1190,6 +1208,16 @@ pub fn context_label(chat: &Conversation) -> String {
     }
 }
 
+/// The sidebar's `compact` value (R27): the setting and its threshold in tokens, `95%
+/// (194.6K)`, or `off`.
+pub fn auto_compact_value(chat: &Conversation) -> String {
+    let label = crate::chat_compact::auto_compact_label(chat.auto_compact_setting());
+    match chat.auto_compact_threshold() {
+        Some(threshold) => format!("{label} ({})", compact_count(threshold)),
+        None => label,
+    }
+}
+
 /// What a streaming reply is doing: thinking, running a tool, waiting for the model's first
 /// text of the current step, or answering.
 pub fn reply_activity(reply: &Reply) -> &'static str {
@@ -1288,6 +1316,8 @@ fn sidebar(frame: &Frame<'_>) -> Node {
         ),
         text,
     ));
+    // R27: the automatic compaction setting and its threshold (`95% (194.6K)`, `off`).
+    lines.push(row("compact", auto_compact_value(chat), text));
     // The instruction file travels as the user's default instructions beside ZCodium's system
     // prompt; a custom system prompt replaces the prompt's body instead.
     let (label, value) = match (&chat.system, &chat.system_label) {
@@ -1359,6 +1389,30 @@ fn sidebar(frame: &Frame<'_>) -> Node {
                     (labels.ended)(i64::try_from(ended).unwrap_or(i64::MAX))
                 ),
                 muted,
+            ));
+        }
+    }
+
+    // R26 item 6: the original's MCP section (app-sidebar-mcp.tsx), after the subagents as
+    // there: the summary row, then the servers with their status colour.
+    if !frame.ui.mcp.is_empty() {
+        lines.push(Line::empty());
+        lines.push(Line::plain(
+            format!("\u{25bc} {}", copy.sidebar.sections.mcp),
+            text.bold(),
+        ));
+        for line in &frame.ui.mcp {
+            let role = match line.tone {
+                McpTone::Text => Role::Text,
+                McpTone::Muted => Role::TextMuted,
+                McpTone::Success => Role::Success,
+                McpTone::Accent => Role::Accent,
+                McpTone::Danger => Role::Error,
+                McpTone::Warning => Role::Warning,
+            };
+            lines.push(Line::plain(
+                wrap::truncate_with_ellipsis(&line.text, width),
+                theme.style(role),
             ));
         }
     }
@@ -2287,8 +2341,8 @@ mod tests {
         };
         let draw = |composer: &TextArea| draw_at(composer, 140);
         // At 110 columns (where the rows ran together): every description starts two columns
-        // after the longest mode command, `/mode guarded`; the `/` list's names take eleven
-        // columns (`/continue` and two spaces), a list without it nine (`/memory` and two).
+        // after the longest mode command, `/mode guarded`; the `/` list's names take fourteen
+        // columns (`/permissions` and two spaces), a list without it nine (`/memory` and two).
         let narrow = draw_at(&TextArea::with_text("/mode"), 110);
         for (name, description) in mode_suggestions("/mode") {
             let row = find(&narrow, name);
@@ -2299,7 +2353,7 @@ mod tests {
         let commands = draw_at(&TextArea::with_text("/"), 110);
         let clear = find(&commands, "/clear");
         assert!(
-            clear.contains("/clear     start a new session (alias of /new)"),
+            clear.contains("/clear        start a new session (alias of /new)"),
             "{clear}"
         );
         let memory_list = draw_at(&TextArea::with_text("/mem"), 110);

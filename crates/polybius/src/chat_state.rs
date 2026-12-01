@@ -7,10 +7,11 @@
 //! measurements over (the previous request's prompt is what the server already holds).
 
 use zc_aisdk::prompt::ModelMessage;
+use zc_contracts::compact::index::CompactTimelineStatus;
 use zc_contracts::tools::todo::TodoItem;
 use zc_core::tool::types::ExecutableToolCall;
 use zc_tui::app_compact_timeline::{
-    create_local_compact_timeline_message, is_running_compact_timeline_status,
+    CONTEXT_COMPACTION, create_local_compact_timeline_message, is_running_compact_timeline_status,
     latest_retryable_compact_command,
 };
 use zc_tui::app_events::todos_from_tool_result;
@@ -18,12 +19,15 @@ use zc_tui::app_model::{Message, MessageRole, TimelineMessage, TimelineStatus, T
 use zc_tui::app_tool_transcript::ToolPartPatch;
 
 use crate::chat_agent::request_chars;
+use crate::chat_client::CompactionEvent;
 use crate::chat_client::{Delta, ModelInfo, NetEvent, Progress, Timings, TurnEnd};
+use crate::chat_compact::{AUTO_COMPACT_DEFAULT, AutoCompact};
 use crate::chat_parts::{
-    ModelToolResult, PartChange, PartKind, PartList, ReminderPart, SUBAGENT_MESSAGE_SOURCE,
-    ToolCall, notice_history_entry, notice_message,
+    CompactionEntry, ModelToolResult, PartChange, PartKind, PartList, ReminderPart,
+    SUBAGENT_MESSAGE_SOURCE, ToolCall, notice_history_entry, notice_message,
 };
 use crate::chat_session::user_message;
+use crate::chat_store::RestoredCompaction;
 use crate::chat_store::{RestoredItem, RestoredPart, RestoredToolState};
 use crate::chat_subagent::SubagentChange;
 use zc_contracts::interfaces::runtime_input_presentation::RuntimeInputPresentation;
@@ -293,9 +297,9 @@ pub enum Item {
         error: bool,
     },
     /// A context compaction entry (the original's `timeline` message): drawn as the separator
-    /// row (`chat_view::compaction_row`), not sent. `/compact` adds one; until the compaction
-    /// call exists (R23b part B) it fails at once with the reason.
-    Compaction(Box<TimelineMessage>),
+    /// row (`chat_view::compaction_row`), not sent. `/compact` adds one; a completed one (or a
+    /// reopened session's boundary) holds the history the model continues with.
+    Compaction(Box<CompactionEntry>),
 }
 
 /// The whole conversation and what is known about the endpoint.
@@ -332,6 +336,17 @@ pub struct Conversation {
     /// The context window `--context-window` or `POLYBIUS_CONTEXT_WINDOW` set: it wins over the
     /// server's (the sidebar's window row, the context meter, the compaction check).
     pub context_window_option: Option<u64>,
+    /// The estimate of the history after the newest compaction (`truePostCompactTokenCount`):
+    /// the context meter until the next answer reports its usage.
+    pub post_compact_tokens: Option<u64>,
+    /// The automatic compaction setting the sidebar shows (R27; `None`: the default,
+    /// `chat_compact::AUTO_COMPACT_DEFAULT`). The session holds the one the check uses.
+    pub auto_compact: Option<AutoCompact>,
+    /// The turn whose first request the guard stopped (`NetEvent::ContextFull` with
+    /// `first_request`): at its end the prompt leaves the conversation.
+    guarded_turn: Option<u64>,
+    /// A prompt the guard handed back, for the input box (taken by the screen).
+    pub returned_prompt: Option<String>,
 }
 
 impl Conversation {
@@ -380,57 +395,98 @@ impl Conversation {
         self.model_info()?.context_window
     }
 
+    /// The automatic compaction setting the sidebar shows (R27).
+    pub fn auto_compact_setting(&self) -> AutoCompact {
+        self.auto_compact.unwrap_or(AUTO_COMPACT_DEFAULT)
+    }
+
+    /// The automatic threshold in tokens for the sidebar: the setting's share of the window
+    /// the compaction check uses (the option, else the server's, else 200,000), never above
+    /// the full limit; `None` when off.
+    pub fn auto_compact_threshold(&self) -> Option<u64> {
+        let window = crate::chat_compact::context_window(
+            self.context_window_option,
+            self.server_context_window(),
+        );
+        crate::chat_compact::auto_compact_threshold(window, self.auto_compact_setting())
+            .map(|threshold| threshold.min(crate::chat_compact::context_full_limit(window)))
+    }
+
     /// `/compact` starts (app-submit.ts `submitIdleTurn`): a running local entry with the
     /// command (`createLocalCompactTimelineMessage`), drawn as the separator row.
     pub fn begin_compaction(&mut self, command: &str) {
         let message =
             create_local_compact_timeline_message(Some(command), None, TimelineStatus::Started);
         if let Some(timeline) = message.timeline {
-            self.items.push(Item::Compaction(Box::new(timeline)));
+            self.items.push(Item::Compaction(Box::new(CompactionEntry {
+                timeline,
+                history: None,
+                tokens: None,
+            })));
         }
     }
 
     /// A compaction failed (`failLatestStartedCompactTimeline`): the newest running entry fails
     /// with `reason`; without one a failed local entry is added.
     pub fn fail_compaction(&mut self, reason: &str) {
-        let running = self.items.iter_mut().rev().find_map(|item| match item {
-            Item::Compaction(timeline) if is_running_compact_timeline_status(timeline.status) => {
-                Some(timeline)
-            }
-            _ => None,
-        });
-        if let Some(timeline) = running {
-            timeline.reason = Some(reason.to_string());
-            timeline.status = TimelineStatus::Failed;
+        if let Some(entry) = self.running_compaction() {
+            entry.timeline.reason = Some(reason.to_string());
+            entry.timeline.status = TimelineStatus::Failed;
             return;
         }
         let message =
             create_local_compact_timeline_message(None, Some(reason), TimelineStatus::Failed);
         if let Some(timeline) = message.timeline {
-            self.items.push(Item::Compaction(Box::new(timeline)));
+            self.items.push(Item::Compaction(Box::new(CompactionEntry {
+                timeline,
+                history: None,
+                tokens: None,
+            })));
         }
     }
 
     /// What Ctrl-R sends again (`latestRetryableCompactCommand`): the command of the newest
-    /// failed or interrupted compaction entry.
+    /// failed or interrupted compaction entry (a `/compact` command's, or one inside a turn).
     pub fn retry_compact_command(&self) -> Option<String> {
-        let entries: Vec<Message> = self
-            .items
-            .iter()
-            .filter_map(|item| match item {
-                Item::Compaction(timeline) => Some(Message {
-                    content: String::new(),
-                    id: None,
-                    parts: None,
-                    role: MessageRole::Timeline,
-                    stream_projected: None,
-                    streaming: None,
-                    timeline: Some(timeline.as_ref().clone()),
-                }),
-                _ => None,
-            })
-            .collect();
+        let entry = |timeline: &TimelineMessage| Message {
+            content: String::new(),
+            id: None,
+            parts: None,
+            role: MessageRole::Timeline,
+            stream_projected: None,
+            streaming: None,
+            timeline: Some(timeline.clone()),
+        };
+        let mut entries: Vec<Message> = Vec::new();
+        for item in &self.items {
+            match item {
+                Item::Compaction(compaction) => entries.push(entry(&compaction.timeline)),
+                Item::Reply(reply) => {
+                    entries.extend(
+                        reply
+                            .parts
+                            .parts
+                            .iter()
+                            .filter_map(|part| match &part.kind {
+                                PartKind::Compaction(compaction) => {
+                                    Some(entry(&compaction.timeline))
+                                }
+                                _ => None,
+                            }),
+                    );
+                }
+                _ => {}
+            }
+        }
         latest_retryable_compact_command(&entries)
+    }
+
+    /// True while a `/compact` command turn runs (its entry is the newest item and runs).
+    pub fn is_compacting(&self) -> bool {
+        matches!(
+            self.items.last(),
+            Some(Item::Compaction(entry)) if is_running_compact_timeline_status(entry.timeline.status)
+        )
     }
 
     /// True when requests may carry the llama.cpp fields for live progress and timings.
@@ -438,9 +494,9 @@ impl Conversation {
         self.model_info().is_some_and(|model| model.llama_cpp)
     }
 
-    /// True while a reply is streaming.
+    /// True while a turn runs: a reply streams, or a `/compact` command turn runs.
     pub fn is_streaming(&self) -> bool {
-        self.active_reply().is_some()
+        self.active_reply().is_some() || self.is_compacting()
     }
 
     /// The reply that is streaming.
@@ -462,6 +518,9 @@ impl Conversation {
     /// The prompt and completion tokens of the newest reply that reported them: the size of the
     /// context after that request.
     pub fn context_tokens(&self) -> Option<u64> {
+        if self.post_compact_tokens.is_some() {
+            return self.post_compact_tokens;
+        }
         self.items.iter().rev().find_map(|item| match item {
             Item::Reply(reply) => Some(reply.prompt_tokens? + reply.completion_tokens.unwrap_or(0)),
             _ => None,
@@ -482,6 +541,7 @@ impl Conversation {
         self.items.clear();
         self.todos.clear();
         self.subagents.clear();
+        self.post_compact_tokens = None;
         self.release_notices();
     }
 
@@ -489,12 +549,45 @@ impl Conversation {
     /// replies, each reply rebuilt from its saved parts as the live turn built it, so that the
     /// transcript paints its thought rows, answers and tool rows and the next request carries
     /// the same history. `row` makes a tool call's row (`ChatTools::new_call`).
+    ///
+    /// `compactions` (lane t2's `LoadedSession::compactions`, R23b part B item 8) are drawn as
+    /// separator rows before the item they precede; the newest one with a summary is the
+    /// boundary of the model's history: the summary as a user message, its kept round, its
+    /// reminders, then the items after it ([`Conversation::history_messages`]).
     pub fn restore(
         &mut self,
         items: &[RestoredItem],
+        compactions: &[RestoredCompaction],
         row: impl Fn(&ExecutableToolCall) -> ToolCall,
     ) {
-        for item in items {
+        self.restore_with(items, compactions, &row);
+    }
+
+    fn restore_with(
+        &mut self,
+        items: &[RestoredItem],
+        compactions: &[RestoredCompaction],
+        row: &dyn Fn(&ExecutableToolCall) -> ToolCall,
+    ) {
+        let boundary = compactions
+            .iter()
+            .rposition(|compaction| compaction.summary.is_some());
+        for index in 0..=items.len() {
+            for (number, compaction) in compactions.iter().enumerate() {
+                if compaction.item_index == index {
+                    let history = (Some(number) == boundary)
+                        .then(|| compacted_history(compaction, row))
+                        .flatten();
+                    self.items.push(Item::Compaction(Box::new(CompactionEntry {
+                        timeline: restored_timeline(compaction),
+                        history,
+                        tokens: compaction.true_post_compact_token_count,
+                    })));
+                }
+            }
+            let Some(item) = items.get(index) else {
+                break;
+            };
             match item {
                 RestoredItem::User(text) => self.items.push(Item::User(text.clone())),
                 RestoredItem::TaskNotice(body) => self.items.push(Item::TaskNotice(body.clone())),
@@ -516,7 +609,7 @@ impl Conversation {
                     }
                     self.turn += 1;
                     let mut reply = Reply::new(self.turn);
-                    restore_parts(&mut reply.parts, parts, &row, &mut self.part_ids);
+                    restore_parts(&mut reply.parts, parts, row, &mut self.part_ids);
                     reply.parts.close_thoughts();
                     reply.phase = match saved.error.as_deref() {
                         None => Phase::Done,
@@ -550,7 +643,14 @@ impl Conversation {
                 Item::TaskNotice(_) | Item::SubagentMessage(_) => {
                     entries.push(notice_history_entry());
                 }
-                Item::Reply(reply) => entries.extend(reply.parts.reminder_entries()),
+                Item::Reply(reply) => {
+                    // A compaction inside the turn: the rules read only what follows it.
+                    if reply.parts.after_compaction().0.is_some() {
+                        entries.clear();
+                    }
+                    entries.extend(reply.parts.reminder_entries());
+                }
+                Item::Compaction(entry) if entry.history.is_some() => entries.clear(),
                 Item::Notice { .. } | Item::Compaction(_) => {}
             }
         }
@@ -585,10 +685,22 @@ impl Conversation {
                         out.extend(reply.parts.lead_messages());
                     }
                 }
-                Item::Reply(reply) => out.extend(reply.parts.model_messages()),
-                // Until the compaction call exists (R23b part B) no entry completes, so the
-                // history is never cut at one.
-                Item::Notice { .. } | Item::Compaction(_) => {}
+                // A reply with a completed compaction starts the history again from its
+                // boundary (its `model_messages` begin with the compacted history).
+                Item::Reply(reply) => {
+                    if reply.parts.after_compaction().0.is_some() {
+                        out.clear();
+                    }
+                    out.extend(reply.parts.model_messages());
+                }
+                // A completed `/compact` (or a reopened session's boundary): the model gets
+                // its history and what follows, nothing before.
+                Item::Compaction(entry) => {
+                    if let Some(history) = &entry.history {
+                        out.clone_from(history);
+                    }
+                }
+                Item::Notice { .. } => {}
             }
         }
         out
@@ -696,81 +808,29 @@ impl Conversation {
                 turn,
                 millis,
                 delta,
-            } => self.with_reply(turn, |reply, ids| {
-                reply.first_event_ms.get_or_insert(millis);
-                match delta {
-                    Delta::Reasoning(piece) => {
-                        reply.first_ms.get_or_insert(millis);
-                        reply.pieces += 1;
-                        reply.last_ms = Some(millis);
-                        reply.parts.apply(PartChange::Reasoning(piece), ids);
-                    }
-                    Delta::Text(piece) => {
-                        reply.first_ms.get_or_insert(millis);
-                        reply.answer_ms.get_or_insert(millis);
-                        reply.pieces += 1;
-                        reply.last_ms = Some(millis);
-                        reply.parts.apply(PartChange::Text(piece), ids);
-                    }
-                    Delta::Usage {
-                        prompt_tokens,
-                        completion_tokens,
-                    } => {
-                        reply.prompt_tokens = Some(prompt_tokens);
-                        reply.completion_tokens = Some(completion_tokens);
-                        reply.total_ms = Some(millis);
-                    }
-                    Delta::Progress(progress) => reply.progress = Some(progress),
-                    Delta::Timings(timings) => reply.timings = Some(timings),
-                    Delta::Finish(reason) => reply.finish = Some(reason),
-                    Delta::ServerError(message) => reply.phase = Phase::Failed(message),
+            } => {
+                if matches!(delta, Delta::Usage { .. }) {
+                    self.post_compact_tokens = None;
                 }
-            }),
+                self.delta(turn, millis, delta)
+            }
+            NetEvent::Compaction(event) => self.compaction_event(event),
             NetEvent::StepStarted { turn, sent_chars } => self.with_reply(turn, |reply, ids| {
                 reply.parts.apply(PartChange::StepStarted, ids);
                 reply.start_step(sent_chars);
             }),
-            NetEvent::Part { turn, change } => {
-                // A finished TodoWrite call sets the sidebar's list, as the TUI's tool result
-                // event does (`applyToolResultEvent`).
-                let todo_result = match &change {
-                    PartChange::ToolUpdate {
-                        tool_call_id,
-                        result: Some(result),
-                        ..
-                    } => Some((tool_call_id.clone(), result.content.clone())),
-                    _ => None,
-                };
-                let changed = self.with_reply(turn, |reply, ids| reply.parts.apply(change, ids));
-                if let Some((tool_call_id, content)) = todo_result
-                    && let Some(tool_name) = self.tool_name(turn, &tool_call_id)
-                    && let Some(todos) = todos_from_tool_result(&tool_name, &content)
-                {
-                    self.todos = todos;
+            NetEvent::Part { turn, change } => self.part(turn, change),
+            NetEvent::ContextFull {
+                turn,
+                first_request,
+                ..
+            } => {
+                if first_request {
+                    self.guarded_turn = Some(turn);
                 }
-                changed
+                false
             }
-            NetEvent::Ended { turn, millis, end } => {
-                let changed = self.with_reply(turn, |reply, _| {
-                    reply.total_ms = Some(millis);
-                    reply.parts.close_thoughts();
-                    reply.phase = match end {
-                        TurnEnd::Complete => Phase::Done,
-                        TurnEnd::Stopped => Phase::Stopped,
-                        TurnEnd::Failed(message) => {
-                            // A failed request's partial output is not part of the history
-                            // (only a cancelled stream keeps what it produced).
-                            reply.parts.discard_step();
-                            Phase::Failed(message)
-                        }
-                    };
-                });
-                if changed {
-                    self.offline = None;
-                }
-                self.release_notices();
-                changed
-            }
+            NetEvent::Ended { turn, millis, end } => self.ended(turn, millis, end),
             // The approval queue and the idle delivery of notices are the screen's (`chat::App`),
             // not the conversation's.
             NetEvent::Approval { .. } | NetEvent::TaskNotice => false,
@@ -790,31 +850,195 @@ impl Conversation {
                     true
                 }
             }
-            NetEvent::Subagent { change, .. } => {
-                match change {
-                    // A child resumed by SendMessage starts again under its id: its row runs
-                    // again, in its place, with the new description.
-                    SubagentChange::Started(row) => match self
-                        .subagents
-                        .iter_mut()
-                        .find(|known| known.agent_id == row.agent_id)
-                    {
-                        Some(known) => *known = row,
-                        None => self.subagents.push(row),
-                    },
-                    SubagentChange::Ended { agent_id, status } => {
-                        if let Some(row) = self
-                            .subagents
-                            .iter_mut()
-                            .find(|row| row.agent_id == agent_id)
-                        {
-                            row.status = status;
-                        }
-                    }
+            NetEvent::Subagent { change, .. } => self.subagent(change),
+        }
+    }
+
+    /// A stream piece of the turn's reply.
+    fn delta(&mut self, turn: u64, millis: u64, delta: Delta) -> bool {
+        self.with_reply(turn, |reply, ids| {
+            reply.first_event_ms.get_or_insert(millis);
+            match delta {
+                Delta::Reasoning(piece) => {
+                    reply.first_ms.get_or_insert(millis);
+                    reply.pieces += 1;
+                    reply.last_ms = Some(millis);
+                    reply.parts.apply(PartChange::Reasoning(piece), ids);
                 }
-                true
+                Delta::Text(piece) => {
+                    reply.first_ms.get_or_insert(millis);
+                    reply.answer_ms.get_or_insert(millis);
+                    reply.pieces += 1;
+                    reply.last_ms = Some(millis);
+                    reply.parts.apply(PartChange::Text(piece), ids);
+                }
+                Delta::Usage {
+                    prompt_tokens,
+                    completion_tokens,
+                } => {
+                    reply.prompt_tokens = Some(prompt_tokens);
+                    reply.completion_tokens = Some(completion_tokens);
+                    reply.total_ms = Some(millis);
+                }
+                Delta::Progress(progress) => reply.progress = Some(progress),
+                Delta::Timings(timings) => reply.timings = Some(timings),
+                Delta::Finish(reason) => reply.finish = Some(reason),
+                Delta::ServerError(message) => reply.phase = Phase::Failed(message),
+            }
+        })
+    }
+
+    /// A change of the turn's parts.
+    fn part(&mut self, turn: u64, change: PartChange) -> bool {
+        // A finished TodoWrite call sets the sidebar's list, as the TUI's tool result event
+        // does (`applyToolResultEvent`).
+        let todo_result = match &change {
+            PartChange::ToolUpdate {
+                tool_call_id,
+                result: Some(result),
+                ..
+            } => Some((tool_call_id.clone(), result.content.clone())),
+            _ => None,
+        };
+        // A completed compaction of the turn: its estimate is the meter until the next answer.
+        if let PartChange::Compaction(entry) = &change
+            && entry.history.is_some()
+        {
+            self.post_compact_tokens = entry.tokens.and_then(|tokens| u64::try_from(tokens).ok());
+        }
+        let changed = self.with_reply(turn, |reply, ids| reply.parts.apply(change, ids));
+        if let Some((tool_call_id, content)) = todo_result
+            && let Some(tool_name) = self.tool_name(turn, &tool_call_id)
+            && let Some(todos) = todos_from_tool_result(&tool_name, &content)
+        {
+            self.todos = todos;
+        }
+        changed
+    }
+
+    /// The end of a turn.
+    fn ended(&mut self, turn: u64, millis: u64, end: TurnEnd) -> bool {
+        // R27's guard stopped the turn's first request: the prompt was never sent; it leaves
+        // the conversation (and goes back into the input box), the guard's line stays.
+        if self.guarded_turn.take() == Some(turn)
+            && let TurnEnd::Failed(text) = &end
+            && let [.., Item::User(_), Item::Reply(reply)] = self.items.as_slice()
+            && reply.turn == turn
+        {
+            self.items.pop();
+            if let Some(Item::User(prompt)) = self.items.pop() {
+                self.returned_prompt = Some(prompt);
+            }
+            self.notice(text.clone(), true);
+            self.offline = None;
+            self.release_notices();
+            return true;
+        }
+        let changed = self.with_reply(turn, |reply, _| {
+            reply.total_ms = Some(millis);
+            reply.parts.close_thoughts();
+            reply.phase = match end {
+                TurnEnd::Complete => Phase::Done,
+                TurnEnd::Stopped => Phase::Stopped,
+                TurnEnd::Failed(message) => {
+                    // A failed request's partial output is not part of the history (only a
+                    // cancelled stream keeps what it produced).
+                    reply.parts.discard_step();
+                    Phase::Failed(message)
+                }
+            };
+        });
+        if changed {
+            self.offline = None;
+        }
+        self.release_notices();
+        changed
+    }
+
+    /// A subagent row started or ended.
+    fn subagent(&mut self, change: SubagentChange) -> bool {
+        match change {
+            // A child resumed by SendMessage starts again under its id: its row runs again, in
+            // its place, with the new description.
+            SubagentChange::Started(row) => match self
+                .subagents
+                .iter_mut()
+                .find(|known| known.agent_id == row.agent_id)
+            {
+                Some(known) => *known = row,
+                None => self.subagents.push(row),
+            },
+            SubagentChange::Ended { agent_id, status } => {
+                if let Some(row) = self
+                    .subagents
+                    .iter_mut()
+                    .find(|row| row.agent_id == agent_id)
+                {
+                    row.status = status;
+                }
             }
         }
+        true
+    }
+
+    /// A `/compact` command turn's event: its entry joins the newest one it updates
+    /// (`upsertCompactTimelineMessage`); at the end the answer line, a failure the entry has not
+    /// shown yet (`failLatestStartedCompactTimeline`), an interrupted entry after Escape.
+    fn compaction_event(&mut self, event: CompactionEvent) -> bool {
+        match event {
+            CompactionEvent::Progress(entry) => {
+                if entry.history.is_some() {
+                    self.post_compact_tokens =
+                        entry.tokens.and_then(|tokens| u64::try_from(tokens).ok());
+                }
+                let current = self.items.iter_mut().rev().find_map(|item| match item {
+                    Item::Compaction(current) if entry.updates(current) => Some(current),
+                    _ => None,
+                });
+                match current {
+                    Some(current) => current.merge(*entry),
+                    None => self.items.push(Item::Compaction(entry)),
+                }
+            }
+            CompactionEvent::Ended {
+                answer,
+                notice,
+                end,
+            } => {
+                // The entry shows the end its last status gave it; one still running takes the
+                // turn's end.
+                if let Some(entry) = self.running_compaction() {
+                    match &end {
+                        TurnEnd::Failed(reason) => {
+                            entry.timeline.status = TimelineStatus::Failed;
+                            entry.timeline.reason = Some(reason.clone());
+                        }
+                        TurnEnd::Stopped => entry.timeline.status = TimelineStatus::Interrupted,
+                        TurnEnd::Complete => entry.timeline.status = TimelineStatus::Completed,
+                    }
+                }
+                if let Some(answer) = answer {
+                    self.notice(answer, matches!(end, TurnEnd::Failed(_)));
+                }
+                if let Some(notice) = notice {
+                    self.notice(notice, true);
+                }
+                self.release_notices();
+            }
+        }
+        true
+    }
+
+    /// The newest compaction entry that still runs (started or retrying).
+    fn running_compaction(&mut self) -> Option<&mut CompactionEntry> {
+        self.items.iter_mut().rev().find_map(|item| match item {
+            Item::Compaction(entry)
+                if is_running_compact_timeline_status(entry.timeline.status) =>
+            {
+                Some(entry.as_mut())
+            }
+            _ => None,
+        })
     }
 
     /// The tool name of the call `tool_call_id` in the reply of `turn`.
@@ -847,6 +1071,57 @@ impl Conversation {
 /// The saved error of a turn the user stopped (the runtime's `TURN_CANCELLED` message).
 const TURN_CANCELLED: &str = "Turn was cancelled.";
 
+/// A saved compaction's separator row entry (the timeline row's fields).
+fn restored_timeline(compaction: &RestoredCompaction) -> TimelineMessage {
+    let count = |value: Option<i64>| value.and_then(|value| u32::try_from(value).ok());
+    TimelineMessage {
+        attempt: count(compaction.attempt),
+        command: None,
+        max_attempts: count(compaction.max_attempts),
+        message_id: None,
+        operation_id: compaction.operation_id.clone(),
+        reason: compaction.reason.clone(),
+        status: match compaction.status {
+            CompactTimelineStatus::Started => TimelineStatus::Started,
+            CompactTimelineStatus::Retrying => TimelineStatus::Retrying,
+            CompactTimelineStatus::Skipped => TimelineStatus::Skipped,
+            CompactTimelineStatus::Completed => TimelineStatus::Completed,
+            CompactTimelineStatus::Failed => TimelineStatus::Failed,
+            CompactTimelineStatus::Interrupted => TimelineStatus::Interrupted,
+        },
+        trigger: serde_json::to_value(compaction.trigger)
+            .ok()
+            .and_then(|value| value.as_str().map(str::to_string)),
+        type_: CONTEXT_COMPACTION.to_string(),
+    }
+}
+
+/// The model's history at a saved compaction's boundary (R23b part B item 8): the summary as a
+/// user message, the messages of the kept round, each reminder after it.
+fn compacted_history(
+    compaction: &RestoredCompaction,
+    row: &dyn Fn(&ExecutableToolCall) -> ToolCall,
+) -> Option<Vec<ModelMessage>> {
+    let summary = compaction.summary.as_ref()?;
+    let mut kept = Conversation::default();
+    kept.restore_with(&summary.kept, &[], row);
+    // The shapes of the live compaction's history (`chat_compact::compact`: plain text user
+    // messages), so that a reopened session sends what the live one sent.
+    let text = |text: String| ModelMessage::User {
+        content: zc_aisdk::prompt::Content::Text(text),
+        provider_options: None,
+    };
+    let mut history = vec![text(summary.content.clone())];
+    history.extend(kept.history_messages());
+    history.extend(
+        summary
+            .reminders
+            .iter()
+            .map(|(_, body)| text(format!("<system-reminder>\n{body}\n</system-reminder>"))),
+    );
+    Some(crate::chat_parts::project_compacted_history(history))
+}
+
 /// Applies a reply's saved parts to `parts` in the live turn's step order. A part list begins
 /// in step 1, so the first saved step start opens nothing; the live loop starts the next step
 /// right after a step's follow-ups, before that step's reminders, so after a step's finish the
@@ -856,7 +1131,7 @@ const TURN_CANCELLED: &str = "Turn was cancelled.";
 fn restore_parts(
     parts: &mut PartList,
     saved: &[RestoredPart],
-    row: &impl Fn(&ExecutableToolCall) -> ToolCall,
+    row: &dyn Fn(&ExecutableToolCall) -> ToolCall,
     ids: &mut u64,
 ) {
     let mut started = false;
@@ -910,12 +1185,23 @@ fn restore_parts(
                     }
                     RestoredToolState::Interrupted => (ToolPartStatus::Failed, None),
                 };
+                // R20 item 8: a saved `display` of a file diff (Write, Edit) is the reopened
+                // row's diff box, as the live row drew it.
+                let result_display = tool
+                    .display
+                    .as_ref()
+                    .and_then(serde_json::Value::as_object)
+                    .filter(|display| {
+                        display.get("kind").and_then(serde_json::Value::as_str) == Some("file_diff")
+                    })
+                    .map(zc_tui::app_tool_diff_display::format_file_diff_display);
                 parts.apply(
                     PartChange::ToolUpdate {
                         tool_call_id: tool.call_id.clone(),
                         patch: Box::new(ToolPartPatch {
                             status: Some(status),
                             error,
+                            result_display,
                             ..ToolPartPatch::default()
                         }),
                         result: Some(ModelToolResult {
@@ -1504,6 +1790,7 @@ mod tests {
                 PartKind::Continuation(_) => "continuation",
                 PartKind::Reminder(_) => "reminder",
                 PartKind::FollowUp(_) => "follow-up",
+                PartKind::Compaction(_) => "compaction",
             })
             .collect();
         assert_eq!(kinds, ["thought", "tool", "thought", "text"]);

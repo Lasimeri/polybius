@@ -41,6 +41,24 @@
 //!   the model reads it with `TASK_NOTIFICATION_PREFIX`), the generated title
 //!   (`generate_session_title`, the model call is the screen's closure), subagent child sessions
 //!   (`begin_child_session`, `load_child`), the project's mode and rules in `local_setting`;
+//! - R28 (user's order, no counterpart in the original): the project's automatic compaction
+//!   setting in a `local_setting` row of its own (`project_auto_compact`,
+//!   `save_project_auto_compact`; namespace `compaction`, key `autoCompact`);
+//! - BRIEF-13 O2 (no counterpart in the original): the workspace MCP servers the user allowed
+//!   to start in a project (`trusted_workspace_servers`, `trust_workspace_server`; namespace
+//!   `mcp`, key `workspaceServers`);
+//! - BRIEF-14, DELIBERATE DEVIATION (safety; coordinator's decision 2026-12-01 14:35): every
+//!   project SETTING (the `local_setting` rows of scope project: mode, rules, automatic
+//!   compaction, trusted workspace MCP servers) is keyed by `project_settings_id` (slug prefix,
+//!   `~`, SHA-256 digest of the directory as given), never by the original's
+//!   `project_id_from_directory`, whose cut slug makes different directories one project (case,
+//!   separators, nesting, a common prefix over 80 units), so that a grant or a trusted server of
+//!   one directory applied in another. polybius therefore does not read or write a real
+//!   ZCodium's project settings, only its sessions. Rows stored under the original's id, short or
+//!   long (by ZCodium or by an earlier polybius), are NOT migrated: they stay where they are and
+//!   are no longer read, so the screen starts from the defaults and asks again. Session rows and
+//!   the input history keep `project_id_from_directory`: the input history stays shared by
+//!   directories with equal slugs, as in the original (prompt recall, not a grant);
 //! - ninth brief: the queued prompts' `sendText` ledger rows (`admit_queued_prompt`,
 //!   `TurnRecorder::queued_prompt`, `settle_queued_prompt`); a promoted prompt is written as a
 //!   plain prompt: the original's queue (its v4 protocol layer) also stores an `inputIntent` and
@@ -53,8 +71,11 @@
 //!   probe's 2- to 11-byte files). DEVIATION D9.3: a rewind or a fork never writes or removes a
 //!   file that is no longer what its checkpoint left; it names it (`refused_file_text`, a
 //!   `refuse <path>` line in the notice; refused files do not count as restored). Entry
-//!   `sequenceNumber`: the session's checkpoint count + 1 (no event log). The strategy is always
-//!   `active_chain` (no compaction on the screen);
+//!   `sequenceNumber`: the session's checkpoint count + 1 (no event log). The strategy is
+//!   `active_chain`, or `file_only` when the checkpoint precedes the last compaction boundary;
+//! - eleventh brief: context compaction's rows (`TurnRecorder::compact_command`,
+//!   `compact_timeline`, `compact_model_usage`, `compact_summary`) and reopen
+//!   (`LoadedSession::compactions`, started/retrying rows recovered);
 //! - lane t3's R21: a subagent's response (`TurnRecorder::subagent_message`); an idle one
 //!   reopens as a reply whose first part is its `subagent_message` reminder (a new
 //!   `RestoredItem` variant would break lane t3's exhaustive match in chat_state.rs);
@@ -91,7 +112,7 @@ use zc_adapters::exec::bash_shell_provider::{
     EffectiveBashShellResolveOptions, resolve_effective_bash_shell_selection,
 };
 use zc_adapters::storage::session_store::options::SqliteSessionStoreOptions;
-use zc_adapters::storage::session_store::rows::SqliteDb;
+use zc_adapters::storage::session_store::rows::{SqlValue, SqliteDb};
 use zc_adapters::storage::session_store::sqlite_session_store::SqliteSessionStore;
 use zc_contracts::interfaces::context_source_port::EnvInfo;
 use zc_contracts::interfaces::execution_port::ExecutionShellSelection;
@@ -105,9 +126,9 @@ use zc_contracts::interfaces::permission_port::{
 use zc_contracts::interfaces::session_port::{CollaborationMode, PortError};
 use zc_contracts::interfaces::session_store_port::LocalSettingStorePort;
 use zc_contracts::interfaces::session_store_port::{
-    CreateSessionInput, ListSessionsInput, MessageInfo, MessagePart, MessageWithParts,
-    SessionEntryInfo, SessionInfo, SessionLastOutcome, SessionStorePort, ToolState,
-    UpdateSessionInput,
+    CompactionPart, CreateSessionInput, ListSessionsInput, MessageInfo, MessagePart,
+    MessageWithParts, SessionEntryInfo, SessionInfo, SessionLastOutcome, SessionStorePort,
+    ToolState, UpdateSessionInput,
 };
 use zc_contracts::interfaces::session_store_port::{
     ModelUsageRecord, ToolUsageRecord, TurnUsageRecord, UsageStorePort,
@@ -120,10 +141,15 @@ use zc_core::tool::executor::permission_rules::apply_permission_updates;
 use zc_json::number::is_js_whitespace;
 
 use crate::chat_tools_exec::{BackgroundTaskNotice, NoticeAdmission, TASK_NOTIFICATION_PREFIX};
+use zc_contracts::compact::index::{
+    CompactBoundaryPayload, CompactTimelinePayload, CompactTimelineStatus, CompactTrigger,
+};
 use zc_contracts::interfaces::shared::{create_message_id, create_part_id, create_turn_id};
 use zc_contracts::model::index::{ModelMessageContent, model_message_content_to_text};
 use zc_contracts::tools::todo::TodoItem;
+use zc_contracts::tracing::tracer::TraceContext;
 use zc_core::agent::agent_listing_metadata::{AgentListingDelta, parse_agent_listing_delta};
+use zc_core::runtime::helpers::compact_preservation::PreservableMessage;
 use zc_core::tool::types::{ToolExecutionResult, ToolMetadata, ToolSessionStore};
 
 use zc_contracts::interfaces::shared::create_session_id;
@@ -365,6 +391,43 @@ pub fn project_id_from_directory(directory: &str) -> String {
     }
 }
 
+/// BRIEF-14: the slug units, the separator and the SHA-256 hex digits of a settings id
+/// (`proj_` 5 + at most 63 + 1 + 16 = at most 85 units, the original's longest id). `~` is
+/// outside `slugify`'s output alphabet, the 39 characters `-.0123456789_a-z`: the original's
+/// over all 1,112,064 Unicode scalar values (lanes/t2/project_id_collision_probe.ts
+/// `slugify.alphabet`), the port's in the test `slugify_never_produces_the_settings_separator`.
+/// So an id holds exactly one `~` and the 16 digits after it are its directory's digest.
+const SETTINGS_SLUG_UNITS: i64 = 63;
+const SETTINGS_SEPARATOR: char = '~';
+const SETTINGS_DIGEST_HEX: usize = 16;
+
+/// BRIEF-14, DELIBERATE DEVIATION (safety; coordinator's decision 2026-12-01 14:35): the project
+/// id of every project SETTING this file reads or writes (`local_setting` scope project: mode,
+/// rules, automatic compaction, trusted workspace MCP servers); the only route to such a row.
+///
+/// The original keys them by `project_id_from_directory`, a cut slug that folds case,
+/// separators, nesting and everything past 80 units: lanes/t2/project_id_collision_probe.ts (the
+/// real bootstrap app on a scratch file database) has two sibling directories with slugs of 116
+/// and 114 units share one mode row and one ruleset row, the second starting in the first one's
+/// mode, and gives `/w/a/b`, `/w/a-b`, `/w/a b`, `/W/A/B`, `/w/a/b/` the one id `proj_w-a-b`.
+/// Here every directory's id is `proj_`, the first 63 units of its slug, `~`, and the first 16
+/// hex digits of the SHA-256 of the directory string exactly as given (no normalisation: another
+/// letter case or a trailing slash is another directory and asks again). The SHA-256 is ring's,
+/// through `zc_shared`'s fingerprint: polybius has no `ring` entry in its manifest, and the MCP
+/// declaration digest hashes a JSON declaration, not a plain string.
+///
+/// Two different directories share an id only if the first 64 bits of their SHA-256 agree and
+/// their first 63 slug units agree: by chance about n * n / 2^65 for n directories; on purpose a
+/// second preimage of a 64-bit prefix, about 2^64 SHA-256 evaluations.
+pub fn project_settings_id(directory: &str) -> String {
+    let digest = zc_shared::project_access_token::project_access_token_fingerprint(directory);
+    format!(
+        "proj_{}{SETTINGS_SEPARATOR}{}",
+        zc_json::utf16::slice(&slugify(directory), 0, SETTINGS_SLUG_UNITS),
+        &digest[..SETTINGS_DIGEST_HEX]
+    )
+}
+
 fn mode_value(mode: CollaborationMode) -> Value {
     serde_json::to_value(mode).unwrap_or(Value::Null)
 }
@@ -475,6 +538,7 @@ fn to_part(value: Value) -> Result<MessagePart, PortError> {
         "step-finish" => serde_json::from_value(value).map(MessagePart::StepFinish),
         "tool" => serde_json::from_value(value).map(MessagePart::Tool),
         "timeline" => serde_json::from_value(value).map(MessagePart::Timeline),
+        "compaction" => serde_json::from_value(value).map(MessagePart::Compaction),
         other => return Err(PortError::failed(format!("unknown part type {other}"))),
     };
     part.map_err(|error| row_error(&kind, error))
@@ -829,6 +893,51 @@ pub struct LoadedSession {
     /// hands each to `ChatSession::record_agent_listing`, so a reopened session lists the agent
     /// types again only when they changed (lanes/t2/agent_listing_probe.ts phases B, C, D).
     pub agent_listing: Vec<AgentListingDelta>,
+    /// The compaction rows, in saved order (`items` holds the conversation without them). The
+    /// model gets only what the LAST one with a summary left (agent/compact-session.ts
+    /// `compactActiveSessionMessages`): its summary message, its kept items, its reminders,
+    /// then `items[item_index..]`; nothing before it (lanes/t2/REQUESTS.md R23b part B).
+    pub compactions: Vec<RestoredCompaction>,
+}
+
+/// A compaction of a reopened session: its timeline row (drawn as the separator row before
+/// `items[item_index]`) and, for one that ran, its summary.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RestoredCompaction {
+    /// The operation (`cmp_<uuid>`).
+    pub operation_id: String,
+    /// The separator row's place: the count of `LoadedSession::items` before it.
+    pub item_index: usize,
+    /// The row's status; a `started` or `retrying` row left by a screen that was killed reads
+    /// `completed` when its summary was saved, else `interrupted`, and is rewritten so
+    /// (`recoverInterruptedCompactTimelines`).
+    pub status: CompactTimelineStatus,
+    /// What started it.
+    pub trigger: CompactTrigger,
+    /// The attempt (automatic: 1 to 3).
+    pub attempt: Option<i64>,
+    /// The attempts allowed (automatic: 3).
+    pub max_attempts: Option<i64>,
+    /// Why it failed, skipped or stopped.
+    pub reason: Option<String>,
+    /// The estimate of the history after it (the context meter after a compaction).
+    pub true_post_compact_token_count: Option<i64>,
+    /// The summary of a compaction that ran.
+    pub summary: Option<RestoredSummary>,
+}
+
+/// What a compaction that ran left for the model.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RestoredSummary {
+    /// The summary message (a user message the model reads).
+    pub content: String,
+    /// The rounds kept verbatim (`compactPreservedSegmentMessages`: the boundary's preserved
+    /// segment, head to tail, without timeline rows, compaction rows and failed answers), as
+    /// items; they follow the summary.
+    pub kept: Vec<RestoredItem>,
+    /// The reminders saved after the summary (`(source, body)`; user messages), after the kept
+    /// items.
+    pub reminders: Vec<(String, String)>,
 }
 
 impl LoadedSession {
@@ -1059,6 +1168,9 @@ impl ScreenStore {
             },
             title_seed: None,
             session: self.role_of(session_id),
+            latest_message: None,
+            compact_timelines: HashMap::new(),
+            compact_command_failed: false,
         }
     }
 
@@ -1504,19 +1616,167 @@ impl ScreenStore {
         });
         let model = entry(SESSION_ENTRY_MODEL_SELECTION)?
             .and_then(|data| Some(data.get("modelId")?.as_str()?.to_string()));
-        let (items, counts) = restore_items(&messages);
+        let restored = restore_items(&messages);
+        for (index, status) in &restored.recover {
+            self.recover_compact_timeline(&messages, &messages[*index], *status);
+        }
         let agent_listing = restore_agent_listing(&messages);
         self.shared().persisted.insert(id);
         Ok(LoadedSession {
             info,
-            items,
+            items: restored.items,
             todos,
             mode,
             model,
-            counts,
+            counts: restored.counts,
             agent_listing,
+            compactions: restored.compactions,
         })
     }
+
+    /// `recoverInterruptedCompactTimelines` for one row: the timeline message and its two
+    /// parts rewritten with the recovered status, `replace`, the end time and, when completed,
+    /// the boundary's ids and counts.
+    fn recover_compact_timeline(
+        &self,
+        messages: &[MessageWithParts],
+        message: &MessageWithParts,
+        status: CompactTimelineStatus,
+    ) {
+        let ended = now_ms();
+        let status_text = json!(status);
+        let operation = message.parts.iter().find_map(|part| match part {
+            MessagePart::Compaction(part) => part.operation_id.clone(),
+            _ => None,
+        });
+        let boundary = operation.as_deref().and_then(|operation| {
+            messages.iter().find_map(|message| {
+                message.parts.iter().find_map(|part| match part {
+                    MessagePart::Compaction(part)
+                        if part.operation_id.as_deref() == Some(operation) =>
+                    {
+                        part.compact_boundary.clone()
+                    }
+                    _ => None,
+                })
+            })
+        });
+        let Ok(mut info) = serde_json::to_value(&message.info) else {
+            return;
+        };
+        info["finish"] = status_text.clone();
+        info["time"]["completed"] = json!(ended);
+        let mut writes: Vec<Value> = Vec::new();
+        for part in &message.parts {
+            let Ok(mut value) = serde_json::to_value(part) else {
+                continue;
+            };
+            let key = match part {
+                MessagePart::Timeline(_) => "status",
+                MessagePart::Compaction(_) => "timelineStatus",
+                _ => continue,
+            };
+            value[key] = status_text.clone();
+            value["time"]["end"] = json!(ended);
+            if key == "timelineStatus" {
+                value["replace"] = json!(true);
+            }
+            if let Some(boundary) = &boundary {
+                value["boundaryId"] = json!(boundary.boundary_id);
+                value["summaryMessageId"] = json!(boundary.summary_message_ids.first());
+                value["postCompactTokenCount"] = json!(boundary.post_compact_token_count);
+                value["truePostCompactTokenCount"] = json!(boundary.true_post_compact_token_count);
+                if key == "timelineStatus" {
+                    value["tail_start_id"] = json!(boundary.last_summarized_message_id);
+                }
+            }
+            writes.push(without_nulls(value));
+        }
+        if self.save_message(info).is_err() {
+            return;
+        }
+        for part in writes {
+            if self.save_part(part).is_err() {
+                return;
+            }
+        }
+    }
+}
+
+/// The compaction part of a timeline row (one with a `timelineStatus`).
+fn timeline_compaction_part(message: &MessageWithParts) -> Option<&CompactionPart> {
+    message.parts.iter().find_map(|part| match part {
+        MessagePart::Compaction(part) if part.timeline_status.is_some() => Some(part),
+        _ => None,
+    })
+}
+
+/// The compaction part of a summary message (`isActiveCompactionBoundaryPart`: it carries the
+/// boundary).
+fn boundary_compaction_part(message: &MessageWithParts) -> Option<&CompactionPart> {
+    message.parts.iter().find_map(|part| match part {
+        MessagePart::Compaction(part) if part.compact_boundary.is_some() => Some(part),
+        _ => None,
+    })
+}
+
+/// `isCompactPreservableSessionMessage`: a user or assistant message the model reads, not a
+/// compaction row, not a failed answer.
+fn compact_preservable(message: &MessageWithParts) -> bool {
+    if provider_hidden(message)
+        || message
+            .parts
+            .iter()
+            .any(|part| matches!(part, MessagePart::Compaction(_)))
+    {
+        return false;
+    }
+    match &message.info {
+        MessageInfo::Assistant(assistant) => assistant.error.is_none(),
+        MessageInfo::User(_) => true,
+    }
+}
+
+/// `compactPreservedSegmentMessages` as items: the boundary's preserved segment (head to tail,
+/// before the summary at `boundary_index`).
+fn kept_items(
+    messages: &[MessageWithParts],
+    boundary_index: usize,
+    boundary: &CompactBoundaryPayload,
+) -> Vec<RestoredItem> {
+    let Some(segment) = &boundary.preserved_segment else {
+        return Vec::new();
+    };
+    let position = |id: &str| messages.iter().position(|message| message.info.id() == id);
+    let (Some(head), Some(tail)) = (
+        position(&segment.head_message_id),
+        position(&segment.tail_message_id),
+    ) else {
+        return Vec::new();
+    };
+    if tail < head || tail >= boundary_index {
+        return Vec::new();
+    }
+    let kept: Vec<MessageWithParts> = messages[head..=tail]
+        .iter()
+        .filter(|message| compact_preservable(message))
+        .cloned()
+        .collect();
+    let mut items = restore_items(&kept).items;
+    if matches!(items.last(), Some(RestoredItem::Reply(reply)) if reply.parts.is_empty() && reply.error.is_none())
+    {
+        items.pop();
+    }
+    items
+}
+
+/// What [`restore_items`] gives.
+struct RestoredMessages {
+    items: Vec<RestoredItem>,
+    counts: ResumeCounts,
+    compactions: Vec<RestoredCompaction>,
+    /// Timeline rows to rewrite: their message index and recovered status.
+    recover: Vec<(usize, CompactTimelineStatus)>,
 }
 
 /// The announced agent-listing deltas of saved messages (session-history-hydrator.ts
@@ -1554,8 +1814,12 @@ fn meta_str<'a>(metadata: &'a Option<Map<String, Value>>, key: &str) -> Option<&
     metadata.as_ref()?.get(key)?.as_str()
 }
 
-/// Saved messages to the screen's items (one reply per round of model steps).
-fn restore_items(messages: &[MessageWithParts]) -> (Vec<RestoredItem>, ResumeCounts) {
+/// Saved messages to the screen's items (one reply per round of model steps) and the
+/// compaction rows: a timeline row closes the open reply unless it is still empty (the
+/// separator goes between a prompt and its reply, as an automatic compaction before the first
+/// request writes it); a summary message and the reminders saved right after it become the
+/// compaction's summary, not items.
+fn restore_items(messages: &[MessageWithParts]) -> RestoredMessages {
     let mut items = Vec::new();
     let mut reply: Option<RestoredReply> = None;
     let mut counts = ResumeCounts {
@@ -1563,8 +1827,90 @@ fn restore_items(messages: &[MessageWithParts]) -> (Vec<RestoredItem>, ResumeCou
         message_count: messages.len(),
         ..ResumeCounts::default()
     };
-    for message in messages {
+    let mut compactions: Vec<RestoredCompaction> = Vec::new();
+    let mut recover = Vec::new();
+    let summarized: HashSet<&str> = messages
+        .iter()
+        .filter_map(boundary_compaction_part)
+        .filter_map(|part| part.operation_id.as_deref())
+        .collect();
+    let mut reminders_follow = false;
+    for (index, message) in messages.iter().enumerate() {
         counts.part_count += message.parts.len();
+        if let Some(part) = timeline_compaction_part(message) {
+            reminders_follow = false;
+            if reply.as_ref().is_some_and(|open| !open.parts.is_empty()) {
+                items.extend(reply.take().map(RestoredItem::Reply));
+            }
+            let operation_id = part.operation_id.clone().unwrap_or_default();
+            let mut status = part
+                .timeline_status
+                .unwrap_or(CompactTimelineStatus::Interrupted);
+            if matches!(
+                status,
+                CompactTimelineStatus::Started | CompactTimelineStatus::Retrying
+            ) {
+                status = if summarized.contains(operation_id.as_str()) {
+                    CompactTimelineStatus::Completed
+                } else {
+                    CompactTimelineStatus::Interrupted
+                };
+                recover.push((index, status));
+            }
+            compactions.push(RestoredCompaction {
+                operation_id,
+                item_index: items.len(),
+                status,
+                trigger: part.trigger.unwrap_or(CompactTrigger::Manual),
+                attempt: part.attempt,
+                max_attempts: part.max_attempts,
+                reason: part.reason.clone(),
+                true_post_compact_token_count: part.true_post_compact_token_count,
+                summary: None,
+            });
+            continue;
+        }
+        if let Some(part) = boundary_compaction_part(message) {
+            let boundary = part.compact_boundary.as_ref();
+            let summary = RestoredSummary {
+                content: text_of(&message.parts),
+                kept: boundary
+                    .map_or_else(Vec::new, |boundary| kept_items(messages, index, boundary)),
+                reminders: Vec::new(),
+            };
+            let operation = part.operation_id.as_deref();
+            match compactions
+                .iter_mut()
+                .rev()
+                .find(|row| Some(row.operation_id.as_str()) == operation)
+            {
+                Some(row) => row.summary = Some(summary),
+                None => compactions.push(RestoredCompaction {
+                    operation_id: operation.unwrap_or_default().to_string(),
+                    item_index: items.len(),
+                    status: CompactTimelineStatus::Completed,
+                    trigger: part.trigger.unwrap_or(CompactTrigger::Manual),
+                    attempt: None,
+                    max_attempts: None,
+                    reason: None,
+                    true_post_compact_token_count: boundary
+                        .and_then(|boundary| boundary.true_post_compact_token_count),
+                    summary: Some(summary),
+                }),
+            }
+            reminders_follow = true;
+            continue;
+        }
+        if reminders_follow && is_system_reminder_message(message) {
+            let source = message_semantics(message)
+                .and_then(|semantics| semantics.get("source")?.as_str().map(str::to_string))
+                .unwrap_or_default();
+            if let Some(summary) = compactions.last_mut().and_then(|row| row.summary.as_mut()) {
+                summary.reminders.push((source, text_of(&message.parts)));
+            }
+            continue;
+        }
+        reminders_follow = false;
         // A timeline event (a child's model-change separator) is never sent to the model.
         if message
             .parts
@@ -1690,7 +2036,19 @@ fn restore_items(messages: &[MessageWithParts]) -> (Vec<RestoredItem>, ResumeCou
         }
     }
     items.extend(reply.map(RestoredItem::Reply));
-    (items, counts)
+    RestoredMessages {
+        items,
+        counts,
+        compactions,
+        recover,
+    }
+}
+
+/// A synthetic `system_reminder` user message (`persistRuntimeReminderMessage`).
+fn is_system_reminder_message(message: &MessageWithParts) -> bool {
+    matches!(&message.info, MessageInfo::User(user) if user.synthetic == Some(true))
+        && message_semantics(message).and_then(|semantics| semantics.get("kind").cloned())
+            == Some(json!("system_reminder"))
 }
 
 /// The tools' session port over the store.
@@ -2015,6 +2373,15 @@ pub struct TurnRecorder {
     title_seed: Option<TitleSeed>,
     /// Whose turn this is: the main session or a subagent's child.
     session: SessionRole,
+    /// The conversation's latest message once a compaction set it (`latestConversationMessageId`
+    /// after `persistCompactSummary`).
+    latest_message: Option<String>,
+    /// The compaction timeline rows of this turn: their message id -> the row's `parentID`
+    /// (fixed at its first write, as the original's rows show).
+    compact_timelines: HashMap<String, String>,
+    /// A failed `/compact` command: the turn's usage row then carries the original's
+    /// `unknown_error` / `UNKNOWN_ERROR` (probe D3).
+    compact_command_failed: bool,
 }
 
 /// The facts that differ between the screen's session and a subagent's child session.
@@ -2926,6 +3293,12 @@ impl TurnRecorder {
             })
         } else {
             let mut metadata = Map::new();
+            // An MCP call keeps its display on failure (lanes/t2/mcp_probe.ts T4.rows.part:
+            // `{"schemaVersion":1,"display":{"kind":"mcp_tool",...}}`, no serialization).
+            if let Some(display) = fields.display.as_ref().filter(|value| js_truthy(value)) {
+                metadata.insert("schemaVersion".to_string(), json!(1));
+                metadata.insert("display".to_string(), display.clone());
+            }
             if let Some(ModelMessageContent::Text(text)) = &result.model_content {
                 metadata.insert("modelContent".to_string(), Value::String(text.clone()));
             }
@@ -2983,6 +3356,12 @@ impl TurnRecorder {
         let end = match &outcome {
             TurnOutcome::Completed => UsageEnd::Completed,
             TurnOutcome::Interrupted => UsageEnd::Cancelled,
+            TurnOutcome::Failed(message) if self.compact_command_failed => UsageEnd::Failed {
+                error_type: "unknown_error".to_string(),
+                code: Some("UNKNOWN_ERROR".to_string()),
+                message: message.clone(),
+                retryable: Some(false),
+            },
             TurnOutcome::Failed(message) => UsageEnd::Failed {
                 error_type: "Error".to_string(),
                 code: None,
@@ -3412,7 +3791,8 @@ fn first_query_edited(store: &ScreenStore, session: &Value, message_id: Option<&
 // =============================================================================================
 // Project settings in `local_setting` (bootstrap/src/app/session-facade.ts `setMode`,
 // session-store.ts `readProjectPermissionMode`, create-app.ts:258; core/src/tool/executor/
-// permission-rules-persistence.ts `persistProjectPermissionUpdates`)
+// permission-rules-persistence.ts `persistProjectPermissionUpdates`). Every row here is keyed
+// by `project_settings_id` (BRIEF-14), never by `project_id_from_directory`.
 // =============================================================================================
 
 impl ScreenStore {
@@ -3420,7 +3800,7 @@ impl ScreenStore {
     /// mode the screen starts in there unless `--mode`, `--yolo` or `POLYBIUS_MODE` named one
     /// (create-app.ts reads it only when the start configuration has no mode).
     pub fn project_mode(&self, directory: &str) -> Option<CollaborationMode> {
-        let project = project_id_from_directory(directory);
+        let project = project_settings_id(directory);
         LocalSettingStorePort::get_project_permission_mode(self.store.as_ref(), &project)
             .ok()
             .flatten()
@@ -3430,7 +3810,7 @@ impl ScreenStore {
     /// change, as the project's mode (`{"mode": ...}`, scope project, namespace permission,
     /// key mode). Best effort: the original logs a failed write and keeps the mode.
     pub fn save_project_mode(&self, directory: &str, mode: CollaborationMode) {
-        let project = project_id_from_directory(directory);
+        let project = project_settings_id(directory);
         self.usage_write(|store| {
             LocalSettingStorePort::save_project_permission_mode(store, mode, &project).map(|_| ())
         });
@@ -3438,7 +3818,7 @@ impl ScreenStore {
 
     /// `getProjectPermission`: the project's saved rules.
     pub fn project_rules(&self, directory: &str) -> Option<PermissionRuleset> {
-        let project = project_id_from_directory(directory);
+        let project = project_settings_id(directory);
         self.port().get_project_permission(&project).ok().flatten()
     }
 
@@ -3446,7 +3826,7 @@ impl ScreenStore {
         if !self.saving() {
             return Ok(());
         }
-        let project = project_id_from_directory(directory);
+        let project = project_settings_id(directory);
         self.port()
             .save_project_permission(&project, rules)
             .map(|_| ())
@@ -3484,7 +3864,144 @@ impl ScreenStore {
         }
         self.save_project_rules(directory, &rules)
     }
+
+    /// R28 (NO counterpart in the original, which has no such setting): the project's
+    /// automatic compaction setting chosen with `/autocompact`, in a `local_setting` row of its
+    /// own (scope project, namespace `compaction`, key `autoCompact`, value
+    /// `{"setting":"95%"}` or `{"setting":"off"}`). A missing or malformed row is `None`.
+    pub fn project_auto_compact(
+        &self,
+        directory: &str,
+    ) -> Option<crate::chat_compact::AutoCompact> {
+        let value = self.project_setting(directory, AUTO_COMPACT_NAMESPACE, AUTO_COMPACT_KEY)?;
+        let setting = value.get("setting")?.as_str()?;
+        crate::chat_compact::parse_auto_compact(setting).ok()
+    }
+
+    /// R28: saves the project's automatic compaction setting (nothing while saving is off).
+    pub fn save_project_auto_compact(
+        &self,
+        directory: &str,
+        setting: crate::chat_compact::AutoCompact,
+    ) -> Result<(), String> {
+        let value = json!({ "setting": crate::chat_compact::auto_compact_label(setting) });
+        self.save_project_setting(directory, AUTO_COMPACT_NAMESPACE, AUTO_COMPACT_KEY, &value)
+    }
+
+    /// The JSON value of the project's `local_setting` row `namespace`/`key`, when there is one
+    /// and it parses.
+    pub(crate) fn project_setting(
+        &self,
+        directory: &str,
+        namespace: &str,
+        key: &str,
+    ) -> Option<Value> {
+        let project = project_settings_id(directory);
+        let db = SqliteDb::open(self.path(), 5_000, true).ok()?;
+        let row = db
+            .get(
+                "select value from local_setting where scope = 'project' and scope_id = ? \
+                 and namespace = ? and key = ?",
+                &[
+                    SqlValue::Text(project),
+                    SqlValue::Text(namespace.to_string()),
+                    SqlValue::Text(key.to_string()),
+                ],
+            )
+            .ok()??;
+        serde_json::from_str(&row.text("value").ok()?).ok()
+    }
+
+    /// Writes the project's `local_setting` row `namespace`/`key` (schema version 1), the
+    /// statement of the original's `writeLocalSetting`. Nothing while saving is off.
+    pub(crate) fn save_project_setting(
+        &self,
+        directory: &str,
+        namespace: &str,
+        key: &str,
+        value: &Value,
+    ) -> Result<(), String> {
+        if !self.saving() {
+            return Ok(());
+        }
+        let project = project_settings_id(directory);
+        let db = SqliteDb::open(self.path(), 5_000, false).map_err(|error| error.to_string())?;
+        let time = now_ms();
+        db.run(
+            "insert into local_setting (scope, scope_id, namespace, key, value, schema_version, \
+             time_created, time_updated) values ('project', ?, ?, ?, ?, 1, ?, ?) \
+             on conflict(scope, scope_id, namespace, key) do update set value = excluded.value, \
+             schema_version = excluded.schema_version, time_updated = excluded.time_updated",
+            &[
+                SqlValue::Text(project),
+                SqlValue::Text(namespace.to_string()),
+                SqlValue::Text(key.to_string()),
+                SqlValue::Text(zc_json::stringify::to_string(value)),
+                SqlValue::Integer(time),
+                SqlValue::Integer(time),
+            ],
+        )
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+    }
 }
+
+impl ScreenStore {
+    /// BRIEF-13 decision O2 (no counterpart in the original, which trusts workspace servers by
+    /// default): the workspace MCP servers the user allowed to start in the project of
+    /// `directory`, as `(name, declaration digest)` pairs, from the row scope project,
+    /// namespace `mcp`, key `workspaceServers`, value `{"version":1,"allowed":[{"name",
+    /// "digest"}]}`. A missing or malformed row is empty.
+    pub fn trusted_workspace_servers(&self, directory: &str) -> Vec<(String, String)> {
+        let Some(value) = self.project_setting(directory, MCP_NAMESPACE, WORKSPACE_SERVERS_KEY)
+        else {
+            return Vec::new();
+        };
+        value["allowed"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                Some((
+                    entry.get("name")?.as_str()?.to_string(),
+                    entry.get("digest")?.as_str()?.to_string(),
+                ))
+            })
+            .collect()
+    }
+
+    /// "Always start in this project" (O2): adds `(name, digest)` to the project's row; an
+    /// older digest of the same name is replaced. Nothing while saving is off.
+    pub fn trust_workspace_server(
+        &self,
+        directory: &str,
+        name: &str,
+        digest: &str,
+    ) -> Result<(), String> {
+        let mut allowed: Vec<(String, String)> = self
+            .trusted_workspace_servers(directory)
+            .into_iter()
+            .filter(|(known, _)| known != name)
+            .collect();
+        allowed.push((name.to_string(), digest.to_string()));
+        let value = json!({
+            "version": 1,
+            "allowed": allowed
+                .iter()
+                .map(|(name, digest)| json!({ "name": name, "digest": digest }))
+                .collect::<Vec<_>>(),
+        });
+        self.save_project_setting(directory, MCP_NAMESPACE, WORKSPACE_SERVERS_KEY, &value)
+    }
+}
+
+/// O2's row: namespace and key of the project's trusted workspace MCP servers.
+const MCP_NAMESPACE: &str = "mcp";
+const WORKSPACE_SERVERS_KEY: &str = "workspaceServers";
+
+/// R28's row: namespace and key of the project's automatic compaction setting.
+const AUTO_COMPACT_NAMESPACE: &str = "compaction";
+const AUTO_COMPACT_KEY: &str = "autoCompact";
 
 impl ScreenStore {
     /// `setCustomSessionTitle` (the original's rename: its protocol server's renameSession and
@@ -3793,6 +4310,15 @@ pub struct ForkAnswer {
     pub text: String,
     /// The files written back, removed or refused.
     pub files: Vec<RestoredFileLine>,
+}
+
+/// What `/rewind <checkpoint>` answers ([`TurnRecorder::rewind_with_notice`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RewindAnswer {
+    /// The answer to show.
+    pub text: String,
+    /// The model-only `rewind` notice the rewind saved (its text part), when it rewound.
+    pub notice: Option<String>,
 }
 
 /// `previewTextFromMessage` (helpers/rewind.ts).
@@ -4286,11 +4812,27 @@ impl TurnRecorder {
     /// `/rewind <checkpoint>` (`rewindWorkspaceToCheckpoint`; `None` = `latest`): the
     /// checkpoint's file goes back to its state before the call (old content written back, or
     /// removed where it did not exist), unless it changed after the checkpoint (D9.3: refused,
-    /// left as it is, named in the answer). The conversation stays (strategy `active_chain`:
-    /// the screen has no compaction); one synthetic `rewind_notice` message tells the model.
+    /// left as it is, named in the answer). The conversation stays (strategy `active_chain`, or
+    /// `file_only` with the original's extra sentence when the checkpoint lies before the last
+    /// compaction boundary); one synthetic `rewind_notice` message tells the model.
     /// Call it inside the command's own turn (`begin_turn`, then `turn_ended`), as the
     /// original's control turn. Returns the answer to show; `Err` when a file write failed.
     pub fn rewind(&mut self, facts: &SessionFacts, target: Option<&str>) -> Result<String, String> {
+        self.rewind_with_notice(facts, target)
+            .map(|answer| answer.text)
+    }
+
+    /// [`TurnRecorder::rewind`] with the notice it saved (REQUESTS R24 of lane t3): the body of
+    /// the `rewind` reminder exactly as `load` restores it (`RestoredPart::Reminder { source:
+    /// "rewind", body }`), so that the screen puts it into the live conversation without reading
+    /// the session back. `notice` is `None` when no rewind happened (no checkpoint, an unknown
+    /// target, a missing snapshot: the original writes no row then).
+    pub fn rewind_with_notice(
+        &mut self,
+        facts: &SessionFacts,
+        target: Option<&str>,
+    ) -> Result<RewindAnswer, String> {
+        let unavailable = |text: String| RewindAnswer { text, notice: None };
         let payloads: Vec<CheckpointCreatedPayload> = self
             .store
             .checkpoints(&self.session_id)
@@ -4303,21 +4845,28 @@ impl TurnRecorder {
             } else {
                 "no_checkpoint_available"
             };
-            return Ok(format_unavailable_rewind_response(reason, target));
+            return Ok(unavailable(format_unavailable_rewind_response(
+                reason, target,
+            )));
         };
         let Some(artifact) = self
             .store
             .read_checkpoint_artifact(&checkpoint.snapshot_ref)
         else {
-            return Ok(format_unavailable_rewind_response(
+            return Ok(unavailable(format_unavailable_rewind_response(
                 "checkpoint_snapshot_unavailable",
                 Some(&checkpoint.checkpoint_id),
-            ));
+            )));
         };
         let files = restore_workspace_checkpoint_files(&artifact.files)?;
         let rewind_id = format!("rewind_{}", zc_libs::ids::uuid_v4());
-        let body =
-            format_workspace_rewind_notice_body(checkpoint, "active_chain", &files, &rewind_id);
+        let file_only = self.covered_by_compaction(checkpoint);
+        let strategy = if file_only {
+            "file_only"
+        } else {
+            "active_chain"
+        };
+        let body = format_workspace_rewind_notice_body(checkpoint, strategy, &files, &rewind_id);
         let shape = SyntheticShape {
             message_metadata: json!({ "source": "rewind", "visibility": "model-only" }),
             part_metadata: json!({
@@ -4334,12 +4883,514 @@ impl TurnRecorder {
             checkpoint.checkpoint_id,
             file_count_text(restored_count(&files))
         );
+        if file_only {
+            text.push_str(
+                " Workspace files were restored; conversation history stayed at the compacted context.",
+            );
+        }
         for file in files.iter().filter(|file| file.action == "refuse") {
             text.push(' ');
             text.push_str(&refused_file_text(&file.path));
         }
-        Ok(text)
+        Ok(RewindAnswer {
+            text,
+            notice: Some(body),
+        })
     }
+
+    /// `evaluateRewindTarget`: the checkpoint's message lies before the session's last
+    /// compaction boundary (its summary message), so only the files go back (strategy
+    /// `file_only`; probe A5).
+    fn covered_by_compaction(&self, checkpoint: &CheckpointCreatedPayload) -> bool {
+        let Ok(messages) = self.store.port().messages(&self.session_id) else {
+            return false;
+        };
+        let target = checkpoint
+            .target_message_id
+            .as_ref()
+            .unwrap_or(&checkpoint.message_id);
+        let target_index = messages
+            .iter()
+            .position(|message| message.info.id() == target);
+        let boundary_index = messages
+            .iter()
+            .rposition(|message| boundary_compaction_part(message).is_some());
+        matches!((target_index, boundary_index), (Some(target), Some(boundary)) if target < boundary)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Context compaction: the rows (compact-persistence.ts, runtime-reminder-persistence.ts; lanes/t2
+// BRIEF-11, pinned by `ROWS_ONLY=1` lanes/t2/compact_probe.ts)
+// ---------------------------------------------------------------------------------------------
+
+/// One reminder saved after a compaction's summary (`persistRuntimeReminderMessage`): a
+/// model-only `system_reminder` user message whose message and part metadata are both
+/// `{ runtimeMessage, source, visibility: "model-only" }` (no anchor).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CompactReminderRow {
+    /// The runtime message metadata: `{ source }` (a read file: source
+    /// `resume_referenced_session_context`), the agent listing's `{ source, agentListingDelta }`.
+    pub runtime_message: Value,
+    /// The text the model reads (the reminder body without its tags).
+    pub content: String,
+}
+
+/// What a finished compaction saves (`persistCompactSummary`'s arguments).
+#[derive(Debug, Clone, Copy)]
+pub struct CompactSummaryRows<'a> {
+    /// The summary message's id (the boundary's `summaryMessageIds[0]`).
+    pub summary_message_id: &'a str,
+    /// The summary message the model reads (its synthetic text part).
+    pub content: &'a str,
+    /// The cleaned summary (the message's `summary.body`).
+    pub summary: &'a str,
+    /// The boundary (the summary message's compaction part).
+    pub boundary: &'a CompactBoundaryPayload,
+    /// The operation of the timeline row.
+    pub operation_id: &'a str,
+    /// The reminders after the summary, one message each, in order.
+    pub reminders: &'a [CompactReminderRow],
+}
+
+/// How one summary request ended, for its usage row (`recordModelUsageFact`, query source
+/// `compact`; one row per attempt: a streamed request and its non-streamed retry are one row).
+#[derive(Debug, Clone, Copy)]
+pub enum CompactUsageEnd<'a> {
+    /// The answer.
+    Answered {
+        /// Its finish reason.
+        finish_reason: &'a str,
+        /// Its tool calls.
+        tool_calls: usize,
+        /// Its usage.
+        usage: &'a StepUsage,
+    },
+    /// The error (`errorType` `Error`).
+    Failed {
+        /// The error's message.
+        message: &'a str,
+        /// Escape (status `cancelled`, `cancelledByUser`).
+        cancelled: bool,
+        /// The endpoint's context overflow (`contextExceeded`).
+        context_exceeded: bool,
+    },
+}
+
+/// A JSON object without its `null` members (the original's `undefined` keys are not written).
+fn without_nulls(value: Value) -> Value {
+    match value {
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .filter(|(_, value)| !value.is_null())
+                .map(|(key, value)| (key, without_nulls(value)))
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
+impl TurnRecorder {
+    /// A `/compact` command opens this turn (the original's standalone compaction turn): the
+    /// session row and its entries first when the command is the session's first input (its
+    /// title is the command, probe D1), and no message for the command itself (its
+    /// input-history row is the screen's `InputHistory`, probe A3). End the turn with
+    /// `turn_ended`: `Completed` after "Compacted" or the skip; after
+    /// [`TurnRecorder::compact_command_failed`], `Failed("Compact failed")`; `Interrupted` after
+    /// Escape.
+    pub fn compact_command(&mut self, facts: &SessionFacts, command: &str) -> Result<(), String> {
+        next_runtime_command_id();
+        self.ordered.clear();
+        self.store.ensure_session(facts, command)
+    }
+
+    /// The `/compact` command failed: the turn's usage row gets the original's error type
+    /// `unknown_error` and code `UNKNOWN_ERROR` (probe D3); then `turn_ended(Failed(..))`.
+    pub fn compact_command_failed(&mut self) {
+        self.compact_command_failed = true;
+    }
+
+    /// The conversation's latest message (`latestConversationMessageId`): the one a compaction
+    /// set, else the newest message this turn wrote, else the session's newest saved message
+    /// the model reads.
+    pub fn latest_message_id(&self) -> Option<String> {
+        if let Some(id) = &self.latest_message {
+            return Some(id.clone());
+        }
+        let timelines: HashSet<&str> = self.compact_timelines.keys().map(String::as_str).collect();
+        if let Some(id) = self
+            .ordered
+            .iter()
+            .rev()
+            .find(|id| !timelines.contains(id.as_str()))
+        {
+            return Some(id.clone());
+        }
+        let messages = self.store.port().messages(&self.session_id).ok()?;
+        messages
+            .iter()
+            .rev()
+            .find(|message| !provider_hidden(message))
+            .map(|message| message.info.id().clone())
+    }
+
+    /// Sets the conversation's latest message (to the summary after a compaction).
+    pub fn set_latest_message_id(&mut self, id: &str) {
+        self.latest_message = Some(id.to_string());
+    }
+
+    /// The turn's trace (the boundary's `traceId` and `turnId`).
+    pub fn trace_context(&self) -> TraceContext {
+        TraceContext {
+            trace_id: self.usage.trace_id.clone(),
+            query_id: None,
+            span_id: None,
+            parent_span_id: None,
+            parent_id: None,
+            session_id: Some(self.session_id.clone()),
+            turn_id: Some(self.turn_id.clone()),
+            attributes: None,
+        }
+    }
+
+    /// The saved messages of the active conversation that a compaction may keep
+    /// (`selectPersistedCompactTail`'s input): from the last boundary on, with its kept segment
+    /// (`compactActiveSessionMessages`), user and assistant messages the model reads, no
+    /// compaction rows, no failed answers.
+    pub fn compact_preservable_messages(&self) -> Vec<PreservableMessage> {
+        let Ok(messages) = self.store.port().messages(&self.session_id) else {
+            return Vec::new();
+        };
+        let boundary = messages
+            .iter()
+            .rposition(|message| boundary_compaction_part(message).is_some());
+        let active: Vec<&MessageWithParts> = match boundary {
+            None => messages.iter().collect(),
+            Some(index) => {
+                let kept: Vec<&MessageWithParts> = boundary_compaction_part(&messages[index])
+                    .and_then(|part| part.compact_boundary.as_ref())
+                    .and_then(|boundary| boundary.preserved_segment.as_ref())
+                    .and_then(|segment| {
+                        let at = |id: &str| messages.iter().position(|m| m.info.id() == id);
+                        let (head, tail) =
+                            (at(&segment.head_message_id)?, at(&segment.tail_message_id)?);
+                        (head <= tail && tail < index)
+                            .then(|| messages[head..=tail].iter().collect())
+                    })
+                    .unwrap_or_default();
+                let mut active = vec![&messages[index]];
+                active.extend(kept);
+                active.extend(messages[index + 1..].iter());
+                active
+            }
+        };
+        active
+            .into_iter()
+            .filter(|message| compact_preservable(message))
+            .map(|message| PreservableMessage {
+                id: message.info.id().clone(),
+                role: match &message.info {
+                    MessageInfo::User(_) => "user".to_string(),
+                    MessageInfo::Assistant(_) => "assistant".to_string(),
+                },
+            })
+            .collect()
+    }
+
+    /// `persistCompactTimeline`: the compaction's timeline row, an assistant `timeline_event`
+    /// message with a `timeline` part and a `compaction` part, written at `started` and
+    /// rewritten under the same ids at every later status (`retrying`, `completed`, `skipped`,
+    /// `failed`, `interrupted`). Its `parentID` is the conversation's latest message at the
+    /// first write; the message joins the turn's ordered ids once.
+    pub fn compact_timeline(
+        &mut self,
+        facts: &SessionFacts,
+        payload: &CompactTimelinePayload,
+    ) -> Result<(), String> {
+        let p = serde_json::to_value(payload).map_err(|error| error.to_string())?;
+        let message_id = payload.message_id.clone();
+        let parent = match self.compact_timelines.get(&message_id) {
+            Some(parent) => parent.clone(),
+            None => {
+                let parent = self
+                    .latest_message_id()
+                    .unwrap_or_else(|| message_id.clone());
+                self.compact_timelines
+                    .insert(message_id.clone(), parent.clone());
+                self.ordered.push(message_id.clone());
+                parent
+            }
+        };
+        let created = payload.started_at.unwrap_or_else(now_ms);
+        let part_id = payload
+            .part_id
+            .clone()
+            .unwrap_or_else(|| create_part_id(None));
+        let timeline_part_id = create_part_id(Some(&format!(
+            "{}_timeline",
+            payload.part_id.as_deref().unwrap_or(&payload.operation_id)
+        )));
+        let time = json!({ "start": p["startedAt"], "end": p["endedAt"] });
+        self.store.save_message(without_nulls(json!({
+            "id": message_id,
+            "sessionID": self.session_id,
+            "role": "assistant",
+            "time": { "created": created, "completed": p["endedAt"] },
+            "parentID": parent,
+            "modelId": facts.model_id,
+            "providerId": SCREEN_PROVIDER_ID,
+            "mode": mode_value(facts.mode),
+            "planEnabled": facts.plan_enabled,
+            "agent": self.session.agent,
+            "path": { "cwd": facts.cwd, "root": facts.start_directory },
+            "cost": 0,
+            "tokens": StepUsage::default().tokens(),
+            "finish": p["status"],
+            "semantics": {
+                "origin": "system",
+                "kind": "timeline_event",
+                "uiVisibility": "visible",
+                "providerVisibility": "hidden",
+                "transcriptVisibility": "visible",
+            },
+        })))?;
+        self.store.save_part(without_nulls(json!({
+            "id": timeline_part_id,
+            "sessionID": self.session_id,
+            "messageID": message_id,
+            "type": "timeline",
+            "timelineType": "context_compaction",
+            "display": p["display"],
+            "status": p["status"],
+            "operationId": p["operationId"],
+            "sourceCommandId": p["sourceCommandId"],
+            "trigger": p["trigger"],
+            "phase": p["phase"],
+            "compactReason": p["compactReason"],
+            "boundaryId": p["boundaryId"],
+            "summaryMessageId": p["summaryMessageId"],
+            "preCompactTokenCount": p["preCompactTokenCount"],
+            "postCompactTokenCount": p["postCompactTokenCount"],
+            "truePostCompactTokenCount": p["truePostCompactTokenCount"],
+            "attempt": p["attempt"],
+            "maxAttempts": p["maxAttempts"],
+            "reason": p["reason"],
+            "time": time,
+        })))?;
+        self.store.save_part(without_nulls(json!({
+            "id": part_id,
+            "sessionID": self.session_id,
+            "messageID": message_id,
+            "type": "compaction",
+            "auto": payload.trigger == CompactTrigger::Auto,
+            "trigger": p["trigger"],
+            "phase": p["phase"],
+            "compactReason": p["compactReason"],
+            "operationId": p["operationId"],
+            "timelineStatus": p["status"],
+            "timelineDisplay": p["display"],
+            "replace": p["replace"],
+            "reason": p["reason"],
+            "attempt": p["attempt"],
+            "maxAttempts": p["maxAttempts"],
+            "boundaryId": p["boundaryId"],
+            "summaryMessageId": p["summaryMessageId"],
+            "tail_start_id": p["tailStartMessageId"],
+            "preCompactTokenCount": p["preCompactTokenCount"],
+            "postCompactTokenCount": p["postCompactTokenCount"],
+            "truePostCompactTokenCount": p["truePostCompactTokenCount"],
+            "time": time,
+        })))
+    }
+
+    /// One summary request's usage row (`recordModelUsageFact` with query source `compact`:
+    /// id `usage_model_compact_<span>_0`, no assistant or parent message) and its share of the
+    /// turn's usage row (one more model request; its tokens).
+    pub fn compact_model_usage(
+        &mut self,
+        facts: &SessionFacts,
+        started: i64,
+        end: CompactUsageEnd<'_>,
+    ) {
+        let completed = now_ms();
+        let span = zc_json::utf16::slice(&zc_libs::ids::uuid_v4(), 0, 16);
+        let (status, cancelled, exceeded) = match end {
+            CompactUsageEnd::Answered { .. } => ("completed", false, false),
+            CompactUsageEnd::Failed {
+                cancelled,
+                context_exceeded,
+                ..
+            } => (
+                if cancelled { "cancelled" } else { "error" },
+                cancelled,
+                context_exceeded,
+            ),
+        };
+        let mut record = json!({
+            "id": format!("usage_model_compact_{span}_0"),
+            "logicalRequestId": span,
+            "attemptIndex": 0,
+            "sessionID": self.session_id,
+            "turnID": self.turn_id,
+            "traceID": self.usage.trace_id,
+            "spanID": span,
+            "querySource": "compact",
+            "providerId": SCREEN_PROVIDER_ID,
+            "modelId": facts.model_id,
+            "agent": self.session.agent,
+            "mode": mode_value(facts.mode),
+            "taskType": self.session.task_type,
+            "status": status,
+            "startedAt": started,
+            "completedAt": completed,
+            "durationMs": completed - started,
+            "toolCallCount": 0,
+            "retryCount": 0,
+            "retryable": false,
+            "cancelledByUser": cancelled,
+            "contextExceeded": exceeded,
+        });
+        self.usage.model_requests += 1;
+        self.usage.first_model_start.get_or_insert(started);
+        match end {
+            CompactUsageEnd::Answered {
+                finish_reason,
+                tool_calls,
+                usage,
+            } => {
+                record["finishReason"] = json!(finish_reason);
+                record["toolCallCount"] = json!(tool_calls);
+                fill_model_usage_tokens(&mut record, usage);
+                self.usage.counted = true;
+                self.usage.input += usage.input;
+                self.usage.output += usage.output;
+                self.usage.reasoning += usage.reasoning;
+                self.usage.cache_read += usage.cache_read;
+                self.usage.cache_write += usage.cache_write;
+                self.usage.total += usage.total.unwrap_or(usage.input + usage.output);
+            }
+            CompactUsageEnd::Failed { message, .. } => {
+                record["errorType"] = json!("Error");
+                record["errorMessage"] = json!(message);
+            }
+        }
+        self.store.usage_write(|store| {
+            let record: ModelUsageRecord = usage_record(record)?;
+            store.record_model_usage(&record)
+        });
+    }
+
+    /// `persistCompactSummary`: the summary user message (`compact_summary`, hidden from the
+    /// transcript, visible to the model) with its synthetic text part and its `compaction` part
+    /// carrying the boundary, then one `system_reminder` message per reminder, in that order.
+    /// The messages join the turn's ordered ids, the summary becomes the conversation's latest
+    /// message, and the compaction counts as one round of the turn (the anchors of probe B2, C2
+    /// and E2: `historyRoundCount` = steps + 1). A failed write stops saving (the original
+    /// removes the messages it wrote; the screen's store never removes rows).
+    pub fn compact_summary(
+        &mut self,
+        facts: &SessionFacts,
+        rows: &CompactSummaryRows<'_>,
+    ) -> Result<(), String> {
+        let created = now_ms();
+        let boundary = serde_json::to_value(rows.boundary).map_err(|error| error.to_string())?;
+        self.store.save_message(json!({
+            "id": rows.summary_message_id,
+            "sessionID": self.session_id,
+            "role": "user",
+            "time": { "created": created },
+            "summary": { "title": "Compact summary", "body": rows.summary, "diffs": [] },
+            "agent": self.session.agent,
+            "modelSelection": model_selection(&facts.model_id),
+            "semantics": {
+                "origin": "agent_runtime",
+                "kind": "compact_summary",
+                "uiVisibility": "hidden",
+                "providerVisibility": "visible",
+                "transcriptVisibility": "hidden",
+            },
+            "tools": facts.tools(),
+        }))?;
+        self.ordered.push(rows.summary_message_id.to_string());
+        self.store.save_part(json!({
+            "id": create_part_id(None),
+            "sessionID": self.session_id,
+            "messageID": rows.summary_message_id,
+            "type": "text",
+            "text": rows.content,
+            "synthetic": true,
+            "time": { "start": created, "end": created },
+        }))?;
+        self.store.save_part(without_nulls(json!({
+            "id": create_part_id(None),
+            "sessionID": self.session_id,
+            "messageID": rows.summary_message_id,
+            "type": "compaction",
+            "auto": rows.boundary.trigger == CompactTrigger::Auto,
+            "trigger": boundary["trigger"],
+            "phase": boundary["phase"],
+            "compactReason": boundary["compactReason"],
+            "tail_start_id": boundary["lastSummarizedMessageId"],
+            "compactBoundary": boundary,
+            "operationId": rows.operation_id,
+        })))?;
+        for reminder in rows.reminders {
+            let id = self.new_message_id();
+            let source = reminder.runtime_message["source"].clone();
+            let metadata = json!({
+                "runtimeMessage": reminder.runtime_message,
+                "source": source,
+                "visibility": "model-only",
+            });
+            self.store.save_message(json!({
+                "id": id,
+                "sessionID": self.session_id,
+                "role": "user",
+                "time": { "created": created },
+                "agent": self.session.agent,
+                "metadata": metadata,
+                "modelSelection": model_selection(&facts.model_id),
+                "semantics": {
+                    "origin": "agent_runtime",
+                    "kind": "system_reminder",
+                    "source": source,
+                    "uiVisibility": "hidden",
+                    "providerVisibility": "visible",
+                    "transcriptVisibility": "hidden",
+                },
+                "synthetic": true,
+                "tools": facts.tools(),
+                "visibility": "model-only",
+            }))?;
+            self.store.save_part(json!({
+                "id": create_part_id(None),
+                "sessionID": self.session_id,
+                "messageID": id,
+                "type": "text",
+                "text": reminder.content,
+                "synthetic": true,
+                "time": { "start": created, "end": created },
+                "metadata": metadata,
+            }))?;
+        }
+        self.latest_message = Some(rows.summary_message_id.to_string());
+        self.rounds += 1;
+        Ok(())
+    }
+}
+
+/// A message the model never reads (`providerVisibility: hidden`: a timeline row).
+fn provider_hidden(message: &MessageWithParts) -> bool {
+    message_semantics(message).and_then(|semantics| semantics.get("providerVisibility").cloned())
+        == Some(json!("hidden"))
+}
+
+/// A saved message's `semantics` as JSON.
+fn message_semantics(message: &MessageWithParts) -> Option<Value> {
+    serde_json::to_value(&message.info)
+        .ok()?
+        .get("semantics")
+        .cloned()
 }
 
 #[cfg(test)]
@@ -4386,6 +5437,10 @@ mod tests {
         match value {
             Value::String(s) => Value::String(if s.starts_with("msg_") {
                 "msg_<t36>_<uuid>".to_string()
+            } else if s.starts_with("cmp_") {
+                "cmp_<uuid>".to_string()
+            } else if s.starts_with("compact_") && is_uuid(&s[8..]) {
+                "compact_<uuid>".to_string()
             } else if s.starts_with("part_") {
                 "part_<t36>_<uuid>".to_string()
             } else if s.starts_with("turn_") {
@@ -6606,6 +7661,82 @@ mod tests {
         );
     }
 
+    /// R28: the project's automatic compaction setting, its own row, set, reopened, malformed.
+    #[test]
+    fn project_auto_compact_survives_a_reopen_in_its_own_row() {
+        use crate::chat_compact::AutoCompact;
+        let path = scratch_db("auto-compact");
+        let store = ScreenStore::open(&path).expect("scratch store");
+        store.save_project_mode("/w/proj", CollaborationMode::Plan);
+        store.allow_tool_in_project("/w/proj", "Write").unwrap();
+        let before = column(
+            &path,
+            "select key || '=' || value as r from local_setting order by key",
+            "r",
+        );
+        assert_eq!(store.project_auto_compact("/w/proj"), None);
+        store
+            .save_project_auto_compact("/w/proj", AutoCompact::Percent(80))
+            .unwrap();
+        store
+            .save_project_auto_compact("/w/proj", AutoCompact::Off)
+            .unwrap();
+        let reopened = ScreenStore::open(&path).expect("scratch store");
+        assert_eq!(
+            reopened.project_auto_compact("/w/proj"),
+            Some(AutoCompact::Off)
+        );
+        assert_eq!(reopened.project_auto_compact("/w/other"), None);
+        reopened
+            .save_project_auto_compact("/w/proj", AutoCompact::Percent(95))
+            .unwrap();
+        assert_eq!(
+            ScreenStore::open(&path)
+                .unwrap()
+                .project_auto_compact("/w/proj"),
+            Some(AutoCompact::Percent(95))
+        );
+        // BRIEF-14: the row's shape is the original's, its scope id is the settings id (probe
+        // `id.short`).
+        let project = project_settings_id("/w/proj");
+        assert_eq!(project, "proj_w-proj~783cc1983e91460e");
+        assert_eq!(
+            column(
+                &path,
+                "select scope || '|' || scope_id || '|' || namespace || '|' || key || '|' || value || '|' || schema_version as r from local_setting where key = 'autoCompact'",
+                "r",
+            ),
+            vec![json!(format!(
+                "project|{project}|compaction|autoCompact|{{\"setting\":\"95%\"}}|1"
+            ))]
+        );
+        // The mode and the rules rows are untouched.
+        let after = column(
+            &path,
+            "select key || '=' || value as r from local_setting where key != 'autoCompact' order by key",
+            "r",
+        );
+        assert_eq!(after, before);
+        assert_eq!(
+            reopened.project_mode("/w/proj"),
+            Some(CollaborationMode::Plan)
+        );
+        // A malformed value reads as None.
+        let db = SqliteDb::open(&path, 5_000, false).unwrap();
+        db.run(
+            "update local_setting set value = '{\"setting\":\"42%\"}' where key = 'autoCompact'",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(reopened.project_auto_compact("/w/proj"), None);
+        db.run(
+            "update local_setting set value = 'not json' where key = 'autoCompact'",
+            &[],
+        )
+        .unwrap();
+        assert_eq!(reopened.project_auto_compact("/w/proj"), None);
+    }
+
     /// lanes/t2/db_inventory_probe.ts P1 + P2 (run 1796133903946): the project's mode and rule
     /// rows in `local_setting`.
     #[test]
@@ -6624,7 +7755,10 @@ mod tests {
                 "r",
             )
         };
-        let project = project_id_from_directory("/w/proj");
+        // BRIEF-14: the row's shape is the original's, its scope id is the settings id (probe
+        // `id.short`).
+        let project = project_settings_id("/w/proj");
+        assert_eq!(project, "proj_w-proj~783cc1983e91460e");
         assert_eq!(
             rows("mode"),
             vec![json!(format!(
@@ -6655,6 +7789,309 @@ mod tests {
         );
         let rules = reopened.project_rules("/w/proj").unwrap();
         assert_eq!(rules.allow.unwrap().len(), 1);
+    }
+
+    /// BRIEF-14: two directories whose slugs agree in their first 80 units (the original's
+    /// shared project, lanes/t2/project_id_collision_probe.ts `id.long.*`).
+    fn long_directories() -> (String, String) {
+        let deep = "d".repeat(90);
+        (format!("/w/{deep}/project"), format!("/w/{deep}/other"))
+    }
+
+    /// BRIEF-14: the five short directories the original makes one project `proj_w-a-b`
+    /// (probe `id.short.*`).
+    const FOLDED_SHORT: [&str; 5] = ["/w/a/b", "/w/a-b", "/w/a b", "/W/A/B", "/w/a/b/"];
+
+    /// BRIEF-14: directories with their settings ids from lanes/t2/project_id_collision_probe.ts
+    /// (`id.*` `port`: computed by the probe from the original's slugify and bun's node:crypto,
+    /// not ring): long siblings, 80 and 81 slug units, short folded ones, `/` and a
+    /// non-ASCII-only path (empty slug), and names shaped like ids.
+    fn pinned_settings_ids() -> Vec<(String, String)> {
+        let (project, other) = long_directories();
+        let d61 = "d".repeat(61);
+        let a63 = "a".repeat(63);
+        let mut pinned = vec![
+            (project, format!("proj_w-{d61}~3b8deb8516b4afff")),
+            (other, format!("proj_w-{d61}~79d398699a3905cc")),
+            (
+                format!("/W/{}/Project", "D".repeat(90)),
+                format!("proj_w-{d61}~9c38fa91b5a3cbc6"),
+            ),
+            (
+                format!("/{}", "a".repeat(80)),
+                format!("proj_{a63}~585db4ff6d0d54e7"),
+            ),
+            (
+                format!("/{}", "a".repeat(81)),
+                format!("proj_{a63}~f680de37f58df4bd"),
+            ),
+            (
+                format!("/w-{d61}_3b8deb8516b4afff"),
+                format!("proj_w-{d61}~fbfc410832d05579"),
+            ),
+        ];
+        let short = [
+            ("/w/proj", "proj_w-proj~783cc1983e91460e"),
+            ("/w/a/b", "proj_w-a-b~0fce286df23b7a56"),
+            ("/w/a-b", "proj_w-a-b~da716785b6d9ab3c"),
+            ("/w/a b", "proj_w-a-b~e3b001a5212b0f13"),
+            ("/W/A/B", "proj_w-a-b~59e3acca2f970812"),
+            ("/w/a/b/", "proj_w-a-b~abf39036901bc68c"),
+            ("/", "proj_session~8a5edab282632443"),
+            ("/\u{65e5}\u{672c}", "proj_session~ff892135ad5d4068"),
+            (
+                "proj_w-a-b~0fce286df23b7a56",
+                "proj_proj_w-a-b-0fce286df23b7a56~67a76df9aec7f975",
+            ),
+            (
+                "/proj_w-a-b~0fce286df23b7a56",
+                "proj_proj_w-a-b-0fce286df23b7a56~400cc78cec6c9abb",
+            ),
+            (
+                "/w/a-b~0fce286df23b7a56",
+                "proj_w-a-b-0fce286df23b7a56~9b9f29a30d1972a1",
+            ),
+        ];
+        pinned.extend(short.map(|(d, id)| (d.to_string(), id.to_string())));
+        pinned
+    }
+
+    /// BRIEF-14 (coordinator 2026-12-01 14:35): every directory's settings id carries its own
+    /// digest after the one `~`; the directories the original folds together, `/`, a
+    /// non-ASCII-only path and names shaped like ids all get ids of their own.
+    #[test]
+    fn every_directory_gets_its_own_settings_id_with_its_digest() {
+        let pinned = pinned_settings_ids();
+        for (directory, id) in &pinned {
+            assert_eq!(&project_settings_id(directory), id, "{directory}");
+            // `proj_` + at most 63 slug units, one `~`, the directory's own 16 digits.
+            let (head, digest) = id.split_once(SETTINGS_SEPARATOR).unwrap();
+            assert_eq!(
+                head,
+                format!(
+                    "proj_{}",
+                    zc_json::utf16::slice(&slugify(directory), 0, SETTINGS_SLUG_UNITS)
+                )
+            );
+            assert!(!digest.contains(SETTINGS_SEPARATOR));
+            let full = zc_shared::project_access_token::project_access_token_fingerprint(directory);
+            assert_eq!(digest, &full[..SETTINGS_DIGEST_HEX]);
+            assert!(zc_json::utf16::len(id) <= 85);
+        }
+        let ids: HashSet<&str> = pinned.iter().map(|(_, id)| id.as_str()).collect();
+        assert_eq!((pinned.len(), ids.len()), (17, 17));
+        // The original folds them (probe `id.*` `core`); here each is its own.
+        let (project, other) = long_directories();
+        let cut = format!("proj_w-{}", "d".repeat(78));
+        assert_eq!(project_id_from_directory(&project), cut);
+        assert_eq!(project_id_from_directory(&other), cut);
+        for directory in FOLDED_SHORT {
+            assert_eq!(project_id_from_directory(directory), "proj_w-a-b");
+        }
+        assert_eq!(project_id_from_directory("/"), "proj_session");
+        assert_eq!(
+            project_id_from_directory("/\u{65e5}\u{672c}"),
+            "proj_session"
+        );
+        // A name shaped like the id of /w/a/b does not reach it: slugify turns its `~` into `-`.
+        let target = project_settings_id("/w/a/b");
+        for shaped in [
+            target.as_str(),
+            "/proj_w-a-b~0fce286df23b7a56",
+            "/w/a-b~0fce286df23b7a56",
+        ] {
+            assert_ne!(project_settings_id(shaped), target);
+            assert!(!slugify(shaped).contains(SETTINGS_SEPARATOR));
+        }
+    }
+
+    /// BRIEF-14: `~` is outside the port's slug alphabet, checked over every Unicode scalar value
+    /// alone and between two letters (the original's: probe `slugify.alphabet`, the same 39
+    /// characters over the same 1,112,064 values).
+    #[test]
+    fn slugify_never_produces_the_settings_separator() {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut values = 0_u32;
+        let mut input = String::with_capacity(8);
+        for ch in (0..=0x10_FFFF_u32).filter_map(char::from_u32) {
+            values += 1;
+            seen.extend(slugify(ch.encode_utf8(&mut [0; 4])).chars());
+            input.clear();
+            input.push('a');
+            input.push(ch);
+            input.push('b');
+            seen.extend(slugify(&input).chars());
+        }
+        assert_eq!(values, 1_112_064);
+        assert_eq!(
+            seen.iter().collect::<String>(),
+            "-.0123456789_abcdefghijklmnopqrstuvwxyz"
+        );
+        assert!(!seen.contains(&SETTINGS_SEPARATOR));
+    }
+
+    /// BRIEF-14: directories the original makes one project (the five folded short ones, two
+    /// long siblings) and the two empty-slug ones (`/`, a non-ASCII-only path) keep separate
+    /// mode, rules, automatic compaction and trusted MCP servers on one scratch database. Each
+    /// reads nothing before its own writes, so no earlier directory's rows reach it. Rows under
+    /// the original's ids, short or long, are left where they are and not read.
+    #[test]
+    fn directories_the_original_folds_together_keep_separate_project_settings() {
+        use crate::chat_compact::AutoCompact;
+        let (project, other) = long_directories();
+        let mut directories: Vec<String> = FOLDED_SHORT.map(str::to_string).to_vec();
+        directories.extend([
+            project,
+            other,
+            "/".to_string(),
+            "/\u{65e5}\u{672c}".to_string(),
+        ]);
+        let modes = [
+            CollaborationMode::Plan,
+            CollaborationMode::Build,
+            CollaborationMode::Edit,
+        ];
+        let compacts = [
+            AutoCompact::Off,
+            AutoCompact::Percent(75),
+            AutoCompact::Percent(80),
+            AutoCompact::Percent(90),
+            AutoCompact::Percent(95),
+        ];
+        let path = scratch_db("settings-identity");
+        let store = ScreenStore::open(&path).expect("scratch store");
+        for (i, directory) in directories.iter().enumerate() {
+            assert_eq!(store.project_mode(directory), None, "{directory}");
+            assert!(store.project_rules(directory).is_none(), "{directory}");
+            assert_eq!(store.project_auto_compact(directory), None, "{directory}");
+            assert!(store.trusted_workspace_servers(directory).is_empty());
+            store.save_project_mode(directory, modes[i % 3]);
+            store
+                .allow_tool_in_project(directory, &format!("Tool{i}"))
+                .unwrap();
+            store
+                .save_project_auto_compact(directory, compacts[i % 5])
+                .unwrap();
+            store
+                .trust_workspace_server(directory, "srv", &format!("digest-{i}"))
+                .unwrap();
+        }
+        let reopened = ScreenStore::open(&path).expect("scratch store");
+        for (i, directory) in directories.iter().enumerate() {
+            assert_eq!(
+                (
+                    reopened.project_mode(directory),
+                    reopened.project_auto_compact(directory),
+                    reopened.trusted_workspace_servers(directory),
+                ),
+                (
+                    Some(modes[i % 3]),
+                    Some(compacts[i % 5]),
+                    vec![("srv".to_string(), format!("digest-{i}"))],
+                ),
+                "{directory}"
+            );
+            assert_eq!(
+                column(
+                    &path,
+                    &format!(
+                        "select value from local_setting where scope = 'project' and scope_id = '{}' and key = 'ruleset'",
+                        project_settings_id(directory)
+                    ),
+                    "value",
+                ),
+                vec![json!(format!(
+                    r#"{{"version":1,"allow":[{{"toolName":"Tool{i}"}}]}}"#
+                ))]
+            );
+        }
+        // Four rows per directory, each under its own settings id; none under an original id.
+        let mut expected: Vec<Value> = directories
+            .iter()
+            .map(|directory| json!(format!("{}|4", project_settings_id(directory))))
+            .collect();
+        expected.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
+        assert_eq!(
+            column(
+                &path,
+                "select scope_id || '|' || count(*) as r from local_setting group by scope_id order by scope_id",
+                "r",
+            ),
+            expected
+        );
+        assert_eq!(expected.len(), 9);
+        let originals: HashSet<String> = directories
+            .iter()
+            .map(|directory| project_id_from_directory(directory))
+            .collect();
+        assert_eq!(originals.len(), 3);
+        // Rows a real ZCodium wrote under the original ids stay and are not read: neither by
+        // the directories above nor by fresh directories with the same original id.
+        let db = SqliteDb::open(&path, 5_000, false).unwrap();
+        for original in &originals {
+            db.run(
+                "insert into local_setting (scope, scope_id, namespace, key, value, schema_version, time_created, time_updated) values ('project', ?, 'permission', 'mode', '{\"mode\":\"edit\"}', 1, 0, 0), ('project', ?, 'compaction', 'autoCompact', '{\"setting\":\"75%\"}', 1, 0, 0)",
+                &[SqlValue::Text(original.clone()), SqlValue::Text(original.clone())],
+            )
+            .unwrap();
+        }
+        let fresh = format!("/w/{}/third", "d".repeat(90));
+        for directory in ["/w/a//b", fresh.as_str(), "//"] {
+            assert!(originals.contains(&project_id_from_directory(directory)));
+            assert_eq!(reopened.project_mode(directory), None, "{directory}");
+            assert_eq!(reopened.project_auto_compact(directory), None);
+        }
+        assert_eq!(
+            reopened.project_mode(&directories[0]),
+            Some(CollaborationMode::Plan)
+        );
+        assert_eq!(
+            column(
+                &path,
+                "select count(*) as n from local_setting where scope_id not like '%~%'",
+                "n",
+            ),
+            vec![json!(6)]
+        );
+    }
+
+    /// BRIEF-14: session rows and the input history keep the original's project id (probe
+    /// `session.project_id`: core's id, 85 units for a long directory), so the input history
+    /// stays shared by directories with equal slugs, as in the original (prompt recall, not a
+    /// grant).
+    #[test]
+    fn sessions_and_input_history_keep_the_originals_project_id() {
+        let (project, _) = long_directories();
+        for (directory, original) in [
+            (project.as_str(), format!("proj_w-{}", "d".repeat(78))),
+            ("/w/a b", "proj_w-a-b".to_string()),
+        ] {
+            let path = scratch_db("settings-identity-session");
+            let store = ScreenStore::open(&path).expect("scratch store");
+            let facts = SessionFacts {
+                start_directory: directory.to_string(),
+                cwd: directory.to_string(),
+                ..facts()
+            };
+            let mut turn = store.begin_turn(SID);
+            turn.user_prompt(&facts, "hello").unwrap();
+            turn.turn_ended(TurnOutcome::Completed).unwrap();
+            assert_eq!(
+                column(&path, "select project_id from session", "project_id"),
+                vec![json!(original)]
+            );
+            assert_ne!(project_settings_id(directory), original);
+        }
+        let path = scratch_db("settings-identity-history");
+        let store = ScreenStore::open(&path).expect("scratch store");
+        let entry = store
+            .record_input_history("/w/a b", SID, "recall me", InputHistoryKind::Prompt)
+            .expect("recorded");
+        assert_eq!(entry.project_id, "proj_w-a-b");
+        let recalled = store
+            .recall_previous_input_history("/w/a/b", 0)
+            .expect("shared by the equal slug");
+        assert_eq!(recalled.text, "recall me");
     }
 
     /// REQUESTS R18b: the key order of the rows whose contract structs serialize in another
@@ -6998,6 +8435,60 @@ mod tests {
         let answer = turn.rewind(&facts(), target).unwrap();
         turn.turn_ended(TurnOutcome::Completed).unwrap();
         answer
+    }
+
+    /// R24 of lane t3: the rewind hands back the notice it saved, equal to what a reopen
+    /// restores; an answer without a rewind has none.
+    #[test]
+    fn a_rewind_returns_the_notice_it_saved() {
+        let root = scratch_root("rewind-notice");
+        let project = root.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        let made = project.join("made.txt");
+        let store = ScreenStore::open(&root.join("cli/db/db.sqlite").to_string_lossy()).unwrap();
+        let path = made.to_string_lossy().into_owned();
+        let ids = file_turn(
+            &store,
+            "Make a file please",
+            &[(
+                "call_write_made",
+                "Write",
+                &made,
+                "one\n",
+                json!({ "type": "create", "filePath": path, "content": "one\n", "structuredPatch": [], "originalFile": null }),
+            )],
+        );
+        let rewind = |target: Option<&str>| {
+            let mut turn = store.begin_turn(SID);
+            let answer = turn.rewind_with_notice(&facts(), target).unwrap();
+            turn.turn_ended(TurnOutcome::Completed).unwrap();
+            answer
+        };
+        let unknown = rewind(Some("checkpoint_nope"));
+        assert_eq!(unknown.notice, None);
+        assert_eq!(unknown.text, command_turn(&store, Some("checkpoint_nope")));
+        let answer = rewind(Some(&ids[0]));
+        assert!(answer.text.starts_with("Rewound workspace to checkpoint "));
+        assert!(!made.exists(), "the created file is removed again");
+        let saved = store
+            .load(SID)
+            .unwrap()
+            .items
+            .iter()
+            .rev()
+            .find_map(|item| match item {
+                RestoredItem::Reply(reply) => {
+                    reply.parts.iter().rev().find_map(|part| match part {
+                        RestoredPart::Reminder { source, body } if source == "rewind" => {
+                            Some(body.clone())
+                        }
+                        _ => None,
+                    })
+                }
+                _ => None,
+            });
+        assert!(answer.notice.is_some());
+        assert_eq!(answer.notice, saved);
     }
 
     /// lanes/t2/checkpoint_probe.ts run 1796137418613, with the coordinator's D9.3 check: one
@@ -7514,6 +9005,847 @@ mod tests {
                 "reply:start,Started.,finish,subagent_message",
                 "reply:subagent_message,start,Got it.,finish",
             ]
+        );
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Context compaction (BRIEF-11): expected rows from `ROWS_ONLY=1 lanes/t2/compact_probe.ts`
+    // (printout lanes/t2/scratch/compact-rows-out/1796142459513.txt, phases A3, B2, B4, D1, D3,
+    // D6) with the screen's facts in place of the probe's model; the token counts are the
+    // core's (pinned in zc-core's compact tests), read back from the boundary.
+    // -----------------------------------------------------------------------------------------
+
+    use crate::chat_compact::{CompactJob, CompactReminders, CompactRows, compact};
+    use zc_aisdk::prompt::{Content, ModelMessage};
+    use zc_contracts::compact::index::CompactPhase;
+    use zc_core::compact::manual::TokenUsageLike;
+    use zc_core::runtime::methods::compact_active::CompactActiveError;
+    use zc_core::runtime::methods::compact_summary_model_request::{
+        CompactRequestError, CompactStreamFailure, CompactSummaryModel, CompactSummaryModelRequest,
+        CompactSummaryResult,
+    };
+    use zc_rt::CancelToken;
+
+    /// The stand-in summary model: scripted streamed answers and non-streamed retries; with
+    /// `escape`, the stream is stopped by the user (probe D6).
+    struct Scripted {
+        stream: Vec<Result<CompactSummaryResult, CompactStreamFailure>>,
+        generate: Vec<Result<CompactSummaryResult, CompactRequestError>>,
+        escape: Option<CancelToken>,
+        requests: usize,
+    }
+
+    impl CompactSummaryModel<ModelMessage> for Scripted {
+        fn stream_text(
+            &mut self,
+            _request: &CompactSummaryModelRequest<ModelMessage>,
+            _cancel: &CancelToken,
+        ) -> Result<CompactSummaryResult, CompactStreamFailure> {
+            self.requests += 1;
+            if let Some(token) = &self.escape {
+                token.cancel(zc_rt::CancelReason::Other("user escape".to_string()));
+                return Err(CompactStreamFailure {
+                    error: CompactRequestError {
+                        cancelled: true,
+                        ..CompactRequestError::plain("user escape")
+                    },
+                    committed_content_block: false,
+                });
+            }
+            self.stream.remove(0)
+        }
+
+        fn generate_text(
+            &mut self,
+            _request: &CompactSummaryModelRequest<ModelMessage>,
+            _cancel: &CancelToken,
+        ) -> Result<CompactSummaryResult, CompactRequestError> {
+            self.requests += 1;
+            self.generate.remove(0)
+        }
+    }
+
+    fn scripted(stream: Vec<Result<CompactSummaryResult, CompactStreamFailure>>) -> Scripted {
+        Scripted {
+            stream,
+            generate: Vec::new(),
+            escape: None,
+            requests: 0,
+        }
+    }
+
+    const SUMMARY_ANSWER: &str = "<analysis>\nthinking\n</analysis>\n\n<summary>\n1. Primary Request and Intent:\n   Read a.txt.\n</summary>";
+
+    fn summary_answer(input: i64, output: i64) -> CompactSummaryResult {
+        CompactSummaryResult {
+            text: SUMMARY_ANSWER.to_string(),
+            finish_reason: "stop".to_string(),
+            raw_finish_reason: None,
+            tool_call_names: Vec::new(),
+            usage: TokenUsageLike {
+                input_tokens: Some(input),
+                output_tokens: Some(output),
+                total_tokens: Some(input + output),
+                ..TokenUsageLike::default()
+            },
+        }
+    }
+
+    fn down() -> CompactStreamFailure {
+        CompactStreamFailure {
+            error: CompactRequestError::plain("summary endpoint down"),
+            committed_content_block: false,
+        }
+    }
+
+    fn text_message(role: &str, text: &str) -> ModelMessage {
+        match role {
+            "system" => ModelMessage::System {
+                content: text.to_string(),
+                provider_options: None,
+            },
+            "assistant" => ModelMessage::Assistant {
+                content: Content::Text(text.to_string()),
+                provider_options: None,
+            },
+            _ => ModelMessage::User {
+                content: Content::Text(text.to_string()),
+                provider_options: None,
+            },
+        }
+    }
+
+    /// Two answered turns in the store and their provider history (one system message first).
+    fn two_turns(store: &ScreenStore) -> Vec<ModelMessage> {
+        let facts = facts();
+        for (prompt, answer) in [("Read a.txt", "Read done."), ("Say hi", "Hi.")] {
+            let mut turn = store.begin_turn(SID);
+            turn.user_prompt(&facts, prompt).unwrap();
+            turn.step_started(&facts).unwrap();
+            let now = now_ms();
+            turn.text(answer, now, now).unwrap();
+            turn.step_finished("stop", &step_usage()).unwrap();
+            turn.turn_ended(TurnOutcome::Completed).unwrap();
+        }
+        vec![
+            text_message("system", "You are a coding agent."),
+            text_message("user", "Read a.txt"),
+            text_message("assistant", "Read done."),
+            text_message("user", "Say hi"),
+            text_message("assistant", "Hi."),
+        ]
+    }
+
+    fn listing() -> AgentListingDelta {
+        AgentListingDelta {
+            added_types: vec!["Explore".to_string()],
+            added_lines: vec!["- Explore: Read-only search agent.".to_string()],
+            removed_types: Vec::new(),
+            is_initial: true,
+            show_concurrency_note: true,
+        }
+    }
+
+    const LISTING_BODY: &str =
+        "Available agent types for the Agent tool:\n- Explore: Read-only search agent.";
+
+    fn job<'a>(
+        trigger: CompactTrigger,
+        messages: &'a [ModelMessage],
+        delta: &'a AgentListingDelta,
+    ) -> CompactJob<'a> {
+        CompactJob {
+            trigger,
+            phase: None,
+            instructions: None,
+            messages,
+            prefix_len: 1,
+            threshold: None,
+            max_output: None,
+            overflow: None,
+            reminders: CompactReminders {
+                agent_listing: Some((delta, LISTING_BODY)),
+                ..CompactReminders::default()
+            },
+        }
+    }
+
+    /// Runs one compaction in `turn`; the statuses it reported, and its result.
+    fn run_compact(
+        turn: &mut TurnRecorder,
+        job: CompactJob<'_>,
+        model: &mut Scripted,
+        cancel: &CancelToken,
+    ) -> (
+        Vec<String>,
+        Result<crate::chat_compact::Compacted, CompactActiveError>,
+    ) {
+        let facts = facts();
+        let mut seen = Vec::new();
+        let mut progress = |payload: &CompactTimelinePayload| {
+            seen.push(format!(
+                "{}{}",
+                json!(payload.status).as_str().unwrap_or_default(),
+                payload
+                    .attempt
+                    .map(|attempt| format!(" {attempt}"))
+                    .unwrap_or_default()
+            ));
+        };
+        let result = compact(
+            job,
+            model,
+            Some(CompactRows {
+                recorder: turn,
+                facts: &facts,
+            }),
+            &mut progress,
+            cancel,
+        )
+        .map_err(|failure| failure.error);
+        (seen, result)
+    }
+
+    fn canon_value(value: Value) -> String {
+        zc_json::stringify::to_string(&sorted(value))
+    }
+
+    const SUMMARY_TEXT: &str = "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nSummary:\n1. Primary Request and Intent:\n   Read a.txt.\nContinue the conversation from where it left off without asking the user any further questions. Resume directly \u{2014} do not acknowledge the summary, do not recap what was happening, do not preface with \"I'll continue\" or similar. Pick up the last task as if the break never happened.";
+
+    fn semantics(origin: &str, kind: &str, source: Option<&str>) -> Value {
+        let mut value = json!({
+            "origin": origin, "kind": kind, "uiVisibility": "hidden",
+            "providerVisibility": "visible", "transcriptVisibility": "hidden",
+        });
+        if let Some(source) = source {
+            value["source"] = json!(source);
+        }
+        value
+    }
+
+    fn selection() -> Value {
+        json!({ "providerId": "polybius-endpoint", "modelId": "qwen-local" })
+    }
+
+    fn model_field() -> Value {
+        json!({ "providerID": "polybius-endpoint", "modelID": "qwen-local" })
+    }
+
+    fn timeline_message(status: &str) -> String {
+        canon_value(json!({
+            "role": "assistant", "time": { "created": "<ms time>", "completed": "<ms time>" },
+            "parentID": "msg_<t36>_<uuid>", "modelId": "qwen-local",
+            "providerId": "polybius-endpoint", "mode": "build", "planEnabled": false,
+            "agent": "zcode-agent", "path": { "cwd": "/w/proj", "root": "/w/proj" }, "cost": 0,
+            "tokens": { "input": 0, "output": 0, "reasoning": 0, "cache": { "read": 0, "write": 0 } },
+            "finish": status,
+            "semantics": { "origin": "system", "kind": "timeline_event", "uiVisibility": "visible",
+                "providerVisibility": "hidden", "transcriptVisibility": "visible" },
+        }))
+    }
+
+    fn reminder_message(source: &str, runtime: Value) -> String {
+        canon_value(json!({
+            "role": "user", "time": { "created": "<ms time>" }, "agent": "zcode-agent",
+            "metadata": { "runtimeMessage": runtime, "source": source, "visibility": "model-only" },
+            "modelSelection": selection(),
+            "semantics": semantics("agent_runtime", "system_reminder", Some(source)),
+            "synthetic": true, "tools": { "Read": true, "TodoWrite": true },
+            "visibility": "model-only", "model": model_field(),
+        }))
+    }
+
+    fn listing_runtime() -> Value {
+        json!({ "source": "agent_listing_delta", "agentListingDelta": {
+            "addedTypes": ["Explore"], "addedLines": ["- Explore: Read-only search agent."],
+            "removedTypes": [], "isInitial": true, "showConcurrencyNote": true } })
+    }
+
+    /// Probe A3 (manual `/compact` with instructions): the command's turn writes the timeline
+    /// row (started, then completed), one usage row, the summary with its boundary and the
+    /// listing reminder; no message for the command; the session reopens with the separator
+    /// after the earlier turns and the summary for the model.
+    #[test]
+    fn a_manual_compaction_is_written_and_reopened_as_the_original() {
+        let path = scratch_db("compact-manual");
+        let store = ScreenStore::open(&path).unwrap();
+        let history = two_turns(&store);
+        let delta = listing();
+        let mut model = scripted(vec![Ok(summary_answer(900, 40))]);
+        let mut turn = store.begin_turn(SID);
+        turn.compact_command(&facts(), "/compact   focus on the files")
+            .unwrap();
+        let mut manual = job(CompactTrigger::Manual, &history, &delta);
+        manual.instructions = Some("focus on the files");
+        let (seen, result) = run_compact(&mut turn, manual, &mut model, &CancelToken::new());
+        turn.turn_ended(TurnOutcome::Completed).unwrap();
+        let done = result.expect("compacted");
+        assert_eq!(seen, ["started", "completed"]);
+        assert_eq!(model.requests, 1);
+        assert_eq!(done.display_text, "Compacted");
+        assert!(!done.skipped);
+        let boundary = done.boundary.clone().expect("a boundary");
+        assert_eq!(
+            done.history,
+            vec![
+                text_message("user", SUMMARY_TEXT),
+                text_message(
+                    "user",
+                    &format!("<system-reminder>\n{LISTING_BODY}\n</system-reminder>")
+                ),
+            ]
+        );
+        let (pre, total, summarized) = (
+            boundary.pre_compact_token_count,
+            boundary.true_post_compact_token_count.unwrap(),
+            boundary.summarized_message_count,
+        );
+        assert_eq!(boundary.post_compact_token_count, Some(940));
+        assert_eq!(boundary.kept_message_count, Some(0));
+
+        let messages = data(&path, MESSAGES);
+        assert_eq!(
+            messages.len(),
+            7,
+            "two turns (4), timeline, summary, reminder"
+        );
+        assert_eq!(messages[4], timeline_message("completed"));
+        assert_eq!(
+            messages[5],
+            canon_value(json!({
+                "role": "user", "time": { "created": "<ms time>" },
+                "summary": { "title": "Compact summary",
+                    "body": "Summary:\n1. Primary Request and Intent:\n   Read a.txt.", "diffs": [] },
+                "agent": "zcode-agent", "modelSelection": selection(),
+                "semantics": semantics("agent_runtime", "compact_summary", None),
+                "tools": { "Read": true, "TodoWrite": true }, "model": model_field(),
+            }))
+        );
+        assert_eq!(
+            messages[6],
+            reminder_message("agent_listing_delta", listing_runtime())
+        );
+        let time = json!({ "start": "<ms time>", "end": "<ms time>" });
+        let parts = data(&path, PARTS);
+        assert_eq!(parts.len(), 13, "8 of the turns, 2 + 2 + 1");
+        assert_eq!(
+            parts[8..],
+            [
+                canon_value(json!({
+                    "timelineType": "context_compaction", "display": "separator",
+                    "status": "completed", "operationId": "cmp_<uuid>", "trigger": "manual",
+                    "phase": "standalone_turn", "compactReason": "user_requested",
+                    "boundaryId": "compact_<uuid>", "summaryMessageId": "msg_<t36>_<uuid>",
+                    "preCompactTokenCount": pre, "postCompactTokenCount": 940,
+                    "truePostCompactTokenCount": total, "time": time,
+                    "type": "timeline",
+                })),
+                canon_value(json!({
+                    "type": "compaction", "auto": false, "trigger": "manual",
+                    "phase": "standalone_turn", "compactReason": "user_requested",
+                    "operationId": "cmp_<uuid>", "timelineStatus": "completed",
+                    "timelineDisplay": "separator", "replace": true,
+                    "boundaryId": "compact_<uuid>", "summaryMessageId": "msg_<t36>_<uuid>",
+                    "tail_start_id": "msg_<t36>_<uuid>", "preCompactTokenCount": pre,
+                    "postCompactTokenCount": 940, "truePostCompactTokenCount": total,
+                    "time": time,
+                })),
+                canon_value(json!({
+                    "type": "text", "text": SUMMARY_TEXT, "synthetic": true, "time": time,
+                })),
+                canon_value(json!({
+                    "type": "compaction", "auto": false, "trigger": "manual",
+                    "phase": "standalone_turn", "compactReason": "user_requested",
+                    "tail_start_id": "msg_<t36>_<uuid>",
+                    "compactBoundary": {
+                        "boundaryId": "compact_<uuid>", "preCompactDiscoveredTools": [],
+                        "trigger": "manual", "phase": "standalone_turn",
+                        "compactReason": "user_requested", "summarySource": "model",
+                        "preCompactTokenCount": pre, "postCompactTokenCount": 940,
+                        "truePostCompactTokenCount": total,
+                        "summarizedMessageCount": summarized, "keptMessageCount": 0,
+                        "lastSummarizedMessageId": "msg_<t36>_<uuid>",
+                        "summaryMessageIds": ["msg_<t36>_<uuid>"],
+                        "customInstructions": true, "traceId": "<uuid 36>",
+                        "turnId": "turn_<uuid>",
+                    },
+                    "operationId": "cmp_<uuid>",
+                })),
+                canon_value(json!({
+                    "type": "text", "text": LISTING_BODY, "synthetic": true, "time": time,
+                    "metadata": { "runtimeMessage": listing_runtime(),
+                        "source": "agent_listing_delta", "visibility": "model-only" },
+                })),
+            ]
+        );
+        // The row's parent and the boundary's last summarized message: the previous answer.
+        let raw = rows(&path, "select data from message order by sequence");
+        let ids = column(&path, "select id from message order by sequence", "id");
+        assert_eq!(raw[4]["parentID"], ids[3]);
+        assert_eq!(
+            boundary.last_summarized_message_id.as_deref(),
+            ids[3].as_str()
+        );
+        assert_eq!(boundary.summary_message_ids, vec![ids[5].as_str().unwrap()]);
+        // One usage row (query source compact) and the command's turn row.
+        let model_rows = rows(&path, MODEL_ROW);
+        let row = model_rows.last().unwrap();
+        let id = row["id"].as_str().unwrap();
+        assert!(
+            id.starts_with("usage_model_compact_") && id.ends_with("_0"),
+            "{id}"
+        );
+        assert_eq!(
+            id,
+            format!("usage_model_compact_{}_0", row["lr"].as_str().unwrap())
+        );
+        for (key, value) in [
+            ("qs", json!("compact")),
+            ("status", json!("completed")),
+            ("fr", json!("stop")),
+            ("in", json!(900)),
+            ("out", json!(40)),
+            ("pt", json!(940)),
+            ("ct", json!(940)),
+            ("tc", json!(0)),
+            ("am", Value::Null),
+            ("pu", Value::Null),
+            ("span", json!(16)),
+            ("tt", json!("interactive")),
+            ("mode", json!("build")),
+            ("c", json!(0)),
+            ("ce", json!(0)),
+            ("ry", json!(0)),
+        ] {
+            assert_eq!(row[key], value, "model usage {key}");
+        }
+        let turn_rows = rows(&path, TURN_ROW);
+        let row = turn_rows.last().unwrap();
+        for (key, value) in [
+            ("um", Value::Null),
+            ("status", json!("completed")),
+            ("mrc", json!(1)),
+            ("tc", json!(0)),
+            ("in", json!(900)),
+            ("out", json!(40)),
+            ("ct", json!(940)),
+            ("fm", json!(1)),
+        ] {
+            assert_eq!(row[key], value, "turn usage {key}");
+        }
+        assert_eq!(
+            column(&path, "select last_outcome from session", "last_outcome"),
+            [json!("completed")]
+        );
+
+        // Reopen: the conversation is drawn whole, the separator after it, the summary and its
+        // reminder for the model.
+        let loaded = ScreenStore::open(&path).unwrap().load(SID).unwrap();
+        assert_eq!(loaded.items.len(), 4);
+        assert_eq!(
+            loaded.compactions,
+            vec![RestoredCompaction {
+                operation_id: loaded.compactions[0].operation_id.clone(),
+                item_index: 4,
+                status: CompactTimelineStatus::Completed,
+                trigger: CompactTrigger::Manual,
+                attempt: None,
+                max_attempts: None,
+                reason: None,
+                true_post_compact_token_count: Some(total),
+                summary: Some(RestoredSummary {
+                    content: SUMMARY_TEXT.to_string(),
+                    kept: Vec::new(),
+                    reminders: vec![("agent_listing_delta".to_string(), LISTING_BODY.to_string())],
+                }),
+            }]
+        );
+        assert!(loaded.compactions[0].operation_id.starts_with("cmp_"));
+    }
+
+    /// Probe B2 (automatic before the turn's first request): the last round is kept (the
+    /// previous answer and the prompt), the boundary names the kept segment, the turn's answer
+    /// lists the compaction's messages and counts it as a round; reopened, the kept round
+    /// follows the summary. Probe A5: a rewind to a checkpoint before the boundary restores
+    /// the file only.
+    #[test]
+    fn an_automatic_compaction_keeps_the_last_round_and_a_rewind_before_it_is_file_only() {
+        let root = scratch_root("compact-auto");
+        let project = root.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        let file = project.join("a.txt");
+        std::fs::write(&file, "alpha\n").unwrap();
+        let db = root.join("cli/db/db.sqlite").to_string_lossy().into_owned();
+        let store = ScreenStore::open(&db).unwrap();
+        let facts = facts();
+        let mut first = store.begin_turn(SID);
+        first.user_prompt(&facts, "Change a.txt please").unwrap();
+        first.step_started(&facts).unwrap();
+        let input = json!({ "file_path": file.to_string_lossy() });
+        first.tool_pending("call_edit", "Edit", &input).unwrap();
+        std::fs::write(&file, "ALPHA\n").unwrap();
+        let edited = file_result(
+            "call_edit",
+            "Edit",
+            json!({ "filePath": file.to_string_lossy(), "originalFile": "alpha\n",
+                "structuredPatch": [hunk("alpha", "ALPHA")] }),
+        );
+        first.tool_settled("call_edit", &edited).unwrap();
+        let checkpoint = first.workspace_checkpoint(&edited).expect("a checkpoint");
+        first.step_finished("tool-calls", &step_usage()).unwrap();
+        first.step_started(&facts).unwrap();
+        let now = now_ms();
+        first.text("Edited.", now, now).unwrap();
+        first.step_finished("stop", &step_usage()).unwrap();
+        first.turn_ended(TurnOutcome::Completed).unwrap();
+        let history = vec![
+            text_message("system", "You are a coding agent."),
+            text_message("user", "Change a.txt please"),
+            text_message("assistant", "Editing."),
+            text_message("assistant", "Edited."),
+            text_message("user", "Continue please"),
+        ];
+        let delta = listing();
+        let mut model = scripted(vec![Ok(summary_answer(11, 5))]);
+        let mut turn = store.begin_turn(SID);
+        turn.user_prompt(&facts, "Continue please").unwrap();
+        let mut auto = job(CompactTrigger::Auto, &history, &delta);
+        auto.threshold = Some(170_800);
+        let (seen, result) = run_compact(&mut turn, auto, &mut model, &CancelToken::new());
+        let done = result.expect("compacted");
+        assert_eq!(seen, ["started 1", "completed 1"]);
+        assert_eq!(
+            done.history,
+            vec![
+                text_message("user", SUMMARY_TEXT),
+                text_message("assistant", "Edited."),
+                text_message("user", "Continue please"),
+                text_message(
+                    "user",
+                    &format!("<system-reminder>\n{LISTING_BODY}\n</system-reminder>")
+                ),
+            ]
+        );
+        turn.step_started(&facts).unwrap();
+        let now = now_ms();
+        turn.text("Done.", now, now).unwrap();
+        turn.step_finished("stop", &step_usage()).unwrap();
+        turn.turn_ended(TurnOutcome::Completed).unwrap();
+
+        let boundary = done.boundary.expect("a boundary");
+        let ids: Vec<String> = column(&db, "select id from message order by sequence", "id")
+            .iter()
+            .map(|id| id.as_str().unwrap().to_string())
+            .collect();
+        // user, edit step, answer, prompt, timeline, summary, reminder, answer.
+        assert_eq!(ids.len(), 8);
+        let segment = boundary.preserved_segment.clone().expect("a kept segment");
+        assert_eq!(
+            (
+                segment.head_message_id.as_str(),
+                segment.tail_message_id.as_str()
+            ),
+            (ids[2].as_str(), ids[3].as_str())
+        );
+        assert_eq!(segment.anchor_message_id, ids[5]);
+        assert_eq!(boundary.kept_message_count, Some(2));
+        assert_eq!(boundary.auto_compact_threshold, Some(170_800));
+        assert_eq!(boundary.will_retrigger_next_turn, Some(false));
+        assert_eq!(boundary.phase, Some(CompactPhase::PreRequest));
+        let raw = rows(&db, "select data from message order by sequence");
+        assert_eq!(raw[4]["parentID"], json!(ids[3]), "the prompt");
+        assert_eq!(
+            raw[7]["anchor"],
+            json!({ "turnId": raw[3]["anchor"]["turnId"], "historyRoundCount": 2,
+                "orderedMessageIds": ids[3..8], "boundaryMessageId": ids[7],
+                "goalBoundary": { "kind": "none" } })
+        );
+        let parts = data(&db, PARTS);
+        let timeline = parts
+            .iter()
+            .find(|part| part.contains("\"timelineType\""))
+            .unwrap();
+        assert!(timeline.contains("\"attempt\":1,") && timeline.contains("\"maxAttempts\":3"));
+        assert!(timeline.contains("\"phase\":\"pre_request\""));
+        assert!(timeline.contains("\"compactReason\":\"context_limit\""));
+        assert_eq!(
+            parts
+                .iter()
+                .filter(|part| part.contains("\"auto\":true"))
+                .count(),
+            2
+        );
+
+        let loaded = ScreenStore::open(&db).unwrap().load(SID).unwrap();
+        let shape: Vec<&str> = loaded
+            .items
+            .iter()
+            .map(|item| match item {
+                RestoredItem::User(_) => "user",
+                RestoredItem::TaskNotice(_) => "notice",
+                RestoredItem::Reply(_) => "reply",
+            })
+            .collect();
+        assert_eq!(shape, ["user", "reply", "user", "reply"]);
+        let row = &loaded.compactions[0];
+        assert_eq!(
+            (row.item_index, row.status),
+            (3, CompactTimelineStatus::Completed)
+        );
+        let summary = row.summary.as_ref().expect("a summary");
+        assert_eq!(
+            summary.kept,
+            vec![
+                RestoredItem::Reply(RestoredReply {
+                    parts: vec![
+                        RestoredPart::StepStarted,
+                        RestoredPart::Text("Edited.".to_string()),
+                        RestoredPart::StepFinished {
+                            reason: "stop".to_string()
+                        },
+                    ],
+                    error: None,
+                }),
+                RestoredItem::User("Continue please".to_string()),
+            ]
+        );
+
+        let mut rewind = store.begin_turn(SID);
+        let answer = rewind.rewind(&facts, Some(&checkpoint)).unwrap();
+        rewind.turn_ended(TurnOutcome::Completed).unwrap();
+        assert_eq!(
+            answer,
+            format!(
+                "Rewound workspace to checkpoint {checkpoint}: restored 1 file. Workspace files \
+                 were restored; conversation history stayed at the compacted context."
+            )
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "alpha\n");
+        let notice = data(&db, PARTS).pop().unwrap();
+        assert!(notice.contains("strategy: file_only"), "{notice}");
+    }
+
+    /// Probes D1 (nothing to compact: the first input creates the session titled by the
+    /// command, one skipped row), D3 (manual, the stream and its retry fail: failed row, one
+    /// usage row, the turn fails as unknown_error), D6 (Escape: interrupted row, a cancelled
+    /// usage row) and B4 (automatic, three attempts: retrying 2/3 and 3/3, failed 3/3, three
+    /// usage rows).
+    #[test]
+    fn skips_failures_and_escape_are_written_as_the_original() {
+        let delta = listing();
+        // D1
+        let path = scratch_db("compact-skip");
+        let store = ScreenStore::open(&path).unwrap();
+        let only_prefix = vec![text_message("system", "You are a coding agent.")];
+        let mut model = scripted(Vec::new());
+        let mut turn = store.begin_turn(SID);
+        turn.compact_command(&facts(), "/compact").unwrap();
+        let (seen, result) = run_compact(
+            &mut turn,
+            job(CompactTrigger::Manual, &only_prefix, &delta),
+            &mut model,
+            &CancelToken::new(),
+        );
+        turn.turn_ended(TurnOutcome::Completed).unwrap();
+        let done = result.expect("skipped");
+        assert_eq!(
+            (done.display_text, done.skipped, model.requests),
+            ("Context is up to date; no compression needed", true, 0)
+        );
+        assert_eq!(seen, ["skipped"]);
+        assert_eq!(
+            column(&path, "select title from session", "title"),
+            [json!("/compact")]
+        );
+        assert_eq!(data(&path, MESSAGES), [timeline_message("skipped")]);
+        assert_eq!(rows(&path, MODEL_ROW).len(), 0);
+        assert_eq!(rows(&path, TURN_ROW)[0]["mrc"], json!(0));
+
+        // D3
+        let path = scratch_db("compact-fail");
+        let store = ScreenStore::open(&path).unwrap();
+        let history = two_turns(&store);
+        let mut model = Scripted {
+            generate: vec![Err(CompactRequestError::plain("summary endpoint down"))],
+            ..scripted(vec![Err(down())])
+        };
+        let mut turn = store.begin_turn(SID);
+        turn.compact_command(&facts(), "/compact").unwrap();
+        let (seen, result) = run_compact(
+            &mut turn,
+            job(CompactTrigger::Manual, &history, &delta),
+            &mut model,
+            &CancelToken::new(),
+        );
+        assert!(
+            matches!(&result, Err(CompactActiveError::Failed(error)) if error.message() == "summary endpoint down"),
+            "{result:?}"
+        );
+        turn.compact_command_failed();
+        turn.turn_ended(TurnOutcome::Failed("Compact failed".to_string()))
+            .unwrap();
+        assert_eq!(
+            (seen, model.requests),
+            (vec!["started".to_string(), "failed 1".to_string()], 2)
+        );
+        let messages = data(&path, MESSAGES);
+        assert_eq!(messages.len(), 5);
+        assert_eq!(messages[4], timeline_message("failed"));
+        let timeline = data(&path, PARTS)[8].clone();
+        assert!(
+            timeline.contains("\"reason\":\"summary endpoint down\""),
+            "{timeline}"
+        );
+        let model_rows = rows(&path, MODEL_ROW);
+        let row = model_rows.last().unwrap();
+        assert_eq!(
+            (&row["qs"], &row["status"], &row["et"], &row["in"]),
+            (
+                &json!("compact"),
+                &json!("error"),
+                &json!("Error"),
+                &json!(0)
+            )
+        );
+        let turn_row = rows(&path, TURN_ROW).pop().unwrap();
+        assert_eq!(
+            (&turn_row["status"], &turn_row["et"], &turn_row["mrc"]),
+            (&json!("error"), &json!("unknown_error"), &json!(1))
+        );
+        assert_eq!(
+            column(
+                &path,
+                "select error_code from turn_usage order by started_at desc limit 1",
+                "error_code"
+            ),
+            [json!("UNKNOWN_ERROR")]
+        );
+        assert_eq!(
+            column(&path, "select last_outcome from session", "last_outcome"),
+            [json!("error")]
+        );
+
+        // D6
+        let path = scratch_db("compact-escape");
+        let store = ScreenStore::open(&path).unwrap();
+        let history = two_turns(&store);
+        let cancel = CancelToken::new();
+        let mut model = Scripted {
+            escape: Some(cancel.clone()),
+            ..scripted(Vec::new())
+        };
+        let mut turn = store.begin_turn(SID);
+        turn.compact_command(&facts(), "/compact").unwrap();
+        let (seen, result) = run_compact(
+            &mut turn,
+            job(CompactTrigger::Manual, &history, &delta),
+            &mut model,
+            &cancel,
+        );
+        assert!(
+            matches!(&result, Err(CompactActiveError::Cancelled(reason)) if reason == "user escape"),
+            "{result:?}"
+        );
+        turn.turn_ended(TurnOutcome::Interrupted).unwrap();
+        assert_eq!(seen, ["started", "interrupted 1"]);
+        assert_eq!(data(&path, MESSAGES)[4], timeline_message("interrupted"));
+        assert!(data(&path, PARTS)[8].contains("\"reason\":\"user escape\""));
+        let row = rows(&path, MODEL_ROW).pop().unwrap();
+        assert_eq!(
+            (&row["status"], &row["c"]),
+            (&json!("cancelled"), &json!(1))
+        );
+
+        // B4
+        let path = scratch_db("compact-auto-fails");
+        let store = ScreenStore::open(&path).unwrap();
+        let history = two_turns(&store);
+        let mut model = Scripted {
+            generate: (0..3)
+                .map(|_| Err(CompactRequestError::plain("summary endpoint down")))
+                .collect(),
+            ..scripted((0..3).map(|_| Err(down())).collect())
+        };
+        let mut turn = store.begin_turn(SID);
+        turn.user_prompt(&facts(), "Go on").unwrap();
+        let (seen, result) = run_compact(
+            &mut turn,
+            job(CompactTrigger::Auto, &history, &delta),
+            &mut model,
+            &CancelToken::new(),
+        );
+        assert!(matches!(result, Err(CompactActiveError::Failed(_))));
+        assert_eq!(seen, ["started 1", "retrying 2", "retrying 3", "failed 3"]);
+        assert_eq!(model.requests, 6);
+        assert_eq!(
+            rows(&path, MODEL_ROW)
+                .iter()
+                .filter(|row| row["qs"] == json!("compact"))
+                .count(),
+            3
+        );
+        let timeline = data(&path, PARTS)
+            .into_iter()
+            .find(|part| part.contains("\"timelineType\""))
+            .unwrap();
+        for needle in [
+            "\"status\":\"failed\"",
+            "\"attempt\":3",
+            "\"maxAttempts\":3",
+            "\"reason\":\"summary endpoint down\"",
+        ] {
+            assert!(timeline.contains(needle), "{needle} in {timeline}");
+        }
+    }
+
+    /// `recoverInterruptedCompactTimelines`: a row left `started` by a screen that was killed
+    /// reopens interrupted, and the row is rewritten so.
+    #[test]
+    fn a_compaction_left_running_reopens_interrupted() {
+        let path = scratch_db("compact-killed");
+        let store = ScreenStore::open(&path).unwrap();
+        two_turns(&store);
+        let mut turn = store.begin_turn(SID);
+        turn.compact_command(&facts(), "/compact").unwrap();
+        let payload = CompactTimelinePayload {
+            operation_id: "cmp_11111111-2222-4333-8444-555555555555".to_string(),
+            message_id: create_message_id(None),
+            part_id: Some(create_part_id(None)),
+            status: CompactTimelineStatus::Started,
+            trigger: CompactTrigger::Manual,
+            phase: Some(CompactPhase::StandaloneTurn),
+            compact_reason: None,
+            display: zc_contracts::compact::index::CompactTimelineDisplay::Separator,
+            replace: None,
+            reason: None,
+            boundary_id: None,
+            summary_message_id: None,
+            tail_start_message_id: None,
+            source_command_id: None,
+            pre_compact_token_count: Some(10),
+            post_compact_token_count: None,
+            true_post_compact_token_count: None,
+            attempt: Some(1),
+            max_attempts: None,
+            started_at: Some(now_ms()),
+            ended_at: None,
+        };
+        turn.compact_timeline(&facts(), &payload).unwrap();
+        let loaded = ScreenStore::open(&path).unwrap().load(SID).unwrap();
+        assert_eq!(loaded.compactions.len(), 1);
+        assert_eq!(
+            (
+                loaded.compactions[0].item_index,
+                loaded.compactions[0].status
+            ),
+            (4, CompactTimelineStatus::Interrupted)
+        );
+        assert_eq!(data(&path, MESSAGES)[4], timeline_message("interrupted"));
+        let parts = data(&path, PARTS);
+        assert!(parts[8].contains("\"status\":\"interrupted\""));
+        assert!(
+            parts[9].contains("\"timelineStatus\":\"interrupted\"")
+                && parts[9].contains("\"replace\":true")
         );
     }
 }

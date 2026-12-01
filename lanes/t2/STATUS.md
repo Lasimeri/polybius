@@ -1,4 +1,396 @@
-# Lane t2 status -- 2026-12-01 (tenth brief: compaction stage 1 BUILD; design = Brief 6 below)
+# Lane t2 status -- 2026-12-01 (fourteenth brief: project settings identity) -- DONE (STOP: report)
+
+## Brief 14 (lanes/t2/BRIEF-14.md) + coordinator's decision 14:35 -- DONE (STOP: report)
+FINAL FORM (14:35 decision; supersedes the first form described further down this section):
+- `project_settings_id(directory)` = `proj_` + first 63 slug units + `~` + first 16 hex digits of
+  the SHA-256 of the directory string as given, for EVERY directory (no branch, no
+  normalisation). The ONE route for every `local_setting` row of scope project (6 sites:
+  project_mode, save_project_mode, project_rules, save_project_rules, project_setting,
+  save_project_setting). `project_id_from_directory` restored to its pre-brief text; session rows
+  and input history keep it (input history stays shared by equal slugs, as the original).
+- Rows under the original's id, short or long, are not migrated and no longer read; module text
+  says polybius does not read or write a real ZCodium's project settings, only its sessions.
+- `~` check: the original's slugify over all 1,112,064 Unicode scalar values (alone and between
+  `a` and `b`; probe `slugify.alphabet`) produces exactly 39 characters
+  `-.0123456789_abcdefghijklmnopqrstuvwxyz`, no `~`; the port's, same scan, same 39
+  (test `slugify_never_produces_the_settings_separator`, 1.32 s alone in debug).
+- Probe pins (`id.*` `port`): `/w/a/b` 0fce286df23b7a56, `/w/a-b` da716785b6d9ab3c, `/w/a b`
+  e3b001a5212b0f13, `/W/A/B` 59e3acca2f970812, `/w/a/b/` abf39036901bc68c (all
+  `proj_w-a-b~...`), `/` proj_session~8a5edab282632443, `/` + two CJK chars
+  proj_session~ff892135ad5d4068, `/w/proj` proj_w-proj~783cc1983e91460e; id-shaped names get
+  `proj_proj_w-a-b-0fce286df23b7a56~67a76df9aec7f975` and the like (slugify turns `~` into `-`).
+- Tests (chat_store): every_directory_gets_its_own_settings_id_with_its_digest (17 pinned
+  directories, 17 distinct ids, structure: one `~`, digest = fingerprint prefix),
+  slugify_never_produces_the_settings_separator,
+  directories_the_original_folds_together_keep_separate_project_settings (9 directories: the 5
+  folded short ones, 2 long siblings, `/`, non-ASCII-only; each reads nothing before its own
+  writes; 9 scope ids x 4 rows; rows under the 3 original ids stay and are not read, also not
+  by fresh `/w/a//b`, a third long sibling, `//`), sessions_and_input_history_keep_the_originals_project_id.
+  Adapted: project_auto_compact_survives_a_reopen_in_its_own_row and
+  project_settings_are_stored_as_the_original now pin `proj_w-proj~783cc1983e91460e`.
+- Control (original id forced by a temporary early return, removed): 36 passed, 5 failed; the
+  separation test failed at `/w/a-b` reading `/w/a/b`'s Some(Plan).
+- Checks after restore: `./x mine -p polybius` 0 diagnostics (whole build 0/0), clippy-mine 0,
+  `--lib chat_store` 41 passed 0 failed, whole polybius 239 passed 0 failed (lib 124,
+  agent_loop 62, approval 24, bash_tool 20, file_tools 3, home_file 3, tools 3).
+- Residual: two directories share only if the first 64 bits of their SHA-256 and their first 63
+  slug units agree (chance about n*n/2^65; on purpose about 2^64 SHA-256 evaluations).
+- Effect on an installed screen: the mode, auto-compact setting and MCP trust an earlier polybius
+  stored per project are no longer read (start from defaults, ask again once).
+- Lane t3: no test in lane t3's files pins a settings scope id literally (REQUESTS.md note).
+
+FIRST FORM (before 14:35, superseded):
+- chat_store.rs: `project_settings_id(directory)`, the ONE route for every `local_setting` row of
+  scope project (6 sites: project_mode, save_project_mode, project_rules, save_project_rules,
+  project_setting, save_project_setting; auto-compact and MCP trust go through the last two).
+  Slug <= 80 units: the original's id byte for byte. Longer: `proj_` + first 63 slug units + `_`
+  + first 16 hex digits of the SHA-256 of the whole directory string (85 units, the original's
+  longest). Session row and input history keep `project_id_from_directory`. Rows under the cut id
+  are not migrated (module text).
+- Digest: polybius has no `ring` entry in its manifest; the brief's fallback
+  (`stdio_declaration_digest`) hashes a canonical JSON of an MCP declaration, not a plain
+  string; the pub(crate) `sha256_hex` helpers of zc-adapters and zc-provider-node are
+  unreachable. Used `zc_shared::project_access_token::project_access_token_fingerprint`
+  (ring SHA256 + lowercase hex of the string's bytes). Its four outputs in the tests equal bun's
+  node:crypto (probe `sha16`) byte for byte.
+- Probe lanes/t2/project_id_collision_probe.ts (real bootstrap app, scratch HOME and file db;
+  run 2: checks 3, failed 0): the ORIGINAL shares. Two sibling dirs, slugs 116 and 114 units,
+  common prefix 109: one mode row and one ruleset row whose scope_id equals both ids; B starts in
+  A's `edit`; C (slug 69) starts in `build` and reads rules null; session projectID = core's id,
+  85 units. Pure ids: core = bootstrap for every case except an empty slug (`/`, CJK-only):
+  core `proj_session`, bootstrap `proj_default`.
+- Tests (chat_store, scratch db beside the test executable, no machine path):
+  the_settings_id_is_the_originals_up_to_80_slug_units_and_digested_beyond,
+  two_long_directories_keep_separate_project_settings,
+  a_long_directory_keeps_the_originals_session_project_id.
+- Control: with the original id forced (temporary `|| black_box(true)`, removed), the 3 new tests
+  FAIL (37 passed, 3 failed; the other directory read Some(Plan) where None was expected).
+- Checks after restore: `./x mine -p polybius` 0 diagnostics (whole build 0/0), `clippy-mine`
+  0, `./x test -p polybius --lib chat_store` 40 passed 0 failed, whole polybius 238 passed 0
+  failed (lib 123, agent_loop 62, approval 24, bash_tool 20, file_tools 3, home_file 3, tools 3).
+- In THIS tree lane t3's compaction test does not reach the defect: its dirs slug to 85 and 83
+  units and differ at unit 79 (common prefix 78). The long case is covered by the new tests.
+- Deviations / residuals (pinned, the original shares all of these too):
+  1. slugs <= 80 that are equal still share: `/w/a/b`, `/w/a-b`, `/w/a b`, `/W/A/B`, `/w/a/b/`
+     are all `proj_w-a-b` (kept by the brief for ZCodium row compatibility);
+  2. an 80-unit slug shaped `<63>_<16 hex>` equals a long directory's new id, since `_` and
+     [0-9a-f] are in the slug alphabet; a separator outside it (e.g. `~` or `:`) would close it;
+  3. empty slug: the original keys the mode row by bootstrap's `proj_default` and the rules by
+     core's `proj_session`; polybius keys both by `proj_session` (pre-existing, not changed);
+  4. long ids hash the full string, so case and trailing-slash variants of a LONG directory no
+     longer share, while their short counterparts still do.
+- Lane t3: no caller builds a project id for a setting by another route (REQUESTS.md note).
+
+# Earlier briefs
+
+## R27 (coordinator 13:55, the user's order): compaction setting -- DONE
+chat_compact.rs: AutoCompact (Off, 75/80/90/95), threshold, guard at window - 1,000, decide_with_setting,
+context_full_text. Interface and decisions: lanes/t2/REQUESTS.md R27. Checks: `./x mine -p polybius`
+0 diagnostics, clippy-mine 0, `./x test -p polybius --lib chat_compact` 11 passed 0 failed (3 new).
+
+## Brief 13 (lanes/t2/BRIEF-13.md): MCP stage 1 -- IN PROGRESS
+- zc-core mcp/name.rs: DONE (toMcpToolName, part sanitizing, server-name match; P.name pinned).
+- zc-core mcp/index.rs: DONE (mcp_tool_entries = registerMcpTools without registry,
+  create_mcp_tool_entry, format_mcp_tool_result, serialize_mcp_tool_result = stage-1 text form +
+  50,000-byte truncate budget, handler timeout race with the executor's texts, progress events,
+  mcp_tool_presentation for rows). image_normalization.rs: as_data_url + payload only.
+  app_tools.rs: not ported (MCP Apps). zc-core `--lib mcp::` 9 passed.
+- zc-adapters mcp/timeout.rs, descriptor.rs, process_tree.rs: DONE (4 tests: kill sequence by
+  real processes, SIGINT / SIGTERM at >=250 ms / SIGKILL at >=1,000 ms, group empty after).
+- zc-adapters stdio_transport.rs (3 tests), index.rs (2 tests: the whole D2 run against a sh
+  stand-in = 7 servers incl. bad/gone/slowstart/off/http, handshake bytes, call meta, progress,
+  timeout cancel, crash + reconnect, unknown tool, list_changed, disconnect, close with 0 group
+  members alive; sanitize pinned by lanes/t2/mcp_stderr_probe.ts): DONE. `--lib mcp::` 9 passed.
+- R28 (coordinator 14:08): chat_store project_auto_compact / save_project_auto_compact + generic
+  pub(crate) project_setting / save_project_setting (reused by MCP trust rows): DONE, 2 tests.
+- chat_mcp.rs: DONE (McpServers::load = O1 files, legacy keys, zod-equal diagnostics, project
+  cwd, last-project-file quirk, user shadows project, features.mcp; O2 WorkspaceServerQuestion /
+  answer + chat_store trusted_workspace_servers / trust_workspace_server (row project/mcp/
+  workspaceServers, sha-256 digest of type/command/args/envKeys/cwd from adapters
+  stdio_declaration_digest); McpSession start/wait_ready/revision/tool_entries/tool_names/
+  result_fields/status (untrusted while waiting)/questions/answer/command (/mcp texts)/
+  sidebar_lines (original layout, en-US copy)/shut_down). 3 tests (C.* pins reproduced;
+  whole session vs sh stand-in with scratch HOME + db, 0 server processes left; localeCompare
+  pinned by bun). chat_store: failed parts keep `display` (T4.rows.part).
+- bash_tool.rs `the_performance_field_of_a_bash_result_is_the_originals` adapted to lane t3's
+  uncommitted R23 wiring (execute now takes the telemetry; the test reads outcome.fields.perf).
+- Checks (14:4x): `./x mine` + `clippy-mine` 0 in polybius, zc-adapters, zc-core;
+  zc-core `--lib mcp::` 9 passed; zc-adapters `--lib mcp::` 9 passed; polybius whole suite:
+  lib 120 passed, other binaries 58+24+3+3+3 passed, bash_tool 20 passed after the adaptation.
+- R26 (the screen's calls, lane t3) written in REQUESTS.md. STOP: report.
+- Deviations: O2 (ask before workspace servers), O3 (initialize only, no discover sibling),
+  O4 (image as stored text), O8 (clientInfo polybius), servers in their own process group,
+  group members killed even after the leader died, http/sse = failed runtime_unavailable,
+  handler-level timeout race, budget in the formatter, SDK 1.x error texts (unverified),
+  sidebar/panel texts of O2 are new.
+
+## Brief 12 (lanes/t2/BRIEF-12.md) part 1: R23 and R24 of lane t3 -- DONE
+Checks: `ZC_LANE=t2 ./x test -p polybius --no-fail-fast`: 215 passed, 2 failed over 9 binaries
+(lib 113, bash_tool 20, agent_loop 50+2: the 2 failures are lane t3's in-progress compaction
+screen tests `compaction::a_failed_compact_command_draws_its_separator_row_and_ctrl_r_sends_it_again`
+and `compaction::an_automatic_compaction_before_a_turn_and_three_failed_attempts`, agent_loop.rs
+5869, a painted separator row; no lane t2 code on that path); `./x test -p zc-core`: 226 passed,
+0 failed; clippy-mine polybius and zc-core: 0 findings; fmt-mine applied; no non-ASCII byte.
+- R23 (Bash `performance`): zc-core bash.rs `bash_handler_with_telemetry(input, context,
+  policy) -> (Value, Option<ToolExecutionTelemetry>)` (the handler body now returns the
+  BashOutput with its perf; the entry's handler is unchanged). chat_tools_exec.rs: the Bash
+  entry's handler keeps the perf in a thread-local slot keyed by tool call id;
+  `take_handler_telemetry(call_id)` (= `readToolExecutionTelemetry(output)`, take once, empties
+  the slot) and `tool_performance(handler, permission_wait_ms, total_ms) -> Option<Value>`
+  (= `mergeToolExecutionTelemetry(read, { permissionWaitMs, totalMs })`, original key order:
+  totalMs, permissionWaitMs, detail; `count` before `name`). Probe lanes/t2/perf_probe.ts
+  (HOME=lanes/t2/scratch/perf-home, refuses otherwise): 10 commands + 1 control. Found: the
+  original's command detail puts `count` BEFORE `name` (spread of classifySafeCommandIdentity);
+  the contract struct (zc-contracts, not mine) serializes name first and bash_output.rs's own
+  unit test pins the struct order; nothing saved depends on it (the store reads only exitCode).
+  The perf exit code equals `output.exitCode` in all 10 rows (timeout 143 both; blank and
+  background: none in both), so the store's fallback never disagreed.
+  Test: tests/bash_tool.rs `the_performance_field_of_a_bash_result_is_the_originals`.
+- R24: chat_store.rs `TurnRecorder::rewind_with_notice -> RewindAnswer { text, notice }`
+  (`rewind` kept, returns `.text`, so lane t3's call site still compiles). Test
+  `a_rewind_returns_the_notice_it_saved`. `/resume` and forks: pinned by
+  lanes/t2/resume_list_probe.ts (original's TUI chain listSessionsForTui -> listZCodeSessions
+  -> listSessions roots:true): 2 rows of 5 sessions (two roots of this directory; the fork, the
+  subagent child and the other directory's root are left out), every meta `root`. The port's
+  `list_sessions` (roots only) already does the same: nothing to change.
+
+## Brief 12 part 2: DESIGN of MCP on the screen (nothing built; waits for the coordinator)
+Probe: `HOME=$PWD/lanes/t2/scratch/mcp-home ./x js --preload ./lanes/t3/sea_stub.ts
+lanes/t2/mcp_probe.ts` (refuses unless HOME and os.homedir() are lanes/t2/scratch/mcp-home; every
+config file, the workspace, the database are under lanes/t2/scratch/mcp/<stamp>). Stand-in server
+lanes/t2/scratch/mcp-stand-in/server.ts (bun, newline-delimited JSON-RPC, logs spawns and every
+message; sets full/small/bad, options --delay). Verified run: printout
+lanes/t2/scratch/mcp-out/1796153034079.txt (254 lines) + .server.log (51 lines); earlier run
+1796152936420 (358 lines) holds the four-mode run. Phases C (createConfig), P (pure: entry,
+names, formatting, permission per mode, rules), A (createZCodeApp via the registry backed test
+helper, scripted model, file database: T1 calls, T2 timeout, T3 crash, T4 Escape, `/mcp`,
+modes, close).
+
+### D1. Where servers are declared (pinned C.*)
+- Files: user `~/.zcodium/cli/config.json` (`getDefaultConfigPath`), project files from the
+  nearest directory holding `.git` (dir or file) down to the working directory, in each
+  directory `zcode.json` then `.zcode/config.json` (no `.git` upward: the working directory
+  only). Key `mcp.servers.<name>`; switch `features.mcp` (default true; `false` = no MCP port at
+  all). No environment variable and no command line flag adds or removes a server (env/cli
+  sources exist in resolveEffectiveMcpServers but the CLI fills neither). No CLI subcommand
+  (`mcp add/list/remove` do not exist; the desktop app edits the files).
+- Precedence by server name: project < user (user shadows project; order of keys = project's
+  first, user-only after). QUIRK pinned: of several project files only the LAST discovered file's
+  `mcp` object survives (mergeConfigs' `Object.assign` replaces `mcp` before its deep merge):
+  in `<repo>/sub` the servers of `<repo>/zcode.json` and `<repo>/sub/zcode.json` were dropped,
+  those of `<repo>/sub/.zcode/config.json` kept.
+- Declaration (`schema.ts`, strict): stdio `{type, command (min 1), args?, cwd?, env?}`, http/sse
+  `{type, url, headers?, oauth?}`; all: `alwaysLoad?, protocolVersion? (auto|legacy|2026-07-28),
+  enabled?, timeoutMs? (positive)`. Normalized before parsing: `environment` -> `env`; `enable`
+  -> `enabled` (false wins over `enabled: true`); `timeout`, `startup_timeout_sec` dropped; type
+  `remote` -> `http`; no type + command -> `stdio`, + url -> `http`; `http_headers` -> `headers`.
+  An invalid server is skipped with diagnostic `config_mcp_server_invalid` ("command: Invalid
+  input: expected string, received undefined", path `mcp.servers.bad`), the rest load.
+- Project stdio servers get `cwd` resolved against the file's base directory (the directory of
+  `zcode.json`, the parent of `.zcode`), default `.`; user servers keep `cwd` as written and the
+  adapter resolves a relative one against the session working directory; none = the working
+  directory. Plugins add `plugin:<name>:...` servers from `.mcp.json`/manifest (the screen loads
+  no plugins). `runtime-config.ts`: "workspace MCP works out of the box: project scope trusted by
+  default and auto-connected" (`untrustedProjectMcpServers` stays empty).
+
+### D2. Life of a connection (pinned A.*, T2-T4)
+- Start: when the session runtime is created (agent-runtime.ts `startMcpStartup`), all servers in
+  parallel; the first turn's first model request WAITS for every server to settle
+  (`initializeMcp` in turn-loop.ts; probe: a server delayed 3,000 ms with timeoutMs 1,200 held T1
+  to 1,101 ms after the probe's 300 ms wait). Status before: `connecting`.
+- Spawn: command + args, cwd as D1, env = the app's whole environment (process env in the CLI;
+  sanitized ZCODE_ runtime keys, proxy keys, PATH with the runtime's directory first) + SDK
+  defaults (HOME, LOGNAME, PATH, SHELL, TERM, USER) + the declaration's `env` (probe: child saw
+  MCP_PARENT_ONLY from the app env and MCP_PROBE_FLAG from the declaration), stderr piped (last
+  4,000 chars kept for errors).
+- Handshake (protocolVersion auto): FIRST a disposable sibling process gets `server/discover`
+  (id `server-discover-probe-1`, `_meta` protocolVersion `2026-07-28`, clientInfo, capabilities),
+  probe timeout min(5,000, timeoutMs/2) ms; a server answering -32601 is killed and a SECOND
+  process gets `initialize` {protocolVersion `2025-11-25`, capabilities `{"extensions":
+  {"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}}}`, clientInfo
+  `{"name":"zcode","version":<app version>}`}, then `notifications/initialized`, `tools/list`.
+  Every connect spawns 2 processes (12 pids for 5 connects + 1 reconnect in the run). Status
+  `connected`, `protocolEra: "legacy"`. Server `instructions` are NOT put into any prompt.
+- Timeouts (server `timeoutMs`, default 30,000): connect "MCP server <name> connection timed
+  out after <ms>ms" (failureKind connection_timeout), list "MCP server <name> tool listing timed
+  out after <ms>ms"; spawn failure "ENOENT: no such file or directory, posix_spawn '<cmd>'"
+  (process_start_failed); a tools/list the SDK rejects fails the whole server ("Invalid result
+  for tools/list: [...zod issues...]", probe `bad.tools`); `enabled: false` = status `disabled`,
+  no spawn. A failed server is never retried automatically (only `/mcp connect`).
+- Calls: a crash mid-call -> the model reads "Connection closed"; the next call reconnects once
+  (new discover + initialize + tools/list) and runs (T3 "echo: after crash"). Timeout of a call:
+  model reads "Tool execution timed out after <ms>ms", client sends `notifications/cancelled`
+  {requestId, reason "Error: Tool execution timed out after 2000ms"}, the server keeps running.
+  Escape: `notifications/cancelled` {requestId, reason "AbortError: The operation was aborted."},
+  turn cancelled, part `status: error`, `error: "MCP tool <name> was cancelled"` (the next request
+  carries that text as the result), server kept. `notifications/tools/list_changed` -> re-list
+  at the next turn start only.
+- Stop: app close (exit, `/new` = close the app and create a new one): per server process tree
+  SIGINT (group and each pid), 250 ms, SIGTERM, 750 ms, SIGKILL, verify 250 ms (process-tree.ts);
+  probe: 2 alive before close, 0 after 1.5 s. `/mcp disconnect` does the same for one server.
+
+### D3. Tools (pinned P.entry.*, T1.req1)
+- Name `mcp__<server>__<tool>`, each part: every char outside `[a-zA-Z0-9_-]` -> `_`, runs of
+  `_` collapsed, empty -> `unknown` (`probe.two` -> `probe_two`, `make.image` -> `make_image`,
+  `a b/c` -> `a_b_c`, a non-ASCII letter -> `_`).
+- Offer order: the built-ins sorted, then the other built-ins in registration order, then MCP
+  tools in server order (project servers first, then user) and the server's tools/list order
+  (T1: ... ListModels, mcp__probe_two__echo, mcp__probe_two__slow, mcp__stand-in__echo, ...).
+- Definition: description = the server's description; parameters = the server's inputSchema with
+  `type: "object"` forced and `properties` replaced by `{}` when not an object; none ->
+  `{"type":"object","properties":{},"additionalProperties":true}`. Tool search is OFF in the CLI
+  (`--toolsearch-mode` default `off`, `toolSearchEnabled: false`): every MCP tool is sent whole
+  although its metadata says `shouldDefer: true`.
+- Entry: riskLevel low (readOnlyHint) / high (destructiveHint) / medium; sideEffectScope
+  network; needsApproval; concurrentSafe = readOnly or idempotent; timeout = tool
+  `_meta.timeoutMs` (clamped 1,000..1,800,000) else server timeoutMs else 30,000, no call
+  override; cancellation text "MCP tool <name> was cancelled"; result budget 100,000 inline,
+  50,000 model bytes, truncate head; permission reason "MCP tool <server>/<tool> executes
+  through an external server".
+- Result text (`formatMcpToolResult`): text blocks (empty dropped) joined by a blank line; image
+  -> an image block to the model (stored output "...\n\n[Attached image/png: MCP image]" +
+  artifact attachment); image without mimeType "[MCP image content omitted: unknown]"; audio
+  "[MCP audio content omitted: <mime>]"; resource "MCP resource content:\n<JSON 2-space>"; other
+  blocks as JSON; non-empty structuredContent appended "Structured content:\n<JSON>"; isError ->
+  "MCP tool returned an error:\n<text>" unless `_meta["zcode/errorPresentation"] ==
+  "message-only"`; over 50,000 bytes -> head + "\n\n[Tool output truncated by resultBudget:
+  originalBytes=120000, maxModelBytes=50000, strategy=truncate]" (50,000 chars in all). Unknown
+  tool name: "Tool not found: mcp__stand-in__nothere".
+- tools/call `_meta`: trace_id, span_id, parent_span_id, session_id, turn_id, runtime_scope,
+  workspace_path, workspace_key, client_mode, delivery_kind, `com.zcode/request-context` (the
+  same ten), progressToken (a number); progress notifications become ToolCallProgress events.
+
+### D4. Permissions (pinned P.decision.*, P.rule.*, T1.asked, MODE.*)
+- build/edit: ask (`mode.build.sideEffect` "Tool has side effects and requires approval";
+  destructive: `mode.build.highRisk` "High risk tools require explicit approval"). guarded and
+  yolo: allow (`mode.yolo`), so the screen's yolo switch (= guarded) runs MCP tools unasked.
+  plan: read-only ask `mode.build.sideEffect`; other ask `mode.plan.mcp` "Plan mode requires
+  approval for MCP tools that are not read-only" with optionsPolicy `no-always-allow`;
+  destructive deny `mode.plan.nonReadOnly`.
+- Panel: Allow once / Always allow in this project / Deny; description = the permission reason.
+  "Always allow" stores `{toolName: "mcp__<server>__<tool>"}` (one tool; rules `mcp__stand-in`,
+  `mcp__stand-in__*`, `mcp` do not match). The screen's tool-wide project grant is the same.
+
+### D5. Resources, prompts: the terminal program exposes neither (no prompts API in the adapter;
+resources only for MCP Apps UI, no tool or command reads them).
+
+### D6. Rows (pinned T1.rows.*, T4.rows.part)
+Tool part: `state.title` = tool name, `state.output` = the model text, `state.metadata` =
+`{schemaVersion 1, display: {kind "mcp_tool", serverName, toolName (raw: "make.image"),
+description}, serialization {...}}`; an error part keeps `display` without serialization.
+Tool usage row: side_effect_scope network, read_only from the hint, exit_code 0 on success,
+output_bytes = returned bytes, truncated 1 for the cut result.
+
+### D7. Screen (original TUI: tui/src/app-sidebar-mcp.tsx, app-mcp-status.ts; command center
+handlers/mcp.ts)
+- Sidebar section "MCP": `Servers   <connected>/<total> connected`, up to 5 rows `<status padded
+  to 12> <name> <transport> <n tool|tools>` (+ an error line), "+<n> more"; "Loading MCP
+  status...", "No MCP servers configured.", "MCP status unavailable."; polled every 5,000 ms
+  (10,000 after an error).
+- `/mcp`, `/mcp list|status`: "MCP servers:\n- <name>: <status> via <transport>; <n> tools
+  (<error>)" sorted by name, or "No MCP servers configured."; `/mcp connect <s>` "MCP server <s>:
+  connected via stdio; 2 tools." / "Unable to connect MCP server nope: MCP server is not
+  configured: nope"; `/mcp disconnect <s>` "MCP server <s>: disconnected via stdio; 0 tools." /
+  "MCP server is not connected: nope"; else "Usage: /mcp [list|status|connect <server>|disconnect
+  <server>]". Help line "/mcp [list|status|connect|disconnect]  Show or manage MCP servers".
+- Tool rows: no MCP-specific row in the TUI (the generic row of an unknown tool).
+
+### D8. Smallest faithful first stage (proposal)
+In: stdio servers from the original's own files (D1, incl. the last-project-file quirk and the
+legacy normalization), connect at session start in parallel, first request waits, the legacy
+handshake, tools offered whole (D3) and called with the screen's approval (D4), text results
+(D3 formatting, 50,000-byte budget), timeouts/cancel/crash-reconnect as D2, `/mcp` (D7 texts),
+the sidebar section, rows with `display` (D6), kill sequence on exit and `/new`.
+Out (with reason): http/sse and OAuth (browser flow, callback listener, token store: a separate
+stage); the `server/discover` sibling probe (decision O3); images to the model (the screen
+sends no media: the stored text form instead, decision O4); elicitation, MCP Apps UI,
+resources, plugins' servers, official/CUA servers, node_repl, tool search, telemetry.
+Files: polybius `chat_mcp.rs` (NEW, coordinator: lib.rs + manifest); zc-adapters
+`mcp/stdio_transport.rs`, `mcp/index.rs` (a stdio-only McpPort over zc-rt child pipes),
+`mcp/descriptor.rs`, `mcp/timeout.rs`, `mcp/process_tree.rs`; zc-core `mcp/name.rs`,
+`mcp/index.rs` (createMcpToolEntry, formatMcpToolResult); zc-adapters `config/schema.rs`,
+`config/project_config_adapter.rs`, `config/config_factory.rs` (only the mcp part, or a reader
+in chat_mcp.rs); zc-tui `app_sidebar_mcp.rs`, `app_mcp_status.rs`. ALL of these are on lane
+t3's manifest today (and t1's); the contract `zc-contracts interfaces/mcp_port.rs` (McpPort
+trait, McpServerConfig, McpToolDescriptor, McpToolCallResult) is ported (1,186 lines).
+chat_mcp.rs functions: `McpServers::load(home, cwd) -> (servers, diagnostics)`;
+`McpSession::start(servers, env, cwd) -> Arc<McpSession>` (spawns the connect threads);
+`McpSession::wait_ready(cancel)`; `McpSession::tool_entries() -> Vec<ToolEntry>`;
+`McpSession::status() -> Vec<(String, McpServerStatus)>`; `mcp_command(args) -> String`;
+`McpSession::shut_down()`. Lane t3's calls: `ChatSession` holds `Option<Arc<McpSession>>`,
+started at session creation; turn loop before the first request `wait_ready` then
+`ChatTools::register` of each entry (after the built-ins and memory tools: decision O5); `/mcp`
+in chat.rs; sidebar rows from `status()`; `shut_down` where `stop_background_tasks` runs and
+on `/new`; `ToolResultFields::display` from the entry's presentation.
+
+### D9. Open decisions (coordinator or user)
+- O1 (user): which files the screen reads: the original's own only (`~/.zcodium/cli/config.json`,
+  `zcode.json`, `.zcode/config.json`), or also other programs' declarations on the machine. The
+  original reads no other program's file (no `.mcp.json` outside plugins, no `.claude*`).
+- O2 (user): a server in a workspace file starts without asking (the original: yes, trusted by
+  default) or only after a confirmation.
+- O3: legacy `initialize` only (one process per connect) or the original's discover sibling
+  (two processes per connect, byte-equal to the original).
+- O4: images: stored text placeholder to the model (deviation) or image parts on the wire.
+- O5: offer order of MCP tools relative to the screen's memory tools (not in the original).
+- O6: ownership: move the D8 files from lane t3 to lane t2, or split (t2 adapters + core +
+  chat_mcp.rs, t3 the screen calls, sidebar and `/mcp`).
+- O7: the `_meta` sent with every call carries session id, turn id and workspace path to the
+  server (faithful) or is trimmed.
+- O8: clientInfo name/version: `zcode` and which version string.
+
+## Brief 11 (lanes/t2/BRIEF-11.md): store rows, reopen, the screen's compact call -- DONE (STOP: report)
+Checks: `ZC_LANE=t2 ./x test -p polybius`: 212 passed, 0 failed (9 binaries; lib 112, of which
+12 compaction tests: 7 earlier chat_compact + `the_summary_stream_is_folded_as_the_original` +
+chat_store `a_manual_compaction_is_written_and_reopened_as_the_original` (A3 rows field by
+field), `an_automatic_compaction_keeps_the_last_round_and_a_rewind_before_it_is_file_only`
+(B2 segment, parent, anchor 2 rounds, reopen kept items; A5 file_only), `skips_failures_and_
+escape_are_written_as_the_original` (D1, D3, D6, B4), `a_compaction_left_running_reopens_
+interrupted`); `./x clippy-mine -p polybius`: 0 findings; fmt applied; no non-ASCII byte.
+Fixed while testing: `to_part` refused `compaction` parts (saving stopped); the timeline map
+was keyed by operation instead of message id (wrong lastSummarizedMessageId). Test errors
+corrected against the probe: a manual compaction's rows carry no `attempt` until it fails.
+The call for the screen: lanes/t2/REQUESTS.md R23b part B (fills lane t3's
+`chat_agent::compact(CompactCall) -> CompactOutcome`, commit 6b14733, with one call).
+Deviations: (1) history order after a compaction = summary, kept round, reminders (core's
+`buildPostCompactRuntimeEntries`); the original's request projection moves the agent listing
+before a kept trailing prompt (B2 request order), the screen does not. (2) A failed save of the
+summary stops saving (notice once) and the compaction stands; the original removes the rows and
+fails it. (3) The usage row has no `variant` and its raw usage carries the screen's six keys
+(as every screen usage row). (4) Recovery of a killed row patches the saved row (status, end,
+replace, boundary ids) instead of rebuilding it from the current session facts. (5) An error
+returned before the stream began counts as a setup failure (no non-streamed retry), the
+original also exempts HTTP 404 there. Not verified: the endpoint model against a live server
+(no rack, no tunnel); `EndpointSummaryModel` is exercised only through `SummaryStreamFold`.
+Not built: fork changes (the probe's A5 fork copies up to the target prompt, which the existing
+fork already does; no compaction rows are copied: not tested on a compacted session).
+Probe: `ROWS_ONLY=1 HOME=$PWD/lanes/t2/scratch/compact-home ./x js --preload ./lanes/t3/sea_stub.ts
+lanes/t2/compact_probe.ts` (new mode of the old probe: phases A1-A4, B1-B4, E1-E2, C1-C2, D1-D6,
+every new row of every table printed whole, JSON columns parsed). Verified run: printout
+lanes/t2/scratch/compact-rows-out/1796142459513.txt (679 lines).
+Pinned there (beyond Brief 6): timeline message parentID = latest conversation message at the
+FIRST write (A3: the previous answer; B2: the prompt), no anchor, tokens without total, finish =
+status; timeline part id `part_<partId>_timeline`; the turn's anchor lists the timeline,
+summary and reminder ids and a completed compaction counts one round (B2 2 = 1 step + 1, E2 3,
+C2 2, B4 failed 1); reminder rows: message+part metadata `{runtimeMessage, source, visibility}`,
+no anchor, no top-level source; usage row id `usage_model_compact_<span16>_0`, query source
+`compact`, no assistant/parent ids, one row per attempt (B4: 6 requests, 3 rows), Escape:
+status cancelled + cancelledByUser (D6), D3 turn row error_type unknown_error/UNKNOWN_ERROR;
+D1 (first input /compact) creates the session titled "/compact".
+Code (built and tested, see Checks above):
+- chat_store.rs: `TurnRecorder::{compact_command, compact_command_failed, latest_message_id,
+  set_latest_message_id, trace_context, compact_preservable_messages, compact_timeline,
+  compact_model_usage, compact_summary}`, `CompactReminderRow`, `CompactSummaryRows`,
+  `CompactUsageEnd`; `load` -> `LoadedSession::compactions: Vec<RestoredCompaction {operation_id,
+  item_index, status, trigger, attempt, max_attempts, reason, true_post_compact_token_count,
+  summary: Option<RestoredSummary {content, kept: Vec<RestoredItem>, reminders}>}>` (the rows
+  are NOT items: no new RestoredItem variant, lane t3's match stays whole); started/retrying rows
+  recovered (completed when a summary exists, else interrupted) and rewritten; rewind
+  `file_only` + the answer sentence when the checkpoint's message precedes the last boundary.
+- chat_compact.rs: `ScreenEntry` (CompactRuntimeEntry/CompactPostEntry), `CompactJob`,
+  `CompactReminders`, `CompactRows`, `Compacted`, `CompactFailure`, `compact(job, model, rows,
+  progress, cancel)`, `EndpointSummaryModel` (CompactSummaryModel at the endpoint with the turn's
+  ToolSet), `SummaryStreamFold` (applyCompactSummaryStreamEvent without provider boundaries).
 
 ## Brief 10 (lanes/t2/BRIEF-10.md): compaction stage 1 -- part 1 IN PROGRESS
 Probes: `lanes/t2/compact_pure_probe.ts` (`./x js lanes/t2/compact_pure_probe.ts`, printout

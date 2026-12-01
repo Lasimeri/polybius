@@ -300,6 +300,7 @@ fn two_steps_of_staged_reasoning_around_one_read_then_the_answer() {
             PartKind::Continuation(_) => "continuation",
             PartKind::Reminder(_) => "reminder",
             PartKind::FollowUp(_) => "follow-up",
+            PartKind::Compaction(_) => "compaction",
         })
         .collect();
     // The agent listing is the first step's reminder (model-only, not drawn).
@@ -758,6 +759,57 @@ mod notices {
         session.exec = ports_with(move || options.clone());
         session.set_mode(CollaborationMode::Yolo);
         (dir, workspace, session)
+    }
+
+    /// BRIEF-14, R23: a Bash result carries its performance (`take_handler_telemetry` right
+    /// after the handler, `tool_performance` with the total; no permission wait when nothing
+    /// asked) and its serialization (Bash's artifact budget, the model's text in bytes); a
+    /// failed call carries neither.
+    #[test]
+    fn a_bash_result_carries_its_performance_and_serialization() {
+        let (_dir, _workspace, session) = background_session("bash-fields");
+        let tools = ChatTools::new(session.clone());
+        let call = |id: &str, input: Value| {
+            tools.execute(
+                &zc_core::tool::types::ExecutableToolCall {
+                    id: id.to_string(),
+                    name: "Bash".to_string(),
+                    input,
+                },
+                &CancelToken::new(),
+                None,
+            )
+        };
+        let outcome = call(
+            "call_exit",
+            json!({"command": "echo out; exit 3", "description": "Exit three"}),
+        );
+        let perf = outcome.fields.perf.clone().expect("a performance value");
+        let keys: Vec<&str> = perf
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys, ["totalMs", "detail"], "{perf}");
+        assert!(perf["totalMs"].is_i64(), "{perf}");
+        assert_eq!(perf["detail"]["kind"], "command");
+        assert_eq!(perf["detail"]["command"]["exitCode"], 3);
+        let serialization = outcome.fields.serialization.clone().unwrap();
+        let bytes = outcome.result.content.len();
+        assert_eq!(
+            serialization,
+            json!({ "truncated": false, "originalBytes": bytes, "returnedBytes": bytes, "budgetStrategy": "artifact" })
+        );
+        assert_eq!(outcome.fields.read_file_state, None);
+        // A refused call: no fields.
+        let refused = call("call_bad", json!({}));
+        assert!(refused.result.is_error);
+        assert_eq!(
+            refused.fields,
+            polybius::chat_store::ToolResultFields::default()
+        );
+        session.shut_down();
     }
 
     fn notice_spec(
@@ -5128,6 +5180,272 @@ mod sessions {
             }
         }
     }
+
+    /// BRIEF-14 (R17b, R20 item 8): the result fields saved beside each result and the
+    /// read-file state a reopened session restores from them (lanes/t3/result_fields_probe.ts).
+    mod result_fields {
+        use super::*;
+
+        /// The original's stale-guard text (probe B4) and its never-read text (B5), as the
+        /// model reads them.
+        const STALE: &str = "<tool_use_error>File has been modified since read, either by the user or by a linter. Read it again before attempting to write it.</tool_use_error>";
+        const UNREAD: &str = "<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>";
+
+        fn yolo(dir: &Path, store: &ScreenStore) -> ChatSession {
+            let session = saved_session(dir, store);
+            session.set_mode(CollaborationMode::Yolo);
+            session
+        }
+
+        fn edit(path: &str, old: &str, new: &str) -> Value {
+            json!({ "file_path": path, "old_string": old, "new_string": new })
+        }
+
+        /// One Edit turn on a session reopened from `store`; the model's text of the result.
+        fn edit_after_reopen(
+            dir: &Path,
+            store: &ScreenStore,
+            session_id: &str,
+            input: Value,
+        ) -> (String, ChatSession) {
+            let loaded = store.load(session_id).unwrap();
+            let mut session = yolo(dir, store);
+            let mut chat = Conversation::new(Some("m".to_string()), None);
+            reopen_session(&mut chat, &mut session, &loaded);
+            // A call id of its own: the request also carries the earlier turns' results.
+            let call = format!("call_after_{}", loaded.items.len());
+            let steps = vec![call_step(&call, "Edit", input), answer_step("Edited.")];
+            let (end, fetch) = turn(&mut chat, &session, "edit again", steps);
+            assert_eq!(end, TurnEnd::Complete);
+            (tool_result(&body(&fetch, 1), &call), session)
+        }
+
+        /// A Read then an Edit in one session; the saved parts carry the original's metadata
+        /// (lane t2's pinned row shape: schemaVersion, display, serialization, readFileState);
+        /// a reopened session edits the unchanged file without a new Read, and refuses with the
+        /// original's text once the file changed in between.
+        #[test]
+        fn an_edit_after_a_reopen_needs_no_read_while_the_file_is_unchanged() {
+            let dir = scratch("result-fields");
+            let note = dir.join("note.txt");
+            let path = note.display().to_string();
+            fs::write(&note, "first line\nsecond line\n").unwrap();
+            let store = ScreenStore::open(&scratch_db("result-fields")).unwrap();
+            let session = yolo(&dir, &store);
+            let mut chat = Conversation::new(Some("m".to_string()), None);
+            let before = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as i64;
+            let steps = vec![
+                call_step("call_r", "Read", json!({ "file_path": path })),
+                call_step("call_e", "Edit", edit(&path, "first", "1st")),
+                answer_step("Done."),
+            ];
+            let (end, fetch) = turn(&mut chat, &session, "read and edit", steps);
+            assert_eq!(end, TurnEnd::Complete);
+            let edited = tool_result(&body(&fetch, 2), "call_e");
+            assert!(!edited.contains("tool_use_error"), "{edited}");
+            assert_eq!(
+                fs::read_to_string(&note).unwrap(),
+                "1st line\nsecond line\n"
+            );
+
+            // The saved metadata of both parts.
+            let db = SqliteDb::open(store.path(), 5_000, true).unwrap();
+            let saved: Vec<Value> = db
+                .all("select json_extract(p.data, '$.state.metadata') as m from part p join message m on m.id = p.message_id where json_extract(p.data, '$.type') = 'tool' order by m.sequence, p.sequence", &[])
+                .unwrap()
+                .iter()
+                .map(|row| serde_json::from_str(&row.text("m").unwrap()).unwrap())
+                .collect();
+            assert_eq!(saved.len(), 2);
+            let keys = |value: &Value| {
+                value
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                keys(&saved[0]),
+                ["schemaVersion", "serialization", "readFileState"]
+            );
+            assert_eq!(
+                keys(&saved[1]),
+                ["schemaVersion", "display", "serialization", "readFileState"]
+            );
+            assert_eq!(saved[1]["display"]["kind"], "file_diff");
+            let read_text = tool_result(&body(&fetch, 1), "call_r");
+            let read_bytes = read_text.len();
+            assert_eq!(
+                saved[0]["serialization"],
+                json!({ "truncated": false, "originalBytes": read_bytes, "returnedBytes": read_bytes, "budgetStrategy": "truncate" })
+            );
+            let stat = fs::metadata(&note).unwrap();
+            let mtime = stat
+                .modified()
+                .unwrap()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as i64;
+            let after = mtime.max(before) + 60_000;
+            for (index, tool, content) in [
+                (0, "Read", "first line\nsecond line\n"),
+                (1, "Edit", "1st line\nsecond line\n"),
+            ] {
+                let state = &saved[index]["readFileState"];
+                assert_eq!(
+                    keys(state),
+                    [
+                        "schemaVersion",
+                        "tool",
+                        "path",
+                        "content",
+                        "isPartialView",
+                        "readAtMs",
+                        "revisionId",
+                        "mtimeMs",
+                        "sizeBytes"
+                    ]
+                );
+                assert_eq!(
+                    (
+                        &state["tool"],
+                        &state["path"],
+                        &state["content"],
+                        &state["isPartialView"]
+                    ),
+                    (&json!(tool), &json!(path), &json!(content), &json!(false))
+                );
+                let read_at = state["readAtMs"].as_i64().unwrap();
+                assert!((before..after).contains(&read_at), "{state}");
+                assert!(
+                    state["mtimeMs"].is_i64() && state["sizeBytes"].is_i64(),
+                    "{state}"
+                );
+                assert_eq!(
+                    state["revisionId"],
+                    json!(format!(
+                        "mtime:{}:size:{}",
+                        state["mtimeMs"], state["sizeBytes"]
+                    ))
+                );
+            }
+            assert_eq!(saved[1]["readFileState"]["mtimeMs"], json!(mtime));
+            assert_eq!(saved[1]["readFileState"]["sizeBytes"], json!(stat.len()));
+
+            // Reopened, unchanged: the Edit needs no Read.
+            let (text, reopened) = edit_after_reopen(
+                &dir,
+                &store,
+                &session.session_id,
+                edit(&path, "second", "2nd"),
+            );
+            assert!(!text.contains("tool_use_error"), "{text}");
+            assert_eq!(fs::read_to_string(&note).unwrap(), "1st line\n2nd line\n");
+            assert_eq!(reopened.read_file_state.lock().unwrap().len(), 1);
+
+            // Changed in between: refused with the original's text, the file left as it is.
+            fs::write(&note, "1st line\n2nd line\nthird line\n").unwrap();
+            let (text, _) =
+                edit_after_reopen(&dir, &store, &session.session_id, edit(&path, "1st", "one"));
+            assert_eq!(text, STALE);
+            assert_eq!(
+                fs::read_to_string(&note).unwrap(),
+                "1st line\n2nd line\nthird line\n"
+            );
+            let _ = fs::remove_dir_all(&dir);
+        }
+
+        /// The reopened Edit row draws its diff box from the saved display; a range Read
+        /// restores nothing (probe B1), so its file still needs a Read.
+        #[test]
+        fn a_reopened_edit_draws_its_diff_and_a_range_read_restores_nothing() {
+            let dir = scratch("result-fields-diff");
+            let (made, ranged) = (dir.join("made.txt"), dir.join("ranged.txt"));
+            fs::write(&made, "one\ntwo\n").unwrap();
+            fs::write(&ranged, "a\nb\nc\n").unwrap();
+            let store = ScreenStore::open(&scratch_db("result-fields-diff")).unwrap();
+            let session = yolo(&dir, &store);
+            let mut chat = Conversation::new(Some("m".to_string()), None);
+            let (made_path, ranged_path) =
+                (made.display().to_string(), ranged.display().to_string());
+            let steps = vec![
+                call_step("call_r1", "Read", json!({ "file_path": made_path })),
+                call_step("call_e", "Edit", edit(&made_path, "two", "2")),
+                call_step(
+                    "call_r2",
+                    "Read",
+                    json!({ "file_path": ranged_path, "offset": 2, "limit": 1 }),
+                ),
+                answer_step("Done."),
+            ];
+            let (end, _) = turn(&mut chat, &session, "edit and peek", steps);
+            assert_eq!(end, TurnEnd::Complete);
+            let loaded = store.load(&session.session_id).unwrap();
+            let paths: Vec<(&str, &str)> = loaded
+                .read_file_states()
+                .iter()
+                .map(|state| {
+                    (
+                        state["tool"].as_str().unwrap(),
+                        state["path"].as_str().unwrap(),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                paths,
+                [
+                    ("Read", made_path.as_str()),
+                    ("Edit", made_path.as_str()),
+                    ("Read", ranged_path.as_str())
+                ]
+            );
+            assert_eq!(loaded.read_file_states()[2]["offset"], json!(2));
+            let mut reopened = yolo(&dir, &store);
+            let mut chat_b = Conversation::new(Some("m".to_string()), None);
+            reopen_session(&mut chat_b, &mut reopened, &loaded);
+            // Each tool row's diff box lines (debug text).
+            let rows = |chat: &Conversation| -> Vec<Option<String>> {
+                chat.items
+                    .iter()
+                    .filter_map(|item| match item {
+                        Item::Reply(reply) => Some(reply),
+                        _ => None,
+                    })
+                    .flat_map(|reply| reply.parts.parts.iter())
+                    .filter_map(|part| match &part.kind {
+                        PartKind::Tool(tool) => Some(
+                            tool.view
+                                .result_display
+                                .as_ref()
+                                .map(|display| format!("{:?}", display.lines)),
+                        ),
+                        _ => None,
+                    })
+                    .collect()
+            };
+            let live = rows(&chat);
+            assert!(
+                live[0].is_none() && live[1].is_some() && live[2].is_none(),
+                "{live:?}"
+            );
+            assert_eq!(rows(&chat_b), live);
+            let state = reopened.read_file_state.lock().unwrap().clone();
+            let restored: Vec<&str> = state.values().map(|entry| entry.path.as_str()).collect();
+            assert_eq!(restored, [made_path.as_str()]);
+            let (text, _) = edit_after_reopen(
+                &dir,
+                &store,
+                &session.session_id,
+                edit(&ranged_path, "b", "B"),
+            );
+            assert_eq!(text, UNREAD);
+            let _ = fs::remove_dir_all(&dir);
+        }
+    }
 }
 
 /// R23b part A (BRIEF-13): the context window option, the check before every request, the
@@ -5135,11 +5453,24 @@ mod sessions {
 /// then the screen says in one line that it is not built.
 mod compaction {
     use super::*;
-    use polybius::chat::{compact_command, parse_args};
-    use polybius::chat_agent::COMPACT_NOT_BUILT;
-    use polybius::chat_compact::separator_row;
+    use polybius::chat::{
+        apply_start_auto_compact, auto_compact_command, begin_compact_command, parse_args,
+        reopen_session,
+    };
+    use polybius::chat_agent::{COMPACT_FAILED_ANSWER, overflow_counts, run_compact_command};
+    use polybius::chat_client::CompactionEvent;
+    use polybius::chat_compact::{
+        AUTO_COMPACT_DEFAULT, AutoCompact, parse_auto_compact, separator_row,
+    };
+    use polybius::chat_parts::PartChange;
     use polybius::chat_state::compact_count;
+    use polybius::chat_store::{RestoredItem, ScreenStore};
+    use polybius::chat_view::auto_compact_value;
     use polybius::chat_view::{context_label, metrics};
+    use std::sync::Arc;
+    use zc_aisdk::error::AiError;
+    use zc_aisdk::fetch::{Fetch, FetchRequest, FetchResponse};
+    use zc_aisdk::prompt::ModelMessage;
     use zc_contracts::compact::index::CompactTimelineStatus;
     use zc_tui::app_model::{TimelineMessage, TimelineStatus};
 
@@ -5161,87 +5492,388 @@ mod compaction {
         sse(body)
     }
 
-    /// The not-built lines among the events.
-    fn not_built(rx: &zc_rt::Mailbox<NetEvent>) -> Vec<String> {
-        let mut out = Vec::new();
-        while let Some(event) = rx.try_recv() {
-            if let NetEvent::Notice { text, error } = event
-                && text.starts_with(COMPACT_NOT_BUILT)
+    /// The summary answer of lane t2's pinned compaction (chat_store tests `SUMMARY_ANSWER`).
+    const SUMMARY_ANSWER: &str = "<analysis>\nthinking\n</analysis>\n\n<summary>\n1. Primary Request and Intent:\n   Read a.txt.\n</summary>";
+    /// The start of the summary message the model reads after a compaction (lane t2's pinned
+    /// `SUMMARY_TEXT`).
+    const SUMMARY_START: &str = "user:This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nSummary:\n1. Primary Request and Intent:\n   Read a.txt.\n";
+    /// The first words of the compaction prompt (zc_core compact/prompt.rs): how a summary
+    /// request is told apart from the turn's requests.
+    const SUMMARY_PROMPT: &str = "Your task is to create a detailed summary";
+
+    /// A transport with two queues: summary requests take `summaries`, every other request
+    /// `turns` (each repeats its last answer when it runs out); `escape` is cancelled when a
+    /// summary request arrives (the user's Escape during the compaction).
+    struct Routed {
+        turns: Arc<CannedFetch>,
+        summaries: Arc<CannedFetch>,
+        escape: Option<CancelToken>,
+    }
+
+    impl Fetch for Routed {
+        fn fetch(
+            &self,
+            request: FetchRequest,
+            cancel: &CancelToken,
+        ) -> Result<FetchResponse, AiError> {
+            if request
+                .body
+                .as_deref()
+                .is_some_and(|body| body.contains(SUMMARY_PROMPT))
             {
-                assert!(!error, "the automatic line is no error: {text}");
-                out.push(text);
+                if let Some(escape) = &self.escape {
+                    escape.cancel(CancelReason::User);
+                }
+                return self.summaries.fetch(request, cancel);
+            }
+            self.turns.fetch(request, cancel)
+        }
+    }
+
+    fn routed(
+        turns: Vec<Canned>,
+        summaries: Vec<Canned>,
+        escape: Option<CancelToken>,
+    ) -> (SharedFetch, Arc<CannedFetch>, Arc<CannedFetch>) {
+        let (turns, summaries) = (CannedFetch::new(turns), CannedFetch::new(summaries));
+        let fetch = Arc::new(Routed {
+            turns: turns.clone(),
+            summaries: summaries.clone(),
+            escape,
+        });
+        (fetch, turns, summaries)
+    }
+
+    fn summary() -> Canned {
+        let mut body = delta(json!({"role": "assistant", "content": SUMMARY_ANSWER}));
+        body.push_str(&finish("stop", 900, 40, json!(null)));
+        sse(body)
+    }
+
+    fn refused(body: &str) -> Canned {
+        Canned::response(
+            400,
+            "Bad Request",
+            &[("content-type", "application/json")],
+            body,
+        )
+    }
+
+    /// llama.cpp's answer to a request larger than its window.
+    fn overflow() -> Canned {
+        refused(&json!({"error": {
+            "code": 400,
+            "message": "request (210000 tokens) exceeds the available context size (204800 tokens), try increasing it",
+            "type": "exceed_context_size_error"
+        }})
+        .to_string())
+    }
+
+    fn broken() -> Canned {
+        Canned::response(
+            500,
+            "Internal Server Error",
+            &[("content-type", "application/json")],
+            r#"{"error":{"message":"the summary server is down"}}"#,
+        )
+    }
+
+    fn system() -> ModelMessage {
+        ModelMessage::System {
+            content: "be brief".to_string(),
+            provider_options: None,
+        }
+    }
+
+    /// A session on a 204,800 server with the `--context-window` option `window`.
+    fn session_in(dir: &Path, window: Option<u64>) -> ChatSession {
+        let session = ChatSession::new(dir.to_str().unwrap());
+        session.set_server_context_window(Some(204_800));
+        session.set_context_window_option(window);
+        session
+    }
+
+    fn turn_spec(
+        turn: u64,
+        messages: Vec<ModelMessage>,
+        tools: ChatTools,
+        fetch: SharedFetch,
+        cancel: CancelToken,
+        tx: zc_rt::Sender<NetEvent>,
+    ) -> TurnSpec {
+        TurnSpec {
+            turn,
+            endpoint: Endpoint::new("http://127.0.0.1:9/v1", None),
+            model: "m".to_string(),
+            sampling: Sampling {
+                temperature: Some(0.5),
+                top_p: Some(0.95),
+                max_tokens: None,
+            },
+            live_stats: false,
+            messages,
+            tools,
+            fetch: Some(fetch),
+            cancel,
+            tx,
+        }
+    }
+
+    /// The statuses of the compaction entries among the events: (status, attempt, max).
+    type Seen = Vec<(TimelineStatus, Option<u32>, Option<u32>)>;
+
+    /// Applies the events to `chat`; returns the compaction statuses among them.
+    fn drain(chat: &mut Conversation, rx: &zc_rt::Mailbox<NetEvent>) -> Seen {
+        let mut seen = Vec::new();
+        while let Some(event) = rx.try_recv() {
+            let entry = match &event {
+                NetEvent::Part {
+                    change: PartChange::Compaction(entry),
+                    ..
+                } => Some(entry.as_ref()),
+                NetEvent::Compaction(CompactionEvent::Progress(entry)) => Some(entry.as_ref()),
+                _ => None,
+            };
+            if let Some(entry) = entry {
+                let timeline = &entry.timeline;
+                seen.push((timeline.status, timeline.attempt, timeline.max_attempts));
+            }
+            chat.apply(event);
+        }
+        seen
+    }
+
+    /// One turn of `text` on `session` as the screen runs it (prefix: one system message).
+    fn turn(
+        chat: &mut Conversation,
+        session: &ChatSession,
+        fetch: SharedFetch,
+        text: &str,
+        cancel: CancelToken,
+    ) -> (TurnEnd, Seen) {
+        let (turn, messages) = chat.begin_turn(text, &[system()]);
+        let mut tools = ChatTools::new(session.clone());
+        tools.set_prefix_len(1);
+        let (tx, rx) = mailbox();
+        let end = run_turn(turn_spec(turn, messages, tools, fetch, cancel, tx));
+        (end, drain(chat, &rx))
+    }
+
+    /// Two answered turns ("one", "Read a.txt") before the turn a test is about.
+    fn earlier_turns(chat: &mut Conversation, session: &ChatSession, fetch: &SharedFetch) {
+        for text in ["one", "Read a.txt"] {
+            let (end, _) = turn(chat, session, fetch.clone(), text, CancelToken::new());
+            assert_eq!(end, TurnEnd::Complete);
+        }
+    }
+
+    /// `/compact` as the screen runs it: the entry opened, then the command turn.
+    fn command(
+        chat: &mut Conversation,
+        session: &ChatSession,
+        fetch: SharedFetch,
+        line: &str,
+    ) -> (TurnEnd, Seen) {
+        let command = begin_compact_command(line, chat, &[system()]).expect("a compact command");
+        let mut tools = ChatTools::new(session.clone());
+        tools.set_prefix_len(command.prefix_len);
+        let (tx, rx) = mailbox();
+        let spec = turn_spec(
+            chat.turn,
+            command.messages,
+            tools,
+            fetch,
+            CancelToken::new(),
+            tx,
+        );
+        let end = run_compact_command(spec, &command.line, command.instructions);
+        (end, drain(chat, &rx))
+    }
+
+    /// A request's messages as `role:text[tool calls]`.
+    fn texts(request: &FetchRequest) -> Vec<String> {
+        let body: Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+        body["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|message| {
+                let content = match &message["content"] {
+                    Value::String(text) => text.clone(),
+                    Value::Array(parts) => {
+                        parts.iter().filter_map(|p| p["text"].as_str()).collect()
+                    }
+                    _ => String::new(),
+                };
+                let calls: Vec<&str> = message["tool_calls"]
+                    .as_array()
+                    .map(|calls| {
+                        calls
+                            .iter()
+                            .filter_map(|call| call["function"]["name"].as_str())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let calls = if calls.is_empty() {
+                    String::new()
+                } else {
+                    format!("[{}]", calls.join(","))
+                };
+                format!(
+                    "{}:{content}{calls}",
+                    message["role"].as_str().unwrap_or("")
+                )
+            })
+            .collect()
+    }
+
+    /// The compaction entries of the conversation (items and reply parts): (status, trigger,
+    /// holds a history).
+    fn entries(chat: &Conversation) -> Vec<(TimelineStatus, Option<String>, bool)> {
+        let of = |entry: &polybius::chat_parts::CompactionEntry| {
+            (
+                entry.timeline.status,
+                entry.timeline.trigger.clone(),
+                entry.history.is_some(),
+            )
+        };
+        let mut out = Vec::new();
+        for item in &chat.items {
+            match item {
+                Item::Compaction(entry) => out.push(of(entry)),
+                Item::Reply(reply) => {
+                    out.extend(
+                        reply
+                            .parts
+                            .parts
+                            .iter()
+                            .filter_map(|part| match &part.kind {
+                                PartKind::Compaction(entry) => Some(of(entry)),
+                                _ => None,
+                            }),
+                    )
+                }
+                _ => {}
             }
         }
         out
     }
 
-    /// One turn of three requests on a 204,800 server (no `--max-tokens`): TodoRead, TodoRead,
-    /// the answer. The second answer reports `usage` (input, output); the check before the third
-    /// request is the first with two answered rounds. Returns the end, the requests sent and the
-    /// not-built lines.
+    /// One turn of three requests (no `--max-tokens`): TodoRead, TodoRead whose answer reports
+    /// `usage` (input, output), the answer; the check before the third request is the first
+    /// with two answered rounds. Returns the end, the turn's requests (texts), the summary
+    /// requests and the conversation.
     fn three_steps(
         name: &str,
         usage: (u64, u64),
         option: Option<u64>,
-    ) -> (TurnEnd, usize, Vec<String>) {
+    ) -> (TurnEnd, Vec<Vec<String>>, usize, Conversation) {
+        three_steps_with(name, usage, option, AUTO_COMPACT_DEFAULT)
+    }
+
+    /// [`three_steps`] under the automatic compaction setting `setting` (R27).
+    fn three_steps_with(
+        name: &str,
+        usage: (u64, u64),
+        option: Option<u64>,
+        setting: AutoCompact,
+    ) -> (TurnEnd, Vec<Vec<String>>, usize, Conversation) {
         let dir = scratch(name);
-        let fetch = CannedFetch::new(vec![
-            todo_read("call_1", 1_000, 10),
-            todo_read("call_2", usage.0, usage.1),
-            answer(),
-        ]);
-        let (tx, rx) = mailbox();
-        let mut turn = spec(
-            &dir,
-            fetch.clone(),
-            vec![user_message("go")],
-            tx,
-            CancelToken::new(),
+        let (fetch, turns, summaries) = routed(
+            vec![
+                todo_read("call_1", 1_000, 10),
+                todo_read("call_2", usage.0, usage.1),
+                answer(),
+            ],
+            vec![summary()],
+            None,
         );
-        turn.sampling.max_tokens = None;
-        turn.tools
-            .session()
-            .set_server_context_window(Some(204_800));
-        turn.tools.session().set_context_window_option(option);
-        let end = run_turn(turn);
-        (end, fetch.requests().len(), not_built(&rx))
+        let session = session_in(&dir, option);
+        session.set_auto_compact(setting);
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        let (end, _) = turn(&mut chat, &session, fetch, "go", CancelToken::new());
+        let requests = turns.requests().iter().map(texts).collect();
+        (end, requests, summaries.requests().len(), chat)
     }
 
-    /// The count a not-built line names.
-    fn held(text: &str) -> u64 {
-        let after = text.split("holds ").nth(1).expect("a count");
-        after.split(' ').next().unwrap().parse().expect("a number")
-    }
-
-    fn auto_line(tokens: u64, threshold: u64, window: u64) -> String {
-        format!(
-            "{COMPACT_NOT_BUILT}: the context holds {tokens} tokens (the last answer's usage), at or \
-             above the threshold of {threshold} for a window of {window}; the turn goes on without it."
-        )
+    /// The smallest total usage of the second answer that makes the check before the third
+    /// request compact under `setting`, by bisection over `[threshold - 1000, threshold]`.
+    fn smallest_compacting_usage(name: &str, setting: AutoCompact, threshold: u64) -> u64 {
+        let compacts = |total: u64| {
+            let (_, _, summaries, _) =
+                three_steps_with(&format!("{name}-{total}"), (total - 10, 10), None, setting);
+            summaries == 1
+        };
+        let (mut low, mut high) = (threshold - 1_000, threshold);
+        assert!(!compacts(low) && compacts(high));
+        while high - low > 1 {
+            let middle = (low + high) / 2;
+            if compacts(middle) {
+                high = middle;
+            } else {
+                low = middle;
+            }
+        }
+        high
     }
 
     #[test]
-    fn the_check_before_every_request_compacts_at_170800_on_a_204800_window() {
-        // Far above: one line for the turn, which goes on to its answer. The count is the second
-        // answer's input + output plus the estimate of what follows it (its tool result).
-        let (end, requests, lines) = three_steps("compact-above", (200_000, 100), None);
-        assert_eq!((end, requests), (TurnEnd::Complete, 3));
-        assert_eq!(lines.len(), 1, "{lines:?}");
-        let tokens = held(&lines[0]);
-        let after = tokens - 200_100;
+    fn the_check_before_every_request_compacts_at_194560_on_a_204800_window() {
+        // Far above: the check before the third request compacts in the middle of the turn (one
+        // summary request), and the third request starts at the summary: the prefix, the
+        // summary, the kept round (the step's call and result), the reminders; the prompt and
+        // the first round are gone.
+        let (end, requests, summaries, chat) = three_steps("compact-above", (200_000, 100), None);
+        assert_eq!((end, requests.len(), summaries), (TurnEnd::Complete, 3, 1));
+        let last = &requests[2];
+        assert_eq!(last[0], "system:be brief");
+        assert!(last[1].starts_with(SUMMARY_START), "{last:#?}");
+        assert!(
+            last.contains(&"assistant:[TodoRead]".to_string()),
+            "{last:#?}"
+        );
+        assert_eq!(last.iter().filter(|m| m.starts_with("tool:")).count(), 1);
+        assert!(!last.contains(&"user:go".to_string()), "{last:#?}");
+        assert_eq!(
+            entries(&chat),
+            [(TimelineStatus::Completed, Some("auto".to_string()), true)]
+        );
+        // The screen's next request carries the same (the reply's history restarts there).
+        let history = chat.history_messages();
+        assert!(matches!(&history[0], ModelMessage::User { .. }));
+
+        // The threshold (R27, the user's 95% of the window): the smallest usage that compacts
+        // is 194,560 minus the estimate of what follows the answer (its tool result), a few
+        // tokens; one less does not compact.
+        let high = smallest_compacting_usage("compact-at", AUTO_COMPACT_DEFAULT, 194_560);
+        let after = 194_560 - high;
         assert!(
             after > 0 && after < 1_000,
             "estimate after the answer: {after}"
         );
-        assert_eq!(lines[0], auto_line(tokens, 170_800, 204_800));
+    }
 
-        // One token below the threshold: nothing; exactly at it: due.
-        let below = 170_800 - after - 1;
-        let (end, requests, lines) = three_steps("compact-below", (below - 10, 10), None);
-        assert_eq!((end, requests, lines.len()), (TurnEnd::Complete, 3, 0));
-        let (end, _, lines) = three_steps("compact-at", (below + 1 - 10, 10), None);
-        assert_eq!(end, TurnEnd::Complete);
-        assert_eq!(lines, [auto_line(170_800, 170_800, 204_800)]);
+    /// R27: 75, 80 and 90 percent of 204,800 compact at their own numbers, exactly: the same
+    /// estimate after the answer as at 95, one token less does not compact.
+    #[test]
+    fn each_setting_compacts_at_its_share_of_the_window() {
+        let after = 194_560 - smallest_compacting_usage("share-95", AUTO_COMPACT_DEFAULT, 194_560);
+        for (percent, threshold) in [(75u8, 153_600u64), (80, 163_840), (90, 184_320)] {
+            let setting = parse_auto_compact(&percent.to_string()).unwrap();
+            assert_eq!(setting, AutoCompact::Percent(percent));
+            let dir = scratch(&format!("share-session-{percent}"));
+            let session = session_in(&dir, None);
+            session.set_auto_compact(setting);
+            assert_eq!(session.compaction().auto_threshold(), Some(threshold));
+            let at = threshold - after;
+            let name = format!("share-{percent}");
+            let (end, requests, summaries, _) =
+                three_steps_with(&format!("{name}-at"), (at - 10, 10), None, setting);
+            assert_eq!((end, requests.len(), summaries), (TurnEnd::Complete, 3, 1));
+            let (end, requests, summaries, _) =
+                three_steps_with(&format!("{name}-below"), (at - 11, 10), None, setting);
+            assert_eq!((end, requests.len(), summaries), (TurnEnd::Complete, 3, 0));
+        }
     }
 
     #[test]
@@ -5279,16 +5911,13 @@ mod compaction {
                 .starts_with("POLYBIUS_CONTEXT_WINDOW: ")
         );
 
-        // 180,000: threshold 180,000 - 21,000 - 13,000 = 146,000. The same usage compacts with
-        // the option and not without it.
-        let (_, _, lines) = three_steps("compact-option-above", (200_000, 100), Some(180_000));
-        let after = held(&lines[0]) - 200_100;
-        let usage = (146_000 - after - 10, 10);
-        let (end, _, lines) = three_steps("compact-option-at", usage, Some(180_000));
-        assert_eq!(end, TurnEnd::Complete);
-        assert_eq!(lines, [auto_line(146_000, 146_000, 180_000)]);
-        let (_, _, lines) = three_steps("compact-option-off", usage, None);
-        assert!(lines.is_empty(), "{lines:?}");
+        // 180,000 at 95% (R27): threshold 171,000. The same usage compacts with the option and
+        // not without it (194,560).
+        let usage = (175_000, 10);
+        let (end, _, summaries, _) = three_steps("compact-option-at", usage, Some(180_000));
+        assert_eq!((end, summaries), (TurnEnd::Complete, 1));
+        let (end, _, summaries, _) = three_steps("compact-option-off", usage, None);
+        assert_eq!((end, summaries), (TurnEnd::Complete, 0));
 
         // The sidebar's window row and the meter follow the option, over the server's window.
         let mut chat = Conversation::new(Some("m".to_string()), None);
@@ -5322,102 +5951,307 @@ mod compaction {
     }
 
     #[test]
-    fn an_overflowing_request_fails_the_turn_with_the_originals_text() {
+    fn an_overflowing_request_compacts_and_goes_again_once() {
         let dir = scratch("compact-overflow");
-        let llama = json!({"error": {
-            "code": 400,
-            "message": "request (210000 tokens) exceeds the available context size (204800 tokens), try increasing it",
-            "type": "exceed_context_size_error"
-        }})
-        .to_string();
-        let refused = |body: &str| {
-            Canned::response(
-                400,
-                "Bad Request",
-                &[("content-type", "application/json")],
-                body,
-            )
-        };
-        let fetch = CannedFetch::new(vec![refused(&llama)]);
-        let (tx, rx) = mailbox();
+        // llama.cpp refuses the request: one reactive compaction, then the SAME step's request
+        // again from the summary, answered.
+        // (Two earlier turns: an automatic or reactive compaction summarizes at least two
+        // rounds before the current one, `has_enough_runtime_entries_to_compact`.)
+        let (fetch, turns, summaries) = routed(
+            vec![answer(), answer(), overflow(), answer()],
+            vec![summary()],
+            None,
+        );
+        let session = session_in(&dir, None);
         let mut chat = Conversation::new(Some("m".to_string()), None);
-        let (_, messages) = chat.begin_turn("go", &[]);
-        let turn = spec(&dir, fetch.clone(), messages, tx, CancelToken::new());
-        turn.tools
-            .session()
-            .set_server_context_window(Some(204_800));
-        let end = run_turn(turn);
-        assert_eq!(end, TurnEnd::Failed(OVERFLOW.to_string()));
-        assert_eq!(fetch.requests().len(), 1);
-        let mut lines = Vec::new();
-        while let Some(event) = rx.try_recv() {
-            if let NetEvent::Notice { text, .. } = &event
-                && text.starts_with(COMPACT_NOT_BUILT)
-            {
-                lines.push(text.clone());
-            }
-            chat.apply(event);
-        }
+        earlier_turns(&mut chat, &session, &fetch);
+        let (end, seen) = turn(&mut chat, &session, fetch, "go", CancelToken::new());
+        assert_eq!(end, TurnEnd::Complete);
+        assert_eq!((turns.requests().len(), summaries.requests().len()), (4, 1));
+        let first = texts(&turns.requests()[2]);
+        let again = texts(&turns.requests()[3]);
+        assert!(first.contains(&"user:one".to_string()), "{first:#?}");
+        assert_eq!(first.last().map(String::as_str), Some("user:go"));
+        assert!(!again.contains(&"user:one".to_string()), "{again:#?}");
+        assert!(again[1].starts_with(SUMMARY_START), "{again:#?}");
+        assert_eq!(again[0], "system:be brief");
         assert_eq!(
-            lines,
-            [format!(
-                "{COMPACT_NOT_BUILT}: the request exceeded the provider's context window of \
-                 204800, so the turn ends."
+            seen.iter().map(|(status, ..)| *status).collect::<Vec<_>>(),
+            [
+                TimelineStatus::Started,
+                TimelineStatus::Completed,
+                TimelineStatus::Completed
+            ]
+        );
+        assert_eq!(
+            entries(&chat),
+            [(
+                TimelineStatus::Completed,
+                Some("reactive".to_string()),
+                true
             )]
         );
-        let Some(Item::Reply(reply)) = chat
-            .items
-            .iter()
-            .find(|item| matches!(item, Item::Reply(_)))
-        else {
+        let Some(Item::Reply(reply)) = chat.items.last() else {
+            panic!("a reply: {:?}", chat.items);
+        };
+        assert_eq!(reply.phase, Phase::Done);
+
+        // A second overflow in the step fails the turn with the original's text.
+        let (fetch, turns, _) = routed(
+            vec![answer(), answer(), overflow(), overflow()],
+            vec![summary()],
+            None,
+        );
+        let session = session_in(&dir, None);
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        earlier_turns(&mut chat, &session, &fetch);
+        let (end, _) = turn(&mut chat, &session, fetch, "go", CancelToken::new());
+        assert_eq!(end, TurnEnd::Failed(OVERFLOW.to_string()));
+        assert_eq!(turns.requests().len(), 4);
+        let Some(Item::Reply(reply)) = chat.items.last() else {
             panic!("a reply: {:?}", chat.items);
         };
         assert_eq!(reply.phase, Phase::Failed(OVERFLOW.to_string()));
 
         // A refusal that is no overflow keeps the endpoint's text and asks for no compaction.
-        let fetch = CannedFetch::new(vec![refused(r#"{"error":{"message":"bad things"}}"#)]);
-        let (tx, rx) = mailbox();
-        let end = run_turn(spec(
-            &dir,
-            fetch,
-            vec![user_message("go")],
-            tx,
-            CancelToken::new(),
-        ));
+        let (fetch, _, summaries) = routed(
+            vec![refused(r#"{"error":{"message":"bad things"}}"#)],
+            vec![summary()],
+            None,
+        );
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        let (end, _) = turn(&mut chat, &session, fetch, "go", CancelToken::new());
         let TurnEnd::Failed(text) = end else {
             panic!("a failure: {end:?}");
         };
         assert!(text.contains("bad things") && text != OVERFLOW, "{text}");
-        assert!(not_built(&rx).is_empty());
+        assert_eq!(summaries.requests().len(), 0);
     }
 
     #[test]
-    fn compact_commands_draw_the_separator_row_and_say_they_are_not_built() {
+    fn a_manual_compact_is_saved_and_a_reopened_session_starts_at_its_summary() {
+        let dir = scratch("compact-manual");
+        let db = dir.join("sessions.sqlite").display().to_string();
+        let store = ScreenStore::open(&db).unwrap();
+        let session = session_in(&dir, None).with_store(store.clone());
+        let (fetch, turns, summaries) = routed(vec![answer(), answer()], vec![summary()], None);
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        let (end, _) = turn(
+            &mut chat,
+            &session,
+            fetch.clone(),
+            "Read a.txt",
+            CancelToken::new(),
+        );
+        assert_eq!(end, TurnEnd::Complete);
+        let (end, seen) = command(
+            &mut chat,
+            &session,
+            fetch.clone(),
+            "/compact focus on files",
+        );
+        assert_eq!(end, TurnEnd::Complete);
+        assert_eq!(summaries.requests().len(), 1);
+        assert_eq!(
+            seen.iter().map(|(status, ..)| *status).collect::<Vec<_>>(),
+            [
+                TimelineStatus::Started,
+                TimelineStatus::Completed,
+                TimelineStatus::Completed
+            ]
+        );
+        assert!(!chat.is_streaming());
+        let [
+            ..,
+            Item::Compaction(entry),
+            Item::Notice { text, error: false },
+        ] = &chat.items[..]
+        else {
+            panic!("{:?}", chat.items);
+        };
+        assert_eq!(text, "Compacted");
+        assert_eq!(entry.timeline.status, TimelineStatus::Completed);
+        assert_eq!(
+            entry.timeline.command.as_deref(),
+            Some("/compact focus on files")
+        );
+        assert_eq!(entry.timeline.trigger.as_deref(), Some("manual"));
+        assert!(entry.history.is_some());
+
+        // The next request: the prefix, the summary, the agent listing again, the prompt.
+        let (end, _) = turn(&mut chat, &session, fetch, "next", CancelToken::new());
+        assert_eq!(end, TurnEnd::Complete);
+        let next = texts(&turns.requests()[1]);
+        assert_eq!(next[0], "system:be brief");
+        assert!(next[1].starts_with(SUMMARY_START), "{next:#?}");
+        assert_eq!(next.last().map(String::as_str), Some("user:next"));
+        assert!(!next.contains(&"user:Read a.txt".to_string()), "{next:#?}");
+        assert!(!next.contains(&"assistant:done".to_string()), "{next:#?}");
+
+        // Saved: one completed compaction with its summary; reopened, the transcript draws the
+        // turn before the boundary and the separator, the model gets only what follows it.
+        let loaded = ScreenStore::open(&db)
+            .unwrap()
+            .load(&session.session_id)
+            .unwrap();
+        assert_eq!(loaded.compactions.len(), 1);
+        assert!(loaded.compactions[0].summary.is_some());
+        let mut reopened = Conversation::new(Some("m".to_string()), None);
+        let mut again = session_in(&dir, None).with_store(store);
+        reopen_session(&mut reopened, &mut again, &loaded);
+        assert_eq!(reopened.history_messages(), chat.history_messages());
+        let painted = screen(&reopened, &Ui::default(), 120, 40);
+        assert!(
+            painted
+                .iter()
+                .any(|line| line.contains("Context compressed")),
+            "{painted:#?}"
+        );
+        assert!(
+            painted.iter().any(|line| line.contains("Read a.txt")),
+            "{painted:#?}"
+        );
+    }
+
+    #[test]
+    fn an_automatic_compaction_before_a_turn_and_three_failed_attempts() {
+        let dir = scratch("compact-before");
+        // A 204,800 window: threshold 170,800. The second turn's answer reports 200,000 + 10:
+        // the check before the next turn's first request compacts.
+        let big = || {
+            let mut body = delta(json!({"role": "assistant", "content": "done"}));
+            body.push_str(&finish("stop", 200_000, 10, json!(null)));
+            sse(body)
+        };
+        let (fetch, turns, summaries) =
+            routed(vec![answer(), big(), answer()], vec![summary()], None);
+        let session = session_in(&dir, None);
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        earlier_turns(&mut chat, &session, &fetch);
+        assert_eq!(summaries.requests().len(), 0);
+        let (end, _) = turn(&mut chat, &session, fetch, "next", CancelToken::new());
+        assert_eq!(end, TurnEnd::Complete);
+        assert_eq!(summaries.requests().len(), 1);
+        let next = texts(&turns.requests()[2]);
+        assert!(next[1].starts_with(SUMMARY_START), "{next:#?}");
+        assert_eq!(next.last().map(String::as_str), Some("user:next"));
+        assert!(!next.contains(&"user:one".to_string()), "{next:#?}");
+        assert_eq!(
+            entries(&chat),
+            [(TimelineStatus::Completed, Some("auto".to_string()), true)]
+        );
+        // The meter: the turn's answer after the compaction reported 300 + 2.
+        assert_eq!(chat.context_tokens(), Some(302));
+
+        // Three failed attempts (the summary server answers 500): retrying 2/3, 3/3, failed;
+        // the turn answers anyway with its old history and the policy counts one failure.
+        let (fetch, turns, _) = routed(vec![answer(), big(), answer()], vec![broken()], None);
+        let session = session_in(&dir, None);
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        earlier_turns(&mut chat, &session, &fetch);
+        let (end, seen) = turn(&mut chat, &session, fetch, "next", CancelToken::new());
+        assert_eq!(end, TurnEnd::Complete);
+        assert_eq!(
+            seen,
+            [
+                (TimelineStatus::Started, Some(1), Some(3)),
+                (TimelineStatus::Retrying, Some(2), Some(3)),
+                (TimelineStatus::Retrying, Some(3), Some(3)),
+                (TimelineStatus::Failed, Some(3), Some(3)),
+            ]
+        );
+        let next = texts(&turns.requests()[2]);
+        assert!(next.contains(&"user:one".to_string()), "{next:#?}");
+        assert_eq!(session.compaction().policy.consecutive_failures(), 1);
+        assert_eq!(chat.retry_compact_command().as_deref(), Some("/compact"));
+    }
+
+    #[test]
+    fn escape_during_a_compaction_interrupts_its_row_and_the_turn() {
+        let dir = scratch("compact-escape");
+        let db = dir.join("sessions.sqlite").display().to_string();
+        let store = ScreenStore::open(&db).unwrap();
+        let session = session_in(&dir, None).with_store(store.clone());
+        let cancel = CancelToken::new();
+        let (fetch, turns, summaries) = routed(
+            vec![answer(), answer(), overflow(), answer()],
+            vec![summary()],
+            Some(cancel.clone()),
+        );
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        earlier_turns(&mut chat, &session, &fetch);
+        let (end, seen) = turn(&mut chat, &session, fetch, "go", cancel);
+        assert_eq!(end, TurnEnd::Stopped);
+        assert_eq!((turns.requests().len(), summaries.requests().len()), (3, 1));
+        assert_eq!(
+            seen.last().map(|(status, ..)| *status),
+            Some(TimelineStatus::Interrupted)
+        );
+        assert_eq!(
+            entries(&chat),
+            [(
+                TimelineStatus::Interrupted,
+                Some("reactive".to_string()),
+                false
+            )]
+        );
+        let Some(Item::Reply(reply)) = chat.items.last() else {
+            panic!("a reply: {:?}", chat.items);
+        };
+        assert_eq!(reply.phase, Phase::Stopped);
+        assert_eq!(session.compaction().policy.consecutive_failures(), 0);
+        let loaded = store.load(&session.session_id).unwrap();
+        let errors: Vec<Option<&str>> = loaded
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                RestoredItem::Reply(reply) => Some(reply.error.as_deref()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(errors, [None, None, Some("Turn was cancelled.")]);
+    }
+
+    #[test]
+    fn a_failed_compact_command_draws_its_separator_row_and_ctrl_r_sends_it_again() {
         let dir = scratch("compact-command");
         let session = ChatSession::new(dir.to_str().unwrap());
         let mut chat = Conversation::new(Some("m".to_string()), None);
-        assert_eq!(compact_command("/compactx", &mut chat, &session, &[]), None);
-        assert_eq!(compact_command("hello", &mut chat, &session, &[]), None);
+        assert_eq!(begin_compact_command("/compactx", &mut chat, &[]), None);
+        assert_eq!(begin_compact_command("hello", &mut chat, &[]), None);
         assert!(chat.items.is_empty());
 
-        let reason = format!("{COMPACT_NOT_BUILT}: /compact changed nothing.");
-        let end = compact_command("  /Compress keep it short ", &mut chat, &session, &[]);
-        assert_eq!(end, Some(TurnEnd::Failed(reason.clone())));
+        // After two turns the summary server fails: the command turn fails, its row reads
+        // failed with the reason, the answer is the original's `Compact failed`.
+        let (fetch, _, summaries) = routed(vec![answer(), answer()], vec![broken()], None);
+        earlier_turns(&mut chat, &session, &fetch);
+        let before = chat.history_messages();
+        let (end, _) = command(&mut chat, &session, fetch, "  /Compress keep it short ");
+        let TurnEnd::Failed(reason) = end else {
+            panic!("a failure: {end:?}");
+        };
+        assert!(!summaries.requests().is_empty());
         // No message row: the separator row (failed, with the command) and the error line.
         let [
-            Item::Compaction(timeline),
+            ..,
+            Item::Compaction(entry),
             Item::Notice { text, error: true },
         ] = &chat.items[..]
         else {
             panic!("{:?}", chat.items);
         };
-        assert_eq!(text, &reason);
+        let timeline = &entry.timeline;
+        assert_eq!(text, COMPACT_FAILED_ANSWER);
         assert_eq!(timeline.status, TimelineStatus::Failed);
         assert_eq!(timeline.command.as_deref(), Some("/compact keep it short"));
         assert_eq!(timeline.reason.as_deref(), Some(reason.as_str()));
         assert_eq!(timeline.trigger.as_deref(), Some("manual"));
-        assert!(timeline.operation_id.starts_with("local-compact-"));
-        assert!(chat.history_messages().is_empty(), "the entry is not sent");
+        assert!(!chat.is_streaming());
+        assert_eq!(
+            chat.history_messages(),
+            before,
+            "a failed entry changes nothing"
+        );
         assert_eq!(
             chat.retry_compact_command().as_deref(),
             Some("/compact keep it short")
@@ -5440,27 +6274,33 @@ mod compaction {
             failed
                 .contains(" Context compression failed | Ctrl-R to retry /compact keep it short ")
         );
-        let painted = screen(&chat, &ui, 85, 20);
+        let painted = screen(&chat, &ui, 85, 60);
         assert!(
             painted.iter().any(|line| line.trim() == failed),
             "{painted:#?}"
         );
 
         // A completed entry: lane t2's pinned row for 80 columns.
-        chat.items.push(Item::Compaction(Box::new(TimelineMessage {
-            attempt: None,
-            command: None,
-            max_attempts: None,
-            message_id: None,
-            operation_id: "op".to_string(),
-            reason: None,
-            status: TimelineStatus::Completed,
-            trigger: Some("auto".to_string()),
-            type_: "context_compaction".to_string(),
-        })));
+        chat.items.push(Item::Compaction(Box::new(
+            polybius::chat_parts::CompactionEntry {
+                timeline: TimelineMessage {
+                    attempt: None,
+                    command: None,
+                    max_attempts: None,
+                    message_id: None,
+                    operation_id: "op".to_string(),
+                    reason: None,
+                    status: TimelineStatus::Completed,
+                    trigger: Some("auto".to_string()),
+                    type_: "context_compaction".to_string(),
+                },
+                history: None,
+                tokens: None,
+            },
+        )));
         let dashes = "-".repeat(27);
         let completed = format!("{dashes} Context compressed {dashes}");
-        let painted = screen(&chat, &ui, 85, 20);
+        let painted = screen(&chat, &ui, 85, 60);
         assert!(
             painted.iter().any(|line| line.trim() == completed),
             "{painted:#?}"
@@ -5471,7 +6311,401 @@ mod compaction {
             Some("/compact keep it short")
         );
         // A second /compact fails its own new entry.
-        compact_command("/compact", &mut chat, &session, &[]);
+        let (fetch, _, _) = routed(vec![answer()], vec![broken()], None);
+        command(&mut chat, &session, fetch, "/compact");
         assert_eq!(chat.retry_compact_command().as_deref(), Some("/compact"));
+    }
+
+    /// An answer whose usage is `input` + `output`.
+    fn answered(input: u64, output: u64) -> Canned {
+        let mut body = delta(json!({"role": "assistant", "content": "done"}));
+        body.push_str(&finish("stop", input, output, json!(null)));
+        sse(body)
+    }
+
+    /// The guard's line with automatic compaction off (lane t2's `context_full_text`, written
+    /// out: the screen's own text, R27).
+    fn full_off(tokens: &str, window: &str) -> String {
+        format!(
+            "Context is full ({tokens} of {window} tokens). Automatic compaction is off. Type /compact to summarize the conversation, or /autocompact 95 to turn it on."
+        )
+    }
+
+    /// R27, off: the same usages never compact; in the middle of a turn the guard stops the
+    /// request at the window minus 1,000 (203,800) and the turn fails with its line, the steps
+    /// before it kept; nothing is handed back.
+    #[test]
+    fn off_never_compacts_and_the_guard_stops_a_request_at_the_window_minus_1000() {
+        let off = AutoCompact::Off;
+        let after = 194_560 - smallest_compacting_usage("guard-95", AUTO_COMPACT_DEFAULT, 194_560);
+        let below = 203_800 - after - 1;
+        let (end, requests, summaries, chat) =
+            three_steps_with("guard-off-below", (below - 10, 10), None, off);
+        assert_eq!((end, requests.len(), summaries), (TurnEnd::Complete, 3, 0));
+        assert!(entries(&chat).is_empty());
+        let (end, requests, summaries, chat) =
+            three_steps_with("guard-off-full", (203_800 - after - 10, 10), None, off);
+        let text = full_off("203,800", "204,800");
+        assert_eq!(end, TurnEnd::Failed(text.clone()));
+        assert_eq!((requests.len(), summaries), (2, 0));
+        assert!(entries(&chat).is_empty());
+        assert_eq!(chat.returned_prompt, None);
+        assert!(matches!(&chat.items[0], Item::User(prompt) if prompt == "go"));
+        let Some(Item::Reply(reply)) = chat.items.last() else {
+            panic!("the reply: {:?}", chat.items);
+        };
+        assert_eq!(reply.phase, Phase::Failed(text));
+    }
+
+    /// R27, off: a full context before a prompt's first request sends nothing; the prompt
+    /// leaves the conversation for the input box, the guard's line is an error row, the saved
+    /// session records the turn as failed with that line; `/compact` works as always and the
+    /// user goes on after it.
+    #[test]
+    fn the_guard_hands_the_prompt_back_and_compact_still_works() {
+        let dir = scratch("guard-first-request");
+        let db = dir.join("sessions.sqlite").display().to_string();
+        let store = ScreenStore::open(&db).unwrap();
+        let session = session_in(&dir, None).with_store(store.clone());
+        session.set_auto_compact(AutoCompact::Off);
+        let (fetch, turns, summaries) = routed(
+            vec![answer(), answered(203_900, 10), answer()],
+            vec![summary()],
+            None,
+        );
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        earlier_turns(&mut chat, &session, &fetch);
+        let before = chat.history_messages();
+        let items = chat.items.len();
+        let (end, seen) = turn(
+            &mut chat,
+            &session,
+            fetch.clone(),
+            "next",
+            CancelToken::new(),
+        );
+        let Some(TurnEnd::Failed(text)) = Some(end) else {
+            panic!("the guard");
+        };
+        // The count: the answer's 203,910 plus the estimate of the prompt after it.
+        let counted: u64 = text
+            .strip_prefix("Context is full (")
+            .and_then(|rest| rest.split(' ').next())
+            .map(|digits| digits.replace(',', ""))
+            .and_then(|digits| digits.parse().ok())
+            .expect("a count");
+        assert!((203_911..204_910).contains(&counted), "{text}");
+        let tokens = text[17..].split(' ').next().unwrap().to_string();
+        assert_eq!(text, full_off(&tokens, "204,800"));
+        assert_eq!((turns.requests().len(), summaries.requests().len()), (2, 0));
+        assert!(seen.is_empty());
+        assert_eq!(chat.returned_prompt.as_deref(), Some("next"));
+        assert_eq!(chat.history_messages(), before);
+        assert_eq!(chat.items.len(), items + 1);
+        assert!(
+            matches!(chat.items.last(), Some(Item::Notice { text: line, error: true }) if *line == text),
+            "{:?}",
+            chat.items.last()
+        );
+        assert!(!chat.is_streaming());
+        let loaded = store.load(&session.session_id).unwrap();
+        let last_error = loaded.items.iter().rev().find_map(|item| match item {
+            RestoredItem::Reply(reply) => Some(reply.error.clone()),
+            _ => None,
+        });
+        let prompts: Vec<&str> = loaded
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                RestoredItem::User(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(prompts, ["one", "Read a.txt", "next"]);
+        assert_eq!(last_error, Some(Some(text.clone())));
+
+        // `/compact` compacts as always; the prompt sent again is answered from the summary.
+        let (end, _) = command(&mut chat, &session, fetch.clone(), "/compact");
+        assert_eq!((end, summaries.requests().len()), (TurnEnd::Complete, 1));
+        let (end, _) = turn(&mut chat, &session, fetch, "next", CancelToken::new());
+        assert_eq!(end, TurnEnd::Complete);
+        let last = texts(turns.requests().last().unwrap());
+        assert!(last[1].starts_with(SUMMARY_START), "{last:#?}");
+        assert_eq!(last.last().map(String::as_str), Some("user:next"));
+    }
+
+    /// R27, off: a server overflow compacts nothing and ends the turn with the guard's line
+    /// counted from the endpoint's message; nothing more is sent and the prompt goes back.
+    #[test]
+    fn off_and_a_server_overflow_end_with_the_guards_text() {
+        let dir = scratch("guard-overflow");
+        let session = session_in(&dir, None);
+        session.set_auto_compact(AutoCompact::Off);
+        let (fetch, turns, summaries) = routed(
+            vec![answer(), answer(), overflow(), answer()],
+            vec![summary()],
+            None,
+        );
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        earlier_turns(&mut chat, &session, &fetch);
+        let (end, seen) = turn(&mut chat, &session, fetch, "go", CancelToken::new());
+        assert_eq!(end, TurnEnd::Failed(full_off("210,000", "204,800")));
+        assert_eq!((turns.requests().len(), summaries.requests().len()), (3, 0));
+        assert!(seen.is_empty());
+        assert_eq!(chat.returned_prompt.as_deref(), Some("go"));
+        assert_eq!(
+            overflow_counts(
+                "request (210000 tokens) exceeds the available context size (204800 tokens), try increasing it"
+            ),
+            Some((210_000, 204_800))
+        );
+        assert_eq!(overflow_counts("Bad Request"), None);
+    }
+
+    /// R27: `--auto-compact`, `POLYBIUS_AUTO_COMPACT` (the flag wins), the start setting,
+    /// `/autocompact` bare and with a value, a subagent and a new session keep it, the sidebar
+    /// row.
+    #[test]
+    fn the_setting_comes_from_the_option_the_variable_and_the_command() {
+        let none = |_: &str| None;
+        let strings = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(parse_args(&[], none).unwrap().auto_compact, None);
+        for (value, setting) in [
+            ("75", AutoCompact::Percent(75)),
+            ("80%", AutoCompact::Percent(80)),
+            ("90", AutoCompact::Percent(90)),
+            (" OFF ", AutoCompact::Off),
+        ] {
+            let options = parse_args(&strings(&["--auto-compact", value]), none).unwrap();
+            assert_eq!(options.auto_compact, Some(setting), "{value}");
+        }
+        let error = parse_args(&strings(&["--auto-compact", "85"]), none).unwrap_err();
+        assert_eq!(
+            error,
+            "--auto-compact: Automatic compaction takes 75, 80, 90, 95 (percent of the context window) or off, not \"85\""
+        );
+        let env = |name: &str| (name == "POLYBIUS_AUTO_COMPACT").then(|| "80".to_string());
+        assert_eq!(
+            parse_args(&[], env).unwrap().auto_compact,
+            Some(AutoCompact::Percent(80))
+        );
+        let options = parse_args(&strings(&["--auto-compact", "off"]), env).unwrap();
+        assert_eq!(options.auto_compact, Some(AutoCompact::Off));
+        let bad = |name: &str| (name == "POLYBIUS_AUTO_COMPACT").then(|| "half".to_string());
+        assert!(
+            parse_args(&[], bad)
+                .unwrap_err()
+                .starts_with("POLYBIUS_AUTO_COMPACT: Automatic compaction takes")
+        );
+
+        // The start setting: the option's, else 95.
+        let dir = scratch("autocompact-command");
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        chat.apply(NetEvent::Models(Ok(vec![ModelInfo {
+            id: "m".to_string(),
+            llama_cpp: true,
+            context_window: Some(204_800),
+        }])));
+        let session = ChatSession::new(dir.to_str().unwrap());
+        apply_start_auto_compact(&mut chat, &session, &parse_args(&[], none).unwrap());
+        assert_eq!(session.auto_compact(), AUTO_COMPACT_DEFAULT);
+        apply_start_auto_compact(&mut chat, &session, &options);
+        assert_eq!(session.auto_compact(), AutoCompact::Off);
+        assert_eq!(chat.auto_compact, Some(AutoCompact::Off));
+
+        // `/autocompact` with a value, then bare.
+        assert_eq!(
+            auto_compact_command("90", &mut chat, &session).unwrap(),
+            "Automatic compaction at 90%: from 184,320 tokens of the 204,800-token window. Kept for this run."
+        );
+        assert_eq!(session.auto_compact(), AutoCompact::Percent(90));
+        assert_eq!(
+            auto_compact_command("", &mut chat, &session).unwrap(),
+            "Automatic compaction: 90% of the 204,800-token window, at 184,320 tokens. Context in use: none measured yet. /autocompact 75|80|90|95|off changes it."
+        );
+        let (turn, _) = chat.begin_turn("hi", &[]);
+        chat.apply(NetEvent::Delta {
+            turn,
+            millis: 5,
+            delta: Delta::Usage {
+                prompt_tokens: 18_000,
+                completion_tokens: 0,
+            },
+        });
+        assert_eq!(
+            auto_compact_command("off", &mut chat, &session).unwrap(),
+            "Automatic compaction is off: a context of 203,800 of 204,800 tokens stops the request; /compact still works. Kept for this run."
+        );
+        assert_eq!(
+            auto_compact_command(" ", &mut chat, &session).unwrap(),
+            "Automatic compaction: off. Window 204,800 tokens; a context of 203,800 tokens stops the request. Context in use: 18,000 tokens. /autocompact 75|80|90|95|off changes it."
+        );
+        assert_eq!(
+            auto_compact_command("60", &mut chat, &session).unwrap_err(),
+            "Automatic compaction takes 75, 80, 90, 95 (percent of the context window) or off, not \"60\""
+        );
+        assert_eq!(session.auto_compact(), AutoCompact::Off);
+
+        // A subagent uses its parent's setting; a new session keeps it.
+        let child = session.child("child-session", dir.to_str().unwrap());
+        assert_eq!(child.auto_compact(), AutoCompact::Off);
+        session.set_auto_compact(AutoCompact::Percent(75));
+        let mut reset = session.clone();
+        reset.reset();
+        assert_eq!(reset.auto_compact(), AutoCompact::Percent(75));
+
+        // The sidebar row beside the meter.
+        // (The painted row with its blanks folded: the sidebar aligns the values in a column.)
+        let row = |chat: &Conversation| {
+            screen(chat, &Ui::default(), 150, 40)
+                .into_iter()
+                .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+                .find(|line| line.starts_with("compact "))
+                .unwrap_or_default()
+        };
+        chat.auto_compact = Some(AUTO_COMPACT_DEFAULT);
+        assert_eq!(row(&chat), "compact 95% (194.6K)");
+        chat.auto_compact = Some(AutoCompact::Percent(80));
+        assert_eq!(row(&chat), "compact 80% (163.8K)");
+        chat.auto_compact = Some(AutoCompact::Off);
+        assert_eq!(row(&chat), "compact off");
+        assert_eq!(auto_compact_value(&chat), "off");
+    }
+
+    /// BRIEF-14: a reopened session restores the read-file state only from after its last
+    /// compaction (`includeCompactPreservedSegment: false`), as the live session cleared it at
+    /// the compaction.
+    #[test]
+    fn a_reopened_session_restores_what_was_read_after_its_last_compaction() {
+        let dir = scratch("compact-read-state");
+        let (a, b) = (dir.join("a.txt"), dir.join("b.txt"));
+        fs::write(&a, "alpha\n").unwrap();
+        fs::write(&b, "beta\n").unwrap();
+        let read = |id: &str, path: &Path| {
+            let mut body = delta(json!({"role": "assistant", "tool_calls": [{
+                "index": 0, "id": id, "type": "function",
+                "function": {"name": "Read", "arguments": json!({"file_path": path.display().to_string()}).to_string()}
+            }]}));
+            body.push_str(&finish("tool_calls", 100, 10, json!(null)));
+            sse(body)
+        };
+        let db = dir.join("sessions.sqlite").display().to_string();
+        let store = ScreenStore::open(&db).unwrap();
+        let session = session_in(&dir, None).with_store(store.clone());
+        let (fetch, _, summaries) = routed(
+            vec![
+                read("call_a", &a),
+                answer(),
+                answer(),
+                read("call_b", &b),
+                answer(),
+            ],
+            vec![summary()],
+            None,
+        );
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        for text in ["Read a.txt", "two"] {
+            let (end, _) = turn(&mut chat, &session, fetch.clone(), text, CancelToken::new());
+            assert_eq!(end, TurnEnd::Complete);
+        }
+        let paths = |session: &ChatSession| -> Vec<String> {
+            session
+                .read_file_state
+                .lock()
+                .unwrap()
+                .values()
+                .map(|entry| entry.path.clone())
+                .collect()
+        };
+        let (a_path, b_path) = (a.display().to_string(), b.display().to_string());
+        assert_eq!(paths(&session), std::slice::from_ref(&a_path));
+        let (end, _) = command(&mut chat, &session, fetch.clone(), "/compact");
+        assert_eq!((end, summaries.requests().len()), (TurnEnd::Complete, 1));
+        assert!(paths(&session).is_empty());
+        let (end, _) = turn(&mut chat, &session, fetch, "Read b.txt", CancelToken::new());
+        assert_eq!(end, TurnEnd::Complete);
+        let loaded = store.load(&session.session_id).unwrap();
+        assert_eq!(loaded.read_file_states().len(), 2);
+        let mut reopened = session_in(&dir, None).with_store(store);
+        let mut chat_b = Conversation::new(Some("m".to_string()), None);
+        reopen_session(&mut chat_b, &mut reopened, &loaded);
+        assert_eq!(paths(&reopened), [b_path]);
+    }
+
+    /// A conversation whose model reports a 204,800 window.
+    fn on_204800() -> Conversation {
+        let mut chat = Conversation::new(Some("m".to_string()), None);
+        chat.apply(NetEvent::Models(Ok(vec![ModelInfo {
+            id: "m".to_string(),
+            llama_cpp: true,
+            context_window: Some(204_800),
+        }])));
+        chat
+    }
+
+    /// R28: `/autocompact VALUE` stores the setting for the project while saving; a second
+    /// session object on the same database and directory starts with it, unless the option
+    /// names one (which is not stored); another directory starts with 95; without saving
+    /// nothing is stored; a new session keeps the setting.
+    #[test]
+    fn the_setting_is_stored_for_the_project_and_loaded_at_start() {
+        let root = scratch("autocompact-stored");
+        let (project, other, unsaved) = (
+            root.join("project"),
+            root.join("other"),
+            root.join("unsaved"),
+        );
+        for dir in [&project, &other, &unsaved] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        let db = root.join("sessions.sqlite").display().to_string();
+        let none = |_: &str| None;
+        let plain = parse_args(&[], none).unwrap();
+        let start = |dir: &Path, options: &polybius::chat::ChatOptions| {
+            let store = ScreenStore::open(&db).unwrap();
+            let session = ChatSession::new(dir.to_str().unwrap()).with_store(store);
+            let mut chat = on_204800();
+            apply_start_auto_compact(&mut chat, &session, options);
+            (session, chat)
+        };
+
+        let (first, mut chat) = start(&project, &plain);
+        assert_eq!(first.auto_compact(), AUTO_COMPACT_DEFAULT);
+        assert_eq!(
+            auto_compact_command("80", &mut chat, &first).unwrap(),
+            "Automatic compaction at 80%: from 163,840 tokens of the 204,800-token window."
+        );
+        let (second, chat) = start(&project, &plain);
+        assert_eq!(second.auto_compact(), AutoCompact::Percent(80));
+        assert_eq!(chat.auto_compact, Some(AutoCompact::Percent(80)));
+        let mut reset = second.clone();
+        reset.reset();
+        assert_eq!(reset.auto_compact(), AutoCompact::Percent(80));
+
+        // The option wins and is not stored.
+        let given = parse_args(&["--auto-compact".to_string(), "off".to_string()], none).unwrap();
+        let (third, _) = start(&project, &given);
+        assert_eq!(third.auto_compact(), AutoCompact::Off);
+        let store = ScreenStore::open(&db).unwrap();
+        assert_eq!(
+            store.project_auto_compact(project.to_str().unwrap()),
+            Some(AutoCompact::Percent(80))
+        );
+
+        // Another directory: 95.
+        let (elsewhere, _) = start(&other, &plain);
+        assert_eq!(elsewhere.auto_compact(), AUTO_COMPACT_DEFAULT);
+
+        // Saving off: the command's setting lasts for the run, nothing is stored.
+        let session = ChatSession::new(unsaved.to_str().unwrap());
+        let mut chat = on_204800();
+        apply_start_auto_compact(&mut chat, &session, &plain);
+        assert_eq!(
+            auto_compact_command("90", &mut chat, &session).unwrap(),
+            "Automatic compaction at 90%: from 184,320 tokens of the 204,800-token window. Kept for this run."
+        );
+        assert_eq!(store.project_auto_compact(unsaved.to_str().unwrap()), None);
+        let (later, _) = start(&unsaved, &plain);
+        assert_eq!(later.auto_compact(), AUTO_COMPACT_DEFAULT);
     }
 }

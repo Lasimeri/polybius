@@ -23,7 +23,7 @@
 //! handler is bounded by the file size), concurrent scheduling (calls run one after the other, in
 //! the order the model sent them, which is the order of ZCodium's non-concurrent batches).
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Map, Value};
 use zc_aisdk::tools::{ToolSet, tool};
@@ -81,7 +81,10 @@ use zc_tui::app_tool_transcript::{ToolPartPatch, build_tool_transcript_projectio
 
 use crate::chat_parts::{ModelToolResult, ToolCall};
 use crate::chat_session::ChatSession;
-use crate::chat_store::ToolPermissionStep;
+use crate::chat_store::{ToolPermissionStep, ToolResultFields};
+use crate::chat_tools_exec::{take_handler_telemetry, tool_performance};
+use zc_core::tool::executor::result_serialization::serialize_output;
+use zc_core::tool::read_file_state_metadata::PersistedReadFileStateMetadata;
 
 /// What the permission gate is asked about.
 pub struct ToolPermissionRequest<'a> {
@@ -312,6 +315,12 @@ pub struct ToolOutcome {
     /// call `Requested` then `Resolved` with the answer, a denied one `Denied` last; none for a
     /// call the gate allowed by itself.
     pub permission: Vec<ToolPermissionStep>,
+    /// The fields the original's call runner puts beside a successful result and the store
+    /// saves (R17b, R20 item 8, R23): `serialization` (`serializeOutput`), `display`
+    /// (`createToolResultDisplay`), `read_file_state` (what a Read, Write or Edit recorded,
+    /// `PersistedReadFileStateMetadata`), `perf` (`performance`: Bash's telemetry with the
+    /// permission wait and the total). Empty for a failed call.
+    pub fields: ToolResultFields,
 }
 
 /// The executor's result of a call that failed with `message` (the row's text);
@@ -365,6 +374,7 @@ pub struct ChatTools {
     subagent_port: Option<Arc<dyn SubagentPort>>,
     coordinator_response_port: Option<Arc<dyn CoordinatorResponsePort>>,
     user_instructions: Option<ResolvedUserInstructions>,
+    prefix_len: usize,
 }
 
 impl ChatTools {
@@ -419,6 +429,7 @@ impl ChatTools {
             subagent_port: None,
             coordinator_response_port: None,
             user_instructions: None,
+            prefix_len: 0,
         }
     }
 
@@ -464,6 +475,18 @@ impl ChatTools {
     /// The user's instructions of the turn.
     pub fn user_instructions(&self) -> Option<ResolvedUserInstructions> {
         self.user_instructions.clone()
+    }
+
+    /// Sets how many leading messages of the turn's request are its context prefix (system
+    /// prompt, instructions, listings): a compaction keeps them and summarizes the rest (0 until
+    /// set: the whole request is history).
+    pub fn set_prefix_len(&mut self, prefix_len: usize) {
+        self.prefix_len = prefix_len;
+    }
+
+    /// How many leading messages of the turn's request are its context prefix.
+    pub fn prefix_len(&self) -> usize {
+        self.prefix_len
     }
 
     /// The prompter of the turn.
@@ -588,6 +611,18 @@ impl ChatTools {
         outcome.execution.tool_call_id = call.id.clone();
         outcome.execution.tool_name = call.name.clone();
         outcome.permission = permission;
+        // R26 item 3: an MCP call's part keeps the tool's `display` (also when it failed) and,
+        // completed, the MCP result's `serialization` (its own 50,000-byte budget).
+        if let Some(mcp) = &self.session.mcp {
+            let output = outcome
+                .execution
+                .success
+                .then_some(&outcome.execution.output);
+            if let Some(fields) = mcp.result_fields(&call.name, output) {
+                outcome.fields.display = fields.display;
+                outcome.fields.serialization = fields.serialization;
+            }
+        }
         outcome
     }
 
@@ -598,6 +633,9 @@ impl ChatTools {
         emit_event: Option<ToolEventEmitter>,
         permission: &mut Vec<ToolPermissionStep>,
     ) -> ToolOutcome {
+        // `totalStartedAt`: the registry lookup starts the call's total time.
+        let total_started = std::time::Instant::now();
+        let mut permission_wait_ms: Option<i64> = None;
         let Some(entry) = self.find(&call.name) else {
             if call.name.trim().is_empty() {
                 return failure_of(
@@ -680,12 +718,14 @@ impl ChatTools {
                 reason_source,
             } => return self.denied_outcome(&tool_name, message, Some(reason_source)),
             ToolPermissionAnswer::Ask(ask) => {
+                let asked = std::time::Instant::now();
                 let answer = match &self.prompter {
                     Some(prompter) => prompter.ask(&request, &ask, cancel),
                     None => ToolPermissionAnswer::Deny {
                         message: format!("Permission denied for {tool_name}"),
                     },
                 };
+                permission_wait_ms = Some(asked.elapsed().as_millis() as i64);
                 let allowed = matches!(
                     answer,
                     ToolPermissionAnswer::Allow | ToolPermissionAnswer::Modify { .. }
@@ -737,8 +777,16 @@ impl ChatTools {
         }
         context.provider_visible_tool_names = Some(self.names());
         context.emit_event = emit_event;
+        // `recordReadFileStateMetadata`: the call keeps the last record of its handler.
+        let recorded: Arc<Mutex<Option<PersistedReadFileStateMetadata>>> = Arc::default();
+        let sink = recorded.clone();
+        context.record_read_file_state_metadata = Some(Arc::new(move |metadata| {
+            *sink.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(metadata);
+        }));
         let started_at = wall_ms();
         let handled = (entry.handler)(&execution_input, &context);
+        // R23: Bash's telemetry, taken on this thread right after its handler.
+        let handler_perf = take_handler_telemetry(&context.tool_call_id);
         let completed_at = wall_ms();
         let mut outcome = match handled {
             // The executor races the handler with the call's signal (timeout.ts
@@ -779,6 +827,20 @@ impl ChatTools {
         outcome.execution.started_at = started_at;
         outcome.execution.completed_at = completed_at;
         outcome.execution.duration_ms = completed_at.saturating_sub(started_at);
+        // A successful result carries what its handler recorded and its performance (the
+        // original sets both on the success path only).
+        if outcome.execution.success {
+            let metadata = recorded
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take();
+            outcome.fields.read_file_state = metadata.map(|metadata| metadata.to_value());
+            outcome.fields.perf = tool_performance(
+                handler_perf.as_ref(),
+                permission_wait_ms,
+                total_started.elapsed().as_millis() as i64,
+            );
+        }
         outcome
     }
 
@@ -791,22 +853,24 @@ impl ChatTools {
         tool_name: &str,
         output: Value,
     ) -> ToolOutcome {
-        let content = match &entry.format_model_content {
-            Some(format) => format(&output),
-            None => ModelMessageContent::Text(match &output {
-                Value::String(text) => text.clone(),
-                other => zc_json::stringify::to_string(other),
-            }),
+        // `serializeOutput` (no artifact store): what the model reads under the tool's result
+        // budget; an empty result still answers the call, so that a silent success is not read
+        // as a missing tool result.
+        let serialization = serialize_output(&output, entry);
+        let plain = match &output {
+            Value::String(text) => text.clone(),
+            other => zc_json::stringify::to_string(other),
         };
-        let mut text = model_message_content_to_text(&content);
-        if text.is_empty() {
-            // An empty result still answers the call, so that a silent success is not read as
-            // a missing tool result.
-            text = format!("({tool_name} completed with no output)");
-        }
+        // The saved model content: the formatter's, or the serialized text where it differs
+        // from the output (a tool without either saves its output, `stringifyToolResultOutput`).
+        let model_content = (entry.format_model_content.is_some()
+            || serialization.content != plain)
+            .then(|| serialization.model_content.clone());
+        let display = create_tool_result_display(tool_name, &output)
+            .and_then(|payload| serde_json::to_value(&payload).ok());
         ToolOutcome {
             result: ModelToolResult {
-                content: text,
+                content: serialization.content.clone(),
                 is_error: is_error_output(tool_name, &output),
             },
             patch: ToolPartPatch {
@@ -816,13 +880,18 @@ impl ChatTools {
             },
             turn_control: None,
             follow_up: None,
-            // The handler's result as returned; the model content is the formatter's (a tool
-            // without one saves its output, `stringifyToolResultOutput`).
+            fields: ToolResultFields {
+                serialization: Some(serialization.to_value()),
+                display,
+                read_file_state: None,
+                perf: None,
+            },
+            // The handler's result as returned with the model content it was read as.
             execution: ToolExecutionResult {
                 tool_call_id: call.id.clone(),
                 tool_name: tool_name.to_string(),
                 success: true,
-                model_content: entry.format_model_content.as_ref().map(|_| content),
+                model_content,
                 output,
                 turn_control: None,
                 follow_up_user_input: None,
@@ -923,6 +992,7 @@ fn failure_of(error_type: CoreErrorType, content: String, row_error: String) -> 
         turn_control: None,
         follow_up: None,
         permission: Vec::new(),
+        fields: ToolResultFields::default(),
     }
 }
 

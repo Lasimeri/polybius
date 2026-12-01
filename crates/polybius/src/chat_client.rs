@@ -15,7 +15,7 @@ use zc_net::fetch::{FetchRequest, fetch};
 use zc_rt::{CancelToken, Sender};
 
 use crate::chat_approval::ApprovalEvent;
-use crate::chat_parts::PartChange;
+use crate::chat_parts::{CompactionEntry, PartChange};
 
 /// Where the requests go.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,6 +131,24 @@ pub enum TurnEnd {
     Failed(String),
 }
 
+/// What a `/compact` command turn reports (`chat_agent::run_compact_command`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum CompactionEvent {
+    /// The command's entry changed status (started, retrying, completed, skipped, failed,
+    /// interrupted); it carries the history once completed.
+    Progress(Box<CompactionEntry>),
+    /// The command turn is over: the line it answers (`Compacted`, the skip text, `Compact
+    /// failed`; none when interrupted), the notice of a failed save, and how it ended.
+    Ended {
+        /// The answer line.
+        answer: Option<String>,
+        /// The notice of a failed save (saving stopped).
+        notice: Option<String>,
+        /// How it ended.
+        end: TurnEnd,
+    },
+}
+
 /// What the worker threads report to the screen. Every `millis` of a turn counts from the
 /// start of the turn's current model request.
 #[derive(Clone, Debug, PartialEq)]
@@ -169,6 +187,18 @@ pub enum NetEvent {
         /// The change.
         change: PartChange,
     },
+    /// The guard stopped a request (R27: the context is full and may not compact); the turn
+    /// ends next with `TurnEnd::Failed(text)`. `first_request`: it was the first request of a
+    /// prompt turn, so the prompt was never sent: the screen takes it out of the conversation,
+    /// shows `text` as an error line and puts the prompt back into the input box.
+    ContextFull {
+        /// The turn the event belongs to.
+        turn: u64,
+        /// The guard's line (`chat_compact::context_full_text`).
+        text: String,
+        /// The prompt of the turn was not sent.
+        first_request: bool,
+    },
     /// A turn is over.
     Ended {
         /// The turn the event belongs to.
@@ -178,6 +208,9 @@ pub enum NetEvent {
         /// How it ended.
         end: TurnEnd,
     },
+    /// A `/compact` command turn (it has no reply): its separator row changed status, or it
+    /// ended.
+    Compaction(CompactionEvent),
     /// The built-in memory recalled earlier turns for the turn's prompt (the block XKS-Memory
     /// hands to a harness; its first line is its heading).
     Recalled {

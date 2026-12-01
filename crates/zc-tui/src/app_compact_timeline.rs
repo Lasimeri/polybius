@@ -19,7 +19,9 @@ use zc_regex::JsRegex;
 
 use crate::app_model::{Message, MessageRole, TimelineMessage, TimelineStatus};
 
-const LOCAL_COMPACT_OPERATION_PREFIX: &str = "local-compact";
+/// The operation id prefix of a local entry (module-private in the original; public here
+/// because the screen keeps its entries outside a `Message` list, polybius `chat_parts`).
+pub const LOCAL_COMPACT_OPERATION_PREFIX: &str = "local-compact";
 
 /// The `type` of every compaction timeline entry.
 pub const CONTEXT_COMPACTION: &str = "context_compaction";

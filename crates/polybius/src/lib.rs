@@ -9,6 +9,7 @@ pub mod chat_approval;
 pub mod chat_client;
 pub mod chat_compact;
 pub mod chat_home;
+pub mod chat_mcp;
 pub mod chat_memory;
 pub mod chat_parts;
 pub mod chat_session;

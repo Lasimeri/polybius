@@ -1,5 +1,217 @@
 # Lane t3 status
 
+## BRIEF-15 (2026-12-01): MCP on the screen (R26 of lane t2)
+
+### Part 1: the core (DONE)
+- chat_session.rs: `ChatSession::mcp: Option<Arc<chat_mcp::McpSession>>` (None in every test
+  that sets none) and `mcp_launch: Option<Arc<McpLaunch>>` (home, env, this run's answers to
+  workspace servers). `start_mcp(home, env) -> Vec<String>` (loads `McpServers`, trusted =
+  store's `trusted_workspace_servers` + this run's "start once"/"always" answers, starts; the
+  strings are the invalid declarations `<file>: <path>: <message>`), `stop_mcp()` (only the
+  owner, i.e. the session holding the launch, stops: a child borrows), `mcp_questions()` and
+  `answer_mcp(name, answer)` (part 2's panel), `reset()` (= `/new`, `/resume`, `/continue`,
+  `/fork`, reopen) stops the servers and starts them again, `shut_down()` stops them,
+  `child()` borrows the parent's `mcp` (no launch).
+- chat.rs `App::new`: `session.start_mcp($HOME, std::env::vars())` after the `--resume` reopen
+  (so the servers start once), each diagnostic a dim notice. Exit: `app.session.shut_down()`
+  (existing call) now stops them. Sidebar poll in `tick` every 1,000 ms (`MCP_POLL`).
+- chat_agent.rs `run_turn_on` -> `offer_mcp_tools`: `wait_ready(&spec.cancel)` (Escape ends the
+  wait, turn_loop's first check then returns Stopped), then `register` every
+  `mcp.tool_entries()` after the built-in and memory tools (O5), every top-level turn (prompt,
+  notice, subagent message). Child turns do not come here.
+- chat_subagent.rs: a child's tools get the parent's MCP entries before `retain(child_tool_names
+  (host.tool_names, profile))`; host.tool_names holds the parent's offered MCP names. Pinned by
+  reading the original (core/src/runtime/methods/subagent.ts `resolveSubagentToolAllowlist`,
+  `shouldBorrowParentMcp`): a profile that inherits ("*" or none) gets all of them, a profile
+  list only those it names, built-in Explore none. Not run against the original (no probe).
+- chat_tools.rs `execute`: for an MCP tool, `fields.display` (every outcome, failed and denied
+  too) and `fields.serialization` (completed only) from `mcp.result_fields`.
+- chat_view.rs: `Ui::mcp: Vec<chat_mcp::SidebarLine>`; sidebar section `\u{25bc} MCP` after the
+  subagents (the original's order: status, subagents, MCP, files, todos), tones Text, TextMuted,
+  Success, Accent, Error (danger), Warning; left out while `Ui::mcp` is empty (no MCP session).
+- Tests (crates/polybius/tests/approval.rs `mod mcp`, stand-in sh server in a scratch dir under
+  CARGO_TARGET_TMPDIR, scratch HOME, workspace with its own `.git`, env PATH + scratch HOME, each
+  test ends with 0 living members of the stand-ins' process groups by /proc):
+  `an_mcp_call_asks_then_runs_and_the_next_request_reads_its_result` (panel, "Allow once",
+  result `echo: hi`, MCP tools last in the server's order, description + parameters),
+  `yolo_runs_an_mcp_tool_unasked_and_the_part_keeps_its_display` (display + serialization),
+  `always_allow_on_an_mcp_tool_is_stored_for_that_tool_only` (scratch db, second session object:
+  echo unasked, slow asks; `/permissions` text), `a_call_that_outlives_its_timeout_fails_and_
+  cancels_on_the_server`, `a_server_that_fails_at_start_is_shown_and_the_turn_runs` (painted
+  sidebar rows), `escape_cancels_an_mcp_call_and_the_server_keeps_running` (row `MCP tool
+  mcp__mine__slow was cancelled`, server got notifications/cancelled, next turn's request
+  carries that text as call_1's result), `a_new_session_restarts_the_servers_and_leaving_
+  stops_them` (`/new` through `chat::session_command`). 7 passed; plus 1 IGNORED test
+  `a_call_that_outlives_its_timeout_reads_the_executors_text` (fails 8 of 8 runs: the port's
+  model text is `MCP error -32001: Request timed out`, the original's `Tool execution timed out
+  after 1200ms`; lane t2's race, REQUESTS R-MCP-1).
+- Deviations: sidebar poll 1,000 ms (original 5,000 ms); the MCP section is absent when the
+  session has no MCP (the original always draws it; tests and `features.mcp` sessions keep
+  their sidebar); `/new` stops the servers on the drawing thread (the kill sequence waits
+  250 ms after SIGINT and 750 ms after SIGTERM for a server still alive: up to 1,000 ms plus
+  its 250 ms check).
+- Not done in part 1: the O5 order with the memory ON is not run (memory tests start a thread
+  the test cannot join); it follows from registration order (memory entries in
+  `ChatTools::new`, MCP entries registered after).
+
+### Part 2: the question, the sidebar, `/mcp` (DONE; STOP: report)
+- chat_approval.rs: `mcp_question_panel(question, selected, content_width) -> BottomPanel`
+  (title `Start MCP server <name>?`, warning border, `q.rows()` with the last (warning) line in
+  Warning, the three answers `> ` / `  ` as the approval panel's decisions, help row
+  `MCP_QUESTION_HELP` = `Up/Down choose, Enter confirms, Esc does not start it`, status row
+  `MCP server <name> waits for your answer; the session runs without it until then.`),
+  `mcp_question_key(key, &mut selected) -> Option<WorkspaceServerAnswer>` (Up/Down round,
+  Enter = selected, Esc = Do not start), `MCP_QUESTION_DEFAULT = 2` (opens on "Do not start" as
+  the approval panel opens on Deny). All texts new (O2 is not in the original).
+- chat.rs: `mcp_question_key(session, key, &mut choice) -> Option<Option<String>>` and
+  `mcp_command(session, args) -> String` (pub, tested); `App::draw` shows the first open
+  question when no approval waits; `App::key` gives it every key while open (as the approval
+  panel); paste is dropped while it is open; the answer is a notice. `/mcp [args]` runs
+  `mcp_command` on a registry thread, the answer comes back as `NetEvent::Notice` (as
+  `/memory`); no MCP session: `MCP is not available in this client.`.
+- chat_view.rs: COMMANDS 19 -> 20 (`/mcp`, "Show or manage MCP servers: /mcp
+  [list|status|connect|disconnect]"); `/help` lists it through COMMANDS (the screen's help
+  format, not the original's one-line `MCP_HELP_LINE`; the summary is the original's).
+- chat_session.rs: this run's answers live in `McpLaunch` (name, digest, answer): start once and
+  always start again after `/new` without a question, do not start is not asked again in the
+  run; a new screen (new launch) asks again unless "always" was stored. `/mcp connect` of a
+  waiting server starts it for that session only (not remembered for `/new`).
+- Tests (approval.rs `mod mcp`, +2): `a_workspace_server_asks_before_it_starts` (painted panel;
+  Esc = not started, no process, `/mcp list` `untrusted`, not asked after `/new`; Down+Enter =
+  start once, the turn calls `mcp__proj__echo`, started again after `/new`, a new screen asks
+  again; Up+Enter = always, stored, a second session object starts it unasked; a changed
+  declaration (env key) asks again and starts nothing), `the_mcp_command_answers_as_the_original`
+  (`""`, list, status, LIST, disconnect/connect mine, connect/disconnect nope, bogus, connect
+  without a name, connect of a waiting workspace server, no MCP session, `/mcp` in COMMANDS with
+  the original's summary). Sidebar painted in `a_server_that_fails_at_start_is_shown...`.
+- Checks (2026-12-01): `ZC_LANE=t3 ./x mine -p polybius` 0 diagnostics; `clippy-mine -p
+  polybius` 0 findings; fmt-mine applied; no non-ASCII byte in changed files.
+  `ZC_LANE=t3 ./x test -p polybius --no-fail-fast`: lib 124 passed, agent_loop 62, approval 33
+  passed + 1 ignored (R-MCP-1), bash_tool 20, file_tools 3, home_file 3, tools 3; 248 passed,
+  0 failed, 1 ignored.
+- Not verified: no run on a live model or a real terminal (the App's draw/key path of the
+  question and the `/mcp` thread are covered through the pub functions they call, not by a
+  painted App); the O5 order with memory on (see part 1); subagent MCP borrowing not run in a
+  test.
+
+## BRIEF-14 (2026-12-01): the result fields, the reopen hydrator, R23 and R24 calls (DONE)
+
+Pinned by lanes/t3/result_fields_probe.ts (`./x js`; parts A metadata, B hydrator + stale guard,
+C serializeOutput without an artifact store).
+- zc-core (all t3's): `tool/read_file_state_metadata.rs` (whole file: `PersistedReadFileStateTool`,
+  `PersistedReadFileStateMetadata::to_value` in the original's key order with integer numbers,
+  `create_read_file_state_metadata` (Read: output by `ReadOutput`, key from the RAW input's
+  offset/limit), `_from_entry`, `parse_read_file_state_metadata`); `agent/read_file_state_hydrator.rs`
+  (`hydrate_read_file_state(&[Vec<HistoricalToolPart>], &mut map)`: clear, dedupe per message,
+  Read needs whole-window input and record, Write/Edit/workflow need the same tool; counts;
+  the caller picks the active messages); `executor/result_serialization.rs` (`serialize_output`
+  without an artifact store, `ToolResultSerialization::to_value` = truncated, originalBytes,
+  returnedBytes, budgetStrategy, artifactPath?); `executor/result_content_projection.rs` (the
+  pieces it uses). `ToolExecutionContext::record_read_file_state_metadata`
+  (`ReadFileStateMetadataRecorder`, `None` in `new`); read.rs records at both returns, write.rs
+  and edit.rs after their state update (`update_read_file_state_after_*` return the entry;
+  `write::record_read_file_state_metadata` shared).
+- polybius: `ToolOutcome::fields: chat_store::ToolResultFields`; `ChatTools::completed` reads the
+  model text from `serialize_output` (budgets apply now; the saved model content is the
+  serialized one where it differs from the output) and sets `serialization` + `display`
+  (`create_tool_result_display` as JSON); `run_call` installs the recorder, takes
+  `take_handler_telemetry` right after the handler, measures the permission wait and the total
+  from the registry lookup, and on success sets `read_file_state` and `perf` (`tool_performance`).
+  Turn loop: `tool_settled_with(id, &execution, &outcome.fields)`. Reopen: `reopen_session` calls
+  `ChatSession::restore_read_file_state(loaded)` (items after the last compaction with a summary,
+  kept rounds excluded; each reply one message). Restored rows draw a saved `file_diff` display
+  (`format_file_diff_display`). R24: `checkpoint_command` uses `rewind_with_notice`; the second
+  `store.load` is gone (`rewind_notice(chat, session, body)`).
+- Tests: zc-core `serialization_is_the_originals` (C1-C7), `the_saved_parts_restore_as_the_original`
+  (B1: 5 restored, 1 range skipped; dedupe, wrong tool, missing revision, not completed),
+  `a_record_is_written_and_parsed_as_the_original` (key order, numbers, FillWorkflowHole refused).
+  agent_loop (+4): `sessions::result_fields::an_edit_after_a_reopen_needs_no_read_while_the_file_is_unchanged`
+  (scratch db and workspace; Read + Edit; saved metadata keys `schemaVersion, [display,]
+  serialization, readFileState` (lane t2's row shape), readFileState key order, revisionId =
+  `mtime:<mtimeMs>:size:<sizeBytes>`, Edit's mtime = the file's; reopen -> Edit without Read
+  succeeds; file changed -> the original's stale text `<tool_use_error>File has been modified
+  since read, either by the user or by a linter. Read it again before attempting to write
+  it.</tool_use_error>`, file untouched), `..::a_reopened_edit_draws_its_diff_and_a_range_read_restores_nothing`
+  (saved states Read/Edit/range Read; reopened rows' diff boxes equal the live ones; only the
+  whole-file state restored; the range-read file answers the never-read text),
+  `compaction::a_reopened_session_restores_what_was_read_after_its_last_compaction` (live state
+  cleared by `/compact`; reopened: only the file read after it),
+  `notices::a_bash_result_carries_its_performance_and_serialization` (perf keys `totalMs,
+  detail`, exitCode 3; serialization artifact budget; a refused call has no fields).
+  Controls: without the reopen hydration 2 of 2 result_fields tests fail; without the boundary
+  the compaction one fails; restored, all pass.
+- Counts: `-p zc-core` 238 passed; `-p polybius` lib 120, agent_loop 62, approval 24, bash_tool
+  20, file_tools 3, home_file 3, tools 3 = 235 passed, 0 failed. clippy-mine polybius and zc-core
+  0, fmt-mine clean, 0 non-ASCII in the touched files and the probe.
+- Deviations: no artifact store on the screen, so an over-budget result is cut with the
+  original's `[Tool output truncated by resultBudget: ...]` suffix (Bash 30,000 bytes from the
+  tail, Grep/Glob 20,000 from the head) instead of a `<persisted-output>` preview with a file;
+  no `tool_reference`/CUA projection and no hook contexts (nothing on the screen produces them);
+  a reopened reply counts as one assistant message for the dedupe (call ids are unique in it);
+  the restored workflow-draft entries have no `sourceTool` (the port's enum has none).
+- Not verified: no live model; the lib test `chat_mcp::tests::the_session_starts_asks_calls_and_stops`
+  (lane t2's) failed once in a full run while lane t2 edited, passed alone and in the next run.
+
+## R27 (coordinator 13:55, the user's order): settable automatic compaction and the guard (DONE)
+
+- Setting: `ChatOptions::auto_compact` from `--auto-compact 75|80|90|95|off` and
+  `POLYBIUS_AUTO_COMPACT` (lane t2's `parse_auto_compact`; errors prefixed `--auto-compact: `
+  and `POLYBIUS_AUTO_COMPACT: `; the flag wins). `chat::apply_start_auto_compact` (option, else
+  95). `ChatSession::set_auto_compact` / `auto_compact` (in `CompactPolicy`);
+  `SessionCompaction::windows_only` keeps it (child sessions, `/new`, reopen);
+  `SessionCompaction::auto_threshold()` = setting's share of the window, capped at the full
+  limit (as `decide_with_setting` compares), `None` off. `Conversation::auto_compact`
+  (sidebar mirror), `auto_compact_setting()`, `auto_compact_threshold()`.
+- `/autocompact [value]`: `chat::auto_compact_command(argument, chat, session) -> Result<String,
+  String>` (sets the session's server window from the conversation first). Texts: set
+  "Automatic compaction at 90%: from 184,320 tokens of the 204,800-token window. Kept for this
+  run." / "Automatic compaction is off: a context of 203,800 of 204,800 tokens stops the request;
+  /compact still works. Kept for this run."; bare "Automatic compaction: 90% of the
+  204,800-token window, at 184,320 tokens. Context in use: none measured yet. /autocompact
+  75|80|90|95|off changes it." (off: "Automatic compaction: off. Window 204,800 tokens; a context
+  of 203,800 tokens stops the request. Context in use: 18,000 tokens. ..."); bad value: t2's text
+  as an error notice. In COMMANDS (19) and `/help`.
+- Sidebar: row `compact` after `window`: `95% (194.6K)` / `off` (`chat_view::auto_compact_value`).
+- Turn loop: `check_context` uses `decide_with_setting`; `CompactDue` -> rapid-refill check
+  (`evaluate_rapid_refill`) -> compaction (`CompactTrigger::Auto { tokens, threshold }`);
+  `ContextFull` -> the guard `context_full`: `recorder.step_started` (so the saved turn's
+  assistant message carries the error), `NetEvent::ContextFull { turn, text, first_request }`,
+  `TurnEnd::Failed(context_full_text(..))`. `first_request` (first request of a prompt turn):
+  `Conversation::ended` removes the prompt and its reply, adds an error notice with the text,
+  sets `returned_prompt`; the App puts it into the input box in front of what was typed.
+  `context_overflow`: `reactive_allowed()` false -> the guard with counts from the endpoint's
+  message (`chat_agent::overflow_counts`, "(N tokens)" twice), else measured tokens and the
+  session window; nothing compacts. `compact()`'s job threshold = `auto_threshold()`.
+  The screen no longer calls `auto_threshold` or `CompactPolicy::decide`.
+- Tests (agent_loop `mod compaction` 7 -> 12): the 95% default compacts at 194,560 minus the
+  estimate after the answer (bisection) and not one token below; 75/80/90 compact at
+  153,600/163,840/184,320 minus the same estimate and not one token below; off: no compaction
+  below 203,800, the guard at 203,800 mid-turn (2 requests, `Failed`, reply phase Failed, nothing
+  handed back); off before a prompt's first request: 0 requests for it, prompt back
+  (`returned_prompt`), history unchanged, error notice, the saved reply error = the text, then
+  `/compact` works and the prompt sent again starts at the summary; off + llama.cpp overflow:
+  "Context is full (210,000 of 204,800 tokens)...", 3 requests total, 0 summaries, prompt back;
+  option/variable/command precedence and texts, child and reset keep the setting, painted
+  sidebar row (`compact 95% (194.6K)`, `80% (163.8K)`, `off`). Updated: the 170,800 test (now
+  194,560) and the option test (180,000 -> 171,000, usage 175,000).
+  Control: with the guard and the off-overflow path disabled, 3 of 12 fail; restored 12/12.
+- Counts: `-p polybius` lib 116, agent_loop 57, approval 24, bash_tool 20, file_tools 3,
+  home_file 3, tools 3 = 226 passed, 0 failed. clippy-mine polybius 0, fmt-mine clean, 0
+  non-ASCII in the 7 touched files.
+- R28 calls (coordinator 14:08, DONE): `apply_start_auto_compact` = option/variable, else
+  `store.project_auto_compact(working_directory)`, else 95; `/autocompact VALUE` with a saving
+  store calls `save_project_auto_compact` (its error is the command's error) and answers without
+  " Kept for this run."; without a store (saving off) the suffix stays and nothing is stored.
+  Test `the_setting_is_stored_for_the_project_and_loaded_at_start` (scratch db, three scratch
+  directories): stored 80 -> a second session object starts at 80, reset keeps it, the option
+  `off` wins and is not stored (store still 80), another directory 95, saving off stores nothing.
+  Control: load pointed at another directory -> the test fails; restored, 13/13 compaction tests.
+- App paths (the composer receiving the prompt) built and compiled, not run in a terminal test.
+- Decisions: the guard's prompt hand-back also applies to the off-overflow at the first request
+  (nothing was answered). The live conversation drops the stopped prompt, the saved session keeps
+  it with the failed reply (ordered: the turn recorded as failed), so a reopened session shows
+  and sends it once more as history.
+
 ## BRIEF-13 (2026-12-01): compaction on the screen (R23b part A), then the result fields
 
 ### Part 1: R23b part A (DONE)
@@ -91,9 +303,163 @@ Deviations (with reason):
 Not verified: the App paths without a terminal test (queueing a `/compact` behind a running
 turn, Ctrl-R, the prefix built for `compact_command`): built, compiled, not run.
 
+### R23b part B (coordinator's order 13:12, before BRIEF-14): DONE
+
+Tests (agent_loop `mod compaction`, 4 -> 7; the real turn loop, scripted endpoint with two
+queues: `Routed` sends a request whose body holds the compaction prompt's first words to the
+summary queue; scratch directory, scratch database where saved):
+- `the_check_before_every_request_compacts_at_170800_on_a_204800_window`: usage 200,100 -> the
+  check before the 3rd request compacts mid-turn (1 summary request); the 3rd request = system,
+  summary (lane t2's pinned text), the kept round (TodoRead call + result), no `go`; entry
+  completed/auto with history. Threshold by bisection over 169,800..170,800: smallest compacting
+  usage = 170,800 - estimate, estimate in 1..999; one less does not compact.
+- `the_context_window_option_...`: 150,010 compacts with `--context-window 180000`, not without.
+- `an_overflowing_request_compacts_and_goes_again_once`: after two turns llama.cpp's 400 ->
+  statuses started, completed, completed(+history); the same step's request again starts at
+  the summary; answered (4 turn requests, 1 summary). Second overflow -> Failed(original's
+  text). A 400 "bad things" keeps its text, 0 summary requests.
+- `a_manual_compact_is_saved_and_a_reopened_session_starts_at_its_summary`: saved session;
+  `/compact focus on files` -> "Compacted" notice, entry completed/manual with the command; next
+  request = system, summary, ..., `user:next` (no earlier prompt or answer); store: 1 compaction
+  with summary; reopened: `history_messages()` EQUAL to the live one; painted transcript shows
+  the turn before the boundary and `Context compressed`.
+- `an_automatic_compaction_before_a_turn_and_three_failed_attempts`: 200,010 in turn 2 ->
+  turn 3's first request compacts (pre_request), ends with `user:next`; meter 302 after the
+  answer. Summary server 500: statuses (started 1/3, retrying 2/3, retrying 3/3, failed 3/3),
+  the turn answers with the old history, `consecutive_failures() == 1`, Ctrl-R command
+  `/compact`.
+- `escape_during_a_compaction_interrupts_its_row_and_the_turn`: cancel at the summary request
+  -> TurnEnd::Stopped, entry interrupted/reactive, reply Stopped, 0 failures, saved reply error
+  `Turn was cancelled.`.
+- `a_failed_compact_command_draws_its_separator_row_and_ctrl_r_sends_it_again`: 500 ->
+  TurnEnd::Failed(reason), items [.., Compaction failed (command `/compact keep it short`,
+  reason, manual), error Notice `Compact failed`], history unchanged; painted rows as before.
+Control: with `turn_request`'s compacted branch disabled, 3 of 7 fail (the in-turn ones); restored.
+Counts: `-p polybius` lib 113, agent_loop 52, approval 23, bash_tool 20, file_tools 3, home_file
+3, tools 3: all passed. clippy-mine polybius 0 findings, fmt-mine clean, 0 non-ASCII in 12
+touched files.
+
+Decisions and deviations:
+- A compacted history that ends with reminders after a kept prompt (pre-request compaction)
+  is sent with those reminders before the prompt (`chat_parts::project_compacted_history`, the
+  request projection's `reorderAttachmentLikeEntries` rule the screen already follows); NOT
+  pinned on the original.
+- The reminder rules after a compaction read only what follows the boundary (the summary and
+  the kept round are not counted as history entries).
+- No approved-plan-file reminder after a compaction (the screen keeps no approved plan file).
+- A resumed child's prefix for a compaction = its leading system messages (its saved
+  conversation does not record where its prefix ended).
+- `/compact` without a selected model answers `COMPACT_NEEDS_A_MODEL` (the screen's own text).
+- The command's answer line (`Compacted`, the skip text, `Compact failed`) is a notice row.
+- `LOCAL_COMPACT_OPERATION_PREFIX` made public in zc-tui app_compact_timeline.rs.
+Not verified: the App paths (spawned command turn, Escape on it, queue after it, Ctrl-R) were
+built and compiled, not run in a terminal test; no live model.
+
+Code:
+- `chat_parts::CompactionEntry { timeline, history, tokens }`; `PartKind::Compaction`,
+  `PartChange::Compaction` (upsert: same operation id, or a running local entry replaced by a
+  runtime one); `PartList::after_compaction()`; `model_messages` = compacted history + the
+  parts after it; `reminder_entries` only after it.
+- `Item::Compaction(Box<CompactionEntry>)`; `history_messages` restarts at a completed entry
+  (item or reply part); `restore(items, compactions, row)` draws saved entries before
+  `items[item_index]`, the last with a summary is the history boundary; `is_streaming` also
+  while a `/compact` command runs (`is_compacting`); `post_compact_tokens` = meter until the
+  next usage; `NetEvent::Compaction(CompactionEvent::{Progress, Ended})`.
+- chat_agent: `compact(CompactCall { spec, trigger, history, phase, overflow, rows, progress })
+  -> CompactOutcome::{Compacted, Failed, Cancelled}` (ONE `chat_compact::compact` call);
+  `turn_request`, `check_context -> ContextCheck`, `context_overflow` (reactive, then the same
+  request once more; a second overflow: MODEL_CONTEXT_EXCEEDED_FINISH_MESSAGE);
+  `run_compact_command` / `spawn_compact_command` (rows: compact_command, compact_command_failed,
+  turn_ended); `COMPACT_FAILED_ANSWER`.
+- `ChatTools::set_prefix_len/prefix_len` (NOT a TurnSpec field: tests/bash_tool.rs is lane
+  t2's and builds a TurnSpec literal). `ChatSession::compacted(listing)`.
+- chat.rs: `begin_compact_command(line, chat, prefix) -> Option<CompactCommand>`, App
+  `run_compact` spawns; `COMPACT_NEEDS_A_MODEL`. The not-built line and its texts are gone.
+
+### "Always allow in this project" survives a restart (coordinator 13:20, lane t2's R21): DONE
+
+- `ChatSession::load_project_rules()` (the store's `project_rules(working_directory)` replace the
+  session's `project_permission`; called in `with_store` and at the end of `reset`, so at start
+  and on `/new`, `/resume`, `/fork`), `store_project_grant(tool)` (`allow_tool_in_project`; a
+  failed write is the store notice), `project_tool_grants()`, `remove_project_grant(tool) ->
+  Result<bool, String>` (`remove_tool_from_project` + the run's rules).
+- chat_approval.rs: after "Always allow in this project" applies its updates (lock released),
+  every whole-tool Allow rule is stored for the project. The dangerous-command rule is the
+  gate's and applies to stored rules as to the run's. A child shares the parent's rules (Arc).
+- `/permissions` (list) and `/permissions remove TOOL`: the screen's OWN command (the
+  original's TUI has none: its slash commands are /agent, /compact, /effort, /item, /mode,
+  /model, /variant). `chat::permissions_command(argument, session) -> String`; texts: "No tool
+  is allowed in this project without asking.", "Allowed in this project without asking
+  (dangerous commands still ask): Bash. /permissions remove <tool> takes one back." (+ " Saving
+  is off: grants last for this run only." without a store), "Removed Bash: it asks again in this
+  project.", "Bash is not allowed in this project.", usage line. In COMMANDS (18) and `/help`
+  (its name column now fits `/permissions`; the command list's column too: chat_view test
+  expectation for `/clear` updated from 11 to 14 columns).
+- Test approval.rs `always_allow_in_this_project_survives_a_restart_and_can_be_taken_back`
+  (scratch db and two scratch project directories; the real turn loop with the screen prompter):
+  grant in session 1; session 2 on the same db and directory runs `echo two` without a panel,
+  `rm -rf one.txt` still asks (denied, file kept); another directory asks; remove -> asks again
+  in session 2 and in a fresh session 3; saving off: grant lasts for the run, nothing stored.
+  Control: without the load in `with_store` the test fails; restored, 24/24 approval tests pass.
+- Not done: the panel's grant row does not say "for this run" when saving is off
+  (`tool_wide_scope_row` takes only the tool name; changing it needs the session).
+
+Final counts after both pieces (2026-12-01): `-p polybius` lib 113, agent_loop 52, approval 24,
+bash_tool 20, file_tools 3, home_file 3, tools 3 = 218 passed, 0 failed; `-p zc-tui
+app_compact_timeline` 4 passed; clippy-mine polybius and zc-tui 0 findings; fmt-mine clean.
+NEXT: BRIEF-14 (result fields) after the coordinator's answer; its facts are below.
+
 ### Part 2: R17b and R20 item 8 (NOT STARTED: stopped at the end of part 1 on context)
 
 The facts and the plan are in BRIEF-12 part 2 below; nothing of it was changed or begun.
+
+BRIEF-14 (same work) was begun 2026-12-01 and PAUSED by the coordinator's order (R23b part B
+first). Facts read so far, no code written:
+- read-file-state-metadata.ts: only Read builds metadata in `createReadFileStateMetadata`
+  (output type text or file_unchanged; key = `createReadFileStateKey(filePath, offset ?? 1,
+  limit)`); `createReadFileStateMetadataFromEntry` returns nothing when the entry lacks
+  mtimeMs, sizeBytes or revisionId; key order schemaVersion, tool, path, content, offset?, limit?,
+  isPartialView, readAtMs, revisionId, mtimeMs, sizeBytes. `isPersistedReadFileStateTool`
+  omits FillWorkflowHole (the original's own gap: parse refuses it).
+- read-file-state-hydrator.ts: clears the map; active messages; assistant parts deduped by
+  part id; completed tool parts: Read needs a full window in its INPUT and in the metadata
+  (offset <= 1, no limit; a range read counts skippedRangeReadCount); Write/Edit/workflow
+  tools need metadata.tool == part tool; all set key `(path, 1, none)`, offset/limit none.
+  The staleness check is not in the hydrator: it is the handlers' stale guard (mtime/revision).
+- call-runner.ts 475-643: `recordReadFileStateMetadata` closure in the context; serialization
+  = `serializeOutput` then `appendHookAdditionalContexts` (no hooks on the screen); result
+  carries `readFileStateMetadata` only when recorded.
+- result-serialization.ts: default budget 100,000/100,000 truncate head; empty content
+  (`isEmptyModelContent` uses trim) -> `(<tool> completed with no output)` (the screen today
+  tests `is_empty`, not trim); artifact strategy without an artifact store falls to the
+  truncation path with the suffix `\n\n[Tool output truncated by resultBudget: ...]`
+  (`fitContentWithSuffix`, `fitStringToBytes` by code point). Screen tools with artifact
+  budgets: Bash (30,000 tail), Glob, Grep, Agent, WebFetch.
+- Rust: result_serialization.rs, result_content_projection.rs, call_runner.rs,
+  read_file_state_metadata.rs, read_file_state_hydrator.rs are one-line skeletons (all t3's).
+  Lane t2's pinned part metadata: chat_store test `result_fields_are_saved_and_restored_as_the_original`.
+
+Plan fixed 2026-12-01 (BRIEF-14 resumed, paused again for R27; still no code for it):
+- Recorder: a field `record_read_file_state_metadata: Option<Arc<dyn Fn(Persisted..) + Send +
+  Sync>>` on `ToolExecutionContext` (types.rs), `None` in `new` (every construction in the
+  workspace goes through `new`; only types.rs has the literal). read.rs: both returns (cached
+  `file_unchanged` and text) call `create_read_file_state_metadata` with the RAW input's
+  offset/limit (`numberField`), key `(output.filePath, offset ?? 1, limit)`, completed_at = now;
+  write.rs/edit.rs: `update_read_file_state_after_*` return the entry, then
+  `create_read_file_state_metadata_from_entry(entry.read_at, entry, Write|Edit)`.
+- Do NOT add fields to `ToolExecutionResult` (lane t2's code builds it by literal): the fields go
+  into `chat_tools::ToolOutcome` (serialization, display, read_file_state, perf).
+- Numbers in the metadata: `zc_json::number::canonical(f64)` (whole ms print as integers).
+- Serialization: `entry.declaration.result_budget` (required in Rust); the screen has NO
+  artifact store (zc-adapters `NodeToolArtifactStore` exists, lane t2's), so the artifact strategy
+  takes the truncation path with the suffix; `ToolEntry` has `max_model_chars` but no
+  `resultArtifactContentType`/`formatPersistedModelContent`. Model text = serialization's
+  content (`isEmptyModelContent` trims with the JS whitespace set).
+- Hydrator boundary: `LoadedSession::read_file_states()` reads ALL items; the hydrator must take
+  only `items[c.item_index..]` of the last `compactions` entry with a `summary`
+  (`activeSessionMessages(.., includeCompactPreservedSegment: false)`: kept items excluded).
+- Edit's stale guard (edit.rs ~468-540) already compares mtime (whole ms), size and revision of
+  `find_editable_read_file_state`: the hydrator only has to restore entries with them.
 
 ## BRIEF-12 (2026-12-01): checkpoints, /rewind and /fork on the screen; result fields
 

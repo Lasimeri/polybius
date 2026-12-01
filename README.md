@@ -2,9 +2,9 @@
 
 A Rust port of [ZCodium](https://github.com/ZCodium-project/ZCodium) (itself a fork of ZCode), an AI coding agent, as one program with a hand-written terminal interface.
 
-**Status: work in progress.** What runs today is `polybius chat`: a terminal chat screen that drives one model through the agent's turn loop, with file, shell, search, web, todo, question, plan, skill, background-task and subagent tools, permission modes, saved sessions with checkpoints, and a built-in long-term memory. All 17 tools of the original are offered and work (Read, Write, Edit, Bash, TodoWrite, TodoRead, AskUserQuestion, EnterPlanMode, ExitPlanMode, WebFetch, ReadSessionContext, Skill, TaskOutput, TaskStop, Agent, SendMessage, ReplyToChannel; ReplyToChannel only refuses, there is no channel); Glob and Grep come from its alternate tool set. Not ported yet: context compaction on the screen (its core is ported and tested; the screen measures the context before every request and knows when a compaction is due, but the call that performs it is not built yet, so a conversation that reaches the model's window still fails), custom agent profiles, the view of a subagent's own transcript, and the remaining screens of the original.
+**Status: work in progress.** What runs today is `polybius chat`: a terminal chat screen that drives one model through the agent's turn loop, with file, shell, search, web, todo, question, plan, skill, background-task and subagent tools, tools of MCP servers, permission modes, context compaction, saved sessions with checkpoints, and a built-in long-term memory. All 17 tools of the original are offered and work (Read, Write, Edit, Bash, TodoWrite, TodoRead, AskUserQuestion, EnterPlanMode, ExitPlanMode, WebFetch, ReadSessionContext, Skill, TaskOutput, TaskStop, Agent, SendMessage, ReplyToChannel; ReplyToChannel only refuses, there is no channel); Glob and Grep come from its alternate tool set. Not ported yet: MCP servers over HTTP or SSE and their OAuth, custom agent profiles, the view of a subagent's own transcript, rewinding the conversation to an earlier message, and the remaining screens of the original.
 
-Verified on 2026-12-01: `cargo clippy --workspace --all-targets` is clean and `cargo test --workspace` gives 3,171 passed, 0 failed, 2 ignored. Run against a live model on a llama.cpp server: every tool in the table below except ReplyToChannel, the approval panel, the plan review, the yolo switch, the stop of background commands on Escape and on exit, completion notices, the input queue, subagents (foreground, background, a message to an ended subagent, a subagent's message to its parent), saving and reopening a session, generated titles, the per-project start mode, the input history across a restart, and a rewind that refuses a file edited by hand.
+Verified on 2026-12-01: `cargo clippy --workspace --all-targets` is clean and `cargo test --workspace` gives 3,233 passed, 0 failed, 3 ignored. Run against a live model on a llama.cpp server: every tool in the table below except ReplyToChannel, the approval panel, the plan review, the yolo switch, background commands and their stop on Escape and on exit, completion notices, the input queue, subagents (foreground, background, messages both ways), saving and reopening a session, generated titles, the per-project mode, the input history across a restart, a rewind that refuses a file edited by hand, a manual and an automatic compaction, the auto-compact settings and the guard at a full context, a stored grant and an Edit without a fresh Read across a restart, and an MCP tool call on a stand-in stdio server. Not run against a real MCP server.
 
 ## The chat screen
 
@@ -45,10 +45,11 @@ cargo run --offline --locked --release -p polybius -- chat --base-url http://127
 | SendMessage | sends a message to a subagent: a running one reads it with its next request, an ended one is resumed in the background with its earlier conversation | no |
 | ReplyToChannel | a reply to a chat channel; the screen has no channel, so it refuses with the original's text | no |
 | MemoryRecall, MemorySearch, MemoryRemember, MemorySessions, MemoryStats | the built-in memory (below) | no |
+| `mcp__SERVER__TOOL` | the tools of the MCP servers you declared (below) | yes; the yolo switch runs them |
 
 ### Permission modes and the yolo switch
 
-- **Build** (the default): reads run, and so do shell commands that only read; a tool that writes a file, runs any other command or fetches a page asks first. A panel takes the place of the input box: allow once, always allow in this project, deny. "Always allow in this project" grants the whole tool until the screen exits. That is a deliberate difference from the original, which stores a command or path pattern, and it is not saved to disk.
+- **Build** (the default): reads run, and so do shell commands that only read; a tool that writes a file, runs any other command or fetches a page asks first. A panel takes the place of the input box: allow once, always allow in this project, deny. "Always allow in this project" grants the whole tool until the screen exits. That is a deliberate difference from the original, which stores a command or path pattern. With saved sessions on, the grant is stored for the project directory and holds in later runs; `/permissions` lists the stored grants and `/permissions remove TOOL` takes one back.
 - **Yolo** (F5, `/yolo`, or `--yolo` at start; each press switches it on or off): tool calls run without asking, except dangerous commands, which still ask once per call: `rm` with recursive and force options, the destructive `git` subcommands, `find -delete`, `dd`, `mkfs`, `mount`, `rsync --delete` and their kind. This is the original's `guarded` mode.
 - **Plan**: only reads; the model works out a plan and hands it to you with ExitPlanMode. Plan mode sits on top of the mode you were in, which comes back when the plan is approved.
 - **Unrestricted** (the original's `yolo`): nothing asks.
@@ -65,7 +66,23 @@ Command lines are read by a full shell parser (a port of the `unbash` package th
 - Checkpoints: after every successful Write or Edit of a saved session, the file as it was before is kept under `~/.zcodium/cli/artifacts`. `/rewind` lists the checkpoints, `/rewind ID` (or `latest`) puts that file back, or removes a file the tool had created. `/fork ID` starts a new session from that point with the conversation up to it. One deliberate difference: a file that changed after its checkpoint is never overwritten or removed; the command refuses it and names it. Snapshots are whole copies and are never deleted, as in the original.
 - In the screen: `/resume` lists the saved sessions of the directory, `/resume ID` and `/continue` reopen one, `/new` (or `/clear`) starts a new one.
 - `--no-save` or `POLYBIUS_SAVE=off` turns saving off for a run. If the database cannot be opened or written, the screen says so once and goes on unsaved.
-- Not restored yet after a reopen: the diff shown on Write and Edit rows, and the file-read state (an Edit needs a fresh Read first). Rewinding the conversation itself to an earlier message is not ported; `/rewind` restores files.
+- After a reopen the file-read state is back (an Edit needs no fresh Read while the file is unchanged; a file that changed is refused) and Edit rows show their diff again. Rewinding the conversation itself to an earlier message is not ported; `/rewind` restores files.
+- A project's stored settings (mode, grants, the auto-compact setting, trusted MCP servers) are kept under the exact directory. One deliberate difference: the original keys them by a shortened form of the path, so that two directories can share them; this port does not, and therefore does not share these settings with a real ZCodium on the same machine. Sessions are shared.
+
+### Context compaction
+
+- When the conversation fills the model's window, it is summarized by the model and goes on from the summary; the transcript keeps showing everything, with a separator row where it happened.
+- Automatic compaction starts at 95 percent of the window by default (194,560 tokens at a 204,800-token window). `/autocompact 75|80|90|95|off` changes it, `--auto-compact` and `POLYBIUS_AUTO_COMPACT` set it at start, and the sidebar shows it. The setting is stored per project. This is a deliberate difference from the original, whose threshold is fixed by a formula (170,800 tokens at that window).
+- With `off` nothing is compacted automatically. A guard remains: when the context is within 1,000 tokens of the window, the request is not sent, the screen says so, and the prompt comes back into the input box. The same guard applies when automatic compaction failed three times in a row.
+- `/compact [instructions]` (or `/compress`) compacts on demand at any time.
+- The window is the one the server reports; `--context-window N` sets it where the server does not.
+
+### MCP servers
+
+- Servers are declared as the original declares them: in `~/.zcodium/cli/config.json`, and in `zcode.json` or `.zcode/config.json` of a project (from the git root down to the working directory), under `mcp.servers.NAME` with `command`, `args`, `env`, `cwd`.
+- Only stdio servers are supported so far. They start with the session; their tools are offered to the model as `mcp__SERVER__TOOL`.
+- One deliberate difference: a server declared in a project file never starts without your word. The screen asks once (start once, always in this project, do not start) and asks again when the declaration changes; a cloned project cannot run a command by being opened. Servers of your own user file start without asking.
+- `/mcp list|status|connect|disconnect` and the sidebar show the servers. Leaving the screen stops them with their whole process group.
 
 ### Memory
 
@@ -85,7 +102,10 @@ Command lines are read by a full shell parser (a port of the `unbash` package th
 | `/new`, `/clear` | start a new session |
 | `/resume [ID]`, `/continue` | list the saved sessions, or reopen one |
 | `/rewind [ID]`, `/fork [ID]` | list the checkpoints, put a file back, or start a new session from a checkpoint |
-| `/compact [TEXT]`, `/compress` | summarize the conversation to free context; not built yet, the command says so |
+| `/compact [TEXT]`, `/compress` | summarize the conversation to free context |
+| `/autocompact [75\|80\|90\|95\|off]` | show or set when the conversation is compacted automatically |
+| `/permissions [remove TOOL]` | list the grants stored for the project, or take one back |
+| `/mcp [list\|status\|connect\|disconnect]` | the MCP servers |
 | `/model [ID]` | show the models, or switch |
 | `/mode [ID]` | show the permission modes, or switch |
 | `/yolo [on\|off]` | yolo on or off |
@@ -116,10 +136,11 @@ Command lines are read by a full shell parser (a port of the `unbash` package th
 polybius chat [--base-url URL] [--model ID] [--system TEXT] [--temperature N] [--top-p N]
               [--max-tokens N] [--theme dark|light] [--thinking shown|folded]
               [--mode build|edit|plan|yolo|guarded] [--yolo] [--no-memory] [--no-home-file]
-              [--resume ID] [--continue | -c] [--no-save] [--context-window N] [--check]
+              [--resume ID] [--continue | -c] [--no-save] [--context-window N]
+              [--auto-compact 75|80|90|95|off] [--check]
 ```
 
-Environment: `POLYBIUS_BASE_URL`, `POLYBIUS_MODEL`, `POLYBIUS_SYSTEM`, `POLYBIUS_API_KEY`, `POLYBIUS_MODE`, `POLYBIUS_MEMORY=off`, `POLYBIUS_SAVE=off`, `POLYBIUS_CONTEXT_WINDOW`. `--context-window` sets the model's window where the server does not report one (a llama.cpp server does). `polybius chat --check` asks the endpoint for its models and prints them, without opening the screen.
+Environment: `POLYBIUS_BASE_URL`, `POLYBIUS_MODEL`, `POLYBIUS_SYSTEM`, `POLYBIUS_API_KEY`, `POLYBIUS_MODE`, `POLYBIUS_MEMORY=off`, `POLYBIUS_SAVE=off`, `POLYBIUS_CONTEXT_WINDOW`, `POLYBIUS_AUTO_COMPACT`. `--context-window` sets the model's window where the server does not report one (a llama.cpp server does). `polybius chat --check` asks the endpoint for its models and prints them, without opening the screen.
 
 ## What is here
 
@@ -137,10 +158,10 @@ Environment: `POLYBIUS_BASE_URL`, `POLYBIUS_MODEL`, `POLYBIUS_SYSTEM`, `POLYBIUS
 | `crates/zc-contracts` | ported: port traits, events and their reducer, tool input shapes, stored message shapes |
 | `crates/zc-provider`, `zc-provider-node`, `zc-i18n` | ported: provider configuration and registry, built-in provider cache, string tables |
 | `crates/zc-aisdk` | replacement of the AI SDK subset the model adapters call: language model interface, OpenAI-compatible chat provider, the text stream loop, tools, retries; the Anthropic and OpenAI responses providers are still to come |
-| `crates/polybius` | the binary: the chat screen with the agent loop, the approval panel, the permission modes, the subagents, the saved sessions and the memory (`chat*.rs`), and three verification commands |
+| `crates/polybius` | the binary: the chat screen with the agent loop, the approval panel, the permission modes, the subagents, the saved sessions, the compaction, the MCP servers and the memory (`chat*.rs`), and three verification commands |
 | `crates/xksm` | XKS-Memory built in: its C core (vendored under `c/`, compiled by the build script against the bundled SQLite), Rust bindings with a generated layout check, and the agent-harness logic (store a turn, recall for a prompt, search, notes, sessions) |
-| `crates/zc-core` | partly ported: the tools named above, the shell command analysis with its read-only policy and command registry, the runtime task registry with background task tracking and completion notices, the subagent profiles, prompts, tool filter and messages, workspace checkpoints with rewind and fork, the core of context compaction (policy, selection, summary request), the permission service, the dangerous-command matcher, the plan and todo reminders, the system prompt builder; the rest is skeleton |
-| `crates/zc-adapters` | partly ported: session storage on SQLite (41 modules), the device, network and file-system adapters with file and text search, the HTTP client for web fetches (proxy settings, extra CA bundle, body limit), the command execution adapter (shell selection, output files, time limits, background runs, stopping the whole process group), the skill adapter; the rest is skeleton |
+| `crates/zc-core` | partly ported: the tools named above, the shell command analysis with its read-only policy and command registry, the runtime task registry with background task tracking and completion notices, the subagent profiles, prompts, tool filter and messages, workspace checkpoints with rewind and fork, context compaction (policy, selection, summary request), MCP tool entries and result formats, the permission service, the dangerous-command matcher, the plan and todo reminders, the system prompt builder; the rest is skeleton |
+| `crates/zc-adapters` | partly ported: session storage on SQLite (41 modules), the device, network and file-system adapters with file and text search, the HTTP client for web fetches (proxy settings, extra CA bundle, body limit), the command execution adapter (shell selection, output files, time limits, background runs, stopping the whole process group), the skill adapter, the MCP client for stdio servers (handshake, tool calls, cancellation, reconnect, stopping the process group); the rest is skeleton |
 | `crates/zc-tui` | partly ported: the transcript model, the tool and thought rows, the approval panel, the question panel, the plan review, the todo section of the sidebar, the mode switch; the rest is skeleton |
 | `crates/zc-dwf` | ported: the workflow journal and run types |
 | `crates/zc-bootstrap`, `zc-cli`, `zc-services` | generated skeleton: one empty Rust module per TypeScript file still to port |

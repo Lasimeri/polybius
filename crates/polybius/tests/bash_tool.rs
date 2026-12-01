@@ -22,6 +22,7 @@ use polybius::chat_tools::{
 };
 use polybius::chat_tools_exec::{
     ExecPorts, NoticeSealReason, SubagentTaskStop, background_agent_stopped_reason, ports_with,
+    take_handler_telemetry, tool_performance,
 };
 use serde_json::{Value, json};
 use zc_adapters::exec::NodeExecutionAdapterOptions;
@@ -611,6 +612,138 @@ fn echo_a_failure_and_a_command_moved_to_the_background_at_its_time_limit() {
         "the time limit ended the foreground wait"
     );
     assert_eq!(ports.cancel_background_tasks(), [id]);
+}
+
+/// `value` as JSON with the three timing values of a command's telemetry printed as "T" (the
+/// probe's mask).
+fn masked_timing(value: &Value) -> String {
+    let mut value = value.clone();
+    if let Some(Value::Object(command)) = value.pointer_mut("/detail/command") {
+        for key in ["runMs", "firstOutputMs", "noOutputMs"] {
+            if let Some(field) = command.get_mut(key).filter(|field| field.is_number()) {
+                *field = json!("T");
+            }
+        }
+    }
+    value.to_string()
+}
+
+#[test]
+fn the_performance_field_of_a_bash_result_is_the_originals() {
+    // lanes/t2/perf_probe.ts: the original's `mergeToolExecutionTelemetry(
+    // readToolExecutionTelemetry(output), { permissionWaitMs, totalMs })` per command.
+    const DETAIL: &str = r#""detail":{"kind":"command","command":"#;
+    let cases = [
+        (
+            "echo",
+            json!({"command": "echo hello"}),
+            Some(7),
+            r#"{"runMs":"T","noOutputMs":"T","exitCode":0,"timedOut":false,"outputBytes":6,"category":"other","count":1,"name":"echo","status":"completed","hash":"5924c5a73954bba4"}"#,
+        ),
+        (
+            "fail",
+            json!({"command": "echo out; echo boom >&2; exit 2"}),
+            Some(7),
+            r#"{"runMs":"T","noOutputMs":"T","exitCode":2,"timedOut":false,"outputBytes":9,"category":"other","count":3,"name":"compound","status":"failed","hash":"17aeff50ed83c527"}"#,
+        ),
+        (
+            "blank",
+            json!({"command": "   "}),
+            Some(7),
+            r#"{"category":"empty","count":0,"name":"empty","status":"completed","hash":"df3bef1c46e30321"}"#,
+        ),
+        (
+            "printf",
+            json!({"command": "printf abc"}),
+            Some(7),
+            r#"{"runMs":"T","noOutputMs":"T","exitCode":0,"timedOut":false,"outputBytes":3,"category":"other","count":1,"name":"other","status":"completed","hash":"4041500ddd0cd1ac"}"#,
+        ),
+        (
+            "ls",
+            json!({"command": "ls -a sub"}),
+            Some(7),
+            r#"{"runMs":"T","noOutputMs":"T","exitCode":0,"timedOut":false,"outputBytes":5,"category":"other","count":1,"name":"ls","status":"completed","hash":"823163a336404f19"}"#,
+        ),
+        (
+            "compound",
+            json!({"command": "cd sub && echo ok"}),
+            Some(7),
+            r#"{"runMs":"T","noOutputMs":"T","exitCode":0,"timedOut":false,"outputBytes":3,"category":"other","count":2,"name":"compound","status":"completed","hash":"d48d5f51bfdb6b87"}"#,
+        ),
+        (
+            "dynamic",
+            json!({"command": "echo $PROBE_UNSET_VARIABLE"}),
+            Some(7),
+            r#"{"runMs":"T","noOutputMs":"T","exitCode":0,"timedOut":false,"outputBytes":1,"category":"other","count":1,"name":"other","status":"completed","hash":"eeda0b1694970092"}"#,
+        ),
+        (
+            "npmtest",
+            json!({"command": "echo npm test"}),
+            Some(7),
+            r#"{"runMs":"T","noOutputMs":"T","exitCode":0,"timedOut":false,"outputBytes":9,"category":"test","count":1,"name":"echo","status":"completed","hash":"73e9ad5867bd7d48"}"#,
+        ),
+        (
+            "timeout",
+            json!({"command": "sleep 5", "timeout": 300}),
+            Some(7),
+            r#"{"runMs":"T","noOutputMs":"T","exitCode":143,"timedOut":true,"outputBytes":0,"category":"other","count":1,"name":"other","status":"timed_out","hash":"b98dd5a155ca6e1b"}"#,
+        ),
+        (
+            "background",
+            json!({"command": "sleep 1", "run_in_background": true}),
+            None,
+            r#"{"category":"other","count":1,"name":"other","status":"backgrounded","hash":"7f34efd54b5c9623"}"#,
+        ),
+    ];
+    let dir = scratch("performance");
+    let (tools, ports) = tools_and_ports(&dir, "/bin/bash");
+    let mut found = Vec::new();
+    for (label, input, permission_wait_ms, command) in &cases {
+        let id = format!("call_{label}");
+        let outcome = tools.execute(
+            &zc_core::tool::types::ExecutableToolCall {
+                id: id.clone(),
+                name: "Bash".to_string(),
+                input: input.clone(),
+            },
+            &CancelToken::new(),
+            None,
+        );
+        assert!(
+            outcome.execution.output.get("perf").is_none(),
+            "{label}: the output's JSON has no perf"
+        );
+        // R23: `execute` takes the handler's telemetry and puts the performance on the outcome;
+        // its timings are real, so the detail is compared under this case's fixed fields.
+        assert_eq!(
+            take_handler_telemetry(&id),
+            None,
+            "{label}: taken by execute"
+        );
+        let detail = outcome
+            .fields
+            .perf
+            .as_ref()
+            .and_then(|perf| perf.get("detail"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let mut performance = tool_performance(None, *permission_wait_ms, 42).unwrap();
+        performance["detail"] = detail;
+        let wait =
+            permission_wait_ms.map_or(String::new(), |ms| format!(r#""permissionWaitMs":{ms},"#));
+        found.push((
+            *label,
+            masked_timing(&performance),
+            format!(r#"{{"totalMs":42,{wait}{DETAIL}{command}}}}}"#),
+        ));
+    }
+    for (label, found, expected) in &found {
+        assert_eq!(found, expected, "{label}");
+    }
+    // Another tool's call, a mismatched id and a call without a handler: the runner's fields.
+    assert_eq!(take_handler_telemetry("call_echo"), None);
+    assert_eq!(tool_performance(None, None, 5), Some(json!({"totalMs": 5})));
+    ports.cancel_background_tasks();
 }
 
 /// The pids of the process group `pgid`, read from /proc (`stat` field 5).

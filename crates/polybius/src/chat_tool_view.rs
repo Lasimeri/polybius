@@ -91,6 +91,15 @@ pub fn reply_rows(
             }
             // The user's feedback on a plan, steered into the turn: drawn as the user's prompt.
             PartKind::FollowUp(text) => crate::chat_view::user_rows(out, text, width, theme),
+            // A compaction inside the turn: the separator row where it happened.
+            PartKind::Compaction(entry) => {
+                out.push(crate::chat_view::compaction_row(
+                    &entry.timeline,
+                    width,
+                    theme,
+                ));
+                out.push(Line::empty());
+            }
             PartKind::Continuation(_) | PartKind::Reminder(_) => {}
         }
     }

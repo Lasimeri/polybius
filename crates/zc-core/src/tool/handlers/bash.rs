@@ -42,6 +42,7 @@ use zc_contracts::tools::contract::{
     ToolResultBudgetPreview, ToolResultBudgetStrategy, ToolResultPreviewDirection,
     ToolSideEffectScope, ToolTimeoutPolicy, ToolTracePolicy, ToolTraceRecording, True,
 };
+use zc_contracts::tools::performance::ToolExecutionTelemetry;
 use zc_contracts::tracing::tracer::TraceContext;
 use zc_rt::{Clock, SystemClock};
 
@@ -183,6 +184,20 @@ pub fn bash_handler(input: &Value, context: &ToolExecutionContext) -> Result<Val
     execute_bash_handler(input, context, &DEFAULT_BASH_TIMEOUT_POLICY)
 }
 
+/// The Bash handler's output and the execution telemetry the original attaches to it as the
+/// non-enumerable `perf` property (what the call runner's `readToolExecutionTelemetry(output)`
+/// reads right after the handler). The value is the handler's output without `perf`, as the
+/// entry's handler returns it.
+pub fn bash_handler_with_telemetry(
+    input: &Value,
+    context: &ToolExecutionContext,
+    timeout_policy: &BashTimeoutPolicy,
+) -> Result<(Value, Option<ToolExecutionTelemetry>), ToolError> {
+    let output = run_bash(input, context, timeout_policy)?;
+    let perf = output.perf.clone();
+    Ok((output_value(output)?, perf))
+}
+
 fn create_bash_handler(timeout_policy: BashTimeoutPolicy) -> ToolHandler {
     Arc::new(move |input, context| execute_bash_handler(input, context, &timeout_policy))
 }
@@ -243,6 +258,15 @@ fn execute_bash_handler(
     context: &ToolExecutionContext,
     timeout_policy: &BashTimeoutPolicy,
 ) -> Result<Value, ToolError> {
+    output_value(run_bash(input, context, timeout_policy)?)
+}
+
+/// `bashHandler`: the output with its `perf` (left out of the JSON by [`output_value`]).
+fn run_bash(
+    input: &Value,
+    context: &ToolExecutionContext,
+    timeout_policy: &BashTimeoutPolicy,
+) -> Result<BashOutput, ToolError> {
     let parsed = parse_bash_input(input)?;
     let Some(execution_port) = context.execution_port.clone() else {
         return Err(configuration_error(
@@ -256,7 +280,7 @@ fn execute_bash_handler(
         .trim_matches(zc_json::number::is_js_whitespace)
         .is_empty()
     {
-        return output_value(empty_bash_output(&parsed));
+        return Ok(empty_bash_output(&parsed));
     }
 
     let request = create_execution_request(&parsed, context, timeout_policy)?;
@@ -307,7 +331,7 @@ fn execute_bash_handler(
 
     let result = match run_result {
         BashBackgroundLifecycleResult::Backgrounded { task } => {
-            return output_value(to_backgrounded_bash_output(&task, &parsed));
+            return Ok(to_backgrounded_bash_output(&task, &parsed));
         }
         BashBackgroundLifecycleResult::Foreground { result } => result,
     };
@@ -329,7 +353,7 @@ fn execute_bash_handler(
     let progress_timing = *progress_timing
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let output = to_bash_output(
+    Ok(to_bash_output(
         &result,
         &parsed,
         &BashOutputOptions {
@@ -337,8 +361,7 @@ fn execute_bash_handler(
             stderr_suffix: cwd_decision.stderr_suffix,
             now_ms: u64::try_from(SystemClock::new().wall_ms()).unwrap_or(0),
         },
-    );
-    output_value(output)
+    ))
 }
 
 fn empty_bash_output(input: &BashInput) -> BashOutput {

@@ -72,6 +72,7 @@ use zc_tui::app_selection_keyboard::TuiKeyEvent;
 use zc_tui::app_terminal_width::word_wrapped_line_count;
 
 use crate::chat_client::NetEvent;
+use crate::chat_mcp::{WorkspaceServerAnswer, WorkspaceServerQuestion};
 use crate::chat_session::ChatSession;
 use crate::chat_tools::{
     ApprovalPrompter, PermissionAsk, ToolPermissionAnswer, ToolPermissionRequest,
@@ -210,12 +211,24 @@ impl ApprovalPrompter for ScreenPrompter {
                     .as_ref()
                     .filter(|updates| !updates.is_empty())
                 {
-                    let mut rules = self
-                        .session
-                        .project_permission
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner());
-                    *rules = apply_permission_updates(&rules, updates);
+                    {
+                        let mut rules = self
+                            .session
+                            .project_permission
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        *rules = apply_permission_updates(&rules, updates);
+                    }
+                    // The user's order of 2026-12-01: the whole-tool grant survives a restart
+                    // (stored for the project when the screen saves).
+                    for rule in updates
+                        .iter()
+                        .filter(|update| update.behavior == PermissionRuleBehavior::Allow)
+                        .flat_map(|update| &update.rules)
+                        .filter(|rule| rule.rule_content.is_none())
+                    {
+                        self.session.store_project_grant(&rule.tool_name);
+                    }
                 }
                 if execution_input == request.call.input {
                     ToolPermissionAnswer::Allow
@@ -472,6 +485,90 @@ pub fn bottom_panel(
         border: role_of(view.border),
         rows,
         status,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The question before a workspace-declared MCP server starts (R26 item 4, decision O2: the
+// screen's own; the original starts such a server without asking)
+// ---------------------------------------------------------------------------------------------
+
+/// The help row of the MCP server question.
+pub const MCP_QUESTION_HELP: &str = "Up/Down choose, Enter confirms, Esc does not start it";
+
+/// The answer selected when a question opens: "Do not start" (as the approval panel opens on
+/// Deny).
+pub const MCP_QUESTION_DEFAULT: usize = 2;
+
+/// The panel that asks before workspace server `question` starts, in the approval panel's
+/// style: the title `Start MCP server <name>?` in a warning border, the file that declares it,
+/// the command line, the directory, the environment keys and the warning line, the three
+/// answers with `selected` marked, the help row. `content_width` is the panel's inner width.
+pub fn mcp_question_panel(
+    question: &WorkspaceServerQuestion,
+    selected: usize,
+    content_width: usize,
+) -> BottomPanel {
+    let width = content_width.max(1);
+    let row_of = |text: String, role: Role| {
+        let height = wrap::wrap(&[Span::plain(text.clone())], width).len().max(1);
+        PanelRow {
+            height: u16::try_from(height).unwrap_or(u16::MAX),
+            text,
+            role,
+        }
+    };
+    let info = question.rows();
+    let last = info.len().saturating_sub(1);
+    let mut rows: Vec<PanelRow> = info
+        .into_iter()
+        .enumerate()
+        .map(|(index, text)| {
+            let role = if index == last {
+                Role::Warning
+            } else {
+                Role::Text
+            };
+            row_of(text, role)
+        })
+        .collect();
+    for (index, (label, _)) in WorkspaceServerQuestion::OPTIONS.iter().enumerate() {
+        let chosen = index == selected;
+        rows.push(row_of(
+            format!("{} {label}", if chosen { ">" } else { " " }),
+            if chosen { Role::Accent } else { Role::Text },
+        ));
+    }
+    rows.push(row_of(MCP_QUESTION_HELP.to_string(), Role::TextMuted));
+    BottomPanel {
+        title: question.title(),
+        border: Role::Warning,
+        rows,
+        status: Some(format!(
+            "MCP server {} waits for your answer; the session runs without it until then.",
+            question.name
+        )),
+    }
+}
+
+/// A key on the MCP server question: Up and Down move `selected` (round), Enter gives the
+/// selected answer, Escape "Do not start"; every other key does nothing.
+pub fn mcp_question_key(key: &KeyEvent, selected: &mut usize) -> Option<WorkspaceServerAnswer> {
+    let count = WorkspaceServerQuestion::OPTIONS.len();
+    match key.code {
+        KeyCode::Up => {
+            *selected = (*selected + count - 1) % count;
+            None
+        }
+        KeyCode::Down => {
+            *selected = (*selected + 1) % count;
+            None
+        }
+        KeyCode::Enter => WorkspaceServerQuestion::OPTIONS
+            .get(*selected)
+            .map(|(_, answer)| *answer),
+        KeyCode::Esc => Some(WorkspaceServerAnswer::DoNotStart),
+        _ => None,
     }
 }
 

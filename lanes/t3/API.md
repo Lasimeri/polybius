@@ -79,7 +79,9 @@ pub trait ApprovalPrompter: Send + Sync {
   allow, `Modify { input }` (AskUserQuestion's answers, normalized by the tool's schema; the
   handler runs with it), deny. Answers the model reads: the tool's result, `Denied in TUI`,
   `Permission request cancelled`. "Always allow in this project" adds the rule to
-  `ChatSession::project_permission` (kept for the screen's run).
+  `ChatSession::project_permission` and, when the screen saves, stores it for the project
+  (`ChatSession::store_project_grant`; loaded again by `load_project_rules` at start and on
+  every new or reopened session). `/permissions [remove TOOL]`: `chat::permissions_command`.
 
 - Every permission denial goes through `ChatTools::denied_outcome` (createPermissionErrorResult's
   fields, then `zc_core::tool::executor::turn_control::with_plan_exit_denied_turn_stop` and
@@ -235,12 +237,27 @@ pub trait ApprovalPrompter: Send + Sync {
   a reply's first `subagent_message` reminder into `Item::SubagentMessage` and formats a mid-turn
   one with `SubagentReplySteer`.
 
+## 6d2. Result fields and the reopen hydrator (BRIEF-14)
+
+- `ToolOutcome::fields: chat_store::ToolResultFields` (serialization, display, read_file_state,
+  perf), saved by the turn loop with `tool_settled_with`. `ToolExecutionContext::
+  record_read_file_state_metadata` (zc-core) is how Read, Write and Edit hand their state over.
+- `zc_core::tool::executor::result_serialization::serialize_output(output, entry)` is the model
+  text of every successful result. `ChatSession::restore_read_file_state(&LoadedSession)` (called
+  by `chat::reopen_session`) runs `zc_core::agent::read_file_state_hydrator::hydrate_read_file_state`.
+
 ## 6e. Context compaction, part A (BRIEF-13, R23b)
 
-- `chat_agent::compact(CompactCall { session, trigger, history }) -> CompactOutcome`: the ONE
-  call of the screen's compaction (automatic, reactive, `/compact`). Today `NotBuilt` only;
-  part B adds the outcomes and fills it. `CompactTrigger::{Auto(Decision), Reactive, Manual {
-  instructions }}`; `compact_not_built_text(trigger, window)`, prefix `COMPACT_NOT_BUILT`.
+- `chat_agent::compact(CompactCall { spec, trigger, history, phase, overflow, rows, progress })
+  -> CompactOutcome::{Compacted(Box<Compacted>), Failed { reason, notice }, Cancelled { notice }}`:
+  the ONE call of the screen's compaction (part B: `chat_compact::compact` with
+  `EndpointSummaryModel`). `CompactTrigger::{Auto(Decision), Reactive, Manual { instructions }}`.
+  `ChatTools::set_prefix_len` / `prefix_len()`: how many leading request messages are the
+  context prefix (the screen sets it per turn; tests default 0). `run_compact_command(spec,
+  line, instructions)` / `spawn_compact_command`, events `NetEvent::Compaction(CompactionEvent::
+  {Progress, Ended})`; in a turn the entry is `PartChange::Compaction(Box<CompactionEntry>)`.
+  `chat::begin_compact_command(line, chat, prefix) -> Option<CompactCommand>`.
+  `Conversation::restore(items, compactions, row)`; `ChatSession::compacted(listing)`.
 - `ChatSession::compaction()` (`SessionCompaction { policy, last_answer, window_option,
   server_window }`, `window()`), `set_context_window_option`, `set_server_context_window`,
   `context_window()`; `AnswerUsage::at(message_index) -> LastAnswerUsage`.
@@ -248,11 +265,32 @@ pub trait ApprovalPrompter: Send + Sync {
   `compact`); `run_step` keeps the step's usage in `last_answer`; `tool_batch_done()` after each
   tool batch; an overflow -> `take_reactive_attempt()`, `compact(Reactive)`, then
   `MODEL_CONTEXT_EXCEEDED_FINISH_MESSAGE` (part B: retry the same request after a compaction).
-- `chat::compact_command(line, chat, session, prefix) -> Option<TurnEnd>`; `ChatOptions::
-  context_window`; `Conversation::{context_window_option, server_context_window,
-  begin_compaction, fail_compaction, retry_compact_command}`; `Item::Compaction(Box<
-  TimelineMessage>)` (not sent, not saved yet); `chat_view::compaction_row`.
+- `ChatOptions::context_window`; `Conversation::{context_window_option, server_context_window,
+  begin_compaction, fail_compaction, retry_compact_command, is_compacting,
+  post_compact_tokens}`; `Item::Compaction(Box<chat_parts::CompactionEntry { timeline,
+  history, tokens }>)` (a completed one restarts `history_messages`);
+  `chat_view::compaction_row`.
 - zc-tui `app_compact_timeline`: the original's timeline helpers (see the file).
+- R27 (the user's setting): `ChatOptions::auto_compact`, `chat::apply_start_auto_compact`,
+  `chat::auto_compact_command`, `ChatSession::{set_auto_compact, auto_compact}`,
+  `SessionCompaction::auto_threshold`, `Conversation::{auto_compact, auto_compact_setting,
+  auto_compact_threshold, returned_prompt}`, `chat_view::auto_compact_value`,
+  `NetEvent::ContextFull { turn, text, first_request }`, `chat_agent::overflow_counts`,
+  `CompactTrigger::Auto { tokens, threshold }`.
+
+## 6f. MCP (BRIEF-15, lane t2's R26 over `chat_mcp`)
+
+- `ChatSession::mcp: Option<Arc<McpSession>>`, `mcp_launch: Option<Arc<McpLaunch>>`;
+  `start_mcp(home, env) -> Vec<String>` (diagnostic notices), `stop_mcp()` (owner only),
+  `mcp_questions()`, `answer_mcp(name, answer)`; `reset` restarts, `shut_down` stops, `child`
+  borrows. The screen: `App::new` after the `--resume` reopen.
+- Turn: `chat_agent::run_turn_on` -> `offer_mcp_tools` (wait_ready, then register after the
+  built-in and memory tools). Subagent: `chat_subagent` registers the parent's entries before
+  `retain(child_tool_names(...))`. Rows: `ChatTools::execute` sets `fields.display` /
+  `fields.serialization` from `McpSession::result_fields`.
+- Screen: `chat::mcp_command(session, args)`, `chat::mcp_question_key(session, key, &mut
+  choice)`, `chat_approval::{mcp_question_panel, mcp_question_key, MCP_QUESTION_DEFAULT,
+  MCP_QUESTION_HELP}`, `Ui::mcp` (sidebar section `MCP`, polled every 1,000 ms in `tick`).
 
 ## 7. Memory (coordinator's `chat_memory`)
 

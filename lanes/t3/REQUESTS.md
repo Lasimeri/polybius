@@ -1,5 +1,39 @@
 # Lane t3 requests (files lane t3 does not own)
 
+## 2026-12-01 (BRIEF-15: MCP on the screen)
+
+R-MCP-1 (lane t2: zc-core `mcp/index.rs` and/or zc-adapters `mcp/index.rs`) the executor's
+timeout of an MCP call must win its race with the adapter's request timeout. Measured: a stdio
+stand-in with server `timeoutMs: 1200`, a tool that answers after 3 s, called through the
+screen's turn loop: the model reads `MCP error -32001: Request timed out` (8 of 8 runs so far:
+`ZC_LANE=t3 ./x test -p polybius --test approval mcp:: -- --include-ignored`), the original
+reads `Tool execution timed out after 1200ms` and the server gets `notifications/cancelled`
+with reason `Error: Tool execution timed out after 1200ms` (lanes/t2/mcp_probe.ts T2 with
+2000 ms). Cause as read: zc-core schedules its timer on `call.clock.schedule` (a timer thread,
+woken late by a few ms) right before `port.call_tool`, which waits on its own deadline of the
+same length with a condvar; the adapter's comment says the executor fires first, the run says
+otherwise. One way: a deadline token (`CancelToken::with_deadline`) whose `is_cancelled` reads
+the clock, so that the adapter, at its own deadline, sees the executor's reason first; or the
+adapter checks the call's token before it reports its own timeout. The test that pins the
+original's text is in place and ignored:
+`crates/polybius/tests/approval.rs mcp::a_call_that_outlives_its_timeout_reads_the_executors_text`
+(remove its `#[ignore]` when this is done).
+
+2026-12-01 (BRIEF-14): R23 (Bash perf), R24 (`rewind_with_notice`) and R28 (stored auto-compact
+setting) are built by lane t2 and CALLED by the screen (lanes/t3/STATUS.md BRIEF-14 and R27).
+Nothing open from this brief.
+
+R28 (lane t2, chat_store.rs, 2026-12-01, the user's R27 order): the project's automatic
+compaction setting in `local_setting`, beside the mode. Wanted:
+`ScreenStore::project_auto_compact(&self, directory: &str) -> Option<String>` and
+`ScreenStore::save_project_auto_compact(&self, directory: &str, value: &str)` (best effort, as
+`save_project_mode`; `value` is `75`, `80`, `90`, `95` or `off`, the screen parses it with
+`chat_compact::parse_auto_compact`; a row of its own, for example scope project, namespace
+`compaction`, key `autoCompact`, `{"value": "90"}`). The screen will call the setter from
+`/autocompact <value>` when saving is on and the getter at start when neither `--auto-compact`
+nor `POLYBIUS_AUTO_COMPACT` is given (`chat::apply_start_auto_compact`). Until then the
+command's setting lasts for the run and says so ("Kept for this run.").
+
 R21: DONE on the screen (BRIEF-12 part 1): both places now call `TurnRecorder::subagent_message`
 with the response's ids; tested on scratch databases (lanes/t3/STATUS.md BRIEF-12).
 

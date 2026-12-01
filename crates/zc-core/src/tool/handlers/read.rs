@@ -4,9 +4,9 @@
 //! Not ported yet (lanes/t1/STATUS.md): images, videos and PDF documents (`read-image.ts`,
 //! `read-video.ts`, `read-pdf.ts` and the image processor port). A path with an image or video
 //! extension fails with a tool error that says so, instead of being read as text; PDF files are
-//! read as text, which is what the TypeScript does for a model without PDF input. The read-file
-//! state metadata recorder (`recordReadFileStateMetadata`, session persistence) is not wired:
-//! the context has no recorder, which the TypeScript treats as "do not record".
+//! read as text, which is what the TypeScript does for a model without PDF input. A finished
+//! text or unchanged read hands its read-file state to the context's
+//! `record_read_file_state_metadata` (none: nothing is recorded, as in the TypeScript).
 
 use std::sync::Arc;
 
@@ -45,6 +45,7 @@ use crate::tool::path_policy::{
 use crate::tool::read_file_state::{
     create_read_file_state_key, normalize_read_file_state_mtime_ms,
 };
+use crate::tool::read_file_state_metadata::create_read_file_state_metadata;
 use crate::tool::types::{
     ReadFileStateEntry, ReadFileStateMap, ReadFileStateTool, ToolEntry, ToolError,
     ToolExecutionContext, ToolExecutionModelContext, ToolHandlerFailure,
@@ -186,7 +187,9 @@ pub fn read_handler(input: &Value, context: &ToolExecutionContext) -> Result<Val
             .get(&cache_key)
             .is_some_and(|cached| is_cached_read_fresh(cached, &stat));
         if fresh {
-            return Ok(json!({ "type": "file_unchanged", "filePath": file_path }));
+            let output = json!({ "type": "file_unchanged", "filePath": file_path });
+            record_read_file_state_metadata(context, &output, input);
+            return Ok(output);
         }
     }
 
@@ -240,7 +243,27 @@ pub fn read_handler(input: &Value, context: &ToolExecutionContext) -> Result<Val
         ordered.append(map);
         *map = ordered;
     }
+    record_read_file_state_metadata(context, &value, input);
     Ok(value)
+}
+
+/// `recordReadFileStateMetadata` of read.ts: the entry this Read left, for the saved tool part
+/// (`createReadFileStateMetadata`, completed now).
+fn record_read_file_state_metadata(context: &ToolExecutionContext, output: &Value, input: &Value) {
+    let Some(record) = &context.record_read_file_state_metadata else {
+        return;
+    };
+    let metadata = {
+        let state = context.read_file_state.as_ref().map(|state| {
+            state
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+        });
+        create_read_file_state_metadata(now_ms(), output, state.as_deref(), input, "Read")
+    };
+    if let Some(metadata) = metadata {
+        record(metadata);
+    }
 }
 
 fn unported_media_kind(file_path: &str) -> Option<&'static str> {

@@ -227,6 +227,10 @@ pub struct ToolExecutionContext {
     pub file_system_port: Option<Arc<dyn FileSystemPort>>,
     /// What the session's tools have read.
     pub read_file_state: Option<Arc<Mutex<ReadFileStateMap>>>,
+    /// Takes the read-file state a Read, Write or Edit records for its saved tool part
+    /// (`recordReadFileStateMetadata`; the call runner keeps the last one for the result).
+    /// `None`: nothing is recorded.
+    pub record_read_file_state_metadata: Option<ReadFileStateMetadataRecorder>,
     /// The session's todo list (`sessionStore`).
     pub session_store: Option<Arc<dyn ToolSessionStore>>,
     /// The session's mode switch (`sessionModePort`: EnterPlanMode, ExitPlanMode).
@@ -286,6 +290,7 @@ impl ToolExecutionContext {
             bash_shell_selection: None,
             file_system_port: None,
             read_file_state: None,
+            record_read_file_state_metadata: None,
             session_store: None,
             session_mode_port: None,
             http_client_port: None,
@@ -452,6 +457,11 @@ pub type ToolError = Box<CoreError>;
 
 /// `setWorkingDirectory`.
 pub type WorkingDirectorySetter = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// `recordReadFileStateMetadata`.
+pub type ReadFileStateMetadataRecorder = Arc<
+    dyn Fn(crate::tool::read_file_state_metadata::PersistedReadFileStateMetadata) + Send + Sync,
+>;
 
 /// A tool's own reading of the permission rules that name it (`ToolPermissionRulePolicy`,
 /// returned by `resolvePermissionRulePolicy`): whether the rules of one behaviour apply to the

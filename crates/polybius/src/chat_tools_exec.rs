@@ -71,6 +71,7 @@
 //! The adapter is made on the first command, so that a session that never runs one starts no
 //! thread and touches no file.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -91,6 +92,7 @@ use zc_contracts::interfaces::session_port::PortError;
 use zc_contracts::interfaces::subagent_port::SubagentTaskStatus;
 use zc_contracts::model::index::ModelUsage;
 use zc_contracts::tools::agent::AgentOutput;
+use zc_contracts::tools::performance::ToolExecutionTelemetry;
 use zc_contracts::tracing::tracer::TraceContext;
 use zc_core::runtime_task::notification::{TaskNotificationInput, format_task_notification};
 use zc_core::runtime_task::notification_policy::{
@@ -105,7 +107,9 @@ use zc_core::tool::executor::background_tasks::{
     BackgroundTaskNotificationPolicyInput, BackgroundTaskTracker, BackgroundTaskTrackerDeps,
     BackgroundTaskWaiter,
 };
-use zc_core::tool::handlers::bash::{CreateBashToolEntryOptions, create_bash_tool_entry};
+use zc_core::tool::handlers::bash::{
+    CreateBashToolEntryOptions, bash_handler_with_telemetry, create_bash_tool_entry,
+};
 use zc_core::tool::handlers::bash_background_lifecycle::{
     BashBackgroundLifecycleExecutionPort, BashBackgroundLifecycleMode,
     BashBackgroundLifecycleResult, RuntimeTaskPorts, runtime_task_ports,
@@ -117,6 +121,7 @@ use zc_core::tool::handlers::task_stop::{
     BackgroundTaskControlPort, BackgroundTaskControlStopFailure, BackgroundTaskControlStopOptions,
     BackgroundTaskControlStopResult, task_stop_tool_entry,
 };
+use zc_core::tool::handlers::tool_perf::merge_tool_execution_telemetry;
 use zc_core::tool::types::{ExecutableToolCall, ToolEntry, ToolError};
 use zc_json::number::is_js_whitespace;
 use zc_rt::clock::SystemClock;
@@ -160,10 +165,16 @@ pub fn entries_for(embedded_search_branch_enabled: bool) -> Vec<ToolEntry> {
         bash_timeout_policy: Some(policy),
         embedded_search_enabled: Some(embedded_search_branch_enabled),
     });
-    // The executor's step after the handler: a call that went to the background is tracked.
-    let handler = bash.handler.clone();
+    // The entry's handler, keeping the output's `perf` for `take_handler_telemetry`; then the
+    // executor's step after the handler: a call that went to the background is tracked.
     bash.handler = Arc::new(move |input, context| {
-        let output = handler(input, context)?;
+        HANDLER_TELEMETRY.with(|slot| slot.borrow_mut().take());
+        let (output, perf) = bash_handler_with_telemetry(input, context, &policy)?;
+        if let Some(perf) = perf {
+            HANDLER_TELEMETRY.with(|slot| {
+                *slot.borrow_mut() = Some((context.tool_call_id.clone(), perf));
+            });
+        }
         if let Some(tracker) = runtime_task_ports(context).and_then(|ports| ports.tracker) {
             let call = ExecutableToolCall {
                 id: context.tool_call_id.clone(),
@@ -183,6 +194,71 @@ pub fn entries_for(embedded_search_branch_enabled: bool) -> Vec<ToolEntry> {
     entries.push(task_output_tool_entry());
     entries.push(task_stop_tool_entry());
     entries
+}
+
+thread_local! {
+    /// The `perf` of the newest Bash call whose handler ran on this thread, with its tool call
+    /// id: the Rust form of the original's non-enumerable `perf` property of the output, which
+    /// the call runner reads right after the handler on the same thread.
+    static HANDLER_TELEMETRY: RefCell<Option<(String, ToolExecutionTelemetry)>> =
+        const { RefCell::new(None) };
+}
+
+/// `readToolExecutionTelemetry(output)` of the call `tool_call_id` (REQUESTS R23 of lane t3):
+/// the execution telemetry the Bash handler attached to its output (a command's detail: run
+/// time, exit code, time-out flag, output bytes, category, count and name, status, hash). Call it
+/// on the thread that ran the handler, right after the handler returned and before anything else
+/// runs a handler there; every call empties the slot, so a later call never sees an earlier
+/// call's telemetry. `None` for every other tool, for a handler that failed, and for an id that
+/// does not match (lanes/t2/perf_probe.ts).
+pub fn take_handler_telemetry(tool_call_id: &str) -> Option<ToolExecutionTelemetry> {
+    HANDLER_TELEMETRY.with(|slot| {
+        let (id, perf) = slot.borrow_mut().take()?;
+        (id == tool_call_id).then_some(perf)
+    })
+}
+
+/// The `performance` field the original's call runner puts on every successful result:
+/// `mergeToolExecutionTelemetry(readToolExecutionTelemetry(output), { permissionWaitMs, totalMs })`
+/// (`totalMs`: from the registry lookup to the end of the result, `permissionWaitMs`: the
+/// permission step's wait when it has one), as JSON in the original's key order: `totalMs`,
+/// `permissionWaitMs`, `detail`, and inside a command's detail `count` before `name` (the
+/// original spreads `classifySafeCommandIdentity`'s `{ count, name }` there; the contract struct
+/// declares them the other way round). This is `ToolResultFields::perf` of
+/// `chat_store::TurnRecorder::tool_settled_with`, whose usage row reads its command exit code.
+pub fn tool_performance(
+    handler: Option<&ToolExecutionTelemetry>,
+    permission_wait_ms: Option<i64>,
+    total_ms: i64,
+) -> Option<Value> {
+    let runner = ToolExecutionTelemetry {
+        total_ms: Some(total_ms),
+        permission_wait_ms,
+        detail: None,
+    };
+    let merged = merge_tool_execution_telemetry(&[handler, Some(&runner)])?;
+    let mut value = serde_json::to_value(merged).ok()?;
+    if let Some(Value::Object(command)) = value.pointer_mut("/detail/command")
+        && command.contains_key("count")
+    {
+        let fields = std::mem::take(command);
+        let name = fields.get("name").cloned();
+        for (key, field) in fields {
+            match key.as_str() {
+                "name" => {}
+                "count" => {
+                    command.insert(key, field);
+                    if let Some(name) = name.clone() {
+                        command.insert("name".to_string(), name);
+                    }
+                }
+                _ => {
+                    command.insert(key, field);
+                }
+            }
+        }
+    }
+    Some(value)
 }
 
 /// The ports of a new session.

@@ -54,7 +54,10 @@ const mask = (s: string): string => {
   s = s.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "<iso>").replace(/\b1[6-9]\d{11}\b/g, "<ts>");
   return s.replace(/"gitUser":"[^"]*"/g, '"gitUser":"<user>"');
 };
-const outDir = `${scratch}compact-out`;
+// ROWS_ONLY=1 (eleventh brief): only the rows phases below, every new row of every table
+// printed whole (JSON columns parsed, nothing cut) to lanes/t2/scratch/compact-rows-out.
+const rowsOnly = process.env.ROWS_ONLY === "1";
+const outDir = `${scratch}${rowsOnly ? "compact-rows-out" : "compact-out"}`;
 mkdirSync(outDir, { recursive: true });
 const outFile = `${outDir}/${stamp}.txt`;
 console.log(`printout\t${outFile}`);
@@ -270,6 +273,158 @@ const phase = async (name: string, body: () => Promise<void>) => {
   flushLogs(name);
   endPhase(name);
 };
+
+// ---------- ROWS_ONLY: the complete rows of the compaction phases ----------
+if (rowsOnly) {
+  const maxRowid = (t: string) => (db.query(`select coalesce(max(rowid), 0) as n from "${t}"`).get() as { n: number }).n;
+  const mark: Record<string, number> = {};
+  const remember = () => {
+    for (const t of tables) mark[t] = maxRowid(t);
+  };
+  const parsed = (row: Record<string, unknown>) =>
+    Object.fromEntries(
+      Object.entries(row).map(([k, v]) => {
+        if (typeof v === "string" && (v.startsWith("{") || v.startsWith("["))) {
+          try {
+            return [k, JSON.parse(v)];
+          } catch {
+            return [k, v];
+          }
+        }
+        return [k, v];
+      }),
+    );
+  const dump = (label: string, sessionId: string) => {
+    for (const t of tables) {
+      const rows = db.query(`select * from "${t}" where rowid > ? order by rowid`).all(mark[t] ?? 0) as Record<string, unknown>[];
+      rows.forEach((r, i) => out(`${label}.${t}.${i}`, parsed(r), 200000));
+    }
+    const session = db.query("select * from session where id = ?").get(sessionId) as Record<string, unknown> | null;
+    out(`${label}.session`, session ? parsed(session) : null, 200000);
+    remember();
+  };
+  remember();
+  const A = await makeApp("rows-a");
+  await phase("A1", async () => {
+    script = [
+      () => calling(small, ["call_read_a", "Read", { file_path: `${dir}/a.txt` }]),
+      () => calling(small, ["call_write_w", "Write", { file_path: `${dir}/w.txt`, content: "w1\n" }]),
+      () => answer("Turn one done."),
+    ];
+    await send(A, "Read a.txt and write w.txt please");
+  });
+  await phase("A2", async () => {
+    script = [() => answer("Hi.")];
+    await send(A, "Say hi");
+  });
+  remember();
+  await phase("A3", async () => {
+    summaryScript = [() => answer(SUMMARY, { inputTokens: 900, outputTokens: 40, totalTokens: 940 })];
+    out("A3.result", brief(await A.submitPrompt("/compact   focus on the files  " as never)), 900);
+  });
+  dump("A3", A.sessionId);
+  await phase("A4", async () => {
+    script = [() => answer("Next.")];
+    await send(A, "What next?");
+  });
+  dump("A4", A.sessionId);
+  const B = await makeApp("rows-b");
+  await phase("B1", async () => {
+    script = [
+      () => calling(small, ["call_read_b", "Read", { file_path: `${dir}/a.txt` }]),
+      () => answer("Read done.", { inputTokens: 970_000, outputTokens: 7, totalTokens: 970_007 }),
+    ];
+    await send(B, "Read a.txt");
+  });
+  remember();
+  await phase("B2", async () => {
+    script = [() => answer("B2 done.")];
+    await send(B, "Continue please");
+  });
+  dump("B2", B.sessionId);
+  await phase("B3", async () => {
+    script = [() => answer("Big again.", { inputTokens: 970_000, outputTokens: 7, totalTokens: 970_007 })];
+    await send(B, "Again");
+  });
+  remember();
+  await phase("B4", async () => {
+    const fail = () => {
+      throw new Error("summary endpoint down");
+    };
+    summaryScript = [fail, fail, fail, fail, fail, fail];
+    script = [() => answer("B4 done anyway.")];
+    await send(B, "Go on");
+  });
+  dump("B4", B.sessionId);
+  const E = await makeApp("rows-e");
+  await phase("E1", async () => {
+    script = [() => answer("Hello.")];
+    await send(E, "Hi");
+  });
+  remember();
+  await phase("E2", async () => {
+    script = [
+      () => calling({ inputTokens: 970_000, outputTokens: 5, totalTokens: 970_005 }, ["call_read_e", "Read", { file_path: `${dir}/a.txt` }]),
+      () => answer("E2 done."),
+    ];
+    await send(E, "Read a.txt and tell me");
+  });
+  dump("E2", E.sessionId);
+  const C = await makeApp("rows-c");
+  await phase("C1", async () => {
+    script = [() => answer("One.")];
+    await send(C, "First");
+    script = [() => answer("Two.")];
+    await send(C, "Second");
+  });
+  remember();
+  await phase("C2", async () => {
+    script = [
+      () => {
+        throw apiError(llamaMessage);
+      },
+      () => answer("Three."),
+    ];
+    await send(C, "Third");
+  });
+  dump("C2", C.sessionId);
+  const D = await makeApp("rows-d");
+  remember();
+  await phase("D1", async () => {
+    out("D1.result", brief(await D.submitPrompt("/compact" as never)), 900);
+  });
+  dump("D1", D.sessionId);
+  await phase("D2", async () => {
+    script = [() => answer("One.")];
+    await send(D, "First");
+    script = [() => answer("Two.")];
+    await send(D, "Second");
+  });
+  remember();
+  await phase("D3", async () => {
+    const fail = () => {
+      throw new Error("summary endpoint down");
+    };
+    summaryScript = [fail, fail];
+    out("D3.result", brief(await D.submitPrompt("/compact" as never)), 900);
+  });
+  dump("D3", D.sessionId);
+  await phase("D6", async () => {
+    const controller = new AbortController();
+    summaryScript = [
+      (request) =>
+        new Promise((_resolve, reject) => {
+          const signal = request.abortSignal as AbortSignal | undefined;
+          setTimeout(() => controller.abort(new Error("user escape")), 200);
+          signal?.addEventListener("abort", () => reject(signal.reason ?? new Error("aborted")));
+        }),
+    ];
+    out("D6.result", brief(await D.submitPrompt("/compact" as never, { abortSignal: controller.signal } as never)), 900);
+  });
+  dump("D6", D.sessionId);
+  console.log(`done\tids=${ids.size}`);
+  process.exit(0);
+}
 
 // ---------- A: manual /compact, then a turn, rewind, fork, reopen ----------
 const A = await makeApp("compact-a");

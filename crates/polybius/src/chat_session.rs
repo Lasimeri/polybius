@@ -10,6 +10,12 @@
 //! and the `context_prefix` meta user message wrapped in `<system-reminder>` (the instruction
 //! file of the home directory under `# agentsMd`, then `# currentDate`). There is no memory
 //! directory in the port yet, so that section is absent.
+//!
+//! MCP (lane t2's R26): the session's servers (`chat_mcp::McpSession`) start with
+//! [`ChatSession::start_mcp`], start again with every new or reopened session (`reset`), stop
+//! with `shut_down`; a child session borrows its parent's. The question before a
+//! workspace-declared server starts (decision O2) is answered through
+//! [`ChatSession::mcp_questions`] and [`ChatSession::answer_mcp`].
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -50,10 +56,21 @@ use zc_core::context::types::{
 use zc_core::permission::service::PermissionService;
 use zc_core::runtime::helpers::runtime_reminders::ReminderHistoryEntry;
 use zc_core::tool::types::ToolSessionStore;
+use zc_shared::runtime_env::EnvRecord;
 
-use crate::chat_compact::{CompactPolicy, LastAnswerUsage, context_window};
+use crate::chat_compact::{
+    AutoCompact, CompactPolicy, LastAnswerUsage, auto_compact_threshold, context_full_limit,
+    context_window,
+};
+use crate::chat_mcp::{McpServers, McpSession, WorkspaceServerAnswer, WorkspaceServerQuestion};
 use crate::chat_memory::Memory;
-use crate::chat_store::{ScreenStore, SessionFacts};
+use crate::chat_store::{
+    LoadedSession, RestoredItem, RestoredPart, RestoredReply, RestoredTool, RestoredToolState,
+    ScreenStore, SessionFacts,
+};
+use zc_core::agent::read_file_state_hydrator::{
+    HistoricalToolPart, ReadFileStateHydrationResult, hydrate_read_file_state,
+};
 use zc_core::tool::types::ReadFileStateMap;
 
 /// The provider id the screen's endpoint is known by (the provider options key of the request
@@ -209,6 +226,80 @@ pub struct ChatSession {
     /// turns), the newest answer's usage, the windows. A child session gets its own policy and
     /// the parent's windows.
     pub compaction: Arc<Mutex<SessionCompaction>>,
+    /// R26: the session's MCP servers (`None`: MCP is off, as in every test that sets none). A
+    /// child session borrows its parent's (the original's `createBorrowedSubagentMcpAccess`).
+    pub mcp: Option<Arc<McpSession>>,
+    /// R26: where the servers come from, set by [`ChatSession::start_mcp`]; a new or reopened
+    /// session starts them again from it (the original closes the app and creates a new one).
+    /// Only the session that holds it stops the servers.
+    pub mcp_launch: Option<Arc<McpLaunch>>,
+}
+
+/// R26: what starts the MCP servers of the screen's sessions, and the user's answers to
+/// workspace servers in this run of the screen.
+pub struct McpLaunch {
+    /// The home whose `.zcodium/cli/config.json` declares the user's servers (the screen:
+    /// `$HOME`; a test: a scratch directory).
+    pub home: Option<String>,
+    /// The environment the servers inherit.
+    pub env: EnvRecord,
+    /// The workspace servers the user answered in this run: name, declaration digest, answer.
+    /// "Start once" and "always" start the server again without a question in the run's later
+    /// sessions; "do not start" is not asked again in this run (a changed declaration asks).
+    answers: Mutex<Vec<(String, String, WorkspaceServerAnswer)>>,
+}
+
+impl McpLaunch {
+    /// The launch from `home` with the environment `env`.
+    pub fn new(home: Option<&str>, env: EnvRecord) -> McpLaunch {
+        McpLaunch {
+            home: home.map(str::to_string),
+            env,
+            answers: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn answers(&self) -> std::sync::MutexGuard<'_, Vec<(String, String, WorkspaceServerAnswer)>> {
+        self.answers
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Loads the declarations for `directory` and starts the servers: every user server, every
+    /// workspace server `store` trusts or the user allowed in this run. Returns the session and
+    /// one notice per invalid declaration (`<file>: <path>: <message>`).
+    fn start(
+        &self,
+        directory: &str,
+        store: Option<&ScreenStore>,
+    ) -> (Arc<McpSession>, Vec<String>) {
+        let servers = McpServers::load(self.home.as_deref(), directory);
+        let notices = servers
+            .diagnostics
+            .iter()
+            .map(|diagnostic| match &diagnostic.path {
+                Some(path) => format!("{}: {path}: {}", diagnostic.file_path, diagnostic.message),
+                None => format!("{}: {}", diagnostic.file_path, diagnostic.message),
+            })
+            .collect();
+        let mut trusted = store
+            .map(|store| store.trusted_workspace_servers(directory))
+            .unwrap_or_default();
+        trusted.extend(
+            self.answers()
+                .iter()
+                .filter(|(_, _, answer)| *answer != WorkspaceServerAnswer::DoNotStart)
+                .map(|(name, digest, _)| (name.clone(), digest.clone())),
+        );
+        let session = McpSession::start(
+            servers,
+            &trusted,
+            self.env.clone(),
+            directory,
+            env!("CARGO_PKG_VERSION"),
+        );
+        (session, notices)
+    }
 }
 
 /// The token usage the endpoint reported for the newest answer of the history (`toTokenUsageInfo`:
@@ -259,13 +350,26 @@ impl SessionCompaction {
         context_window(self.window_option, self.server_window)
     }
 
-    /// The same windows, nothing else (a child session's start, a new session).
+    /// The same windows and the same automatic compaction setting, nothing else (a child
+    /// session's start: a subagent uses its parent's setting; a new or reopened session).
     pub fn windows_only(&self) -> SessionCompaction {
+        let mut policy = CompactPolicy::default();
+        policy.set_auto_compact(self.policy.auto_compact());
         SessionCompaction {
+            policy,
             window_option: self.window_option,
             server_window: self.server_window,
             ..SessionCompaction::default()
         }
+    }
+
+    /// The automatic threshold in tokens under the session's setting (R27): `None` when
+    /// automatic compaction is off; never above the full limit (as
+    /// `CompactPolicy::decide_with_setting` compares).
+    pub fn auto_threshold(&self) -> Option<u64> {
+        let window = self.window();
+        auto_compact_threshold(window, self.policy.auto_compact())
+            .map(|threshold| threshold.min(context_full_limit(window)))
     }
 }
 
@@ -411,7 +515,71 @@ impl ChatSession {
             prompt_ledger: Arc::default(),
             titles: Arc::default(),
             compaction: Arc::default(),
+            mcp: None,
+            mcp_launch: None,
         }
+    }
+
+    /// R26: turns MCP on for this session and the screen's later ones: the servers declared in
+    /// `home` and the working directory's project files start now, in parallel on their own
+    /// threads (a workspace server only once the store or the user trusts it). Returns one notice
+    /// per invalid declaration. A session that had servers stops them first.
+    pub fn start_mcp(&mut self, home: Option<&str>, env: EnvRecord) -> Vec<String> {
+        self.stop_mcp();
+        self.mcp_launch = Some(Arc::new(McpLaunch::new(home, env)));
+        self.launch_mcp()
+    }
+
+    fn launch_mcp(&mut self) -> Vec<String> {
+        let Some(launch) = self.mcp_launch.clone() else {
+            return Vec::new();
+        };
+        let (session, notices) = launch.start(&self.working_directory, self.store.as_ref());
+        self.mcp = Some(session);
+        notices
+    }
+
+    /// R26: stops the session's MCP servers (every server's process tree: SIGINT, 250 ms,
+    /// SIGTERM, 750 ms, SIGKILL) and joins their connect threads. A child session, which borrows
+    /// its parent's servers, stops nothing.
+    pub fn stop_mcp(&self) {
+        if self.mcp_launch.is_some()
+            && let Some(mcp) = &self.mcp
+        {
+            mcp.shut_down();
+        }
+    }
+
+    /// R26 item 4: the workspace servers waiting for the user's word that this run has not
+    /// answered yet (a server answered "do not start" stays stopped without a second question).
+    pub fn mcp_questions(&self) -> Vec<WorkspaceServerQuestion> {
+        let (Some(mcp), Some(launch)) = (&self.mcp, &self.mcp_launch) else {
+            return Vec::new();
+        };
+        let answers = launch.answers();
+        mcp.questions()
+            .into_iter()
+            .filter(|question| {
+                !answers
+                    .iter()
+                    .any(|(name, digest, _)| *name == question.name && *digest == question.digest)
+            })
+            .collect()
+    }
+
+    /// R26 item 4: the user's answer to the question about workspace server `name`: kept for
+    /// this run, then given to the servers ("always" is stored for the project when the screen
+    /// saves). Returns the notice to show.
+    pub fn answer_mcp(&self, name: &str, answer: WorkspaceServerAnswer) -> String {
+        let (Some(mcp), Some(launch)) = (&self.mcp, &self.mcp_launch) else {
+            return format!("MCP server is not waiting for an answer: {name}");
+        };
+        if let Some(question) = mcp.questions().into_iter().find(|q| q.name == name) {
+            let mut answers = launch.answers();
+            answers.retain(|(known, _, _)| known != name);
+            answers.push((name.to_string(), question.digest, answer));
+        }
+        mcp.answer(name, answer, self.store.as_ref())
     }
 
     /// The session's context compaction state (R23b part A).
@@ -435,6 +603,17 @@ impl ChatSession {
     /// The window the compaction check works against (`chat_compact::context_window`).
     pub fn context_window(&self) -> u64 {
         self.compaction().window()
+    }
+
+    /// The automatic compaction setting (R27; `--auto-compact`, `POLYBIUS_AUTO_COMPACT`,
+    /// `/autocompact`): kept by new and reopened sessions and handed to subagents.
+    pub fn set_auto_compact(&self, setting: AutoCompact) {
+        self.compaction().policy.set_auto_compact(setting);
+    }
+
+    /// The automatic compaction setting.
+    pub fn auto_compact(&self) -> AutoCompact {
+        self.compaction().policy.auto_compact()
     }
 
     /// The session's first prompts get a generated title through `transport` (the screen:
@@ -466,6 +645,68 @@ impl ChatSession {
         if let Some(store) = &self.store {
             store.save_project_mode(&self.working_directory, self.mode().mode);
         }
+    }
+
+    /// The user's order of 2026-12-01 ("Always allow should survive a restart", lane t2's R21):
+    /// the project's stored rules (`project_rules` of the working directory) become the
+    /// session's. Called when the store is attached and on every new or reopened session;
+    /// without saving the run's own grants stay as they are.
+    pub fn load_project_rules(&self) {
+        let Some(rules) = self
+            .store
+            .as_ref()
+            .and_then(|store| store.project_rules(&self.working_directory))
+        else {
+            return;
+        };
+        *self
+            .project_permission
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = rules;
+    }
+
+    /// Stores "Always allow in this project" for `tool` (`allow_tool_in_project`, the original's
+    /// project rule row); without saving the grant lasts for the run. A failed write is the
+    /// session's store notice.
+    pub fn store_project_grant(&self, tool: &str) {
+        if let Some(store) = &self.store
+            && let Err(text) = store.allow_tool_in_project(&self.working_directory, tool)
+        {
+            self.store_notice
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .get_or_insert(text);
+        }
+    }
+
+    /// The tools allowed in the project as a whole (rules without content), in their order.
+    pub fn project_tool_grants(&self) -> Vec<String> {
+        self.project_permission
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .allow
+            .iter()
+            .flatten()
+            .filter(|rule| rule.rule_content.is_none())
+            .map(|rule| rule.tool_name.clone())
+            .collect()
+    }
+
+    /// Takes "Always allow in this project" for `tool` back (`remove_tool_from_project` when
+    /// saving, and from the run's rules). Returns whether the tool was allowed.
+    pub fn remove_project_grant(&self, tool: &str) -> Result<bool, String> {
+        let allowed = self.project_tool_grants().iter().any(|name| name == tool);
+        if let Some(store) = &self.store {
+            store.remove_tool_from_project(&self.working_directory, tool)?;
+        }
+        let mut rules = self
+            .project_permission
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(allow) = rules.allow.as_mut() {
+            allow.retain(|rule| rule.tool_name != tool || rule.rule_content.is_some());
+        }
+        Ok(allowed)
     }
 
     /// The store's id of the turn it records now (the turn loop's recorder sets it).
@@ -551,6 +792,7 @@ impl ChatSession {
         self.todos = store.session_port();
         self.store = Some(store);
         self.admit_notices();
+        self.load_project_rules();
         self
     }
 
@@ -618,6 +860,76 @@ impl ChatSession {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     }
 
+    /// The read-file state of a reopened session (resume.ts `hydrateReadFileStateFromSession`,
+    /// R20 item 8): the saved read-file states of the completed Read, Write and Edit calls after
+    /// the last compaction boundary (its kept rounds excluded, `includeCompactPreservedSegment:
+    /// false`; after a compaction the live session cleared its state too), oldest first, each
+    /// reply one assistant message. An Edit or Write of such a file then needs no fresh Read
+    /// while the file is unchanged; the handlers' stale guard refuses it once it changed.
+    pub fn restore_read_file_state(&self, loaded: &LoadedSession) -> ReadFileStateHydrationResult {
+        let start = loaded
+            .compactions
+            .iter()
+            .rev()
+            .find(|compaction| compaction.summary.is_some())
+            .map_or(0, |compaction| compaction.item_index);
+        fn tools(reply: &RestoredReply) -> Vec<&RestoredTool> {
+            reply
+                .parts
+                .iter()
+                .filter_map(|part| match part {
+                    RestoredPart::Tool(tool) => Some(tool.as_ref()),
+                    _ => None,
+                })
+                .collect()
+        }
+        let replies: Vec<Vec<&RestoredTool>> = loaded
+            .items
+            .get(start..)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|item| match item {
+                RestoredItem::Reply(reply) => Some(tools(reply)),
+                _ => None,
+            })
+            .collect();
+        // The part's metadata as saved (`{ readFileState }`) for the original's parser.
+        let metadata: Vec<Vec<Option<serde_json::Value>>> = replies
+            .iter()
+            .map(|tools| {
+                tools
+                    .iter()
+                    .map(|tool| {
+                        let state = tool.read_file_state.as_ref()?;
+                        Some(serde_json::json!({ "readFileState": state }))
+                    })
+                    .collect()
+            })
+            .collect();
+        let messages: Vec<Vec<HistoricalToolPart<'_>>> = replies
+            .iter()
+            .zip(&metadata)
+            .map(|(tools, metadata)| {
+                tools
+                    .iter()
+                    .zip(metadata)
+                    .map(|(tool, metadata)| HistoricalToolPart {
+                        id: &tool.call_id,
+                        tool: &tool.tool,
+                        completed: matches!(tool.state, RestoredToolState::Completed { .. }),
+                        input: &tool.input,
+                        metadata: metadata.as_ref(),
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut state = self
+            .read_file_state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        hydrate_read_file_state(&messages, &mut state)
+    }
+
     /// Continues the saved session `session_id`: the session state of a new session (as
     /// [`ChatSession::reset`]) under that id; the caller restores the transcript, the reminder
     /// history, the agent listing and the mode.
@@ -659,6 +971,8 @@ impl ChatSession {
                 let _ = port.close();
             }
         }
+        // R26 item 7: no MCP server outlives the screen.
+        self.stop_mcp();
         stopped
     }
 
@@ -716,6 +1030,9 @@ impl ChatSession {
             prompt_ledger: Arc::default(),
             titles: Arc::default(),
             compaction: Arc::new(Mutex::new(self.compaction().windows_only())),
+            // The parent's servers, borrowed: the child neither restarts nor stops them.
+            mcp: self.mcp.clone(),
+            mcp_launch: None,
         }
     }
 
@@ -879,6 +1196,27 @@ impl ChatSession {
             .clone()
     }
 
+    /// A compaction completed (compact-active.ts after `replaceMessages`): what the tools read
+    /// is forgotten (`readFileState.clear()`), the reminder rules start again from the new
+    /// history, the announced agent listing is the one the new history carries (`listing`, the
+    /// whole listing as an initial delta; none without the Agent tool), and the kept answer usage
+    /// is dropped until the next answer (the original clears kept usage).
+    pub fn compacted(&self, listing: Option<AgentListingDelta>) {
+        *self
+            .read_file_state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = ReadFileStateMap::new();
+        self.reminder_history
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        *self
+            .agent_listing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = listing.into_iter().collect();
+        self.compaction().last_answer = None;
+    }
+
     /// Adds a finished turn to the reminder history.
     pub fn extend_reminder_history(&self, entries: Vec<ReminderHistoryEntry>) {
         self.reminder_history
@@ -909,6 +1247,14 @@ impl ChatSession {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = self.workspace_root.clone();
         self.admit_notices();
+        // `/new`, `/resume`, `/fork`: the project's stored grants again.
+        self.load_project_rules();
+        // R26 item 7: the original closes the app (its MCP servers with it) and creates a new
+        // one, whose servers start again.
+        if self.mcp_launch.is_some() {
+            self.stop_mcp();
+            self.launch_mcp();
+        }
     }
 
     /// The directory the next tool call starts in.

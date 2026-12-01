@@ -9,8 +9,9 @@
 //! Not carried: `stampMemoryOriginSessionId` (it changes a memory file's frontmatter, and only
 //! under the session's memory root, which the chat screen does not set: content is written as
 //! given), the execution telemetry (`attachToolExecutionTelemetry` adds a non-enumerable `perf`
-//! that no model text or display reads), and the read-state metadata recorder (the context has
-//! none, which the TypeScript treats as "do not record").
+//! that no model text or display reads). The written file's read-file state goes to the
+//! context's `record_read_file_state_metadata` (none: nothing is recorded, as in the
+//! TypeScript).
 
 use std::sync::Arc;
 
@@ -43,6 +44,9 @@ use crate::tool::path_policy::{
 };
 use crate::tool::read_file_state::{
     create_read_file_state_key, find_latest_read_file_state, normalize_read_file_state_mtime_ms,
+};
+use crate::tool::read_file_state_metadata::{
+    PersistedReadFileStateTool, create_read_file_state_metadata_from_entry,
 };
 use crate::tool::types::{
     ReadFileStateEntry, ReadFileStateMap, ReadFileStateTool, ToolEntry, ToolError,
@@ -171,7 +175,7 @@ pub fn write_handler(input: &Value, context: &ToolExecutionContext) -> Result<Va
         )
         .map_err(file_system_failure)?;
 
-    if let Some(state) = &context.read_file_state {
+    let entry = context.read_file_state.as_ref().map(|state| {
         update_read_file_state_after_write(
             &mut state
                 .lock()
@@ -179,8 +183,9 @@ pub fn write_handler(input: &Value, context: &ToolExecutionContext) -> Result<Va
             &path,
             &content,
             write_result.revision.as_ref(),
-        );
-    }
+        )
+    });
+    record_read_file_state_metadata(context, entry.as_ref(), PersistedReadFileStateTool::Write);
 
     // An existing empty file counts as created, as `if (originalFile)` does.
     let output = match original
@@ -431,7 +436,7 @@ fn update_read_file_state_after_write(
     file_path: &str,
     content: &str,
     revision: Option<&FileSystemRevision>,
-) {
+) -> ReadFileStateEntry {
     let entry = ReadFileStateEntry {
         path: file_path.to_string(),
         content: content.to_string(),
@@ -452,8 +457,25 @@ fn update_read_file_state_after_write(
     };
     read_file_state.set(
         create_read_file_state_key(file_path, Some(1), None, ToolPathPlatform::Posix),
-        entry,
+        entry.clone(),
     );
+    entry
+}
+
+/// `recordReadFileStateMetadata` of write.ts and edit.ts: the entry the write left, completed
+/// at its `readAt` (`createReadFileStateMetadataFromEntry`).
+pub(crate) fn record_read_file_state_metadata(
+    context: &ToolExecutionContext,
+    entry: Option<&ReadFileStateEntry>,
+    tool: PersistedReadFileStateTool,
+) {
+    let Some(record) = &context.record_read_file_state_metadata else {
+        return;
+    };
+    let completed_at = entry.map_or_else(now_ms, |entry| entry.read_at);
+    if let Some(metadata) = create_read_file_state_metadata_from_entry(completed_at, entry, tool) {
+        record(metadata);
+    }
 }
 
 fn now_ms() -> i64 {
