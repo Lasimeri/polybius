@@ -19,9 +19,10 @@
 //! `stringify_tool_result_output`, `to_record_input` (core/src/runtime/helpers/tool-result.ts),
 //! `format_resume_result`, `format_new_session_result` (cli/src/command-center/formatters.ts),
 //! `session_selection_items` (cli/src/command-center/selections.ts), `short_id`, `format_time`
-//! (cli/src/command-center/utils.ts), `session_db_path` (bootstrap/src/app/session-store.ts
-//! `getSessionDbPath` with the env adapter's `ZCODE_` keys and file-config.adapter.ts
-//! `resolvePath`).
+//! (cli/src/command-center/utils.ts), `configured_session_db_path` (bootstrap/src/app/
+//! session-store.ts `getSessionDbPath` over lane t4's loaded configuration,
+//! `chat_config::ScreenConfig::session_db_path`, the one reader of the files and variables; the
+//! former wrapper `session_db_path` that loaded one itself is gone since the sixteenth brief).
 //!
 //! Seventh brief (lanes/t2/db_inventory_probe.ts on a real file database,
 //! lanes/t2/db_path_config_probe.ts): the usage tables (`model_usage` per model request,
@@ -97,9 +98,6 @@
 //!   result's `display`, `serialization` and read-file state to `tool_settled_with` (REQUESTS
 //!   R17b: the port's `ToolExecutionResult` does not carry them yet); a reopened session hands
 //!   the saved ones back (`RestoredTool::display`, `LoadedSession::read_file_states`);
-//! - the config files are read as strict JSON for the one key `storage.sessionDbPath` (the
-//!   original's loader also validates the rest of the file; a file it rejects for another key
-//!   is not pinned);
 //! - bare `/resume` lists the sessions as a notice (`session_list_text`): the selection panel is
 //!   not ported.
 
@@ -108,6 +106,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
+
+use crate::chat_config::ScreenConfig;
 use zc_adapters::exec::bash_shell_provider::{
     EffectiveBashShellResolveOptions, resolve_effective_bash_shell_selection,
 };
@@ -182,9 +182,6 @@ pub const SCREEN_PROVIDER_ID: &str = "polybius-endpoint";
 /// `this.config.agentName ?? "zcode-agent"`.
 const AGENT_NAME: &str = "zcode-agent";
 
-/// `DefaultConfig.storage.sessionDbPath` (contracts/src/config/index.ts).
-pub const DEFAULT_SESSION_DB_PATH: &str = "~/.zcodium/cli/db/db.sqlite";
-
 /// cli/src/run.ts: both options given.
 pub const RESUME_CONTINUE_CONFLICT: &str = "--resume and --continue cannot be used together.";
 
@@ -219,115 +216,38 @@ fn now_ms() -> i64 {
 // The data root
 // ---------------------------------------------------------------------------------------------
 
-/// `getSessionDbPath(createConfig({ env, workingDirectory }))`: `ZCODE_SESSION_DB_PATH` or
-/// `ZCODE_SESSION_DB` (the one later in the environment wins, as the env adapter walks
-/// `Object.entries(env)`; set but empty: the default), else `storage.sessionDbPath` of the
-/// project config files above `cwd`, else of `<home>/.zcodium/cli/config.json`, else
-/// `~/.zcodium/cli/db/db.sqlite`; `~/` is the home directory, any other
-/// relative path is resolved against `cwd` (`resolvePath`). `vars` is the environment in its
-/// order (`std::env::vars()`); `home` is the home directory (`os.homedir()`).
-pub fn session_db_path(
-    vars: &[(String, String)],
-    home: Option<&str>,
-    cwd: &str,
+/// `os.homedir()` failing (no `HOME`, no passwd entry): the session database path starts with
+/// `~/`, or `chat_mcp` cannot name the user file.
+pub const HOMEDIR_FAILURE: &str =
+    "A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)";
+
+/// The session database path of the screen's loaded configuration (R-CFG-15):
+/// `ScreenConfig::session_db_path` (`getSessionDbPath(createConfig({ env, workingDirectory }))`:
+/// `ZCODE_SESSION_DB_PATH` or `ZCODE_SESSION_DB`, the later in the environment winning and a
+/// variable set but empty giving the default, else `storage.sessionDbPath` of the project
+/// files, else of the user file, else `~/.zcodium/cli/db/db.sqlite`; `~/` is the home
+/// directory, another relative path is resolved against the working directory), or the
+/// original's `os.homedir()` failure when the home directory is unknown (`home_known` false)
+/// and the configured path starts with `~/`. A configuration loaded with an empty home counts
+/// as unknown for a `~/` path (sixteenth brief part 3): its `~/` would be `/`, a database
+/// under `/` that the original never opens (its `os.homedir()` falls back to the passwd entry,
+/// lanes/t2/homedir_fallback_probe.ts); the caller hands the configuration that home.
+pub fn configured_session_db_path(
+    config: &ScreenConfig,
+    home_known: bool,
 ) -> Result<String, String> {
-    let mut from_env: Option<String> = None;
-    for (key, value) in vars {
-        if key == "ZCODE_SESSION_DB_PATH" || key == "ZCODE_SESSION_DB" {
-            from_env = Some(value.clone());
-        }
+    if !tilde_names_home(config.home(), home_known)
+        && config.config().storage.session_db_path.starts_with("~/")
+    {
+        return Err(HOMEDIR_FAILURE.to_string());
     }
-    // Precedence (config-factory.ts): the environment over the project config files over the
-    // user config file. A variable that is set but empty gives the default even when a file
-    // names a path (pinned: lanes/t2/db_path_config_probe.ts `user.abs+envEmpty`).
-    let configured = match from_env {
-        Some(value) => value,
-        None => project_session_db_path(cwd)
-            .or_else(|| home.and_then(user_session_db_path))
-            .unwrap_or_default(),
-    };
-    let configured = if configured.is_empty() {
-        DEFAULT_SESSION_DB_PATH
-    } else {
-        configured.as_str()
-    };
-    if let Some(rest) = configured.strip_prefix("~/") {
-        let home = home.ok_or_else(|| {
-            "A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)"
-                .to_string()
-        })?;
-        return Ok(posix_normalize(&format!("{home}/{rest}")));
-    }
-    if configured.starts_with('/') {
-        Ok(posix_normalize(configured))
-    } else {
-        Ok(posix_normalize(&format!("{cwd}/{configured}")))
-    }
+    Ok(config.session_db_path())
 }
 
-/// `storage.sessionDbPath` of one config file: a non-empty string in strict JSON (an absent
-/// or unreadable file, a comment, another type and "" count as not set, as the original's
-/// loader drops them without failing).
-fn config_file_session_db_path(path: &std::path::Path) -> Option<String> {
-    let text = std::fs::read_to_string(path).ok()?;
-    let value: Value = serde_json::from_str(&text).ok()?;
-    value
-        .get("storage")?
-        .get("sessionDbPath")?
-        .as_str()
-        .filter(|path| !path.is_empty())
-        .map(str::to_string)
-}
-
-/// The user config file `~/.zcodium/cli/config.json` (`getDefaultConfigPath`).
-fn user_session_db_path(home: &str) -> Option<String> {
-    config_file_session_db_path(&std::path::Path::new(home).join(".zcodium/cli/config.json"))
-}
-
-/// The project config files (shared/src/workspace-hook-config.ts
-/// `discoverWorkspaceHookConfigPaths`): from the nearest directory above `start` that holds a
-/// `.git` entry (else `start` alone) down to `start`, each directory's `zcode.json` then
-/// `.zcode/config.json`; the last file that sets the key wins.
-fn project_session_db_path(start: &str) -> Option<String> {
-    let start = std::path::Path::new(start);
-    let mut chain: Vec<&std::path::Path> = Vec::new();
-    let mut current = Some(start);
-    let mut rooted = false;
-    while let Some(directory) = current {
-        chain.push(directory);
-        if directory.join(".git").exists() {
-            rooted = true;
-            break;
-        }
-        current = directory.parent();
-    }
-    if !rooted {
-        chain = vec![start];
-    }
-    let mut found = None;
-    for directory in chain.iter().rev() {
-        for file in ["zcode.json", ".zcode/config.json"] {
-            if let Some(path) = config_file_session_db_path(&directory.join(file)) {
-                found = Some(path);
-            }
-        }
-    }
-    found
-}
-
-/// Node's `path.resolve` / `path.join` normalisation of an absolute POSIX path.
-fn posix_normalize(path: &str) -> String {
-    let mut parts: Vec<&str> = Vec::new();
-    for segment in path.split('/') {
-        match segment {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            other => parts.push(other),
-        }
-    }
-    format!("/{}", parts.join("/"))
+/// Whether `~/` of a configuration loaded with the home `home` names a home directory: the
+/// caller knows one and the configuration was not loaded with an empty home.
+fn tilde_names_home(home: &str, home_known: bool) -> bool {
+    home_known && !home.is_empty()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -5400,6 +5320,7 @@ mod tests {
     //! the probe's test model. Ids and times are masked as the probes mask them. Every database
     //! is a scratch file beside the test executable.
     use super::*;
+    use crate::chat_config::ScreenConfigInputs;
     use zc_contracts::tools::todo::{TodoPriority, TodoStatus};
     use zc_core::tool::types::ToolExecutionError;
 
@@ -5626,24 +5547,52 @@ mod tests {
         turn.turn_ended(TurnOutcome::Completed).unwrap();
     }
 
+    /// The database path the screen asks for: the configuration loaded for `vars`, `home` and
+    /// `cwd` (`ScreenConfig::load`), then [`configured_session_db_path`].
+    fn db_path(
+        vars: &[(String, String)],
+        home: &str,
+        home_known: bool,
+        cwd: &str,
+    ) -> Result<String, String> {
+        let config = ScreenConfig::load(&ScreenConfigInputs {
+            home: home.to_string(),
+            working_directory: cwd.to_string(),
+            env: vars.to_vec(),
+            ..ScreenConfigInputs::default()
+        });
+        configured_session_db_path(&config, home_known)
+    }
+
     #[test]
     fn the_data_root_is_the_originals() {
-        // session_cases_probe.ts / session_rows_probe.ts "dbpath" lines, home and cwd injected.
+        // session_cases_probe.ts / session_rows_probe.ts "dbpath" lines, home and cwd injected
+        // (there /h/me and /c/wd; here a scratch home and a scratch working directory whose root
+        // holds `.git`, so that no file outside the scratch tree is looked for).
+        let root = scratch_root("dataroot");
+        let (home, wd) = (root.join("home"), root.join("wd"));
+        for dir in [&home, &wd, &root.join(".git")] {
+            std::fs::create_dir_all(dir).expect("scratch tree");
+        }
+        let (h, c) = (
+            home.to_string_lossy().into_owned(),
+            wd.to_string_lossy().into_owned(),
+        );
         let vars = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
             pairs
                 .iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect()
         };
-        let path = |pairs: &[(&str, &str)]| session_db_path(&vars(pairs), Some("/h/me"), "/c/wd");
-        assert_eq!(path(&[]).unwrap(), "/h/me/.zcodium/cli/db/db.sqlite");
+        let path = |pairs: &[(&str, &str)]| db_path(&vars(pairs), &h, true, &c);
+        assert_eq!(path(&[]).unwrap(), format!("{h}/.zcodium/cli/db/db.sqlite"));
         assert_eq!(
             path(&[("ZCODE_SESSION_DB_PATH", "~/alt/a.sqlite")]).unwrap(),
-            "/h/me/alt/a.sqlite"
+            format!("{h}/alt/a.sqlite")
         );
         assert_eq!(
             path(&[("ZCODE_SESSION_DB", "rel/b.sqlite")]).unwrap(),
-            "/c/wd/rel/b.sqlite"
+            format!("{c}/rel/b.sqlite")
         );
         assert_eq!(
             path(&[
@@ -5651,7 +5600,7 @@ mod tests {
                 ("ZCODE_SESSION_DB", "rel/d.sqlite")
             ])
             .unwrap(),
-            "/c/wd/rel/d.sqlite"
+            format!("{c}/rel/d.sqlite")
         );
         assert_eq!(
             path(&[
@@ -5663,16 +5612,21 @@ mod tests {
         );
         assert_eq!(
             path(&[("ZCODE_SESSION_DB_PATH", ""), ("HOME", "/x")]).unwrap(),
-            "/h/me/.zcodium/cli/db/db.sqlite"
+            format!("{h}/.zcodium/cli/db/db.sqlite")
         );
         assert_eq!(
-            session_db_path(&[], None, "/c").unwrap_err(),
+            db_path(&[], &h, false, &c).unwrap_err(),
             "A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)"
         );
         assert_eq!(
-            session_db_path(&vars(&[("ZCODE_SESSION_DB", "x.sqlite")]), None, "/c").unwrap(),
-            "/c/x.sqlite"
+            db_path(&vars(&[("ZCODE_SESSION_DB", "x.sqlite")]), &h, false, &c).unwrap(),
+            format!("{c}/x.sqlite")
         );
+        // A configuration loaded with an empty home never names a database under `/` (part 3
+        // of the sixteenth brief; loading one here would itself look for files under `/`).
+        assert!(tilde_names_home(&h, true));
+        assert!(!tilde_names_home(&h, false));
+        assert!(!tilde_names_home("", true));
     }
 
     #[test]
@@ -6810,7 +6764,7 @@ mod tests {
                 .iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect();
-            session_db_path(&vars, Some(&home_s), &work_s).unwrap()
+            db_path(&vars, &home_s, true, &work_s).unwrap()
         };
         let user = |value: &str| format!(r#"{{"storage":{{"sessionDbPath":{value}}}}}"#);
         let default = format!("{home_s}/.zcodium/cli/db/db.sqlite");
@@ -6947,8 +6901,151 @@ mod tests {
         for (name, user_text, project_text, env, expected) in cases {
             set(user_text.as_deref(), project_text.as_deref());
             assert_eq!(path(&env), expected, "case {name}");
+            // R-CFG-15: the same path straight from the loaded configuration.
+            let config = ScreenConfig::load(&ScreenConfigInputs {
+                home: home_s.clone(),
+                working_directory: work_s.clone(),
+                env: env
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect(),
+                ..ScreenConfigInputs::default()
+            });
+            assert_eq!(
+                config.session_db_path(),
+                expected,
+                "case {name} (ScreenConfig)"
+            );
         }
         set(None, None);
+    }
+
+    /// R-CFG-15: the path from the loaded configuration (`ScreenConfig::load` and
+    /// `session_db_path`, and `configured_session_db_path`) on the cases where the former own reader (strict JSON
+    /// for the one key, the last file naming it) differed from the original, pinned by
+    /// lanes/t2/config_reader_probe.ts phase S with the original's `getSessionDbPath` (printout
+    /// lanes/t2/scratch/cfg-out/1796190346789.txt): s1 a user file invalid elsewhere is dropped
+    /// (the default; the own reader took its path), s2 a project file invalid elsewhere is
+    /// dropped (the user's path; the own reader took the project's), s5 a later project `storage`
+    /// object without the key replaces the earlier one (the default; the own reader kept the
+    /// earlier path). s3, s4 (blank and padded variables: a relative path) and s6 agreed.
+    #[test]
+    fn the_database_path_comes_from_the_loaded_configuration() {
+        let root = std::path::PathBuf::from(scratch_db("dbpath-cfg").trim_end_matches(".sqlite"));
+        // (label, user file, project files, environment, expected path; <H> home, <C> case root)
+        type Case<'a> = (
+            &'a str,
+            Option<&'a str>,
+            Vec<(&'a str, &'a str)>,
+            Vec<(&'a str, &'a str)>,
+            &'a str,
+        );
+        let cases: Vec<Case> = vec![
+            (
+                "s1-user-invalid-elsewhere",
+                Some(r#"{"ui":{"theme":5},"storage":{"sessionDbPath":"/abs/u.sqlite"}}"#),
+                vec![],
+                vec![],
+                "<H>/.zcodium/cli/db/db.sqlite",
+            ),
+            (
+                "s2-project-invalid-elsewhere",
+                Some(r#"{"storage":{"sessionDbPath":"/abs/u.sqlite"}}"#),
+                vec![(
+                    "repo/zcode.json",
+                    r#"{"permission":{"mode":"bogus"},"storage":{"sessionDbPath":"/abs/p.sqlite"}}"#,
+                )],
+                vec![],
+                "/abs/u.sqlite",
+            ),
+            (
+                "s3-env-blank",
+                None,
+                vec![],
+                vec![("ZCODE_SESSION_DB_PATH", "  ")],
+                "<C>/repo/sub/  ",
+            ),
+            (
+                "s4-env-padded",
+                None,
+                vec![],
+                vec![("ZCODE_SESSION_DB_PATH", "  /abs/e.sqlite  ")],
+                "<C>/repo/sub/  /abs/e.sqlite  ",
+            ),
+            (
+                "s5-later-storage-without-key",
+                None,
+                vec![
+                    (
+                        "repo/zcode.json",
+                        r#"{"storage":{"sessionDbPath":"/abs/r.sqlite"}}"#,
+                    ),
+                    ("repo/sub/zcode.json", r#"{"storage":{"dir":"/abs/dir"}}"#),
+                ],
+                vec![],
+                "<H>/.zcodium/cli/db/db.sqlite",
+            ),
+            (
+                "s6-user-number-project-abs",
+                Some(r#"{"storage":{"sessionDbPath":5}}"#),
+                vec![(
+                    "repo/zcode.json",
+                    r#"{"storage":{"sessionDbPath":"/abs/p.sqlite"}}"#,
+                )],
+                vec![],
+                "/abs/p.sqlite",
+            ),
+        ];
+        let mut matched = 0;
+        for (label, user, project, env, expected) in cases {
+            let dir = root.join(label);
+            let home = dir.join("home");
+            let work = dir.join("repo/sub");
+            for directory in [
+                home.join(".zcodium/cli"),
+                dir.join("repo/.git"),
+                work.clone(),
+            ] {
+                std::fs::create_dir_all(directory).expect("scratch tree");
+            }
+            if let Some(user) = user {
+                std::fs::write(home.join(".zcodium/cli/config.json"), user).expect("user file");
+            }
+            for (path, body) in &project {
+                std::fs::write(dir.join(path), body).expect("project file");
+            }
+            let vars: Vec<(String, String)> = env
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+            let (home_s, work_s) = (
+                home.to_string_lossy().into_owned(),
+                work.to_string_lossy().into_owned(),
+            );
+            let expected = expected
+                .replace("<H>", &home_s)
+                .replace("<C>", &dir.to_string_lossy());
+            let config = ScreenConfig::load(&ScreenConfigInputs {
+                home: home_s.clone(),
+                working_directory: work_s.clone(),
+                env: vars.clone(),
+                ..ScreenConfigInputs::default()
+            });
+            assert_eq!(config.session_db_path(), expected, "{label}");
+            assert_eq!(
+                configured_session_db_path(&config, true),
+                Ok(expected.clone()),
+                "{label}"
+            );
+            // An unknown home fails only for a `~/` path (s1, s5: the default).
+            assert_eq!(
+                configured_session_db_path(&config, false).is_err(),
+                label.starts_with("s1") || label.starts_with("s5"),
+                "{label}"
+            );
+            matched += 1;
+        }
+        assert_eq!(matched, 6);
     }
 
     #[test]

@@ -7,6 +7,10 @@ This repository is a Rust port of ZCodium (https://github.com/ZCodium-project/ZC
   with the upstream notices in `NOTICE.md`.
 - Code translated from ZCodium's own changes, and the new code written for this port, is under
   the MIT License (`LICENSE`).
+- `crates/polybius/src/zcode_builtin.json` is ZCodium's own built-in provider release
+  (`config/provider/zcode-builtin.json`), byte for byte, under the licences of its origin as
+  above. It is data: provider names, addresses and model rules. This program contacts none of
+  them unless a user stored a key for a provider and selected one of its models.
 - Third-party crates under `vendor/` keep their own licences; each crate directory carries them.
 
 ## Third-party code translated or embedded by this port

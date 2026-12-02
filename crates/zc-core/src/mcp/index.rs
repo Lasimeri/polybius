@@ -16,7 +16,10 @@
 //!   handler: the call's token is cancelled after the entry's timeout with the reason
 //!   `Error: Tool execution timed out after <ms>ms` (what the server receives in
 //!   `notifications/cancelled`), and the call fails with `Tool execution timed out after
-//!   <ms>ms`, the text the original's model reads.
+//!   <ms>ms`, the text the original's model reads. The timer is armed on the entry's clock
+//!   before the port is called; with a `SystemClock` it sits on zc-rt's process-wide timer
+//!   queue, the queue the adapter's request timeout of the same length is armed on later, so
+//!   the executor's timer always runs first (zc-adapters mcp/timeout.rs).
 //! - The result budget (result-serialization.ts, not ported) is applied by
 //!   [`serialize_mcp_tool_result`], which the entry's model formatter uses: the entry's
 //!   `truncate` budget of 50,000 model bytes, head kept, the original's suffix.

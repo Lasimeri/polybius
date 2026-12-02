@@ -1,5 +1,100 @@
 # Lane t3 requests (files lane t3 does not own)
 
+## 2026-12-02 (BRIEF-22 part 3: profiles on a configured provider, `/model` and `/effort`)
+
+R-T3-CFG-4 (lane t4: `crates/polybius/src/chat_config.rs`) the provider label of `/model`'s
+list. The original lists each registry model as `- <provider>/<model> (<model>; <providerLabel>)`
+with `providerLabel = provider.providerName ?? provider.providerId` (`toModelOption`,
+bootstrap/src/app/provider-registry-selection.ts:184; pinned by `lanes/t3/model_command_probe.ts`
+case `two`: a legacy provider with `name: "Main server"` lists `- main/p1 (p1; Main server)`).
+`ScreenConfig::registry_models()` gives ids only, so the screen prints the provider id
+(`chat::model_options`, `ModelOption::provider_label`): right for a provider without a name (the
+llama example), wrong for a named one. Wanted: `ScreenConfig::provider_label(&self, provider_id:
+&str) -> Option<String>` returning the registry provider's `provider_name` (or a label field in
+`registry_models`). Lane t3 then sets `provider_label` from it, and the test
+`configured_start::model_and_effort_switch_a_configured_session_and_save_the_selection` asserts
+the probe's `- main/p1 (p1; Main server)` line (today it leaves that line out).
+
+## 2026-12-02 (BRIEF-21 part 2: feature switches, network, theme and locale, instruction files)
+
+R-T3-CFG-2 (lane t4: `crates/polybius/src/chat_config.rs`) whether a configuration layer set
+`modelStream.idleTimeoutMs`. The loaded port is built from the merged JSON at the System scope
+(`config_factory.rs` line 376, as the original's `createConfigPort(merged)`), so no key keeps the
+layer it came from. The screen applies the stream idle limit only when a file sets it (the
+default 600,000 ms is not applied: the screen had no idle limit before the configuration, and
+the user's long prompts can keep a server silent for minutes). Today `chat::endpoint_network`
+applies it when the value differs from 600,000, so a file stating exactly 600,000 is missed.
+Wanted: `ScreenConfig::model_stream_idle_timeout_set(&self) -> bool` (true when the user or a
+project file names `modelStream.idleTimeoutMs` with a valid value and no later layer replaced it),
+in the manner of `sources().user.has_ui_locale`. The screen then calls it instead of the
+comparison.
+
+R-T3-CFG-3 (lane t4: `crates/polybius/src/chat_config.rs`) the file `/locale` writes. The
+original's session `setLocale` (bootstrap `session-facade.ts` line 742) writes
+`getLocaleConfigPath(configResult)` (`locale-selection.ts`): the project file that declares
+`ui.locale` (`sources.project.ui_locale_path` when `has_ui_locale`), else the user file.
+`ScreenConfig::save_locale` always writes the user file (`get_default_config_path(home)`), so a
+project that sets `ui.locale` keeps its value after `/locale` while the original would change it
+there. Wanted: `save_locale` writes `getLocaleConfigPath`'s file (the screen's call stays
+`config.save_locale(locale)`; the answer's `Config: <path>` then names that file). Not pinned
+by a probe of lane t3 (code read); lane t4's probe can pin it.
+
+R-T3-NET-1 (lane t2: `crates/polybius/src/chat_compact.rs`) the compaction request's transport.
+Since BRIEF-21 part 2 `chat_client::Endpoint` carries `network: EndpointNetwork` (the configured
+stream idle limit, proxy and extra trust roots); every turn, title and WebFetch model request
+builds its client with `endpoint.network.client_options(streamed)`. `chat_compact.rs` line ~1310
+still builds `Client::new(ClientOptions { idle_timeout: None, .. })`. Wanted: the summary
+request's client from `self.endpoint.network.client_options(true)` (the summary is streamed:
+the configured idle limit applies; without a configuration all of it is empty and nothing
+changes), and, for the original's text on a stall, the transport wrapped in
+`chat_client::StallWatch { inner, stalled }` with the failure replaced by
+`endpoint.network.stalled_text()` when `stalled` is set (as `chat_agent::run_step` does).
+
+## 2026-12-01 (BRIEF-20 part 1: the screen starts from the loaded configuration)
+
+R-T3-CFG-1 (whoever owns `crates/polybius/src/chat_compact.rs`) the compaction summary request
+of a configured model. `EndpointSummaryModel::language_model` builds its provider from
+`endpoint.base_url` / `endpoint.api_key` only. Since BRIEF-20 `chat_client::Endpoint` also
+carries the user's declared `headers` and the model's `reasoning` rule. Wanted, as every turn
+request now does (`chat_agent::run_step`): `headers: self.endpoint.provider_headers()` in the
+`OpenAICompatibleProviderSettings`, and the transport wrapped by
+`self.endpoint.option_map_fetch(fetch, budget)?` with the request's output budget
+(`request.max_output_tokens`, else `endpoint.max_output_tokens`, else 32,000), so that the
+summary request carries the model's level fields as the original's model port does (pin with a
+probe of the original's compaction request for a configured model before changing). For the
+screen's own endpoint both are empty: nothing changes there.
+
+R-T2-CFG-2 is DONE on lane t3's side (tell lane t2): `ChatSession::start_mcp_from(config, env)`
+calls `McpServers::from_config`, `chat::open_start_store` calls
+`chat_store::configured_session_db_path(&config, home_known)`. The wrapper `McpServers::load` is
+still used by `ChatSession::start_mcp(home, env)` (the MCP tests in approval.rs) and by
+`McpLaunch::start` when no configuration was given; `chat_store::session_db_path` has no caller
+in lane t3's files any more.
+
+## 2026-12-01 (BRIEF-17: custom agent profiles)
+
+R-PROF-1 (lane t4: `crates/zc-adapters/src/config`, `crates/polybius/src/chat_config.rs`) a
+profile's model is `provider/model` (`thoughtLevel` adds a reasoning level). The screen sends
+the model id to its one endpoint and ignores the provider and the level. To resolve them as the
+original does (`resolveSubagentSelection` with the registry's `resolveEffectiveModelSelection`,
+then a model factory per provider) lane t3 needs from the loaded configuration: (a) a resolver
+`fn(ModelSelection) -> EffectiveModelSelectionResult` (zc-shared types: the selection or its
+issue, `provider-not-found`, `model-not-found`, `reasoning-level-missing`, ...); (b) for a
+resolved selection, the endpoint (base URL, key, API format) and the request model id, so that
+a child can run on another provider than its parent; (c) the parent session's own selection
+(`provider/model`) instead of the screen's fixed provider id `polybius`. Also (d) the resolved
+`storage.dir` (the screen reads profiles under `ZCODE_STORAGE_DIR` or `~/.zcodium` now, the
+original under the configuration's `storage.dir`). zc-core
+`runtime::helpers::subagent_selection::resolve_subagent_selection` already takes the resolver.
+
+R-PROF-2 (coordinator, optional) the CLI's profile loader (`bootstrap/src/subagents.ts`
+`loadZCodeAgentProfiles`, `runtime-subagents/index.ts`) is ported into lane t3's
+`crates/zc-core/src/subagent/profile.rs` (`load_zcode_agent_profiles`), because polybius does not
+depend on zc-bootstrap and `crates/zc-bootstrap/src/subagents.rs` (a one-line skeleton) is not
+lane t3's file. When that file is given to a lane, the loader belongs there; the pinned test is
+`subagent::profile::tests::the_loader_reads_the_directories_the_original_reads`
+(lanes/t3/profile_probe.ts `L.*`).
+
 ## 2026-12-01 (BRIEF-15: MCP on the screen)
 
 R-MCP-1 (lane t2: zc-core `mcp/index.rs` and/or zc-adapters `mcp/index.rs`) the executor's

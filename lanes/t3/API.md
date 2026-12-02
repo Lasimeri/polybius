@@ -214,6 +214,30 @@ pub trait ApprovalPrompter: Send + Sync {
   `chat_agent::run_subagent_message_turn` / `spawn_subagent_message_turn`
   (`TurnInput::SubagentMessage`, `Item::SubagentMessage(text)`: model-only, not drawn; a saved
   session must keep it in its place, R21). `chat::install_notice_wake` wakes for both queues.
+- Stage 4 part 1 (BRIEF-17, profiles): `ChatSession::with_agent_profiles(storage_root)` (off by
+  default: built-ins only; the screen passes `chat_session::default_agent_storage_root()`,
+  tests a scratch root), `load_agent_profiles()` (also run by `reset`, i.e. `/new`, `/clear`,
+  `/resume`, `/fork`), `agent_definitions()` (what the listing, compaction and the subagent port
+  use), `agent_profile_notices()` (one `Agent profile diagnostic: <message>` per file the load
+  could not take; `chat::session_command` `/new` and `chat::reopen_session` add them as dim
+  notices, the screen's start too). Fields `agent_storage_root`, `agent_profiles` (a child shares
+  its parent's). `chat_agent::TurnInput::CoordinatorInput` (a child's turn: first reminders
+  after the prompt). zc-core: `subagent::profile::load_zcode_agent_profiles`,
+  `runtime::methods::subagent::{resolve_subagent_permission_mode,
+  resolve_subagent_execution_state, resolve_subagent_tool_allowlist, FilteredSkillPort}`,
+  `runtime::helpers::subagent_selection::resolve_subagent_selection`,
+  `subagent::runner::resolve_allowed_tools`.
+- Stage 4 part 2 (BRIEF-19, the child view): `SubagentChange::{Prompt, Event}` (no `Eq`),
+  `chat_subagent::RELAY_THREAD` (`polybius-subagent-relay <agent id>`, joined when the child's
+  turn returns); `Conversation::child_transcripts` (agent id -> `Conversation`),
+  `chat_state::show_child_results`; `Ui::child_view: Option<chat_view::ChildView>`,
+  `Ui::subagents_ended_open`, `chat_view::{click_target, ClickTarget, subagent_order,
+  subagent_status_label, CHILD_TRANSCRIPT, CHILD_HEADER, SIDEBAR}`; `chat::{child_view_key,
+  ChildViewKey, open_child_view, apply_click_target, agents_command, AGENTS_LIST_HEADING,
+  AGENTS_LIST_HINT}`; `reopen_session` fills `Conversation::subagents` from
+  `ScreenStore::child_sessions`. `SubagentRowStatus::Lost`. The screen's tool row turns running
+  on the executor's `tool_call_started` (emitted by `ChatTools::execute` after the permission,
+  through the call's event emitter), not before `execute`.
 - R20 (BRIEF-10 part 2): `ChatTools::offered_metadata()` (the usage rows' tool facts);
   `ToolOutcome::permission: Vec<chat_store::ToolPermissionStep>` (written by the turn loop before
   `tool_settled`); `chat::InputHistory` (`new(store, directory)`, `record(session_id, text,

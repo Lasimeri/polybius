@@ -9,8 +9,31 @@
 //!
 //! One thread owns the terminal and all state; every turn runs on its own thread and reports
 //! through a mailbox (`chat_client::NetEvent`).
+//!
+//! The start (BRIEF-20): `run` loads lane t4's one configuration value (`chat_config::
+//! ScreenConfig`: the original's files and variables, the screen's options last; never writes)
+//! and `open_screen` starts from it: the endpoint and model ([`configure_options`]: the screen's
+//! own endpoint as before for `--base-url`, `--model`, the `POLYBIUS_*` variables or no
+//! configured model; else the configured model's endpoint, headers, reasoning rule, window and
+//! output budget; a configuration that cannot run fails every turn with `Model creation
+//! failed`), every notice of the configuration as a dim row, the permission defaults, the memory
+//! switch, the MCP servers and the session database of the same value. Deliberate differences:
+//! a configured provider is never asked for its model list (the model and window are the
+//! declaration's), so its requests carry no llama.cpp statistics fields, as the original's never
+//! do; `--yolo` stays the screen's switch on top of the start mode and is no configuration
+//! layer (see [`screen_config_inputs`]).
+//!
+//! `/model` and `/effort` (R-CFG-13, [`configured_model_command`]): on a configured model they
+//! answer as the original's handlers, switch the session's endpoint and save the selection; on
+//! the screen's own endpoint `/model` is the screen's as before. Deliberate differences: nothing
+//! is written at start (the original writes its legacy import into the personal file when its
+//! app starts, so the screen's first save writes import and selection at once); the list names a
+//! provider by its id (the original by its `providerName`: REQUESTS R-T3-CFG-4); a model of an
+//! API format the screen does not speak is refused with the screen's own text; the sidebar's
+//! `model` row and the input box's footer show `provider/model (level)` of a configured session.
 
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -26,7 +49,10 @@ use zc_term::widgets::scroll::ScrollState;
 use zc_term::widgets::textarea::{Outcome, TextArea, TextAreaStyles};
 
 use zc_aisdk::prompt::ModelMessage;
-use zc_contracts::interfaces::context_source_port::ResolvedUserInstructions;
+use zc_contracts::config::{UiLocale, UiThemePreference};
+use zc_contracts::interfaces::context_source_port::{
+    ResolvedUserInstructions, UserInstructionsOptions,
+};
 use zc_contracts::interfaces::runtime_input_presentation::RuntimeInputPresentation;
 use zc_contracts::interfaces::session_port::CollaborationMode;
 use zc_core::system_reminder::incoming_message::format_incoming_message;
@@ -42,23 +68,35 @@ use crate::chat_agent::{
 };
 use crate::chat_approval::{self, ApprovalEvent, ScreenPrompter};
 use crate::chat_client::{
-    CompactionEvent, Endpoint, NetEvent, Sampling, TurnEnd, fetch_models, spawn_models,
+    CompactionEvent, Endpoint, EndpointNetwork, ModelInfo, NetEvent, Sampling, TurnEnd,
+    fetch_models, spawn_models,
 };
 use crate::chat_compact;
 use crate::chat_compact::{AUTO_COMPACT_DEFAULT, AutoCompact};
+use crate::chat_config::{self, ScreenCommandLine, ScreenConfig, ScreenConfigInputs, ScreenModel};
 use crate::chat_home;
 use crate::chat_mcp;
 use crate::chat_memory::Memory;
-use crate::chat_parts::ReminderPart;
-use crate::chat_session::{self, ChatSession, PrefixInput, QueuedTicket, TitleTransport};
+use crate::chat_parts::{PartKind, ReminderPart};
+use crate::chat_session::{
+    self, ChatSession, PrefixInput, QueuedTicket, SessionFeatures, TitleTransport,
+};
 use crate::chat_state::{Conversation, Item};
 use crate::chat_store::{self, LoadedSession, QueuedPromptEnd, ScreenStore, TurnOutcome};
+use crate::chat_subagent::{SubagentRow, SubagentRowStatus};
 use crate::chat_tools::ChatTools;
 use crate::chat_view::{
-    COMMANDS, Frame, GLOW_LETTERS, SPINNER_FRAME_MS, SPINNER_FRAMES, SuggestAction, TRANSCRIPT, Ui,
-    build, metrics, panel_content_width, screen_mode_label, suggestion_action, thought_row_at,
+    CHILD_TRANSCRIPT, COMMANDS, ChildView, ClickTarget, Frame, GLOW_LETTERS, InstructionFile,
+    SPINNER_FRAME_MS, SPINNER_FRAMES, SuggestAction, TRANSCRIPT, Ui, build, click_target, metrics,
+    panel_content_width, screen_mode_label, subagent_order, subagent_status_label,
+    suggestion_action, thought_row_at,
 };
 use zc_contracts::interfaces::input_history_port::InputHistoryKind;
+use zc_contracts::interfaces::session_store_port::SessionLastOutcome;
+use zc_contracts::skills::index::SkillPort;
+use zc_core::permission::service::PermissionConfig;
+use zc_provider::config::provider_config::ProviderApiType;
+use zc_shared::runtime_env::EnvRecord;
 use zc_tui::app_compact_timeline::compact_command_from_text;
 
 /// The endpoint used when neither the flag nor the environment names one: the one the build
@@ -113,6 +151,465 @@ pub struct ChatOptions {
     /// automatic compaction setting for this run; it wins over the project's stored setting and
     /// is not stored. `None`: the stored one, else 95.
     pub auto_compact: Option<AutoCompact>,
+    /// What was typed, apart from what it resolved to (the configuration's layers, R-CFG-5).
+    pub typed: TypedOptions,
+}
+
+/// The options the configuration's layers need as typed (R-CFG-5): `parse_args` folds
+/// `POLYBIUS_BASE_URL` and the build's default URL into [`ChatOptions::endpoint`], the
+/// configuration must know whether `--base-url` / `--model` were given at all.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TypedOptions {
+    /// `--base-url`.
+    pub base_url: Option<String>,
+    /// `--model`.
+    pub model: Option<String>,
+    /// `POLYBIUS_MODE`, parsed.
+    pub env_mode: Option<CollaborationMode>,
+    /// `--mode`, parsed.
+    pub mode: Option<CollaborationMode>,
+    /// `--theme` as typed (R-CFG-10: without it the configuration's `ui.theme` decides).
+    pub theme: Option<String>,
+    /// The locale the environment names (`LC_ALL`, `LC_MESSAGES`, `LANG`, `LANGUAGE`, as the
+    /// original's `detectLocale` reads them), when it is a supported one: what `auto` means.
+    pub detected_locale: Option<&'static str>,
+}
+
+/// The locales `/locale` offers (`CONFIGURABLE_LOCALES` of handlers/locale.ts).
+pub const CONFIGURABLE_LOCALES: [&str; 4] = ["auto", "en-US", "zh-CN", "fa-IR"];
+
+/// i18n's `normalizeLocale`: the supported locale a locale text names (encoding and modifier
+/// cut off, `_` read as `-`; `C` and `POSIX` name none; any `en`, `zh`, `fa` tag maps to the
+/// supported one of its language).
+fn normalize_locale(value: &str) -> Option<&'static str> {
+    let trimmed = value.trim_matches(zc_json::number::is_js_whitespace);
+    let base = trimmed.split('.').next().unwrap_or_default();
+    let tag = base.split('@').next().unwrap_or_default().replace('_', "-");
+    let lower = tag.to_lowercase();
+    if tag.is_empty() || lower == "c" || lower == "posix" {
+        return None;
+    }
+    if let Some(exact) = CONFIGURABLE_LOCALES[1..]
+        .iter()
+        .find(|supported| **supported == tag)
+    {
+        return Some(exact);
+    }
+    let language = |code: &str| lower == code || lower.starts_with(&format!("{code}-"));
+    [("en", "en-US"), ("zh", "zh-CN"), ("fa", "fa-IR")]
+        .iter()
+        .find(|(code, _)| language(code))
+        .map(|(_, locale)| *locale)
+}
+
+/// i18n's `detectLocale` over the environment (the runtime's `Intl` locale, the original's last
+/// candidate, has no counterpart here): the first supported locale of `LC_ALL`, `LC_MESSAGES`,
+/// `LANG`, then each entry of `LANGUAGE` (a `:` list).
+pub fn detect_locale(env: impl Fn(&str) -> Option<String>) -> Option<&'static str> {
+    let mut candidates: Vec<String> = Vec::new();
+    for key in ["LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"] {
+        let Some(value) = env(key).filter(|value| !value.is_empty()) else {
+            continue;
+        };
+        let value = value
+            .trim_matches(zc_json::number::is_js_whitespace)
+            .to_string();
+        if value.is_empty() {
+            continue;
+        }
+        if key == "LANGUAGE" {
+            candidates.extend(
+                value
+                    .split(':')
+                    .map(|part| part.trim_matches(zc_json::number::is_js_whitespace))
+                    .filter(|part| !part.is_empty())
+                    .map(str::to_string),
+            );
+        } else {
+            candidates.push(value);
+        }
+    }
+    candidates
+        .iter()
+        .find_map(|candidate| normalize_locale(candidate))
+}
+
+/// i18n's `resolveLocale`: the locale `setting` means (`auto`: the detected one), `en-US` by
+/// default.
+pub fn effective_locale(setting: UiLocale, detected: Option<&str>) -> &'static str {
+    let candidate = match setting {
+        UiLocale::Auto => detected,
+        other => Some(ui_locale_tag(other)),
+    };
+    candidate.and_then(normalize_locale).unwrap_or("en-US")
+}
+
+/// The tag of a UI locale setting.
+pub fn ui_locale_tag(locale: UiLocale) -> &'static str {
+    match locale {
+        UiLocale::EnUs => "en-US",
+        UiLocale::ZhCn => "zh-CN",
+        UiLocale::FaIr => "fa-IR",
+        UiLocale::Auto => "auto",
+    }
+}
+
+/// R-CFG-10: the screen is English only; a locale the configuration (or `/locale`) makes the
+/// effective one is noted once (the screen's own text).
+pub fn locale_notice(locale: &str) -> Option<String> {
+    (locale != "en-US")
+        .then(|| format!("config: the UI locale is {locale}; this screen is shown in English only"))
+}
+
+/// The `/locale` command (cli/src/command-center/handlers/locale.ts, texts pinned by
+/// `lanes/t3/config_screen_probe.ts` part L): without an argument (or `status`, `list`) the
+/// current locale and the ones on offer; an unsupported one is refused; a supported one is saved
+/// into the user file through the loaded configuration ([`ScreenConfig::save_locale`], the
+/// original's `updateUiLocaleInFileConfig`) and becomes `current` (`auto`: the detected locale,
+/// else `en-US`); a failed save keeps `current`.
+pub fn locale_command(
+    config: &ScreenConfig,
+    current: &mut String,
+    detected: Option<&str>,
+    args: &str,
+) -> String {
+    let available = CONFIGURABLE_LOCALES.join(", ");
+    if args.is_empty() || args == "status" || args == "list" {
+        return format!(
+            "Current locale: {current}.\nAvailable locales: {available}.\nUse /locale <locale> to switch and persist the UI locale."
+        );
+    }
+    let requested = args.trim_matches(zc_json::number::is_js_whitespace);
+    let setting = match requested {
+        "auto" => UiLocale::Auto,
+        "en-US" => UiLocale::EnUs,
+        "zh-CN" => UiLocale::ZhCn,
+        "fa-IR" => UiLocale::FaIr,
+        _ => return format!("Unsupported locale: {args}. Available locales: {available}."),
+    };
+    match config.save_locale(setting) {
+        Ok(saved) => {
+            let locale = effective_locale(setting, detected);
+            *current = locale.to_string();
+            let effective = if requested == locale {
+                format!("Locale switched to {locale}.")
+            } else {
+                format!("Locale set to {requested}; effective locale is {locale}.")
+            };
+            format!("{effective}\nConfig: {}", saved.path)
+        }
+        Err(message) => format!("Unable to switch locale: {message}"),
+    }
+}
+
+/// One selectable model of the configuration's registry, as the original's `toModelOption`
+/// (bootstrap/src/app/provider-registry-selection.ts) gives it to `/model`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelOption {
+    /// The provider id.
+    pub provider_id: String,
+    /// The model id (also the original's `label`).
+    pub model_id: String,
+    /// The provider's label (`providerName ?? providerId`; the screen has the id only:
+    /// REQUESTS R-T3-CFG-4).
+    pub provider_label: String,
+    /// The published reasoning levels (`optionSpecs.reasoningLevel.values`).
+    pub levels: Vec<String>,
+}
+
+impl ModelOption {
+    /// `provider/model`.
+    pub fn reference(&self) -> String {
+        format!("{}/{}", self.provider_id, self.model_id)
+    }
+
+    /// The catalog's default level: the last published one (`reasoning.values.at(-1)`).
+    pub fn default_level(&self) -> Option<&str> {
+        self.levels.last().map(String::as_str)
+    }
+}
+
+/// R-CFG-13: the configuration's selectable models in the registry's order.
+pub fn model_options(config: &ScreenConfig) -> Vec<ModelOption> {
+    let mut options = Vec::new();
+    for (provider_id, models) in config.registry_models() {
+        for model_id in models {
+            let selection = zc_shared::model_selection::ModelSelection {
+                provider_id: provider_id.clone(),
+                model_id: model_id.clone(),
+                options: None,
+            };
+            let levels = config
+                .endpoint_for(&selection)
+                .and_then(|endpoint| endpoint.reasoning)
+                .map(|rule| rule.levels)
+                .unwrap_or_default();
+            options.push(ModelOption {
+                provider_label: provider_id.clone(),
+                provider_id: provider_id.clone(),
+                model_id,
+                levels,
+            });
+        }
+    }
+    options
+}
+
+/// R-CFG-13: the session runs on a model of the configuration's registry (not the screen's own
+/// endpoint, not refused): `/model` and `/effort` then act on the registry.
+pub fn on_configured_model(options: &ChatOptions) -> bool {
+    options.endpoint.provider_id != chat_session::PROVIDER_ID && options.endpoint.refusal.is_none()
+}
+
+/// R-CFG-13: the active `provider/model (level)` of a configured session, shown by the sidebar
+/// and the input box's footer; `None` on the screen's own endpoint (they show the model id as
+/// before).
+pub fn selection_label(options: &ChatOptions) -> Option<String> {
+    if !on_configured_model(options) {
+        return None;
+    }
+    let model = options.model.as_deref().unwrap_or_default();
+    let level = options
+        .endpoint
+        .reasoning
+        .as_ref()
+        .and_then(|rule| rule.level.as_deref())
+        .map(|level| format!(" ({level})"))
+        .unwrap_or_default();
+    Some(format!("{}/{model}{level}", options.endpoint.provider_id))
+}
+
+/// The usage line of `/effort` (cli/src/command-center/handlers/effort.ts).
+const EFFORT_COMMAND_USAGE: &str = "Use /effort <level>, /variant <level>, or /effort list.";
+
+/// R-CFG-13: `/model`, `/effort` and its alias `/variant` on a configured session, as the
+/// original's handlers answer them (cli/src/command-center/handlers/model.ts and effort.ts;
+/// pinned by `lanes/t3/model_command_probe.ts`). `/model` (or `list`) lists the registry's
+/// models; `/model <provider/model[$level]>` switches to it with the given level, else the
+/// catalog's default (the last published level); `/effort` (or `list`) lists the levels;
+/// `/effort <level>` (case-insensitive) switches the level. A switch replaces the session's
+/// endpoint with the registry's (the network settings kept), shows the model's window, records
+/// the model in the session store and saves the selection as the personal file's default
+/// (`ScreenConfig::save_default_selection`, the original's `rememberCurrentModelSelection`); a
+/// failed save keeps the switch and appends the original's warning. A model of an API format the
+/// screen does not speak is refused with the screen's own notice text. On the screen's own
+/// endpoint `/effort` answers as the original does for a model without levels; `/model` is not
+/// handled here.
+pub fn configured_model_command(
+    name: &str,
+    argument: &str,
+    options: &mut ChatOptions,
+    chat: &mut Conversation,
+    session: &ChatSession,
+    config: &ScreenConfig,
+) -> String {
+    if name == "/model" {
+        return model_switch_command(argument, options, chat, session, config);
+    }
+    let levels = options
+        .endpoint
+        .reasoning
+        .as_ref()
+        .map(|rule| rule.levels.clone())
+        .unwrap_or_default();
+    if !on_configured_model(options) || levels.is_empty() {
+        return "Reasoning effort selection is not available for the current model.".to_string();
+    }
+    let current = options
+        .endpoint
+        .reasoning
+        .as_ref()
+        .and_then(|rule| rule.level.clone());
+    if argument.is_empty() || argument.to_lowercase() == "list" {
+        let mut lines = vec![
+            format!(
+                "Current reasoning effort: {}.",
+                current.as_deref().unwrap_or("not selected")
+            ),
+            "Available reasoning efforts:".to_string(),
+        ];
+        for level in &levels {
+            let mark = if current.as_deref() == Some(level) {
+                " (current)"
+            } else {
+                ""
+            };
+            lines.push(format!("- {level}{mark}"));
+        }
+        lines.push(EFFORT_COMMAND_USAGE.to_string());
+        return lines.join("\n");
+    }
+    let requested = levels
+        .iter()
+        .find(|level| *level == argument || level.to_lowercase() == argument.to_lowercase())
+        .cloned()
+        .unwrap_or_else(|| argument.to_string());
+    if !levels.contains(&requested) {
+        return format!(
+            "Unable to switch reasoning effort: Unsupported reasoning effort: {requested}. Available efforts: {}.",
+            levels.join(", ")
+        );
+    }
+    if let Some(rule) = options.endpoint.reasoning.as_mut() {
+        rule.level = Some(requested.clone());
+    }
+    let warning = remember_selection(options, config);
+    format!("Reasoning effort switched to {requested}.{warning}")
+}
+
+/// `/model` of a configured session (see [`configured_model_command`]).
+fn model_switch_command(
+    argument: &str,
+    options: &mut ChatOptions,
+    chat: &mut Conversation,
+    session: &ChatSession,
+    config: &ScreenConfig,
+) -> String {
+    let catalog = model_options(config);
+    if argument.is_empty() || argument == "list" {
+        let current = format!(
+            "Current model: {}.",
+            options
+                .model
+                .as_ref()
+                .map(|model| format!("{}/{model}", options.endpoint.provider_id))
+                .unwrap_or_else(|| "not selected".to_string())
+        );
+        if catalog.is_empty() {
+            return format!("{current}\nNo selectable models are configured.");
+        }
+        let mut lines = vec![current, "Available models:".to_string()];
+        for option in &catalog {
+            lines.push(format!(
+                "- {} ({}; {})",
+                option.reference(),
+                option.model_id,
+                option.provider_label
+            ));
+        }
+        lines.push(
+            "Use /model <provider/model> to select a model, then /effort <level> to change reasoning effort."
+                .to_string(),
+        );
+        return lines.join("\n");
+    }
+    match resolve_model_selection(argument, &catalog).and_then(|selection| {
+        let endpoint = config
+            .endpoint_for(&selection)
+            .ok_or_else(|| format!("Model is not available: {argument}"))?;
+        if endpoint.api_type != ProviderApiType::OpenaiChatCompletions {
+            let api_type = serde_json::to_value(endpoint.api_type)
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_string))
+                .unwrap_or_default();
+            return Err(format!(
+                "{}: {api_type} is not spoken by this screen yet",
+                endpoint.provider_id
+            ));
+        }
+        Ok((selection, endpoint))
+    }) {
+        Ok((selection, endpoint)) => {
+            let network = options.endpoint.network.clone();
+            options.endpoint = Endpoint {
+                network,
+                ..Endpoint::configured(&endpoint)
+            };
+            options.model = Some(selection.model_id.clone());
+            chat.model = Some(selection.model_id.clone());
+            chat.apply(NetEvent::Models(Ok(vec![ModelInfo {
+                id: selection.model_id.clone(),
+                llama_cpp: false,
+                context_window: endpoint.context_window,
+            }])));
+            session.set_server_context_window(chat.server_context_window());
+            session.record_model(&selection.model_id);
+            let level = selection
+                .options
+                .as_ref()
+                .and_then(|options| options.reasoning_level.clone())
+                .unwrap_or_default();
+            let warning = remember_selection(options, config);
+            format!(
+                "Model switched to {}/{} ({level}).{warning}",
+                selection.provider_id, selection.model_id
+            )
+        }
+        Err(message) => format!("Unable to switch model: {message}"),
+    }
+}
+
+/// `resolveTuiModelSelection`: the catalog entry named exactly `provider/model`, else the picker
+/// value (`provider/model[$level]`, `parseModelPickerValue`), checked against the catalog; the
+/// level is the requested one, else the catalog's default, and must be one the model publishes.
+pub fn resolve_model_selection(
+    argument: &str,
+    catalog: &[ModelOption],
+) -> Result<zc_shared::model_selection::ModelSelection, String> {
+    let requested = match catalog.iter().find(|option| option.reference() == argument) {
+        Some(option) => zc_shared::model_selection::ModelSelection {
+            provider_id: option.provider_id.clone(),
+            model_id: option.model_id.clone(),
+            options: None,
+        },
+        None => zc_shared::model_selection::parse_model_picker_value(argument)
+            .map_err(|error| error.to_string())?,
+    };
+    let option = catalog
+        .iter()
+        .find(|option| {
+            option.provider_id == requested.provider_id && option.model_id == requested.model_id
+        })
+        .ok_or_else(|| format!("Model is not available: {argument}"))?;
+    let level = requested
+        .options
+        .as_ref()
+        .and_then(|options| options.reasoning_level.clone())
+        .or_else(|| option.default_level().map(str::to_string))
+        .filter(|level| option.levels.contains(level))
+        .ok_or_else(|| {
+            let levels = option.levels.join(", ");
+            format!(
+                "Select a supported reasoning effort: {}",
+                if levels.is_empty() {
+                    "none available"
+                } else {
+                    &levels
+                }
+            )
+        })?;
+    Ok(zc_shared::model_selection::ModelSelection {
+        provider_id: requested.provider_id,
+        model_id: requested.model_id,
+        options: Some(zc_shared::model_selection::ModelSelectionOptions {
+            reasoning_level: Some(level),
+        }),
+    })
+}
+
+/// `rememberCurrentModelSelection` (cli/src/command-center/model-selection.ts): the session's
+/// model and level saved as the personal file's default selection; the switch stands either
+/// way, a failure is the original's warning appended to the answer (`""` when saved).
+fn remember_selection(options: &ChatOptions, config: &ScreenConfig) -> String {
+    let level = options
+        .endpoint
+        .reasoning
+        .as_ref()
+        .and_then(|rule| rule.level.clone());
+    let (Some(model_id), Some(level)) = (options.model.clone(), level) else {
+        return chat_config::selection_save_warning(chat_config::SELECTION_INCOMPLETE_MESSAGE);
+    };
+    let selection = zc_shared::model_selection::ModelSelection {
+        provider_id: options.endpoint.provider_id.clone(),
+        model_id,
+        options: Some(zc_shared::model_selection::ModelSelectionOptions {
+            reasoning_level: Some(level),
+        }),
+    };
+    match config.save_default_selection(Some(&selection)) {
+        Ok(_) => String::new(),
+        Err(message) => chat_config::selection_save_warning(&message),
+    }
 }
 
 /// `--resume` or `--continue` with saving switched off (the screen's own text).
@@ -324,7 +821,7 @@ pub fn turn_prefix(
     model: &str,
     tool_names: Vec<String>,
 ) -> Vec<ModelMessage> {
-    let instructions = turn_instructions(chat, home_path);
+    let instructions = turn_instructions(chat, home_path, session);
     let custom = match (&chat.system, &chat.system_label) {
         (Some(text), None) => Some(text.as_str()),
         _ => None,
@@ -341,15 +838,83 @@ pub fn turn_prefix(
 }
 
 /// The user's instructions of a turn: the home file's text with its path, when the instructions
-/// came from that file (a custom system prompt is no instruction file).
+/// came from that file (a custom system prompt is no instruction file), then the original's
+/// instruction files the session read at its start (R-CFG-11: `~/.zcodium/AGENTS.md`, the
+/// nearest project `AGENTS.md`), a file the home file already is left out, merged as the
+/// original merges its sources (`mergeInstructionSources`). The original's files do not depend
+/// on the custom system prompt, as in the original (its request user context is built either
+/// way).
 pub fn turn_instructions(
     chat: &Conversation,
     home_path: Option<&std::path::Path>,
+    session: &ChatSession,
 ) -> Option<ResolvedUserInstructions> {
-    match (&chat.system, home_path, &chat.system_label) {
+    let home = match (&chat.system, home_path, &chat.system_label) {
         (Some(text), Some(path), Some(_)) => Some(chat_session::home_instructions(path, text)),
         _ => None,
+    };
+    let Some(files) = &session.instruction_files else {
+        return home;
+    };
+    let mut sources = home.and_then(|home| home.sources).unwrap_or_default();
+    for source in files.sources.iter().flatten() {
+        let path = zc_adapters::context::resolve(&source.file_path);
+        if !sources
+            .iter()
+            .any(|kept| zc_adapters::context::resolve(&kept.file_path) == path)
+        {
+            sources.push(source.clone());
+        }
     }
+    zc_adapters::context::merge_instruction_sources(sources)
+}
+
+/// BRIEF-22 step 0: the original's instruction files a turn sends besides the screen's home
+/// file, for the sidebar: the sources [`turn_instructions`] adds after the home file (a file the
+/// home file already is left out), without a source the request renders as nothing (its body
+/// trims to empty, `build_instruction_source_content`). Each is named relative to the start
+/// directory when it lies there and that directory is not the home, with `~/` under `home`, else
+/// by its whole path.
+pub fn sent_instruction_files(
+    chat: &Conversation,
+    home_path: Option<&std::path::Path>,
+    session: &ChatSession,
+    home: &str,
+) -> Vec<InstructionFile> {
+    let Some(files) = &session.instruction_files else {
+        return Vec::new();
+    };
+    let home_file = match (&chat.system, home_path, &chat.system_label) {
+        (Some(_), Some(path), Some(_)) => Some(zc_adapters::context::resolve(path)),
+        _ => None,
+    };
+    let start = session.working_directory.as_str();
+    let label = |file_path: &str| {
+        let path = Path::new(file_path);
+        let under = |root: &str| {
+            (!root.is_empty())
+                .then(|| path.strip_prefix(root).ok())
+                .flatten()
+        };
+        match (under(start).filter(|_| start != home), under(home)) {
+            (Some(relative), _) => relative.display().to_string(),
+            (None, Some(relative)) => format!("~/{}", relative.display()),
+            (None, None) => file_path.to_string(),
+        }
+    };
+    files
+        .sources
+        .iter()
+        .flatten()
+        .filter(|source| source.truncated || !source.content.trim().is_empty())
+        .filter(|source| {
+            home_file.as_ref() != Some(&zc_adapters::context::resolve(&source.file_path))
+        })
+        .map(|source| InstructionFile {
+            label: label(&source.file_path),
+            chars: source.content.chars().count() as u64,
+        })
+        .collect()
 }
 
 /// The usage text of the subcommand.
@@ -385,10 +950,13 @@ pub fn parse_args(
     let mut home_file = true;
     let mut thinking_shown = false;
     let mut mode_given = false;
+    let mut typed = TypedOptions::default();
     let mut mode = match set("POLYBIUS_MODE") {
         Some(value) => {
             mode_given = true;
-            parse_mode(&value)?
+            let parsed = parse_mode(&value)?;
+            typed.env_mode = Some(parsed);
+            parsed
         }
         None => CollaborationMode::Build,
     };
@@ -419,8 +987,14 @@ pub fn parse_args(
                 .ok_or_else(|| format!("{flag} needs a value\n{USAGE}"))
         };
         match flag.as_str() {
-            "--base-url" => base_url = value()?,
-            "--model" => model = Some(value()?),
+            "--base-url" => {
+                base_url = value()?;
+                typed.base_url = Some(base_url.clone());
+            }
+            "--model" => {
+                model = Some(value()?);
+                typed.model = model.clone();
+            }
             "--system" => system = Some(value()?),
             "--temperature" => sampling.temperature = Some(number(flag, &value()?)?),
             "--top-p" => sampling.top_p = Some(number(flag, &value()?)?),
@@ -433,6 +1007,7 @@ pub fn parse_args(
             }
             "--theme" => {
                 let name = value()?;
+                typed.theme = Some(name.clone());
                 light = match name.as_str() {
                     "light" => true,
                     "dark" => false,
@@ -449,6 +1024,7 @@ pub fn parse_args(
             }
             "--mode" => {
                 mode = parse_mode(&value()?)?;
+                typed.mode = Some(mode);
                 mode_given = true;
             }
             "--yolo" => yolo = true,
@@ -477,6 +1053,7 @@ pub fn parse_args(
     if !save && (resume.is_some() || continue_session) {
         return Err(RESUME_NEEDS_SAVE.to_string());
     }
+    typed.detected_locale = detect_locale(&env);
     Ok(ChatOptions {
         endpoint: Endpoint::new(&base_url, set("POLYBIUS_API_KEY")),
         model,
@@ -495,6 +1072,7 @@ pub fn parse_args(
         save,
         context_window,
         auto_compact,
+        typed,
     })
 }
 
@@ -615,11 +1193,18 @@ pub fn reopen_session(
 ) -> String {
     chat.clear();
     session.reopen(&loaded.info.id);
+    // BRIEF-17: the profiles were loaded again; what could not be loaded is shown.
+    for notice in session.agent_profile_notices() {
+        chat.notice(notice, false);
+    }
     let tools = ChatTools::new(session.clone());
     chat.restore(&loaded.items, &loaded.compactions, |call| {
         tools.new_call(call)
     });
     chat.todos = loaded.todos.clone();
+    // BRIEF-19: the session's subagents, ended, for the sidebar and the child view (whose
+    // transcript is loaded when it opens).
+    chat.subagents = saved_subagents(chat, session, &loaded.info.id);
     if let Some((mode, plan_enabled)) = loaded.mode {
         session.restore_mode(mode, plan_enabled);
     }
@@ -667,6 +1252,10 @@ pub fn session_command(
                 chat_store::format_new_session_result(&session.session_id),
                 false,
             );
+            // BRIEF-17: the new session loaded the agent profiles again.
+            for notice in session.agent_profile_notices() {
+                chat.notice(notice, false);
+            }
         }
         "/resume" | "/continue" => {
             let Some(store) = session.store.clone() else {
@@ -708,6 +1297,215 @@ pub fn session_command(
         _ => return false,
     }
     true
+}
+
+/// The prefix of a subagent's child session id (`sess_subagent_<agentId>`,
+/// `ScreenStore::child_session_id`).
+const CHILD_SESSION_PREFIX: &str = "sess_subagent_";
+
+/// The subagent type an Agent call without `subagent_type` starts (the tool's default).
+const DEFAULT_SUBAGENT_TYPE: &str = "general-purpose";
+
+/// The subagents of the reopened session `parent` (BRIEF-19, the original's directory of a
+/// resumed session: `Ended (1)`, its item `Inspect notes` / `general-purpose \u{b7} completed`):
+/// every saved child session of the parent (`ScreenStore::child_sessions`, oldest first), named
+/// by the restored Agent call whose result carries its agent id (description and type), its
+/// state from the child's last outcome (completed, error: failed, interrupted: cancelled, none:
+/// lost).
+fn saved_subagents(chat: &Conversation, session: &ChatSession, parent: &str) -> Vec<SubagentRow> {
+    let Some(store) = &session.store else {
+        return Vec::new();
+    };
+    let Ok(children) = store.child_sessions(parent) else {
+        return Vec::new();
+    };
+    let calls: Vec<&crate::chat_parts::ToolCall> = chat
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Reply(reply) => Some(reply.parts.parts.iter()),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|part| match &part.kind {
+            PartKind::Tool(call) if call.view.tool_name == "Agent" => Some(call.as_ref()),
+            _ => None,
+        })
+        .collect();
+    children
+        .iter()
+        .filter_map(|info| {
+            let agent_id = info.id.strip_prefix(CHILD_SESSION_PREFIX)?;
+            let call = calls.iter().find(|call| {
+                call.result
+                    .as_ref()
+                    .is_some_and(|result| result.content.contains(agent_id))
+            });
+            let field = |name: &str| {
+                call.and_then(|call| call.input[name].as_str())
+                    .map(str::to_string)
+            };
+            Some(SubagentRow {
+                agent_id: agent_id.to_string(),
+                agent_type: field("subagent_type")
+                    .unwrap_or_else(|| DEFAULT_SUBAGENT_TYPE.to_string()),
+                description: field("description").unwrap_or_else(|| info.title.clone()),
+                status: match info.last_outcome {
+                    Some(SessionLastOutcome::Completed) => SubagentRowStatus::Completed,
+                    Some(SessionLastOutcome::Error) => SubagentRowStatus::Failed,
+                    Some(SessionLastOutcome::Interrupted) => SubagentRowStatus::Cancelled,
+                    None => SubagentRowStatus::Lost,
+                },
+            })
+        })
+        .collect()
+}
+
+/// What a key did while a subagent's view is open ([`child_view_key`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChildViewKey {
+    /// Escape: the view closed; the main view is as it was.
+    Closed,
+    /// The view took it: a scroll key, the sidebar switch (F4), or a key it drops (typed text,
+    /// Enter, every other key; Ctrl+C and Ctrl+Y, which copy the original's selection: the
+    /// screen draws no selection of its own, so nothing is copied and nothing quits).
+    Taken,
+    /// F2, the screen's mouse switch: the screen does it.
+    MouseSwitch,
+}
+
+/// The keys of the open child view (BRIEF-19, app-keyboard.ts `readOnlyView`, checked before
+/// the approval panel's): Escape returns; up, down, page up, page down, home and end scroll the
+/// view; the sidebar switch works; every other key is taken and dropped. `None` while no view is
+/// open.
+pub fn child_view_key(ui: &mut Ui, key: &KeyEvent) -> Option<ChildViewKey> {
+    let view = ui.child_view.as_mut()?;
+    Some(match key.code {
+        KeyCode::Esc => {
+            ui.child_view = None;
+            ChildViewKey::Closed
+        }
+        KeyCode::F(2) => ChildViewKey::MouseSwitch,
+        KeyCode::F(4) => {
+            ui.sidebar = !ui.sidebar;
+            ChildViewKey::Taken
+        }
+        _ => {
+            view.scroll.handle_key(key);
+            ChildViewKey::Taken
+        }
+    })
+}
+
+/// Opens the read-only view of the subagent `agent_id` (a click on it in the sidebar, `/agents
+/// N`). An ended child the screen has no transcript of (a reopened session's) is loaded from the
+/// store: its saved turns restored as a reopened session's, its saved answer included (the
+/// original shows none under a model that does not stream: the coordinator's accepted
+/// deviation). A failed load shows its error and the Retry row.
+pub fn open_child_view(
+    chat: &mut Conversation,
+    session: &ChatSession,
+    ui: &mut Ui,
+    agent_id: &str,
+) {
+    let mut view = ChildView::new(agent_id);
+    view.error = load_child_transcript(chat, session, agent_id).err();
+    ui.child_view = Some(view);
+}
+
+fn load_child_transcript(
+    chat: &mut Conversation,
+    session: &ChatSession,
+    agent_id: &str,
+) -> Result<(), String> {
+    // A running child's rows come from its relay (its prompt may still be on the way).
+    let ended = chat
+        .subagents
+        .iter()
+        .any(|row| row.agent_id == agent_id && row.status != SubagentRowStatus::Running);
+    if chat.child_transcripts.contains_key(agent_id) || !ended {
+        return Ok(());
+    }
+    let Some(store) = &session.store else {
+        return Ok(());
+    };
+    let loaded = store.load(&ScreenStore::child_session_id(agent_id))?;
+    let tools = ChatTools::new(session.clone());
+    let mut child = Conversation::new(chat.model.clone(), None);
+    child.restore(&loaded.items, &loaded.compactions, |call| {
+        tools.new_call(call)
+    });
+    crate::chat_state::show_child_results(&mut child);
+    chat.child_transcripts.insert(agent_id.to_string(), child);
+    Ok(())
+}
+
+/// Does what a click on `target` ([`click_target`]) does.
+pub fn apply_click_target(
+    target: ClickTarget,
+    chat: &mut Conversation,
+    session: &ChatSession,
+    ui: &mut Ui,
+) {
+    match target {
+        ClickTarget::Subagent(agent_id) => open_child_view(chat, session, ui, &agent_id),
+        ClickTarget::EndedToggle => ui.subagents_ended_open = !ui.subagents_ended_open,
+        ClickTarget::Back | ClickTarget::PendingMain => ui.child_view = None,
+        ClickTarget::Retry => {
+            if let Some(agent_id) = ui.child_view.as_ref().map(|view| view.agent_id.clone()) {
+                open_child_view(chat, session, ui, &agent_id);
+            }
+        }
+    }
+}
+
+/// The first line of the `/agents` list.
+pub const AGENTS_LIST_HEADING: &str = "Subagents of this session (running first):";
+
+/// The last line of the `/agents` list.
+pub const AGENTS_LIST_HINT: &str = "/agents N opens one read-only; esc returns.";
+
+/// `/agents` and `/agents N` (BRIEF-19, the coordinator's answer 3: the keyboard route to the
+/// child view, which the original opens by a mouse click only): the session's subagents in the
+/// sidebar's order (running, then ended) with numbers, or the view of number `N`. `Some(text)`
+/// is the answer for the transcript; `None` when a view opened.
+pub fn agents_command(
+    argument: &str,
+    chat: &mut Conversation,
+    session: &ChatSession,
+    ui: &mut Ui,
+) -> Option<String> {
+    let order: Vec<SubagentRow> = subagent_order(chat).into_iter().cloned().collect();
+    if argument.is_empty() {
+        if order.is_empty() {
+            return Some(default_tui_copy().sidebar.subagents.empty.to_string());
+        }
+        let mut text = AGENTS_LIST_HEADING.to_string();
+        for (index, row) in order.iter().enumerate() {
+            text.push_str(&format!(
+                "\n  {}. {} ({}, {})",
+                index + 1,
+                row.description,
+                row.agent_type,
+                subagent_status_label(row.status)
+            ));
+        }
+        text.push('\n');
+        text.push_str(AGENTS_LIST_HINT);
+        return Some(text);
+    }
+    let chosen = argument
+        .parse::<usize>()
+        .ok()
+        .and_then(|number| number.checked_sub(1))
+        .and_then(|index| order.get(index));
+    match chosen {
+        Some(row) => {
+            open_child_view(chat, session, ui, &row.agent_id);
+            None
+        }
+        None => Some(format!("No subagent {argument}: /agents lists them.")),
+    }
 }
 
 /// `/mcp [list|status|connect <server>|disconnect <server>]` (R26 item 5; cli command-center
@@ -1174,13 +1972,446 @@ fn number(flag: &str, text: &str) -> Result<f64, String> {
 
 /// The instruction file of the home directory, when it is to be sent: no custom system prompt
 /// was given and the lookup is not switched off.
-fn home_system(options: &ChatOptions) -> Result<Option<chat_home::HomeFile>, String> {
+fn home_system(
+    options: &ChatOptions,
+    home: Option<&Path>,
+) -> Result<Option<chat_home::HomeFile>, String> {
     if !options.home_file || options.system.is_some() {
         return Ok(None);
     }
-    match chat_home::home_dir() {
-        Some(home) => chat_home::load(&home),
+    match home {
+        Some(home) => chat_home::load(home),
         None => Ok(None),
+    }
+}
+
+/// R-CFG-5: what [`ScreenConfig::load`] reads for the screen started with `options` in
+/// `working_directory`: the home, the environment, and the options the user typed (`--base-url`
+/// and `--model` only when typed; `POLYBIUS_BASE_URL`, `POLYBIUS_MODEL`, `POLYBIUS_API_KEY` are
+/// read by the configuration itself from `env`), with the bundled provider release.
+///
+/// `--yolo` is the screen's own switch on top of the start mode (the original has no such
+/// option), so it is not given as a mode: as `--mode guarded` it would replace the files'
+/// whole `permission` object (the original's replacement quirk) and turn the mode the switch
+/// returns to into guarded.
+pub fn screen_config_inputs(
+    options: &ChatOptions,
+    home: &str,
+    working_directory: &str,
+    env: Vec<(String, String)>,
+) -> ScreenConfigInputs {
+    ScreenConfigInputs {
+        home: home.to_string(),
+        working_directory: working_directory.to_string(),
+        env,
+        command_line: ScreenCommandLine {
+            env_mode: options.typed.env_mode,
+            mode: options.typed.mode,
+            base_url: options.typed.base_url.clone(),
+            model: options.typed.model.clone(),
+        },
+        builtin_release: None,
+    }
+}
+
+/// What the screen reads from the machine at its start besides its options: the loaded
+/// configuration and the parts that touch the user's home, given from outside so that a test
+/// opens the same screen on a scratch home ([`open_screen`]).
+pub struct ScreenInputs {
+    /// The loaded configuration ([`ScreenConfig::load`] of [`screen_config_inputs`]).
+    pub config: ScreenConfig,
+    /// The home directory whose `CLAUDE.md` / `AGENTS.md` is the instruction file.
+    pub home: Option<PathBuf>,
+    /// The session's start directory.
+    pub working_directory: String,
+    /// Starts the built-in memory when the options and the configuration leave it on (the
+    /// screen: `Memory::start`; a test: a scratch store or none).
+    pub start_memory: Box<dyn FnOnce() -> Memory>,
+    /// The skill port (the screen: the adapters' default skill roots; `None`: off).
+    pub skills: Option<Arc<dyn SkillPort>>,
+    /// The root of the agent profiles (`None`: the two built-in agents only).
+    pub agent_storage_root: Option<PathBuf>,
+    /// The environment the MCP servers inherit; their declarations are the configuration's
+    /// (`None`: MCP off).
+    pub mcp: Option<EnvRecord>,
+}
+
+/// The screen's state before its first draw ([`open_screen`]).
+pub struct ScreenStart {
+    /// The options with what the configuration decided (endpoint, model, start mode).
+    pub options: ChatOptions,
+    /// The conversation: the start notices, a reopened session.
+    pub chat: Conversation,
+    /// The session.
+    pub session: ChatSession,
+    /// The screen's state besides the conversation.
+    pub ui: Ui,
+    /// Where the instruction file came from.
+    pub home_path: Option<PathBuf>,
+    /// Ask the endpoint for its models (the screen's own endpoint only).
+    pub list_models: bool,
+    /// The loaded configuration (`/locale` saves through it).
+    pub config: Arc<ScreenConfig>,
+    /// The effective UI locale (`/locale` shows and switches it).
+    pub locale: String,
+}
+
+/// Opens the screen's state from `options`, the machine's `inputs` and the start store (the
+/// session database and the session `--resume` / `--continue` reopens): the instruction file,
+/// the memory, the session with its skills, agent profiles, store, start mode, windows and
+/// automatic compaction, the notices, the reopened conversation, the MCP servers.
+pub fn open_screen(
+    options: ChatOptions,
+    inputs: ScreenInputs,
+    start: StartStore,
+    tx: &Sender<NetEvent>,
+) -> ScreenStart {
+    let ScreenInputs {
+        config,
+        home,
+        working_directory,
+        start_memory,
+        skills,
+        agent_storage_root,
+        mcp,
+    } = inputs;
+    let config = Arc::new(config);
+    let mut options = options;
+    // R-CFG-6: the configuration's notices first, in order, then the screen's decisions on it.
+    let mut start_notices: Vec<String> = config.notices().to_vec();
+    let configured = configure_options(&mut options, &config);
+    // R-CFG-9: the model requests' idle limit, proxy and trust roots.
+    let (network, network_notice) = endpoint_network(&config);
+    options.endpoint.network = network;
+    start_notices.extend(network_notice);
+    // R-CFG-10: `ui.theme` when `--theme` was not typed (`auto`: the screen's dark default);
+    // the screen is English only, another effective locale is noted.
+    if options.typed.theme.is_none() {
+        options.light = config.config().ui.theme == UiThemePreference::Light;
+    }
+    let locale = effective_locale(config.config().ui.locale, options.typed.detected_locale);
+    start_notices.extend(locale_notice(locale));
+    let mut chat = Conversation::new(options.model.clone(), options.system.clone());
+    match &configured {
+        ConfiguredModel::Own => {}
+        ConfiguredModel::Configured(model) => {
+            chat.apply(NetEvent::Models(Ok(vec![model.clone()])));
+        }
+        ConfiguredModel::Refused { notice } => {
+            start_notices.extend(notice.iter().cloned());
+            chat.refusal = Some(chat_config::MODEL_CREATION_FAILED_MESSAGE.to_string());
+        }
+    }
+    let mut home_path = None;
+    match home_system(&options, home.as_deref()) {
+        Ok(Some(file)) => {
+            chat.system = Some(file.text);
+            chat.system_label = Some(file.label);
+            home_path = Some(file.path);
+        }
+        Ok(None) => {}
+        Err(reason) => chat.notice(reason, true),
+    }
+    // The memory switch (BRIEF-20): off when a configuration file sets `features.memory` or
+    // `memory.use` to false (a default never turns it off), with the configuration's notice.
+    let memory = if !options.memory {
+        Memory::off("turned off at start")
+    } else if let Some(notice) = config.memory_off_notice() {
+        start_notices.push(notice);
+        Memory::off("turned off in the configuration")
+    } else {
+        start_memory()
+    };
+    // A saved session's first prompt gets a generated title from the screen's endpoint.
+    // R-CFG-7: the configuration's permission object feeds the permission service.
+    // R-CFG-8: the feature switches; R-CFG-9: WebFetch's timeout, proxy and trust roots;
+    // R-CFG-11: the original's instruction files, read once as the original reads them.
+    let features = session_features(&config);
+    let mut session = ChatSession::new(&working_directory)
+        .with_memory(memory)
+        .with_permission_config(permission_config(&config))
+        .with_titles(TitleTransport::Turn)
+        .with_features(features)
+        .with_web_fetch_network(&config.config().network)
+        .with_instruction_files(instruction_files(&config, &working_directory))
+        .with_config(config.clone());
+    // The skills of the user's home and the project (ZCodium's default skill roots), unless
+    // the configuration turns skills off (no skill port: no Skill tool, no listing).
+    if let Some(skills) = skills.filter(|_| features.skill) {
+        session = session.with_skills(skills);
+    }
+    // BRIEF-17: the agent profiles of the user's storage root and the project.
+    if let Some(root) = agent_storage_root {
+        session = session.with_agent_profiles(root);
+    }
+    if start.loaded.is_none() {
+        for notice in &start_notices {
+            chat.notice(notice.clone(), false);
+        }
+        for notice in session.agent_profile_notices() {
+            chat.notice(notice, false);
+        }
+    }
+    if let Some(store) = start.store {
+        session = session.with_store(store);
+    }
+    if let Some(notice) = start.notice {
+        chat.notice(notice, true);
+    }
+    apply_start_mode(&session, &options);
+    // R23b: `--context-window` wins over the server's window (sidebar, meter, compaction).
+    chat.context_window_option = options.context_window;
+    session.set_context_window_option(options.context_window);
+    apply_start_auto_compact(&mut chat, &session, &options);
+    install_notice_wake(&session, tx);
+    let tools = ChatTools::new(session.clone()).names();
+    // `--resume` / `--continue`: the saved conversation, before the first draw.
+    if let Some(loaded) = &start.loaded {
+        let text = reopen_session(&mut chat, &mut session, loaded);
+        // The reopen replaced the conversation: the start notices follow its own.
+        for notice in &start_notices {
+            chat.notice(notice.clone(), false);
+        }
+        chat.notice(text, false);
+    }
+    // R26 item 1: the MCP servers of the user's file and the project's files (decision O1),
+    // after a reopen so that they start once; they connect on their own threads and the
+    // first request waits for them. R-T2-CFG-2: the declarations of the loaded configuration,
+    // whose invalid ones are among its notices (shown above).
+    if let Some(env) = mcp {
+        for notice in session.start_mcp_from(config.clone(), env) {
+            chat.notice(notice, false);
+        }
+    }
+    let ui = Ui {
+        show_reasoning: options.thinking_shown,
+        tools,
+        instruction_files: sent_instruction_files(
+            &chat,
+            home_path.as_deref(),
+            &session,
+            config.home(),
+        ),
+        selection: selection_label(&options),
+        ..Ui::default()
+    };
+    let list_models = options.endpoint.lists_models();
+    ScreenStart {
+        options,
+        chat,
+        session,
+        ui,
+        home_path,
+        list_models,
+        config,
+        locale: locale.to_string(),
+    }
+}
+
+/// R-CFG-12: the storage root of the agent profiles, the original's `resolvePath(config.storage.
+/// dir)` (`ScreenConfig::try_storage_dir`): `ZCODE_STORAGE_DIR`, a file's `storage.dir`, else
+/// `~/.zcodium`. `None` when that is a `~/` path and the process has no home (R-CFG-22): the
+/// session then knows the built-in agents only.
+pub fn agent_storage_root(config: &ScreenConfig) -> Option<PathBuf> {
+    config.try_storage_dir().ok().map(PathBuf::from)
+}
+
+/// R-CFG-5 and R-CFG-22: the configuration of a start with `home` (`zc_libs::fsx::home_dir`:
+/// `HOME`, else the passwd entry). Without any home it loads with
+/// `ScreenConfig::load_without_home`: no file under a home is read, and the original's failure
+/// text for the user file (`chat_config::NO_HOME_FAILURE`) is among its notices, which the screen
+/// shows as dim rows at the start.
+pub fn load_screen_config(
+    options: &ChatOptions,
+    home: Option<&str>,
+    working_directory: &str,
+    env: Vec<(String, String)>,
+) -> ScreenConfig {
+    let inputs = screen_config_inputs(options, home.unwrap_or_default(), working_directory, env);
+    match home {
+        Some(_) => ScreenConfig::load(&inputs),
+        None => ScreenConfig::load_without_home(&inputs),
+    }
+}
+
+/// R-CFG-8: the feature switches of the loaded configuration the session's tools follow
+/// (`features.skill` and `skills.enabled` both, as the original's `createZCodeApp`).
+pub fn session_features(config: &ScreenConfig) -> SessionFeatures {
+    let runtime = config.config();
+    SessionFeatures {
+        subagent: runtime.features.subagent,
+        skill: runtime.features.skill && runtime.skills.enabled,
+    }
+}
+
+/// R-CFG-11: the original's instruction files for a session started in `working_directory`
+/// (`zc_adapters::context::resolve_user_instructions` with the configuration's home: its
+/// `.zcodium/AGENTS.md`, then the nearest `AGENTS.md` up to the project root). Read failures
+/// are left out, as the original only logs them.
+pub fn instruction_files(
+    config: &ScreenConfig,
+    working_directory: &str,
+) -> Option<ResolvedUserInstructions> {
+    let mut env = EnvRecord::new();
+    if !config.home().is_empty() {
+        env.insert("HOME".to_string(), config.home().to_string());
+    }
+    let mut diagnostics = Vec::new();
+    zc_adapters::context::resolve_user_instructions(
+        &UserInstructionsOptions {
+            working_directory: working_directory.to_string(),
+            project_root: None,
+            priority_files: None,
+            max_bytes: None,
+        },
+        &mut diagnostics,
+        &env,
+    )
+}
+
+/// R-CFG-9: the model requests' network settings of the loaded configuration: the stream idle
+/// limit only when a file or a variable states `modelStream.idleTimeoutMs` (R-CFG-19:
+/// `ScreenConfig::model_stream_idle_timeout_set`, so a stated 600,000 ms is applied while the
+/// original's default of 600,000 ms is not: the screen had no idle limit before), the proxy
+/// settings, and the extra trust roots of `network.caCertFile` (a file that cannot be read or
+/// holds no certificate is a notice and is not used).
+pub fn endpoint_network(config: &ScreenConfig) -> (EndpointNetwork, Option<String>) {
+    let runtime = config.config();
+    let idle = runtime.model_stream.idle_timeout_ms;
+    let idle_timeout_ms = config
+        .model_stream_idle_timeout_set()
+        .then(|| u64::try_from(idle).ok())
+        .flatten()
+        .filter(|ms| *ms > 0);
+    let network = &runtime.network;
+    let (ca_certificates, notice) = match &network.ca_cert_file {
+        None => (None, None),
+        Some(path) => match std::fs::read(path)
+            .map_err(|error| error.to_string())
+            .and_then(|pem| {
+                zc_net::tls::TlsConfig::new(Some(&pem))
+                    .map(|_| pem)
+                    .map_err(|error| error.to_string())
+            }) {
+            Ok(pem) => (Some(pem), None),
+            Err(error) => (
+                None,
+                Some(format!(
+                    "config: network.caCertFile {path} is not used: {error}"
+                )),
+            ),
+        },
+    };
+    (
+        EndpointNetwork {
+            idle_timeout_ms,
+            http_proxy: network.http_proxy.clone(),
+            no_proxy: network.no_proxy.clone(),
+            ca_certificates,
+        },
+        notice,
+    )
+}
+
+/// What the loaded configuration decided about the screen's model ([`configure_options`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum ConfiguredModel {
+    /// The screen's own endpoint (`--base-url`, `--model`, the variables, the build's default):
+    /// asked for its models, as before the configuration was read.
+    Own,
+    /// A configured model: its id and declared window, shown as the endpoint's one listed model
+    /// (a configured provider is never asked for a list, answer 6).
+    Configured(ModelInfo),
+    /// The configuration names models and none can run: every turn fails with
+    /// `chat_config::MODEL_CREATION_FAILED_MESSAGE` before any request; `notice` names an API
+    /// format the screen does not speak.
+    Refused {
+        /// `<provider>: <api type> is not spoken by this screen yet`.
+        notice: Option<String>,
+    },
+}
+
+/// R-CFG-5 and R-CFG-7: what the loaded configuration decides of the options. The start mode is
+/// the configuration's (`--mode` and `POLYBIUS_MODE` are its last layers, the files below them;
+/// the project's stored mode still comes before the files, `apply_start_mode`). The endpoint and
+/// model: the screen's own endpoint as before for an override or no configured model; a
+/// configured model's base URL, key, headers, reasoning rule and output budget (its window is
+/// the listed model's, and `--context-window` / `--max-tokens` still win); a refusal when the
+/// configuration cannot run or names a provider of another API format (the screen speaks chat
+/// completions only).
+pub fn configure_options(options: &mut ChatOptions, config: &ScreenConfig) -> ConfiguredModel {
+    options.mode = config.permission_mode();
+    match config.model() {
+        ScreenModel::Override(endpoint) | ScreenModel::Default(endpoint) => {
+            options.endpoint = Endpoint::new(&endpoint.base_url, endpoint.api_key.clone());
+            options.model = endpoint.model_id.clone();
+            ConfiguredModel::Own
+        }
+        ScreenModel::Configured { endpoint, .. }
+            if endpoint.api_type != ProviderApiType::OpenaiChatCompletions =>
+        {
+            let api_type = serde_json::to_value(endpoint.api_type)
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_string))
+                .unwrap_or_default();
+            options.endpoint = Endpoint::refused(chat_config::MODEL_CREATION_FAILED_MESSAGE);
+            options.model = None;
+            ConfiguredModel::Refused {
+                notice: Some(format!(
+                    "{}: {api_type} is not spoken by this screen yet",
+                    endpoint.provider_id
+                )),
+            }
+        }
+        ScreenModel::Configured { endpoint, .. } => {
+            options.endpoint = Endpoint::configured(endpoint);
+            options.model = endpoint.model_id.clone();
+            ConfiguredModel::Configured(ModelInfo {
+                id: endpoint.model_id.clone().unwrap_or_default(),
+                llama_cpp: false,
+                context_window: endpoint.context_window,
+            })
+        }
+        ScreenModel::Unusable { .. } => {
+            options.endpoint = Endpoint::refused(chat_config::MODEL_CREATION_FAILED_MESSAGE);
+            options.model = None;
+            ConfiguredModel::Refused { notice: None }
+        }
+    }
+}
+
+/// R-CFG-7: the permission service's configuration from the loaded `permission` object, as the
+/// original's `createZCodeApp` builds it.
+pub fn permission_config(config: &ScreenConfig) -> PermissionConfig {
+    let permission = &config.config().permission;
+    PermissionConfig {
+        allowed_tools: permission.allowed_tools.iter().cloned().collect(),
+        disallowed_tools: permission.disallowed_tools.iter().cloned().collect(),
+        auto_approve_high_risk: permission.auto_approve_high_risk,
+        allow_medium_risk_in_auto_mode: permission.allow_medium_risk_in_auto,
+    }
+}
+
+/// The spec of a turn the screen opens: the options' endpoint and sampling, the conversation's
+/// live statistics switch, the network transport.
+pub fn turn_spec(
+    options: &ChatOptions,
+    (turn, model, messages, tools): (u64, String, Vec<ModelMessage>, ChatTools),
+    live_stats: bool,
+    cancel: &CancelToken,
+    tx: &Sender<NetEvent>,
+) -> TurnSpec {
+    TurnSpec {
+        turn,
+        endpoint: options.endpoint.clone(),
+        model,
+        sampling: options.sampling.clone(),
+        live_stats,
+        messages,
+        tools,
+        fetch: None,
+        cancel: cancel.clone(),
+        tx: tx.clone(),
     }
 }
 
@@ -1218,14 +2449,18 @@ pub fn start_session(
 /// Opens the user's session database (the original's path and `ZCODE_` variables) unless
 /// saving is off. Only the screen calls this, never a test. A database that cannot be opened
 /// is one notice and an unsaved run, except when `--resume` or `--continue` needs it.
-fn open_start_store(options: &ChatOptions, cwd: &str) -> Result<StartStore, String> {
+fn open_start_store(
+    options: &ChatOptions,
+    config: &ScreenConfig,
+    cwd: &str,
+) -> Result<StartStore, String> {
     let mut start = StartStore::default();
     if !options.save {
         return Ok(start);
     }
-    let vars: Vec<(String, String)> = std::env::vars().collect();
-    let home = zc_libs::fsx::home_dir().map(|path| path.to_string_lossy().into_owned());
-    let opened = chat_store::session_db_path(&vars, home.as_deref(), cwd)
+    // R-T2-CFG-2: the database path of the loaded configuration.
+    let home_known = zc_libs::fsx::home_dir().is_some();
+    let opened = chat_store::configured_session_db_path(config, home_known)
         .and_then(|path| ScreenStore::open(&path));
     match opened {
         Ok(store) => {
@@ -1249,9 +2484,30 @@ fn start_directory() -> String {
 
 /// Runs the subcommand: the model check or the screen. Returns a one-line summary.
 pub fn run(options: ChatOptions) -> Result<String, String> {
+    // R-CFG-5: the one loaded configuration (never writes, no network), read before anything
+    // else: the endpoint, the model and the start mode come from it unless an option names them.
+    let working_directory = start_directory();
+    // R-T2-HOME-1: the original's `os.homedir()` (HOME when not empty, else the passwd entry),
+    // so that an unset HOME does not make the configuration look under `/`.
+    let home = zc_libs::fsx::home_dir().map(|path| path.to_string_lossy().into_owned());
+    let config = load_screen_config(
+        &options,
+        home.as_deref(),
+        &working_directory,
+        std::env::vars().collect(),
+    );
     if options.check {
+        let mut options = options;
+        if let ConfiguredModel::Refused { notice } = configure_options(&mut options, &config) {
+            let reasons: Vec<String> = config.notices().iter().cloned().chain(notice).collect();
+            return Err(format!(
+                "{}: {}",
+                chat_config::MODEL_CREATION_FAILED_MESSAGE,
+                reasons.join("; ")
+            ));
+        }
         let models = fetch_models(&options.endpoint)?;
-        let system = match home_system(&options) {
+        let system = match home_system(&options, chat_home::home_dir().as_deref()) {
             Ok(Some(file)) => format!(
                 "instructions: {} ({} characters)",
                 file.label,
@@ -1275,14 +2531,35 @@ pub fn run(options: ChatOptions) -> Result<String, String> {
     }
     // The saved session to reopen is found before the terminal opens: a missing one is the
     // original's error text on stderr and exit status 1.
-    let start = open_start_store(&options, &start_directory())?;
+    let start = open_start_store(&options, &config, &working_directory)?;
     let terminal = Terminal::open_with(&TerminalOptions {
         mouse: MouseMode::Click,
         focus_events: false,
         ..TerminalOptions::default()
     })
     .map_err(|err| format!("cannot open the terminal: {err}"))?;
-    let mut app = App::new(options, terminal, start);
+    // The machine's parts of the start: the user's memory, skill roots, agent profiles and MCP
+    // servers (a test gives scratch ones to `open_screen`). R-CFG-12: the profiles' storage root
+    // is the configuration's `storage.dir` (`ZCODE_STORAGE_DIR`, the files, else `~/.zcodium`).
+    let agent_root = agent_storage_root(&config);
+    let inputs = ScreenInputs {
+        config,
+        home: zc_libs::fsx::home_dir(),
+        working_directory,
+        start_memory: Box::new(Memory::start),
+        skills: Some(Arc::new(zc_adapters::skills::index::NodeSkillAdapter::new(
+            zc_adapters::skills::index::NodeSkillAdapterOptions::default(),
+        ))),
+        agent_storage_root: agent_root,
+        mcp: Some(std::env::vars().collect()),
+    };
+    let (tx, rx) = mailbox();
+    let opened = open_screen(options, inputs, start, &tx);
+    let list_models = opened.list_models;
+    let mut app = App::new(opened, terminal, (tx, rx));
+    if list_models {
+        spawn_models(app.options.endpoint.clone(), app.tx.clone());
+    }
     let outcome = app.run();
     // Whatever ended the loop (quit, or a terminal error): no command the screen started
     // outlives it.
@@ -1323,6 +2600,10 @@ struct App {
     session: ChatSession,
     /// Where the instruction file of the system prompt is, when it came from a file.
     home_path: Option<std::path::PathBuf>,
+    /// The loaded configuration (`/locale` saves through it).
+    config: Arc<ScreenConfig>,
+    /// The effective UI locale (`/locale`).
+    locale: String,
     /// Tool calls waiting for the user's decision; the first one is the panel.
     approvals: Vec<ApprovalPrompt>,
     /// The requester's status text while the queue is not empty.
@@ -1349,68 +2630,29 @@ struct App {
 const MCP_POLL: Duration = Duration::from_millis(1_000);
 
 impl App {
-    fn new(options: ChatOptions, terminal: Terminal, start: StartStore) -> App {
+    fn new(
+        opened: ScreenStart,
+        terminal: Terminal,
+        (tx, rx): (Sender<NetEvent>, Mailbox<NetEvent>),
+    ) -> App {
+        let ScreenStart {
+            options,
+            chat,
+            session,
+            ui,
+            home_path,
+            list_models: _,
+            config,
+            locale,
+        } = opened;
         let theme = if options.light {
             Theme::light()
         } else {
             Theme::dark()
         };
-        let (tx, rx) = mailbox();
         let composer = TextArea::new()
             .with_styles(TextAreaStyles::from_theme(&theme))
             .with_placeholder("Type a prompt");
-        let mut chat = Conversation::new(options.model.clone(), options.system.clone());
-        let mut home_path = None;
-        match home_system(&options) {
-            Ok(Some(file)) => {
-                chat.system = Some(file.text);
-                chat.system_label = Some(file.label);
-                home_path = Some(file.path);
-            }
-            Ok(None) => {}
-            Err(reason) => chat.notice(reason, true),
-        }
-        let working_directory = start_directory();
-        let thinking_shown = options.thinking_shown;
-        let memory = if options.memory {
-            Memory::start()
-        } else {
-            Memory::off("turned off at start")
-        };
-        // The skills of the user's home and the project (ZCodium's default skill roots).
-        let skills = zc_adapters::skills::index::NodeSkillAdapter::new(
-            zc_adapters::skills::index::NodeSkillAdapterOptions::default(),
-        );
-        // A saved session's first prompt gets a generated title from the screen's endpoint.
-        let mut session = ChatSession::new(&working_directory)
-            .with_memory(memory)
-            .with_skills(Arc::new(skills))
-            .with_titles(TitleTransport::Turn);
-        if let Some(store) = start.store {
-            session = session.with_store(store);
-        }
-        if let Some(notice) = start.notice {
-            chat.notice(notice, true);
-        }
-        apply_start_mode(&session, &options);
-        // R23b: `--context-window` wins over the server's window (sidebar, meter, compaction).
-        chat.context_window_option = options.context_window;
-        session.set_context_window_option(options.context_window);
-        apply_start_auto_compact(&mut chat, &session, &options);
-        install_notice_wake(&session, &tx);
-        let tools = ChatTools::new(session.clone()).names();
-        // `--resume` / `--continue`: the saved conversation, before the first draw.
-        if let Some(loaded) = &start.loaded {
-            let text = reopen_session(&mut chat, &mut session, loaded);
-            chat.notice(text, false);
-        }
-        // R26 item 1: the MCP servers of the user's file and the project's files (decision O1),
-        // after a reopen so that they start once; they connect on their own threads and the
-        // first request waits for them. An invalid declaration is one dim notice.
-        let home = std::env::var("HOME").ok();
-        for notice in session.start_mcp(home.as_deref(), std::env::vars().collect()) {
-            chat.notice(notice, false);
-        }
         App {
             options,
             terminal,
@@ -1418,11 +2660,7 @@ impl App {
             chat,
             composer,
             scroll: ScrollState::following(),
-            ui: Ui {
-                show_reasoning: thinking_shown,
-                tools,
-                ..Ui::default()
-            },
+            ui,
             tx,
             rx,
             cancel: None,
@@ -1436,6 +2674,8 @@ impl App {
             suggest_text: String::new(),
             session,
             home_path,
+            config,
+            locale,
             approvals: Vec::new(),
             approval_status: None,
             notice_due: false,
@@ -1449,7 +2689,6 @@ impl App {
     }
 
     fn run(&mut self) -> Result<String, String> {
-        spawn_models(self.options.endpoint.clone(), self.tx.clone());
         loop {
             while let Some(event) = self.rx.try_recv() {
                 match event {
@@ -1666,6 +2905,15 @@ impl App {
         // it during a turn).
         self.ui.mode = self.session.tui_mode();
         self.ui.memory = self.session.memory.status_line();
+        // BRIEF-22 step 0: `/system` can replace the home file the original's files follow.
+        self.ui.instruction_files = sent_instruction_files(
+            &self.chat,
+            self.home_path.as_deref(),
+            &self.session,
+            self.config.home(),
+        );
+        // R-CFG-13: `/model` and `/effort` change the active selection.
+        self.ui.selection = selection_label(&self.options);
         // A plan review takes the plan rows the terminal leaves it and keeps its scroll inside.
         if let Some(review) = self
             .approvals
@@ -1695,6 +2943,16 @@ impl App {
                 )
             });
         }
+        // A view whose subagent left the conversation (`/new`, `/resume`) closes.
+        if self.ui.child_view.as_ref().is_some_and(|view| {
+            !self
+                .chat
+                .subagents
+                .iter()
+                .any(|row| row.agent_id == view.agent_id)
+        }) {
+            self.ui.child_view = None;
+        }
         let host = self.options.endpoint.host().to_string();
         let tree_of = |app: &App| {
             let frame = Frame {
@@ -1719,6 +2977,16 @@ impl App {
                 tree = tree_of(self);
             }
         }
+        // The open child view's scroll position, the same way.
+        if let Some(metrics) = tree.scroll_metrics(CHILD_TRANSCRIPT)
+            && let Some(view) = self.ui.child_view.as_mut()
+        {
+            let before = view.scroll.offset();
+            view.scroll.apply_metrics(metrics);
+            if view.scroll.offset() != before {
+                tree = tree_of(self);
+            }
+        }
         self.transcript_rect = tree.rect_of(TRANSCRIPT);
         self.terminal.draw(|grid| {
             grid.clear();
@@ -1733,14 +3001,20 @@ impl App {
         match event {
             Event::Key(key) => self.key(key),
             Event::Mouse(mouse) => {
-                if self.ui.mouse_scroll
-                    && !self.scroll.handle_mouse(&mouse)
-                    && matches!(mouse.kind, MouseKind::Up(MouseButton::Left))
-                {
-                    self.click(mouse.x, mouse.y);
+                if self.ui.mouse_scroll {
+                    // The wheel scrolls the open child view, else the transcript.
+                    let wheel = match &mut self.ui.child_view {
+                        Some(view) => view.scroll.handle_mouse(&mouse),
+                        None => self.scroll.handle_mouse(&mouse),
+                    };
+                    if !wheel && matches!(mouse.kind, MouseKind::Up(MouseButton::Left)) {
+                        self.click(mouse.x, mouse.y);
+                    }
                 }
                 Ok(Flow::Continue)
             }
+            // The child view drops typed input, pasted text too (BRIEF-19).
+            Event::Paste(_) if self.ui.child_view.is_some() => Ok(Flow::Continue),
             // The input box is hidden while a tool call waits for the user: nothing is pasted.
             // (A plan review takes the paste into its feedback field.)
             Event::Paste(text) if !self.approvals.is_empty() => {
@@ -1807,6 +3081,14 @@ impl App {
     }
 
     fn key(&mut self, key: KeyEvent) -> Result<Flow, String> {
+        // BRIEF-19: while a subagent's view is open its keys come first, before the approval
+        // panel's (app-keyboard.ts checks `readOnlyView` first).
+        if let Some(outcome) = child_view_key(&mut self.ui, &key) {
+            if outcome == ChildViewKey::MouseSwitch {
+                self.switch_mouse()?;
+            }
+            return Ok(Flow::Continue);
+        }
         if !self.approvals.is_empty() {
             self.approval_key(&key);
             return Ok(Flow::Continue);
@@ -1856,23 +3138,7 @@ impl App {
             }
             KeyCode::Char('l') if ctrl => self.terminal.invalidate(),
             KeyCode::Esc => self.interrupt(),
-            KeyCode::F(2) => {
-                self.ui.mouse_scroll = !self.ui.mouse_scroll;
-                let mode = if self.ui.mouse_scroll {
-                    MouseMode::Click
-                } else {
-                    MouseMode::Off
-                };
-                self.terminal
-                    .raw_mut()
-                    .set_mouse(mode)
-                    .map_err(|err| format!("cannot switch the mouse mode: {err}"))?;
-                self.flash(if self.ui.mouse_scroll {
-                    "mouse: the wheel scrolls the transcript"
-                } else {
-                    "mouse: released, select text with the terminal"
-                });
-            }
+            KeyCode::F(2) => self.switch_mouse()?,
             KeyCode::F(3) => self.ui.toggle_all(),
             KeyCode::F(4) => self.ui.sidebar = !self.ui.sidebar,
             KeyCode::PageUp => {
@@ -1900,8 +3166,53 @@ impl App {
         Ok(Flow::Continue)
     }
 
-    /// A click on a thought row folds or unfolds that one reply's thinking.
+    /// F2: the mouse wheel scrolls (and clicks work), or the terminal's own text selection works.
+    fn switch_mouse(&mut self) -> Result<(), String> {
+        self.ui.mouse_scroll = !self.ui.mouse_scroll;
+        let mode = if self.ui.mouse_scroll {
+            MouseMode::Click
+        } else {
+            MouseMode::Off
+        };
+        self.terminal
+            .raw_mut()
+            .set_mouse(mode)
+            .map_err(|err| format!("cannot switch the mouse mode: {err}"))?;
+        self.flash(if self.ui.mouse_scroll {
+            "mouse: the wheel scrolls the transcript"
+        } else {
+            "mouse: released, select text with the terminal"
+        });
+        Ok(())
+    }
+
+    /// A click on a sidebar subagent opens its view, on `Ended (n)` lists or folds the ended
+    /// ones, on the view's back or warning row returns, on its Retry row loads again (BRIEF-19);
+    /// in the main view a click on a thought row folds or unfolds that one reply's thinking.
     fn click(&mut self, x: u16, y: u16) {
+        let (cols, rows) = self.terminal.size();
+        let host = self.options.endpoint.host().to_string();
+        let target = click_target(
+            &Frame {
+                chat: &self.chat,
+                composer: &self.composer,
+                scroll: &self.scroll,
+                theme: &self.theme,
+                ui: &self.ui,
+                host: &host,
+                cols,
+                rows,
+            },
+            x,
+            y,
+        );
+        if let Some(target) = target {
+            apply_click_target(target, &mut self.chat, &self.session, &mut self.ui);
+            return;
+        }
+        if self.ui.child_view.is_some() {
+            return;
+        }
         let Some(rect) = self.transcript_rect else {
             return;
         };
@@ -2011,9 +3322,11 @@ impl App {
             self.flash(status);
             return Ok(Flow::Continue);
         }
-        if self.chat.model.is_none() {
+        if self.turn_model().is_none() {
             self.flash("no model yet: the server has not listed one (/model <id> sets one)");
-            spawn_models(self.options.endpoint.clone(), self.tx.clone());
+            if self.options.endpoint.lists_models() {
+                spawn_models(self.options.endpoint.clone(), self.tx.clone());
+            }
             return Ok(Flow::Continue);
         }
         let session_id = self.session.session_id.clone();
@@ -2024,8 +3337,20 @@ impl App {
         Ok(Flow::Continue)
     }
 
+    /// The model a prompt turn names: the conversation's, or none at all when the
+    /// configuration cannot run (the turn then fails with its refusal before any request).
+    fn turn_model(&self) -> Option<String> {
+        self.chat.model.clone().or_else(|| {
+            self.options
+                .endpoint
+                .refusal
+                .as_ref()
+                .map(|_| String::new())
+        })
+    }
+
     fn start_turn(&mut self, text: &str) {
-        let Some(model) = self.chat.model.clone() else {
+        let Some(model) = self.turn_model() else {
             return;
         };
         let tools = ChatTools::new(self.session.clone());
@@ -2123,27 +3448,28 @@ impl App {
             self.session.clone(),
         )));
         // A subagent whose profile injects the user's instructions gets the turn's.
-        tools.set_user_instructions(turn_instructions(&self.chat, self.home_path.as_deref()));
+        tools.set_user_instructions(turn_instructions(
+            &self.chat,
+            self.home_path.as_deref(),
+            &self.session,
+        ));
         // R23b: a compaction keeps the prefix; the check works against the window of the
         // turn's model.
         tools.set_prefix_len(prefix_len);
         self.session
             .set_server_context_window(self.chat.server_context_window());
         let cancel = CancelToken::new();
-        let spec = TurnSpec {
-            turn,
-            endpoint: self.options.endpoint.clone(),
-            model,
-            sampling: self.options.sampling.clone(),
-            live_stats: self.chat.live_stats(),
-            messages,
-            tools,
-            fetch: None,
-            cancel: cancel.clone(),
-            tx: self.tx.clone(),
-        };
+        let spec = turn_spec(
+            &self.options,
+            (turn, model, messages, tools),
+            self.chat.live_stats(),
+            &cancel,
+            &self.tx,
+        );
         match input {
-            TurnInput::Prompt => spawn_turn(spec),
+            // The screen launches no coordinator input itself (a child runs on its parent's
+            // subagent port); as a prompt it would be a prompt turn.
+            TurnInput::Prompt | TurnInput::CoordinatorInput => spawn_turn(spec),
             TurnInput::TaskNotice => spawn_notice_turn(spec),
             TurnInput::SubagentMessage => spawn_subagent_message_turn(spec),
         }
@@ -2168,6 +3494,10 @@ impl App {
     /// `chat_agent::spawn_compact_command` on its own thread; Escape stops it, its end comes
     /// back as [`CompactionEvent::Ended`]).
     fn run_compact(&mut self, line: &str) {
+        if let Some(text) = &self.options.endpoint.refusal {
+            self.chat.notice(text.clone(), true);
+            return;
+        }
         let Some(model) = self.chat.model.clone() else {
             self.chat.notice(COMPACT_NEEDS_A_MODEL, true);
             return;
@@ -2187,18 +3517,13 @@ impl App {
         self.session
             .set_server_context_window(self.chat.server_context_window());
         let cancel = CancelToken::new();
-        let spec = TurnSpec {
-            turn: self.chat.turn,
-            endpoint: self.options.endpoint.clone(),
-            model,
-            sampling: self.options.sampling.clone(),
-            live_stats: false,
-            messages: command.messages,
-            tools,
-            fetch: None,
-            cancel: cancel.clone(),
-            tx: self.tx.clone(),
-        };
+        let spec = turn_spec(
+            &self.options,
+            (self.chat.turn, model, command.messages, tools),
+            false,
+            &cancel,
+            &self.tx,
+        );
         spawn_compact_command(spec, command.line, command.instructions);
         self.cancel = Some(cancel);
         self.turn_started = Some(Instant::now());
@@ -2242,6 +3567,14 @@ impl App {
                 checkpoint_command(name, argument, &mut self.chat, &mut self.session);
                 self.follow_tail();
             }
+            "/agents" => {
+                if let Some(text) =
+                    agents_command(argument, &mut self.chat, &self.session, &mut self.ui)
+                {
+                    self.chat.notice(text, false);
+                    self.follow_tail();
+                }
+            }
             "/help" => {
                 let mut text = String::from("Commands:");
                 // The longest name (`/permissions`) and one space.
@@ -2258,7 +3591,8 @@ impl App {
                     "\nKeys: enter sends, shift+enter or ctrl+j starts a new line, esc interrupts, \
 page up and page down scroll, ctrl+end returns to the newest row, up and down on the first and \
 last row recall earlier prompts, f2 hands the mouse back to the terminal for selecting text, \
-with the command list open, up and down pick a command, tab fills it in, enter runs it, escape closes the list; f3 folds or unfolds all thinking (a click on a Thought row does one), f4 hides the sidebar, ctrl+r sends a failed /compact again, ctrl+c leaves.",
+with the command list open, up and down pick a command, tab fills it in, enter runs it, escape closes the list; f3 folds or unfolds all thinking (a click on a Thought row does one), f4 hides the sidebar, ctrl+r sends a failed /compact again, ctrl+c leaves. \
+A click on a subagent in the sidebar (or /agents N) shows its transcript read-only: the arrows, page up and page down scroll it, esc returns.",
                 );
                 self.chat.notice(text, false);
                 self.follow_tail();
@@ -2266,6 +3600,22 @@ with the command list open, up and down pick a command, tab fills it in, enter r
             "/mode" => {
                 let text = mode_command(&self.session, argument);
                 self.chat.notice(text, false);
+                self.follow_tail();
+            }
+            "/locale" | "/language" => {
+                let before = self.locale.clone();
+                let text = locale_command(
+                    &self.config,
+                    &mut self.locale,
+                    self.options.typed.detected_locale,
+                    argument,
+                );
+                self.chat.notice(text, false);
+                if self.locale != before
+                    && let Some(note) = locale_notice(&self.locale)
+                {
+                    self.chat.notice(note, false);
+                }
                 self.follow_tail();
             }
             "/memory" => {
@@ -2325,6 +3675,22 @@ with the command list open, up and down pick a command, tab fills it in, enter r
                 self.chat.notice(status, false);
                 self.follow_tail();
             }
+            // R-CFG-13: a configured session's `/model` and `/effort` act on the registry and
+            // save the selection; the screen's own endpoint keeps its `/model`.
+            "/model" | "/effort" | "/variant"
+                if name != "/model" || on_configured_model(&self.options) =>
+            {
+                let text = configured_model_command(
+                    name,
+                    argument,
+                    &mut self.options,
+                    &mut self.chat,
+                    &self.session,
+                    &self.config,
+                );
+                self.chat.notice(text, false);
+                self.follow_tail();
+            }
             "/model" => {
                 if argument.is_empty() {
                     let listed = if self.chat.models.is_empty() {
@@ -2340,7 +3706,9 @@ with the command list open, up and down pick a command, tab fills it in, enter r
                     let current = self.chat.model.as_deref().unwrap_or("none");
                     self.chat
                         .notice(format!("model: {current}\nlisted: {listed}"), false);
-                    spawn_models(self.options.endpoint.clone(), self.tx.clone());
+                    if self.options.endpoint.lists_models() {
+                        spawn_models(self.options.endpoint.clone(), self.tx.clone());
+                    }
                 } else {
                     self.chat.model = Some(argument.to_string());
                     self.session.record_model(argument);

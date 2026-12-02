@@ -7,15 +7,31 @@
 //! The model requests themselves go through zc-aisdk (`chat_agent`); no sampling parameter the
 //! user did not set is sent, so the server's own defaults apply.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use serde_json::Value;
+use zc_aisdk::error::{AiError, NamedError};
+use zc_aisdk::fetch::{
+    Fetch, FetchFailed, FetchRequest as ModelFetchRequest, FetchResponse, ResponseBody, SharedFetch,
+};
+use zc_aisdk::types::HeaderList;
 use zc_net::client::{Client, ClientOptions};
+use zc_net::error::{NetError, Phase};
 use zc_net::fetch::{FetchRequest, fetch};
+use zc_net::proxy::ProxyConfig;
+use zc_net::tls::TlsConfig;
+use zc_option_map::{
+    CompiledModelOptionMaps, ModelOptionMapSpec, ModelOptionMapSpecs, ModelOptionValues,
+    compile_model_option_maps,
+};
 use zc_rt::{CancelToken, Sender};
 
 use crate::chat_approval::ApprovalEvent;
+use crate::chat_config::{ReasoningRule, ScreenEndpoint};
 use crate::chat_parts::{CompactionEntry, PartChange};
+use crate::chat_session::PROVIDER_ID;
 
 /// Where the requests go.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,6 +40,134 @@ pub struct Endpoint {
     pub base_url: String,
     /// Sent as a bearer token when present.
     pub api_key: Option<String>,
+    /// The provider: `polybius` for the screen's own endpoint (`--base-url`, the variables, the
+    /// build's default), which is asked for its models; a configured provider's id otherwise
+    /// (R-CFG-5), which is never asked for a list.
+    pub provider_id: String,
+    /// The provider's own request headers (`api.headers` of the user's declaration), in
+    /// declaration order. The original's identifying headers are never sent (answer 5 of
+    /// `lanes/t4/BRIEF-2.md`).
+    pub headers: Vec<(String, String)>,
+    /// The reasoning rule of a configured model: its option maps patch the body of every turn
+    /// request, as the original's `createModelOptionMapFetch` does ([`Endpoint::option_map_fetch`]).
+    pub reasoning: Option<ReasoningRule>,
+    /// The output budget a configured model declares (`optionSpecs.maxOutputTokens.max`).
+    pub max_output_tokens: Option<u64>,
+    /// Every turn fails with this text before any request (the configuration names models and
+    /// none can run: the original's `Model creation failed`).
+    pub refusal: Option<String>,
+    /// The configuration's network settings of the model requests (R-CFG-9).
+    pub network: EndpointNetwork,
+}
+
+/// The network settings of the model requests from the loaded configuration (R-CFG-9). All
+/// empty without a configuration, so that the requests go out exactly as before: no idle limit
+/// on a stream (a long prompt can keep a server silent for minutes), no proxy, the bundled trust
+/// roots.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EndpointNetwork {
+    /// `modelStream.idleTimeoutMs`, only when a configuration layer sets it (the original's
+    /// default of 600,000 ms is not applied: the screen had no idle limit before it read the
+    /// configuration): a turn's stream that brings nothing for this long fails with the
+    /// original's text ([`EndpointNetwork::stalled_text`]).
+    pub idle_timeout_ms: Option<u64>,
+    /// `network.httpProxy` (also `ZCODE_HTTP_PROXY`).
+    pub http_proxy: Option<String>,
+    /// `network.noProxy` (also `ZCODE_NO_PROXY`).
+    pub no_proxy: Option<String>,
+    /// The PEM text of `network.caCertFile` (also `ZCODE_AGENT_CA_CERT`), trusted besides the
+    /// bundled roots.
+    pub ca_certificates: Option<Vec<u8>>,
+}
+
+impl EndpointNetwork {
+    /// The client of a model request: the idle limit on a streamed turn request only, the
+    /// configured proxy and extra trust roots on every one.
+    pub fn client_options(&self, streamed: bool) -> ClientOptions {
+        ClientOptions {
+            idle_timeout: if streamed {
+                self.idle_timeout_ms.map(std::time::Duration::from_millis)
+            } else {
+                None
+            },
+            proxy: (self.http_proxy.is_some() || self.no_proxy.is_some()).then(|| {
+                ProxyConfig::from_settings(self.http_proxy.as_deref(), self.no_proxy.as_deref())
+            }),
+            tls: self
+                .ca_certificates
+                .as_deref()
+                .and_then(|pem| TlsConfig::new(Some(pem)).ok()),
+            ..ClientOptions::default()
+        }
+    }
+
+    /// The original's error of a stalled stream (adapters `ModelStreamIdleTimeoutError`, pinned
+    /// by `lanes/t3/stream_idle_probe.ts`: `Model stream stalled: no event received for 1000ms.`).
+    pub fn stalled_text(&self) -> Option<String> {
+        self.idle_timeout_ms
+            .map(|ms| format!("Model stream stalled: no event received for {ms}ms."))
+    }
+}
+
+/// A transport that notes whether a request ended on the client's idle limit (no response
+/// headers, or no further body bytes, within it), so that the step's failure is the original's
+/// stalled-stream text instead of the transport's own.
+pub struct StallWatch {
+    /// The transport.
+    pub inner: SharedFetch,
+    /// Set when a request or its body timed out on the idle limit.
+    pub stalled: Arc<AtomicBool>,
+}
+
+impl Fetch for StallWatch {
+    fn fetch(
+        &self,
+        request: ModelFetchRequest,
+        cancel: &CancelToken,
+    ) -> Result<FetchResponse, AiError> {
+        match self.inner.fetch(request, cancel) {
+            Ok(mut response) => {
+                response.body = Box::new(StallBody {
+                    inner: response.body,
+                    stalled: self.stalled.clone(),
+                });
+                Ok(response)
+            }
+            Err(error) => {
+                if is_idle_timeout(&error) {
+                    self.stalled.store(true, Ordering::SeqCst);
+                }
+                Err(error)
+            }
+        }
+    }
+}
+
+struct StallBody {
+    inner: Box<dyn ResponseBody>,
+    stalled: Arc<AtomicBool>,
+}
+
+impl ResponseBody for StallBody {
+    fn read(&mut self, buf: &mut [u8], cancel: &CancelToken) -> Result<usize, AiError> {
+        self.inner.read(buf, cancel).inspect_err(|error| {
+            if is_idle_timeout(error) {
+                self.stalled.store(true, Ordering::SeqCst);
+            }
+        })
+    }
+}
+
+/// The client's idle limit ended the request: waiting for the headers or for the next piece of
+/// the body (`zc_net`'s timeout phases, as `NetFetch` reports them).
+fn is_idle_timeout(error: &AiError) -> bool {
+    error
+        .downcast_custom::<FetchFailed>()
+        .is_some_and(|failed| {
+            [Phase::Headers, Phase::Body]
+                .iter()
+                .any(|phase| failed.cause == NetError::Timeout(*phase).to_string())
+        })
 }
 
 impl Endpoint {
@@ -32,7 +176,80 @@ impl Endpoint {
         Endpoint {
             base_url: base_url.trim().trim_end_matches('/').to_string(),
             api_key: api_key.filter(|key| !key.is_empty()),
+            provider_id: PROVIDER_ID.to_string(),
+            headers: Vec::new(),
+            reasoning: None,
+            max_output_tokens: None,
+            refusal: None,
+            network: EndpointNetwork::default(),
         }
+    }
+
+    /// The endpoint of a configured model (R-CFG-5): base URL, key, the provider's headers,
+    /// the reasoning rule and the declared output budget.
+    pub fn configured(endpoint: &ScreenEndpoint) -> Endpoint {
+        Endpoint {
+            provider_id: endpoint.provider_id.clone(),
+            headers: endpoint.headers.clone(),
+            reasoning: endpoint.reasoning.clone(),
+            max_output_tokens: endpoint.max_output_tokens,
+            ..Endpoint::new(&endpoint.base_url, endpoint.api_key.clone())
+        }
+    }
+
+    /// No endpoint: every turn fails with `text` before any request.
+    pub fn refused(text: &str) -> Endpoint {
+        Endpoint {
+            refusal: Some(text.to_string()),
+            ..Endpoint::new("", None)
+        }
+    }
+
+    /// The screen's own endpoint, which is asked for its models (`GET <base>/models`).
+    pub fn lists_models(&self) -> bool {
+        self.provider_id == PROVIDER_ID && self.refusal.is_none()
+    }
+
+    /// The provider's headers for the SDK provider (`None` when there are none).
+    pub fn provider_headers(&self) -> Option<HeaderList> {
+        (!self.headers.is_empty()).then(|| {
+            self.headers
+                .iter()
+                .map(|(name, value)| (name.clone(), Some(value.clone())))
+                .collect()
+        })
+    }
+
+    /// The transport of one turn request with `max_output_tokens` as its output budget: for a
+    /// configured model `fetch` wrapped so that the request body is patched by the model's
+    /// option maps (the original's `createModelOptionMapFetch`: the body parsed, the maps applied
+    /// with the selected level and the budget, the result serialized again), else `fetch`
+    /// itself. `Err` is the text a map that does not compile fails the request with.
+    pub fn option_map_fetch(
+        &self,
+        fetch: SharedFetch,
+        max_output_tokens: u64,
+    ) -> Result<SharedFetch, String> {
+        let Some(rule) = &self.reasoning else {
+            return Ok(fetch);
+        };
+        let maps = compile_model_option_maps(&ModelOptionMapSpecs {
+            reasoning_level: ModelOptionMapSpec {
+                map: rule.level_map.clone(),
+            },
+            max_output_tokens: ModelOptionMapSpec {
+                map: rule.max_output_tokens_map.clone(),
+            },
+        })
+        .map_err(|error| error.to_string())?;
+        Ok(Arc::new(OptionMapFetch {
+            inner: fetch,
+            maps,
+            values: ModelOptionValues {
+                reasoning_level: rule.level.clone(),
+                max_output_tokens,
+            },
+        }))
     }
 
     /// The host and port part of the base URL, for display.
@@ -42,6 +259,45 @@ impl Endpoint {
             .split_once("://")
             .map_or(self.base_url.as_str(), |(_, rest)| rest);
         rest.split('/').next().unwrap_or(rest)
+    }
+}
+
+/// The original's `createModelOptionMapFetch` (adapters/src/model/model-option-map-fetch.ts):
+/// a JSON object body is patched by the model's option maps before it is sent; a body that is
+/// not a JSON object, or maps that fail, fail the request with the error's message.
+struct OptionMapFetch {
+    inner: SharedFetch,
+    maps: CompiledModelOptionMaps,
+    values: ModelOptionValues,
+}
+
+impl Fetch for OptionMapFetch {
+    fn fetch(
+        &self,
+        request: ModelFetchRequest,
+        cancel: &CancelToken,
+    ) -> Result<FetchResponse, AiError> {
+        let Some(text) = &request.body else {
+            return self.inner.fetch(request, cancel);
+        };
+        let failed = |message: String| AiError::custom(NamedError::new("Error", message));
+        let body = match serde_json::from_str::<Value>(text) {
+            Ok(Value::Object(body)) => body,
+            _ => {
+                return Err(failed(
+                    "Model option maps require a JSON object request body.".to_string(),
+                ));
+            }
+        };
+        let patched = self
+            .maps
+            .apply(&body, &self.values)
+            .map_err(|error| failed(error.to_string()))?;
+        let request = ModelFetchRequest {
+            body: Some(Value::Object(patched).to_string()),
+            ..request
+        };
+        self.inner.fetch(request, cancel)
     }
 }
 

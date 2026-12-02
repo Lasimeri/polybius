@@ -7,6 +7,18 @@
 //! the model line inside it, one status row under it (spinner and `esc to interrupt` on the
 //! left, context size on the right), and a 42-column sidebar on terminals of 120 columns or
 //! more (with the original's todo section). Colours come from the ported theme tokens.
+//!
+//! BRIEF-19, the read-only view of a subagent's transcript (the original's
+//! `SubagentTranscriptView`, pinned by lanes/t3/child_view_probe.ts): opened by a click on the
+//! sidebar's subagent (either of its rows) or by `/agents N` (the screen's keyboard route, a
+//! deviation: the original opens it by a click only, and the screen's mouse can be switched off
+//! with F2); it replaces the main column with three header rows (a fourth, the warning, while
+//! a bottom panel waits for the user) over the child's transcript in its own scroll view.
+//! Deviations: the reopened child shows its saved answer (the original shows none under a model
+//! that does not stream: the coordinator's accepted deviation); the view loads synchronously, so
+//! `Loading subagent output...` is never shown; the ended list is not paged (`Load more`); the
+//! original's selection copy (Ctrl+C, Ctrl+Y) copies nothing (the screen draws no selection);
+//! F2 works in the view (the screen's mouse switch has no counterpart in the original).
 
 use std::collections::BTreeSet;
 
@@ -14,7 +26,8 @@ use zc_contracts::compact::index::CompactTimelineStatus;
 use zc_contracts::interfaces::session_port::CollaborationMode;
 use zc_term::cell::{Color, Style};
 use zc_term::event::{KeyCode, Mods};
-use zc_term::node::{Border, Edges, Node, NodeId, Size};
+use zc_term::layout::layout;
+use zc_term::node::{Border, Edges, Node, NodeId, Rect, Size};
 use zc_term::theme::{Role, Theme};
 use zc_term::widgets::scroll::ScrollState;
 use zc_term::widgets::textarea::TextArea;
@@ -33,6 +46,12 @@ use crate::chat_tool_view::reply_rows;
 
 /// The id of the transcript's scroll node (for `LayoutTree::scroll_metrics`).
 pub const TRANSCRIPT: NodeId = NodeId(1);
+/// The id of the child view's transcript scroll node (BRIEF-19).
+pub const CHILD_TRANSCRIPT: NodeId = NodeId(2);
+/// The id of the child view's header rows (back row, title, read-only row, warning row).
+pub const CHILD_HEADER: NodeId = NodeId(3);
+/// The id of the sidebar (its clickable subagent rows).
+pub const SIDEBAR: NodeId = NodeId(4);
 /// The sidebar's width, as in the original.
 pub const SIDEBAR_WIDTH: u16 = 42;
 /// From this terminal width on the sidebar is shown, as in the original.
@@ -51,7 +70,7 @@ pub const SPINNER_FRAMES: [&str; 10] = [
 pub const SPINNER_FRAME_MS: u64 = 80;
 
 /// The slash commands of the chat screen: name and what it does.
-pub const COMMANDS: [(&str, &str); 20] = [
+pub const COMMANDS: [(&str, &str); 23] = [
     ("/clear", "start a new session (alias of /new)"),
     ("/model", "show the models, or switch: /model <id>"),
     (
@@ -107,6 +126,23 @@ pub const COMMANDS: [(&str, &str); 20] = [
         "/memory",
         "the built-in memory: /memory, WORDS, search WORDS, all WORDS, sessions, remember TEXT, last",
     ),
+    // BRIEF-19: the keyboard route to a subagent's view (the screen's own; the original opens
+    // it by a click only).
+    (
+        "/agents",
+        "list the subagents of this session, or view one read-only: /agents N (esc returns)",
+    ),
+    // R-CFG-10: the original's command (alias /language), saved in the user file.
+    (
+        "/locale",
+        "show the UI locale, or save one: /locale auto|en-US|zh-CN|fa-IR (alias /language)",
+    ),
+    // R-CFG-13: the original's command (alias /variant) for a configured model, saved as the
+    // personal file's default selection.
+    (
+        "/effort",
+        "show the reasoning efforts, or switch and save one: /effort <level> (alias /variant)",
+    ),
     ("/help", "list commands and keys"),
     ("/quit", "leave"),
 ];
@@ -153,6 +189,85 @@ pub struct Ui {
     /// R26 item 6: the lines of the sidebar's `MCP` section (`chat_mcp::McpSession::
     /// sidebar_lines`); empty while the session has no MCP (the section is then left out).
     pub mcp: Vec<SidebarLine>,
+    /// BRIEF-19: the read-only view of a subagent's transcript, while one is open (it replaces
+    /// the main column).
+    pub child_view: Option<ChildView>,
+    /// The sidebar's ended subagents are listed (a click on `Ended (n)` flips it).
+    pub subagents_ended_open: bool,
+    /// BRIEF-22 step 0: the original's instruction files the turns send besides the screen's
+    /// home file (`chat::sent_instruction_files`), named by the sidebar's `instructions` line
+    /// after the home file. Empty without them.
+    pub instruction_files: Vec<InstructionFile>,
+    /// R-CFG-13: the active `provider/model (level)` of a session on a configured model
+    /// (`chat::selection_label`), shown by the sidebar's `model` row and the input box's footer
+    /// instead of the model id; `None` on the screen's own endpoint.
+    pub selection: Option<String>,
+}
+
+/// One instruction file a turn sends, as the sidebar names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstructionFile {
+    /// The file's short name (`~/.zcodium/AGENTS.md`, `AGENTS.md`).
+    pub label: String,
+    /// Its characters.
+    pub chars: u64,
+}
+
+/// The value of the sidebar's `instructions` line for `files` in `width` columns: one file is
+/// `<name>, <size> chars`; several are their names and size, else their names, else, where the
+/// line is too short for the names, `<n> files, <size> chars`. `none` without a file.
+pub fn instructions_value(files: &[InstructionFile], width: usize) -> String {
+    let chars = compact_count(files.iter().map(|file| file.chars).sum());
+    let names = files
+        .iter()
+        .map(|file| file.label.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    match files.len() {
+        0 => "none".to_string(),
+        1 => format!("{names}, {chars} chars"),
+        count => [format!("{names}, {chars} chars"), names]
+            .into_iter()
+            .find(|value| value.chars().count() <= width)
+            .unwrap_or_else(|| format!("{count} files, {chars} chars")),
+    }
+}
+
+/// The open view of one subagent's transcript (the original's `SubagentTranscriptView`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChildView {
+    /// The agent id.
+    pub agent_id: String,
+    /// The view's own scroll position (the main transcript keeps its own).
+    pub scroll: ScrollState,
+    /// Why the saved transcript could not be loaded (`Subagent output unavailable.` and Retry).
+    pub error: Option<String>,
+}
+
+impl ChildView {
+    /// The view of `agent_id`, following its newest row.
+    pub fn new(agent_id: &str) -> ChildView {
+        ChildView {
+            agent_id: agent_id.to_string(),
+            scroll: ScrollState::following(),
+            error: None,
+        }
+    }
+}
+
+/// What a mouse click hits (BRIEF-19, [`click_target`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClickTarget {
+    /// A subagent of the sidebar (either of its two rows): opens its view.
+    Subagent(String),
+    /// The sidebar's `Ended (n)` row: lists or folds the ended subagents.
+    EndedToggle,
+    /// The view's back row `\u{2190} Main conversation`.
+    Back,
+    /// The view's warning row (the main conversation waits for the user): back as well.
+    PendingMain,
+    /// The view's Retry row under a failed load.
+    Retry,
 }
 
 /// The queue panel of `queued` for an input box `inner` columns wide (the rows fit inside the
@@ -266,6 +381,10 @@ impl Default for Ui {
             memory: "off".to_string(),
             queued: Vec::new(),
             mcp: Vec::new(),
+            child_view: None,
+            subagents_ended_open: false,
+            instruction_files: Vec::new(),
+            selection: None,
         }
     }
 }
@@ -355,11 +474,29 @@ pub fn metrics(cols: u16, want_sidebar: bool) -> Metrics {
     }
 }
 
-/// The node tree of one frame.
+/// The node tree of one frame: the main column (while a subagent's view is open, the view in its
+/// place), then the sidebar.
 pub fn build(frame: &Frame<'_>) -> Node {
-    let theme = frame.theme;
     let m = metrics(frame.cols, frame.ui.sidebar);
-    let background = theme.style(Role::Background);
+    let main = match &frame.ui.child_view {
+        Some(view) => child_view(frame, view, m),
+        None => main_column(frame, m),
+    };
+    let root = if m.sidebar {
+        Node::row(vec![
+            main,
+            Node::spacer().width(Size::Fixed(1)),
+            sidebar(frame).width(Size::Fixed(SIDEBAR_WIDTH)).id(SIDEBAR),
+        ])
+    } else {
+        Node::row(vec![main])
+    };
+    root.fill(frame.theme.style(Role::Background))
+}
+
+/// The main column: the transcript over the command bar (panels, input box, status row, square).
+fn main_column(frame: &Frame<'_>, m: Metrics) -> Node {
+    let theme = frame.theme;
     let editor_rows = frame
         .composer
         .desired_rows(m.editor, EDITOR_MIN_ROWS, EDITOR_MAX_ROWS);
@@ -431,23 +568,159 @@ pub fn build(frame: &Frame<'_>) -> Node {
     if m.logo {
         bar_row.push(logo(frame, usize::from(bar_rows) + 1).width(Size::Fixed(LOGO_WIDTH)));
     }
-    let main = Node::column(vec![
+    Node::column(vec![
         transcript,
         Node::row(bar_row).height(Size::Fixed(bar_rows + 1)),
     ])
     .pad(1)
-    .flex(1);
+    .flex(1)
+}
 
-    let root = if m.sidebar {
-        Node::row(vec![
-            main,
-            Node::spacer().width(Size::Fixed(1)),
-            sidebar(frame).width(Size::Fixed(SIDEBAR_WIDTH)),
-        ])
-    } else {
-        Node::row(vec![main])
+/// BRIEF-19: the read-only view of a subagent's transcript in place of the main column (the
+/// original's `SubagentTranscriptView`, lanes/t3/child_view_probe.ts frames A2 to B1, R3): the
+/// back row (accent), `<title> \u{b7} <status>` (truncated to the column), `Read-only \u{b7} Esc
+/// to return` (muted), the warning row while the main conversation waits for the user (a bottom
+/// panel is open), then the child's transcript in its own scroll view. The transcript, panels,
+/// queue, input box, status row and square are not drawn.
+fn child_view(frame: &Frame<'_>, view: &ChildView, m: Metrics) -> Node {
+    let theme = frame.theme;
+    let labels = &default_tui_copy().sidebar.subagents;
+    let row = frame
+        .chat
+        .subagents
+        .iter()
+        .find(|row| row.agent_id == view.agent_id);
+    let title = row.map_or(view.agent_id.as_str(), |row| row.description.as_str());
+    let status = row.map_or(labels.status.lost, |row| subagent_status_label(row.status));
+    let mut header = vec![
+        Line::plain(labels.back.to_string(), theme.style(Role::Accent)),
+        Line::plain(
+            wrap::truncate_with_ellipsis(&format!("{title} \u{b7} {status}"), m.inner),
+            theme.style(Role::Text),
+        ),
+        Line::plain(labels.readonly.to_string(), theme.style(Role::TextMuted)),
+    ];
+    if frame.ui.panel.is_some() {
+        header.push(Line::plain(
+            wrap::truncate_with_ellipsis(labels.pending_main, m.inner),
+            theme.style(Role::Warning),
+        ));
+    }
+    let header_rows = u16::try_from(header.len()).unwrap_or(4);
+    let body = Node::scroll(
+        &view.scroll,
+        Node::lines(child_view_lines(frame, view, m.text)).padding(Edges {
+            top: 1,
+            right: 1,
+            bottom: 1,
+            left: 1,
+        }),
+    )
+    .id(CHILD_TRANSCRIPT)
+    .scrollbar(
+        theme.style(Role::ScrollTrack),
+        theme.style(Role::ScrollThumb),
+    )
+    .flex(1);
+    Node::column(vec![
+        Node::lines(header)
+            .id(CHILD_HEADER)
+            .height(Size::Fixed(header_rows)),
+        body,
+    ])
+    .pad(1)
+    .flex(1)
+}
+
+/// The rows of the child view's body: the child's transcript (`No output yet.` while it has
+/// none), or the failed load's text and the Retry row (the last row).
+fn child_view_lines(frame: &Frame<'_>, view: &ChildView, width: usize) -> Vec<Line> {
+    let theme = frame.theme;
+    let labels = &default_tui_copy().sidebar.subagents;
+    if let Some(error) = &view.error {
+        let mut lines = wrap::wrap(
+            &[Span::new(
+                format!("{} {error}", labels.unavailable),
+                theme.style(Role::Error),
+            )],
+            width,
+        );
+        lines.push(Line::plain(
+            labels.retry.to_string(),
+            theme.style(Role::Accent),
+        ));
+        return lines;
+    }
+    match frame.chat.child_transcripts.get(&view.agent_id) {
+        // A thought row of the child follows the screen's switch (F3) only: the rows flipped
+        // on their own are the main transcript's.
+        Some(child) if !child.items.is_empty() => {
+            transcript_with(child, width, theme, &|_| frame.ui.show_reasoning).0
+        }
+        _ => vec![Line::plain(
+            labels.empty_output.to_string(),
+            theme.style(Role::TextMuted),
+        )],
+    }
+}
+
+/// The label of a subagent's state (the original's `copy.sidebar.subagents.status`).
+pub fn subagent_status_label(status: SubagentRowStatus) -> &'static str {
+    let labels = &default_tui_copy().sidebar.subagents.status;
+    match status {
+        SubagentRowStatus::Running => labels.running,
+        SubagentRowStatus::Completed => labels.success,
+        SubagentRowStatus::Failed => labels.failed,
+        SubagentRowStatus::Cancelled => labels.cancelled,
+        SubagentRowStatus::Lost => labels.lost,
+    }
+}
+
+/// The session's subagents in the sidebar's order: the running ones, then the ended ones
+/// (oldest first in each; `/agents` numbers them so).
+pub fn subagent_order(chat: &Conversation) -> Vec<&SubagentRow> {
+    let running = |row: &&SubagentRow| row.status == SubagentRowStatus::Running;
+    let mut order: Vec<&SubagentRow> = chat.subagents.iter().filter(running).collect();
+    order.extend(chat.subagents.iter().filter(|row| !running(row)));
+    order
+}
+
+/// What a mouse click at (`x`, `y`) of `frame` hits (BRIEF-19): a sidebar subagent (either of
+/// its rows), the sidebar's `Ended (n)` row, the child view's back row or warning row, or its
+/// Retry row. `None` for anything else.
+pub fn click_target(frame: &Frame<'_>, x: u16, y: u16) -> Option<ClickTarget> {
+    let tree = layout(&build(frame), Rect::from_size(frame.cols, frame.rows));
+    let (x, y) = (i32::from(x), i32::from(y));
+    // The row of the node `id` under the click, `skip` rows of padding above its first row.
+    let row_in = |id: NodeId, skip: i32| -> Option<usize> {
+        let rect = tree.rect_of(id)?;
+        if !rect.contains(x, y) {
+            return None;
+        }
+        usize::try_from(y - rect.y - skip).ok()
     };
-    root.fill(background)
+    if let Some(line) = row_in(SIDEBAR, 1) {
+        return sidebar_lines(frame)
+            .1
+            .into_iter()
+            .find_map(|(row, target)| (row == line).then_some(target));
+    }
+    let view = frame.ui.child_view.as_ref()?;
+    if let Some(line) = row_in(CHILD_HEADER, 0) {
+        return match line {
+            0 => Some(ClickTarget::Back),
+            3 => Some(ClickTarget::PendingMain),
+            _ => None,
+        };
+    }
+    if view.error.is_some()
+        && let Some(line) = row_in(CHILD_TRANSCRIPT, 1)
+    {
+        let width = metrics(frame.cols, frame.ui.sidebar).text;
+        let retry = child_view_lines(frame, view, width).len().saturating_sub(1);
+        return (line + view.scroll.offset() == retry).then_some(ClickTarget::Retry);
+    }
+    None
 }
 
 /// The transcript as wrapped rows `width` columns wide.
@@ -476,6 +749,16 @@ fn transcript(
     theme: &Theme,
     ui: &Ui,
 ) -> (Vec<Line>, Vec<(usize, u64)>) {
+    transcript_with(chat, width, theme, &|id| ui.expanded(id))
+}
+
+/// [`transcript`] with `expanded` deciding which thought rows are unfolded.
+fn transcript_with(
+    chat: &Conversation,
+    width: usize,
+    theme: &Theme,
+    expanded: &dyn Fn(u64) -> bool,
+) -> (Vec<Line>, Vec<(usize, u64)>) {
     let mut out = Vec::new();
     let mut thoughts = Vec::new();
     for item in &chat.items {
@@ -485,9 +768,7 @@ fn transcript(
             // subagent response turn (`visibility: "model-only"`).
             Item::TaskNotice(_) | Item::SubagentMessage(_) => {}
             Item::Reply(reply) => {
-                reply_rows(&mut out, &mut thoughts, reply, width, theme, &|id| {
-                    ui.expanded(id)
-                });
+                reply_rows(&mut out, &mut thoughts, reply, width, theme, expanded);
             }
             Item::Notice { text, error } => {
                 let role = if *error { Role::Error } else { Role::Warning };
@@ -766,6 +1047,9 @@ fn empty_lines(
     let muted = theme.style(Role::TextMuted);
     let mut block: Vec<Vec<Span>> = Vec::new();
     let subtitle = match (&chat.model, &chat.offline) {
+        _ if chat.refusal.is_some() => {
+            "no model: the configuration names none this screen can run".to_string()
+        }
         (_, Some(_)) => "the model server does not answer".to_string(),
         (Some(model), None) => format!("direct chat with {model}"),
         (None, None) => "asking the server for its model...".to_string(),
@@ -1015,7 +1299,12 @@ fn bottom_panel(panel: &BottomPanel, inner: usize, theme: &Theme) -> Node {
 fn input_box(frame: &Frame<'_>, m: &Metrics, editor_rows: u16) -> Node {
     let theme = frame.theme;
     let border = theme.style(Role::BorderActive);
-    let model = frame.chat.model.as_deref().unwrap_or("no model");
+    let model = frame
+        .ui
+        .selection
+        .as_deref()
+        .or(frame.chat.model.as_deref())
+        .unwrap_or("no model");
     let host = format!(" {}", frame.host);
     let room = m
         .editor
@@ -1243,6 +1532,8 @@ pub fn status_word(chat: &Conversation) -> (&'static str, Role) {
             reply_activity(reply)
         };
         (word, Role::Accent)
+    } else if chat.refusal.is_some() {
+        ("no model", Role::Error)
     } else if chat.model.is_none() {
         ("connecting", Role::Warning)
     } else {
@@ -1252,6 +1543,14 @@ pub fn status_word(chat: &Conversation) -> (&'static str, Role) {
 
 /// The sidebar: product line, session facts, the last reply's measurements, the keys.
 fn sidebar(frame: &Frame<'_>) -> Node {
+    Node::lines(sidebar_lines(frame).0)
+        .pad(1)
+        .fill(frame.theme.style(Role::BackgroundElement))
+}
+
+/// The sidebar's rows, and the click target of every clickable one (by row index).
+fn sidebar_lines(frame: &Frame<'_>) -> (Vec<Line>, Vec<(usize, ClickTarget)>) {
+    let mut targets = Vec::new();
     let theme = frame.theme;
     let chat = frame.chat;
     let width = usize::from(SIDEBAR_WIDTH) - 2;
@@ -1279,7 +1578,12 @@ fn sidebar(frame: &Frame<'_>) -> Node {
         section("Session"),
         row(
             "model",
-            chat.model.clone().unwrap_or_else(|| "-".to_string()),
+            frame
+                .ui
+                .selection
+                .clone()
+                .or_else(|| chat.model.clone())
+                .unwrap_or_else(|| "-".to_string()),
             text,
         ),
         row("endpoint", frame.host.to_string(), text),
@@ -1319,19 +1623,34 @@ fn sidebar(frame: &Frame<'_>) -> Node {
     // R27: the automatic compaction setting and its threshold (`95% (194.6K)`, `off`).
     lines.push(row("compact", auto_compact_value(chat), text));
     // The instruction file travels as the user's default instructions beside ZCodium's system
-    // prompt; a custom system prompt replaces the prompt's body instead.
-    let (label, value) = match (&chat.system, &chat.system_label) {
-        (Some(system), Some(label)) => (
+    // prompt; a custom system prompt replaces the prompt's body instead. BRIEF-22 step 0: the
+    // `instructions` line names every file a turn sends: the home file, then the original's
+    // files (sent with a custom system prompt too, on their own line under `system`).
+    let mut files = Vec::new();
+    if let (Some(system), Some(label)) = (&chat.system, &chat.system_label) {
+        files.push(InstructionFile {
+            label: label.clone(),
+            chars: system.chars().count() as u64,
+        });
+    }
+    files.extend(frame.ui.instruction_files.iter().cloned());
+    let value_width = width.saturating_sub(13);
+    if let (Some(system), None) = (&chat.system, &chat.system_label) {
+        lines.push(row("system", system.clone(), text));
+        if !files.is_empty() {
+            lines.push(row(
+                "instructions",
+                instructions_value(&files, value_width),
+                text,
+            ));
+        }
+    } else {
+        lines.push(row(
             "instructions",
-            format!(
-                "{label}, {} chars",
-                compact_count(system.chars().count() as u64)
-            ),
-        ),
-        (Some(system), None) => ("system", system.clone()),
-        (None, _) => ("instructions", "none".to_string()),
-    };
-    lines.push(row(label, value, text));
+            instructions_value(&files, value_width),
+            text,
+        ));
+    }
 
     // The original's todo section (`todoLines` under a `SidebarSectionHeader`): the progress,
     // then the first six todos of the last TodoWrite with their markers and colours.
@@ -1355,37 +1674,65 @@ fn sidebar(frame: &Frame<'_>) -> Node {
 
     // The original's subagent section (app-sidebar-subagents.tsx), once the Agent tool has
     // started a child: the running count in the header, two rows per running child (its
-    // description, then its type and status), the ended ones folded under `Ended (n)`.
+    // description, then its type and status), the ended ones folded under `Ended (n)`; a click
+    // on that row lists them above it (`\u{25bc} Ended (n)`), a click on either row of a child
+    // opens its view, whose child is marked `\u{203a}` in the accent colour (BRIEF-19).
     if !chat.subagents.is_empty() {
         let labels = &copy.sidebar.subagents;
-        let running: Vec<&SubagentRow> = chat
-            .subagents
+        let order = subagent_order(chat);
+        let running = order
             .iter()
             .filter(|row| row.status == SubagentRowStatus::Running)
-            .collect();
-        let ended = chat.subagents.len() - running.len();
+            .count();
+        let ended = order.len() - running;
+        let unfolded = frame.ui.subagents_ended_open;
+        let selected = frame.ui.child_view.as_ref().map(|view| &view.agent_id);
         lines.push(Line::empty());
         lines.push(Line::plain(
-            format!("\u{25bc} {} ({})", labels.title, running.len()),
+            format!("\u{25bc} {} ({running})", labels.title),
             text.bold(),
         ));
-        for row in running {
-            lines.push(Line::plain(
-                wrap::truncate_with_ellipsis(&format!("\u{b7} {}", row.description), width),
-                text,
-            ));
+        for row in order
+            .iter()
+            .take(if unfolded { order.len() } else { running })
+        {
+            let chosen = selected == Some(&row.agent_id);
+            let target = ClickTarget::Subagent(row.agent_id.clone());
+            targets.push((lines.len(), target.clone()));
             lines.push(Line::plain(
                 wrap::truncate_with_ellipsis(
-                    &format!("  {} \u{b7} {}", row.agent_type, labels.status.running),
+                    &format!(
+                        "{} {}",
+                        if chosen { "\u{203a}" } else { "\u{b7}" },
+                        row.description
+                    ),
                     width,
                 ),
-                muted,
+                if chosen { accent } else { text },
+            ));
+            targets.push((lines.len(), target));
+            lines.push(Line::plain(
+                wrap::truncate_with_ellipsis(
+                    &format!(
+                        "  {} \u{b7} {}",
+                        row.agent_type,
+                        subagent_status_label(row.status)
+                    ),
+                    width,
+                ),
+                if row.status == SubagentRowStatus::Failed {
+                    theme.style(Role::Error)
+                } else {
+                    muted
+                },
             ));
         }
         if ended > 0 {
+            targets.push((lines.len(), ClickTarget::EndedToggle));
             lines.push(Line::plain(
                 format!(
-                    "\u{25b6} {}",
+                    "{} {}",
+                    if unfolded { "\u{25bc}" } else { "\u{25b6}" },
                     (labels.ended)(i64::try_from(ended).unwrap_or(i64::MAX))
                 ),
                 muted,
@@ -1538,9 +1885,7 @@ fn sidebar(frame: &Frame<'_>) -> Node {
     ] {
         lines.push(row(key, what.to_string(), text));
     }
-    Node::lines(lines)
-        .pad(1)
-        .fill(theme.style(Role::BackgroundElement))
+    (lines, targets)
 }
 
 #[cfg(test)]
@@ -1821,6 +2166,30 @@ mod tests {
         assert!(find(&screen, "first answer").contains("0.9 s"));
         assert!(find(&screen, "speed   ").contains("50.0 tok/s"));
         assert!(find(&screen, "f3").contains("thinking: shown"));
+    }
+
+    #[test]
+    fn the_instructions_value_falls_back_from_names_and_size_to_names_to_a_count() {
+        let file = |label: &str, chars: u64| InstructionFile {
+            label: label.to_string(),
+            chars,
+        };
+        assert_eq!(instructions_value(&[], 27), "none");
+        assert_eq!(
+            instructions_value(&[file("~/.zcodium/AGENTS.md", 1_250)], 27),
+            "~/.zcodium/AGENTS.md, 1.2K chars"
+        );
+        let two = [file("~/CLAUDE.md", 900), file("AGENTS.md", 2_000)];
+        assert_eq!(
+            instructions_value(&two, 40),
+            "~/CLAUDE.md, AGENTS.md, 2.9K chars"
+        );
+        assert_eq!(
+            instructions_value(&two, 34),
+            "~/CLAUDE.md, AGENTS.md, 2.9K chars"
+        );
+        assert_eq!(instructions_value(&two, 33), "~/CLAUDE.md, AGENTS.md");
+        assert_eq!(instructions_value(&two, 21), "2 files, 2.9K chars");
     }
 
     #[test]

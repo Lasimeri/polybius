@@ -29,6 +29,7 @@
 //! them into the body), and `prompt_progress` / `timings` are read from the raw chunks.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use serde_json::{Map, Value};
@@ -56,23 +57,23 @@ use zc_core::runtime::methods::turn_output_token_continuation::{
     OUTPUT_TOKEN_CONTINUE_PROMPT, OUTPUT_TOKEN_LIMIT_ERROR_MESSAGE,
     OutputTokenContinuationDecision, classify_output_token_continuation,
 };
-use zc_core::subagent::definitions::create_agent_definitions_reader;
 use zc_core::subagent::listing::AGENT_LISTING_DELTA_SOURCE;
 use zc_core::tool::compat::AGENT_TOOL_NAME;
 use zc_core::tool::types::{ExecutableToolCall, ToolEventEmitter, ToolModelPort};
-use zc_net::client::{Client, ClientOptions};
+use zc_net::client::Client;
 use zc_rt::{CancelToken, Sender};
 use zc_tui::app_model::ToolPartStatus;
 use zc_tui::app_tool_transcript::ToolPartPatch;
 
 use crate::chat_client::{
-    CompactionEvent, Delta, Endpoint, NetEvent, Sampling, TurnEnd, parse_chunk,
+    CompactionEvent, Delta, Endpoint, NetEvent, Sampling, StallWatch, TurnEnd, parse_chunk,
 };
 use crate::chat_compact::{
     self, AutoCompact, CompactFailure, CompactJob, CompactReminders, CompactRows, Compacted,
     ContextDecision, DecideInput, EndpointSummaryModel, context_full_text, context_tokens,
     is_context_overflow, rapid_refill_error_text,
 };
+use crate::chat_config::DEFAULT_NORMAL_REQUEST_MAX_OUTPUT_TOKENS;
 use crate::chat_memory::{Memory, Role};
 use crate::chat_parts::{
     CompactionEntry, INCOMING_MESSAGE_SOURCE, ModelToolResult, PartChange, PartKind, PartList,
@@ -140,13 +141,18 @@ pub enum TurnInput {
     /// hooks, no input record; lanes/t3/respond_probe.ts `B.parent.3.tail`). For the reminder
     /// rules, the memory and the first reminders it is what a notice is.
     SubagentMessage,
+    /// A subagent's prompt from its coordinator (ZCodium's child `executeTurn` with
+    /// `inputPresentation: "coordinator_input"`): a user prompt for the reminder rules and the
+    /// record, but a presented input, so the first step's reminders follow it (a plan child's
+    /// plan reminder comes after the prompt, lanes/t3/profile_probe.ts `C.planner.users`).
+    CoordinatorInput,
 }
 
 impl TurnInput {
     /// What the reminder rules read of the input.
     fn history_entry(self) -> ReminderHistoryEntry {
         match self {
-            TurnInput::Prompt => ReminderHistoryEntry::real_user(),
+            TurnInput::Prompt | TurnInput::CoordinatorInput => ReminderHistoryEntry::real_user(),
             TurnInput::TaskNotice | TurnInput::SubagentMessage => notice_history_entry(),
         }
     }
@@ -201,15 +207,15 @@ impl ToolModelPort for EndpointModel {
         cancel: &CancelToken,
     ) -> Result<String, String> {
         let fetch: SharedFetch = self.fetch.clone().unwrap_or_else(|| {
-            Arc::new(NetFetch::new(Client::new(ClientOptions {
-                idle_timeout: None,
-                ..ClientOptions::default()
-            })))
+            Arc::new(NetFetch::new(Client::new(
+                self.endpoint.network.client_options(false),
+            )))
         });
         let provider = create_openai_compatible(OpenAICompatibleProviderSettings {
             base_url: self.endpoint.base_url.clone(),
             name: PROVIDER_ID.to_string(),
             api_key: self.endpoint.api_key.clone(),
+            headers: self.endpoint.provider_headers(),
             fetch: Some(fetch),
             include_usage: Some(true),
             supports_structured_outputs: Some(false),
@@ -246,15 +252,15 @@ pub fn ask_title(
     request: &TitleRequest,
 ) -> Result<TitleAnswer, String> {
     let fetch: SharedFetch = fetch.unwrap_or_else(|| {
-        Arc::new(NetFetch::new(Client::new(ClientOptions {
-            idle_timeout: None,
-            ..ClientOptions::default()
-        })))
+        Arc::new(NetFetch::new(Client::new(
+            endpoint.network.client_options(false),
+        )))
     });
     let provider = create_openai_compatible(OpenAICompatibleProviderSettings {
         base_url: endpoint.base_url.clone(),
         name: PROVIDER_ID.to_string(),
         api_key: endpoint.api_key.clone(),
+        headers: endpoint.provider_headers(),
         fetch: Some(fetch),
         include_usage: Some(true),
         supports_structured_outputs: Some(false),
@@ -327,7 +333,7 @@ pub fn run_subagent_message_turn(spec: TurnSpec) -> TurnEnd {
 /// child's whole first request, its events go to `spec.tx` (not the screen's transcript).
 /// Returns how it ended and what it produced (the child's answer is the text of its last step).
 pub fn run_child_turn(spec: TurnSpec) -> (TurnEnd, PartList) {
-    run_turn_recorded(spec, TurnInput::Prompt)
+    run_turn_recorded(spec, TurnInput::CoordinatorInput)
 }
 
 fn run_turn_on(spec: TurnSpec, input: TurnInput) -> TurnEnd {
@@ -614,7 +620,7 @@ impl Saver {
         };
         match input {
             // A queued prompt promotes its ledger row with its message (R20 item 9).
-            TurnInput::Prompt => {
+            TurnInput::Prompt | TurnInput::CoordinatorInput => {
                 match self.session.take_next_prompt() {
                     Some(ledger) => {
                         self.write(|recorder, facts| recorder.queued_prompt(facts, &text, &ledger))
@@ -768,15 +774,20 @@ fn turn_loop(
     record: &mut PartList,
     saver: &mut Saver,
 ) -> TurnEnd {
+    // R-CFG-5: a configuration that cannot run fails every turn before any request, with the
+    // original's text (`Model creation failed`).
+    if let Some(text) = &spec.endpoint.refusal {
+        return TurnEnd::Failed(text.clone());
+    }
     let mut ids = 0u64;
     let mut continuations = 0u32;
     let fetch: SharedFetch = spec.fetch.clone().unwrap_or_else(|| {
         // A long prompt can keep the server silent for minutes before the first token, so there
-        // is no idle limit; the user ends a turn with Escape.
-        Arc::new(NetFetch::new(Client::new(ClientOptions {
-            idle_timeout: None,
-            ..ClientOptions::default()
-        })))
+        // is no idle limit unless the configuration sets `modelStream.idleTimeoutMs` (R-CFG-9);
+        // the user ends a turn with Escape. The configured proxy and trust roots apply.
+        Arc::new(NetFetch::new(Client::new(
+            spec.endpoint.network.client_options(true),
+        )))
     });
     let history = spec.tools.session().reminder_history();
     // R23b: the rapid-refill tracking and the reactive attempt belong to the turn; the failures
@@ -1037,16 +1048,13 @@ fn turn_loop(
                             }),
                             result: None,
                         };
-                        record.apply(running.clone(), &mut ids);
-                        post(
-                            spec,
-                            NetEvent::Part {
-                                turn: spec.turn,
-                                change: running,
-                            },
-                        );
-                        // Running before the permission check (also for a call that is then
-                        // denied), settled with the executor's result.
+                        // The screen's row stays pending while the user is asked: it turns
+                        // running when the handler starts (`progress_sink` on the executor's
+                        // `tool_call_started`, BRIEF-19; the original's TUI shows `Tool Bash
+                        // pending` under its approval, lanes/t3/child_view_probe.ts A4).
+                        record.apply(running, &mut ids);
+                        // The store: running before the permission check (also for a call that
+                        // is then denied), settled with the executor's result.
                         saver.write(|recorder, _| recorder.tool_running(&call.id));
                         let outcome = spec.tools.execute(
                             &call,
@@ -1148,7 +1156,9 @@ fn turn_request(spec: &TurnSpec, input: TurnInput, record: &PartList) -> Vec<Mod
         let mut request = spec.messages.clone();
         let prompt_at = match input {
             TurnInput::Prompt => request.len().saturating_sub(1),
-            TurnInput::TaskNotice | TurnInput::SubagentMessage => request.len(),
+            TurnInput::TaskNotice | TurnInput::SubagentMessage | TurnInput::CoordinatorInput => {
+                request.len()
+            }
         };
         request.splice(prompt_at..prompt_at, record.lead_messages());
         request.extend(record.model_messages());
@@ -1251,7 +1261,7 @@ pub fn compact(call: CompactCall<'_>) -> CompactOutcome {
         .any(|name| name == "Agent")
         .then(|| {
             collect_runtime_agent_listing(
-                &create_agent_definitions_reader(&[], None)(),
+                &session.agent_definitions(),
                 &[],
                 &names,
                 EMBEDDED_SEARCH_BRANCH_ENABLED,
@@ -1278,7 +1288,9 @@ pub fn compact(call: CompactCall<'_>) -> CompactOutcome {
         prefix_len: spec.tools.prefix_len().min(history.len()),
         // R27: the user's threshold (none while automatic compaction is off).
         threshold: session.compaction().auto_threshold(),
-        max_output: spec.sampling.max_tokens,
+        // R-T2-CMP-1: the user's `--max-tokens`, else a configured model's declared maximum
+        // (the summary budget is then min(that, 20,000), `capCompactSummaryMaxOutputTokens`).
+        max_output: spec.sampling.max_tokens.or(spec.endpoint.max_output_tokens),
         overflow,
         reminders: CompactReminders {
             agent_listing: listing
@@ -1581,7 +1593,8 @@ fn context_full(
         NetEvent::ContextFull {
             turn: spec.turn,
             text: text.clone(),
-            first_request: record.step <= 1 && input == TurnInput::Prompt,
+            first_request: record.step <= 1
+                && matches!(input, TurnInput::Prompt | TurnInput::CoordinatorInput),
         },
     );
     ContextCheck::End(TurnEnd::Failed(text))
@@ -1672,7 +1685,8 @@ fn step_reminders(spec: &TurnSpec, mut entries: Vec<ReminderHistoryEntry>) -> Ve
     };
     // The agent listing (`appendRuntimeAgentListing`, before the plan mode exit notice): every
     // agent type on the first request that offers the Agent tool, later only what changed.
-    let definitions = create_agent_definitions_reader(&[], None)();
+    // The session's agent types (the built-ins and the loaded profiles, BRIEF-17).
+    let definitions = session.agent_definitions();
     if let Some(listing) = collect_runtime_agent_listing(
         &definitions,
         &session.agent_listing(),
@@ -1745,6 +1759,36 @@ pub fn provider_options(sampling: &Sampling, live_stats: bool) -> Option<Map<Str
     Some(options)
 }
 
+/// The output budget of one step of a configured model (`turn-model-step.ts`): the normal
+/// request's budget (`resolveNormalRequestMaxOutputTokens`; the user's `--max-tokens` wins over
+/// the declared maximum, answer 1; else 32,000) capped by what the window leaves after the
+/// request's count and 1,000 tokens (`resolveModelStepMaxOutputTokens`; the baseline when
+/// nothing positive is left). The count is the compaction check's (`estimateCurrentModelInputTokens`).
+fn step_max_output_tokens(spec: &TurnSpec, request: &[ModelMessage]) -> u64 {
+    let baseline = spec
+        .sampling
+        .max_tokens
+        .or(spec.endpoint.max_output_tokens)
+        .filter(|tokens| *tokens > 0)
+        .unwrap_or(DEFAULT_NORMAL_REQUEST_MAX_OUTPUT_TOKENS);
+    let (window, last_answer) = {
+        let state = spec.tools.session().compaction();
+        let last_answer = state
+            .last_answer
+            .zip(last_assistant_index(request))
+            .map(|(usage, index)| usage.at(index));
+        (state.window(), last_answer)
+    };
+    let used = context_tokens(request, last_answer).tokens;
+    match window
+        .checked_sub(used)
+        .and_then(|left| left.checked_sub(1_000))
+    {
+        Some(left) if left > 0 => baseline.min(left),
+        _ => baseline,
+    }
+}
+
 /// The stream options of one request.
 pub fn stream_options(
     spec: &TurnSpec,
@@ -1778,11 +1822,39 @@ fn run_step(
     ids: &mut u64,
     saver: &mut Saver,
 ) -> StepEnd {
+    // R-CFG-9: a configured idle limit ends a stalled stream with the original's text.
+    let stalled = Arc::new(AtomicBool::new(false));
+    let watched: SharedFetch = match spec.endpoint.network.idle_timeout_ms {
+        Some(_) => Arc::new(StallWatch {
+            inner: fetch.clone(),
+            stalled: stalled.clone(),
+        }),
+        None => fetch.clone(),
+    };
+    let stall_text = |message: String| -> String {
+        if stalled.load(Ordering::SeqCst) {
+            spec.endpoint.network.stalled_text().unwrap_or(message)
+        } else {
+            message
+        }
+    };
+    // R-CFG-5: a configured model's option maps patch the body with this step's budget.
+    let fetch = match spec
+        .endpoint
+        .option_map_fetch(watched, step_max_output_tokens(spec, &request))
+    {
+        Ok(fetch) => fetch,
+        Err(message) => {
+            saver.request_failed(&message);
+            return StepEnd::Failed(message);
+        }
+    };
     let provider = create_openai_compatible(OpenAICompatibleProviderSettings {
         base_url: spec.endpoint.base_url.clone(),
         name: PROVIDER_ID.to_string(),
         api_key: spec.endpoint.api_key.clone(),
-        fetch: Some(fetch.clone()),
+        headers: spec.endpoint.provider_headers(),
+        fetch: Some(fetch),
         include_usage: Some(true),
         supports_structured_outputs: Some(false),
         ..OpenAICompatibleProviderSettings::default()
@@ -1799,7 +1871,7 @@ fn run_step(
     let mut result = match stream_text(stream_options(spec, model, request)) {
         Ok(result) => result,
         Err(error) => {
-            let message = error.message();
+            let message = stall_text(error.message());
             saver.request_failed(&message);
             return StepEnd::Failed(message);
         }
@@ -1927,6 +1999,7 @@ fn run_step(
         return StepEnd::Tools(calls);
     }
     if let Some(message) = failure {
+        let message = stall_text(message);
         saver.request_failed(&message);
         return StepEnd::Failed(message);
     }
@@ -1937,17 +2010,33 @@ fn run_step(
     }
 }
 
-/// The event sink of a running tool: a `tool_call_progress` event of this call becomes the
-/// output of its row (the payload's `outputPreview`, else its stdout and stderr tails). Other
-/// events are not drawn.
+/// The event sink of a running tool: the executor's `tool_call_started` of this call turns its
+/// row running (after the permission), a `tool_call_progress` event becomes the output of its
+/// row (the payload's `outputPreview`, else its stdout and stderr tails). Other events are not
+/// drawn.
 pub fn progress_sink(tx: Sender<NetEvent>, turn: u64, tool_call_id: &str) -> ToolEventEmitter {
     let tool_call_id = tool_call_id.to_string();
     Arc::new(move |event: SessionEvent| {
-        if event.type_ != SessionEventType::ToolCallProgress {
-            return;
-        }
         let payload = &event.payload;
         if payload.get("toolCallId").and_then(Value::as_str) != Some(tool_call_id.as_str()) {
+            return;
+        }
+        // The call may run (its permission is settled): its row turns running.
+        if event.type_ == SessionEventType::ToolCallStarted {
+            let _ = tx.send(NetEvent::Part {
+                turn,
+                change: PartChange::ToolUpdate {
+                    tool_call_id: tool_call_id.clone(),
+                    patch: Box::new(ToolPartPatch {
+                        status: Some(ToolPartStatus::Running),
+                        ..ToolPartPatch::default()
+                    }),
+                    result: None,
+                },
+            });
+            return;
+        }
+        if event.type_ != SessionEventType::ToolCallProgress {
             return;
         }
         // `outputPreview` is an `ExecutionOutputPreview` object (`text`, `fullText`,

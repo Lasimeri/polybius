@@ -1623,6 +1623,532 @@ mod subagents {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// Custom agent profiles (BRIEF-17): Markdown profiles in a scratch storage root and a
+    /// scratch project, loaded by the session, listed, started on the real loop with the
+    /// scripted model. Every expected text is pinned by lanes/t3/profile_probe.ts: the listing
+    /// lines (`P.reviewer.listing`), the child's agent prompt (`C.<profile>.system.agentPart`),
+    /// tools (`C.<profile>.tools`) and model (`C.reviewer.model`), the plan child's refusal
+    /// (`C.planner.second.last`), the unknown type (`P.late.result`), the delta after a reload
+    /// (`P.none-after-resume.listing`), the diagnostics (`L.diagnostics`).
+    mod profiles {
+        use super::*;
+        use polybius::chat::session_command;
+        use std::collections::BTreeMap;
+        use zc_adapters::exec::NodeExecutionAdapterOptions;
+        use zc_contracts::interfaces::session_port::CollaborationMode;
+
+        fn md(front: &str, body: &str) -> String {
+            format!("---\n{front}\n---\n{body}")
+        }
+
+        /// A scratch project with profiles of the probe: `storage` is the storage root (the
+        /// user's in `storage/agents`), `.zcode/agents` the project's; one user file is broken.
+        fn project(name: &str) -> PathBuf {
+            let dir = scratch(name);
+            let user = dir.join("storage/agents");
+            let project = dir.join(".zcode/agents");
+            fs::create_dir_all(&user).unwrap();
+            fs::create_dir_all(&project).unwrap();
+            let files = [
+                (
+                    user.join("u-reviewer.md"),
+                    md(
+                        "name: reviewer\ndescription: Reviews code.\\nSecond line.\ntools: Read, Grep(*.rs) Glob, Bash, ExitPlanMode, Agent, Write\ndisallowedTools: Grep\nmodel: zai/glm-alt\nthoughtLevel: high\ncolor: green\nmaxTurns: 3\ninjectAgentsMd: false",
+                        "\nYou review code. MARK:reviewer\n\nSecond paragraph.\n\n",
+                    ),
+                ),
+                (
+                    user.join("u-shadow.md"),
+                    md(
+                        "name: Explore\ndescription: User explore.\ntools: Read",
+                        "MARK:userexplore",
+                    ),
+                ),
+                (
+                    user.join("u-yolo.md"),
+                    md(
+                        "name: yolo-agent\ndescription: Runs freely.\npermissionMode: bypassPermissions\ntools: Bash",
+                        "MARK:yolo",
+                    ),
+                ),
+                (
+                    user.join("u-planner.md"),
+                    md(
+                        "name: planner\ndescription: Plans.\npermissionMode: plan\ntools:\n  - Bash\n  - Read",
+                        "MARK:planner",
+                    ),
+                ),
+                (
+                    user.join("u-broken.md"),
+                    "No front matter here.\n".to_string(),
+                ),
+                (
+                    project.join("p-gp.md"),
+                    md(
+                        "name: general-purpose\ndescription: Project GP.",
+                        "MARK:projectgp",
+                    ),
+                ),
+                (
+                    project.join("p-empty.md"),
+                    md(
+                        "name: empty-tools\ndescription: Empty tools list.\ntools: []",
+                        "MARK:empty",
+                    ),
+                ),
+            ];
+            for (path, content) in files {
+                fs::write(path, content).unwrap();
+            }
+            dir
+        }
+
+        /// A session in `dir` whose profiles come from `dir/storage` and `dir/.zcode/agents`,
+        /// with command ports over a scratch HOME (a child's Bash runs).
+        fn session_in(dir: &Path) -> ChatSession {
+            let mut env = BTreeMap::new();
+            env.insert(
+                "PATH".to_string(),
+                std::env::var("PATH").unwrap_or_default(),
+            );
+            env.insert("HOME".to_string(), dir.join("home").display().to_string());
+            env.insert("SHELL".to_string(), "/bin/bash".to_string());
+            let options = NodeExecutionAdapterOptions {
+                output_root_dir: Some(dir.join("out").display().to_string()),
+                cwd_capture_dir: Some(dir.join("cwd").display().to_string()),
+                process_env: Some(env),
+                ..NodeExecutionAdapterOptions::default()
+            };
+            let mut session = ChatSession::new(dir.to_str().unwrap())
+                .with_exec_options(move || options.clone())
+                .with_agent_profiles(dir.join("storage"));
+            session.agent_output_root = dir.join("agents").display().to_string();
+            session
+        }
+
+        fn turn_spec(
+            session: &ChatSession,
+            fetch: &std::sync::Arc<CannedFetch>,
+            messages: Vec<zc_aisdk::prompt::ModelMessage>,
+            tx: zc_rt::Sender<NetEvent>,
+        ) -> TurnSpec {
+            let shared: SharedFetch = fetch.clone();
+            TurnSpec {
+                turn: 1,
+                endpoint: Endpoint::new("http://127.0.0.1:9/v1", None),
+                model: "m".to_string(),
+                sampling: Sampling {
+                    temperature: None,
+                    top_p: None,
+                    max_tokens: None,
+                },
+                live_stats: false,
+                messages,
+                tools: ChatTools::new(session.clone()),
+                fetch: Some(shared),
+                cancel: CancelToken::new(),
+                tx,
+            }
+        }
+
+        fn agent_call(id: &str, agent_type: &str) -> Canned {
+            call_step(
+                id,
+                "Agent",
+                json!({"description": format!("Run {agent_type}"), "prompt": format!("Do the {agent_type} work."), "subagent_type": agent_type}),
+                5,
+                1,
+            )
+        }
+
+        fn system_text(body: &Value) -> String {
+            body["messages"][0]["content"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string()
+        }
+
+        /// The reminders of a request that announce agent types.
+        fn listings(body: &Value) -> Vec<String> {
+            body["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|message| message["content"].as_str())
+                .filter(|text| {
+                    text.starts_with("<system-reminder>\nAvailable agent types")
+                        || text.starts_with("<system-reminder>\nNew agent types")
+                })
+                .map(str::to_string)
+                .collect()
+        }
+
+        /// The last tool result the request carries.
+        fn last_tool_result(body: &Value) -> String {
+            body["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .rev()
+                .find(|message| message["role"] == "tool")
+                .and_then(|message| message["content"].as_str())
+                .unwrap_or_default()
+                .to_string()
+        }
+
+        #[test]
+        fn custom_profiles_are_listed_and_started_with_their_prompt_tools_and_model() {
+            let dir = project("profiles-started");
+            let session = session_in(&dir);
+            let fetch = CannedFetch::new(vec![
+                agent_call("call_reviewer", "reviewer"),
+                answer_step("child reviewer done", 3, 1),
+                agent_call("call_explore", "Explore"),
+                answer_step("child userexplore done", 3, 1),
+                agent_call("call_gp", "general-purpose"),
+                answer_step("child projectgp done", 3, 1),
+                agent_call("call_empty", "empty-tools"),
+                answer_step("child empty done", 3, 1),
+                answer_step("Done.", 5, 1),
+            ]);
+            let (tx, _rx) = mailbox();
+            let mut chat = Conversation::new(Some("m".to_string()), None);
+            let (_, messages) = chat.begin_turn("Use the agents.", &[]);
+            let end = run_turn(turn_spec(&session, &fetch, messages, tx));
+            assert_eq!(end, TurnEnd::Complete);
+            assert_eq!(fetch.requests().len(), 9);
+
+            // The listing: sorted by name, the shadows in place of the built-ins, the broken
+            // file absent, a tools list filtered (Grep disallowed, ExitPlanMode never).
+            let parent = body(&fetch, 0);
+            assert_eq!(
+                listings(&parent),
+                [
+                    "<system-reminder>\nAvailable agent types for the Agent tool:\n- empty-tools: Empty tools list.\n- Explore: User explore. (Tools: Read)\n- general-purpose: Project GP.\n- planner: Plans. (Tools: Bash, Read)\n- reviewer: Reviews code.\nSecond line. (Tools: Read, Glob, Bash, Agent, Write)\n- yolo-agent: Runs freely. (Tools: Bash)\n\nWhen you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.\n</system-reminder>"
+                ]
+            );
+            let parent_tools = tool_names(&parent);
+            let inherited: Vec<String> = parent_tools
+                .iter()
+                .filter(|name| {
+                    !["Agent", "SendMessage", "EnterPlanMode", "ExitPlanMode"]
+                        .contains(&name.as_str())
+                })
+                .cloned()
+                .collect();
+            let without_control = |body: &Value| -> Vec<String> {
+                let names = tool_names(body);
+                assert!(names.iter().any(|name| name == "RespondToCoordinator"));
+                names
+                    .into_iter()
+                    .filter(|name| name != "RespondToCoordinator")
+                    .collect()
+            };
+
+            // reviewer: its body as the agent prompt, its model id, its tools in the parent's
+            // order (no Agent: a child has no subagents).
+            let reviewer = body(&fetch, 1);
+            assert_eq!(reviewer["model"], "glm-alt");
+            let system = system_text(&reviewer);
+            assert!(system.starts_with("You are ZCode, an interactive coding agent\n"));
+            assert!(
+                system.contains("\nYou review code. MARK:reviewer\n\nSecond paragraph.\n\nNotes:\n- Agent threads"),
+                "{system}"
+            );
+            let named: Vec<String> = parent_tools
+                .iter()
+                .filter(|name| ["Read", "Glob", "Bash", "Write"].contains(&name.as_str()))
+                .cloned()
+                .collect();
+            assert_eq!(without_control(&reviewer), named);
+            assert_eq!(
+                reviewer["messages"].as_array().unwrap().last().unwrap()["content"],
+                "Do the reviewer work."
+            );
+            assert!(
+                last_tool_result(&body(&fetch, 2))
+                    .starts_with("child reviewer done\nagentId: agent_")
+            );
+
+            // The user's Explore: its own prompt and tools, not the built-in's.
+            let explore = body(&fetch, 3);
+            assert_eq!(explore["model"], "m");
+            assert!(system_text(&explore).contains("\nMARK:userexplore\n\nNotes:\n"));
+            assert_eq!(without_control(&explore), ["Read"]);
+
+            // The project's general-purpose: its prompt, every tool (no list).
+            let general = body(&fetch, 5);
+            let system = system_text(&general);
+            assert!(system.contains("\nMARK:projectgp\n\nNotes:\n"));
+            assert!(!system.contains("You are an agent for ZCode CLI"));
+            assert_eq!(without_control(&general), inherited);
+
+            // `tools: []` inherits every tool as well.
+            let empty = body(&fetch, 7);
+            assert!(system_text(&empty).contains("\nMARK:empty\n\nNotes:\n"));
+            assert_eq!(without_control(&empty), inherited);
+            assert!(
+                session
+                    .background_agents
+                    .wait_for_threads(Duration::from_secs(5))
+            );
+        }
+
+        #[test]
+        fn a_profiles_permission_mode_sets_its_childs_mode() {
+            let dir = project("profiles-modes");
+            let session = session_in(&dir);
+            let fetch = CannedFetch::new(vec![
+                agent_call("call_planner", "planner"),
+                call_step(
+                    "child_plan",
+                    "Bash",
+                    json!({"command": "touch made-by-planner"}),
+                    3,
+                    1,
+                ),
+                answer_step("child planner done", 3, 1),
+                agent_call("call_yolo", "yolo-agent"),
+                call_step(
+                    "child_yolo",
+                    "Bash",
+                    json!({"command": "touch made-by-yolo"}),
+                    3,
+                    1,
+                ),
+                answer_step("child yolo done", 3, 1),
+                answer_step("Done.", 5, 1),
+            ]);
+            let (tx, _rx) = mailbox();
+            let mut chat = Conversation::new(Some("m".to_string()), None);
+            let (_, messages) = chat.begin_turn("Use the agents.", &[]);
+            let end = run_turn(turn_spec(&session, &fetch, messages, tx));
+            assert_eq!(end, TurnEnd::Complete);
+            assert_eq!(fetch.requests().len(), 7);
+            // planner (`permissionMode: plan`, the parent in build): the plan reminder after the
+            // prompt, the write refused by plan mode, no file.
+            let first = body(&fetch, 1);
+            let messages = first["messages"].as_array().unwrap();
+            let last = messages.last().unwrap()["content"].as_str().unwrap();
+            let heads: Vec<String> = messages
+                .iter()
+                .map(|message| {
+                    let text = message["content"].as_str().unwrap_or_default();
+                    format!(
+                        "{}:{}",
+                        message["role"],
+                        text.chars().take(50).collect::<String>()
+                    )
+                })
+                .collect();
+            assert!(
+                last.starts_with("<system-reminder>\nPlan mode is active."),
+                "{heads:#?}"
+            );
+            assert_eq!(
+                messages[messages.len() - 2]["content"],
+                "Do the planner work."
+            );
+            assert_eq!(
+                last_tool_result(&body(&fetch, 2)),
+                "Plan mode only allows read-only, non-destructive tools"
+            );
+            assert!(!dir.join("made-by-planner").exists());
+            // yolo-agent (`bypassPermissions`): the command runs without a question (the
+            // turn has no prompter: a question would be denied).
+            assert_eq!(
+                last_tool_result(&body(&fetch, 5)),
+                "(Bash completed with no output)"
+            );
+            assert!(dir.join("made-by-yolo").exists());
+            // The parent keeps its mode.
+            assert_eq!(session.tui_mode(), CollaborationMode::Build);
+            assert!(
+                session
+                    .background_agents
+                    .wait_for_threads(Duration::from_secs(5))
+            );
+        }
+
+        #[test]
+        fn a_profile_with_skills_sees_and_loads_only_those() {
+            use zc_adapters::skills::index::{NodeSkillAdapter, NodeSkillAdapterOptions};
+            use zc_adapters::skills::roots::SkillRootResolutionOptions;
+            let dir = project("profiles-skills");
+            fs::write(
+                dir.join(".zcode/agents/p-skills.md"),
+                md(
+                    "name: skilled\ndescription: Has skills.\nskills: alpha, beta\ntools: Read",
+                    "MARK:skilled",
+                ),
+            )
+            .unwrap();
+            for (name, description) in
+                [("alpha", "Allowed skill."), ("gamma", "Not allowed skill.")]
+            {
+                let file = dir.join(format!(".zcode/skills/{name}/SKILL.md"));
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+                fs::write(
+                    &file,
+                    md(
+                        &format!("name: {name}\ndescription: {description}"),
+                        "Body.",
+                    ),
+                )
+                .unwrap();
+            }
+            // The project walk stops at the scratch directory; the home is a scratch one.
+            fs::create_dir_all(dir.join(".git")).unwrap();
+            let skills = NodeSkillAdapter::new(NodeSkillAdapterOptions {
+                roots: SkillRootResolutionOptions {
+                    home_directory: Some(dir.join("home").display().to_string()),
+                    ..SkillRootResolutionOptions::default()
+                },
+                disabled_paths: Vec::new(),
+            });
+            let session = session_in(&dir).with_skills(std::sync::Arc::new(skills));
+            let fetch = CannedFetch::new(vec![
+                agent_call("call_skilled", "skilled"),
+                call_step("child_skill", "Skill", json!({"skill": "gamma"}), 3, 1),
+                answer_step("child skilled done", 3, 1),
+                answer_step("Done.", 5, 1),
+            ]);
+            let (tx, _rx) = mailbox();
+            let mut chat = Conversation::new(Some("m".to_string()), None);
+            let (_, messages) = chat.begin_turn("Use the agent.", &[]);
+            let end = run_turn(turn_spec(&session, &fetch, messages, tx));
+            assert_eq!(end, TurnEnd::Complete);
+            assert_eq!(fetch.requests().len(), 4);
+            // Its tools: Read and Skill (added for the skills), in the parent's order.
+            let parent_tools = tool_names(&body(&fetch, 0));
+            let mut expected: Vec<String> = parent_tools
+                .iter()
+                .filter(|name| ["Read", "Skill"].contains(&name.as_str()))
+                .cloned()
+                .collect();
+            let child = body(&fetch, 1);
+            let mut offered = tool_names(&child);
+            offered.retain(|name| name != "RespondToCoordinator");
+            expected.sort();
+            offered.sort();
+            assert_eq!(offered, expected);
+            // Its skill listing names alpha only (`C.skilled.skillListing`).
+            let listing = child["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|message| message["content"].as_str())
+                .find(|text| text.contains("skills are available"))
+                .unwrap()
+                .to_string();
+            assert_eq!(
+                listing,
+                format!(
+                    "<system-reminder>\nThe following skills are available for use with the Skill tool:\n\n- alpha: Allowed skill. (file: {}/.zcode/skills/alpha/SKILL.md)\n</system-reminder>",
+                    dir.display()
+                )
+            );
+            // Loading another skill is refused (`C.skilled.second.last`).
+            assert_eq!(
+                last_tool_result(&body(&fetch, 2)),
+                "Skill is not allowed for subagent"
+            );
+        }
+
+        #[test]
+        fn a_broken_profile_is_a_notice_at_the_start_and_at_every_new_session() {
+            let dir = project("profiles-broken");
+            let mut session = session_in(&dir);
+            let broken = dir.join("storage/agents/u-broken.md").display().to_string();
+            let expected = format!(
+                "Agent profile diagnostic: Agent Markdown must include frontmatter: {broken}"
+            );
+            assert_eq!(
+                session.agent_profile_notices(),
+                std::slice::from_ref(&expected)
+            );
+            assert!(
+                !session
+                    .agent_definitions()
+                    .active_agents
+                    .iter()
+                    .any(|profile| profile.path.as_deref() == Some(broken.as_str()))
+            );
+            // `/new` loads the profiles again and shows what it could not load.
+            let mut chat = Conversation::new(Some("m".to_string()), None);
+            assert!(session_command("/new", "", &mut chat, &mut session, None));
+            let notices: Vec<(String, bool)> = chat
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    Item::Notice { text, error } => Some((text.clone(), *error)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(notices.len(), 2);
+            assert!(notices[0].0.starts_with("Started new session "));
+            assert_eq!(notices[1], (expected, false));
+        }
+
+        #[test]
+        fn profiles_change_between_sessions_not_between_turns() {
+            let dir = project("profiles-delta");
+            let mut session = session_in(&dir);
+            let fetch = CannedFetch::new(vec![
+                answer_step("one", 5, 1),
+                agent_call("call_late", "late"),
+                answer_step("two", 5, 1),
+                answer_step("three", 5, 1),
+            ]);
+            let mut chat = Conversation::new(Some("m".to_string()), None);
+            let turn = |session: &ChatSession, chat: &mut Conversation, prompt: &str| {
+                let (tx, rx) = mailbox();
+                let (_, messages) = chat.begin_turn(prompt, &[]);
+                let end = run_turn(turn_spec(session, &fetch, messages, tx));
+                assert_eq!(end, TurnEnd::Complete);
+                drain(&rx, chat);
+            };
+            turn(&session, &mut chat, "First.");
+            assert_eq!(listings(&body(&fetch, 0)).len(), 1);
+
+            // A profile added and one taken away while the session runs: the session does not
+            // see them (`late` is unknown) and announces nothing.
+            fs::write(
+                dir.join(".zcode/agents/late.md"),
+                md("name: late\ndescription: Added between turns.", "MARK:late"),
+            )
+            .unwrap();
+            fs::rename(
+                dir.join("storage/agents/u-yolo.md"),
+                dir.join("storage/agents/u-yolo.md.off"),
+            )
+            .unwrap();
+            turn(&session, &mut chat, "Second.");
+            assert_eq!(listings(&body(&fetch, 1)).len(), 1);
+            assert_eq!(
+                last_tool_result(&body(&fetch, 2)),
+                "Agent type 'late' not found. Available agents: general-purpose, Explore, planner, reviewer, yolo-agent, empty-tools"
+            );
+
+            // The session continued in a new app (`/resume` reopens it: the profiles load again,
+            // the announced listing is kept, as `chat::reopen_session` keeps the saved one):
+            // the next request announces only the change of names.
+            let announced = session.agent_listing();
+            let id = session.session_id.clone();
+            session.reopen(&id);
+            for delta in announced {
+                session.record_agent_listing(delta);
+            }
+            turn(&session, &mut chat, "Third.");
+            let third = listings(&body(&fetch, 3));
+            assert_eq!(third.len(), 2);
+            assert_eq!(
+                third[1],
+                "<system-reminder>\nNew agent types are now available for the Agent tool:\n- late: Added between turns.\n\nThe following agent types are no longer available:\n- yolo-agent\n\nThis is ambient context \u{2014} do not narrate it to the user unless they ask or it is directly relevant to their request.\n</system-reminder>"
+            );
+        }
+    }
+
     /// Background subagents (BRIEF-8, lane t2's R19): whole turns of the real loop with a
     /// scripted model that answers the parent and its child separately. Every expected text is
     /// pinned on the original: the launch text (lanes/t3/agent_texts.json `resultLaunched`), the
@@ -1662,10 +2188,21 @@ mod subagents {
             child: Mutex<Vec<Value>>,
             respond_parent: Box<Respond>,
             respond_child: Box<Respond>,
+            /// What a child's system message holds ([`CHILD_MARK`] unless a profile's body).
+            mark: &'static str,
         }
 
         impl Duo {
             fn new(
+                parent: impl Fn(usize, &FetchRequest) -> Canned + Send + Sync + 'static,
+                child: impl Fn(usize, &FetchRequest) -> Canned + Send + Sync + 'static,
+            ) -> Arc<Duo> {
+                Duo::marked(CHILD_MARK, parent, child)
+            }
+
+            /// A [`Duo`] whose child is the one whose system message holds `mark`.
+            fn marked(
+                mark: &'static str,
                 parent: impl Fn(usize, &FetchRequest) -> Canned + Send + Sync + 'static,
                 child: impl Fn(usize, &FetchRequest) -> Canned + Send + Sync + 'static,
             ) -> Arc<Duo> {
@@ -1674,6 +2211,7 @@ mod subagents {
                     child: Mutex::new(Vec::new()),
                     respond_parent: Box::new(parent),
                     respond_child: Box::new(child),
+                    mark,
                 })
             }
 
@@ -1696,7 +2234,7 @@ mod subagents {
                     serde_json::from_str(request.body.as_deref().unwrap_or("{}")).unwrap();
                 let is_child = body["messages"][0]["content"]
                     .as_str()
-                    .is_some_and(|system| system.contains(CHILD_MARK));
+                    .is_some_and(|system| system.contains(self.mark));
                 let (list, respond) = if is_child {
                     (&self.child, &self.respond_child)
                 } else {
@@ -2053,6 +2591,130 @@ mod subagents {
                 "{rows}"
             );
             assert_eq!(session.exec.take_background_task_notice_batch(), None);
+            session.shut_down();
+            let _ = fs::remove_dir_all(&dir);
+        }
+
+        /// BRIEF-18 part 1: a profile with `background: true` launches in the background with
+        /// no `run_in_background` in the call. Pinned by lanes/t3/profile_probe.ts: the launch
+        /// text (`P.bg-worker.result`, the formatter's `resultLaunched`), the child's request
+        /// (`C.bg.*`: the body as the agent prompt, every tool, the prompt last), the completed
+        /// notice with the profile's type, the call's description and the child's answer
+        /// (`P.upper.notice`). The child's thread ends.
+        #[test]
+        fn a_background_profile_launches_without_the_flag_and_its_notice_arrives() {
+            let (dir, session) = background_session("bg-profile", CollaborationMode::Build);
+            let agents = dir.join("storage/agents");
+            fs::create_dir_all(&agents).unwrap();
+            fs::write(
+                agents.join("u-bg.md"),
+                "---\nname: bg-worker\ndescription: Works in the background.\nbackground: true\n---\nMARK:bg",
+            )
+            .unwrap();
+            let session = session.with_agent_profiles(dir.join("storage"));
+            let (tx, rx) = mailbox();
+            install_notice_wake(&session, &tx);
+            let release = Arc::new(Gate::default());
+            let gate = release.clone();
+            let fetch = Duo::marked(
+                "MARK:bg",
+                |index, _| match index {
+                    0 => call_step(
+                        "call_bg",
+                        "Agent",
+                        json!({"description": "Run bg-worker", "prompt": "Do the bg-worker work.", "subagent_type": "bg-worker"}),
+                        40,
+                        8,
+                    ),
+                    _ => answer_step("parent done", 50, 4),
+                },
+                move |_, _| {
+                    gate.wait();
+                    answer_step("child bg done", 1, 1)
+                },
+            );
+            let mut chat = Conversation::new(Some("m".to_string()), None);
+            let (turn, messages) = chat.begin_turn("Use bg-worker.", &[]);
+            let end = run_turn(background_spec(
+                &session,
+                turn,
+                fetch.clone(),
+                messages,
+                tx.clone(),
+            ));
+            assert_eq!(end, TurnEnd::Complete);
+            assert_eq!(fetch.parents().len(), 2);
+            let launch = last_text(&fetch.parents()[1]);
+            let id = launched_id(&launch);
+            let file = dir
+                .join("agents")
+                .join(&session.session_id)
+                .join(&id)
+                .join("output.txt")
+                .display()
+                .to_string();
+            assert_eq!(launch, launch_text(&id, &file));
+            // The child runs on after the turn with its own prompt and every tool.
+            wait_until("the child's request", || fetch.children().len() == 1);
+            let child = &fetch.children()[0];
+            let system = child["messages"][0]["content"].as_str().unwrap_or_default();
+            assert!(system.contains("\nMARK:bg\n\nNotes:\n"), "{system}");
+            assert_eq!(last_text(child), "Do the bg-worker work.");
+            let inherited: Vec<String> = tool_names(&fetch.parents()[0])
+                .into_iter()
+                .filter(|name| {
+                    !["Agent", "SendMessage", "EnterPlanMode", "ExitPlanMode"]
+                        .contains(&name.as_str())
+                })
+                .collect();
+            let names = tool_names(child);
+            assert!(names.iter().any(|name| name == "RespondToCoordinator"));
+            let names: Vec<String> = names
+                .into_iter()
+                .filter(|name| name != "RespondToCoordinator")
+                .collect();
+            assert_eq!(names, inherited);
+            let running = task(&session, &id);
+            assert_eq!(running.status, SubagentTaskStatus::Running);
+            assert_eq!(running.is_backgrounded, Some(true));
+            assert_eq!(running.description, "Run bg-worker");
+            // The child answers: one wake, the idle notice turn reads the completed notice.
+            release.open();
+            wait_for_wake(&rx, &mut chat);
+            assert!(
+                session
+                    .background_agents
+                    .wait_for_threads(Duration::from_secs(10))
+            );
+            drain(&rx, &mut chat);
+            let (turn, messages) = begin_idle_notice_turn(&mut chat, &session, |_| Vec::new())
+                .expect("the idle delivery opens a notice turn");
+            let idle = Duo::new(
+                |_, _| answer_step("The agent is done.", 70, 5),
+                |_, _| answer_step("unused", 1, 1),
+            );
+            let end = run_notice_turn(background_spec(
+                &session,
+                turn,
+                idle.clone(),
+                messages,
+                tx.clone(),
+            ));
+            assert_eq!(end, TurnEnd::Complete);
+            assert_eq!(
+                notices_in(&idle.parents()[0]),
+                [notice_message(
+                    &id,
+                    &file,
+                    "completed",
+                    "Agent bg-worker task &quot;Run bg-worker&quot; completed.",
+                    "<result>child bg done</result>\n<usage><subagent_tokens>2</subagent_tokens><tool_uses>0</tool_uses><duration_ms>N</duration_ms></usage>\n"
+                )]
+            );
+            assert_eq!(fs::read_to_string(&file).unwrap(), "child bg done");
+            assert_eq!(task(&session, &id).status, SubagentTaskStatus::Completed);
+            assert!(session.background_agents.running().is_empty());
+            assert_eq!(fetch.children().len(), 1);
             session.shut_down();
             let _ = fs::remove_dir_all(&dir);
         }
@@ -3593,6 +4255,715 @@ mod subagents {
                 assert_eq!(session.exec.take_background_task_notice_batch(), None);
                 session.shut_down();
                 let _ = fs::remove_dir_all(&dir);
+            }
+        }
+
+        /// BRIEF-19: the read-only view of a subagent's transcript. The model and every expected
+        /// text are the original's (lanes/t3/child_view_probe.ts: the parent calls Agent
+        /// `Inspect notes`, the child runs `touch made-by-child` behind a first gate and answers
+        /// behind a second; its frames are lanes/t3/scratch/child-view-probe/frames.txt).
+        mod child_view {
+            use super::*;
+            use polybius::chat::{
+                ChildViewKey, agents_command, apply_click_target, child_view_key,
+            };
+            use polybius::chat_approval::{ApprovalEvent, bottom_panel};
+            use polybius::chat_subagent::{RELAY_THREAD, SubagentRow};
+            use polybius::chat_view::{ClickTarget, click_target, panel_content_width};
+            use zc_term::event::{KeyCode, KeyEvent, Mods};
+            use zc_tui::app_approval::handle_approval_key;
+            use zc_tui::app_model::ApprovalPrompt;
+            use zc_tui::app_permission::apply_approval_queue_update;
+            use zc_tui::app_selection_keyboard::TuiKeyEvent;
+
+            const DESCRIPTION: &str = "Inspect notes";
+            const PROMPT: &str = "Make the file, then report.";
+            const ANSWER: &str = "The file is made.";
+
+            /// The probe's model: the parent calls Agent, then answers; the child's first request
+            /// waits at `gates[0]` and calls Bash, its second waits at `gates[1]` and answers.
+            fn probe_model(gates: &Arc<[Gate; 2]>) -> Arc<Duo> {
+                let gates = gates.clone();
+                Duo::new(
+                    |n, _| match n {
+                        0 => call_step(
+                            "call_agent",
+                            "Agent",
+                            json!({"description": DESCRIPTION, "prompt": PROMPT, "subagent_type": "general-purpose"}),
+                            40,
+                            8,
+                        ),
+                        _ => answer_step("parent done", 60, 2),
+                    },
+                    move |n, _| {
+                        gates[n.min(1)].wait();
+                        match n {
+                            0 => call_step(
+                                "c_touch",
+                                "Bash",
+                                json!({"command": "touch made-by-child", "description": "Make a file"}),
+                                10,
+                                2,
+                            ),
+                            _ => answer_step(ANSWER, 20, 3),
+                        }
+                    },
+                )
+            }
+
+            /// Applies the screen's events until `done` holds (10 s at most).
+            fn pump_until(
+                rx: &Mailbox<NetEvent>,
+                chat: &mut Conversation,
+                what: &str,
+                done: impl Fn(&Conversation) -> bool,
+            ) {
+                let deadline = Instant::now() + Duration::from_secs(10);
+                loop {
+                    while let Some(event) = rx.try_recv() {
+                        chat.apply(event);
+                    }
+                    if done(chat) {
+                        return;
+                    }
+                    assert!(Instant::now() < deadline, "{what} within 10 s");
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+
+            /// Whether the relay thread of the child `id` runs.
+            fn relay_live(id: &str) -> bool {
+                zc_rt::registry::live().contains(&format!("{RELAY_THREAD} {id}"))
+            }
+
+            /// The state of the Bash row in the child's transcript.
+            fn child_bash(chat: &Conversation, id: &str) -> Option<ToolPartStatus> {
+                chat.child_transcripts
+                    .get(id)?
+                    .items
+                    .iter()
+                    .find_map(|item| match item {
+                        Item::Reply(reply) => {
+                            reply.parts.parts.iter().find_map(|part| match &part.kind {
+                                PartKind::Tool(call) if call.view.tool_name == "Bash" => {
+                                    Some(call.view.status)
+                                }
+                                _ => None,
+                            })
+                        }
+                        _ => None,
+                    })
+            }
+
+            /// The names of the tool rows of the parent's newest reply.
+            fn parent_tools(chat: &Conversation) -> Vec<String> {
+                match chat.items.last() {
+                    Some(Item::Reply(reply)) => reply
+                        .parts
+                        .parts
+                        .iter()
+                        .filter_map(|part| match &part.kind {
+                            PartKind::Tool(call) => Some(call.view.tool_name.clone()),
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                }
+            }
+
+            #[test]
+            fn a_gated_childs_rows_reach_the_screen_while_it_runs_and_its_relay_ends() {
+                let (dir, session) =
+                    background_session("child-view-relay", CollaborationMode::Guarded);
+                let gates = Arc::new([Gate::default(), Gate::default()]);
+                let duo = probe_model(&gates);
+                let (tx, rx) = mailbox();
+                let mut chat = Conversation::new(Some("m".to_string()), None);
+                let (turn, messages) = chat.begin_turn("Use an agent.", &[]);
+                let spec = background_spec(&session, turn, duo.clone(), messages, tx);
+                let worker = std::thread::spawn(move || run_turn(spec));
+
+                // The child's first request waits: its transcript holds its prompt and a
+                // streaming reply; its relay runs.
+                wait_until("the child's first request", || duo.children().len() == 1);
+                pump_until(&rx, &mut chat, "the child's prompt", |chat| {
+                    !chat.child_transcripts.is_empty()
+                });
+                let id = chat.subagents[0].agent_id.clone();
+                assert!(matches!(
+                    chat.child_transcripts[&id].items.as_slice(),
+                    [Item::User(prompt), Item::Reply(reply)]
+                        if prompt == PROMPT && reply.phase == Phase::Streaming
+                ));
+                assert!(relay_live(&id));
+
+                // The Bash call arrives and completes while the child's second request waits.
+                gates[0].open();
+                pump_until(&rx, &mut chat, "the child's Bash row", |chat| {
+                    child_bash(chat, &id) == Some(ToolPartStatus::Completed)
+                });
+                wait_until("the child's second request", || duo.children().len() == 2);
+                assert!(chat.child_transcripts[&id].is_streaming());
+                assert!(relay_live(&id));
+
+                // The answer ends the child's reply; the relay ended with the child's turn.
+                gates[1].open();
+                assert_eq!(worker.join().unwrap(), TurnEnd::Complete);
+                pump_until(&rx, &mut chat, "the parent's end", |chat| {
+                    !chat.is_streaming()
+                });
+                let Some(Item::Reply(reply)) = chat.child_transcripts[&id].items.last() else {
+                    panic!("the child's reply");
+                };
+                assert_eq!(reply.phase, Phase::Done);
+                assert_eq!(reply.text(), ANSWER);
+                assert_eq!(chat.child_transcripts[&id].items.len(), 2);
+                assert!(!relay_live(&id));
+                assert!(dir.join("ws").join("made-by-child").exists());
+                // The parent's transcript holds the Agent row only.
+                assert_eq!(parent_tools(&chat), ["Agent"]);
+                assert_eq!(duo.parents().len(), 2);
+                session.shut_down();
+                let _ = fs::remove_dir_all(&dir);
+            }
+
+            /// The probe's terminal size.
+            const COLS: u16 = 130;
+            const ROWS: u16 = 34;
+            /// The main column's width (the sidebar, its pad and the spacer take 43 columns).
+            const MAIN: usize = 87;
+            /// Where the sidebar's text begins.
+            const SIDE: usize = 89;
+
+            /// The probe's parent turn on a worker thread with the screen's prompter (a child's
+            /// question arrives as `NetEvent::Approval`), the test in the screen's place.
+            struct Probe {
+                dir: PathBuf,
+                session: ChatSession,
+                duo: Arc<Duo>,
+                gates: Arc<[Gate; 2]>,
+                rx: Mailbox<NetEvent>,
+                chat: Conversation,
+                queue: Vec<ApprovalPrompt>,
+                worker: Option<std::thread::JoinHandle<TurnEnd>>,
+            }
+
+            impl Probe {
+                /// Starts the turn in a scratch session in `mode` and waits for the child's
+                /// first request (held at the first gate).
+                fn start(name: &str, mode: CollaborationMode) -> Probe {
+                    let (dir, session) = background_session(name, mode);
+                    Probe::start_in(dir, session)
+                }
+
+                fn start_in(dir: PathBuf, session: ChatSession) -> Probe {
+                    let gates = Arc::new([Gate::default(), Gate::default()]);
+                    let duo = probe_model(&gates);
+                    let (tx, rx) = mailbox();
+                    let mut chat = Conversation::new(Some("m".to_string()), None);
+                    let (turn, messages) = chat.begin_turn("Use an agent.", &[]);
+                    let mut spec =
+                        background_spec(&session, turn, duo.clone(), messages, tx.clone());
+                    spec.tools.set_prompter(Arc::new(ScreenPrompter::new(
+                        tx,
+                        turn,
+                        session.clone(),
+                    )));
+                    let worker = std::thread::spawn(move || run_turn(spec));
+                    let mut probe = Probe {
+                        dir,
+                        session,
+                        duo,
+                        gates,
+                        rx,
+                        chat,
+                        queue: Vec::new(),
+                        worker: Some(worker),
+                    };
+                    wait_until("the child's first request", || {
+                        probe.duo.children().len() == 1
+                    });
+                    probe.pump("the child's prompt", |probe| {
+                        !probe.chat.child_transcripts.is_empty()
+                    });
+                    probe
+                }
+
+                /// Takes the screen's events (approvals into the queue) until `done` holds.
+                fn pump(&mut self, what: &str, done: impl Fn(&Probe) -> bool) {
+                    let deadline = Instant::now() + Duration::from_secs(10);
+                    loop {
+                        while let Some(event) = self.rx.try_recv() {
+                            match event {
+                                NetEvent::Approval {
+                                    event: ApprovalEvent::Queue(update),
+                                    ..
+                                } => apply_approval_queue_update(&mut self.queue, update),
+                                other => {
+                                    self.chat.apply(other);
+                                }
+                            }
+                        }
+                        if done(self) {
+                            return;
+                        }
+                        assert!(Instant::now() < deadline, "{what} within 10 s");
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                }
+
+                fn id(&self) -> String {
+                    self.chat.subagents[0].agent_id.clone()
+                }
+
+                /// `ui` with the approval panel of the first waiting question, as the screen
+                /// draws it.
+                fn ui(&self, ui: &Ui) -> Ui {
+                    Ui {
+                        panel: self.queue.first().map(|first| {
+                            bottom_panel(first, panel_content_width(COLS, true), None)
+                        }),
+                        ..ui.clone()
+                    }
+                }
+
+                fn paint(&self, ui: &Ui) -> Vec<String> {
+                    screen(&self.chat, &self.ui(ui), COLS, ROWS)
+                }
+
+                /// What a click at `at` hits.
+                fn target(&self, ui: &Ui, at: (u16, u16)) -> Option<ClickTarget> {
+                    let theme = Theme::dark();
+                    let composer = TextArea::new();
+                    let scroll = ScrollState::following();
+                    let ui = self.ui(ui);
+                    click_target(
+                        &Frame {
+                            chat: &self.chat,
+                            composer: &composer,
+                            scroll: &scroll,
+                            theme: &theme,
+                            ui: &ui,
+                            host: "127.0.0.1:9",
+                            cols: COLS,
+                            rows: ROWS,
+                        },
+                        at.0,
+                        at.1,
+                    )
+                }
+
+                /// Clicks at `at` as the screen does.
+                fn click(&mut self, ui: &mut Ui, at: (u16, u16)) {
+                    let target = self.target(ui, at).expect("a click target");
+                    apply_click_target(target, &mut self.chat, &self.session, ui);
+                }
+
+                /// Opens both gates, waits for the parent's end; the relay has ended.
+                fn finish(&mut self) {
+                    for gate in self.gates.iter() {
+                        gate.open();
+                    }
+                    let end = self.worker.take().unwrap().join().unwrap();
+                    assert_eq!(end, TurnEnd::Complete);
+                    self.pump("the parent's end", |probe| !probe.chat.is_streaming());
+                    assert!(!relay_live(&self.id()));
+                    assert!(self.dir.join("ws").join("made-by-child").exists());
+                }
+
+                fn close(self) {
+                    self.session.shut_down();
+                    let _ = fs::remove_dir_all(&self.dir);
+                }
+            }
+
+            /// The main column's rows (right ends trimmed).
+            fn main_rows(screen: &[String]) -> Vec<String> {
+                screen
+                    .iter()
+                    .map(|line| {
+                        line.chars()
+                            .take(MAIN)
+                            .collect::<String>()
+                            .trim_end()
+                            .to_string()
+                    })
+                    .collect()
+            }
+
+            /// The sidebar's rows (right ends trimmed).
+            fn side_rows(screen: &[String]) -> Vec<String> {
+                screen
+                    .iter()
+                    .map(|line| {
+                        line.chars()
+                            .skip(SIDE)
+                            .collect::<String>()
+                            .trim_end()
+                            .to_string()
+                    })
+                    .collect()
+            }
+
+            /// The cell where `needle` begins.
+            fn find(screen: &[String], needle: &str) -> (u16, u16) {
+                screen
+                    .iter()
+                    .enumerate()
+                    .find_map(|(y, line)| {
+                        let byte = line.find(needle)?;
+                        Some((
+                            u16::try_from(line[..byte].chars().count()).unwrap(),
+                            u16::try_from(y).unwrap(),
+                        ))
+                    })
+                    .unwrap_or_else(|| panic!("not on the screen: {needle}\n{}", screen.join("\n")))
+            }
+
+            /// `rows` (trimmed at both ends) holds `expected` on consecutive rows.
+            fn assert_rows(rows: &[String], expected: &[&str]) {
+                let trimmed: Vec<&str> = rows.iter().map(|row| row.trim()).collect();
+                let found = trimmed
+                    .windows(expected.len())
+                    .any(|window| window == expected);
+                assert!(found, "{expected:?} in\n{}", rows.join("\n"));
+            }
+
+            fn key(code: KeyCode) -> KeyEvent {
+                KeyEvent {
+                    code,
+                    mods: Mods::NONE,
+                }
+            }
+
+            /// The view's three header rows of the original (A2, B1, R3), at rows 1 to 3.
+            fn assert_header(main: &[String], status: &str) {
+                assert_eq!(main[1], " \u{2190} Main conversation");
+                assert_eq!(main[2], format!(" {DESCRIPTION} \u{b7} {status}"));
+                assert_eq!(main[3], " Read-only \u{b7} Esc to return");
+            }
+
+            #[test]
+            fn the_view_opens_by_a_click_or_agents_and_leaves_by_escape_or_the_back_row() {
+                let mut probe = Probe::start("child-view-open", CollaborationMode::Guarded);
+                let id = probe.id();
+                let mut ui = Ui::default();
+                // A1: the main view, the running child in the sidebar.
+                let a1 = probe.paint(&ui);
+                assert_rows(&main_rows(&a1), &["Use an agent."]);
+                assert_rows(
+                    &side_rows(&a1),
+                    &[
+                        "\u{25bc} Subagents (1)",
+                        "\u{b7} Inspect notes",
+                        "general-purpose \u{b7} running",
+                    ],
+                );
+                // Either row of the item opens it.
+                let item = find(&a1, "\u{b7} Inspect notes");
+                let status_row = find(&a1, "general-purpose \u{b7} running");
+                assert_eq!(
+                    probe.target(&ui, status_row),
+                    Some(ClickTarget::Subagent(id.clone()))
+                );
+                probe.click(&mut ui, item);
+                // A2: the header rows, the child's prompt at row 6, the selected item; the main
+                // transcript is not drawn.
+                let a2 = probe.paint(&ui);
+                let main = main_rows(&a2);
+                assert_header(&main, "running");
+                assert_eq!(main[6], format!("   {PROMPT}"));
+                assert!(
+                    !main.iter().any(|row| row.contains("Use an agent.")),
+                    "{main:?}"
+                );
+                assert_rows(
+                    &side_rows(&a2),
+                    &["\u{203a} Inspect notes", "general-purpose \u{b7} running"],
+                );
+                // A3: typed input is dropped; the input box stays empty, the frame unchanged.
+                let mut composer = TextArea::new();
+                for letter in "typed while open".chars() {
+                    let typed = key(KeyCode::Char(letter));
+                    match child_view_key(&mut ui, &typed) {
+                        Some(outcome) => assert_eq!(outcome, ChildViewKey::Taken),
+                        None => {
+                            composer.handle(&typed);
+                        }
+                    }
+                }
+                assert_eq!(
+                    child_view_key(&mut ui, &key(KeyCode::Enter)),
+                    Some(ChildViewKey::Taken)
+                );
+                assert!(composer.is_empty());
+                assert_eq!(probe.paint(&ui), a2);
+                // Escape: the main view as it was.
+                assert_eq!(
+                    child_view_key(&mut ui, &key(KeyCode::Esc)),
+                    Some(ChildViewKey::Closed)
+                );
+                assert_eq!(ui.child_view, None);
+                assert_eq!(probe.paint(&ui), a1);
+                assert_eq!(child_view_key(&mut ui, &key(KeyCode::Esc)), None);
+
+                // The keyboard route (the coordinator's answer 3): the list, then number 1.
+                let session = probe.session.clone();
+                assert_eq!(
+                    agents_command("", &mut probe.chat, &session, &mut ui).as_deref(),
+                    Some(
+                        "Subagents of this session (running first):\n  1. Inspect notes (general-purpose, running)\n/agents N opens one read-only; esc returns."
+                    )
+                );
+                assert_eq!(
+                    agents_command("2", &mut probe.chat, &session, &mut ui).as_deref(),
+                    Some("No subagent 2: /agents lists them.")
+                );
+                assert_eq!(
+                    agents_command("1", &mut probe.chat, &session, &mut ui),
+                    None
+                );
+                assert_eq!(probe.paint(&ui), a2);
+                // B2: the back row returns too.
+                let back = find(&a2, "\u{2190} Main conversation");
+                assert_eq!(probe.target(&ui, back), Some(ClickTarget::Back));
+                probe.click(&mut ui, back);
+                assert_eq!(probe.paint(&ui), a1);
+                probe.finish();
+                probe.close();
+            }
+
+            #[test]
+            fn the_views_rows_grow_while_the_gated_child_runs() {
+                let mut probe = Probe::start("child-view-grow", CollaborationMode::Guarded);
+                let mut ui = Ui::default();
+                let session = probe.session.clone();
+                assert_eq!(
+                    agents_command("1", &mut probe.chat, &session, &mut ui),
+                    None
+                );
+                // A2: the prompt only.
+                let main = main_rows(&probe.paint(&ui));
+                assert_header(&main, "running");
+                assert_eq!(main[6], format!("   {PROMPT}"));
+                assert!(
+                    !main.iter().any(|row| row.contains("Tool Bash")),
+                    "{main:?}"
+                );
+                // A7: the Bash row completed with its output while the second request waits.
+                probe.gates[0].open();
+                let id = probe.id();
+                probe.pump("the child's Bash row", |probe| {
+                    child_bash(&probe.chat, &id) == Some(ToolPartStatus::Completed)
+                });
+                wait_until("the child's second request", || {
+                    probe.duo.children().len() == 2
+                });
+                let main = main_rows(&probe.paint(&ui));
+                assert_header(&main, "running");
+                assert_eq!(main[6], format!("   {PROMPT}"));
+                assert_rows(
+                    &main,
+                    &[
+                        "Tool Bash completed",
+                        "command: touch made-by-child",
+                        "output:",
+                        "(Bash completed with no output)",
+                    ],
+                );
+                assert!(!main.iter().any(|row| row.contains(ANSWER)), "{main:?}");
+                assert!(ui.child_view.is_some());
+                probe.finish();
+                probe.close();
+            }
+
+            #[test]
+            fn a_finished_childs_view_reads_completed_and_stays_open() {
+                let mut probe = Probe::start("child-view-ended", CollaborationMode::Guarded);
+                let mut ui = Ui::default();
+                let item = find(&probe.paint(&ui), "\u{b7} Inspect notes");
+                probe.click(&mut ui, item);
+                probe.finish();
+                // B1: completed, the answer under the Bash rows, the view still open; the
+                // sidebar counts no running child and folds the ended one.
+                let b1 = probe.paint(&ui);
+                let main = main_rows(&b1);
+                assert_header(&main, "completed");
+                assert_rows(
+                    &main,
+                    &[
+                        "Tool Bash completed",
+                        "command: touch made-by-child",
+                        "output:",
+                        "(Bash completed with no output)",
+                        "",
+                        ANSWER,
+                    ],
+                );
+                assert!(ui.child_view.is_some());
+                assert_rows(
+                    &side_rows(&b1),
+                    &["\u{25bc} Subagents (0)", "\u{25b6} Ended (1)"],
+                );
+                // B2: back in the main view, the Agent row completed.
+                probe.click(&mut ui, find(&b1, "\u{2190} Main conversation"));
+                let b2 = main_rows(&probe.paint(&ui));
+                assert_rows(&b2, &["Tool Agent completed", "description: Inspect notes"]);
+                probe.close();
+            }
+
+            #[test]
+            fn a_reopened_sessions_child_is_listed_ended_and_viewed_from_the_store() {
+                use polybius::chat::reopen_session;
+                use polybius::chat_store::ScreenStore;
+                let (dir, first) =
+                    background_session("child-view-reopen", CollaborationMode::Guarded);
+                let store =
+                    ScreenStore::open(&dir.join("sessions.sqlite").display().to_string()).unwrap();
+                let first = first.with_store(store.clone());
+                let parent = first.session_id.clone();
+                let mut probe = Probe::start_in(dir, first);
+                probe.finish();
+                let id = probe.id();
+                // A new run on the same workspace and database reopens the parent.
+                let mut second =
+                    session_at(&probe.dir, CollaborationMode::Guarded).with_store(store.clone());
+                let mut reopened = Conversation::new(Some("m".to_string()), None);
+                reopen_session(&mut reopened, &mut second, &store.load(&parent).unwrap());
+                assert_eq!(
+                    reopened.subagents,
+                    [SubagentRow {
+                        agent_id: id.clone(),
+                        agent_type: "general-purpose".to_string(),
+                        description: DESCRIPTION.to_string(),
+                        status: SubagentRowStatus::Completed,
+                    }]
+                );
+                assert!(reopened.child_transcripts.is_empty());
+                let mut view = Probe {
+                    chat: reopened,
+                    session: second,
+                    ..probe
+                };
+                let mut ui = Ui::default();
+                // R1: folded; R2: unfolded, the item above the toggle.
+                let r1 = view.paint(&ui);
+                assert_rows(
+                    &side_rows(&r1),
+                    &["\u{25bc} Subagents (0)", "\u{25b6} Ended (1)"],
+                );
+                view.click(&mut ui, find(&r1, "Ended (1)"));
+                let r2 = view.paint(&ui);
+                assert_rows(
+                    &side_rows(&r2),
+                    &[
+                        "\u{25bc} Subagents (0)",
+                        "\u{b7} Inspect notes",
+                        "general-purpose \u{b7} completed",
+                        "\u{25bc} Ended (1)",
+                    ],
+                );
+                // R3: the saved child, loaded when its view opens; its saved answer is shown
+                // (the original shows none under a model that does not stream: the accepted
+                // deviation).
+                view.click(&mut ui, find(&r2, "\u{b7} Inspect notes"));
+                assert!(view.chat.child_transcripts.contains_key(&id));
+                let r3 = view.paint(&ui);
+                let main = main_rows(&r3);
+                assert_header(&main, "completed");
+                assert_eq!(main[6], format!("   {PROMPT}"));
+                assert_rows(
+                    &main,
+                    &[
+                        "Tool Bash completed",
+                        "command: touch made-by-child",
+                        "output:",
+                        "(Bash completed with no output)",
+                        "",
+                        ANSWER,
+                    ],
+                );
+                assert_rows(
+                    &side_rows(&r3),
+                    &["\u{203a} Inspect notes", "general-purpose \u{b7} completed"],
+                );
+                // R4: Escape, the main view with the list unfolded.
+                assert_eq!(
+                    child_view_key(&mut ui, &key(KeyCode::Esc)),
+                    Some(ChildViewKey::Closed)
+                );
+                assert_eq!(view.paint(&ui), r2);
+                view.close();
+            }
+
+            #[test]
+            fn a_childs_question_shows_the_warning_row_and_escape_leads_to_the_panel() {
+                let mut probe = Probe::start("child-view-approval", CollaborationMode::Build);
+                let id = probe.id();
+                let mut ui = Ui::default();
+                let item = find(&probe.paint(&ui), "\u{b7} Inspect notes");
+                probe.click(&mut ui, item);
+                // A4: the child's Bash asks; the view shows the warning row (rows move down
+                // one) and the pending call.
+                probe.gates[0].open();
+                probe.pump("the child's question", |probe| !probe.queue.is_empty());
+                probe.pump("the pending Bash row", |probe| {
+                    child_bash(&probe.chat, &id) == Some(ToolPartStatus::Pending)
+                });
+                let a4 = probe.paint(&ui);
+                let main = main_rows(&a4);
+                assert_header(&main, "running");
+                assert_eq!(
+                    main[4],
+                    " Main conversation needs your input \u{2014} return to respond"
+                );
+                assert_eq!(main[7], format!("   {PROMPT}"));
+                assert_rows(
+                    &main,
+                    &["Tool Bash pending", "command: touch made-by-child"],
+                );
+                assert_eq!(
+                    probe.target(&ui, find(&a4, "needs your input")),
+                    Some(ClickTarget::PendingMain)
+                );
+                // The view's keys come before the panel's: up does not move its choice.
+                assert_eq!(
+                    child_view_key(&mut ui, &key(KeyCode::Up)),
+                    Some(ChildViewKey::Taken)
+                );
+                // A5: Escape returns to the main view with the panel, Deny chosen.
+                assert_eq!(
+                    child_view_key(&mut ui, &key(KeyCode::Esc)),
+                    Some(ChildViewKey::Closed)
+                );
+                // (The panel's rows between its borders.)
+                let a5: Vec<String> = main_rows(&probe.paint(&ui))
+                    .iter()
+                    .map(|row| row.split('\u{2502}').nth(1).unwrap_or(row).to_string())
+                    .collect();
+                assert_rows(
+                    &a5,
+                    &["Allow once", "Always allow in this project", "> Deny"],
+                );
+                assert!(
+                    a5.iter().any(|row| row.contains("touch made-by-child")),
+                    "{a5:?}"
+                );
+                // Allow once (up, up, Enter, as the probe), then the child goes on.
+                for name in ["up", "up", "return"] {
+                    handle_approval_key(
+                        &TuiKeyEvent::named(name),
+                        &mut probe.queue,
+                        &mut |_| {},
+                        0,
+                    );
+                }
+                assert!(probe.queue.is_empty());
+                probe.pump("the child's Bash row", |probe| {
+                    child_bash(&probe.chat, &id) == Some(ToolPartStatus::Completed)
+                });
+                probe.finish();
+                probe.close();
             }
         }
     }
@@ -6707,5 +8078,1983 @@ mod compaction {
         assert_eq!(store.project_auto_compact(unsaved.to_str().unwrap()), None);
         let (later, _) = start(&unsaved, &plain);
         assert_eq!(later.auto_compact(), AUTO_COMPACT_DEFAULT);
+    }
+}
+
+/// BRIEF-20: the screen starts from the loaded configuration (`chat_config::ScreenConfig`).
+mod configured_start {
+    use super::*;
+    use polybius::chat::DEFAULT_BASE_URL;
+    use polybius::chat::{
+        ScreenInputs, ScreenStart, StartStore, open_screen, parse_args, screen_config_inputs,
+        turn_prefix, turn_spec,
+    };
+    use polybius::chat_config::ScreenConfig;
+    use std::sync::Arc;
+    use zc_aisdk::fetch::FetchRequest;
+    use zc_contracts::interfaces::context_source_port::EnvInfo;
+    use zc_contracts::interfaces::session_port::CollaborationMode;
+    use zc_rt::{Mailbox, Sender};
+
+    /// A scratch home and a workspace with its own `.git` (the project discovery stops there).
+    fn machine(name: &str) -> (PathBuf, PathBuf) {
+        let dir = scratch(&format!("cfg-{name}"));
+        let home = dir.join("home");
+        let work = dir.join("work");
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(work.join(".git")).unwrap();
+        (home, work)
+    }
+
+    /// The screen's start as `chat::run` makes it, on the scratch machine: the options of
+    /// `args` and `env`, the configuration loaded from them, memory off, no skills, the agent
+    /// profiles and MCP servers of the scratch home.
+    fn open(
+        home: &Path,
+        work: &Path,
+        args: &[&str],
+        env: &[(&str, &str)],
+    ) -> (ScreenStart, Mailbox<NetEvent>, Sender<NetEvent>) {
+        let env: Vec<(String, String)> = env
+            .iter()
+            .map(|(key, value)| (key.to_string(), value.to_string()))
+            .collect();
+        let lookup = env.clone();
+        let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+        let options = parse_args(&args, |name| {
+            lookup
+                .iter()
+                .rev()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.clone())
+        })
+        .unwrap();
+        let config = ScreenConfig::load(&screen_config_inputs(
+            &options,
+            home.to_str().unwrap(),
+            work.to_str().unwrap(),
+            env.clone(),
+        ));
+        let inputs = ScreenInputs {
+            config,
+            home: Some(home.to_path_buf()),
+            working_directory: work.to_str().unwrap().to_string(),
+            start_memory: Box::new(|| Memory::off("test")),
+            skills: None,
+            agent_storage_root: Some(home.join(".zcodium")),
+            mcp: Some(env.into_iter().collect()),
+        };
+        let (tx, rx) = mailbox();
+        let opened = open_screen(options, inputs, StartStore::default(), &tx);
+        (opened, rx, tx)
+    }
+
+    /// The first frame as `App::draw` paints it before any event arrived.
+    fn first_frame(opened: &mut ScreenStart, cols: u16, rows: u16) -> Vec<String> {
+        opened.ui.mode = opened.session.tui_mode();
+        opened.ui.memory = opened.session.memory.status_line();
+        let theme = if opened.options.light {
+            Theme::light()
+        } else {
+            Theme::dark()
+        };
+        let composer = TextArea::new().with_placeholder("Type a prompt");
+        let scroll = ScrollState::following();
+        let host = opened.options.endpoint.host().to_string();
+        let frame = Frame {
+            chat: &opened.chat,
+            composer: &composer,
+            scroll: &scroll,
+            theme: &theme,
+            ui: &opened.ui,
+            host: &host,
+            cols,
+            rows,
+        };
+        let tree = layout(&build(&frame), Rect::from_size(cols, rows));
+        let mut grid = Grid::new(cols, rows);
+        paint(&tree, &mut grid);
+        grid.text_lines()
+    }
+
+    /// The first request of a prompt turn as `App::start_turn` and `App::launch` open it
+    /// (after the server listed `listed`, when given), with fixed environment facts and date.
+    fn first_request(
+        opened: &mut ScreenStart,
+        tx: &Sender<NetEvent>,
+        listed: Option<ModelInfo>,
+    ) -> FetchRequest {
+        if let Some(model) = listed {
+            opened.chat.apply(NetEvent::Models(Ok(vec![model])));
+        }
+        opened.session.env_info = EnvInfo {
+            cwd: "/work".to_string(),
+            platform: "linux".to_string(),
+            shell: "sh".to_string(),
+            os_version: "test".to_string(),
+            node_version: "v0".to_string(),
+            is_git_repository: Some(true),
+            git_branch: None,
+            git_main_branch: None,
+            git_user: None,
+            git_status: None,
+            git_status_lines: None,
+            recent_commits: None,
+        };
+        opened.session.current_date = "2026-12-01".to_string();
+        let model = opened.chat.model.clone().expect("a model");
+        let mut tools = ChatTools::new(opened.session.clone());
+        let prefix = turn_prefix(
+            &opened.chat,
+            opened.home_path.as_deref(),
+            &opened.session,
+            &model,
+            tools.names(),
+        );
+        let (turn, messages) = opened.chat.begin_turn("Say hi.", &prefix);
+        tools.set_prefix_len(prefix.len());
+        opened
+            .session
+            .set_server_context_window(opened.chat.server_context_window());
+        let cancel = CancelToken::new();
+        let mut spec = turn_spec(
+            &opened.options,
+            (turn, model, messages, tools),
+            opened.chat.live_stats(),
+            &cancel,
+            tx,
+        );
+        let fetch = CannedFetch::new(vec![sse(format!(
+            "{}{}",
+            delta(json!({"content": "hi"})),
+            finish("stop", 10, 2, json!({}))
+        ))]);
+        spec.fetch = Some(fetch.clone());
+        assert_eq!(run_turn(spec), TurnEnd::Complete);
+        fetch.requests().remove(0)
+    }
+
+    fn fnv(text: &str) -> u64 {
+        text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        })
+    }
+
+    /// Every file under `dir`, relative.
+    fn files_under(dir: &Path) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut stack = vec![dir.to_path_buf()];
+        while let Some(at) = stack.pop() {
+            for entry in fs::read_dir(&at).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else {
+                    out.push(path.strip_prefix(dir).unwrap().display().to_string());
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// The rule above all of BRIEF-20: without any configuration file the screen starts as
+    /// before (same endpoint, model, window, request, first frame). The pinned values were
+    /// printed by this test on the screen before it read the configuration.
+    #[test]
+    fn without_configuration_the_screen_starts_as_before() {
+        type Case<'a> = (&'a str, &'a [&'a str], &'a [(&'a str, &'a str)]);
+        let cases: [Case<'_>; 3] = [
+            ("plain", &[], &[]),
+            (
+                "override",
+                &["--base-url", "http://127.0.0.1:9/v1/", "--model", "m2"],
+                &[],
+            ),
+            (
+                "variables",
+                &[],
+                &[
+                    ("POLYBIUS_BASE_URL", "http://127.0.0.1:7/v1"),
+                    ("POLYBIUS_API_KEY", "placeholder-key"),
+                    ("POLYBIUS_MODE", "plan"),
+                ],
+            ),
+        ];
+        for (case, args, env) in cases {
+            let (home, work) = machine(case);
+            let (mut opened, _rx, tx) = open(&home, &work, args, env);
+            let dir = work.to_str().unwrap();
+            // The build's default URL is the build's (`POLYBIUS_DEFAULT_BASE_URL`): its host is
+            // compared as a placeholder.
+            let default_host = Endpoint::new(DEFAULT_BASE_URL, None).host().to_string();
+            let frame: Vec<String> = first_frame(&mut opened, 130, 34)
+                .iter()
+                .map(|row| {
+                    row.replace(dir, "<work>")
+                        .replace(&default_host, "<default>")
+                        .trim_end()
+                        .to_string()
+                })
+                .collect();
+            let listed = opened.chat.model.is_none().then(|| ModelInfo {
+                id: "m1".to_string(),
+                llama_cpp: true,
+                context_window: Some(32768),
+            });
+            let window = (
+                opened.options.context_window,
+                opened.session.context_window(),
+            );
+            let request = first_request(&mut opened, &tx, listed);
+            let body = request.body.clone().unwrap().replace(dir, "<work>");
+            let parsed: Value = serde_json::from_str(&body).unwrap();
+            let mut fields = parsed.as_object().unwrap().clone();
+            fields.remove("messages");
+            fields.remove("tools");
+            let headers: Vec<String> = request
+                .headers
+                .iter()
+                .map(|(name, value)| format!("{name}: {value}"))
+                .collect();
+            let (url, key, body_pin, frame_pin, model, stats) = match case {
+                "plain" => (
+                    format!(
+                        "{}/chat/completions",
+                        Endpoint::new(DEFAULT_BASE_URL, None).base_url
+                    ),
+                    false,
+                    (44_590, 0x5060_4e9b_e0eb_7ae5_u64),
+                    0xe13e_7af1_a36e_2091_u64,
+                    "m1",
+                    true,
+                ),
+                "override" => (
+                    "http://127.0.0.1:9/v1/chat/completions".to_string(),
+                    false,
+                    (44_542, 0x3df9_007a_5f4c_baae),
+                    0xf2ef_29c5_0bad_da02,
+                    "m2",
+                    false,
+                ),
+                _ => (
+                    "http://127.0.0.1:7/v1/chat/completions".to_string(),
+                    true,
+                    (48_143, 0x3d0b_fbeb_d8ba_a7c0),
+                    0xb0eb_743e_5a08_f02b,
+                    "m1",
+                    true,
+                ),
+            };
+            assert_eq!(request.url, url, "{case}");
+            let mut expected_headers = vec![
+                "content-type: application/json".to_string(),
+                "user-agent: ai-sdk/openai-compatible/2.0.60 ai-sdk/provider-utils/4.0.39 runtime/node.js/26".to_string(),
+            ];
+            if key {
+                expected_headers.insert(0, "authorization: Bearer placeholder-key".to_string());
+            }
+            assert_eq!(headers, expected_headers, "{case}");
+            let mut expected_fields = json!({"model": model});
+            if stats {
+                expected_fields["timings_per_token"] = json!(true);
+                expected_fields["return_progress"] = json!(true);
+            }
+            expected_fields["stream_options"] = json!({"include_usage": true});
+            expected_fields["stream"] = json!(true);
+            expected_fields["tool_choice"] = json!("auto");
+            assert_eq!(
+                Value::Object(fields).to_string(),
+                expected_fields.to_string(),
+                "{case}"
+            );
+            assert_eq!(
+                (body.len(), fnv(&body)),
+                body_pin,
+                "{case}: the request body"
+            );
+            assert_eq!(fnv(&frame.join("\n")), frame_pin, "{case}: the first frame");
+            assert_eq!(window, (None, 200_000), "{case}: the window");
+            assert!(
+                opened.list_models,
+                "{case}: the endpoint is asked for its models"
+            );
+            opened.session.shut_down();
+            assert_eq!(files_under(&home), Vec::<String>::new(), "{case}");
+        }
+    }
+
+    const USER_FILE: &str = ".zcodium/cli/config.json";
+
+    /// The scratch machine with the user file `text`.
+    fn configured(name: &str, text: &str) -> (PathBuf, PathBuf) {
+        let (home, work) = machine(name);
+        let file = home.join(USER_FILE);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, text).unwrap();
+        (home, work)
+    }
+
+    /// The llama.cpp example of `lanes/t4/STATUS.md` 2d (the key is a placeholder).
+    const LLAMA: &str = r#"{"provider":{"local":{"kind":"openai-compatible","options":{"baseURL":"http://127.0.0.1:8080/v1","apiKey":"any-non-empty-text"},"models":{"m1":{"limit":{"context":32768,"output":4096}}}}},"model":"local/m1"}"#;
+
+    fn notices(chat: &Conversation) -> Vec<(String, bool)> {
+        chat.items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Notice { text, error } => Some((text.clone(), *error)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// R-CFG-5: the llama example starts on its configured endpoint and model (no model list
+    /// asked), with its window; the request carries the original's fields of the model's level
+    /// (`lanes/t4/STATUS.md` 2c: `thinking`, `enable_thinking`, `reasoning_effort`, `reasoning`,
+    /// `max_completion_tokens` 4096 after the body's own keys) and none of the original's
+    /// identifying headers; nothing is written under the home. `--base-url` overrides it.
+    #[test]
+    fn the_llama_example_runs_on_its_configured_endpoint() {
+        let (home, work) = configured("llama", LLAMA);
+        let (mut opened, _rx, tx) = open(&home, &work, &[], &[]);
+        let endpoint = &opened.options.endpoint;
+        assert_eq!(endpoint.base_url, "http://127.0.0.1:8080/v1");
+        assert_eq!(endpoint.api_key.as_deref(), Some("any-non-empty-text"));
+        assert_eq!(endpoint.provider_id, "local");
+        assert_eq!(endpoint.max_output_tokens, Some(4096));
+        assert_eq!(opened.options.model.as_deref(), Some("m1"));
+        assert!(
+            !opened.list_models,
+            "a configured provider is asked for no list"
+        );
+        assert_eq!(opened.chat.model.as_deref(), Some("m1"));
+        assert_eq!(opened.chat.server_context_window(), Some(32768));
+        assert!(!opened.chat.live_stats());
+        assert_eq!(notices(&opened.chat), Vec::<(String, bool)>::new());
+        let request = first_request(&mut opened, &tx, None);
+        assert_eq!(opened.session.context_window(), 32768);
+        assert_eq!(request.url, "http://127.0.0.1:8080/v1/chat/completions");
+        let names: Vec<String> = request
+            .headers
+            .iter()
+            .map(|(name, _)| name.to_lowercase())
+            .collect();
+        assert_eq!(names, ["authorization", "content-type", "user-agent"]);
+        assert_eq!(
+            request.header("authorization"),
+            Some("Bearer any-non-empty-text")
+        );
+        let body: Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+        let body = body.as_object().unwrap();
+        let tail: Vec<(String, Value)> = body
+            .iter()
+            .skip(body.len() - 5)
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        assert_eq!(
+            Value::Object(tail.into_iter().collect()).to_string(),
+            r#"{"thinking":{"type":"enabled"},"enable_thinking":true,"reasoning_effort":"high","reasoning":{"effort":"high"},"max_completion_tokens":4096}"#
+        );
+        assert_eq!(body["model"], json!("m1"));
+        assert!(!body.contains_key("timings_per_token"));
+        opened.session.shut_down();
+        assert_eq!(files_under(&home), [USER_FILE]);
+
+        let (opened, _rx, _tx) = open(&home, &work, &["--base-url", "http://127.0.0.1:9/v1"], &[]);
+        assert_eq!(
+            opened.options.endpoint,
+            Endpoint::new("http://127.0.0.1:9/v1", None)
+        );
+        assert_eq!(opened.options.model, None);
+        assert!(opened.list_models);
+        opened.session.shut_down();
+        assert_eq!(files_under(&home), [USER_FILE]);
+    }
+
+    /// The prompt turn of an opened screen whose configuration cannot run: it fails with the
+    /// original's text and sends nothing.
+    fn refused_turn(opened: &mut ScreenStart, tx: &Sender<NetEvent>) -> (TurnEnd, usize) {
+        let tools = ChatTools::new(opened.session.clone());
+        let prefix = turn_prefix(&opened.chat, None, &opened.session, "", tools.names());
+        let (turn, messages) = opened.chat.begin_turn("Say hi.", &prefix);
+        let cancel = CancelToken::new();
+        let mut spec = turn_spec(
+            &opened.options,
+            (turn, String::new(), messages, tools),
+            false,
+            &cancel,
+            tx,
+        );
+        let fetch = CannedFetch::new(Vec::new());
+        spec.fetch = Some(fetch.clone());
+        let end = run_turn(spec);
+        (end, fetch.requests().len())
+    }
+
+    /// R-CFG-5: a configured provider without a key cannot run (`Model creation failed`, the
+    /// original's run of `lanes/t4/STATUS.md` 2c case NO KEY): the screen opens with the
+    /// configuration's notices, asks no server, and every turn fails without a request. A
+    /// provider of another API format (`kind: openai` is the Responses API, 2c) is refused the
+    /// same way, with a notice.
+    #[test]
+    fn a_configuration_that_cannot_run_refuses_every_turn() {
+        let no_key = LLAMA.replace(r#","apiKey":"any-non-empty-text""#, "");
+        let (home, work) = configured("no-key", &no_key);
+        let (mut opened, _rx, tx) = open(&home, &work, &[], &[]);
+        assert!(!opened.list_models);
+        assert_eq!(
+            opened.options.endpoint.refusal.as_deref(),
+            Some("Model creation failed")
+        );
+        assert_eq!(
+            opened.chat.refusal.as_deref(),
+            Some("Model creation failed")
+        );
+        let rows = notices(&opened.chat);
+        assert!(!rows.is_empty());
+        assert!(rows.iter().all(|(_, error)| !error), "dim rows");
+        assert!(
+            rows.iter()
+                .any(|(text, _)| text.contains("providers.local.access.apiKey")),
+            "{rows:?}"
+        );
+        assert_eq!(
+            refused_turn(&mut opened, &tx),
+            (TurnEnd::Failed("Model creation failed".to_string()), 0)
+        );
+        opened.session.shut_down();
+
+        let responses = LLAMA.replace("openai-compatible", "openai");
+        let (home, work) = configured("responses", &responses);
+        let (mut opened, _rx, tx) = open(&home, &work, &[], &[]);
+        assert!(!opened.list_models);
+        assert_eq!(
+            notices(&opened.chat).last().cloned(),
+            Some((
+                "local: openai-responses is not spoken by this screen yet".to_string(),
+                false
+            ))
+        );
+        assert_eq!(
+            refused_turn(&mut opened, &tx),
+            (TurnEnd::Failed("Model creation failed".to_string()), 0)
+        );
+        opened.session.shut_down();
+    }
+
+    /// R-CFG-6: every notice of the configuration is one dim row at start, in order (the
+    /// broken user file of `chat_config::tests::a_broken_user_file_gives_its_diagnostic_and_the_
+    /// defaults`, the original's texts); the defaults apply.
+    #[test]
+    fn the_configurations_notices_are_dim_rows_at_start() {
+        let (home, work) = configured("broken", r#"{ "permission": { "mode": "plan" }, }"#);
+        let (opened, _rx, _tx) = open(&home, &work, &[], &[]);
+        let path = home.join(USER_FILE);
+        let path = path.to_str().unwrap();
+        assert_eq!(
+            notices(&opened.chat),
+            [
+                (
+                    format!(
+                        "config {path}: JSON Parse error: Property name must be a string literal"
+                    ),
+                    false
+                ),
+                (
+                    format!(
+                        "legacy provider import {path}: SyntaxError: JSON Parse error: Property name must be a string literal"
+                    ),
+                    false
+                ),
+            ]
+        );
+        assert_eq!(opened.session.tui_mode(), CollaborationMode::Build);
+        assert!(opened.list_models);
+        opened.session.shut_down();
+    }
+
+    /// The permission decision of a Bash call in the session's mode.
+    fn bash_decision(session: &ChatSession) -> (String, String) {
+        let mode = session.mode();
+        let decision = session.permission_service.check_permission(
+            &zc_core::permission::service::PermissionContext {
+                tool_name: "Bash".to_string(),
+                input: json!({"command": "ls"}),
+                risk_level: zc_contracts::interfaces::session_port::RiskLevel::High,
+                mode: mode.mode,
+                plan_enabled: mode.plan_enabled,
+                pre_plan_mode: mode.pre_plan_mode,
+                working_directory: Some(session.working_directory.clone()),
+            },
+            None,
+            None,
+            None,
+        );
+        (decision.rule_id, decision.reason.unwrap_or_default())
+    }
+
+    /// R-CFG-7: the files' `permission` object: plan with Bash disallowed (`Tool Bash is
+    /// explicitly disallowed`, the original's text pinned by `lanes/t3/permission_probe.ts`);
+    /// `--mode edit` replaces the whole object (the original's quirk, `chat_config::tests::the_
+    /// mode_layers_follow_the_original_order_and_quirk`): edit, Bash no longer disallowed. The
+    /// project's stored mode wins over the files, `--mode` over the project.
+    #[test]
+    fn the_permission_defaults_come_from_the_files() {
+        let text = r#"{"permission":{"mode":"plan","disallowedTools":["Bash"]}}"#;
+        let (home, work) = configured("permission", text);
+        let (opened, _rx, _tx) = open(&home, &work, &[], &[]);
+        assert_eq!(opened.session.tui_mode(), CollaborationMode::Plan);
+        assert_eq!(
+            bash_decision(&opened.session),
+            (
+                "rule.disallowedTools".to_string(),
+                "Tool Bash is explicitly disallowed".to_string()
+            )
+        );
+        opened.session.shut_down();
+        let (opened, _rx, _tx) = open(&home, &work, &["--mode", "edit"], &[]);
+        assert_eq!(opened.session.tui_mode(), CollaborationMode::Edit);
+        assert_ne!(bash_decision(&opened.session).0, "rule.disallowedTools");
+        opened.session.shut_down();
+
+        // A stored project mode (chosen with /mode) comes before the files' mode.
+        let db = home.parent().unwrap().join("db.sqlite");
+        let with_store = |args: &[&str]| {
+            let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+            let options = parse_args(&args, |_| None).unwrap();
+            let config = ScreenConfig::load(&screen_config_inputs(
+                &options,
+                home.to_str().unwrap(),
+                work.to_str().unwrap(),
+                Vec::new(),
+            ));
+            let inputs = ScreenInputs {
+                config,
+                home: Some(home.clone()),
+                working_directory: work.to_str().unwrap().to_string(),
+                start_memory: Box::new(|| Memory::off("test")),
+                skills: None,
+                agent_storage_root: None,
+                mcp: None,
+            };
+            let start = StartStore {
+                store: Some(polybius::chat_store::ScreenStore::open(db.to_str().unwrap()).unwrap()),
+                ..StartStore::default()
+            };
+            let (tx, _rx) = mailbox();
+            open_screen(options, inputs, start, &tx).session
+        };
+        let first = with_store(&[]);
+        assert_eq!(first.tui_mode(), CollaborationMode::Plan);
+        polybius::chat::mode_command(&first, "build");
+        first.shut_down();
+        let second = with_store(&[]);
+        assert_eq!(second.tui_mode(), CollaborationMode::Build);
+        second.shut_down();
+        let third = with_store(&["--mode", "edit"]);
+        assert_eq!(third.tui_mode(), CollaborationMode::Edit);
+        third.shut_down();
+    }
+
+    /// BRIEF-20, the memory switch: a file that sets `features.memory` (or `memory.use`) to false
+    /// turns the built-in memory off with the configuration's notice, and the memory is never
+    /// started; the defaults (true, `lanes/t4/config_probe.ts` line `defaults`) start it.
+    #[test]
+    fn the_memory_is_off_only_when_a_file_says_false() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let started = Arc::new(AtomicBool::new(false));
+        let open_with = |home: &Path, work: &Path| {
+            let options = parse_args(&[], |_| None).unwrap();
+            let config = ScreenConfig::load(&screen_config_inputs(
+                &options,
+                home.to_str().unwrap(),
+                work.to_str().unwrap(),
+                Vec::new(),
+            ));
+            let flag = started.clone();
+            let inputs = ScreenInputs {
+                config,
+                home: Some(home.to_path_buf()),
+                working_directory: work.to_str().unwrap().to_string(),
+                start_memory: Box::new(move || {
+                    flag.store(true, Ordering::SeqCst);
+                    Memory::off("test")
+                }),
+                skills: None,
+                agent_storage_root: None,
+                mcp: None,
+            };
+            let (tx, _rx) = mailbox();
+            open_screen(options, inputs, StartStore::default(), &tx)
+        };
+        let (home, work) = configured("memory-off", r#"{"features":{"memory":false}}"#);
+        let opened = open_with(&home, &work);
+        assert!(!started.load(Ordering::SeqCst), "the memory is not started");
+        assert!(!opened.session.memory.is_on());
+        assert_eq!(
+            notices(&opened.chat),
+            [(
+                "config: features.memory is false, so the built-in memory is off".to_string(),
+                false
+            )]
+        );
+        assert!(
+            opened
+                .ui
+                .tools
+                .iter()
+                .all(|name| !name.to_lowercase().contains("memory")),
+            "{:?}",
+            opened.ui.tools
+        );
+        opened.session.shut_down();
+        let (home, work) = configured("memory-default", r#"{"memory":{}}"#);
+        let opened = open_with(&home, &work);
+        assert!(
+            started.load(Ordering::SeqCst),
+            "the default starts the memory"
+        );
+        assert_eq!(notices(&opened.chat), Vec::<(String, bool)>::new());
+        opened.session.shut_down();
+    }
+
+    // ---- BRIEF-21 part 2: R-CFG-8 to R-CFG-11 ----
+
+    use polybius::chat::{
+        detect_locale, endpoint_network, instruction_files, locale_command, session_features,
+    };
+    use polybius::chat_client::EndpointNetwork;
+    use polybius::chat_session::SessionFeatures;
+
+    /// [`open`] with a skill port over the scratch home and workspace (the workspace's skill
+    /// `alpha`).
+    fn open_skilled(
+        home: &Path,
+        work: &Path,
+        args: &[&str],
+    ) -> (ScreenStart, Mailbox<NetEvent>, Sender<NetEvent>) {
+        use zc_adapters::skills::index::{NodeSkillAdapter, NodeSkillAdapterOptions};
+        use zc_adapters::skills::roots::SkillRootResolutionOptions;
+        let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+        let options = parse_args(&args, |_| None).unwrap();
+        let config = ScreenConfig::load(&screen_config_inputs(
+            &options,
+            home.to_str().unwrap(),
+            work.to_str().unwrap(),
+            Vec::new(),
+        ));
+        let skills = NodeSkillAdapter::new(NodeSkillAdapterOptions {
+            roots: SkillRootResolutionOptions {
+                home_directory: Some(home.display().to_string()),
+                ..SkillRootResolutionOptions::default()
+            },
+            disabled_paths: Vec::new(),
+        });
+        let inputs = ScreenInputs {
+            config,
+            home: Some(home.to_path_buf()),
+            working_directory: work.to_str().unwrap().to_string(),
+            start_memory: Box::new(|| Memory::off("test")),
+            skills: Some(Arc::new(skills)),
+            agent_storage_root: Some(home.join(".zcodium")),
+            mcp: None,
+        };
+        let (tx, rx) = mailbox();
+        let opened = open_screen(options, inputs, StartStore::default(), &tx);
+        (opened, rx, tx)
+    }
+
+    /// The tool names and the texts of a request.
+    fn request_shape(request: &FetchRequest) -> (Vec<String>, Vec<String>) {
+        let body: Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+        let tools = body["tools"]
+            .as_array()
+            .map(|tools| {
+                tools
+                    .iter()
+                    .map(|tool| tool["function"]["name"].as_str().unwrap_or("").to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let texts = body["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|message| match &message["content"] {
+                Value::String(text) => vec![text.clone()],
+                Value::Array(parts) => parts
+                    .iter()
+                    .filter_map(|part| part["text"].as_str().map(str::to_string))
+                    .collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        (tools, texts)
+    }
+
+    /// R-CFG-8, pinned by `lanes/t3/config_screen_probe.ts` part F on the original's app:
+    /// `features.subagent` false drops Agent and SendMessage (and nothing else); `features.skill`
+    /// false or `skills.enabled` false drop Skill and the skill listing; `features.compact` and
+    /// `features.rewind` false change nothing (the original has no consumer: its tools, its
+    /// checkpoint after a Write and its `/compact` are those of the default).
+    #[test]
+    fn the_feature_switches_offer_the_tools_the_original_offers() {
+        let cases: [(&str, &str, &[&str], bool); 5] = [
+            ("default", "{}", &[], true),
+            (
+                "subagent-off",
+                r#"{"features":{"subagent":false}}"#,
+                &["Agent", "SendMessage"],
+                true,
+            ),
+            (
+                "skill-off",
+                r#"{"features":{"skill":false}}"#,
+                &["Skill"],
+                false,
+            ),
+            (
+                "skills-disabled",
+                r#"{"skills":{"enabled":false}}"#,
+                &["Skill"],
+                false,
+            ),
+            (
+                "compact-rewind-off",
+                r#"{"features":{"compact":false,"rewind":false}}"#,
+                &[],
+                true,
+            ),
+        ];
+        let mut default_tools: Vec<String> = Vec::new();
+        for (case, file, dropped, listing) in cases {
+            let (home, work) = configured(&format!("features-{case}"), file);
+            let skill = work.join(".zcode/skills/alpha/SKILL.md");
+            fs::create_dir_all(skill.parent().unwrap()).unwrap();
+            fs::write(
+                &skill,
+                "---\nname: alpha\ndescription: The alpha skill.\n---\nAlpha body.\n",
+            )
+            .unwrap();
+            let (mut opened, _rx, tx) = open_skilled(&home, &work, &["--model", "m1"]);
+            let request = first_request(&mut opened, &tx, None);
+            let (tools, texts) = request_shape(&request);
+            if case == "default" {
+                default_tools = tools.clone();
+                for name in ["Agent", "SendMessage", "Skill"] {
+                    assert!(tools.iter().any(|tool| tool == name), "{case}: {name}");
+                }
+            }
+            let expected: Vec<String> = default_tools
+                .iter()
+                .filter(|name| !dropped.contains(&name.as_str()))
+                .cloned()
+                .collect();
+            assert_eq!(tools, expected, "{case}: the offered tools");
+            assert_eq!(opened.ui.tools, expected, "{case}: the screen's tool list");
+            assert_eq!(
+                texts.iter().any(|text| text.contains("The alpha skill.")),
+                listing,
+                "{case}: the skill listing"
+            );
+            assert_eq!(
+                opened.session.skill_outcome.is_some(),
+                listing,
+                "{case}: the skill port"
+            );
+            let config = opened.config.clone();
+            assert_eq!(session_features(&config), opened.session.features, "{case}");
+            if case == "compact-rewind-off" {
+                assert_eq!(opened.session.features, SessionFeatures::default());
+            }
+            opened.session.shut_down();
+            assert_eq!(files_under(&home), [USER_FILE], "{case}: nothing written");
+        }
+    }
+
+    /// The pinned header of the original's user instructions section.
+    const AGENTS_MD_HEAD: &str = "# agentsMd\nCodebase and user instructions are shown below. Be sure to adhere to these instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow them exactly as written.\n\n";
+
+    /// The scratch machine's loaded configuration (no file).
+    fn config_at(home: &Path, work: &Path) -> ScreenConfig {
+        let options = parse_args(&[], |_| None).unwrap();
+        ScreenConfig::load(&screen_config_inputs(
+            &options,
+            home.to_str().unwrap(),
+            work.to_str().unwrap(),
+            Vec::new(),
+        ))
+    }
+
+    /// R-CFG-11, pinned by `lanes/t3/config_screen_probe.ts` part I (the original's context
+    /// source adapter): after the screen's home file, `~/.zcodium/AGENTS.md` (user default
+    /// instructions) and the nearest `AGENTS.md` up to the project root (workspace
+    /// instructions), in the turn's instruction message; a blank file is left out of the text.
+    #[test]
+    fn the_original_instruction_files_follow_the_home_file() {
+        let (home, work) = machine("instructions-both");
+        fs::write(home.join("CLAUDE.md"), "Home file.\n").unwrap();
+        fs::create_dir_all(home.join(".zcodium")).unwrap();
+        fs::write(home.join(".zcodium/AGENTS.md"), "User default.\n").unwrap();
+        fs::write(work.join("AGENTS.md"), "Project rules.\n").unwrap();
+        let (mut opened, _rx, tx) = open(&home, &work, &["--model", "m1"], &[]);
+        let request = first_request(&mut opened, &tx, None);
+        let (_, texts) = request_shape(&request);
+        let (home_dir, work_dir) = (home.display(), work.display());
+        let expected = format!(
+            "{AGENTS_MD_HEAD}Contents of {home_dir}/CLAUDE.md (user default instructions):\n\nHome file.\n\nContents of {home_dir}/.zcodium/AGENTS.md (user default instructions):\n\nUser default.\n\nContents of {work_dir}/AGENTS.md (workspace instructions):\n\nProject rules."
+        );
+        assert!(
+            texts.iter().any(|text| text.contains(&expected)),
+            "{texts:#?}"
+        );
+        opened.session.shut_down();
+
+        // `blank`: a blank user file is read but not shown.
+        let (home, work) = machine("instructions-blank");
+        fs::create_dir_all(home.join(".zcodium")).unwrap();
+        fs::write(home.join(".zcodium/AGENTS.md"), " \n\t\n").unwrap();
+        fs::write(work.join("AGENTS.md"), "Kept.\n").unwrap();
+        let (mut opened, _rx, tx) = open(&home, &work, &["--model", "m1"], &[]);
+        let request = first_request(&mut opened, &tx, None);
+        let (_, texts) = request_shape(&request);
+        let expected = format!(
+            "{AGENTS_MD_HEAD}Contents of {}/AGENTS.md (workspace instructions):\n\nKept.",
+            work.display()
+        );
+        assert!(
+            texts.iter().any(|text| text.contains(&expected)),
+            "{texts:#?}"
+        );
+        assert!(!texts.iter().any(|text| text.contains(".zcodium/AGENTS.md")));
+        opened.session.shut_down();
+    }
+
+    /// BRIEF-22 step 0: the sidebar's `instructions` line names every instruction file a turn
+    /// sends (the home file, then the original's files), their count where the 27 columns of
+    /// the value are too short; a blank file (not sent) is not named; with a custom system
+    /// prompt the original's files have their own line under `system`.
+    #[test]
+    fn the_sidebar_names_every_instruction_file_that_is_sent() {
+        let sidebar_value = |opened: &mut ScreenStart, label: &str| {
+            let frame = first_frame(opened, 130, 34);
+            let row = frame
+                .iter()
+                .find(|row| row.contains(&format!("{label:<13}")))
+                .unwrap_or_else(|| panic!("no {label} row: {frame:#?}"))
+                .clone();
+            let at = row.find(&format!("{label:<13}")).unwrap() + 13;
+            row[at..]
+                .trim_end()
+                .trim_end_matches('\u{2502}')
+                .trim_end()
+                .to_string()
+        };
+        // The home file (held trimmed: 10 characters) and both of the original's files (14 and
+        // 15 characters, as read).
+        let (home, work) = machine("sidebar-three");
+        fs::write(home.join("CLAUDE.md"), "Home file.\n").unwrap();
+        fs::create_dir_all(home.join(".zcodium")).unwrap();
+        fs::write(home.join(".zcodium/AGENTS.md"), "User default.\n").unwrap();
+        fs::write(work.join("AGENTS.md"), "Project rules.\n").unwrap();
+        let (mut opened, _rx, _tx) = open(&home, &work, &["--model", "m1"], &[]);
+        assert_eq!(
+            opened
+                .ui
+                .instruction_files
+                .iter()
+                .map(|file| (file.label.as_str(), file.chars))
+                .collect::<Vec<_>>(),
+            vec![("~/.zcodium/AGENTS.md", 14), ("AGENTS.md", 15)]
+        );
+        assert_eq!(
+            sidebar_value(&mut opened, "instructions"),
+            "3 files, 39 chars"
+        );
+        opened.session.shut_down();
+
+        // The home file and the project's: both names fit, their size does not.
+        let (home, work) = machine("sidebar-two");
+        fs::write(home.join("CLAUDE.md"), "Home file.\n").unwrap();
+        fs::write(work.join("AGENTS.md"), "Project rules.\n").unwrap();
+        let (mut opened, _rx, _tx) = open(&home, &work, &["--model", "m1"], &[]);
+        assert_eq!(
+            sidebar_value(&mut opened, "instructions"),
+            "~/CLAUDE.md, AGENTS.md"
+        );
+        opened.session.shut_down();
+
+        // A blank user file is not sent and not named; no home file.
+        let (home, work) = machine("sidebar-blank");
+        fs::create_dir_all(home.join(".zcodium")).unwrap();
+        fs::write(home.join(".zcodium/AGENTS.md"), " \n\t\n").unwrap();
+        fs::write(work.join("AGENTS.md"), "Kept.\n").unwrap();
+        let (mut opened, _rx, _tx) = open(&home, &work, &["--model", "m1"], &[]);
+        assert_eq!(
+            sidebar_value(&mut opened, "instructions"),
+            "AGENTS.md, 6 chars"
+        );
+        opened.session.shut_down();
+
+        // A custom system prompt: its own line, then the original's file that is still sent.
+        let (home, work) = machine("sidebar-system");
+        fs::write(home.join("CLAUDE.md"), "Home file.\n").unwrap();
+        fs::write(work.join("AGENTS.md"), "Project rules.\n").unwrap();
+        let (mut opened, _rx, _tx) = open(
+            &home,
+            &work,
+            &["--model", "m1", "--system", "Be brief."],
+            &[],
+        );
+        assert_eq!(sidebar_value(&mut opened, "system"), "Be brief.");
+        assert_eq!(
+            sidebar_value(&mut opened, "instructions"),
+            "AGENTS.md, 15 chars"
+        );
+        opened.session.shut_down();
+
+        // Nothing at all: `none`, and no second line under a custom prompt.
+        let (home, work) = machine("sidebar-none");
+        let (mut opened, _rx, _tx) = open(&home, &work, &["--model", "m1"], &[]);
+        assert_eq!(sidebar_value(&mut opened, "instructions"), "none");
+        opened.session.shut_down();
+        let (mut opened, _rx, _tx) = open(
+            &home,
+            &work,
+            &["--model", "m1", "--system", "Be brief."],
+            &[],
+        );
+        let frame = first_frame(&mut opened, 130, 34);
+        assert!(!frame.iter().any(|row| row.contains("instructions ")));
+        opened.session.shut_down();
+    }
+
+    /// One streamed step that calls the Agent tool for `agent_type`.
+    fn agent_step(agent_type: &str) -> Canned {
+        let input = json!({"description": format!("Run {agent_type}"), "prompt": format!("Do the {agent_type} work."), "subagent_type": agent_type});
+        let mut body = delta(json!({"role": "assistant", "tool_calls": [{
+            "index": 0, "id": format!("call_{agent_type}"), "type": "function",
+            "function": {"name": "Agent", "arguments": input.to_string()}
+        }]}));
+        body.push_str(&finish("tool_calls", 5, 1, json!(null)));
+        sse(body)
+    }
+
+    /// One streamed step that answers `text`.
+    fn text_step(text: &str) -> Canned {
+        let mut body = delta(json!({"role": "assistant", "content": text}));
+        body.push_str(&finish("stop", 3, 1, json!(null)));
+        sse(body)
+    }
+
+    /// The prompt turn `Use <agent_type>.` of an opened screen on the scripted `steps`.
+    fn agent_turn(
+        opened: &mut ScreenStart,
+        tx: &Sender<NetEvent>,
+        agent_type: &str,
+        steps: Vec<Canned>,
+    ) -> (TurnEnd, Arc<CannedFetch>) {
+        let model = opened.chat.model.clone().expect("a model");
+        let mut tools = ChatTools::new(opened.session.clone());
+        let prefix = turn_prefix(
+            &opened.chat,
+            opened.home_path.as_deref(),
+            &opened.session,
+            &model,
+            tools.names(),
+        );
+        let (turn, messages) = opened
+            .chat
+            .begin_turn(&format!("Use {agent_type}."), &prefix);
+        tools.set_prefix_len(prefix.len());
+        let cancel = CancelToken::new();
+        let mut spec = turn_spec(
+            &opened.options,
+            (turn, model, messages, tools),
+            opened.chat.live_stats(),
+            &cancel,
+            tx,
+        );
+        let fetch = CannedFetch::new(steps);
+        spec.fetch = Some(fetch.clone());
+        (run_turn(spec), fetch)
+    }
+
+    fn request_body(fetch: &CannedFetch, index: usize) -> Value {
+        serde_json::from_str(fetch.requests()[index].body.as_deref().unwrap()).unwrap()
+    }
+
+    /// The last tool result a request carries.
+    fn last_tool_result(body: &Value) -> String {
+        body["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|message| message["role"] == "tool")
+            .and_then(|message| message["content"].as_str())
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// The profiles of `lanes/t3/subagent_provider_probe.ts` under `home/.zcodium/agents`.
+    fn provider_profiles(home: &Path) {
+        let dir = home.join(".zcodium/agents");
+        fs::create_dir_all(&dir).unwrap();
+        for (name, front) in [
+            ("on-local", "\nmodel: local/m1\nthoughtLevel: disabled"),
+            ("no-level", "\nmodel: local/m1"),
+            ("bad-level", "\nmodel: local/m1\nthoughtLevel: turbo"),
+            ("local-nope", "\nmodel: local/nope"),
+            ("nowhere", "\nmodel: nowhere/none"),
+            ("inherit", ""),
+            ("model-only", "\nmodel: m2"),
+        ] {
+            fs::write(
+                dir.join(format!("{name}.md")),
+                format!(
+                    "---\nname: {name}\ndescription: Profile {name}.{front}\n---\nYou are the profile's child. Answer briefly.\n"
+                ),
+            )
+            .unwrap();
+        }
+    }
+
+    /// R-CFG-12, pinned by `lanes/t3/subagent_provider_probe.ts` (the original command line
+    /// program; its parent on another provider of the same file): a profile's `local/m1` with
+    /// `thoughtLevel: disabled` runs its child on the llama example's endpoint with the
+    /// `disabled` fields and the declared budget while the parent stays on the screen's own
+    /// endpoint (`--base-url`); a selection the registry refuses fails the Agent call before any
+    /// child request with the original's text (the command line program passes no selection
+    /// resolver, so these are its model factory's texts, not `Cannot start subagent: ...`); no
+    /// model, or a bare model id (no selection), inherits the parent's endpoint and model.
+    /// Without a configuration a profile's model id goes to the screen's endpoint, as before.
+    #[test]
+    fn a_profiles_provider_model_runs_its_child_on_that_providers_endpoint() {
+        let args = ["--base-url", "http://127.0.0.1:9/v1", "--model", "p9"];
+        let own = "http://127.0.0.1:9/v1/chat/completions";
+        let (home, work) = configured("profile-provider", LLAMA);
+        provider_profiles(&home);
+
+        // The child on local/m1, level `disabled`.
+        let (mut opened, _rx, tx) = open(&home, &work, &args, &[]);
+        let (end, fetch) = agent_turn(
+            &mut opened,
+            &tx,
+            "on-local",
+            vec![
+                agent_step("on-local"),
+                text_step("child on-local done"),
+                text_step("parent done"),
+            ],
+        );
+        assert_eq!(end, TurnEnd::Complete);
+        let requests = fetch.requests();
+        assert_eq!(requests.len(), 3);
+        assert_eq!(requests[0].url, own);
+        assert_eq!(request_body(&fetch, 0)["model"], "p9");
+        assert_eq!(requests[1].url, "http://127.0.0.1:8080/v1/chat/completions");
+        assert_eq!(
+            requests[1].header("authorization"),
+            Some("Bearer any-non-empty-text")
+        );
+        let child = request_body(&fetch, 1);
+        assert_eq!(child["model"], "m1");
+        assert!(
+            child["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|tool| tool["function"]["name"] == "RespondToCoordinator")
+        );
+        let fields = child.as_object().unwrap();
+        let tail: serde_json::Map<String, Value> = fields
+            .iter()
+            .skip(fields.len() - 5)
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        assert_eq!(
+            Value::Object(tail).to_string(),
+            r#"{"thinking":{"type":"disabled"},"enable_thinking":false,"reasoning_effort":"none","reasoning":{"effort":"none"},"max_completion_tokens":4096}"#
+        );
+        assert_eq!(requests[2].url, own);
+        assert!(
+            last_tool_result(&request_body(&fetch, 2))
+                .starts_with("child on-local done\nagentId: agent_")
+        );
+        opened.session.shut_down();
+
+        // Selections the registry refuses: the Agent call fails with the original's text, no
+        // child request.
+        for (profile, text) in [
+            ("no-level", "Reasoning level is required for local/m1"),
+            (
+                "bad-level",
+                "Reasoning effort \"turbo\" is not supported by local/m1",
+            ),
+            (
+                "local-nope",
+                "Provider Registry \u{4e2d}\u{4e0d}\u{5b58}\u{5728} Model: local/nope",
+            ),
+            (
+                "nowhere",
+                "Provider Registry \u{4e2d}\u{4e0d}\u{5b58}\u{5728} Provider: nowhere",
+            ),
+        ] {
+            let (mut opened, _rx, tx) = open(&home, &work, &args, &[]);
+            let (end, fetch) = agent_turn(
+                &mut opened,
+                &tx,
+                profile,
+                vec![agent_step(profile), text_step("parent done")],
+            );
+            assert_eq!(end, TurnEnd::Complete, "{profile}");
+            let requests = fetch.requests();
+            assert_eq!(requests.len(), 2, "{profile}");
+            assert!(
+                requests.iter().all(|request| request.url == own),
+                "{profile}"
+            );
+            assert_eq!(
+                last_tool_result(&request_body(&fetch, 1)),
+                text,
+                "{profile}"
+            );
+            opened.session.shut_down();
+        }
+
+        // No model, or a bare model id: the parent's endpoint and model.
+        for profile in ["inherit", "model-only"] {
+            let (mut opened, _rx, tx) = open(&home, &work, &args, &[]);
+            let (end, fetch) = agent_turn(
+                &mut opened,
+                &tx,
+                profile,
+                vec![
+                    agent_step(profile),
+                    text_step("child done"),
+                    text_step("parent done"),
+                ],
+            );
+            assert_eq!(end, TurnEnd::Complete, "{profile}");
+            let requests = fetch.requests();
+            assert_eq!(requests.len(), 3, "{profile}");
+            assert_eq!(requests[1].url, own, "{profile}");
+            let child = request_body(&fetch, 1);
+            assert_eq!(child["model"], "p9", "{profile}");
+            assert!(child.get("thinking").is_none(), "{profile}");
+            opened.session.shut_down();
+        }
+        assert_eq!(
+            files_under(&home).len(),
+            1 + 7,
+            "only the user file and the profiles"
+        );
+
+        // Without a configuration: the profile's model id on the screen's endpoint, no level.
+        let (home, work) = machine("profile-provider-none");
+        provider_profiles(&home);
+        let (mut opened, _rx, tx) = open(&home, &work, &args, &[]);
+        let (end, fetch) = agent_turn(
+            &mut opened,
+            &tx,
+            "on-local",
+            vec![
+                agent_step("on-local"),
+                text_step("child done"),
+                text_step("parent done"),
+            ],
+        );
+        assert_eq!(end, TurnEnd::Complete);
+        let requests = fetch.requests();
+        assert_eq!(requests.len(), 3);
+        assert_eq!(requests[1].url, own);
+        let child = request_body(&fetch, 1);
+        assert_eq!(child["model"], "m1");
+        assert!(child.get("thinking").is_none());
+        opened.session.shut_down();
+    }
+
+    /// R-CFG-12: the agent profiles' storage root is the configuration's `storage.dir`
+    /// (`resolvePath(config.storage.dir)`, R-PROF-1 d): `~/.zcodium` without files and
+    /// variables, a user file's `storage.dir`, `ZCODE_STORAGE_DIR` (lane t4's pinned layers).
+    #[test]
+    fn the_profiles_storage_root_is_the_configurations_storage_dir() {
+        let load = |home: &Path, work: &Path, env: Vec<(String, String)>| {
+            let options = parse_args(&[], |_| None).unwrap();
+            ScreenConfig::load(&screen_config_inputs(
+                &options,
+                home.to_str().unwrap(),
+                work.to_str().unwrap(),
+                env,
+            ))
+        };
+        let (home, work) = machine("storage-root");
+        assert_eq!(
+            polybius::chat::agent_storage_root(&load(&home, &work, Vec::new())),
+            Some(home.join(".zcodium"))
+        );
+        let store = home.parent().unwrap().join("store");
+        let (home, work) = configured(
+            "storage-root-file",
+            &format!(r#"{{"storage":{{"dir":"{}"}}}}"#, store.display()),
+        );
+        assert_eq!(
+            polybius::chat::agent_storage_root(&load(&home, &work, Vec::new())),
+            Some(store)
+        );
+        let variable = home.parent().unwrap().join("variable-store");
+        let env = vec![(
+            "ZCODE_STORAGE_DIR".to_string(),
+            variable.display().to_string(),
+        )];
+        assert_eq!(
+            polybius::chat::agent_storage_root(&load(&home, &work, env)),
+            Some(variable)
+        );
+    }
+
+    /// The personal provider file the original wrote for the llama example after a save of
+    /// `local/m1` with `level` (`lanes/t3/model_command_probe.ts`, case llama; the key is the
+    /// example's placeholder).
+    fn llama_personal(level: &str) -> Value {
+        json!({"schemaVersion":1,"config":{"providerConfigRules":{"providerRules":[{"providerId":"local","config":{"group":"standard-personal","access":{"type":"api-key","apiKey":"any-non-empty-text"},"api":{"type":"openai-chat-completions","baseUrl":"http://127.0.0.1:8080/v1"},"personalModelIds":["m1"],"modelOrder":["m1"]}}]},"modelConfigRules":{"providerModelRules":[{"modelId":"m1","config":{"properties":{"contextWindow":32768},"optionSpecs":{"maxOutputTokens":{"max":4096}}},"providerId":"local"}],"manualProviderModelRules":[]},"defaultModelSelection":{"providerId":"local","modelId":"m1","options":{"reasoningLevel":level}}}})
+    }
+
+    /// R-CFG-13, pinned by `lanes/t3/model_command_probe.ts` (the original command line
+    /// program's own prompt handler over its provider registry, a scratch home per case): every
+    /// answer of `/model` and `/effort` on the llama example, the personal file each successful
+    /// switch saves (bytes, mode 600, content), the active selection in the sidebar and the
+    /// input box's footer, the next turn on the switched endpoint; a switch to another provider;
+    /// a save that fails keeps the switch and appends the original's warning. Nothing is written
+    /// at start (the original writes its legacy import when its app starts: the deviation the
+    /// rules require).
+    #[test]
+    fn model_and_effort_switch_a_configured_session_and_save_the_selection() {
+        use polybius::chat::{configured_model_command, selection_label};
+        let (home, work) = configured("model-command", LLAMA);
+        let (mut opened, _rx, tx) = open(&home, &work, &[], &[]);
+        assert_eq!(files_under(&home), [USER_FILE], "nothing written at start");
+        assert_eq!(opened.ui.selection.as_deref(), Some("local/m1 (enabled)"));
+        let personal = home.join(".zcodium/v2/provider_config.json");
+        let list = "Current model: local/m1.\nAvailable models:\n- local/m1 (m1; local)\nUse /model <provider/model> to select a model, then /effort <level> to change reasoning effort.";
+        let efforts = "Current reasoning effort: enabled.\nAvailable reasoning efforts:\n- disabled\n- enabled (current)\nUse /effort <level>, /variant <level>, or /effort list.";
+        // (command, argument, answer, saved level and file bytes after it)
+        type Step<'a> = (&'a str, &'a str, &'a str, Option<(&'a str, usize)>);
+        let steps: [Step<'_>; 12] = [
+            ("/model", "", list, None),
+            ("/model", "list", list, None),
+            ("/effort", "", efforts, None),
+            ("/effort", "list", efforts, None),
+            (
+                "/effort",
+                "DISABLED",
+                "Reasoning effort switched to disabled.",
+                Some(("disabled", 1202)),
+            ),
+            (
+                "/effort",
+                "turbo",
+                "Unable to switch reasoning effort: Unsupported reasoning effort: turbo. Available efforts: disabled, enabled.",
+                Some(("disabled", 1202)),
+            ),
+            (
+                "/variant",
+                "enabled",
+                "Reasoning effort switched to enabled.",
+                Some(("enabled", 1201)),
+            ),
+            (
+                "/model",
+                "local/nope",
+                "Unable to switch model: Model is not available: local/nope",
+                Some(("enabled", 1201)),
+            ),
+            (
+                "/model",
+                "nope",
+                "Unable to switch model: \u{6a21}\u{578b}\u{9009}\u{62e9}\u{7f3a}\u{5c11} Provider: nope",
+                Some(("enabled", 1201)),
+            ),
+            (
+                "/model",
+                "local/m1$disabled",
+                "Model switched to local/m1 (disabled).",
+                Some(("disabled", 1202)),
+            ),
+            (
+                "/model",
+                "local/m1",
+                "Model switched to local/m1 (enabled).",
+                Some(("enabled", 1201)),
+            ),
+            (
+                "/model",
+                "local/m1$turbo",
+                "Unable to switch model: Select a supported reasoning effort: disabled, enabled",
+                Some(("enabled", 1201)),
+            ),
+        ];
+        for (name, argument, answer, saved) in steps {
+            let text = configured_model_command(
+                name,
+                argument,
+                &mut opened.options,
+                &mut opened.chat,
+                &opened.session,
+                &opened.config,
+            );
+            assert_eq!(text, answer, "{name} {argument}");
+            match saved {
+                None => assert!(!personal.exists(), "{name} {argument}"),
+                Some((level, bytes)) => {
+                    let written = fs::read_to_string(&personal).unwrap();
+                    assert_eq!(written.len(), bytes, "{name} {argument}");
+                    assert!(!written.ends_with('\n'));
+                    let parsed: Value = serde_json::from_str(&written).unwrap();
+                    assert_eq!(parsed, llama_personal(level), "{name} {argument}");
+                    use std::os::unix::fs::PermissionsExt;
+                    let mode = fs::metadata(&personal).unwrap().permissions().mode() & 0o777;
+                    assert_eq!(mode, 0o600);
+                }
+            }
+        }
+        // The active selection on the frame, then the next turn with the switched level.
+        configured_model_command(
+            "/effort",
+            "disabled",
+            &mut opened.options,
+            &mut opened.chat,
+            &opened.session,
+            &opened.config,
+        );
+        opened.ui.selection = selection_label(&opened.options);
+        let frame = first_frame(&mut opened, 130, 34);
+        assert!(
+            frame
+                .iter()
+                .any(|row| row.contains("model        local/m1 (disabled)"))
+        );
+        assert!(
+            frame
+                .iter()
+                .any(|row| row.contains("local/m1 (disabled) 127.0.0.1:8080"))
+        );
+        let request = first_request(&mut opened, &tx, None);
+        assert_eq!(request.url, "http://127.0.0.1:8080/v1/chat/completions");
+        let body: Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+        assert_eq!(body["thinking"], json!({"type": "disabled"}));
+        assert_eq!(body["reasoning_effort"], "none");
+        opened.session.shut_down();
+
+        // Another provider: the switch moves the endpoint, the window and the saved selection.
+        let two = r#"{"provider":{"main":{"kind":"openai-compatible","name":"Main server","options":{"baseURL":"http://127.0.0.1:8081/v1","apiKey":"placeholder-main"},"models":{"p1":{"name":"P One","limit":{"context":65536,"output":8192}}}},"local":{"kind":"openai-compatible","options":{"baseURL":"http://127.0.0.1:8080/v1","apiKey":"any-non-empty-text"},"models":{"m1":{"limit":{"context":32768,"output":4096}}}}},"model":"main/p1"}"#;
+        let (home, work) = configured("model-command-two", two);
+        let (mut opened, _rx, tx) = open(&home, &work, &[], &[]);
+        let run = |name: &str, argument: &str, opened: &mut ScreenStart| {
+            configured_model_command(
+                name,
+                argument,
+                &mut opened.options,
+                &mut opened.chat,
+                &opened.session,
+                &opened.config,
+            )
+        };
+        let listed = run("/model", "", &mut opened);
+        assert!(listed.starts_with("Current model: main/p1.\nAvailable models:\n- main/p1 (p1; "));
+        assert!(listed.contains("\n- local/m1 (m1; local)\nUse /model <provider/model>"));
+        assert_eq!(
+            run("/model", "local/m1", &mut opened),
+            "Model switched to local/m1 (enabled)."
+        );
+        assert_eq!(opened.options.endpoint.base_url, "http://127.0.0.1:8080/v1");
+        assert_eq!(opened.chat.server_context_window(), Some(32768));
+        assert_eq!(
+            run("/effort", "", &mut opened),
+            "Current reasoning effort: enabled.\nAvailable reasoning efforts:\n- disabled\n- enabled (current)\nUse /effort <level>, /variant <level>, or /effort list."
+        );
+        assert_eq!(
+            run("/model", "main/p1$disabled", &mut opened),
+            "Model switched to main/p1 (disabled)."
+        );
+        assert_eq!(opened.chat.server_context_window(), Some(65536));
+        let saved: Value = serde_json::from_str(
+            &fs::read_to_string(home.join(".zcodium/v2/provider_config.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            saved["config"]["defaultModelSelection"],
+            json!({"providerId":"main","modelId":"p1","options":{"reasoningLevel":"disabled"}})
+        );
+        let request = first_request(&mut opened, &tx, None);
+        assert_eq!(request.url, "http://127.0.0.1:8081/v1/chat/completions");
+        opened.session.shut_down();
+
+        // A personal file that does not parse: the switch stands, the save warns, the file stays.
+        let (home, work) = configured("model-command-broken", LLAMA);
+        let (mut opened, _rx, _tx) = open(&home, &work, &[], &[]);
+        let personal = home.join(".zcodium/v2/provider_config.json");
+        fs::create_dir_all(personal.parent().unwrap()).unwrap();
+        fs::write(&personal, "{bad json\n").unwrap();
+        let warning = "\nWarning: The current selection is active, but could not be saved as the default for new sessions: JSON Parse error: Expected '}'";
+        assert_eq!(
+            configured_model_command(
+                "/model",
+                "local/m1",
+                &mut opened.options,
+                &mut opened.chat,
+                &opened.session,
+                &opened.config,
+            ),
+            format!("Model switched to local/m1 (enabled).{warning}")
+        );
+        assert_eq!(
+            configured_model_command(
+                "/effort",
+                "disabled",
+                &mut opened.options,
+                &mut opened.chat,
+                &opened.session,
+                &opened.config,
+            ),
+            format!("Reasoning effort switched to disabled.{warning}")
+        );
+        assert_eq!(fs::read_to_string(&personal).unwrap(), "{bad json\n");
+        assert_eq!(
+            selection_label(&opened.options).as_deref(),
+            Some("local/m1 (disabled)")
+        );
+        opened.session.shut_down();
+
+        // The screen's own endpoint: no selection label, and `/effort` has no levels to offer.
+        let (home, work) = machine("model-command-own");
+        let (mut opened, _rx, _tx) = open(&home, &work, &["--model", "m2"], &[]);
+        assert_eq!(opened.ui.selection, None);
+        assert_eq!(
+            configured_model_command(
+                "/effort",
+                "",
+                &mut opened.options,
+                &mut opened.chat,
+                &opened.session,
+                &opened.config,
+            ),
+            "Reasoning effort selection is not available for the current model."
+        );
+        opened.session.shut_down();
+        assert_eq!(files_under(&home), Vec::<String>::new());
+    }
+
+    /// R-CFG-22: a process without any home loads with `ScreenConfig::load_without_home`: the
+    /// user file is not read (a llama example in the scratch home does not configure the
+    /// screen), the original's failure text (`chat_config::NO_HOME_FAILURE`, lane t4's pin) is a
+    /// dim notice row at the start, and the agent profiles have no storage root under `~`.
+    #[test]
+    fn a_start_without_a_home_reads_no_user_file_and_says_why() {
+        let (home, work) = configured("no-home", LLAMA);
+        let options = parse_args(&[], |_| None).unwrap();
+        let config =
+            polybius::chat::load_screen_config(&options, None, work.to_str().unwrap(), Vec::new());
+        assert_eq!(config.home_dir(), None);
+        assert_eq!(polybius::chat::agent_storage_root(&config), None);
+        assert!(
+            config
+                .notices()
+                .iter()
+                .any(|notice| notice.contains(polybius::chat_config::NO_HOME_FAILURE)),
+            "{:?}",
+            config.notices()
+        );
+        let inputs = ScreenInputs {
+            config,
+            home: None,
+            working_directory: work.to_str().unwrap().to_string(),
+            start_memory: Box::new(|| Memory::off("test")),
+            skills: None,
+            agent_storage_root: None,
+            mcp: None,
+        };
+        let (tx, _rx) = mailbox();
+        let opened = open_screen(options, inputs, StartStore::default(), &tx);
+        assert_eq!(opened.options.endpoint.provider_id, "polybius");
+        assert_eq!(
+            opened.options.endpoint.base_url,
+            Endpoint::new(DEFAULT_BASE_URL, None).base_url
+        );
+        assert!(
+            notices(&opened.chat).iter().any(
+                |(text, error)| !error && text.contains(polybius::chat_config::NO_HOME_FAILURE)
+            ),
+            "{:?}",
+            notices(&opened.chat)
+        );
+        opened.session.shut_down();
+        assert_eq!(files_under(&home), [USER_FILE]);
+    }
+
+    /// R-CFG-11: the lookup of every case of probe part I (`<D>` is the case's directory, its
+    /// `project` the scratch workspace): primary file, bytes read, size, truncation, the
+    /// sources' scopes and paths.
+    #[test]
+    fn the_instruction_lookup_finds_what_the_original_finds() {
+        type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a str);
+        let big = format!("{}TAIL", "b".repeat(102_400));
+        let cases: [Case<'_>; 8] = [
+            (
+                "both",
+                &[
+                    ("home/.zcodium/AGENTS.md", "User default.\n"),
+                    ("work/AGENTS.md", "Project rules.\n"),
+                ],
+                "work/sub",
+            ),
+            (
+                "nearest",
+                &[
+                    ("work/AGENTS.md", "Outer.\n"),
+                    ("work/sub/AGENTS.md", "Inner.\n"),
+                ],
+                "work/sub/deeper",
+            ),
+            (
+                "user-only",
+                &[("home/.zcodium/AGENTS.md", "  Only the user.  \n")],
+                "work",
+            ),
+            (
+                "above-root",
+                &[("AGENTS.md", "Above the project root.\n")],
+                "work",
+            ),
+            (
+                "blank",
+                &[
+                    ("home/.zcodium/AGENTS.md", " \n\t\n"),
+                    ("work/AGENTS.md", "Kept.\n"),
+                ],
+                "work",
+            ),
+            (
+                "claude-md",
+                &[
+                    ("home/.zcodium/CLAUDE.md", "No.\n"),
+                    ("work/CLAUDE.md", "No.\n"),
+                ],
+                "work",
+            ),
+            ("truncated", &[("work/AGENTS.md", big.as_str())], "work"),
+            (
+                "dir-named-agents",
+                &[("work/AGENTS.md/x", "a directory\n")],
+                "work",
+            ),
+        ];
+        let mut printed = Vec::new();
+        for (case, files, cwd) in cases {
+            let (home, work) = machine(&format!("lookup-{case}"));
+            let dir = home.parent().unwrap().to_path_buf();
+            for (rel, body) in files {
+                let path = dir.join(rel);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(&path, body).unwrap();
+            }
+            fs::create_dir_all(dir.join(cwd)).unwrap();
+            let config = config_at(&home, &work);
+            let found = instruction_files(&config, dir.join(cwd).to_str().unwrap());
+            let d = dir.display().to_string();
+            let line = match found {
+                None => format!("{case} null"),
+                Some(found) => format!(
+                    "{case} {} {} {} {} {} [{}]",
+                    found.file_path.replace(&d, "<D>"),
+                    found.bytes_read,
+                    found.size_bytes,
+                    found.truncated,
+                    found.content.len(),
+                    found
+                        .sources
+                        .unwrap_or_default()
+                        .iter()
+                        .map(|source| format!(
+                            "{:?} {} {} {} {}",
+                            source.scope,
+                            source.file_path.replace(&d, "<D>"),
+                            source.bytes_read,
+                            source.size_bytes,
+                            source.truncated
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            };
+            printed.push(line);
+        }
+        // The probe's lines with its `project` named `work` here.
+        assert_eq!(
+            printed,
+            [
+                "both <D>/work/AGENTS.md 29 29 false 31 [User <D>/home/.zcodium/AGENTS.md 14 14 false, Workspace <D>/work/AGENTS.md 15 15 false]",
+                "nearest <D>/work/sub/AGENTS.md 7 7 false 7 [Workspace <D>/work/sub/AGENTS.md 7 7 false]",
+                "user-only <D>/home/.zcodium/AGENTS.md 19 19 false 19 [User <D>/home/.zcodium/AGENTS.md 19 19 false]",
+                "above-root null",
+                "blank <D>/work/AGENTS.md 10 10 false 12 [User <D>/home/.zcodium/AGENTS.md 4 4 false, Workspace <D>/work/AGENTS.md 6 6 false]",
+                "claude-md null",
+                "truncated <D>/work/AGENTS.md 102400 102404 true 102400 [Workspace <D>/work/AGENTS.md 102400 102404 true]",
+                "dir-named-agents null",
+            ]
+        );
+    }
+
+    /// A stand-in chat server on 127.0.0.1 that answers one request with the SSE headers and one
+    /// role delta, then sends nothing until the client closes the connection (as the stand-in
+    /// of `lanes/t3/stream_idle_probe.ts`). Returns the port and the thread, which ends when the
+    /// client hangs up (or after 30 s at most) with the number of requests it read.
+    fn stalling_server() -> (u16, std::thread::JoinHandle<usize>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return 0;
+            };
+            stream
+                .set_read_timeout(Some(Duration::from_secs(30)))
+                .unwrap();
+            let mut seen = Vec::new();
+            let mut buf = [0u8; 4096];
+            let head_end = loop {
+                let n = stream.read(&mut buf).unwrap_or(0);
+                if n == 0 {
+                    return 0;
+                }
+                seen.extend_from_slice(&buf[..n]);
+                if let Some(at) = seen.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break at + 4;
+                }
+            };
+            let head = String::from_utf8_lossy(&seen[..head_end]).to_lowercase();
+            let length: usize = head
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .and_then(|value| value.trim().parse().ok())
+                .unwrap_or(0);
+            while seen.len() < head_end + length {
+                let n = stream.read(&mut buf).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                seen.extend_from_slice(&buf[..n]);
+            }
+            let event = format!(
+                "data: {}\n\n",
+                json!({"id": "c1", "object": "chat.completion.chunk", "created": 1, "model": "m1",
+                    "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""},
+                    "finish_reason": null}]})
+            );
+            let _ = stream.write_all(
+                format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n{:x}\r\n{event}\r\n",
+                    event.len()
+                )
+                .as_bytes(),
+            );
+            let _ = stream.flush();
+            // Nothing more until the client hangs up.
+            while stream.read(&mut buf).unwrap_or(0) > 0 {}
+            1
+        });
+        (port, handle)
+    }
+
+    /// R-CFG-19: a file that states the original's default `modelStream.idleTimeoutMs: 600000`
+    /// gives the model requests that idle limit; no file gives none (the default is not
+    /// applied); a project file's `modelStream: {}` replaces the user's object, so no limit
+    /// (lane t4's pinned layers, `lanes/t4/REQUESTS.md` R-CFG-19).
+    #[test]
+    fn a_stated_default_idle_limit_is_applied_and_the_default_is_not() {
+        let (home, work) = configured(
+            "idle-stated-default",
+            r#"{"modelStream":{"idleTimeoutMs":600000}}"#,
+        );
+        let (opened, _rx, _tx) = open(&home, &work, &[], &[]);
+        assert_eq!(
+            opened.options.endpoint.network.idle_timeout_ms,
+            Some(600_000)
+        );
+        opened.session.shut_down();
+
+        let (home, work) = machine("idle-unstated");
+        let (opened, _rx, _tx) = open(&home, &work, &[], &[]);
+        assert_eq!(opened.options.endpoint.network.idle_timeout_ms, None);
+        opened.session.shut_down();
+
+        let (home, work) = configured(
+            "idle-replaced",
+            r#"{"modelStream":{"idleTimeoutMs":600000}}"#,
+        );
+        fs::write(work.join("zcode.json"), r#"{"modelStream":{}}"#).unwrap();
+        let (opened, _rx, _tx) = open(&home, &work, &[], &[]);
+        assert_eq!(opened.options.endpoint.network.idle_timeout_ms, None);
+        opened.session.shut_down();
+    }
+
+    /// R-CFG-9: `modelStream.idleTimeoutMs` set by the user file ends a stalled stream after
+    /// that long with the original's text (pinned by `lanes/t3/stream_idle_probe.ts`: with no
+    /// retry the original sends one request and fails `Model stream stalled: no event received
+    /// for 1000ms.` about 1.04 s after it; the screen never retries a model request). Without the
+    /// setting no idle limit applies, as before. The network settings reach the model requests;
+    /// a CA file that cannot be read is a notice.
+    #[test]
+    fn a_configured_idle_limit_ends_a_stalled_stream_with_the_originals_text() {
+        let (home, work) = machine("network-none");
+        let (opened, _rx, _tx) = open(&home, &work, &[], &[]);
+        assert_eq!(opened.options.endpoint.network, EndpointNetwork::default());
+        assert_eq!(endpoint_network(&opened.config).1, None);
+        opened.session.shut_down();
+
+        let (home, work) = configured("network-idle", r#"{"modelStream":{"idleTimeoutMs":1000}}"#);
+        let (port, server) = stalling_server();
+        let base = format!("http://127.0.0.1:{port}/v1");
+        let (mut opened, _rx, tx) =
+            open(&home, &work, &["--base-url", &base, "--model", "m1"], &[]);
+        assert_eq!(opened.options.endpoint.network.idle_timeout_ms, Some(1000));
+        let tools = ChatTools::new(opened.session.clone());
+        let prefix = turn_prefix(&opened.chat, None, &opened.session, "m1", tools.names());
+        let (turn, messages) = opened.chat.begin_turn("Say hi.", &prefix);
+        let cancel = CancelToken::new();
+        let spec = turn_spec(
+            &opened.options,
+            (turn, "m1".to_string(), messages, tools),
+            false,
+            &cancel,
+            &tx,
+        );
+        let started = std::time::Instant::now();
+        let end = run_turn(spec);
+        let elapsed = started.elapsed();
+        assert_eq!(
+            end,
+            TurnEnd::Failed("Model stream stalled: no event received for 1000ms.".to_string())
+        );
+        assert!(
+            elapsed >= Duration::from_millis(950) && elapsed < Duration::from_secs(10),
+            "{elapsed:?}"
+        );
+        assert_eq!(
+            server.join().unwrap(),
+            1,
+            "one request, then the server ends"
+        );
+        opened.session.shut_down();
+
+        let missing = "/nonexistent-polybius-test/ca.pem";
+        let (home, work) = configured(
+            "network-proxy",
+            &format!(
+                r#"{{"network":{{"httpProxy":"http://127.0.0.1:3128","noProxy":"localhost,127.0.0.1","caCertFile":"{missing}"}}}}"#
+            ),
+        );
+        let (opened, _rx, _tx) = open(&home, &work, &[], &[]);
+        assert_eq!(
+            opened.options.endpoint.network,
+            EndpointNetwork {
+                idle_timeout_ms: None,
+                http_proxy: Some("http://127.0.0.1:3128".to_string()),
+                no_proxy: Some("localhost,127.0.0.1".to_string()),
+                ca_certificates: None,
+            }
+        );
+        assert!(notices(&opened.chat).contains(&(
+            format!(
+                "config: network.caCertFile {missing} is not used: No such file or directory (os error 2)"
+            ),
+            false
+        )));
+        opened.session.shut_down();
+        assert_eq!(files_under(&home), [USER_FILE]);
+    }
+
+    /// R-CFG-10: `ui.theme` picks the theme when `--theme` was not typed (`auto`: dark); a
+    /// locale other than en-US is noted at start; `/locale` answers and saves as the original
+    /// (`lanes/t3/config_screen_probe.ts` part L, cases `zh`, `auto-lang-zh`, `none`, `broken`).
+    #[test]
+    fn the_theme_and_the_locale_come_from_the_files_and_locale_saves() {
+        let (home, work) = configured("theme-light", r#"{"ui":{"theme":"light"}}"#);
+        let (opened, _rx, _tx) = open(&home, &work, &[], &[]);
+        assert!(opened.options.light);
+        opened.session.shut_down();
+        let (opened, _rx, _tx) = open(&home, &work, &["--theme", "dark"], &[]);
+        assert!(!opened.options.light);
+        opened.session.shut_down();
+        let (home, work) = configured("theme-auto", r#"{"ui":{"theme":"auto"}}"#);
+        let (opened, _rx, _tx) = open(&home, &work, &[], &[]);
+        assert!(!opened.options.light);
+        assert_eq!(opened.locale, "en-US");
+        opened.session.shut_down();
+
+        let available = "Available locales: auto, en-US, zh-CN, fa-IR.";
+        let (home, work) = configured("locale-zh", "{\"ui\":{\"locale\":\"zh-CN\"},\"keep\":1}\n");
+        let (mut opened, _rx, _tx) = open(&home, &work, &[], &[]);
+        assert_eq!(opened.locale, "zh-CN");
+        assert_eq!(
+            notices(&opened.chat),
+            [(
+                "config: the UI locale is zh-CN; this screen is shown in English only".to_string(),
+                false
+            )]
+        );
+        assert_eq!(files_under(&home), [USER_FILE], "nothing written at start");
+        let path = home.join(USER_FILE).display().to_string();
+        let config = opened.config.clone();
+        let mut answers = Vec::new();
+        for args in [
+            "", "status", "list", "xx-YY", "zh-CN", "auto", "fa-IR", "en-US",
+        ] {
+            answers.push((
+                locale_command(&config, &mut opened.locale, None, args),
+                opened.locale.clone(),
+            ));
+        }
+        let status = |current: &str| {
+            format!(
+                "Current locale: {current}.\n{available}\nUse /locale <locale> to switch and persist the UI locale."
+            )
+        };
+        let switched = |locale: &str| format!("Locale switched to {locale}.\nConfig: {path}");
+        assert_eq!(
+            answers,
+            [
+                (status("zh-CN"), "zh-CN".to_string()),
+                (status("zh-CN"), "zh-CN".to_string()),
+                (status("zh-CN"), "zh-CN".to_string()),
+                (
+                    format!("Unsupported locale: xx-YY. {available}"),
+                    "zh-CN".to_string()
+                ),
+                (switched("zh-CN"), "zh-CN".to_string()),
+                (
+                    format!("Locale set to auto; effective locale is en-US.\nConfig: {path}"),
+                    "en-US".to_string()
+                ),
+                (switched("fa-IR"), "fa-IR".to_string()),
+                (switched("en-US"), "en-US".to_string()),
+            ]
+        );
+        assert_eq!(
+            fs::read_to_string(home.join(USER_FILE)).unwrap(),
+            "{\n  \"ui\": {\n    \"locale\": \"en-US\"\n  },\n  \"keep\": 1\n}\n"
+        );
+        opened.session.shut_down();
+
+        // `auto-lang-zh`: `auto` is the environment's locale.
+        let (home, work) = configured("locale-auto", "{\"ui\":{\"locale\":\"auto\"}}\n");
+        let (mut opened, _rx, _tx) = open(&home, &work, &[], &[("LANG", "zh_CN.UTF-8")]);
+        assert_eq!(opened.options.typed.detected_locale, Some("zh-CN"));
+        assert_eq!(opened.locale, "zh-CN");
+        let path = home.join(USER_FILE).display().to_string();
+        let config = opened.config.clone();
+        assert_eq!(
+            locale_command(&config, &mut opened.locale, Some("zh-CN"), "auto"),
+            format!("Locale set to auto; effective locale is zh-CN.\nConfig: {path}")
+        );
+        opened.session.shut_down();
+
+        // `none`: no file; the save writes the original's 40 bytes.
+        let (home, work) = machine("locale-none");
+        let (mut opened, _rx, _tx) = open(&home, &work, &[], &[]);
+        assert!(notices(&opened.chat).is_empty());
+        let config = opened.config.clone();
+        locale_command(&config, &mut opened.locale, None, "zh-CN");
+        assert_eq!(
+            fs::read_to_string(home.join(USER_FILE)).unwrap(),
+            "{\n  \"ui\": {\n    \"locale\": \"zh-CN\"\n  }\n}\n"
+        );
+        opened.session.shut_down();
+
+        // `broken`: the file is kept and the switch refused.
+        let (home, work) = configured("locale-broken", "{bad json\n");
+        let (mut opened, _rx, _tx) = open(&home, &work, &[], &[]);
+        let path = home.join(USER_FILE).display().to_string();
+        let config = opened.config.clone();
+        assert_eq!(
+            locale_command(&config, &mut opened.locale, None, "fa-IR"),
+            format!("Unable to switch locale: Unable to parse config file as JSON: {path}")
+        );
+        assert_eq!(opened.locale, "en-US");
+        assert_eq!(
+            fs::read_to_string(home.join(USER_FILE)).unwrap(),
+            "{bad json\n"
+        );
+        opened.session.shut_down();
+
+        // The detection order of i18n's `detectLocale`.
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| {
+                pairs
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| value.to_string())
+            }
+        };
+        assert_eq!(
+            detect_locale(env(&[("LANG", "C.UTF-8"), ("LANGUAGE", "de:fa_IR")])),
+            Some("fa-IR")
+        );
+        assert_eq!(
+            detect_locale(env(&[("LC_ALL", "en_GB@euro"), ("LANG", "zh_CN")])),
+            Some("en-US")
+        );
+        assert_eq!(detect_locale(env(&[("LANG", "POSIX")])), None);
+    }
+
+    /// R-T2-CMP-1 (lane t2's request): without `--max-tokens`, a configured model's `/compact`
+    /// summary budget is its declared maximum capped at 20,000 (the original's
+    /// `capCompactSummaryMaxOutputTokens`): the llama example's 4096 reaches the summary request
+    /// as `max_completion_tokens` 4096 (`lanes/t2/compact_configured_probe.ts`, req3); with
+    /// `--max-tokens 1500` that value wins.
+    #[test]
+    fn a_configured_models_summary_budget_is_its_declared_maximum() {
+        use polybius::chat::begin_compact_command;
+        use polybius::chat_agent::run_compact_command;
+        for (case, args, budget) in [
+            ("declared", &[][..], 4096),
+            ("typed", &["--max-tokens", "1500"][..], 1500),
+        ] {
+            let (home, work) = configured(&format!("compact-budget-{case}"), LLAMA);
+            let (mut opened, rx, tx) = open(&home, &work, args, &[]);
+            first_request(&mut opened, &tx, None);
+            // The answered turn as the screen applies it, so that there is history to compact.
+            while let Some(event) = rx.try_recv() {
+                opened.chat.apply(event);
+            }
+            let model = opened.chat.model.clone().unwrap();
+            let tools = ChatTools::new(opened.session.clone());
+            let prefix = turn_prefix(&opened.chat, None, &opened.session, &model, tools.names());
+            let command =
+                begin_compact_command("/compact", &mut opened.chat, &prefix).expect("a command");
+            let mut tools = ChatTools::new(opened.session.clone());
+            tools.set_prefix_len(command.prefix_len);
+            let cancel = CancelToken::new();
+            let mut spec = turn_spec(
+                &opened.options,
+                (opened.chat.turn, model, command.messages, tools),
+                false,
+                &cancel,
+                &tx,
+            );
+            let fetch = CannedFetch::new(vec![sse(format!(
+                "{}{}",
+                delta(json!({"content": "<summary>Short.</summary>"})),
+                finish("stop", 10, 2, json!({}))
+            ))]);
+            spec.fetch = Some(fetch.clone());
+            let end = run_compact_command(spec, &command.line, command.instructions);
+            let requests = fetch.requests();
+            assert!(!requests.is_empty(), "{case}: a summary request ({end:?})");
+            let body: Value = serde_json::from_str(requests[0].body.as_deref().unwrap()).unwrap();
+            assert_eq!(body["max_completion_tokens"], json!(budget), "{case}");
+            opened.session.shut_down();
+        }
     }
 }

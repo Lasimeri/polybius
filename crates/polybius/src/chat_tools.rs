@@ -28,6 +28,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Map, Value};
 use zc_aisdk::tools::{ToolSet, tool};
 use zc_contracts::errors::index::CoreErrorType;
+use zc_contracts::events::session_events::{SessionEvent, SessionEventType};
 use zc_contracts::interfaces::context_source_port::ResolvedUserInstructions;
 use zc_contracts::interfaces::coordinator_response_port::CoordinatorResponsePort;
 use zc_contracts::interfaces::permission_port::{
@@ -449,10 +450,17 @@ impl ChatTools {
             .collect()
     }
 
-    /// True for an entry these tools offer: RespondToCoordinator only with its port.
+    /// True for an entry these tools offer: RespondToCoordinator only with its port; Agent and
+    /// SendMessage only while the configuration leaves subagents on, Skill only while it leaves
+    /// skills on (R-CFG-8, the original's `includeAgent`, `includeSendMessage`, `includeSkill`).
     fn available(&self, entry: &ToolEntry) -> bool {
-        self.coordinator_response_port.is_some()
-            || entry.metadata.name != RESPOND_TO_COORDINATOR_TOOL_NAME
+        let features = self.session.features;
+        match entry.metadata.name.as_str() {
+            RESPOND_TO_COORDINATOR_TOOL_NAME => self.coordinator_response_port.is_some(),
+            "Agent" | "SendMessage" => features.subagent,
+            "Skill" => features.skill,
+            _ => true,
+        }
     }
 
     /// Sets the model the tools ask for their own completions (WebFetch's processing).
@@ -784,6 +792,22 @@ impl ChatTools {
             *sink.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(metadata);
         }));
         let started_at = wall_ms();
+        // BRIEF-19: the call starts now that it may run (after its permission): the original's
+        // `tool_call_started` follows `permission_resolved` (lanes/t3/child_view_probe.ts), so
+        // its row reads pending while the user is asked (`chat_agent::progress_sink` turns it
+        // running on this event).
+        if let Some(emit) = &context.emit_event {
+            emit(SessionEvent {
+                id: String::new(),
+                session_id: self.session.session_id.clone(),
+                turn_id: None,
+                type_: SessionEventType::ToolCallStarted,
+                timestamp: started_at,
+                trace_id: String::new(),
+                sequence_number: 0,
+                payload: serde_json::json!({"toolCallId": call.id, "toolName": tool_name}),
+            });
+        }
         let handled = (entry.handler)(&execution_input, &context);
         // R23: Bash's telemetry, taken on this thread right after its handler.
         let handler_perf = take_handler_telemetry(&context.tool_call_id);

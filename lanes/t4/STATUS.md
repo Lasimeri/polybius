@@ -1,7 +1,9 @@
 # Lane t4 STATUS: the configuration of the original (part 1, the inventory)
 
-State: PART 1 DONE (inventory written, 2026-12-01). Nothing is ported; part 2 waits for the
-coordinator's answer to the decisions in section 13.
+State: BRIEF-2 part 1 (the adapters) DONE, section 16. BRIEF-3 part 1 (chat_config.rs, the
+legacy import in zc-bootstrap, R-PROF-1, requests, key table) DONE, section 18; probe
+`lanes/t4/model_side_probe.ts`. BRIEF-3 part 2 (runtime/methods/config.rs) NOT STARTED.
+Sections 1 to 15 are the accepted inventory.
 Original read: `apps/zcode-cli/packages/adapters/src/config/` (7 files), contracts `config/index.ts`
 (DefaultRuntimeConfig), `cli/src/arguments.ts`, `cli/src/run.ts`, `cli/src/env.ts`,
 `packages/shared/src/env-names.ts`.
@@ -524,8 +526,479 @@ D8. Diagnostics: the original only logs them; the screen could show them as noti
 None yet: every request (t2's `chat_store` and `chat_mcp` onto `chat_config.rs`, t3's options and
 `ChatOptions` from it) depends on D1 to D4 and is written after the coordinator answers.
 
-## Files of this lane so far (probes only, nothing ported)
+## Files of this lane so far
 
-`lanes/t4/guard.ts` (the HOME guard every probe imports), `cli_main_probe.ts`,
+Probes: `lanes/t4/guard.ts` (the HOME guard every probe imports), `cli_main_probe.ts`,
 `model_e2e_probe.ts`, `standin_openai.ts`, `config_probe.ts`, `builtin_providers_probe.ts`,
-`stracesum.c`; printouts under `lanes/t4/scratch/` (cli0 strace, e2e-out, config-out).
+`json_parse_probe.ts`, `json_parse_probe2.ts`, `port_probe.ts`, `stracesum.c`,
+`model_side_probe.ts` (BRIEF-3), `model_save_probe.ts` and `runtime_config_probe.ts` (BRIEF-4);
+printouts under `lanes/t4/scratch/` (cli0 strace, e2e-out, config-out, jsonp-out, port-out,
+model-side-out, model-save-out, runtime-config-out).
+
+## 16. BRIEF-2 part 1: the adapters, ported and tested (2026-12-01)
+
+| File (crates/zc-adapters/src/config/) | State |
+|---|---|
+| `schema.rs` | done: every key, type, default, legacy spelling, MCP normalizer, plugin id migration in memory, diagnostics |
+| `file_config_adapter.rs` | done: load, `/locale` save, the 7 plugin saves, atomic write 0600, `js_json_parse` (JSC texts) |
+| `project_config_adapter.rs` | done: discovery (zc-shared walk), hooks held back + diagnostic, stdio `cwd` resolution |
+| `env_config_adapter.rs` | done: 8 variables, 2 aliases, `Number()` parsing, no range check |
+| `config_merger.rs` | done: the object-replacement quirk kept (named in the module text), plugins/hooks merge |
+| `index.rs` | done: ConfigPortImpl (store, observers, sources), `get_all_json` (JS key order), typed `get_all` |
+| `config_factory.rs` | done: createConfig, MCP user-shadows-project, plugin sources, hook snapshot, resolveWorkspaceStorageDir |
+
+Tests (`ZC_LANE=t4 ./x test -p zc-adapters --lib config::`): 17 passed, 0 failed. Clippy on
+lane files: 0 findings. The pinned values:
+- `config_factory::tests::the_68_create_config_cases_print_what_the_original_printed`: replays
+  all 68 cases of `config_probe.ts` and compares 175 printed lines with the probe printout,
+  byte for byte (0 differing lines; the 8 `prepareCliRuntimeEnv` lines belong to cli/env.ts).
+- `file_config_adapter` tests: 135 `JSON.parse` inputs (JSC error texts, key order, numbers),
+  30 edge files through `load_file_config` (zod texts, MCP shapes, skills paths), the `/locale`
+  save (6 cases) and the plugin saves (11 cases), file text and mode 0600 as the original wrote.
+- `env_config_adapter` tests: 17 number spellings, section order, the exact prefix.
+- `index` tests: get/has/set/subscribe/sources/merge of the port as `port_probe.ts` printed.
+
+JSON syntax error wording: JavaScriptCore's (bun), the only engine the probes run on (`./x js`).
+The shipped original runs on Node, whose V8 words them differently (`Unexpected end of JSON
+input`); V8 cannot be pinned under the wrapper, so it is not reproduced.
+
+Deviations from the original (each named in the module text):
+1. The plugin id migration is not WRITTEN BACK to the file at load (answer 2); it still happens
+   in memory, so the loaded values are the same.
+2. Diagnostics are logged only through an injected logger factory; the original defaults to its
+   JSONL log under `~/.zcodium/cli/log`, which this port never writes at load.
+3. `homedir()` and `process.env` are parameters (`ConfigFactoryOptions.home`, `.env`).
+4. JSON values JavaScript holds and Rust cannot: a number beyond the double range (`1e400`, and
+   `ZCODE_HTTP_TIMEOUT=Infinity`) is the largest finite double (the original refuses `1e400` in a
+   file with `expected number, received Infinity`); a lone surrogate escape is U+FFFD; a
+   non-BMP character in token position is named U+FFFD in the error. Nesting deeper than 1,000
+   containers is refused with `Maximum call stack size exceeded.` (JSC parsed 5,000).
+5. The typed `RuntimeConfig` view truncates fractions where the contract holds integers
+   (`network.timeout: 1.5` gives 1 there; `get_all_json` keeps 1.5).
+6. `get` of a key with neither value nor default answers null (the original throws `Config key
+   not found: <key>`; `try_get` keeps the error).
+7. A file that exists but cannot be read gives the Rust I/O error text in its diagnostic.
+8. `readPositiveNumber` (declared, never called in the original) is not ported.
+
+The data root marker (pinned in scratch, not built, the coordinator decides): the original's
+`main.ts` calls `initializeDataRootNonInteractive({createdBy: "cli", action})` before anything
+else, on EVERY start (even `--help`). It reads `~/.zcodium/.zcodium-root.json`: absent directory
+-> creates it with the marker; marker present with product `dev.zcodium.app` and schema 1 ->
+ready, nothing written; directory without marker (`unowned`, reason manifest-missing) or with
+another product (`unowned`, product-mismatch) or unreadable / unsupported schema (`corrupt`) ->
+by `ZCODIUM_DATA_ROOT_ACTION` (trimmed, lower-cased): `fresh` (default, also for unknown values,
+with a warning) MOVES the directory aside to `~/.zcodium.unowned-<timestamp>` (or `.corrupt-`)
+and writes a new marker; `migrate` copies legacy roots (`~/.zcode`) into a new root; `fail`
+throws without writing. The marker as written (157 bytes, 2-space JSON):
+`{"product":"dev.zcodium.app","schemaVersion":1,"createdBy":"cli","createdAt":"<ISO time>",
+"firstSeenVersion":"<app version>"}` (file `lanes/t4/scratch/cli0/home/.zcodium/.zcodium-root.json`;
+code `packages/services/src/data-root/initializer.ts`, `ownership.ts`). Consequence for a user
+who runs both programs: if polybius ever created `~/.zcodium` without the marker, the next start
+of the original would move the user's whole `~/.zcodium` aside. The port writes nothing there at
+load, so the question arises only for the saves (`/model`, `/effort`, `/locale`) on a machine
+where `~/.zcodium` does not exist yet.
+
+Checks run at the end of part 1: `ZC_LANE=t4 ./x test -p zc-adapters` 136 passed, 0 failed
+(17 of them this lane's); `ZC_LANE=t4 ./x clippy-mine -p zc-adapters` 0 findings;
+`ZC_LANE=t4 ./x mine -p polybius -p zc-bootstrap` 0 errors, 0 warnings in all files;
+`ZC_LANE=t4 ./x fmt-mine` applied; `grep -nP '[^\x00-\x7F]'` over the lane's files: nothing.
+
+## 17. BRIEF-2 part 2: NOT STARTED (stopped at part 1 for context size). Resume plan
+
+API to build on (all in `zc_adapters::config`, re-exported by `index.rs`):
+`create_config(&ConfigFactoryOptions { working_directory, env: Vec<(String,String)>, home,
+cli_overrides: Option<Value>, user_config_path: None => <home>/.zcodium/cli/config.json, .. })`
+-> `ConfigResult { config: RuntimeConfig (typed), config_json, config_port, sources: { user,
+project: { diagnostics, paths, .. }, mcp.server_sources, .. } }`; `ConfigDiagnostic { code,
+file_path, message, path, severity }`; `js_json_parse` (for the raw user file: the legacy
+`provider`/`model` keys pass the schema but are not in the patch);
+`update_ui_locale_in_file_config(path, UiLocale, home)` (the `/locale` save).
+
+Plan for `crates/polybius/src/chat_config.rs`:
+1. `ScreenConfig::load(inputs)`: inputs = injected home, working directory, environment list,
+   and the screen's overrides (mode/yolo, locale if any, base URL, model, key, context window,
+   max tokens). Layers (answer 1): `POLYBIUS_MODE` as a patch `{permission: {mode}}` merged
+   BELOW the command line patch inside `cli_overrides` (both scope Cli, the command line last;
+   the replacement quirk then applies to `--mode` exactly as in the original). Keep
+   `mode_given: bool` so the screen consults the stored per-project mode only when no mode was
+   given (original: `--mode` > stored project mode > files).
+2. Diagnostics: one notice text per diagnostic (user first, then project), suggested form
+   `config <file>: <message>`; never fatal.
+3. Model side: personal file `<base>/.zcodium/v2/provider_config.json` (`ZCODIUM_DATA_BASE_DIR`
+   / legacy `ZCODE_DATA_BASE_DIR`, else home) read only, through zc-provider-node's
+   `personal_provider_config_repository.rs` + `provider_config_file_codec.rs`; when it does not
+   exist, the legacy import of `provider`/`model` of the raw user file IN MEMORY (port the
+   original `bootstrap/src/app/legacy-cli-personal-provider-config-importer.ts` (224 lines) and
+   `legacy-cli-model-config.ts` (124) into this lane's zc-bootstrap files; polybius does not
+   depend on zc-bootstrap, so either the coordinator adds that dependency (manifest: request)
+   or chat_config mirrors the import with its origin named); built-in templates as data only.
+   Resolve to { base URL, key, model id, context window (`properties.contextWindow`), output
+   limit (`optionSpecs.maxOutputTokens.max`, else 32000 as pinned in 2c), reasoning rule }.
+   `--base-url`/`--model`/`POLYBIUS_BASE_URL`/`POLYBIUS_MODEL` override. No network.
+4. Tests (scratch homes beside the test executable): the llama.cpp example of 2d resolves to its
+   endpoint; overrides win; a provider without key gives the original's failure text
+   (`Model creation failed`, 2c; pin the exact text first); a broken file gives its diagnostic
+   and the defaults.
+5. Then `lanes/t4/REQUESTS.md` (t3: start from ScreenConfig, instruction files of answer 7,
+   notices, `/model` `/effort` `/locale`; t2: `chat_mcp.rs`, `chat_store.rs` onto it) and the key
+   table (every key of section 3 with its consumer).
+
+## 18. BRIEF-3 part 1 (2026-12-01): the screen's loaded configuration
+
+### 18a. The model side of the original, pinned (probe `lanes/t4/model_side_probe.ts`)
+
+Run: `env -i HOME=$PWD/lanes/t4/scratch/config-home PATH=$PATH ./x js lanes/t4/model_side_probe.ts`
+(358 lines, `lanes/t4/scratch/model-side-out/1796186031120.txt`; netjail: no connection). Part I
+replays the legacy import on 40 inputs and 6 files; part R builds the original's registry
+(`NodeProviderRegistryRuntime` over the shipped `zcode-builtin.json` and a scratch personal file,
+`createNodeModelSelectionFacade`, `resolveInitialModelSelection`) for 15 cases. Findings:
+- The built-in release is REQUIRED for every configured model, personal ones included: with an
+  empty release (same lists, all empty) or with only its three generic `modelMatch ".*"` API-type
+  rules, the llama model stays out of the registry (`required-field-missing` for `enabled`,
+  `properties.requiresMfjsToolSchema`, ...; 10 and 9 issues) and the initial selection is none.
+  With the shipped release it resolves to: contextWindow 32768 (personal), reasoning levels
+  `["disabled","enabled"]` with the generic openai-chat-completions map, maxOutputTokens max 4096
+  with map `{'max_completion_tokens': maxOutputTokens}`.
+- The legacy default selection carries no reasoning level, so it is invalid
+  (`reasoning-level-missing`); the initial selection falls back to the registry order with the
+  model's HIGHEST level (`enabled` for the generic rules, `max` for GLM-5.3), source
+  `registry-fallback`. A level the model does not publish (`high` on the llama model) is
+  `reasoning-level-not-supported`.
+- Missing key: provider issue `required-field-missing` `缺少必填配置 providers.local.access.apiKey`;
+  missing base URL: `缺少必填配置 providers.local.api.baseUrl`; the provider leaves the registry
+  (selection `provider-not-found`), the original then fails `Model creation failed`
+  (core/src/runtime/methods/turn.ts `MODEL_CREATION_FAILED_MESSAGE`). A legacy provider without
+  models also yields no registry provider.
+- Request body fields per level, from the model's option maps (zc-option-map, restricted CEL):
+  openai-chat `enabled` -> `{"thinking":{"type":"enabled"},"enable_thinking":true,
+  "reasoning_effort":"high","reasoning":{"effort":"high"},"max_completion_tokens":4096}`,
+  `disabled` -> `thinking.type disabled, enable_thinking false, reasoning_effort "none",
+  reasoning.effort "none"`; anthropic `enabled` -> `{"thinking":{"type":"adaptive"},
+  "output_config":{"effort":"high"},"max_tokens":32000}`; openai-responses `enabled` ->
+  `{"reasoning":{"effort":"high"},"max_output_tokens":32000}`.
+- A broken personal file (bad JSON, schemaVersion 9) degrades to the empty layer in memory with a
+  recovery event (`SyntaxError: JSON Parse error: Property name must be a string literal`,
+  `UnsupportedProviderConfigVersionError: Provider Config schemaVersion 9 高于当前支持的 1`); the
+  original keeps the file as it is.
+- `builtin:zai` with a key imports as template provider `zai-api` (models GLM-5.3, GLM-5.3-Flash,
+  base URL on api.z.ai: data only, never contacted).
+
+### 18b. Built: the legacy import in zc-bootstrap (DONE)
+
+`crates/zc-bootstrap/src/app/legacy_cli_model_config.rs` (`parse_legacy_cli_model_config`,
+`parse_model_target`) and `app/legacy_cli_personal_provider_config_importer.rs`
+(`import_legacy_cli_personal_provider_config`, `read_legacy_cli_personal_provider_config(path,
+home)`, `import_legacy_cli_configured_default`, `LegacyCliImportError`). Never writes.
+`ZC_LANE=t4 ./x test -p zc-bootstrap legacy_cli`: 5 passed, 0 failed; the 40 inputs print 60
+lines identical to the probe's (zod issue texts included), the 6 file cases 6 identical lines.
+`./x mine -p zc-bootstrap`: 0 diagnostics.
+
+### 18c. Built: `crates/polybius/src/chat_config.rs` (DONE)
+
+`ScreenConfig::load(&ScreenConfigInputs { home, working_directory, env, command_line:
+ScreenCommandLine { env_mode, mode, base_url, model }, builtin_release })`, never fails, never
+writes, no network. Accessors: `config()` (typed `RuntimeConfig`, every key), `config_json()`,
+`sources()` (MCP server sources, user/project paths), `port()`, `permission_mode()`,
+`mode_given()`, `notices()`, `storage_dir()` (R-PROF-1 d), `session_db_path()`, `model()`
+(`ScreenModel::{Override, Configured{selection, source, endpoint}, Default, Unusable{reasons}}`),
+`endpoint()`, `session_selection()` (R-PROF-1 c), `resolve_selection(ModelSelection) ->
+EffectiveModelSelectionResult` (R-PROF-1 a, the original facade), `endpoint_for(&ModelSelection)
+-> Option<ScreenEndpoint>` (R-PROF-1 b: provider id, request model id, base URL, key, API type,
+headers, context window, output limit, `ReasoningRule { levels, level, level_map,
+max_output_tokens_map }`), `registry_models()`, `configured_default()`,
+`personal_layer_origin()`, `personal_provider_file()`, `model_failure()`.
+Decisions inside (named in the module text):
+- Screen layers: `POLYBIUS_MODE` (env) below `--mode` (command line), both as the one
+  `cliOverrides` patch; a screen mode replaces the whole `permission` object of the files (the
+  pinned quirk, config_probe `layers-cli-permission-replaces`). `mode_given` = either was given.
+- Model choice: any of `--base-url`, `--model`, `POLYBIUS_BASE_URL`, `POLYBIUS_MODEL` -> Override
+  (exactly today's endpoint, `POLYBIUS_API_KEY` its key); else the configuration's initial
+  selection; else, when the configuration declares no personal provider and no default, the
+  build's default URL; when it declares some and none can run -> `Unusable` (the original fails
+  every turn with `Model creation failed`), reasons = the registry issues + the default's issue.
+- The screen's own endpoint answers selections of the provider id `polybius` (when no registry
+  provider has that id), so a profile model `polybius/<id>` runs on it.
+- Context window and output limit of a configured model always come from the registry
+  (the built-in rules give every model a default: 200000 / 32000, pinned), as in the original.
+Tests (`ZC_REF_REQUIRED=1 ZC_LANE=t4 ./x test -p polybius chat_config`): 10 passed, 0 failed:
+the llama example (endpoint, key, window 32768, limit 4096, levels, maps, nothing written under
+the scratch home, personal file not created), the resolver's 8 probe selections + `polybius/*`,
+overrides by option and by variable with a child still resolving `local/m1`, a provider without
+a key (`Unusable`, the two reason texts, `Model creation failed`), a broken user file (diagnostic
++ legacy import notice, defaults), the personal file wins over the legacy keys (`personal-two`:
+order x2,x1; x1 65536/8192; b anthropic), a broken / future-version personal file (notice, file
+kept byte for byte, empty layer), a template key (`zai-api`, GLM-5.3 max), the mode layers, the
+default URL with the official-switch notice, storage under home and `ZCODE_STORAGE_DIR`,
+`ZCODE_DATA_BASE_DIR` with its rename notice. The tests that need the shipped built-in release
+read it from the reference tree beside the repository (skip with a note when absent, fail under
+`ZC_REF_REQUIRED`), as `chat_tools`' golden tests do. Clippy on lane files: 0 findings.
+
+### 18d. Requests written: `lanes/t4/REQUESTS.md` R-CFG-1 to R-CFG-15
+
+Coordinator: R-CFG-1 (the built-in release as a data file of polybius), R-CFG-2 (zc-option-map
+dependency of polybius), R-CFG-3 (data root marker before any save), R-CFG-4 (the first save
+writes the whole in-memory layer). Lane t3: R-CFG-5 (start from ScreenConfig), 6 (notices),
+7 (permission), 8 (features), 9 (stream, network, tool concurrency), 10 (ui, `/locale`),
+11 (instruction files, answer 7), 12 (profiles and subagent models: the answer to R-PROF-1),
+13 (`/model`, `/effort`). Lane t2: R-CFG-14 (`chat_mcp`), R-CFG-15 (`chat_store`).
+
+### 18e. The key table: every key with its consumer after the requests
+
+| Key / variable | Read by `ScreenConfig` | Consumer after the requests |
+|---|---|---|
+| `$schema` | ignored by the schema, as the original | none (no behaviour) |
+| `modelStream.idleTimeoutMs` | `config().model_stream` | t3 endpoint client (R-CFG-9) |
+| `permission.mode` | `permission_mode()`, `mode_given()` | t3 start mode (R-CFG-7) |
+| `permission.allowedTools`, `disallowedTools`, `autoApproveHighRisk`, `allowMediumRiskInAuto` | `config().permission` | t3 permission core (R-CFG-7) |
+| `storage.dir`, `ZCODE_STORAGE_DIR` | `storage_dir()` | t3 agent profiles (R-CFG-12); the instruction file root (R-CFG-11) |
+| `storage.sessionDbPath`, `ZCODE_SESSION_DB_PATH`, `ZCODE_SESSION_DB` | `session_db_path()` | t2 `chat_store` (R-CFG-15) |
+| `network.httpProxy` / `noProxy` / `caCertFile` / `timeout`, `ZCODE_HTTP_PROXY`, `ZCODE_NO_PROXY`, `ZCODE_AGENT_CA_CERT`, `ZCODE_HTTP_TIMEOUT`, `ZCODE_TIMEOUT` | `config().network` | t3 endpoint client (R-CFG-9) |
+| `features.compact` / `rewind` / `subagent` / `skill` | `config().features` | t3 (R-CFG-8) |
+| `features.memory`, `memory.use` | `config().features`, `config().memory` | t3 + coordinator decision (R-CFG-8) |
+| `features.mcp`, `mcp.servers.<name>` | `config().features.mcp`, `config().mcp.servers`, `sources().mcp` | t2 `chat_mcp` (R-CFG-14) |
+| `features.<other>` | kept in `config_json()` | none: no such feature |
+| `plugins.*` (enabled, dirs, enabledPlugins, extraKnownMarketplaces, options, suppressedBuiltins) | `config().plugins`, `sources().plugins` | no consumer: plugins do not exist on the screen |
+| `skills.*`, `skills["<path>"]`, `skill.<path>`, `command.<path>` | `config().skills`, `skill_overrides`, `command_overrides` | no consumer: the screen has no skill catalogue or custom commands (Skill tool refuses) |
+| `logging.level`, `logging.format`, `ZCODE_LOG_FORMAT` | `config().logging` | no consumer: the screen writes no JSONL log |
+| `ui.locale` | `config().ui.locale` | t3 (R-CFG-10; the screen is English only) |
+| `ui.theme` | `config().ui.theme` | t3 theme when `--theme` absent (R-CFG-10) |
+| `toolConcurrency.maxConcurrency`, `ZCODE_MAX_TOOL_CONCURRENCY` | `config().tool_concurrency` | t3 tool batch (R-CFG-9) |
+| `modelAnomalyGuard.*` | `config().model_anomaly_guard` | no consumer: the anomaly guard is not ported on the screen |
+| `hooks.*` (user file; project hooks held back pending trust) | `config().hooks`, `sources().project.workspace_hook_snapshot` | no consumer: hooks do not exist on the screen |
+| `provider.<id>`, `model` (legacy keys of the user file) | the in-memory legacy import (`personal_layer_origin() == LegacyImport`) | `ScreenConfig::model()` -> t3 (R-CFG-5) |
+| personal file `providerConfigRules`, `modelConfigRules`, `defaultModelSelection` | `model()`, `registry_models()`, `configured_default()`, `resolve_selection`, `endpoint_for` | t3 (R-CFG-5, 12, 13) |
+| built-in release (`zcode-builtin.json`), `ZCODE_BUILTIN_PROVIDER_CONFIG_FILE`, `ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE` | `load_builtin_release` | the registry (R-CFG-1 for the bundled data) |
+| `ZCODE_PERSONAL_PROVIDER_CONFIG_FILE`, `ZCODIUM_DATA_BASE_DIR`, `ZCODE_DATA_BASE_DIR` | `personal_provider_file()` | the registry; `/model` save (R-CFG-13) |
+| `ZCODIUM_ENABLE_OFFICIAL_CLIENT_CONFIG`, `ZCODIUM_ENABLE_OFFICIAL_MARKETPLACE` | one notice each when `1` | none: never downloaded (answer 6) |
+| `POLYBIUS_MODE` | `ScreenCommandLine::env_mode` | the start mode (R-CFG-5, 7) |
+| `POLYBIUS_BASE_URL`, `POLYBIUS_MODEL`, `POLYBIUS_API_KEY` | read by `ScreenConfig` | the override endpoint (R-CFG-5) |
+| `POLYBIUS_SYSTEM`, `POLYBIUS_MEMORY`, `POLYBIUS_SAVE`, `POLYBIUS_CONTEXT_WINDOW`, `POLYBIUS_AUTO_COMPACT` | not read (the screen's own switches) | t3 `parse_args`, unchanged |
+
+## 19. BRIEF-4 part 1 (2026-12-01): the answers to R-CFG-1 to R-CFG-4 (DONE)
+
+### 19a. Pinned on the original: the saves (probe `lanes/t4/model_save_probe.ts`)
+
+Run: `env -i HOME=$PWD/lanes/t4/scratch/config-home PATH=$PATH ./x js lanes/t4/model_save_probe.ts`
+(89 lines, `lanes/t4/scratch/model-save-out/1796188393333.txt`; a first run without part 2,
+`1796188055417.txt`, is identical in its 73 lines: deterministic). Part 1 runs the original's
+`/model` / `/effort` save (`NodeModelSelectionConfigRepository.saveConfiguredDefault` over
+`NodePersonalProviderConfigRepository` with `importLegacy = readLegacyCliPersonalProviderConfig`,
+polling off) on 12 cases; part 2 the `/locale` save (`updateUiLocaleInFileConfig`) on 4. Findings:
+- The personal file is written `JSON.stringify(canonical, null, 2)` without a final newline,
+  mode 600; new directories 755 under umask 022; no lock file, no temporary file and no
+  `.zcodium-root.json` is left. A first save on a home without the file writes the legacy import
+  plus the selection (1205 bytes for the llama example, `disabled`); `null` removes
+  `defaultModelSelection`; a selection without level is saved without `options`; `options: {}`
+  is kept. The encoder puts `providerId` LAST in `providerModelRules` entries.
+- An existing file (also 4-space pretty or with legacy keys in the user file) is rewritten
+  canonical, mode 644 -> 600; the legacy keys are not read.
+- A broken file (`SyntaxError: JSON Parse error: Property name must be a string literal`) or a
+  newer version (`UnsupportedProviderConfigVersionError: Provider Config schemaVersion 9` + the
+  original's Chinese text) is NOT changed and the save throws; a legacy file that does not parse
+  or fails zod throws too and creates no personal file, but `.zcodium/v2` (the lock's directory)
+  is created in all these cases.
+- A legacy file the import cannot express (`apiKeyRequired: false`) imports as nothing: the save
+  writes only `providerOrder: []`, empty rules and the selection (379 bytes).
+- An invalid selection (`modelId: ""`) throws zod's `too_small` AFTER the import was written
+  (the file then holds the import with its own default `local/m1`).
+- `/locale`: the user file pretty-printed with 2 spaces plus a final newline, mode 600, other keys
+  kept, `ui.locale` replaced in place; no file -> `{"ui":{"locale":...}}` (40 bytes); a broken
+  file is kept and refused with `Unable to parse config file as JSON: <path>`.
+- The original's `/model` / `/effort` answer on a failed save
+  (`cli/src/command-center/model-selection.ts`): `\nWarning: The current selection is active,
+  but could not be saved as the default for new sessions: <message>`; without model or level:
+  message `Current model selection is incomplete.` (source read, not probed).
+- Memory defaults: `features.memory: true`, `memory.use: true` (`config_probe.ts`, line
+  `defaults`); the original's Project Memory needs both (`bootstrap/src/app/runtime-config.ts`:
+  `memory.enabled` from `features.memory`, `memory.use`).
+
+### 19b. Built in `crates/polybius/src/chat_config.rs`
+
+- R-CFG-1: `BUNDLED_BUILTIN_RELEASE` (`include_str!("zcode_builtin.json")`); `builtin_release:
+  None` = bundled. `BUILTIN_RELEASE_MISSING` replaced by `BUILTIN_RELEASE_UNREADABLE` (a release
+  named by a variable or input that cannot be read). The tests no longer need the reference tree;
+  one test compares the bundled file with it byte for byte when it is there.
+- R-CFG-2: `ScreenEndpoint::option_fields()` (normal request: declared max, else
+  `DEFAULT_NORMAL_REQUEST_MAX_OUTPUT_TOKENS` 32000, the original's
+  `resolveNormalRequestMaxOutputTokens`) and `option_fields_with(max_output_tokens)` (a step
+  budget the caller capped, the original's `resolveModelStepMaxOutputTokens`). Empty map for the
+  screen's own endpoint.
+- R-CFG-3 (c) and R-CFG-4: `save_default_selection(Option<&ModelSelection>) -> Result<Option<
+  ModelSelection>, String>` runs the ported repositories of the original (zc-provider-node) with
+  the legacy import = the in-memory layer of the load (or the import's error message), polling
+  disabled, both repositories disposed after the call. `save_locale(UiLocale)` runs
+  `update_ui_locale_in_file_config` on `get_default_config_path(home)`. `selection_save_warning`,
+  `SELECTION_INCOMPLETE_MESSAGE`. No marker, no data root move (module text).
+- Memory: `memory_switches_off()`, `memory_explicitly_off()`, `memory_off_notice()`.
+- The three non-ASCII source lines rewritten (`legacy_cli_personal_provider_config_importer.rs`
+  lines 82 and 718: `\u{...}` escapes, the test constant as `concat!` of raw pieces and one
+  escaped piece; `chat_config.rs` comment in ASCII). Both files: 0 non-ASCII bytes (checked by a
+  tcc UTF-8 scanner, control: decoded bytes = non-ASCII bytes).
+
+### 19c. Tests and checks (measured)
+
+- `ZC_REF_REQUIRED=1 ZC_LANE=t4 ./x test -p polybius --lib chat_config`: 16 passed, 0 failed
+  (12 before, 1 changed count, 4 new: bundled file byte for byte, unreadable release, 16 request
+  bodies, memory switches (5 cases), the selection save (12 cases, 72 printout lines reproduced
+  exactly, modes normalised to the process umask), the locale save (4 cases, 16 lines)).
+- `ZC_LANE=t4 ./x test -p polybius` (all targets, lane t3's tests included): 280 passed, 0
+  failed, 1 ignored (lib 140, agent_loop 74, approval 37 + 1 ignored, bash_tool 20, file_tools 3,
+  home_file 3, tools 3).
+- `ZC_LANE=t4 ./x test -p zc-bootstrap`: 5 passed, 0 failed (the escaped Chinese line compares).
+- `./x clippy-mine -p polybius` and `-p zc-bootstrap`: no findings in lane t4's files.
+- The embedded save printout was compared with the generator's output with `cmp`: identical
+  (92 lines, 22,011 bytes).
+- Deviations: the save's legacy import is the layer read at load (the original re-reads the user
+  file under the lock; identical unless that file changed meanwhile); a broken personal file's
+  save error is mapped to the original's wording because zc-provider-node reads with serde_json
+  (R-CFG-16).
+- Not verified: a run without the reference tree (it cannot be hidden without moving it; only
+  the byte comparison reads it, by code); the screen's use (lane t3 wires it); the original's
+  `/model` command end to end (the probe calls the repository the command calls).
+
+## 20. BRIEF-4 part 2 (2026-12-01): `crates/zc-core/src/runtime/methods/config.rs` (DONE)
+
+The original (`core/src/runtime/methods/config.ts`, 295 lines) is 24 functions over the runtime
+as `this` (`AgentRuntimeInternal`). That runtime is not ported (`runtime/internal.rs`,
+`types.rs`, `runtime.rs`, `agent_runtime.rs` are one-line skeletons), nor are most callees
+(`helpers/project.rs`, `permission_broker.rs`, `child_client_ports.rs` skeletons; exposure,
+model-contract, embedded-search-branch, tool-event-mirror, context-refresh,
+session-shell-environment, execution-state of the runtime: no port). Decision (the convention of
+`compact_active.rs`): every function with logic of its own is a free function over a small host
+trait naming exactly the members it reads and writes; the unported callees are host methods,
+each named with its file. Ported: `update_config` (`ConfigUpdateHost`), `get_mode`,
+`get_plan_enabled` (over `RuntimeConfigFields`, with zc-shared's `resolve_execution_state`),
+`get_active_turn_info` (`ActiveTurnSource`, `ActiveTurnInfo`, `ActiveTurnKind`), `get_tools` and
+`invalidate_tool_cache` (`RuntimeToolsHost`; the cache, the embedded-search seam, the ported
+provider order, the lazy tool-search check, WebSearch, projection), `notify_external_child_
+session_event` (`ChildEventHost`), `get_context_builder` (`ContextBuilderHost`),
+`get_pending_permission_requests` (`PermissionBrokerView`). Named, not ported (no logic of their
+own: plain members or one-line delegations to unported files): getToolRegistry,
+getToolExecutor, getSessionEventStore, getSessionId, getProjection, subscribeEvents,
+setWorkingDirectory, get/setSessionModelSelection, setExecutionState,
+initializeSessionShellEnvironmentIfNeeded, getSessionShellSelection,
+ensureSessionPersistedForExternalActivity, createChildClientPorts, getProjectId.
+
+Probe `lanes/t4/runtime_config_probe.ts` (the original's functions called with fake runtimes):
+`env -i HOME=$PWD/lanes/t4/scratch/config-home PATH=$PATH ./x js lanes/t4/runtime_config_probe.ts`,
+72 lines, `lanes/t4/scratch/runtime-config-out/1796189045558.txt`, embedded in the tests (checked
+with `cmp` against the generator's output: identical). Findings: a mode or plan change writes
+both `mode` (parsed) and `planEnabled`; the reminder flag is set only when the plan flag flips
+(`!next`); legacy `mode: "plan"` = planning on with the base mode kept; an unknown mode keeps
+both; `language: ""` is a change; each of language and output style rebuilds the prefix once
+when no turn is active (2 for both), never during a turn; `getMode` returns the stored string
+as it is (`plan`, even `bogus`); the tool cache is filled once without a model (embedded search
+filter + order) and filtered per call; `resolveToolSearchMode` is asked only for ToolSearch /
+DeferredToolCall with a model, and its throw ends `getTools`; the interaction mirror re-notifies
+under the parent session (`tool_subagent_<agentId>_<callId>`) only for the `permission_*` type
+VALUES with a tool call id; the context builder is created once (no memory root,
+`persistEnvInfo: false`); `getPendingPermissionRequests` without a broker throws the engine's
+`TypeError: undefined is not an object (evaluating 'broker.listPendingRequests')`, a broker
+without the function gives `[]`.
+
+Tests: `ZC_LANE=t4 ./x test -p zc-core`: 252 passed, 0 failed (8 of them new in
+`runtime::methods::config`, every one of the 72 printout lines compared; the callees' answers
+fed to the hosts are read from the same printout). `./x clippy-mine -p zc-core`: no findings in
+lane t4's files. The file: 1,260 lines, 0 non-ASCII bytes. After part 2, `./x test -p polybius`
+(all targets): 281 passed, 0 failed, 1 ignored (lib 141: lane t3 added a test meanwhile).
+Not verified: the functions inside a real runtime (none exists in Rust yet); `ledger/port.tsv`
+still says `todo` for this file (the ledger is the coordinator's, R-CFG-17).
+
+## 21. BRIEF-5 (2026-12-02): what lanes t2 and t3 asked of `ScreenConfig` (parts 1 to 4 DONE)
+
+### 21a. Probe `lanes/t4/config_sources_probe.ts` (the original, two runs)
+
+`lanes/t4/guard.ts` now moves the working directory to `lanes/t4/scratch/cwd` (`./x js` starts bun
+in the repository root), takes `scratch` from its own location, and has a no-home mode
+(`T4_NO_HOME=1`: HOME unset, `os.homedir()` must throw, no variable may name any passwd home).
+- Scratch home: `env -i HOME=$PWD/lanes/t4/scratch/sources-home PATH=$PATH ./x js
+  lanes/t4/config_sources_probe.ts`: 38 lines, `lanes/t4/scratch/sources-out/1796210154291.txt`;
+  a second run (`1796210808181.txt`) is identical in its 37 lines without the summary.
+- No home: `env -i PATH=$PATH T4_NO_HOME=1 unshare -U --map-user=54321 --map-group=54321 ./x js
+  --preload ./lanes/t3/sea_stub.ts lanes/t4/config_sources_probe.ts` (uid 54321 has no passwd
+  entry, so `os.homedir()` really fails; no shim): 14 lines,
+  `lanes/t4/scratch/nohome-out/1796210167498.txt`.
+Findings:
+- K (24 lines): the source of a key by the flip test (each stating layer's file rewritten with a
+  different valid value; the layers whose rewrite changes the effective value). One layer for
+  every replaced key; `default` when a later layer names the object without the key (user
+  `idleTimeoutMs: 600000` + project `modelStream: {}`: default; user `ui.locale` + project
+  `ui.theme`: locale default; env `ZCODE_STORAGE_DIR` hides the user's `sessionDbPath`); an
+  invalid user value (-1) drops the whole user file: default; `plugins.dirs` has two sources
+  (user and project, the union); a project server comes from the last project file with `mcp`.
+  The original's own `configPort.getSources(key)` says `system` for every key (the port is
+  created from the merged patch), so the flip test is the ground truth used.
+- L (8 lines): `/locale` writes `getLocaleConfigPath`: the project file when the merged project
+  files hold `ui.locale` (`ui_locale_path`, the last file naming it), else the user file. Quirk:
+  `repo/zcode.json` with `ui.locale` and a deeper `repo/sub/zcode.json` with only `ui.theme` ->
+  the USER file is written (merged project `ui` has no locale) although `uiLocalePath` names
+  `repo/zcode.json`; an invalid project locale (`fr-FR`) -> user file; `.zcode/config.json` is
+  later than `zcode.json` in one directory; a missing user file is created (2-space JSON + newline).
+- M (5 lines): the file whose `mcp` object supplies the project servers is the last project
+  file with an own `mcp` object, an empty `mcp: {}` included (it wipes the earlier servers).
+- H (14 lines): bun `ENOENT: no such file or directory, uv_os_homedir`; node (the production
+  engine) `SystemError` `A system error occurred: uv_os_homedir returned ENOENT (no such file or
+  directory)`, code `ERR_SYSTEM_ERROR`. `getDefaultConfigPath`, `resolvePath("~/x")`,
+  `createConfig` without a user path (also with `skipUserConfig`) throw it; with an explicit user
+  path `createConfig` loads (project `repo/zcode.json`, locale en-US, servers [p], storage dir
+  `~/.zcodium`, user not loaded). The CLI provider step throws it without a data base variable;
+  with `ZCODIUM_DATA_BASE_DIR` or `ZCODE_DATA_BASE_DIR` it passes `homedir()` (then fails to find
+  the bundled release in the reference tree, unrelated). The locale save to the user file throws
+  it. The original command line program does not start: a data-root module calls `homedir()` at
+  import, exit status 1 (bun prints the uncaught error with its source lines).
+
+### 21b. Built
+
+- `crates/zc-adapters/src/config/config_factory.rs`: `ConfigLayer { scope, path, config }`,
+  `create_config_with_layers(options) -> (ConfigResult, Vec<ConfigLayer>)` (`create_config` is
+  now its first half; one private `merge_layers` does the merge and the MCP server resolution for
+  both), `effective_config_json(layers)`, `config_key_source_layers(layers, path) -> Vec<usize>`
+  (the flip test on the Rust merge: a stating layer counts when a different value changes the
+  effective value; a stated scalar must also BE the effective value, for the port's four
+  truthiness-tested strings, e.g. `ZCODE_STORAGE_DIR=""`).
+- `crates/polybius/src/chat_config.rs` (all additions; no signature changed):
+  - Part 1 (R-T3-CFG-2): `ConfigKeySource { Default, UserFile(path), ProjectFile(path),
+    Environment, ScreenVariable, CommandLine }`, `key_sources(&[&str]) -> Vec<ConfigKeySource>`,
+    `key_source(&[&str]) -> Option<ConfigKeySource>`, `model_stream_idle_timeout_set() -> bool`.
+    The command line layer is `CommandLine` when `--mode` was given, else `ScreenVariable`
+    (`POLYBIUS_MODE`; no counterpart in the original).
+  - Part 2 (R-T3-CFG-3): `locale_config_path() -> Result<String, String>` (the original's
+    `getLocaleConfigPath`); `save_locale` writes there (same signature; was always the user file).
+  - Part 3 (R-T2-CFG-1): `project_mcp_file() -> Option<&str>`.
+  - Part 4 (R-T2-HOME-2): `load_without_home(&ScreenConfigInputs)` (ignores `inputs.home`),
+    `home_dir() -> Option<&str>`, `try_storage_dir()`, `try_session_db_path()`,
+    `NO_HOME_FAILURE` (node's text), `USER_FILE_UNEXPANDED`. Without a home: user file not read
+    (`skip_user_config`), `sources().user.path` and `sources().plugins.paths.user` are
+    `~/.zcodium/cli/config.json`, one `config_file_invalid` diagnostic (error) with
+    `NO_HOME_FAILURE` for that file (also the notice `config ~/.zcodium/cli/config.json: ...`), no
+    legacy import, the personal file only where `ZCODE_PERSONAL_PROVIDER_CONFIG_FILE` /
+    `ZCODIUM_DATA_BASE_DIR` / `ZCODE_DATA_BASE_DIR` locate it (else `personal_provider_file()` is
+    `~/.zcodium/v2/provider_config.json`, nothing read, model `Default`), `home()` is "" (lane t2's
+    `configured_session_db_path` keeps refusing `~/` paths for it), `save_default_selection`
+    without a located personal file and `save_locale` to the user file return `NO_HOME_FAILURE`.
+
+### 21c. Tests and checks (measured)
+
+- `ZC_LANE=t4 ./x test -p zc-adapters`: 140 passed, 0 failed (new:
+  `config_factory::tests::the_source_of_a_key_is_the_layer_the_originals_flip_test_names`, the 15
+  K cases, all 24 lines compared, and the layers re-merged equal the loaded value in each case;
+  the 68 `createConfig` cases still pass on the refactored factory).
+- `ZC_REF_REQUIRED=1 ZC_LANE=t4 ./x test -p polybius --lib chat_config`: 20 passed, 0 failed
+  (4 new: key sources (7 probe cases + the two screen mode layers), the locale file (8 L lines
+  compared verbatim), the project MCP file (5 M lines verbatim), the no-home load).
+- `ZC_REF_REQUIRED=1 ZC_LANE=t4 ./x test -p polybius` (all targets, lane t3's tests included):
+  307 passed, 0 failed, 0 ignored (lib 151, agent_loop 89, approval 38, bash_tool 20,
+  file_tools 3, home_file 3, tools 3). `-p zc-bootstrap`: 5 passed, 0 failed.
+- `./x clippy-mine` on polybius and zc-adapters: no findings in lane t4's files; `./x fmt-mine`
+  applied; `./x mine -p polybius`: whole build 0 errors, 0 warnings. Non-ASCII bytes:
+  0 in `chat_config.rs`, `config_factory.rs`, `config_sources_probe.ts`, `guard.ts`.
+- The embedded K, L and M expectations were compared with the probe printout by `cmp`: identical.
+- Deviations: without a home the original does not start; the screen loads without the files
+  under a home (above). `key_source` has no counterpart in the original (its port says `system`).
+- Not verified: the screen's use of the new accessors (lanes t2 and t3 call them); a no-home run
+  of the Rust screen itself (the test calls `load_without_home` directly; no process without a
+  home was started for polybius); the original under node for anything but `os.homedir()`.
+- Part 5 (R-CFG-16) not started: `crates/zc-provider-node` is not in `guard-manifest/lanes/t4.files`;
+  the save's error mapping stays as it is.
+- Scratch leftovers (no `rm`): `lanes/t4/scratch/sources-cwd/README` and
+  `lanes/t4/scratch/nohome-cwd/README`, written before the guard took over the working directory.

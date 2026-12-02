@@ -1,6 +1,102 @@
 # Lane t2 requests (files lane t2 does not own)
 
-## 2026-12-01 (fourteenth brief: project settings identity) -- no request
+## 2026-12-02 (sixteenth brief: the compaction request of a configured model, cleanup)
+
+### R-T3-CFG-1 answered; R-T2-CMP-1 (lane t3: `crates/polybius/src/chat_agent.rs`) the summary's model limit
+DONE in `chat_compact.rs` (`EndpointSummaryModel`): a configured model's summary request (streamed
+and its fallback) carries `endpoint.provider_headers()` and goes through
+`endpoint.option_map_fetch(fetch, budget)` with budget = the request's `max_output_tokens`
+(else the declared max, else 32,000); the SDK's `max_tokens` is NOT sent for a configured
+model, because the original's adapter never hands `maxOutputTokens` to the SDK
+(`adapters/src/model/runner-options.ts` passes only temperature and topP): the budget reaches
+the body through the max-output map only. Pinned by `lanes/t2/compact_configured_probe.ts`
+(printout `lanes/t2/scratch/compact-cfg-out/1796192271160.txt`, 13 requests). The screen's own
+endpoint is unchanged (test `the_screens_own_summary_request_is_unchanged`, pinned before the change).
+
+One piece is in lane t3's file. The original's summary budget is
+`min(model max, 20,000)` (`capCompactSummaryMaxOutputTokens`): for a configured model with
+`maxOutputTokens.max` 4096 the original's summary request carries `max_completion_tokens` 4096
+(probe req3). The screen builds the job with `max_output: spec.sampling.max_tokens`
+(`chat_agent.rs`, `CompactJob { .. }` in the compaction function), so without `--max-tokens` a
+4096-token model gets a 20,000 budget. Wanted, one line:
+`max_output: spec.sampling.max_tokens.or(spec.endpoint.max_output_tokens),`
+(the user's `--max-tokens` wins over the declared maximum, as in `step_max_output_tokens`, answer 1).
+For the screen's own endpoint `max_output_tokens` is `None`: nothing changes there. The test
+`a_configured_models_summary_request_carries_its_headers_and_levels` already runs the whole
+`compact()` with that value (64000 -> `max_completion_tokens` 20000, probe req7).
+
+### Part 2: the wrappers
+- `chat_store::session_db_path` is REMOVED (no caller outside chat_store.rs's own tests).
+- `McpServers::load` is KEPT: its caller is lane t3's `chat_session.rs` (`McpLaunch::start`, the
+  arm `None => (McpServers::load(self.home.as_deref(), directory), false)`), reached through
+  `McpLaunch::new` / `ChatSession::start_mcp(home, env)`, which approval.rs's MCP tests call
+  with a scratch home. It can go once `start_mcp` builds a `ScreenConfig` (as `start_mcp_from`
+  does) or the tests call `start_mcp_from`.
+
+### R-T2-HOME-1 (lane t3: `crates/polybius/src/chat.rs`) the configuration's home is `os.homedir()`'s
+Pinned by `lanes/t2/homedir_fallback_probe.ts` (printout
+`lanes/t2/scratch/homedir-out/1796207980874.txt`): the original's user file is
+`join(os.homedir(), ".zcodium/cli", "config.json")`; with HOME unset, bun and node both give the
+passwd entry's directory. `run` loads the configuration with
+`chat_home::home_dir().map(..).unwrap_or_default()` (HOME only), so with HOME unset or empty it
+loads with an EMPTY home: the user file `/.zcodium/cli/config.json`, the personal provider file
+under `/.zcodium/v2` and the default database `/.zcodium/cli/db/db.sqlite`, all under `/`
+(`open_start_store` meanwhile says the home is known, `zc_libs::fsx::home_dir()` finding the
+passwd entry). Wanted: the configuration's home from `zc_libs::fsx::home_dir()` (the port of
+`os.homedir()`: HOME when not empty, else the passwd entry), in `run` and for `McpLaunch`'s
+home (`home: chat_home::home_dir()` beside it). Until then `chat_store::configured_session_db_path`
+refuses a `~/` database path of a configuration loaded with an empty home (the original's
+`uv_os_homedir returned ENOENT` text, so the screen runs unsaved instead of opening a database
+under `/`). When even `fsx::home_dir()` is `None`, see R-T2-HOME-2.
+
+### R-T2-HOME-2 (lane t4: `crates/polybius/src/chat_config.rs`) loading with no home at all
+With neither HOME nor a passwd entry the original's `os.homedir()` fails
+(`A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)`) and its
+configuration does not load. `ScreenConfigInputs::home` is a `String`; an empty one names files
+under `/` (user file, personal provider file, data directory). Wanted: a way to load without a
+home (for example `home: Option<String>`, or a flag) that reads no file under a home and makes
+a `~/` path the failure above. Until then `McpServers::load` with no home at all loads nothing
+and reports that text as its one diagnostic (file `~/.zcodium/cli/config.json`).
+
+## 2026-12-01 (fifteenth brief: the MCP timeout text, one reader of the configuration)
+
+### R-MCP-1 answered (lane t3: `crates/polybius/tests/approval.rs`)
+DONE in lane t2's files (zc-adapters `mcp/timeout.rs`, `mcp/index.rs`). The test
+`mcp::a_call_that_outlives_its_timeout_reads_the_executors_text` can lose its `#[ignore]`:
+`ZC_LANE=t2 ./x test -p polybius --test approval mcp::a_call_that_outlives_its_timeout_reads_the_executors_text -- --include-ignored`
+passed 20 of 20 runs (each run `1 passed`). Nothing else in lane t3's files has to change.
+
+### R-T2-CFG-1 (lane t4: `crates/polybius/src/chat_config.rs`) the file of the project MCP servers
+`McpServers::from_config` (chat_mcp.rs) needs the project file whose `mcp` object supplies the
+project servers: the LAST loaded project file that has an `mcp` object (the merge keeps that
+object whole; pinned by `lanes/t2/config_reader_probe.ts` cases e, f, h:
+`lanes/t2/scratch/cfg-out/1796189789565.txt`). It is the "Declared in" row of the O2 question
+for a workspace server. `sources().project.path` is the last loaded project file, which is a
+different file when a deeper project file has no `mcp` (case e: repo/zcode.json declares `p`,
+repo/sub/zcode.json holds only `ui`). Wanted: `ScreenConfig::project_mcp_file(&self) ->
+Option<&str>` (or a field beside `sources()`), computed in `ScreenConfig::load` from the same
+`discovered.files` the factory merges (`zc_adapters::config::project_config_adapter`), e.g.
+`files.iter().rev().find(|f| f.config.get("mcp").is_some_and(Value::is_object)).map(|f| &f.path)`.
+Until then chat_mcp asks `load_project_configs` a second time when there are two or more
+loaded project files (`chat_mcp::project_mcp_file`); with the accessor that second pass goes.
+
+### R-T2-CFG-2 (lane t3: `chat_session.rs`, `chat.rs`) the calls once the screen holds a `ScreenConfig`
+The two wrappers `McpServers::load` and `chat_store::session_db_path` each load a whole
+`ScreenConfig` of their own (no environment for MCP; the process environment for the path).
+Once the screen holds its `ScreenConfig` (R-CFG-5), call instead:
+1. MCP, `chat_session.rs` `McpLaunch::start` (today `McpServers::load(self.home.as_deref(),
+   directory)`): `chat_mcp::McpServers::from_config(&config)` with the screen's `ScreenConfig`
+   loaded for that same `directory` (load one for the new directory when the session moves to
+   another working directory). Then `McpSession::start(servers, &trusted, env, directory,
+   version)` as today. Its `diagnostics` are the configuration's `config_mcp_server_invalid`
+   and `config_file_invalid` diagnostics, which are also among `config.notices()`: show one of
+   the two lists, not both (today's mapping `<file>: <path>: <message>` would repeat them).
+2. Session database, `chat.rs` `open_start_store` (today `chat_store::session_db_path(&vars,
+   home.as_deref(), cwd)`): `chat_store::configured_session_db_path(&config, home.is_some())`,
+   then `ScreenStore::open(&path)` as today. `home_known` false keeps the original's
+   `os.homedir()` failure for a `~/` path when no home directory is known.
+When both calls are in, tell lane t2: the wrappers go (and with R-T2-CFG-1 the second project
+pass of chat_mcp).
 
 Update after the coordinator's decision of 14:35 (settings ids `proj_<63 slug units>~<16 hex>`
 for every directory): no test in lane t3's files pins a settings scope id literally. Search:

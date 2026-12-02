@@ -2,19 +2,23 @@
 //! lanes/t2/STATUS.md): the servers the user declared, their connections and their tools, behind
 //! the calls the screen makes (lanes/t2/REQUESTS.md R26).
 //!
-//! - [`McpServers::load`]: the original's own declaration files only (decision O1; the list is
-//!   [`declaration_files`]): `<home>/.zcodium/cli/config.json`, then `zcode.json` and
-//!   `.zcode/config.json` of every directory from the nearest one holding `.git` down to the
-//!   working directory. As adapters/src/config (schema.ts `normalizeMcpServerConfigInput` and
-//!   the strict server schemas, project-config.adapter.ts, config-merger.ts, config-factory.ts
-//!   `resolveEffectiveMcpServers`): the legacy keys (`environment`, `enable`, `timeout`,
-//!   `startup_timeout_sec`, type `remote`, `http_headers`, no type), an invalid server skipped
-//!   with `config_mcp_server_invalid`, a project stdio server's `cwd` resolved against its
-//!   file's directory, of several project files only the last one with an `mcp` object counts
-//!   (the original's merge quirk), user servers shadow project servers of the same name,
-//!   `features.mcp: false` turns MCP off. Differences: only the `features.mcp` and `mcp` parts
-//!   of a file are read (a file invalid elsewhere would be dropped whole by the original);
-//!   a file that is not JSON gives `config_file_invalid` with the parser's message.
+//! - [`McpServers::from_config`] (R-CFG-14): the declarations come from the screen's ONE loaded
+//!   configuration, lane t4's `chat_config::ScreenConfig` (zc-adapters `config`, the port of
+//!   the original's `createConfig`; decision O1: the original's own files only). It gives
+//!   `features.mcp`, the merged servers (legacy keys normalized, an invalid server skipped with
+//!   `config_mcp_server_invalid`, a project stdio server's `cwd` resolved against its file's
+//!   directory, the last loaded project file with an `mcp` object supplying every project
+//!   server, user servers shadowing project servers of the same name), each server's source,
+//!   and the files' diagnostics (a file invalid anywhere is dropped whole with
+//!   `config_file_invalid`, as the original). [`McpServers::load`] is a thin wrapper that loads
+//!   a `ScreenConfig` from a home and a working directory (no environment, no options); its one
+//!   caller is lane t3's `chat_session::McpLaunch::new` (a session started without a loaded
+//!   configuration). An unknown home is the original's `os.homedir()` (`HOME`, else the passwd
+//!   entry), never an empty home, which would name files under `/` (sixteenth brief part 3).
+//!   The file a project server was declared in (the O2 question's "Declared in") is not part of
+//!   the original's configuration: with one loaded project file it is that file; with several,
+//!   zc-adapters' project loader (the one `ScreenConfig` runs) is asked again for the last one
+//!   with an `mcp` object, until `ScreenConfig` names it (request to lane t4).
 //! - Decision O2 (DEVIATION, on purpose): a server declared in a WORKSPACE file starts only after
 //!   the user's word ([`WorkspaceServerQuestion`], [`WorkspaceServerAnswer`]); "always" is kept
 //!   per project by name and declaration digest (`chat_store::ScreenStore::
@@ -33,11 +37,14 @@
 //!   stored text, O4), MCP Apps, elicitation, resources and prompts, plugin servers, tool search.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
+use zc_adapters::config::config_factory::McpServerConfigSource;
+use zc_adapters::config::project_config_adapter::load_project_configs;
+use zc_adapters::config::schema::ConfigDiagnosticCode;
 use zc_adapters::mcp::index::{
     CreateMcpAdapterOptions, McpAdapter, create_mcp_adapter, stdio_declaration_digest,
 };
@@ -51,14 +58,11 @@ use zc_core::mcp::index::{
 use zc_core::tool::types::ToolEntry;
 use zc_rt::registry::Handle;
 use zc_rt::{CancelReason, CancelToken, Clock, SystemClock};
-use zc_schema::schema::{
-    Schema, array, boolean, discriminated_union, enum_, literal, number, preprocess, record,
-    strict_object, string, union,
-};
 use zc_shared::runtime_env::EnvRecord;
 use zc_tui::app_terminal_width::{display_width, truncate_display};
 
-use crate::chat_store::{ScreenStore, ToolResultFields};
+use crate::chat_config::{ScreenConfig, ScreenConfigInputs};
+use crate::chat_store::{HOMEDIR_FAILURE, ScreenStore, ToolResultFields};
 
 /// The usage line of `/mcp`.
 pub const MCP_USAGE: &str = "Usage: /mcp [list|status|connect <server>|disconnect <server>]";
@@ -121,350 +125,137 @@ pub struct McpServers {
     pub enabled: bool,
 }
 
-/// The files the screen reads declarations from (O1): the user file, then the project files
-/// from the repository root down to `cwd`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeclarationFiles {
-    /// `<home>/.zcodium/cli/config.json`.
-    pub user: Option<PathBuf>,
-    /// `zcode.json` then `.zcode/config.json` of each directory, outermost first.
-    pub project: Vec<PathBuf>,
-}
-
-/// O1: the one place that names the files (the original's own only).
-pub fn declaration_files(home: Option<&str>, cwd: &str) -> DeclarationFiles {
-    let start = Path::new(cwd);
-    let mut chain: Vec<&Path> = Vec::new();
-    let mut current = Some(start);
-    let mut rooted = false;
-    while let Some(directory) = current {
-        chain.push(directory);
-        if directory.join(".git").exists() {
-            rooted = true;
-            break;
-        }
-        current = directory.parent();
+/// The project file whose `mcp` object holds the project servers: the last loaded project
+/// file that has one (the merge keeps that object whole; lanes/t2/config_reader_probe.ts cases
+/// e, f, h). With one loaded project file it is that file; with several, `ScreenConfig` names
+/// none (request to lane t4), so zc-adapters' project loader, the one `ScreenConfig::load`
+/// runs, is asked again.
+fn project_mcp_file(config: &ScreenConfig) -> String {
+    let project = &config.sources().project;
+    if project.paths.len() <= 1 {
+        return project.paths.first().cloned().unwrap_or_default();
     }
-    if !rooted {
-        chain = vec![start];
-    }
-    let project = chain
+    load_project_configs(config.working_directory(), None, config.home())
+        .files
         .iter()
         .rev()
-        .flat_map(|directory| {
-            [
-                directory.join("zcode.json"),
-                directory.join(".zcode/config.json"),
-            ]
-        })
-        .collect();
-    DeclarationFiles {
-        user: home.map(|home| Path::new(home).join(USER_CONFIG_FILE)),
-        project,
-    }
-}
-
-/// What one file declares.
-struct ParsedFile {
-    features_mcp: Option<bool>,
-    servers: Option<Vec<(String, McpServerConfig)>>,
+        .find(|file| file.config.get("mcp").is_some_and(Value::is_object))
+        .map(|file| file.path.clone())
+        .unwrap_or_else(|| project.path.clone().unwrap_or_default())
 }
 
 impl McpServers {
-    /// Reads the declarations of `cwd` (`home` is the home directory; none: no user file).
-    pub fn load(home: Option<&str>, cwd: &str) -> McpServers {
-        let files = declaration_files(home, cwd);
-        let mut diagnostics = Vec::new();
-        let user = files
-            .user
-            .as_deref()
-            .and_then(|path| read_config_file(path, &mut diagnostics));
-        let mut project_servers: Option<(PathBuf, Vec<(String, McpServerConfig)>)> = None;
-        let mut enabled = user.as_ref().and_then(|file| file.features_mcp);
-        for path in &files.project {
-            let Some(parsed) = read_config_file(path, &mut diagnostics) else {
-                continue;
-            };
-            enabled = parsed.features_mcp.or(enabled);
-            if let Some(servers) = parsed.servers {
-                let base = project_base_dir(path);
-                let servers = servers
-                    .into_iter()
-                    .map(|(name, config)| (name, normalize_project_server(config, &base)))
-                    .collect();
-                project_servers = Some((path.clone(), servers));
-            }
-        }
-        let mut servers: Vec<DeclaredServer> = Vec::new();
-        let mut put = |name: String, config: McpServerConfig, source: McpServerSource| {
-            let server = DeclaredServer {
+    /// The servers of the screen's loaded configuration (R-CFG-14, module text): in the
+    /// configuration's order (project servers first, a user server in the place of a project
+    /// server of its name); a server of the user file, the environment or the command line
+    /// starts without asking (`McpServerSource::User`), a project server after the user's word
+    /// (O2). `diagnostics` are the configuration's `config_mcp_server_invalid` and
+    /// `config_file_invalid` diagnostics (user file, then project files); they are also among
+    /// `ScreenConfig::notices`, so a screen shows one of the two lists, not both.
+    pub fn from_config(config: &ScreenConfig) -> McpServers {
+        let sources = config.sources();
+        let project_file = project_mcp_file(config);
+        let servers = config
+            .config()
+            .mcp
+            .servers
+            .iter()
+            .map(|(name, server)| DeclaredServer {
                 name: name.clone(),
-                config,
-                source,
-            };
-            match servers.iter_mut().find(|known| known.name == name) {
-                Some(slot) => *slot = server,
-                None => servers.push(server),
-            }
-        };
-        if let Some((file, declared)) = project_servers {
-            for (name, config) in declared {
-                let source = McpServerSource::Project {
-                    file: file.display().to_string(),
-                };
-                put(name, config, source);
-            }
-        }
-        for (name, config) in user.and_then(|file| file.servers).into_iter().flatten() {
-            put(name, config, McpServerSource::User);
-        }
+                config: server.clone(),
+                source: match sources.mcp.server_sources.get(name) {
+                    Some(McpServerConfigSource::Project) => McpServerSource::Project {
+                        file: project_file.clone(),
+                    },
+                    _ => McpServerSource::User,
+                },
+            })
+            .collect();
+        let diagnostics = sources
+            .user
+            .diagnostics
+            .iter()
+            .chain(&sources.project.diagnostics)
+            .filter(|diagnostic| {
+                matches!(
+                    diagnostic.code,
+                    ConfigDiagnosticCode::ConfigMcpServerInvalid
+                        | ConfigDiagnosticCode::ConfigFileInvalid
+                )
+            })
+            .map(|diagnostic| ConfigDiagnostic {
+                code: diagnostic.code.as_str().to_string(),
+                message: diagnostic.message.clone(),
+                path: diagnostic.path.clone(),
+                file_path: diagnostic.file_path.clone().unwrap_or_default(),
+            })
+            .collect();
         McpServers {
             servers,
             diagnostics,
-            enabled: enabled.unwrap_or(true),
+            enabled: config.config().features.mcp,
         }
     }
-}
 
-/// The directory a project file's relative `cwd` starts from: the file's directory, or the
-/// parent of `.zcode`.
-fn project_base_dir(path: &Path) -> PathBuf {
-    let directory = path.parent().unwrap_or(Path::new("/"));
-    if directory.file_name().is_some_and(|name| name == ".zcode") {
-        directory.parent().unwrap_or(directory).to_path_buf()
-    } else {
-        directory.to_path_buf()
+    /// The entry point of a screen session started without a loaded configuration (a thin
+    /// wrapper, module text; `chat_session::McpLaunch::new`): the servers of the configuration
+    /// loaded for the home directory `home` and the working directory `cwd`, without the
+    /// environment and the screen's options (which name no MCP key). An unknown home (`None` or
+    /// empty) is the original's `os.homedir()` ([`user_home`]): `HOME`, else the passwd entry's
+    /// directory; when neither is known nothing is loaded (no file under `/` is read) and the
+    /// original's failure is the one diagnostic.
+    pub fn load(home: Option<&str>, cwd: &str) -> McpServers {
+        McpServers::load_with(home, cwd, zc_libs::fsx::home_dir)
     }
-}
 
-/// `normalizeProjectMcpServer`: a stdio server's `cwd` (default `.`) resolved against `base`.
-fn normalize_project_server(config: McpServerConfig, base: &Path) -> McpServerConfig {
-    let McpServerConfig::Stdio(mut stdio) = config else {
-        return config;
-    };
-    let cwd = stdio.cwd.clone().unwrap_or_else(|| ".".to_string());
-    stdio.cwd = Some(if cwd.starts_with('/') {
-        cwd
-    } else {
-        posix_resolve(&base.display().to_string(), &cwd)
-    });
-    McpServerConfig::Stdio(stdio)
-}
-
-/// `path.resolve(base, path)` for POSIX paths.
-fn posix_resolve(base: &str, path: &str) -> String {
-    let joined = format!("{base}/{path}");
-    let mut parts: Vec<&str> = Vec::new();
-    for segment in joined.split('/') {
-        match segment {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            other => parts.push(other),
-        }
-    }
-    format!("/{}", parts.join("/"))
-}
-
-/// One declaration file's `features.mcp` and `mcp.servers` (`normalizeConfigFileInput`), or
-/// none when it is missing or not JSON.
-fn read_config_file(path: &Path, diagnostics: &mut Vec<ConfigDiagnostic>) -> Option<ParsedFile> {
-    let text = std::fs::read_to_string(path).ok()?;
-    let file_path = path.display().to_string();
-    let value: Value = match serde_json::from_str(&text) {
-        Ok(value) => value,
-        Err(error) => {
-            diagnostics.push(ConfigDiagnostic {
-                code: "config_file_invalid".to_string(),
-                message: error.to_string(),
-                path: None,
-                file_path,
-            });
-            return None;
-        }
-    };
-    let features_mcp = value
-        .get("features")
-        .and_then(|features| features.get("mcp"))
-        .and_then(Value::as_bool);
-    let Some(mcp) = value.get("mcp").and_then(Value::as_object) else {
-        return Some(ParsedFile {
-            features_mcp,
-            servers: None,
-        });
-    };
-    let servers = match mcp.get("servers") {
-        None => Vec::new(),
-        Some(Value::Object(servers)) => servers
-            .iter()
-            .filter_map(|(name, server)| {
-                let parsed = mcp_server_schema()
-                    .parse(server)
-                    .map_err(|error| error.issues)
-                    .and_then(|value| {
-                        serde_json::from_value::<McpServerConfig>(value)
-                            .map_err(|error| vec![zc_schema::Issue::custom(error.to_string())])
-                    });
-                match parsed {
-                    Ok(config) => Some((name.clone(), config)),
-                    Err(issues) => {
-                        diagnostics.push(ConfigDiagnostic {
-                            code: "config_mcp_server_invalid".to_string(),
-                            message: format_mcp_server_error(&issues),
-                            path: Some(format!("mcp.servers.{name}")),
-                            file_path: file_path.clone(),
-                        });
-                        None
-                    }
-                }
-            })
-            .collect(),
-        Some(_) => {
-            diagnostics.push(ConfigDiagnostic {
-                code: "config_mcp_server_invalid".to_string(),
-                message: "mcp.servers must be a JSON object; ignoring all MCP servers.".to_string(),
-                path: Some("mcp.servers".to_string()),
-                file_path,
-            });
-            Vec::new()
-        }
-    };
-    Some(ParsedFile {
-        features_mcp,
-        servers: Some(servers),
-    })
-}
-
-/// `formatMcpServerError`: `<path>: <message>` per issue (`<server>` for the root), joined by
-/// `; `.
-fn format_mcp_server_error(issues: &[zc_schema::Issue]) -> String {
-    issues
-        .iter()
-        .map(|issue| {
-            let path = if issue.path.is_empty() {
-                "<server>".to_string()
-            } else {
-                issue.path_string()
+    /// [`McpServers::load`] with the `os.homedir()` port given (tests pass a scratch one).
+    fn load_with(
+        home: Option<&str>,
+        cwd: &str,
+        os_homedir: impl FnOnce() -> Option<PathBuf>,
+    ) -> McpServers {
+        let Some(home) = user_home(home, os_homedir) else {
+            return McpServers {
+                servers: Vec::new(),
+                diagnostics: vec![ConfigDiagnostic {
+                    code: ConfigDiagnosticCode::ConfigFileInvalid.as_str().to_string(),
+                    message: HOMEDIR_FAILURE.to_string(),
+                    path: None,
+                    file_path: USER_FILE_UNNAMED.to_string(),
+                }],
+                // `features.mcp` defaults to true; no server is declared.
+                enabled: true,
             };
-            format!("{path}: {}", issue.message)
-        })
-        .collect::<Vec<_>>()
-        .join("; ")
-}
-
-/// `mcpServerSchema`: the legacy normalization, then the strict stdio, http and sse schemas.
-fn mcp_server_schema() -> Schema {
-    let positive = || number().finite().positive();
-    let base = |mut fields: Vec<(&'static str, Schema)>| {
-        let mut all = vec![
-            ("alwaysLoad", boolean().optional()),
-            (
-                "protocolVersion",
-                enum_(&["auto", "legacy", "2026-07-28"]).optional(),
-            ),
-            ("enabled", boolean().optional()),
-            ("timeoutMs", positive().optional()),
-        ];
-        all.append(&mut fields);
-        strict_object(all)
-    };
-    let string_record = || record(string(), string());
-    let oauth = union(vec![
-        strict_object([
-            ("type", literal("client_credentials")),
-            ("clientId", string().min(1)),
-            ("clientSecret", string().min(1)),
-            ("clientName", string().min(1).optional()),
-            ("scope", string().optional()),
-        ]),
-        strict_object([
-            ("type", literal("authorization_code")),
-            ("clientId", string().min(1).optional()),
-            ("clientSecret", string().min(1).optional()),
-            ("clientName", string().min(1).optional()),
-            ("redirectPath", string().min(1).optional()),
-            ("scope", string().optional()),
-        ]),
-    ]);
-    let stdio = base(vec![
-        ("type", literal("stdio")),
-        ("command", string().min(1)),
-        ("args", array(string()).optional()),
-        ("cwd", string().min(1).optional()),
-        ("env", string_record().optional()),
-    ]);
-    let remote = |kind: &'static str| {
-        base(vec![
-            ("type", literal(kind)),
-            ("url", string().min(1)),
-            ("headers", string_record().optional()),
-            ("oauth", oauth.clone().optional()),
-        ])
-    };
-    preprocess(
-        normalize_mcp_server_config_input,
-        discriminated_union("type", vec![stdio, remote("http"), remote("sse")]),
-    )
-}
-
-/// `normalizeMcpServerConfigInput`: the legacy keys of older and imported declarations.
-fn normalize_mcp_server_config_input(value: &Value) -> Value {
-    let Some(source) = value.as_object() else {
-        return value.clone();
-    };
-    let mut server: Map<String, Value> = source.clone();
-    if !server.contains_key("env")
-        && let Some(environment) = server.get("environment").cloned()
-    {
-        server.insert("env".into(), environment);
-    }
-    server.remove("environment");
-    let enable = server.get("enable").and_then(Value::as_bool);
-    let enabled = server.get("enabled").cloned();
-    if enable.is_some() || enabled.as_ref().is_some_and(Value::is_boolean) {
-        let value = if enable == Some(false) {
-            Value::Bool(false)
-        } else {
-            enabled.unwrap_or(Value::Bool(true))
         };
-        server.insert("enabled".into(), value);
+        McpServers::from_config(&ScreenConfig::load(&ScreenConfigInputs {
+            home,
+            working_directory: cwd.to_string(),
+            ..ScreenConfigInputs::default()
+        }))
     }
-    server.remove("enable");
-    server.remove("timeout");
-    server.remove("startup_timeout_sec");
-    let non_blank = |key: &str| {
-        server.get(key).and_then(Value::as_str).is_some_and(|text| {
-            !text
-                .trim_matches(zc_json::number::is_js_whitespace)
-                .is_empty()
-        })
-    };
-    match server.get("type") {
-        Some(Value::String(kind)) if kind == "remote" => {
-            server.insert("type".into(), Value::from("http"));
-        }
-        Some(Value::String(_)) => {}
-        _ => {
-            if non_blank("command") {
-                server.insert("type".into(), Value::from("stdio"));
-            } else if non_blank("url") {
-                server.insert("type".into(), Value::from("http"));
-            }
-        }
+}
+
+/// The user file as the original names it before `~` is expanded (`DEFAULT_BASE_DIR` +
+/// `DEFAULT_CONFIG_FILE` of file-config.adapter.ts): the diagnostic's file when no home exists.
+const USER_FILE_UNNAMED: &str = "~/.zcodium/cli/config.json";
+
+/// The home directory the original's user file is read under (sixteenth brief part 3, pinned by
+/// lanes/t2/homedir_fallback_probe.ts, printout lanes/t2/scratch/homedir-out/1796207980874.txt):
+/// the user file is `join(os.homedir(), ".zcodium/cli", "config.json")`, and `os.homedir()` is
+/// `HOME` when set, else the passwd entry's directory (HOME unset: bun and node both give the
+/// passwd home). So a caller's `home`, else `os_homedir` (`zc_libs::fsx::home_dir`: `HOME` when
+/// not empty, else the passwd entry). `None` when neither is known: the original's
+/// `os.homedir()` then fails (`uv_os_homedir returned ENOENT`). DEVIATION for `HOME=""`: node
+/// gives `""` (its user file is then `.zcodium/cli/config.json` under the working directory),
+/// bun the passwd home; this follows bun and `zc_libs::fsx::home_dir`, because an empty home
+/// handed to `ScreenConfig` names `/.zcodium/cli/config.json`, a file under `/`.
+fn user_home(home: Option<&str>, os_homedir: impl FnOnce() -> Option<PathBuf>) -> Option<String> {
+    match home.filter(|home| !home.is_empty()) {
+        Some(home) => Some(home.to_string()),
+        None => os_homedir()
+            .map(|path| path.to_string_lossy().into_owned())
+            .filter(|home| !home.is_empty()),
     }
-    let remote = matches!(
-        server.get("type").and_then(Value::as_str),
-        Some("http" | "sse")
-    );
-    if remote
-        && !server.contains_key("headers")
-        && let Some(headers) = server.get("http_headers").cloned()
-    {
-        server.insert("headers".into(), headers);
-    }
-    server.remove("http_headers");
-    Value::Object(server)
 }
 
 // =============================================================================================
@@ -1145,6 +936,7 @@ fn locale_compare(left: &str, right: &str) -> std::cmp::Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::{Path, PathBuf};
     use zc_adapters::mcp::process_tree::process_table;
 
     /// A stand-in server (POSIX sh, newline-delimited JSON-RPC; arguments `<log> <set>`):
@@ -1207,7 +999,8 @@ done
     }
 
     /// Phase C of lanes/t2/mcp_probe.ts (C.sub, C.repo, C.deeper): the same files, the same
-    /// servers, sources, diagnostic and project files.
+    /// servers, sources, diagnostic and project files, through `ScreenConfig::load` and
+    /// `McpServers::from_config` (R-CFG-14) and through the wrapper.
     #[test]
     fn declarations_load_as_the_probe() {
         let s = scratch("load");
@@ -1306,7 +1099,13 @@ done
             ),
         ];
         for (cwd, project, files) in cases {
-            let loaded = McpServers::load(Some(&home_text), &text(&cwd));
+            let config = ScreenConfig::load(&ScreenConfigInputs {
+                home: home_text.clone(),
+                working_directory: text(&cwd),
+                ..ScreenConfigInputs::default()
+            });
+            let loaded = McpServers::from_config(&config);
+            assert_eq!(McpServers::load(Some(&home_text), &text(&cwd)), loaded);
             let names: Vec<&str> = loaded.servers.iter().map(|s| s.name.as_str()).collect();
             let mut expected: Vec<&str> = project.iter().map(|(name, _, _)| *name).collect();
             expected.extend(["user-only", "remote", "sse1", "both"]);
@@ -1348,12 +1147,7 @@ done
                     file_path: text(&home.join(USER_CONFIG_FILE)),
                 }]
             );
-            let found = declaration_files(Some(&home_text), &text(&cwd))
-                .project
-                .iter()
-                .filter(|path| path.exists())
-                .count();
-            assert_eq!(found, files);
+            assert_eq!(config.sources().project.paths.len(), files);
         }
         write(
             repo.join("sub/.zcode/config.json"),
@@ -1600,6 +1394,520 @@ done
         changed.shut_down();
         let groups = spawned(&s.log);
         assert_eq!(living(&groups), 0, "no server process is left");
+    }
+
+    /// R-MCP-1 on the screen's path, 50 times: zc-core's entry (with the session's clock)
+    /// calls, through the session's adapter, a tool the stand-in never answers, under a tool
+    /// timeout of 40 ms. Every call fails with the executor's text and the server receives
+    /// `notifications/cancelled` with the executor's reason (the original's texts, pinned by
+    /// lanes/t2/mcp_probe.ts T2 with 2000 ms), never the adapter's `MCP error -32001`.
+    #[test]
+    fn a_call_that_outlives_its_timeout_ends_with_the_executors_text_every_time() {
+        let s = scratch("race");
+        let home = s.root.join("home");
+        let directory = text(&s.root.join("repo"));
+        write(
+            home.join(USER_CONFIG_FILE),
+            json!({"mcp": {"servers": {"mine": {"command": "sh", "args": [text(&s.root.join("server.sh")), text(&s.log), "small"]}}}}),
+        );
+        let env: EnvRecord = std::env::vars()
+            .filter(|(key, _)| key == "PATH")
+            .chain([("HOME".to_string(), text(&home))])
+            .collect();
+        let servers = McpServers::load(Some(&text(&home)), &directory);
+        let session = McpSession::start(servers, &[], env, &directory, "1.2.3");
+        session.wait_ready(&CancelToken::new()).expect("ready");
+        let mut hang = session
+            .adapter
+            .list_tools()
+            .expect("tools")
+            .into_iter()
+            .find(|descriptor| descriptor.tool_name == "echo")
+            .expect("echo");
+        hang.tool_name = "hang".to_string();
+        hang.name = None;
+        hang.timeout_ms = Some(40);
+        let entries = mcp_tool_entries(
+            session.adapter.clone(),
+            session.clock.clone(),
+            &[hang],
+            &RegisterMcpToolsOptions::default(),
+        );
+        assert_eq!(entries[0].metadata.name, "mcp__mine__hang");
+        let mut outcomes = std::collections::BTreeMap::<String, usize>::new();
+        for _ in 0..50 {
+            let context = zc_core::tool::types::ToolExecutionContext::new(
+                "call_placeholder",
+                "sess_placeholder",
+                directory.clone(),
+                directory.clone(),
+                CancelToken::new(),
+            );
+            let outcome = match (entries[0].handler)(&json!({}), &context) {
+                Ok(output) => format!("answered {output}"),
+                Err(error) => format!("{:?}: {}", error.type_, error.message),
+            };
+            *outcomes.entry(outcome).or_default() += 1;
+        }
+        assert_eq!(
+            outcomes.into_iter().collect::<Vec<_>>(),
+            [(
+                "ToolTimeout: Tool execution timed out after 40ms".to_string(),
+                50
+            )]
+        );
+        let cancelled = |log: &Path| -> Vec<String> {
+            std::fs::read_to_string(log)
+                .unwrap_or_default()
+                .lines()
+                .filter(|line| line.contains("notifications/cancelled"))
+                .map(str::to_string)
+                .collect()
+        };
+        let started = std::time::Instant::now();
+        while cancelled(&s.log).len() < 50 && started.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let lines = cancelled(&s.log);
+        let executors = r#""reason":"Error: Tool execution timed out after 40ms""#;
+        assert_eq!(
+            (
+                lines.len(),
+                lines.iter().filter(|l| l.contains(executors)).count()
+            ),
+            (50, 50)
+        );
+        let groups = spawned(&s.log);
+        session.shut_down();
+        assert_eq!(living(&groups), 0, "no server process is left");
+    }
+
+    /// The outline a case is compared by: enabled flag, servers with their source, diagnostics
+    /// (the scratch root written `<R>`).
+    fn outline(servers: &McpServers, root: &Path) -> String {
+        let root = text(root);
+        let listed: Vec<String> = servers
+            .servers
+            .iter()
+            .map(|d| {
+                let source = match &d.source {
+                    McpServerSource::User => "user".to_string(),
+                    McpServerSource::Project { file } => format!("project:{file}"),
+                };
+                let config = serde_json::to_string(&d.config).expect("json");
+                format!("{}={config} [{source}]", d.name).replace(&root, "<R>")
+            })
+            .collect();
+        let diagnostics: Vec<String> = servers
+            .diagnostics
+            .iter()
+            .map(|d| {
+                format!("{} {:?} {} @{}", d.code, d.path, d.message, d.file_path)
+                    .replace(&root, "<R>")
+            })
+            .collect();
+        expected_outline(
+            servers.enabled,
+            &listed.iter().map(String::as_str).collect::<Vec<_>>(),
+            &diagnostics.iter().map(String::as_str).collect::<Vec<_>>(),
+        )
+    }
+
+    fn expected_outline(enabled: bool, servers: &[&str], diagnostics: &[&str]) -> String {
+        format!("enabled={enabled} servers={servers:?} diagnostics={diagnostics:?}")
+    }
+
+    /// R-CFG-14: 16 cases against the original's `createConfig` (lanes/t2/config_reader_probe.ts,
+    /// printout lanes/t2/scratch/cfg-out/1796189789565.txt), loaded through `ScreenConfig::load`
+    /// and `McpServers::from_config`, and through the wrapper with the same result. Ten are where
+    /// this module's former own reader disagreed with the original: a file invalid anywhere is
+    /// dropped whole with `config_file_invalid` (a, c, i, k, l; the own reader kept its servers
+    /// or said nothing), the parser's texts are JavaScript's (b, j), and the file named for a
+    /// project server is the last project file with an `mcp` object (e; `sources().project.path`
+    /// would name the later file without one). The files named in f, h, n, p, q are that file
+    /// too (the original names none; the servers, sources and flags are the original's).
+    #[test]
+    fn the_configuration_decides_as_the_original() {
+        let user_file = "@<R>/home/.zcodium/cli/config.json";
+        let invalid =
+            |message: &str, file: &str| format!("config_file_invalid None {message} {file}");
+        let in_repo = "@<R>/repo/zcode.json";
+        let expected: Vec<(&str, String)> = vec![
+            (
+                "a-user-invalid-elsewhere",
+                expected_outline(
+                    true,
+                    &[],
+                    &[&invalid(
+                        r#"ui.theme: Invalid option: expected one of "auto"|"dark"|"light""#,
+                        user_file,
+                    )],
+                ),
+            ),
+            (
+                "b-user-not-json",
+                expected_outline(
+                    true,
+                    &[],
+                    &[&invalid("JSON Parse error: Expected '}'", user_file)],
+                ),
+            ),
+            (
+                "c-features-mcp-string",
+                expected_outline(
+                    true,
+                    &[],
+                    &[&invalid(
+                        "features.mcp: Invalid input: expected boolean, received string",
+                        user_file,
+                    )],
+                ),
+            ),
+            (
+                "d-servers-array",
+                expected_outline(
+                    true,
+                    &[],
+                    &[&format!(
+                        r#"config_mcp_server_invalid Some("mcp.servers") mcp.servers must be a JSON object; ignoring all MCP servers. {user_file}"#
+                    )],
+                ),
+            ),
+            (
+                "e-last-project-without-mcp",
+                expected_outline(
+                    true,
+                    &[
+                        r#"p={"type":"stdio","command":"p","cwd":"<R>/repo"} [project:<R>/repo/zcode.json]"#,
+                    ],
+                    &[],
+                ),
+            ),
+            ("f-empty-mcp-later", expected_outline(true, &[], &[])),
+            (
+                "g-project-features-off",
+                expected_outline(false, &[r#"u={"type":"stdio","command":"x"} [user]"#], &[]),
+            ),
+            (
+                "h-same-dir-both-files",
+                expected_outline(
+                    true,
+                    &[
+                        r#"b={"type":"stdio","command":"b","cwd":"<R>/repo"} [project:<R>/repo/.zcode/config.json]"#,
+                    ],
+                    &[],
+                ),
+            ),
+            (
+                "i-project-invalid-elsewhere",
+                expected_outline(
+                    true,
+                    &[],
+                    &[&invalid(
+                        r#"permission.mode: Invalid option: expected one of "plan"|"build"|"edit"|"yolo"|"guarded"|"auto""#,
+                        in_repo,
+                    )],
+                ),
+            ),
+            (
+                "j-project-not-json",
+                expected_outline(
+                    true,
+                    &[],
+                    &[&invalid(
+                        r#"JSON Parse error: Unexpected identifier "nope""#,
+                        in_repo,
+                    )],
+                ),
+            ),
+            (
+                "k-mcp-not-object",
+                expected_outline(
+                    true,
+                    &[],
+                    &[&invalid(
+                        "mcp: Invalid input: expected object, received number",
+                        user_file,
+                    )],
+                ),
+            ),
+            (
+                "l-root-array",
+                expected_outline(
+                    true,
+                    &[],
+                    &[&invalid(
+                        "<config>: Invalid input: expected object, received array",
+                        user_file,
+                    )],
+                ),
+            ),
+            (
+                "n-nested-files",
+                expected_outline(
+                    true,
+                    &[
+                        r#"in={"type":"stdio","command":"in","cwd":"<R>/loose/in"} [project:<R>/loose/in/zcode.json]"#,
+                    ],
+                    &[],
+                ),
+            ),
+            (
+                "o-user-unknown-key",
+                expected_outline(true, &[r#"u={"type":"stdio","command":"x"} [user]"#], &[]),
+            ),
+            (
+                "p-invalid-user-shadow",
+                expected_outline(
+                    true,
+                    &[
+                        r#"s={"type":"stdio","command":"p","cwd":"<R>/repo"} [project:<R>/repo/zcode.json]"#,
+                    ],
+                    &[&format!(
+                        r#"config_mcp_server_invalid Some("mcp.servers.s") command: Invalid input: expected string, received undefined {user_file}"#
+                    )],
+                ),
+            ),
+            (
+                "q-project-cwd-and-http",
+                expected_outline(
+                    true,
+                    &[
+                        r#"c={"type":"stdio","command":"c","cwd":"<R>/x"} [project:<R>/repo/.zcode/config.json]"#,
+                        r#"h={"type":"http","url":"http://127.0.0.1:9/m"} [project:<R>/repo/.zcode/config.json]"#,
+                    ],
+                    &[],
+                ),
+            ),
+        ];
+        // (label, user file, project files, working directory)
+        type Case<'a> = (&'a str, Option<&'a str>, Vec<(&'a str, &'a str)>, &'a str);
+        let cases: Vec<Case> = vec![
+            (
+                "a-user-invalid-elsewhere",
+                Some(r#"{"ui":{"theme":5},"mcp":{"servers":{"u":{"command":"x"}}}}"#),
+                vec![],
+                "repo",
+            ),
+            ("b-user-not-json", Some(r#"{"mcp": {"#), vec![], "repo"),
+            (
+                "c-features-mcp-string",
+                Some(r#"{"features":{"mcp":"no"},"mcp":{"servers":{"u":{"command":"x"}}}}"#),
+                vec![],
+                "repo",
+            ),
+            (
+                "d-servers-array",
+                Some(r#"{"mcp":{"servers":[1]}}"#),
+                vec![],
+                "repo",
+            ),
+            (
+                "e-last-project-without-mcp",
+                None,
+                vec![
+                    (
+                        "repo/zcode.json",
+                        r#"{"mcp":{"servers":{"p":{"command":"p"}}}}"#,
+                    ),
+                    ("repo/sub/zcode.json", r#"{"ui":{"locale":"en-US"}}"#),
+                ],
+                "repo/sub",
+            ),
+            (
+                "f-empty-mcp-later",
+                None,
+                vec![
+                    (
+                        "repo/zcode.json",
+                        r#"{"mcp":{"servers":{"p":{"command":"p"}}}}"#,
+                    ),
+                    ("repo/sub/zcode.json", r#"{"mcp":{}}"#),
+                ],
+                "repo/sub",
+            ),
+            (
+                "g-project-features-off",
+                Some(r#"{"features":{"mcp":true},"mcp":{"servers":{"u":{"command":"x"}}}}"#),
+                vec![("repo/zcode.json", r#"{"features":{"mcp":false}}"#)],
+                "repo",
+            ),
+            (
+                "h-same-dir-both-files",
+                None,
+                vec![
+                    (
+                        "repo/zcode.json",
+                        r#"{"mcp":{"servers":{"a":{"command":"a"}}}}"#,
+                    ),
+                    (
+                        "repo/.zcode/config.json",
+                        r#"{"mcp":{"servers":{"b":{"command":"b"}}}}"#,
+                    ),
+                ],
+                "repo",
+            ),
+            (
+                "i-project-invalid-elsewhere",
+                None,
+                vec![(
+                    "repo/zcode.json",
+                    r#"{"permission":{"mode":"bogus"},"mcp":{"servers":{"p":{"command":"p"}}}}"#,
+                )],
+                "repo",
+            ),
+            (
+                "j-project-not-json",
+                None,
+                vec![("repo/zcode.json", "nope")],
+                "repo",
+            ),
+            ("k-mcp-not-object", Some(r#"{"mcp":5}"#), vec![], "repo"),
+            ("l-root-array", Some("[1,2]"), vec![], "repo"),
+            (
+                "n-nested-files",
+                None,
+                vec![
+                    (
+                        "loose/zcode.json",
+                        r#"{"mcp":{"servers":{"up":{"command":"up"}}}}"#,
+                    ),
+                    (
+                        "loose/in/zcode.json",
+                        r#"{"mcp":{"servers":{"in":{"command":"in"}}}}"#,
+                    ),
+                ],
+                "loose/in",
+            ),
+            (
+                "o-user-unknown-key",
+                Some(r#"{"bogusKey":1,"mcp":{"servers":{"u":{"command":"x"}}}}"#),
+                vec![],
+                "repo",
+            ),
+            (
+                "p-invalid-user-shadow",
+                Some(r#"{"mcp":{"servers":{"s":{"type":"stdio"}}}}"#),
+                vec![(
+                    "repo/zcode.json",
+                    r#"{"mcp":{"servers":{"s":{"command":"p"}}}}"#,
+                )],
+                "repo",
+            ),
+            (
+                "q-project-cwd-and-http",
+                None,
+                vec![(
+                    "repo/.zcode/config.json",
+                    r#"{"mcp":{"servers":{"c":{"command":"c","cwd":"../x"},"h":{"url":"http://127.0.0.1:9/m"}}}}"#,
+                )],
+                "repo",
+            ),
+        ];
+        assert_eq!(cases.len(), 16);
+        let mut matched = 0;
+        for ((label, user, project, cwd), (expected_label, expected)) in
+            cases.into_iter().zip(&expected)
+        {
+            assert_eq!(label, *expected_label);
+            let s = scratch(&format!("cfg-{label}"));
+            let home = s.root.join("home");
+            if let Some(user) = user {
+                std::fs::write(home.join(USER_CONFIG_FILE), user).expect("user");
+            }
+            for (path, body) in &project {
+                let path = s.root.join(path);
+                std::fs::create_dir_all(path.parent().expect("dir")).expect("dir");
+                std::fs::write(path, body).expect("project");
+            }
+            let cwd = text(&s.root.join(cwd));
+            std::fs::create_dir_all(&cwd).expect("cwd");
+            let config = ScreenConfig::load(&ScreenConfigInputs {
+                home: text(&home),
+                working_directory: cwd.clone(),
+                ..ScreenConfigInputs::default()
+            });
+            let loaded = McpServers::from_config(&config);
+            assert_eq!(outline(&loaded, &s.root), *expected, "{label}");
+            assert_eq!(
+                McpServers::load(Some(&text(&home)), &cwd),
+                loaded,
+                "{label}"
+            );
+            // An absent home is `os.homedir()`'s (here the scratch home, never the process's).
+            assert_eq!(
+                McpServers::load_with(None, &cwd, || Some(home.clone())),
+                loaded,
+                "{label}"
+            );
+            matched += 1;
+        }
+        assert_eq!(matched, 16);
+    }
+
+    /// Sixteenth brief part 3, pinned by lanes/t2/homedir_fallback_probe.ts (printout
+    /// lanes/t2/scratch/homedir-out/1796207980874.txt): when the caller knows no home, the user
+    /// file is read under `os.homedir()`'s home (HOME unset: the passwd home, bun and node), never
+    /// under an empty home (`/.zcodium/cli/config.json`); with no home at all nothing is loaded
+    /// and the original's `os.homedir()` failure is the diagnostic. The fallback is injected: no
+    /// test reads the process's HOME.
+    #[test]
+    fn an_unknown_home_is_the_originals_homedir_and_never_the_root() {
+        let s = scratch("unknown-home");
+        let home = s.root.join("home");
+        std::fs::write(
+            home.join(USER_CONFIG_FILE),
+            r#"{"mcp":{"servers":{"u":{"command":"x"}}}}"#,
+        )
+        .expect("user");
+        std::fs::write(
+            s.root.join("repo/zcode.json"),
+            r#"{"mcp":{"servers":{"p":{"command":"y"}}}}"#,
+        )
+        .expect("project");
+        let cwd = text(&s.root.join("repo/sub"));
+        let given = McpServers::load(Some(&text(&home)), &cwd);
+        let mut names: Vec<&str> = given.servers.iter().map(|s| s.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["p", "u"]);
+        assert!(given.diagnostics.is_empty() && given.enabled);
+        for unknown in [None, Some("")] {
+            assert_eq!(
+                McpServers::load_with(unknown, &cwd, || Some(home.clone())),
+                given,
+                "{unknown:?}"
+            );
+        }
+        let asked = || -> Option<PathBuf> { panic!("a given home asks no fallback") };
+        assert_eq!(
+            McpServers::load_with(Some(&text(&home)), &cwd, asked),
+            given
+        );
+        let nothing = McpServers {
+            servers: Vec::new(),
+            diagnostics: vec![ConfigDiagnostic {
+                code: "config_file_invalid".to_string(),
+                message: "A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)"
+                    .to_string(),
+                path: None,
+                file_path: "~/.zcodium/cli/config.json".to_string(),
+            }],
+            enabled: true,
+        };
+        assert_eq!(McpServers::load_with(None, &cwd, || None), nothing);
+        assert_eq!(
+            McpServers::load_with(Some(""), &cwd, || Some(PathBuf::new())),
+            nothing
+        );
+        assert_eq!(
+            user_home(Some("given"), || Some(PathBuf::from("fallback"))).as_deref(),
+            Some("given")
+        );
+        assert_eq!(
+            user_home(None, || Some(PathBuf::from("fallback"))).as_deref(),
+            Some("fallback")
+        );
+        assert_eq!(user_home(Some(""), || None), None);
     }
 
     /// Pinned by bun: `[...].sort((a, b) => a.localeCompare(b))`.

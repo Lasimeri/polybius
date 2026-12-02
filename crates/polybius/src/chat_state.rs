@@ -6,6 +6,8 @@
 //! model request: a turn with tool calls sends one request per step, and each new step starts its
 //! measurements over (the previous request's prompt is what the server already holds).
 
+use std::collections::HashMap;
+
 use zc_aisdk::prompt::ModelMessage;
 use zc_contracts::compact::index::CompactTimelineStatus;
 use zc_contracts::tools::todo::TodoItem;
@@ -323,6 +325,9 @@ pub struct Conversation {
     pub turn: u64,
     /// Why the endpoint could not be reached, when it could not.
     pub offline: Option<String>,
+    /// The configuration names models and none can run (R-CFG-5): every turn fails with this
+    /// text (`Model creation failed`) and no server is asked.
+    pub refusal: Option<String>,
     /// The last part id handed out (thought rows fold by id).
     pub part_ids: u64,
     /// The block the built-in memory recalled for the latest prompt (`/memory last`).
@@ -331,6 +336,11 @@ pub struct Conversation {
     pub todos: Vec<TodoItem>,
     /// The subagents the Agent tool started, oldest first (the sidebar's `Subagents (n)`).
     pub subagents: Vec<crate::chat_subagent::SubagentRow>,
+    /// The transcript of every subagent by agent id (BRIEF-19, the read-only child view): its
+    /// runs' prompts and replies, built from the events its relay forwards
+    /// ([`SubagentChange::Prompt`], [`SubagentChange::Event`]); a child of a reopened session
+    /// is loaded from the store when its view opens.
+    pub child_transcripts: HashMap<String, Conversation>,
     /// Notices that came while a reply streamed (text, error), shown when it ends.
     pub held_notices: Vec<(String, bool)>,
     /// The context window `--context-window` or `POLYBIUS_CONTEXT_WINDOW` set: it wins over the
@@ -541,6 +551,7 @@ impl Conversation {
         self.items.clear();
         self.todos.clear();
         self.subagents.clear();
+        self.child_transcripts.clear();
         self.post_compact_tokens = None;
         self.release_notices();
     }
@@ -977,6 +988,25 @@ impl Conversation {
                     row.status = status;
                 }
             }
+            // A run of the child begins: its prompt and a streaming reply in its transcript (a
+            // resumed child's go after its earlier runs).
+            SubagentChange::Prompt { agent_id, prompt } => {
+                let model = self.model.clone();
+                self.child_transcripts
+                    .entry(agent_id)
+                    .or_insert_with(|| Conversation::new(model, None))
+                    .begin_turn(&prompt, &[]);
+            }
+            // An event of the child's turn, for the child's newest turn.
+            SubagentChange::Event { agent_id, event } => {
+                return match self.child_transcripts.get_mut(&agent_id) {
+                    Some(child) => {
+                        let turn = child.turn;
+                        child.apply(child_event(*event, turn))
+                    }
+                    None => false,
+                };
+            }
         }
         true
     }
@@ -1065,6 +1095,89 @@ impl Conversation {
             }
             _ => false,
         }
+    }
+}
+
+/// A child's event for its transcript on the screen: renumbered for the child's `turn`, and a
+/// tool row's final result shown as the row's output, as the original's child transcript does
+/// (app-subagent-transcript.ts `applySubagentTranscriptEvent`: a `tool_call_*` event's string
+/// `result.content` becomes the part's `output`; lanes/t3/child_view_probe.ts A7: `output:` /
+/// `(Bash completed with no output)`).
+fn child_event(event: NetEvent, turn: u64) -> NetEvent {
+    match renumbered(event, turn) {
+        NetEvent::Part {
+            turn,
+            change:
+                PartChange::ToolUpdate {
+                    tool_call_id,
+                    mut patch,
+                    result: Some(result),
+                },
+        } => {
+            if !result.content.is_empty() {
+                patch.output = Some(result.content.clone());
+            }
+            NetEvent::Part {
+                turn,
+                change: PartChange::ToolUpdate {
+                    tool_call_id,
+                    patch,
+                    result: Some(result),
+                },
+            }
+        }
+        other => other,
+    }
+}
+
+/// A restored child transcript as the original's child view hydrates it
+/// (`hydrateSubagentTranscript` replays the `tool_call_*` events): every tool row with a final
+/// result shows it as its output.
+pub fn show_child_results(child: &mut Conversation) {
+    for item in &mut child.items {
+        let Item::Reply(reply) = item else {
+            continue;
+        };
+        for part in &mut reply.parts.parts {
+            if let PartKind::Tool(call) = &mut part.kind
+                && let Some(result) = &call.result
+                && !result.content.is_empty()
+            {
+                call.view.output = Some(result.content.clone());
+            }
+        }
+    }
+}
+
+/// `event` as an event of `turn`: a child's turn loop numbers its events with the parent's turn,
+/// its transcript on the screen ([`Conversation::child_transcripts`]) counts its own runs.
+fn renumbered(event: NetEvent, turn: u64) -> NetEvent {
+    match event {
+        NetEvent::Head { millis, .. } => NetEvent::Head { turn, millis },
+        NetEvent::Delta { millis, delta, .. } => NetEvent::Delta {
+            turn,
+            millis,
+            delta,
+        },
+        NetEvent::StepStarted { sent_chars, .. } => NetEvent::StepStarted { turn, sent_chars },
+        NetEvent::Part { change, .. } => NetEvent::Part { turn, change },
+        NetEvent::ContextFull {
+            text,
+            first_request,
+            ..
+        } => NetEvent::ContextFull {
+            turn,
+            text,
+            first_request,
+        },
+        NetEvent::Ended { millis, end, .. } => NetEvent::Ended { turn, millis, end },
+        NetEvent::Recalled { block, .. } => NetEvent::Recalled { turn, block },
+        NetEvent::Approval { event, .. } => NetEvent::Approval { turn, event },
+        NetEvent::Subagent { change, .. } => NetEvent::Subagent { turn, change },
+        other @ (NetEvent::Models(_)
+        | NetEvent::Compaction(_)
+        | NetEvent::Notice { .. }
+        | NetEvent::TaskNotice) => other,
     }
 }
 

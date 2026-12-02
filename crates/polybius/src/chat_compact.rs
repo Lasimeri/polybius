@@ -916,8 +916,9 @@ pub struct CompactJob<'a> {
     /// The automatic threshold ([`auto_threshold`]), for the boundary's
     /// `willRetriggerNextTurn`.
     pub threshold: Option<u64>,
-    /// The user's output limit (`--max-tokens`): the summary asks for at most
-    /// min(20,000, it).
+    /// The model's output limit (`optionSpecs.maxOutputTokens.max` of the original): the user's
+    /// `--max-tokens`, else a configured model's declared maximum (`Endpoint::max_output_tokens`);
+    /// the summary asks for at most min(20,000, it) (`capCompactSummaryMaxOutputTokens`).
     pub max_output: Option<u64>,
     /// A reactive compaction: the endpoint's error message.
     pub overflow: Option<&'a str>,
@@ -1263,8 +1264,17 @@ pub fn compact(
 
 /// The summary request at the screen's endpoint (the original's model port for
 /// `runCompactSummaryModelRequest`): the turn's model and tools, the user's temperature and
-/// top-p, the output limit of the request, no retry, the request shaped as every turn request
+/// top-p, no retry, the request shaped as every turn request
 /// (`chat_agent::normalize_reasoning_history`).
+///
+/// The output limit of the request: at the screen's own endpoint it is the body's `max_tokens`
+/// (unchanged since the screen's first compaction). A configured model's request (R-T3-CFG-1,
+/// pinned by `lanes/t2/compact_configured_probe.ts`) carries the provider's declared headers,
+/// and its body is patched by the model's option maps with the selected level and the limit
+/// ([`Endpoint::option_map_fetch`], the original's `createModelOptionMapFetch` bound by
+/// `resolveRequest({ options: { maxOutputTokens, reasoningLevel } })`); the limit reaches the
+/// body through the max-output map only, as in the original, whose adapter gives the SDK no
+/// `maxOutputTokens` (`runner-options.ts`), so no `max_tokens` is sent there.
 pub struct EndpointSummaryModel {
     /// Where requests go.
     pub endpoint: Endpoint,
@@ -1279,32 +1289,69 @@ pub struct EndpointSummaryModel {
 }
 
 impl EndpointSummaryModel {
-    fn language_model(&self) -> Arc<dyn LanguageModel> {
+    /// The request's output budget for the option maps: the request's limit (compaction always
+    /// sets one), else the model's declared maximum, else 32,000 (R-T3-CFG-1).
+    fn budget(&self, request: &CompactSummaryModelRequest<ModelMessage>) -> u64 {
+        request
+            .max_output_tokens
+            .and_then(|tokens| u64::try_from(tokens).ok())
+            .filter(|tokens| *tokens > 0)
+            .or(self.endpoint.max_output_tokens)
+            .unwrap_or(DEFAULT_SUMMARY_BUDGET)
+    }
+
+    /// The model of one request; `Err` is the text a model option map that does not compile
+    /// fails it with (the turn's text, `Endpoint::option_map_fetch`).
+    fn language_model(
+        &self,
+        request: &CompactSummaryModelRequest<ModelMessage>,
+    ) -> Result<Arc<dyn LanguageModel>, String> {
         let fetch: SharedFetch = self.fetch.clone().unwrap_or_else(|| {
             Arc::new(NetFetch::new(Client::new(ClientOptions {
                 idle_timeout: None,
                 ..ClientOptions::default()
             })))
         });
+        let fetch = self
+            .endpoint
+            .option_map_fetch(fetch, self.budget(request))?;
         let provider = create_openai_compatible(OpenAICompatibleProviderSettings {
             base_url: self.endpoint.base_url.clone(),
             name: PROVIDER_ID.to_string(),
             api_key: self.endpoint.api_key.clone(),
+            headers: self.endpoint.provider_headers(),
             fetch: Some(fetch),
             include_usage: Some(true),
             supports_structured_outputs: Some(false),
             ..OpenAICompatibleProviderSettings::default()
         });
-        Arc::new(provider.chat_model(&self.model))
+        Ok(Arc::new(provider.chat_model(&self.model)))
     }
 
     fn settings(&self, request: &CompactSummaryModelRequest<ModelMessage>) -> CallSettings {
+        // A configured model's limit is written by its max-output map, never as `max_tokens`.
+        let sdk_limit = self.endpoint.reasoning.is_none();
         CallSettings {
             temperature: self.sampling.temperature,
             top_p: self.sampling.top_p,
-            max_output_tokens: request.max_output_tokens.map(|tokens| tokens as f64),
+            max_output_tokens: request
+                .max_output_tokens
+                .filter(|_| sdk_limit)
+                .map(|tokens| tokens as f64),
             ..CallSettings::default()
         }
+    }
+}
+
+/// `DEFAULT_NORMAL_REQUEST_MAX_OUTPUT_TOKENS` of the original (model-token-limits.ts): the
+/// budget when neither the request nor the model names one.
+const DEFAULT_SUMMARY_BUDGET: u64 = 32_000;
+
+/// A model that could not be built is a setup failure: the request never began.
+fn setup_error(message: &str) -> CompactRequestError {
+    CompactRequestError {
+        setup_failure: true,
+        ..request_error(message)
     }
 }
 
@@ -1322,10 +1369,14 @@ impl CompactSummaryModel<ModelMessage> for EndpointSummaryModel {
         request: &CompactSummaryModelRequest<ModelMessage>,
         cancel: &CancelToken,
     ) -> Result<CompactSummaryResult, CompactStreamFailure> {
-        let mut options = StreamTextOptions::new(
-            self.language_model(),
-            normalize_reasoning_history(request.messages.clone()),
-        );
+        let model = self
+            .language_model(request)
+            .map_err(|message| CompactStreamFailure {
+                error: setup_error(&message),
+                committed_content_block: false,
+            })?;
+        let mut options =
+            StreamTextOptions::new(model, normalize_reasoning_history(request.messages.clone()));
         options.allow_system_in_messages = Some(true);
         if !self.tools.is_empty() {
             options.tools = Some(self.tools.clone());
@@ -1365,10 +1416,11 @@ impl CompactSummaryModel<ModelMessage> for EndpointSummaryModel {
         request: &CompactSummaryModelRequest<ModelMessage>,
         cancel: &CancelToken,
     ) -> Result<CompactSummaryResult, CompactRequestError> {
-        let mut options = GenerateTextOptions::new(
-            self.language_model(),
-            normalize_reasoning_history(request.messages.clone()),
-        );
+        let model = self
+            .language_model(request)
+            .map_err(|message| setup_error(&message))?;
+        let mut options =
+            GenerateTextOptions::new(model, normalize_reasoning_history(request.messages.clone()));
         options.allow_system_in_messages = Some(true);
         if !self.tools.is_empty() {
             options.tools = Some(self.tools.clone());
@@ -1525,6 +1577,7 @@ impl SummaryStreamFold {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zc_aisdk::fetch::{Canned, CannedFetch};
     use zc_aisdk::types::{TextPart, ToolCallPart, ToolResultPart};
 
     fn user(text: &str) -> ModelMessage {
@@ -2039,5 +2092,285 @@ mod tests {
         assert!(!broken.error.cancelled);
         let aborted = fold(vec![TextStreamPart::Abort { reason: None }]).unwrap_err();
         assert!(aborted.error.cancelled && !aborted.committed_content_block);
+    }
+
+    const SUMMARY_TEXT: &str = "<summary>The summary.</summary>";
+
+    fn summary_sse() -> Canned {
+        let chunk = |delta: Value, finish: Value, usage: Option<Value>| {
+            let mut body = json!({
+                "id": "c1", "object": "chat.completion.chunk", "created": 1, "model": "m",
+                "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+            });
+            if let Some(usage) = usage {
+                body["usage"] = usage;
+            }
+            format!("data: {body}\n\n")
+        };
+        let usage = json!({"prompt_tokens": 100, "completion_tokens": 5, "total_tokens": 105});
+        let text = [
+            chunk(
+                json!({"role": "assistant", "content": SUMMARY_TEXT}),
+                Value::Null,
+                None,
+            ),
+            chunk(json!({}), json!("stop"), Some(usage)),
+            "data: [DONE]\n\n".to_string(),
+        ]
+        .concat();
+        Canned::ok(&[("content-type", "text/event-stream")], &text)
+    }
+
+    fn summary_json() -> Canned {
+        let body = json!({
+            "id": "c1", "object": "chat.completion", "created": 1, "model": "m",
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": SUMMARY_TEXT},
+                "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 5, "total_tokens": 105},
+        });
+        Canned::ok(&[("content-type", "application/json")], &body.to_string())
+    }
+
+    fn summary_model(
+        endpoint: Endpoint,
+        sampling: Sampling,
+        fetch: SharedFetch,
+    ) -> EndpointSummaryModel {
+        EndpointSummaryModel {
+            endpoint,
+            model: "m1".to_string(),
+            sampling,
+            tools: vec![(
+                "Read".to_string(),
+                zc_aisdk::tools::tool(
+                    Some("Reads a file."),
+                    json!({"type": "object", "properties": {"file_path": {"type": "string"}},
+                        "required": ["file_path"]}),
+                ),
+            )],
+            fetch: Some(fetch),
+        }
+    }
+
+    /// One streamed summary request, then its non-streamed fallback, with `max_output_tokens`;
+    /// the requests the transport received.
+    fn summary_requests(
+        endpoint: Endpoint,
+        sampling: Sampling,
+        max_output_tokens: i64,
+    ) -> Vec<zc_aisdk::fetch::FetchRequest> {
+        let fetch = CannedFetch::new(vec![summary_sse(), summary_json()]);
+        let mut model = summary_model(endpoint, sampling, fetch.clone());
+        let request = CompactSummaryModelRequest {
+            messages: vec![user("Say hi"), assistant("Hi."), user("Summarize.")],
+            max_output_tokens: Some(max_output_tokens),
+            call_cause:
+                zc_core::runtime::methods::compact_summary_model_request::CompactCallCause::Initial,
+        };
+        let cancel = CancelToken::new();
+        let streamed = model
+            .stream_text(&request, &cancel)
+            .expect("streamed summary");
+        assert_eq!(streamed.text, SUMMARY_TEXT);
+        let generated = model
+            .generate_text(&request, &cancel)
+            .expect("generated summary");
+        assert_eq!(generated.text, SUMMARY_TEXT);
+        fetch.requests()
+    }
+
+    fn header_lines(request: &zc_aisdk::fetch::FetchRequest) -> Vec<String> {
+        request
+            .headers
+            .iter()
+            .map(|(name, value)| format!("{name}: {value}"))
+            .collect()
+    }
+
+    /// R-T3-CFG-1: the summary request at the screen's own endpoint (no declared headers, no
+    /// option maps) is the one sent before the configured model's headers and maps existed.
+    /// URL, headers and both bodies were printed by this test on the code before the change.
+    #[test]
+    fn the_screens_own_summary_request_is_unchanged() {
+        let sampling = Sampling {
+            temperature: Some(0.5),
+            top_p: Some(0.95),
+            max_tokens: Some(3000),
+        };
+        let endpoint = Endpoint::new("http://127.0.0.1:9/v1/", Some("k-own".to_string()));
+        let requests = summary_requests(endpoint, sampling, 3000);
+        assert_eq!(requests.len(), 2);
+        let history = r#""messages":[{"role":"user","content":"Say hi"},{"role":"assistant","content":"Hi."},{"role":"user","content":"Summarize."}],"tools":[{"type":"function","function":{"name":"Read","description":"Reads a file.","parameters":{"type":"object","properties":{"file_path":{"type":"string"}},"required":["file_path"]}}}],"tool_choice":"auto""#;
+        let head = r#"{"model":"m1","max_tokens":3000,"temperature":0.5,"top_p":0.95,"#;
+        let expected = [
+            (
+                "ai-sdk/openai-compatible/2.0.60",
+                format!(
+                    r#"{head}{history},"stream":true,"stream_options":{{"include_usage":true}}}}"#
+                ),
+            ),
+            ("ai/6.0.193", format!("{head}{history}}}")),
+        ];
+        for (request, (agent, body)) in requests.iter().zip(expected) {
+            assert_eq!(request.url, "http://127.0.0.1:9/v1/chat/completions");
+            assert_eq!(request.method, "POST");
+            assert_eq!(
+                header_lines(request),
+                [
+                    "authorization: Bearer k-own".to_string(),
+                    "content-type: application/json".to_string(),
+                    format!("user-agent: {agent} ai-sdk/provider-utils/4.0.39 runtime/node.js/26"),
+                ]
+            );
+            assert_eq!(request.body.as_deref(), Some(body.as_str()));
+        }
+    }
+
+    /// The probe's provider `local` (key `k-probe`, headers `X-Probe-One: 1`,
+    /// `x-probe-two: two`, the level and max-output maps of lanes/t2/compact_configured_probe.ts).
+    fn configured_endpoint(max: u64, level: &str) -> Endpoint {
+        Endpoint {
+            provider_id: "local".to_string(),
+            headers: vec![
+                ("X-Probe-One".to_string(), "1".to_string()),
+                ("x-probe-two".to_string(), "two".to_string()),
+            ],
+            reasoning: Some(crate::chat_config::ReasoningRule {
+                levels: ["off", "low", "high"].map(str::to_string).to_vec(),
+                level: Some(level.to_string()),
+                level_map: r#"{"reasoning_effort":reasoningLevel}"#.to_string(),
+                max_output_tokens_map: r#"{"max_completion_tokens":maxOutputTokens}"#.to_string(),
+            }),
+            max_output_tokens: Some(max),
+            ..Endpoint::new("http://127.0.0.1:9/v1", Some("k-probe".to_string()))
+        }
+    }
+
+    /// The body's keys in order and the body without `messages` and `tools`.
+    fn body_shape(request: &zc_aisdk::fetch::FetchRequest) -> (Vec<String>, Value) {
+        let body: Value =
+            serde_json::from_str(request.body.as_deref().unwrap_or_default()).expect("JSON body");
+        let object = body.as_object().expect("object body");
+        let keys = object.keys().cloned().collect();
+        let fields = object
+            .iter()
+            .filter(|(key, _)| *key != "messages" && *key != "tools")
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        (keys, Value::Object(fields))
+    }
+
+    fn assert_declared_headers(request: &zc_aisdk::fetch::FetchRequest) {
+        assert_eq!(request.url, "http://127.0.0.1:9/v1/chat/completions");
+        assert_eq!(request.header("authorization"), Some("Bearer k-probe"));
+        assert_eq!(request.header("content-type"), Some("application/json"));
+        assert_eq!(request.header("x-probe-one"), Some("1"));
+        assert_eq!(request.header("x-probe-two"), Some("two"));
+    }
+
+    /// R-T3-CFG-1: a configured model's summary request carries the provider's declared headers
+    /// and the model's level and max-output fields with the request's budget, and no
+    /// `max_tokens`. Pinned by lanes/t2/compact_configured_probe.ts (printout
+    /// lanes/t2/scratch/compact-cfg-out/1796192271160.txt): streamed request req3 (m1, max 4096,
+    /// level high), req7 (m2, max 64000, level low: the summary's 20,000), fallback req13 (m1,
+    /// level off, after an empty stream); each with `authorization: Bearer k-probe`,
+    /// `x-probe-one: 1`, `x-probe-two: two`. The original's identifying headers are not sent
+    /// (answer 5 of lanes/t4/BRIEF-2.md).
+    #[test]
+    fn a_configured_models_summary_request_carries_its_headers_and_levels() {
+        let streamed_keys = [
+            "model",
+            "messages",
+            "tools",
+            "tool_choice",
+            "stream",
+            "stream_options",
+            "reasoning_effort",
+            "max_completion_tokens",
+        ];
+        let fallback_keys = [
+            "model",
+            "messages",
+            "tools",
+            "tool_choice",
+            "reasoning_effort",
+            "max_completion_tokens",
+        ];
+        // m1: the request's budget as compaction computes it for a 4096-token model.
+        let budget =
+            zc_core::runtime::methods::compact_active::cap_compact_summary_max_output_tokens(Some(
+                4096,
+            ));
+        assert_eq!(budget, 4096);
+        let requests = summary_requests(
+            configured_endpoint(4096, "high"),
+            Sampling::default(),
+            budget,
+        );
+        assert_eq!(requests.len(), 2);
+        requests.iter().for_each(assert_declared_headers);
+        let (keys, fields) = body_shape(&requests[0]);
+        assert_eq!(keys, streamed_keys);
+        assert_eq!(
+            fields,
+            json!({"model": "m1", "tool_choice": "auto", "stream": true,
+                "stream_options": {"include_usage": true}, "reasoning_effort": "high",
+                "max_completion_tokens": 4096})
+        );
+        let (keys, fields) = body_shape(&requests[1]);
+        assert_eq!(keys, fallback_keys);
+        assert_eq!(
+            fields,
+            json!({"model": "m1", "tool_choice": "auto", "reasoning_effort": "high",
+                "max_completion_tokens": 4096})
+        );
+        // The fallback of req13 (level off).
+        let requests = summary_requests(
+            configured_endpoint(4096, "off"),
+            Sampling::default(),
+            budget,
+        );
+        let (_, fields) = body_shape(&requests[1]);
+        assert_eq!(fields["reasoning_effort"], "off");
+
+        // m2 through the whole compaction: the job's model limit 64000, the summary's 20,000.
+        let endpoint = configured_endpoint(64000, "low");
+        let fetch = CannedFetch::new(vec![summary_sse()]);
+        let mut model = summary_model(endpoint.clone(), Sampling::default(), fetch.clone());
+        let messages = vec![
+            ModelMessage::System {
+                content: "You are a coding agent.".to_string(),
+                provider_options: None,
+            },
+            user("Say hi"),
+            assistant("Hi."),
+            user("Say hi again"),
+            assistant("Hi again."),
+        ];
+        let job = CompactJob {
+            trigger: CompactTrigger::Manual,
+            phase: None,
+            instructions: None,
+            messages: &messages,
+            prefix_len: 1,
+            threshold: None,
+            max_output: endpoint.max_output_tokens,
+            overflow: None,
+            reminders: CompactReminders::default(),
+        };
+        let compacted = compact(job, &mut model, None, &mut |_| {}, &CancelToken::new())
+            .unwrap_or_else(|failure| panic!("compaction failed: {:?}", failure.error));
+        assert!(!compacted.skipped);
+        let requests = fetch.requests();
+        assert_eq!(requests.len(), 1);
+        assert_declared_headers(&requests[0]);
+        let (keys, fields) = body_shape(&requests[0]);
+        assert_eq!(keys, streamed_keys);
+        assert_eq!(
+            fields,
+            json!({"model": "m1", "tool_choice": "auto", "stream": true,
+                "stream_options": {"include_usage": true}, "reasoning_effort": "low",
+                "max_completion_tokens": 20000})
+        );
     }
 }

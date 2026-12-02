@@ -12,7 +12,7 @@
 //! directory in the port yet, so that section is absent.
 //!
 //! MCP (lane t2's R26): the session's servers (`chat_mcp::McpSession`) start with
-//! [`ChatSession::start_mcp`], start again with every new or reopened session (`reset`), stop
+//! [`ChatSession::start_mcp_from`], start again with every new or reopened session (`reset`), stop
 //! with `shut_down`; a child session borrows its parent's. The question before a
 //! workspace-declared server starts (decision O2) is answered through
 //! [`ChatSession::mcp_questions`] and [`ChatSession::answer_mcp`]; with the yolo switch on or in
@@ -30,6 +30,7 @@ use zc_adapters::http::index::{
 };
 use zc_aisdk::prompt::{Content, ModelMessage, UserContentPart};
 use zc_aisdk::types::TextPart;
+use zc_contracts::config::NetworkRuntimeConfig;
 use zc_contracts::interfaces::context_source_port::{
     ResolvedUserInstructionSource, ResolvedUserInstructions, UserInstructionSourceScope,
 };
@@ -54,8 +55,12 @@ use zc_core::context::types::{
     ContextBuildResult, ContextBuilderConfig, ContextMetaUserAttachmentSource, ContextModel,
     EnvInfo,
 };
-use zc_core::permission::service::PermissionService;
+use zc_core::permission::service::{PermissionConfig, PermissionService};
 use zc_core::runtime::helpers::runtime_reminders::ReminderHistoryEntry;
+use zc_core::subagent::definitions::{AgentDefinitionsSnapshot, create_agent_definitions_reader};
+use zc_core::subagent::profile::{
+    LoadZCodeAgentProfilesInput, LoadZCodeAgentProfilesResult, load_zcode_agent_profiles,
+};
 use zc_core::tool::types::ToolSessionStore;
 use zc_shared::runtime_env::EnvRecord;
 
@@ -63,6 +68,7 @@ use crate::chat_compact::{
     AutoCompact, CompactPolicy, LastAnswerUsage, auto_compact_threshold, context_full_limit,
     context_window,
 };
+use crate::chat_config::{ScreenConfig, ScreenConfigInputs};
 use crate::chat_mcp::{McpServers, McpSession, WorkspaceServerAnswer, WorkspaceServerQuestion};
 use crate::chat_memory::Memory;
 use crate::chat_store::{
@@ -117,6 +123,31 @@ impl Default for SessionMode {
             mode: CollaborationMode::Build,
             plan_enabled: None,
             pre_plan_mode: None,
+        }
+    }
+}
+
+/// The feature switches of the loaded configuration that change the session's tools (R-CFG-8),
+/// as the original wires them (`lanes/t3/config_screen_probe.ts` part F): `features.subagent`
+/// false leaves the runtime without a subagent port, so neither Agent nor SendMessage is
+/// registered; `features.skill` or `skills.enabled` false leaves it without a skill port, so
+/// Skill is not registered and no skill listing is sent. `features.compact` and
+/// `features.rewind` have no consumer in the original (compaction and checkpoints work with
+/// them false, probe part F), so they are not here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SessionFeatures {
+    /// Agent and SendMessage are offered.
+    pub subagent: bool,
+    /// Skill is offered (and the skill listing sent when skills were found).
+    pub skill: bool,
+}
+
+impl Default for SessionFeatures {
+    /// Both on: the original's defaults.
+    fn default() -> SessionFeatures {
+        SessionFeatures {
+            subagent: true,
+            skill: true,
         }
     }
 }
@@ -189,10 +220,31 @@ pub struct ChatSession {
     /// discovers once per session, `discoverSkillsForContext`): the listing of the request
     /// prefix. `None` while the skills are off.
     pub skill_outcome: Option<SkillLoadOutcome>,
+    /// The configuration's feature switches the session's tools follow (R-CFG-8); a child has
+    /// its parent's.
+    pub features: SessionFeatures,
+    /// The original's instruction files (`~/.zcodium/AGENTS.md`, the nearest project
+    /// `AGENTS.md`), read once when the screen starts (R-CFG-11); they follow the screen's home
+    /// file in the turn's instructions. A child has its parent's.
+    pub instruction_files: Option<ResolvedUserInstructions>,
+    /// The loaded configuration (R-CFG-12): an agent profile's `provider/model` runs on the
+    /// registry's endpoint of that model when the configuration declares providers. `None`
+    /// (every test session of [`ChatSession::new`]): a profile's model id goes to the screen's
+    /// endpoint. A child has its parent's.
+    pub config: Option<Arc<ScreenConfig>>,
     /// The agent listing deltas announced to the model (`agent_listing_delta` attachments; the
     /// original reads them back from its history, the screen keeps them here). A saved session
     /// must keep them with the listing's reminder, so that a resumed one does not list again.
     pub agent_listing: Arc<Mutex<Vec<AgentListingDelta>>>,
+    /// The storage root whose `agents` directory (and the working directory's `.zcode/agents`)
+    /// holds the user's agent profiles (BRIEF-17). Off unless the screen turns it on with
+    /// [`ChatSession::with_agent_profiles`], so that no test reads the user's agent directory;
+    /// the session then knows the two built-in agents only.
+    pub agent_storage_root: Option<std::path::PathBuf>,
+    /// What the last load of the profiles found (at the start and at every `reset`, where the
+    /// original creates its app again: `/new`, `/clear`, `/resume`, `/fork`); a child shares
+    /// its parent's.
+    pub agent_profiles: Arc<LoadZCodeAgentProfilesResult>,
     /// The command ports of the session's ended subagents (stopped with the session's own).
     pub child_commands: Arc<Mutex<Vec<crate::chat_tools_exec::ExecPorts>>>,
     /// The session's background subagents: their tokens and threads, their stop, the prompter
@@ -230,7 +282,7 @@ pub struct ChatSession {
     /// R26: the session's MCP servers (`None`: MCP is off, as in every test that sets none). A
     /// child session borrows its parent's (the original's `createBorrowedSubagentMcpAccess`).
     pub mcp: Option<Arc<McpSession>>,
-    /// R26: where the servers come from, set by [`ChatSession::start_mcp`]; a new or reopened
+    /// R26: where the servers come from, set by [`ChatSession::start_mcp_from`]; a new or reopened
     /// session starts them again from it (the original closes the app and creates a new one).
     /// Only the session that holds it stops the servers.
     pub mcp_launch: Option<Arc<McpLaunch>>,
@@ -244,6 +296,10 @@ pub struct McpLaunch {
     pub home: Option<String>,
     /// The environment the servers inherit.
     pub env: EnvRecord,
+    /// The screen's loaded configuration (a test's: loaded from its scratch home).
+    config: Arc<ScreenConfig>,
+    /// The first start happened (later ones read the files again).
+    started: AtomicBool,
     /// The workspace servers the user answered in this run: name, declaration digest, answer.
     /// "Start once" and "always" start the server again without a question in the run's later
     /// sessions; "do not start" is not asked again in this run (a changed declaration asks).
@@ -251,11 +307,14 @@ pub struct McpLaunch {
 }
 
 impl McpLaunch {
-    /// The launch from `home` with the environment `env`.
-    pub fn new(home: Option<&str>, env: EnvRecord) -> McpLaunch {
+    /// The launch from the screen's loaded configuration (R-T2-CFG-2) with the environment
+    /// `env`.
+    pub fn from_config(config: Arc<ScreenConfig>, env: EnvRecord) -> McpLaunch {
         McpLaunch {
-            home: home.map(str::to_string),
+            home: Some(config.home().to_string()),
             env,
+            config,
+            started: AtomicBool::new(false),
             answers: Mutex::new(Vec::new()),
         }
     }
@@ -274,15 +333,39 @@ impl McpLaunch {
         directory: &str,
         store: Option<&ScreenStore>,
     ) -> (Arc<McpSession>, Vec<String>) {
-        let servers = McpServers::load(self.home.as_deref(), directory);
-        let notices = servers
-            .diagnostics
-            .iter()
-            .map(|diagnostic| match &diagnostic.path {
-                Some(path) => format!("{}: {path}: {}", diagnostic.file_path, diagnostic.message),
-                None => format!("{}: {}", diagnostic.file_path, diagnostic.message),
-            })
-            .collect();
+        // R-T2-CFG-2: the screen's loaded configuration for its own directory, whose
+        // diagnostics are among the start notices already (shown once, not twice); another
+        // directory (a reopened session's) gets a configuration of its own.
+        // The first start of the screen's own directory uses the configuration the screen
+        // loaded; every later start (`/new`, `/resume`: the original creates its app again and
+        // reads the files again) loads the files afresh, so a changed declaration is seen.
+        let config = &self.config;
+        let first = !self.started.swap(true, std::sync::atomic::Ordering::SeqCst);
+        let (servers, shown) = if first && config.working_directory() == directory {
+            (McpServers::from_config(config), true)
+        } else {
+            let other = ScreenConfig::load(&ScreenConfigInputs {
+                home: config.home().to_string(),
+                working_directory: directory.to_string(),
+                env: self.env.clone().into_iter().collect(),
+                ..ScreenConfigInputs::default()
+            });
+            (McpServers::from_config(&other), false)
+        };
+        let notices = if shown {
+            Vec::new()
+        } else {
+            servers
+                .diagnostics
+                .iter()
+                .map(|diagnostic| match &diagnostic.path {
+                    Some(path) => {
+                        format!("{}: {path}: {}", diagnostic.file_path, diagnostic.message)
+                    }
+                    None => format!("{}: {}", diagnostic.file_path, diagnostic.message),
+                })
+                .collect()
+        };
         let mut trusted = store
             .map(|store| store.trusted_workspace_servers(directory))
             .unwrap_or_default();
@@ -506,7 +589,12 @@ impl ChatSession {
             project_permission: Arc::new(Mutex::new(PermissionRuleset::default())),
             skills: None,
             skill_outcome: None,
+            features: SessionFeatures::default(),
+            instruction_files: None,
+            config: None,
             agent_listing: Arc::new(Mutex::new(Vec::new())),
+            agent_storage_root: None,
+            agent_profiles: Arc::default(),
             child_commands: Arc::new(Mutex::new(Vec::new())),
             background_agents: Arc::default(),
             coordinator_inbox: Arc::default(),
@@ -521,14 +609,25 @@ impl ChatSession {
         }
     }
 
-    /// R26: turns MCP on for this session and the screen's later ones: the servers declared in
-    /// `home` and the working directory's project files start now, in parallel on their own
-    /// threads (a workspace server only once the store or the user trusts it). Returns one notice
-    /// per invalid declaration. A session that had servers stops them first.
-    pub fn start_mcp(&mut self, home: Option<&str>, env: EnvRecord) -> Vec<String> {
+    /// R26: turns MCP on for this session and the screen's later ones, from the screen's loaded
+    /// configuration (R-T2-CFG-2): the servers its user file and the working directory's project
+    /// files declare start now, in parallel on their own threads (a workspace server only once
+    /// the store or the user trusts it). A session that had servers stops them first. The
+    /// declarations' diagnostics are the configuration's notices (the screen shows those), so
+    /// this returns none for the configuration's own directory; another directory's invalid
+    /// declarations are one notice each.
+    pub fn start_mcp_from(&mut self, config: Arc<ScreenConfig>, env: EnvRecord) -> Vec<String> {
         self.stop_mcp();
-        self.mcp_launch = Some(Arc::new(McpLaunch::new(home, env)));
+        self.mcp_launch = Some(Arc::new(McpLaunch::from_config(config, env)));
         self.launch_mcp()
+    }
+
+    /// R-CFG-7: the permission service of the configuration's `permission` object (the
+    /// original's `createZCodeApp`: allowed and disallowed tools, high-risk auto approval,
+    /// medium risk in auto mode). The session's rules start empty.
+    pub fn with_permission_config(mut self, config: PermissionConfig) -> ChatSession {
+        self.permission_service = Arc::new(PermissionService::new(config));
+        self
     }
 
     fn launch_mcp(&mut self) -> Vec<String> {
@@ -1055,7 +1154,12 @@ impl ChatSession {
             project_permission: self.project_permission.clone(),
             skills: self.skills.clone(),
             skill_outcome: self.skill_outcome.clone(),
+            features: self.features,
+            instruction_files: self.instruction_files.clone(),
+            config: self.config.clone(),
             agent_listing: Arc::new(Mutex::new(Vec::new())),
+            agent_storage_root: self.agent_storage_root.clone(),
+            agent_profiles: self.agent_profiles.clone(),
             child_commands: Arc::new(Mutex::new(Vec::new())),
             background_agents: Arc::default(),
             coordinator_inbox: Arc::default(),
@@ -1103,6 +1207,51 @@ impl ChatSession {
             .push(delta);
     }
 
+    /// The session with the agent profiles under `storage_root` (`<storage_root>/agents`, the
+    /// working directory's `.zcode/agents`; the screen's is [`default_agent_storage_root`], a
+    /// test's a scratch directory), loaded now.
+    pub fn with_agent_profiles(
+        mut self,
+        storage_root: impl Into<std::path::PathBuf>,
+    ) -> ChatSession {
+        self.agent_storage_root = Some(storage_root.into());
+        self.load_agent_profiles();
+        self
+    }
+
+    /// Loads the agent profiles again (`createZCodeApp`'s `loadZCodeAgentProfiles`): the
+    /// session's storage root and working directory; nothing while profiles are off.
+    pub fn load_agent_profiles(&mut self) {
+        let Some(storage_root) = &self.agent_storage_root else {
+            return;
+        };
+        self.agent_profiles = Arc::new(load_zcode_agent_profiles(LoadZCodeAgentProfilesInput {
+            storage_root,
+            working_directory: Path::new(&self.working_directory),
+            additional_directories: &[],
+        }));
+    }
+
+    /// The agent types the session offers (`getAgentDefinitions`): the built-ins with their
+    /// model overrides, then the loaded profiles, a same name replacing the earlier one.
+    pub fn agent_definitions(&self) -> AgentDefinitionsSnapshot {
+        create_agent_definitions_reader(
+            &self.agent_profiles.profiles,
+            Some(&self.agent_profiles.built_in_model_selection_overrides),
+        )()
+    }
+
+    /// The screen's notices of the profiles the last load could not take as written (the
+    /// original logs each as `Agent profile diagnostic` with its code, message and path; the
+    /// screen has no log, so it shows one dim row per diagnostic).
+    pub fn agent_profile_notices(&self) -> Vec<String> {
+        self.agent_profiles
+            .diagnostics
+            .iter()
+            .map(|diagnostic| format!("Agent profile diagnostic: {}", diagnostic.message))
+            .collect()
+    }
+
     /// The session with the skill port `skills` (the screen's adapter over the user's home, a
     /// test's adapter over a scratch home), and what it finds in the start directory now.
     pub fn with_skills(mut self, skills: Arc<dyn SkillPort>) -> ChatSession {
@@ -1111,6 +1260,45 @@ impl ChatSession {
             &self.working_directory,
         ));
         self.skills = Some(skills);
+        self
+    }
+
+    /// The session whose WebFetch client follows the configuration's `network` object (R-CFG-9,
+    /// the original's `createNodeWebFetchHttpClientAdapter({ timeoutMs: network.timeout,
+    /// proxyUrl, noProxy, caCertFile })`; the default timeout, 180,000 ms, is the client's own).
+    pub fn with_web_fetch_network(mut self, network: &NetworkRuntimeConfig) -> ChatSession {
+        self.http_client =
+            create_node_web_fetch_http_client_adapter(NodeHttpClientAdapterOptions {
+                env: Some(std::env::vars().collect()),
+                timeout_ms: Some(network.timeout),
+                proxy_url: network.http_proxy.clone(),
+                no_proxy: network.no_proxy.clone(),
+                ca_cert_file: network.ca_cert_file.clone(),
+                ..NodeHttpClientAdapterOptions::default()
+            });
+        self
+    }
+
+    /// The session with the configuration's feature switches (R-CFG-8).
+    pub fn with_features(mut self, features: SessionFeatures) -> ChatSession {
+        self.features = features;
+        self
+    }
+
+    /// The session with the original's instruction files (R-CFG-11), as
+    /// `zc_adapters::context::resolve_user_instructions` read them.
+    pub fn with_instruction_files(
+        mut self,
+        instructions: Option<ResolvedUserInstructions>,
+    ) -> ChatSession {
+        self.instruction_files = instructions;
+        self
+    }
+
+    /// The session with the loaded configuration its agent profiles' models resolve through
+    /// (R-CFG-12).
+    pub fn with_config(mut self, config: Arc<ScreenConfig>) -> ChatSession {
+        self.config = Some(config);
         self
     }
 
@@ -1277,6 +1465,9 @@ impl ChatSession {
             .skills
             .as_deref()
             .map(|skills| discover_skills_for_context(skills, &self.working_directory));
+        // BRIEF-17: the new app loads the agent profiles again (an added, removed or changed
+        // file counts from here on; between turns of one session it does not).
+        self.load_agent_profiles();
         *self
             .current_directory
             .lock()
@@ -1615,6 +1806,22 @@ pub fn default_agent_output_root() -> String {
         .join("agents")
         .to_string_lossy()
         .into_owned()
+}
+
+/// The storage root the CLI reads agent profiles under (`config.storage.dir` resolved:
+/// `ZCODE_STORAGE_DIR` when set, else `~/.zcodium`), derived from the same rule as the command
+/// output root `<storage>/cli/exec`. A `storage.dir` of the user's configuration file is lane
+/// t4's (lanes/t3/REQUESTS.md). Computing it touches no file.
+pub fn default_agent_storage_root() -> std::path::PathBuf {
+    let process_env = std::env::vars().collect();
+    let exec_root =
+        zc_adapters::exec::execution_utils::resolve_default_output_root_dir(&process_env);
+    let exec_root = Path::new(&exec_root);
+    exec_root
+        .parent()
+        .and_then(Path::parent)
+        .unwrap_or(exec_root)
+        .to_path_buf()
 }
 
 /// Today's local date as `YYYY-MM-DD`.

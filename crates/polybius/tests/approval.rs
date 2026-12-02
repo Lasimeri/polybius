@@ -1682,6 +1682,118 @@ fn a_childs_bash_call_asks_on_the_parent_panel_with_its_origin() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// BRIEF-18 part 1: `permissionMode: bypassPermissions` counts only in a user profile. The
+/// project's `shared` (it replaces the user's `shared`) is stripped of it: its child's command
+/// asks on the parent's panel, in build mode; the user's `yolo-agent` runs its command without
+/// a question. Pinned by lanes/t3/profile_probe.ts: `P.shared.permissions` [{"tool":"Bash",
+/// "mode":"build"}], `P.yolo-agent.permissions` [], both files made, both children read
+/// `(Bash completed with no output)`.
+#[test]
+fn a_project_profiles_bypass_is_stripped_and_its_child_asks() {
+    let dir = fs::canonicalize(scratch("profile-bypass")).unwrap();
+    let md = |front: &str, body: &str| format!("---\n{front}\n---\n{body}");
+    let user = dir.join("storage/agents");
+    let project = dir.join(".zcode/agents");
+    fs::create_dir_all(&user).unwrap();
+    fs::create_dir_all(&project).unwrap();
+    for (path, content) in [
+        (
+            user.join("u-yolo.md"),
+            md(
+                "name: yolo-agent\ndescription: Runs freely.\npermissionMode: bypassPermissions\ntools: Bash",
+                "MARK:yolo",
+            ),
+        ),
+        (
+            user.join("u-dup.md"),
+            md(
+                "name: shared\ndescription: From the user.",
+                "MARK:shareduser",
+            ),
+        ),
+        (
+            project.join("p-dup.md"),
+            md(
+                "name: shared\ndescription: From the project.\npermissionMode: bypassPermissions\ntools: Bash",
+                "MARK:sharedproject",
+            ),
+        ),
+    ] {
+        fs::write(path, content).unwrap();
+    }
+    let mut env = BTreeMap::new();
+    env.insert(
+        "PATH".to_string(),
+        std::env::var("PATH").unwrap_or_default(),
+    );
+    env.insert("HOME".to_string(), dir.join("home").display().to_string());
+    env.insert("SHELL".to_string(), "/bin/bash".to_string());
+    let options = NodeExecutionAdapterOptions {
+        output_root_dir: Some(dir.join("out").display().to_string()),
+        cwd_capture_dir: Some(dir.join("cwd").display().to_string()),
+        process_env: Some(env),
+        ..NodeExecutionAdapterOptions::default()
+    };
+    let mut session = ChatSession::new(dir.to_str().unwrap())
+        .with_exec_options(move || options.clone())
+        .with_agent_profiles(dir.join("storage"));
+    session.agent_output_root = dir.join("agents").display().to_string();
+    let agent = |id: &str, kind: &str| {
+        tool_step(
+            id,
+            "Agent",
+            &json!({"description": format!("Run {kind}"), "prompt": format!("Do the {kind} work."), "subagent_type": kind}),
+        )
+    };
+    let driven = drive_in(
+        &session,
+        vec![
+            agent("call_shared", "shared"),
+            bash_step("c_sharedproject", "touch made-by-sharedproject"),
+            answer_step("child sharedproject done"),
+            agent("call_yolo", "yolo-agent"),
+            bash_step("c_yolo", "touch made-by-yolo"),
+            answer_step("child yolo done"),
+            answer_step("parent done"),
+        ],
+        // Allow once: the only question of the turn.
+        vec![Some(vec!["up", "up", "return"])],
+    );
+    assert_eq!(driven.end, TurnEnd::Complete);
+    assert_eq!(driven.fetch.requests().len(), 7);
+    assert_eq!(driven.screens.len(), 1, "one question in all");
+    let panel = &driven.screens[0];
+    let origin = find(panel, "Agent shared: Run shared");
+    let command = find(panel, "touch made-by-sharedproject");
+    assert!(origin < command, "the origin row leads the panel");
+    // The project's profile ran (its prompt), in build mode, with Bash alone.
+    let child = &driven.fetch.requests()[1];
+    let body: Value = serde_json::from_str(child.body.as_deref().unwrap()).unwrap();
+    let system = body["messages"][0]["content"].as_str().unwrap_or_default();
+    assert!(
+        system.contains("\nMARK:sharedproject\n\nNotes:\n"),
+        "{system}"
+    );
+    assert_eq!(session.tui_mode(), CollaborationMode::Build);
+    assert_eq!(
+        tool_result(&driven.fetch, 2)["content"],
+        json!("(Bash completed with no output)")
+    );
+    assert_eq!(
+        tool_result(&driven.fetch, 5)["content"],
+        json!("(Bash completed with no output)")
+    );
+    assert!(dir.join("made-by-sharedproject").exists());
+    assert!(dir.join("made-by-yolo").exists());
+    assert!(
+        session
+            .background_agents
+            .wait_for_threads(Duration::from_secs(5))
+    );
+    session.shut_down();
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// R26: MCP on the screen against a stand-in stdio server (POSIX sh, written into the test's
 /// scratch directory) declared in a scratch HOME's `.zcodium/cli/config.json`; the servers
 /// inherit the scratch HOME and PATH only, the workspace has its own `.git` (no project file
@@ -1782,11 +1894,19 @@ done
                 .collect()
         }
 
-        /// `session` with MCP turned on from the scratch HOME (no invalid declaration).
+        /// `session` with MCP turned on from the configuration of the scratch HOME and the
+        /// session's directory, as the screen loads it (lane t2's request: `start_mcp_from`).
         fn start(&self, mut session: ChatSession) -> ChatSession {
-            let home = self.home.display().to_string();
+            let options = polybius::chat::parse_args(&[], |_| None).unwrap();
+            let config =
+                polybius::chat_config::ScreenConfig::load(&polybius::chat::screen_config_inputs(
+                    &options,
+                    &self.home.display().to_string(),
+                    &session.working_directory,
+                    self.env().into_iter().collect(),
+                ));
             assert_eq!(
-                session.start_mcp(Some(&home), self.env()),
+                session.start_mcp_from(std::sync::Arc::new(config), self.env()),
                 Vec::<String>::new()
             );
             session
@@ -2068,11 +2188,9 @@ done
 
     /// The original's text for that timeout (lanes/t2/mcp_probe.ts T2: the executor's timer is
     /// set before the SDK's request timer and fires first): the model reads `Tool execution
-    /// timed out after 1200ms`, the server gets it as the cancellation's reason. The port's
-    /// adapter timer wins the race today (`MCP error -32001: Request timed out`): lane t2's
-    /// files, lanes/t3/REQUESTS.md R-MCP-1.
+    /// timed out after 1200ms`, the server gets it as the cancellation's reason (R-MCP-1, closed
+    /// by lane t2: the executor's timer wins the race).
     #[test]
-    #[ignore = "waits for lanes/t3/REQUESTS.md R-MCP-1 (lane t2: the executor's timeout must win)"]
     fn a_call_that_outlives_its_timeout_reads_the_executors_text() {
         let (s, session, driven) = timed_out_call("timeout-text");
         assert_eq!(

@@ -1,5 +1,736 @@
 # Lane t3 status
 
+## BRIEF-22 (2026-12-02): the configuration on the screen, part 3
+
+### Step 0 DONE: the sidebar's `instructions` line names every file that is sent
+
+- chat.rs `sent_instruction_files(chat, home_path, session, home) -> Vec<InstructionFile>`: the
+  original's files `turn_instructions` adds after the home file (same dedupe by resolved path),
+  without a source the request renders as nothing (body trims to empty, zc-core
+  `build_instruction_source_content`). Label: relative to the start directory when the file is
+  there and that directory is not the home, `~/<rel>` under the home, else the whole path.
+  Computed in `open_screen` (the first frame) and in every `App::draw` (`/system` can change
+  the home file).
+- chat_view.rs `Ui::instruction_files`, `InstructionFile { label, chars }`,
+  `instructions_value(files, width)`: one file `<name>, <size> chars` (as before); several:
+  names and size, else names, else `<n> files, <size> chars` (value width 27). Under a custom
+  system prompt the `system` line stays and the original's files get their own `instructions`
+  line (none without them: frames without configuration unchanged).
+- Tests: agent_loop `configured_start::the_sidebar_names_every_instruction_file_that_is_sent`
+  (5 machines on the frame: `3 files, 39 chars` (home file held trimmed: 10 + 14 + 15),
+  `~/CLAUDE.md, AGENTS.md`, blank file not named `AGENTS.md, 6 chars`, `--system` ->
+  `system Be brief.` + `instructions AGENTS.md, 15 chars`, nothing -> `none` and no second
+  line); chat_view `the_instructions_value_falls_back_from_names_and_size_to_names_to_a_count`.
+  `configured_start` 13 passed (the rule-above-all test unchanged and green); chat_view 17
+  passed; clippy-mine 0 findings; 0 non-ASCII bytes in chat.rs, chat_view.rs, agent_loop.rs.
+- Not changed: the empty screen's `instructions: <home>, N characters` line and `--check`'s
+  line still name the home file only (the brief names the sidebar line).
+
+### Part 3, R-CFG-12 DONE: profiles and subagents on a configured provider
+
+Pinned on the ORIGINAL command line program (`lanes/t3/subagent_provider_probe.ts`: `zcode
+--prompt "Use <type>."` per profile, scratch HOME, two openai-compatible providers of the legacy
+user file on a scripted stand-in on 127.0.0.1: `main/p1` the parent, `local/m1`+`m2` the llama
+example; run `env -i HOME=$PWD/lanes/t3/scratch/subagent-provider/home2 PATH=$PATH TERM=dumb ./x js
+lanes/t3/subagent_provider_probe.ts`, printout on stdout, 8 cases):
+- The CLI passes NO selection resolver (`resolveEffectiveModelSelection` is set only by the
+  protocol entrypoint, bootstrap/src/zcode-protocol-entrypoint.ts:249), so the request's
+  `Cannot start subagent: ... [reason=model-not-found; ...]` is NOT what the original says. Its
+  model factory checks the selection (`registry.validateSelection` +
+  `createRegistrySelectionProtocolError`, bootstrap/src/app/provider-registry-selection.ts) and
+  the Agent tool result is the bare text:
+  `local/nope` -> `Provider Registry \u{4e2d}\u{4e0d}\u{5b58}\u{5728} Model: local/nope`;
+  `nowhere/none` -> `Provider Registry \u{4e2d}\u{4e0d}\u{5b58}\u{5728} Provider: nowhere`;
+  `local/m1` without thoughtLevel -> `Reasoning level is required for local/m1`;
+  `thoughtLevel: turbo` -> `Reasoning effort "turbo" is not supported by local/m1`;
+  `local/m2` + `high` -> `Reasoning effort "high" is not supported by local/m2` (the llama
+  levels are `disabled`, `enabled`). No child request in any of them.
+- `local/m1` + `disabled`: the child's request goes to `/local/v1/chat/completions`, model `m1`,
+  body `model, tool_choice, stream, stream_options, thinking:{type:disabled},
+  enable_thinking:false, reasoning_effort:"none", reasoning:{effort:"none"},
+  max_completion_tokens:4096`; the parent stays on `main/p1` (level enabled -> `high` fields,
+  8192). No model, or a bare `model: m2` (no `provider/` -> no selection): the child inherits
+  `main/p1` with the parent's fields.
+Built:
+- chat_session.rs `ChatSession::config: Option<Arc<ScreenConfig>>` + `with_config` (a child
+  inherits it; `None` for every `ChatSession::new`); chat.rs `open_screen` sets it;
+  `agent_storage_root(config) = config.storage_dir()` replaces `default_agent_storage_root()` in
+  `run`.
+- chat_subagent.rs `child_target` (replaces `child_model`): `resolve_subagent_selection` without
+  resolver as the CLI; no concrete model -> the parent's endpoint/model/live stats; registry
+  without providers -> the profile's model id on the screen's endpoint (as before); else
+  `registry_selection_endpoint(config, selection)`: provider, model, then
+  `zc_provider::registry::validate_model_selection_options(levels of endpoint_for, selection)`,
+  each refusal mapped to the original's text; `polybius/<id>` = the screen's own endpoint when no
+  registry provider has that id; an API type other than chat completions -> `<provider>: <type>
+  is not spoken by this screen yet`. OK -> `Endpoint::configured(..)` + the parent's network,
+  live stats off; refusal -> `Endpoint::refused(text)` (the child's turn fails before any
+  request, the task ends Failed, the Agent result is the text).
+Tests (agent_loop `configured_start::`): `a_profiles_provider_model_runs_its_child_on_that_
+providers_endpoint` (llama example + `--base-url http://127.0.0.1:9/v1 --model p9`: child URL
+`http://127.0.0.1:8080/v1/chat/completions`, `Bearer any-non-empty-text`, model m1, the 5 tail
+fields of `disabled`, parent on :9; the 4 refusal texts with 2 requests each and none to the
+child; `inherit` and `model-only` on :9 with p9; no configuration -> m1 on :9 without fields;
+only the user file and the 7 profiles under the home), `the_profiles_storage_root_is_the_
+configurations_storage_dir` (`~/.zcodium`, a user file's `storage.dir`, `ZCODE_STORAGE_DIR`).
+Counts (`ZC_LANE=t3 ./x test -p polybius --no-fail-fast`): lib 150 passed + 1 FAILED (lane t4's
+`chat_config::tests::a_load_without_home_reads_nothing_under_a_home`, chat_config.rs:3009, file
+being rewritten by lane t4 at the time; untouched by lane t3), agent_loop 89, approval 38,
+bash_tool 20, file_tools 3, home_file 3, tools 3. clippy-mine 0 findings.
+Deviations: the request's `Cannot start subagent: ...` texts are not used (the original CLI
+does not produce them, see above); the API-type refusal of a child is the screen's own text; the
+selection check reads the levels through `endpoint_for` (`optionSpecs.reasoningLevel.values`,
+the same list `validateSelection` reads).
+Not verified: a background profile on a configured provider (same `run_child` path, no test);
+the original's sidebar row of a refused child (not probed: the port shows it Failed).
+
+### R-CFG-19 and R-CFG-22 DONE (coordinator's note during part 3)
+
+- R-CFG-19: `endpoint_network` applies `modelStream.idleTimeoutMs` when
+  `config.model_stream_idle_timeout_set()` (no comparison with 600,000 any more; the unused
+  `DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS` import removed). Test `configured_start::a_stated_
+  default_idle_limit_is_applied_and_the_default_is_not`: user file 600000 -> `Some(600000)`; no
+  file -> `None`; user 600000 + project `zcode.json` `{"modelStream":{}}` -> `None`.
+- R-CFG-22: chat.rs `load_screen_config(options, home: Option<&str>, cwd, env)`: `None` ->
+  `ScreenConfig::load_without_home`; `run` uses it; `agent_storage_root` now returns
+  `Option<PathBuf>` from `try_storage_dir()` (`None` for a `~/` root without a home). Test
+  `configured_start::a_start_without_a_home_reads_no_user_file_and_says_why`: a llama user file
+  in the scratch home is not read (own endpoint, build default URL), `home_dir() None`, the
+  notice holding `NO_HOME_FAILURE` is a dim row of `open_screen`, no storage root, nothing
+  written. `run` itself has no test (it opens the terminal).
+- `configured_start` 17 passed; clippy-mine 0 findings; 0 non-ASCII bytes in chat.rs,
+  chat_subagent.rs, chat_session.rs, agent_loop.rs.
+
+### Part 3, R-CFG-13 DONE: `/model` and `/effort` for a configured session (STOP: report)
+
+Built (chat.rs unless named):
+- `ModelOption { provider_id, model_id, provider_label, levels }` (+ `reference()`,
+  `default_level()` = last level), `model_options(config)` (registry order, levels through
+  `endpoint_for`), `on_configured_model(options)` (provider not `polybius`, not refused),
+  `selection_label(options)` (`provider/model (level)`), `resolve_model_selection(arg, catalog)`
+  (`resolveTuiModelSelection`: exact `provider/model`, else `zc_shared::model_selection::
+  parse_model_picker_value`; level requested or catalog default; checked), `configured_model_
+  command(name, arg, &mut options, &mut chat, &session, &config)`: the original's answers; a
+  switch sets `Endpoint::configured(endpoint_for(..))` with the old `network`, `options.model`,
+  `chat.model` + the model's window (`NetEvent::Models`), `session.set_server_context_window`,
+  `session.record_model`, then `remember_selection` (`save_default_selection`; failure ->
+  `selection_save_warning`). Dispatch: `/model` on a configured model, `/effort` and `/variant`
+  always (own endpoint: `Reasoning effort selection is not available for the current model.`);
+  the own endpoint's `/model` unchanged.
+- chat_view.rs: `Ui::selection` (set in `open_screen` and every `draw`) replaces the model id in
+  the sidebar's `model` row and the input box footer; `/effort` added to COMMANDS (23 entries,
+  after `/locale`, so the panel order tests stand).
+Tests: agent_loop `configured_start::model_and_effort_switch_a_configured_session_and_save_the_
+selection`: nothing written at start; the 12 llama answers byte for byte; after each the personal
+file (absent before the first save; 1202 bytes `disabled` / 1201 `enabled`, no final newline,
+mode 600, content = the probe's); frame rows `model        local/m1 (disabled)` and footer
+`local/m1 (disabled) 127.0.0.1:8080`; the next turn to :8080 with the `disabled` fields; case two
+(cross-provider switch: base URL and window follow, saved `main/p1` `disabled`, next turn to
+:8081; the list line of the named provider is not asserted, R-T3-CFG-4); broken personal file
+(both answers carry `JSON Parse error: Expected '}'`, file unchanged, the selection still
+switched); own endpoint (no label, `/effort` text, nothing written).
+Counts (`ZC_LANE=t3 ./x test -p polybius --no-fail-fast`, final): lib 151, agent_loop 92,
+approval 38, bash_tool 20, file_tools 3, home_file 3, tools 3 = 310 passed, 0 failed, 0 ignored.
+`./x test -p zc-adapters context`: 1 passed. `./x mine -p polybius`: 0 errors, 0 warnings;
+clippy-mine 0 findings; 0 non-ASCII bytes in chat.rs, chat_view.rs, chat_subagent.rs,
+chat_session.rs, agent_loop.rs and both probes.
+Deviations: nothing written at start (see below); provider label = id (R-T3-CFG-4); a model of
+another API format is refused with the screen's text; the original's answer fields `modelOptions`,
+`effortOptions` (picker data of its TUI) have no consumer on this screen.
+Not verified: the live screen (rule: no live model); `/model` typed into the running App (the
+dispatch line is not under test, `configured_model_command` is); a `--resume` of a session after
+a configured `/model` (record_model stores the model id only).
+
+Pinned on the ORIGINAL (`lanes/t3/model_command_probe.ts`: the CLI's own `createTuiSubmitPrompt`
+with `prepareCliProviderRuntimeEnv` as main.ts calls it, one fresh scratch HOME per case:
+`env -i HOME=$PWD/lanes/t3/scratch/model-command/<case>-<n> PATH=$PATH TERM=dumb ./x js --preload
+./lanes/t3/sea_stub.ts lanes/t3/model_command_probe.ts <case>`, cases llama, two, broken-save):
+- list: `Current model: local/m1.\nAvailable models:\n- local/m1 (m1; local)\nUse /model
+  <provider/model> to select a model, then /effort <level> to change reasoning effort.`; label =
+  model id always, provider label = `providerName ?? providerId` (`two`: `- main/p1 (p1; Main
+  server)`; source `toModelOption`, bootstrap/src/app/provider-registry-selection.ts:184),
+  `defaultLevel` = the last published level.
+- `/model local/m1` -> `Model switched to local/m1 (enabled).` (catalog default level, not the
+  current one); `local/m1$disabled` -> `(disabled)`; `local/nope` -> `Unable to switch model:
+  Model is not available: local/nope`; `nope` -> `Unable to switch model: \u{6a21}\u{578b}
+  \u{9009}\u{62e9}\u{7f3a}\u{5c11} Provider: nope`; `local/m1$turbo` -> `Unable to switch model:
+  Select a supported reasoning effort: disabled, enabled`; arguments trimmed.
+- `/effort` and `/effort list`: `Current reasoning effort: enabled.\nAvailable reasoning
+  efforts:\n- disabled\n- enabled (current)\nUse /effort <level>, /variant <level>, or /effort
+  list.`; `/effort DISABLED` -> `Reasoning effort switched to disabled.` (case-insensitive);
+  `/effort turbo` -> `Unable to switch reasoning effort: Unsupported reasoning effort: turbo.
+  Available efforts: disabled, enabled.`
+- Saves: every successful switch saves `{providerId, modelId, options:{reasoningLevel}}`; the
+  personal file after `/effort DISABLED` is 1202 bytes, after `enabled` 1201 (mode 600). A
+  broken personal file: the switch stands, the answer gains `\nWarning: The current selection
+  is active, but could not be saved as the default for new sessions: JSON Parse error: Expected
+  '}'` and the file stays as it is.
+- DEVIATION forced by the rules: the original writes the personal file (1137 bytes, the legacy
+  import, `defaultModelSelection` without options) when its app starts, before any command; the
+  screen writes nothing at start, so its first save writes import + selection in one go.
+
+## BRIEF-21 (2026-12-02): the configuration on the screen, parts 2 and 3
+
+### Part 2 DONE (R-CFG-8, R-CFG-9, R-CFG-10, R-CFG-11) plus lane t2's three requests
+
+Pinned on the original (probes in `lanes/t3/`, scratch HOME only):
+- `config_screen_probe.ts` part F (real bootstrap app, scripted model, a user file per case):
+  `features.subagent:false` drops Agent and SendMessage (28 -> 26 tools); `features.skill:false`
+  and `skills.enabled:false` drop Skill and the skill listing; `features.compact:false,
+  rewind:false` change NOTHING (28 tools, 1 checkpoint after a Write, `/compact` answers
+  `Compacted`): the original reads both keys and has no consumer (grep: only the config adapter).
+  R-CFG-8 asked for `/compact`, `/rewind`, `/fork` off; the original wins, so the screen does not
+  read them.
+- part I (`createNodeContextSourceAdapter`): `$HOME/.zcodium/AGENTS.md` (scope user, NOT
+  `<storage.dir>`), then the first `AGENTS.md` from the cwd up to the git root (scope workspace;
+  no git root: up to `/`), deduped by resolved path, read up to 100 KiB, merged (primary = the
+  workspace file); a blank file is read but rendered as nothing; `CLAUDE.md` is not read; a
+  directory named AGENTS.md is skipped. 8 cases.
+- part L (`handlers/locale.ts` against the real app): 34 answers (status, list, unsupported,
+  switched, `auto` -> `Locale set to auto; effective locale is <x>.`, `Config: <path>`, broken
+  file -> `Unable to switch locale: Unable to parse config file as JSON: <path>`); `auto` at start
+  is the detected locale (LANG=zh_CN.UTF-8 -> zh-CN), contrary to my reading of session-facade.ts.
+- `stream_idle_probe.ts` (original CLI against a stalling stand-in on 127.0.0.1): the original
+  RETRIES a stalled stream (requests at 1104, 3646, 36932, 104181 ms; idle window +30 s per retry,
+  10 retries by default; still running at 150 s). With `ZCODE_MODEL_RETRY_MAX_RETRIES=0`: one
+  request, exit at 2153 ms (1000 ms window) and 2649 ms (1500 ms); the turn's stored error
+  (session db, model_usage) is `Model stream stalled: no event received for 1000ms.`.
+
+Built:
+- chat_session.rs: `SessionFeatures { subagent, skill }` (default both true), `with_features`,
+  `instruction_files` + `with_instruction_files`, `with_web_fetch_network(&NetworkRuntimeConfig)`
+  (WebFetch client: timeout, proxy, no-proxy, CA file). A child inherits features and files.
+  `McpLaunch` always holds a configuration; `start_mcp` and `McpLaunch::new` REMOVED (lane t2's
+  request 3: no caller of `McpServers::load` remains in lane t3's files); the first start uses
+  the loaded value, every later start (`/new`, `/resume`) loads the files again (fixes a gap the
+  moved test exposed: a declaration changed after start was not seen on `/new`).
+- chat_tools.rs `available`: Agent and SendMessage only with `features.subagent`, Skill only with
+  `features.skill`.
+- chat_client.rs: `Endpoint::network: EndpointNetwork { idle_timeout_ms, http_proxy, no_proxy,
+  ca_certificates }`, `client_options(streamed)`, `stalled_text()`; `StallWatch` (a transport
+  that notes a zc_net Headers/Body timeout).
+- chat_agent.rs: turn, title and WebFetch-model clients from `endpoint.network`; `run_step` maps a
+  stall to the original's text; R-T2-CMP-1: the compaction job's `max_output =
+  sampling.max_tokens.or(endpoint.max_output_tokens)`.
+- zc-adapters `context/index.rs` (lane t3's skeleton): `resolve_user_instructions`,
+  `merge_instruction_sources`, `find_project_root`, `resolve` (the instruction-file part of
+  adapters/src/context/index.ts; env facts and project detection not ported, named in its text).
+- chat.rs: `turn_instructions(chat, home_path, session)` (home file first, then the original's
+  files, dedupe by path, `merge_instruction_sources`); `session_features`, `instruction_files`,
+  `endpoint_network` (idle limit only when not the default 600,000: R-T3-CFG-2; CA file unreadable
+  or no certificate -> notice `config: network.caCertFile <path> is not used: <error>`);
+  `TypedOptions { theme, detected_locale }`; `ui.theme` when `--theme` not typed (auto = dark);
+  `detect_locale`, `effective_locale`, `locale_notice` (`config: the UI locale is <x>; this
+  screen is shown in English only`), `locale_command` (`/locale`, alias `/language`, saves with
+  `config.save_locale`); `ScreenStart { config, locale }`; R-T2-HOME-1: `run` takes the home from
+  `zc_libs::fsx::home_dir()` (HOME, else passwd) for the configuration and the screen inputs.
+- chat_view.rs: `/locale` in COMMANDS (22 entries).
+
+Tests (agent_loop.rs `configured_start::`, scratch homes; all expected values from the probes):
+`the_feature_switches_offer_the_tools_the_original_offers` (5 cases, the request's tools and
+listing with a scratch skill port), `the_original_instruction_files_follow_the_home_file` (home
+CLAUDE.md + `.zcodium/AGENTS.md` + workspace AGENTS.md in the request; the blank case),
+`the_instruction_lookup_finds_what_the_original_finds` (the 8 probe cases line for line),
+`a_configured_idle_limit_ends_a_stalled_stream_with_the_originals_text` (stand-in thread on
+127.0.0.1, `Failed("Model stream stalled: no event received for 1000ms.")` within 0.95..10 s,
+the server thread joined with 1 request; no file -> `EndpointNetwork::default()`; proxy and the
+CA notice), `the_theme_and_the_locale_come_from_the_files_and_locale_saves` (theme 3 cases, locale
+cases zh, auto-lang-zh, none (40-byte file), broken, detection order),
+`a_configured_models_summary_budget_is_its_declared_maximum` (R-T2-CMP-1: 4096 declared, 1500
+typed). approval.rs MCP helper `start` now loads a ScreenConfig and calls `start_mcp_from`.
+`without_configuration_the_screen_starts_as_before` unchanged and green.
+Counts (`ZC_LANE=t3 ./x test -p polybius --no-fail-fast`): lib 146, agent_loop 86, approval 38,
+bash_tool 20, file_tools 3, home_file 3, tools 3 = 299 passed, 0 failed, 0 ignored.
+`./x test -p zc-adapters context`: 1 passed. `clippy-mine` polybius and zc-adapters: 0 findings;
+`fmt-mine` run; 0 non-ASCII bytes in the 9 touched Rust files.
+
+Deviations (with reason):
+- `features.compact` / `features.rewind` not read (the original has no consumer; probe F).
+- No retry of a stalled stream (the screen never retries a model request); the text is the
+  original's final one. The idle limit counts bytes (zc_net), the original counts stream events
+  (an SSE comment keeps the screen's stream alive, not the original's). The default 600,000 ms is
+  not applied (rule above all); a file stating exactly 600,000 is not told apart (R-T3-CFG-2).
+- Model requests use only the configuration's proxy (`network.*`, `ZCODE_HTTP_PROXY`), not the
+  generic HTTP_PROXY variables the original's `createNetworkProxyFetch` also reads (a machine
+  without configuration must reach its server as before).
+- `toolConcurrency.maxConcurrency` is not used: the screen runs every tool call as its own group
+  (chat_tools.rs module text), so the setting cannot change anything; concurrent scheduling is not
+  ported (NOT DONE).
+- `network.timeout` reaches WebFetch only, as in the original (not the model requests).
+- `/locale` writes the user file even when a project file declares `ui.locale` (R-T3-CFG-3);
+  locale detection reads the environment only (no `Intl` locale); the screen stays English.
+- The original's instruction files are sent with a custom system prompt (`--system`) and with
+  `--no-home-file`, as the original builds its user context either way; those switches still
+  govern only the screen's home file. Read failures of AGENTS.md are silent (the original logs).
+- R-T2-HOME-1 has no test (it is `run`, which opens the terminal).
+
+Not verified: the live screen; a proxy or CA file on the wire (no proxy or TLS stand-in); that
+the summary-budget test failed before R-T2-CMP-1 (no revert was run); the original's
+`ZCODE_MODEL_RETRY_MAX_RETRIES=1` turn text (the run ended at 35,049 ms with the print mode's
+generic `Turn execution failed`).
+
+### Part 3 NOT STARTED (stopped after part 2 on context); resume plan
+
+- R-CFG-12: `run` passes `agent_storage_root: Some(PathBuf::from(config.storage_dir()))` instead
+  of `default_agent_storage_root()` (test: `ZCODE_STORAGE_DIR` / `storage.dir` in a scratch file
+  moves the profiles' root). In `chat_subagent.rs` find where a profile's `model` is resolved
+  (`child_model`, line ~1792, and `resolve_subagent_selection`); give it
+  `Some(&|s| config.resolve_selection(s))` with the parent selection `config.session_selection()`,
+  and run the child on `Endpoint::configured(&config.endpoint_for(&selection)?)` (+ the parent's
+  `network`). The session needs the config: add `ChatSession::with_config(Arc<ScreenConfig>)` or
+  pass it through `SubagentHost`. Probe first: lanes/t3/profile_probe.ts already has `bad-model`
+  (`model: nowhere/none`); pin `local/nope` -> `Cannot start subagent: Model unavailable /
+  <Chinese text as \u escapes> [reason=model-not-found; selection=local/nope]` and a `local/m1`
+  + `thoughtLevel: disabled` child's request body (reasoning fields of the disabled level).
+  Test: llama example + `--base-url http://127.0.0.1:9/v1`, a profile `model: local/m1` ->
+  the child's request URL `http://127.0.0.1:8080/v1/chat/completions`, model `m1`.
+- R-CFG-13: probe `cli/src/command-center/handlers/model.ts` (112 lines) and `effort.ts` (91)
+  with deps over a real app of a scratch home (as part L of config_screen_probe.ts) to pin every
+  answer (list, switch, unknown model, unsupported level, `rememberCurrentModelSelection`'s
+  warning). The screen's `/model` exists today (COMMANDS: `show the models, or switch: /model
+  <id>`): for a configured start, list `config.registry_models()` with
+  `endpoint_for(..).reasoning.levels`, switch `options.endpoint` to `Endpoint::configured(..)`
+  (keep `network`), save with `config.save_default_selection(Some(&ModelSelection{..}))`, append
+  `chat_config::selection_save_warning(..)` on error; `/effort <level>` checks
+  `reasoning.levels`. Decide (and write here) that the screen's own endpoint (`polybius/<id>`) is
+  never saved. A sidebar line or notice names the active model and level after the command.
+
+## BRIEF-20 (2026-12-01): the screen starts from the loaded configuration
+
+### Part 1 DONE (R-CFG-5, R-CFG-6, R-CFG-7, the memory switch, R-T2-CFG-2); STOP: context
+
+Built (chat.rs unless named):
+- `run` loads `ScreenConfig::load(&screen_config_inputs(&options, home, cwd, env))` first.
+  `ChatOptions::typed: TypedOptions { base_url, model, env_mode, mode }` (parse_args keeps what
+  was typed). `--yolo` is NOT given as a mode (decision: it is the screen's switch; as `--mode
+  guarded` it would drop the files' `permission` object by the replacement quirk and make the
+  mode the switch returns to guarded).
+- `open_screen(options, ScreenInputs { config, home, working_directory, start_memory, skills,
+  agent_storage_root, mcp }, StartStore, &tx) -> ScreenStart { options, chat, session, ui,
+  home_path, list_models }`: the old body of `App::new` with the machine's parts injected (tests
+  pass scratch ones); `App::new` only takes the result. `turn_spec(..)` builds every screen
+  turn's spec (launch, `/compact`).
+- `configure_options(&mut options, &config) -> ConfiguredModel::{Own, Configured(ModelInfo),
+  Refused { notice }}`: start mode = `config.permission_mode()` (`apply_start_mode` unchanged:
+  `--mode`/`POLYBIUS_MODE`/`--yolo` > stored project mode > files); Override/Default -> the
+  screen's own endpoint exactly as parse_args made it; Configured (chat completions) ->
+  `Endpoint::configured(e)` + model id, the model applied as the one listed model (window =
+  declared `contextWindow`, `llama_cpp` false), no `GET /models`; another API type or
+  `Unusable` -> `Endpoint::refused("Model creation failed")`, `chat.refusal`, notice
+  `<provider>: <api type> is not spoken by this screen yet` for the API type.
+- chat_client.rs `Endpoint` gained `provider_id`, `headers`, `reasoning`, `max_output_tokens`,
+  `refusal`; `lists_models()`, `provider_headers()`, `option_map_fetch(fetch, budget)` (the
+  original's `createModelOptionMapFetch`: the JSON body patched by the model's option maps).
+- chat_agent.rs: every provider gets the declared headers (turn steps, WebFetch's model, titles);
+  `run_step` wraps the transport with the option maps and the step budget
+  `step_max_output_tokens` (`--max-tokens`, else the declared max, else 32,000, capped by
+  window - count - 1,000 when positive: `resolveModelStepMaxOutputTokens`, count =
+  `chat_compact::context_tokens`); `turn_loop` fails at once with `endpoint.refusal`.
+- R-CFG-6: `config.notices()` then the screen's own notices (API type, memory) as dim rows before
+  the agent profile notices; after a `--resume` reopen they follow the reopen's rows.
+- R-CFG-7: `ChatSession::with_permission_config(permission_config(&config))`.
+- Memory: off with `config.memory_off_notice()` when a file says false (the starter is never
+  called); `--no-memory` / `POLYBIUS_MEMORY=off` as before.
+- R-T2-CFG-2: `ChatSession::start_mcp_from(Arc<ScreenConfig>, env)` (`McpLaunch::from_config`:
+  `McpServers::from_config`; no notices for the configuration's own directory because they are
+  among `config.notices()`; another directory loads its own configuration and shows its MCP
+  diagnostics as before); `open_start_store` uses `chat_store::configured_session_db_path(
+  &config, home_known)`. `start_mcp(home, env)` stays for approval.rs's MCP tests.
+- chat_state.rs `Conversation::refusal`; chat_view.rs: subtitle `no model: the configuration
+  names none this screen can run`, status `no model` (error colour) while refused.
+- approval.rs: the `#[ignore]` of `mcp::a_call_that_outlives_its_timeout_reads_the_executors_text`
+  removed (R-MCP-1 closed by lane t2).
+
+Tests (agent_loop.rs `configured_start::`, scratch home + workspace with `.git`):
+- `without_configuration_the_screen_starts_as_before` (the rule above all): plain, `--base-url
+  .../v1/ --model m2`, variables (`POLYBIUS_BASE_URL`, `POLYBIUS_API_KEY`, `POLYBIUS_MODE=plan`):
+  URL, header list, body fields besides messages/tools, body length + FNV-1a 64 (44,590
+  `5060..7ae5`, 44,542 `3df9..baae`, 48,143 `3d0b..a7c0`), first frame 130x34 FNV (`e13e..2091`,
+  `f2ef..da02`, `b0eb..f02b`), window (None, 200,000), list_models true, nothing written under the
+  home. The pins were printed by this same test on the refactored screen BEFORE it read the
+  configuration (two runs, identical) and pass unchanged after.
+- `the_llama_example_runs_on_its_configured_endpoint`: endpoint `http://127.0.0.1:8080/v1`, key,
+  provider `local`, budget 4096, model m1, no list request, window 32768; request headers
+  exactly authorization, content-type, user-agent; body tail = the original's (STATUS t4 2c)
+  `thinking`, `enable_thinking`, `reasoning_effort`, `reasoning`, `max_completion_tokens` 4096 in
+  that order; only the user file under the home; `--base-url http://127.0.0.1:9/v1` -> that
+  endpoint, model None, list asked.
+- `a_configuration_that_cannot_run_refuses_every_turn`: no key -> dim notice rows naming
+  `providers.local.access.apiKey`, `Model creation failed`, 0 requests; `kind: openai` ->
+  `local: openai-responses is not spoken by this screen yet`, same refusal.
+- `the_configurations_notices_are_dim_rows_at_start`: the two broken-file rows (t4's pinned
+  texts), mode build.
+- `the_permission_defaults_come_from_the_files`: plan + `rule.disallowedTools` / `Tool Bash is
+  explicitly disallowed`; `--mode edit` -> edit, not disallowed; with a scratch store: files plan,
+  `/mode build` stored -> next start build, `--mode edit` -> edit.
+- `the_memory_is_off_only_when_a_file_says_false`: starter not called, notice `config:
+  features.memory is false, so the built-in memory is off`, no memory tool; `{"memory":{}}` ->
+  starter called, no notice.
+Counts (`ZC_LANE=t3 ./x test -p polybius --no-fail-fast`): lib 143, agent_loop 80, approval 38,
+bash_tool 20, file_tools 3, home_file 3, tools 3 = 290 passed, 0 failed, 0 ignored.
+`clippy-mine -p polybius` 0 findings, `fmt-mine` clean, 0 non-ASCII bytes in the 8 touched files.
+
+Deviations (module text of chat.rs): a configured provider is never asked for its model list and
+gets no llama.cpp statistics fields (the original sends none); `--yolo` is no configuration layer;
+the refused screen's subtitle/status are the screen's own texts and `/compact` answers `Model
+creation failed`; `--check` with a refusal exits with `Model creation failed: <notices>`; the
+auxiliary requests (WebFetch's model, titles) send the declared headers but no option-map fields
+(the original applies the lowest level of `auxiliaryModelOptions`: not ported); the compaction
+summary request (chat_compact.rs, not lane t3's) sends neither (REQUESTS R-T3-CFG-1).
+
+Not verified: a declared `api.headers` reaching the wire (no pinned personal file with headers;
+the code path is `Endpoint::configured` -> `provider_headers`); a step whose budget is capped by
+the window (no test fills the window); the live screen (not started, rule: no live model);
+whether the user's real home has the original's files: if `~/.zcodium/cli/config.json` declares
+`provider`/`model` keys or a personal provider file exists, `polybius chat` without options now
+starts on that configured model instead of the build's default URL (answer 4 of
+`lanes/t4/BRIEF-2.md`, as built by lane t4); I may not read that home, so the coordinator must
+check it before installing.
+
+### Part 2 NOT STARTED; resume plan
+
+- R-CFG-8: `config.config().features` in `open_screen`/`ChatTools`: `subagent: false` drops
+  Agent, `skill: false` drops Skill (`ChatTools::retain` or a session flag read by
+  `ChatTools::new`), `compact: false` -> no automatic/manual compaction (`/compact` answer),
+  `rewind: false` -> no checkpoints, `/rewind` `/fork` off. One test per switch.
+- R-CFG-9: idle timeout = `modelStream.idleTimeoutMs` on the turn's `ClientOptions::idle_timeout`
+  (today None, chat_agent `turn_loop`), `network.timeout` total, proxy/CA, tool concurrency;
+  pin the original's idle-timeout error text with a probe; stand-in server on 127.0.0.1.
+- R-CFG-10: theme from `ui.theme` when `--theme` absent (ChatOptions needs `typed.theme`),
+  `/locale <tag>` via `config.save_locale` (ScreenStart must keep `Arc<ScreenConfig>`).
+- R-CFG-11: probe the original's user-instructions loader, then `turn_instructions` adds
+  `<storage>/AGENTS.md` and the nearest project `AGENTS.md` after the home file.
+
+## BRIEF-19 (2026-12-01): the child view, built
+
+### Answer 4: the parent's third model request in child_view_probe.ts (EXPLAINED)
+
+The probe now prints every non-child request (`REQ.parent.<n>`: tool count, message count,
+roles, head and tail of the last message). Run 2026-12-01: request 1 is the prompt (7 messages,
+28 tools), request 2 the Agent result (9 messages, last a tool message `The file is made.` +
+agentId + usage), request 3 (11 messages, roles `...,assistant,tool,assistant,user`) is the
+original's MEMORY EXTRACTION SUBAGENT: its last user message begins `You are now acting as the
+memory extraction subagent. Analyze the most recent ~4 messages above and use them to update
+your persistent memory systems.` It is NOT a completion notice turn. It runs after the parent's
+turn completed (the probe's `until(parentRequests >= 2)` returned when request 2 started; the
+`events` line counts `main:model_request` 2, `main:turn_complete` 1: the extraction posts no
+event into the main session), its scripted answer is text only (`parent done`), and nothing of
+it is drawn: frames B1, B2, R1 to R4 are unaffected. The port has no such pass (memory is the
+coordinator's XKS-Memory); nothing to build.
+
+### Step 1 (plan steps 1 and 2): the relay and the per-child transcripts (DONE)
+
+- chat_subagent.rs: `SubagentChange` (now `Clone, Debug, PartialEq`, no `Eq`) has
+  `Prompt { agent_id, prompt }` (posted by `run_child` at every run start, fresh and resumed)
+  and `Event { agent_id, event: Box<NetEvent> }`. `run_child` drains the child turn's mailbox on
+  a relay thread named `RELAY_THREAD` + space + agent id (`polybius-subagent-relay <id>`), which
+  sums the usage as before and forwards every event; `Relay::finish` cancels its stop token
+  right after `run_child_turn` returns (queued events are delivered first) and joins it.
+- chat_state.rs: `Conversation::child_transcripts: HashMap<String, Conversation>` (cleared by
+  `clear`); `Prompt` runs `begin_turn(prompt, &[])` on the child's conversation (made on first
+  use), `Event` is applied to it after `renumbered(event, child.turn)` (the child's turn loop
+  numbers its events with the parent's turn).
+- Test (agent_loop.rs `subagents::background::child_view::a_gated_childs_rows_reach_the_screen_
+  while_it_runs_and_its_relay_ends`, the probe's model behind two gates, guarded mode): prompt +
+  streaming reply while the first request waits, relay live; the Bash row completed while the
+  second waits, relay live; after the answer the child's reply is Done with `The file is made.`,
+  2 items, relay gone from `zc_rt::registry::live()`, the file made, the parent's reply holds
+  the Agent row only. Passed.
+- Counts (`ZC_LANE=t3 ./x test -p polybius --no-fail-fast`): lib 134, agent_loop 69, approval 37
+  + 1 ignored, bash_tool 20, file_tools 3, home_file 3, tools 3; 0 failed. clippy-mine 0.
+
+### Step 2 (plan steps 3 to 5): the view, sidebar, clicks, keys, `/agents`, reopen (DONE)
+
+Built: chat_view.rs `Ui::child_view: Option<ChildView>` (agent id, own `ScrollState`, load
+error), `Ui::subagents_ended_open`, `build` = `main_column` or `child_view` + sidebar (node ids
+`CHILD_TRANSCRIPT` 2, `CHILD_HEADER` 3, `SIDEBAR` 4), `sidebar_lines` (lines + click targets:
+selected `\u{203a}` accent, ended items above `\u{25bc} Ended (n)` when unfolded, failed status in
+the error colour), `click_target(frame, x, y) -> ClickTarget`, `subagent_order`,
+`subagent_status_label`, `/agents` in `COMMANDS` (21). chat.rs: `child_view_key`,
+`ChildViewKey`, `open_child_view` (store load of an ended child only), `apply_click_target`,
+`agents_command`, `saved_subagents` in `reopen_session`; App: view keys first, wheel and paste,
+click, draw (stale view closes; the view's scroll metrics), `/agents`, help line. chat_state.rs:
+`child_event` sets a tool row's output from its final result (the original's
+`applySubagentTranscriptEvent`), `show_child_results` for a restored child. chat_subagent.rs:
+`SubagentRowStatus::Lost` (a saved child without outcome). chat_tools.rs + chat_agent.rs: the
+screen's tool row stays pending until the handler starts (`tool_call_started` emitted after the
+permission; `progress_sink` posts running); the store still records running before the check.
+
+Why the last two: the original's child transcript reducer (app-subagent-transcript.ts
+`applySubagentTranscriptEvent`) writes a tool event's string `result.content` into the part's
+`output` (A7: `output:` / `(Bash completed with no output)`; the port's rows had no output for an
+empty Bash), and the original's `tool_call_started` follows `permission_resolved` (probe event
+order), so a call waiting for the user reads `pending` (A4); the port had marked it running
+before `execute`. The second change also holds for the main transcript (a main call under the
+approval panel now reads pending, as in the original); no existing test depended on it.
+
+Tests (agent_loop.rs `subagents::background::child_view::`, the probe's model at 130x34, rows
+compared with the frames):
+- `the_view_opens_by_a_click_or_agents_and_leaves_by_escape_or_the_back_row`: A1 sidebar rows;
+  either item row targets the child; A2 header rows 1 to 3, prompt at row 6, `\u{203a}` item,
+  main transcript hidden; A3 16 typed letters and Enter taken, composer empty, frame equal to
+  A2; Escape: frame equal to A1; `/agents` list, `/agents 2` refused, `/agents 1` = A2; the
+  back row = A1.
+- `the_views_rows_grow_while_the_gated_child_runs`: A2 (no tool row), then A7 (`Tool Bash
+  completed`, `command: ...`, `output:`, `(Bash completed with no output)`, no answer yet).
+- `a_finished_childs_view_reads_completed_and_stays_open`: B1 (`Inspect notes \u{b7}
+  completed`, the answer under the Bash rows, view open, sidebar `\u{25bc} Subagents (0)` /
+  `\u{25b6} Ended (1)`), B2 (`Tool Agent completed`).
+- `a_reopened_sessions_child_is_listed_ended_and_viewed_from_the_store`: scratch database;
+  `reopened.subagents` = the child (general-purpose, Inspect notes, Completed); R1, R2 (item
+  above `\u{25bc} Ended (1)`), R3 (loaded on open; header completed; prompt row 6; the Bash rows
+  with output; the saved answer: accepted deviation), R4 = R2's frame.
+- `a_childs_question_shows_the_warning_row_and_escape_leads_to_the_panel` (build mode): A4
+  warning at row 4, prompt at row 7, `Tool Bash pending`, the warning row targets PendingMain,
+  Up taken by the view; Escape: A5 panel rows `Allow once`, `Always allow in this project`,
+  `> Deny`; allow once, the child goes on.
+- Runs: the 6 child_view tests 3 times in a row: 6 passed each. Whole crate
+  (`ZC_LANE=t3 ./x test -p polybius --no-fail-fast`): lib 136, agent_loop 74, approval 37 + 1
+  ignored, bash_tool 20, file_tools 3, home_file 3, tools 3 = 276 passed, 0 failed.
+  `clippy-mine -p polybius` 0 findings, `fmt-mine` clean, no non-ASCII character in the touched
+  files.
+
+Deviations (also in chat_view.rs's module text): `/agents` and `/agents N` (the coordinator's
+answer 3; texts are the screen's own: `Subagents of this session (running first):`, `  N.
+<description> (<type>, <status>)`, `/agents N opens one read-only; esc returns.`, `No subagent
+N: /agents lists them.`; empty: the original's `No subagents yet.`); the reopened child shows its
+saved answer; no `Loading subagent output...` (synchronous load); no `Load more` paging; Ctrl+C
+and Ctrl+Y copy nothing in the view (no screen selection); F2 works in the view; a click on the
+open child again resets its scroll; a reopened child's view loads through `ScreenStore::load`,
+whose `discard_admitted_inputs` marks the child's still-admitted inputs discarded (as a resume
+of that child would).
+
+Not pinned / not built: the order of several ended children (the probe had one; the port lists
+them oldest first); the `lost` status of a saved child without an outcome (`SubagentRowStatus::
+Lost`, no probe); a child resumed by SendMessage after a reopen shows only its new runs (its
+saved earlier runs are not loaded when its transcript already exists); the error and Retry rows
+(no failing store in a test).
+
+## BRIEF-18 (2026-12-01): the two missing profile tests, the child view
+
+### Part 1: the two missing tests (DONE)
+
+Probe: lanes/t3/profile_probe.ts now also prints every task notification a parent request
+carries (`P.<turn>.notice`, ids, session and durations masked). Pinned (run 2026-12-01):
+`P.shared.permissions` `[{"tool":"Bash","mode":"build"}]` (project `shared` with
+`permissionMode: bypassPermissions` asks), `P.yolo-agent.permissions` `[]` (user profile, same
+field, no question), `A.made` yolo and sharedproject true, both `C.*.second.last` `(Bash
+completed with no output)`; `P.bg-worker.result` the launch text (`Async agent launched
+successfully.` ...), `C.bg.*` (agent prompt `\nMARK:bg\n\nNotes:`, every tool, prompt last),
+`P.upper.notice` `<summary>Agent bg-worker task &quot;Run bg-worker&quot; completed.</summary>
+\n<result>child bg done</result>\n<usage><subagent_tokens>2</subagent_tokens><tool_uses>0
+</tool_uses><duration_ms>N</duration_ms></usage>`.
+
+Tests (new, no product code changed):
+- approval.rs `a_project_profiles_bypass_is_stripped_and_its_child_asks`: scratch storage root
+  and project (user `yolo-agent` and `shared`, project `shared` with the bypass), scratch HOME
+  for the commands; one panel in the whole turn, origin row `Agent shared: Run shared` above
+  `touch made-by-sharedproject`; allowed once; the project's prompt in the child's system
+  message; both files made; both children read `(Bash completed with no output)`; the parent
+  stays build; threads ended. The user's identical field is the control inside the test.
+- agent_loop.rs `subagents::background::a_background_profile_launches_without_the_flag_and_its_
+  notice_arrives`: the Agent call has no `run_in_background`; launch text = `resultLaunched`
+  with the id and output file; the child's request (prompt, tools = the parent's minus Agent,
+  SendMessage, EnterPlanMode, ExitPlanMode, plus RespondToCoordinator); registry running and
+  backgrounded; one wake; `wait_for_threads` true; the idle notice turn carries the pinned
+  notice; output file `child bg done`; registry completed; one child request. The test's
+  `Duo` router takes a mark now (`Duo::marked`), as a profile's child has no built-in prompt.
+- Runs: both tests plus the 5 profile tests, 5 times: 5/5 (agent_loop 6 passed, approval 1
+  passed each time). `clippy-mine -p polybius`: 0 findings; `fmt-mine` clean; no non-ASCII
+  character in the touched files.
+- Counts (`ZC_LANE=t3 ./x test -p polybius --no-fail-fast`): 258 passed (lib 124, agent_loop 68,
+  approval 37 + 1 ignored, bash_tool 20, file_tools 3, home_file 3, tools 3), 0 failed.
+
+### Part 2: the child view (PINNED; NOT BUILT: stopped on context)
+
+Probe: lanes/t3/child_view_probe.ts (`HOME=$PWD/lanes/t3/scratch/child-view-probe/home ./x js
+--preload ./lanes/t3/sea_stub.ts lanes/t3/child_view_probe.ts`): the real bootstrap app with a
+scripted model (parent: Agent `description: Inspect notes`, `prompt: Make the file, then
+report.`; child: Bash `touch made-by-child` behind a gate, then `The file is made.` behind a
+second gate), the original's `TuiApp` rendered by opentui's `testRender` (130x34) on the app's
+`readSubagents` / `readSubagentTranscript` / session events, driven by mock keys and mouse.
+Frames go to `lanes/t3/scratch/child-view-probe/frames.txt` (`<label>|<row>|<text>`), stdout
+keeps the facts (`D.*` directory items, `PERMISSION`, `DONE`). Run 2026-12-01: DONE.
+
+Pinned (escapes: `\u{2190}` left arrow, `\u{b7}` middle dot, `\u{203a}` single right angle,
+`\u{25b6}` / `\u{25bc}` triangles, `\u{2014}` em dash):
+- Directory item (`D.running`, `D.ended`): `title` = the Agent call's description,
+  `subagentType`, `status` running -> `success` (label `completed`), `summary` = the answer.
+- Sidebar (A1, R2): running child `\u{b7} Inspect notes` / `  general-purpose \u{b7} running`;
+  the selected one `\u{203a} Inspect notes` (accent). Ended children only after a click on
+  `\u{25b6} Ended (n)` (then `\u{25bc} Ended (n)`), listed above that toggle row, after the
+  running ones. After an end the header is `\u{25bc} Subagents (0)`.
+- Opened ONLY by a mouse click on a sidebar item (either of its two rows); no key, no command.
+- The view replaces the whole main column (transcript, approval panel, queue, composer and status
+  row are hidden): row 1 `\u{2190} Main conversation` (accent, clickable: back), row 2
+  `Inspect notes \u{b7} running` (`<title> \u{b7} <status label>`, truncated to the content
+  width), row 3 `Read-only \u{b7} Esc to return` (muted), then the child's transcript: its prompt
+  as a user row (`  Make the file, then report.` at row 6), tool rows, the answer. Status labels:
+  running, waiting, blocked, completed (success), failed, cancelled, lost. Texts not seen in the
+  probe but in the copy: `No output yet.` (empty), `Loading subagent output...`, `Subagent output
+  unavailable. <error>` + `Retry` (click: load again).
+- Live (A4, A7, B1): the rows grow while the child runs (`Tool Bash pending` / `command: touch
+  made-by-child` as soon as the call is scheduled; `Tool Bash completed` / `output:` / `(Bash
+  completed with no output)` and `The file is made.` after); at the end the header reads
+  `Inspect notes \u{b7} completed` and the view stays open.
+- Typed input while open (A3, A6): dropped; the main composer is empty afterwards. Keys
+  (app-keyboard.ts, read): Escape = back; Ctrl+C / Ctrl+Y copy the selection (never quit);
+  up, down, left, right, pageup, pagedown, home, end scroll the view; the sidebar shortcut keys
+  work; every other key is consumed. This check comes BEFORE the approval panel's keys.
+- The child's approval (A4, A5): the request goes to the main approval panel (hidden while the
+  view is open); the view shows a 4th header row `Main conversation needs your input \u{2014}
+  return to respond` (warning, clickable: back; also while a selection panel is open) and its
+  rows move down one. Escape returns to the main view with the panel (`> Deny` preselected).
+- Leaving (B2, R4): Escape or a click on the back row; the main view is as it was.
+- Reopened session (R1 to R3): sidebar `\u{25bc} Subagents (0)` + `\u{25b6} Ended (1)`; unfold,
+  click the item: the view loads the saved child (prompt row, `Tool Bash completed` with its
+  output). The original showed NO final answer here: its persisted answer is replaced by an
+  empty stream placeholder whose replay holds no text under the scripted (non-streaming)
+  executor. A live model streams the text, so the port should show the saved answer (deviation
+  to state when built).
+
+Build plan (for the next piece; nothing of it is written):
+1. chat_subagent.rs `run_child`: the child's private mailbox drained by a relay thread
+   (`zc_rt::registry::spawn("polybius-subagent-relay", ..)`, `Mailbox::recv(&stop)` delivers
+   queued events before `Cancelled`), which sums the usage as now and forwards every event as
+   `NetEvent::Subagent { turn, change: SubagentChange::Event { agent_id, event: Box<NetEvent> } }`;
+   stopped and joined right after `run_child_turn` returns. `SubagentChange::Prompt { agent_id,
+   prompt }` at every run start (fresh and resumed). `SubagentChange` then loses `Eq`.
+2. chat_state.rs: `Conversation::child_transcripts: HashMap<String, Conversation>`; `Prompt`
+   begins a turn there, `Event` is applied with its turn set to that conversation's turn.
+3. chat_view.rs: `Ui::subagent_view: Option<String>` (agent id), `Ui::subagents_ended_open`; the
+   view branch of `build` (header rows above, `transcript_lines` of the child in the TRANSCRIPT
+   scroll node over a second ScrollState); sidebar: selected marker, ended items when unfolded,
+   a function giving the line of every clickable sidebar row (item, toggle) and a sidebar NodeId.
+4. chat.rs: `click` on sidebar items, toggle, back row, warning row; `key` with the view open
+   first (Escape back, scroll keys on the child's ScrollState, Ctrl+C no quit, rest swallowed);
+   reopen: rows from `ScreenStore::child_sessions` + the restored Agent parts, the transcript
+   from `ScreenStore::load(child id)` + `Conversation::restore` on open.
+5. Tests (agent_loop.rs, scripted model): open and leave (click and Escape, typed keys
+   dropped); rows grow while a gated child runs; a finished child; a reopened one; the warning
+   row while a child's approval waits.
+
+## BRIEF-17 (2026-12-01): custom agent profiles (part 1 DONE; STOP: report; part 2 not started)
+
+### Facts pinned on the original (lanes/t3/profile_probe.ts)
+
+Run: `HOME=$PWD/lanes/t3/scratch/profile-probe/home ./x js --preload ./lanes/t3/sea_stub.ts
+lanes/t3/profile_probe.ts` (scratch HOME, scratch project `lanes/t3/scratch/profile-probe/
+project`, added directory `extra-dir`; a new session id per run because the app also saves into
+the scratch HOME's database). Texts: `./x js lanes/t3/profile_texts_probe.ts`.
+- Where (`L.names`): `*.md`/`*.markdown` (any case) directly in `<storage>/agents` (user; the
+  storage root is `~/.zcodium`), `<cwd>/.zcode/agents` (project), `<added dir>/.zcode/agents`
+  (project, name `<dir basename>/<name>`; the cwd itself skipped). Not read: subdirectories,
+  `.txt`, `<storage>/cli/agents`, `~/.zcode/agents`. Each directory in `localeCompare` order
+  of the paths. `<storage>/v2/agents-state.json`: `disabledAgentIds` (`user:user:<name>`)
+  drops a user profile; `builtInModelSelectionOverrides` sets the built-ins' models.
+- Precedence: `normalizeAgentProfiles` = built-ins, then user files, project files, added
+  directories; a later same name replaces the earlier in its place (project `general-purpose`
+  and user `Explore` shadow the built-ins in their places; of two project files with one name
+  the later file wins). Listing (`P.reviewer.listing`): sorted by name, `- <name>:
+  <description>` plus ` (Tools: ...)` when the profile has a tools list (filtered: plan tools
+  and disallowed tools removed, Agent kept).
+- Fields: description (`\n` written as backslash-n becomes a newline); tools (comma or white
+  space separated or a YAML list, `Name(pattern)` reduced to Name; `tools: []` is an empty list
+  and, like a missing or bare `tools:`, inherits every tool); disallowedTools; model
+  (`provider/model`, `thoughtLevel` -> reasoning level; the child requests that model; an unknown
+  provider fails the Agent call with the registry's text); color (UI); maxTurns (no reader);
+  injectAgentsMd false (no AGENTS.md block in the child); background true (async launch);
+  permissionMode for user profiles (plan: child in plan mode, its non-read-only Bash refused
+  `Plan mode only allows read-only, non-destructive tools`, plan reminder after the prompt;
+  bypassPermissions: no question), stripped for project profiles (a project bypass asks in build
+  mode); skills (adds `Skill` to the tools, filters the child's skill listing: no listing when
+  none match); body trimmed = the child's agent prompt (2nd system message `\n<body>\n\nNotes:`).
+  Agent tool definition unchanged (no names, `subagent_type` a plain string).
+- Broken files (`L.diagnostics`, `L.warnings`): missing front matter, missing name or
+  description, invalid mcpServers leave the profile out; invalid memory scope keeps it; each is
+  logged `Agent profile diagnostic` (code, message, path) at every app creation; nothing on the
+  screen.
+- Reload: only at app creation (start, `/new`, `/clear`, `/resume`, `/fork`); between turns of
+  one run a new file is unknown (`Agent type 'late' not found. Available agents: ...`). After a
+  reload the next request carries the delta by names: `New agent types are now available for
+  the Agent tool:\n- late: Added between turns.\n\nThe following agent types are no longer
+  available:\n- yolo-agent\n\nThis is ambient context \u{2014} ...`; a changed description of a
+  kept name (Explore back to built-in) is not announced.
+
+### Done so far
+
+- zc-core (tests pass, 0 diagnostics): `subagent/profile.rs` loader `load_zcode_agent_profiles`
+  (ported from bootstrap/src/subagents.ts + runtime-subagents/index.ts; migrations applied in
+  memory, nothing written); `runtime/methods/subagent.rs` (part: `resolve_subagent_permission_
+  mode`, `resolve_subagent_execution_state`, `resolve_subagent_tool_allowlist`);
+  `runtime/helpers/subagent_selection.rs` (whole); `subagent/runner.rs` + `resolve_allowed_tools`.
+  6 new tests; the loader test reproduces the probe's names, whole profiles, diagnostics and
+  overrides exactly. Also `FilteredSkillPort` (runtime/methods/subagent.rs).
+- polybius: chat_session.rs (`with_agent_profiles`, `load_agent_profiles` also in `reset`,
+  `agent_definitions`, `agent_profile_notices`, `default_agent_storage_root`; a child shares the
+  parent's profiles); chat_agent.rs (the listing and compaction read `agent_definitions`;
+  `TurnInput::CoordinatorInput` for a child's turn: its first reminders follow its prompt, as
+  the original's `coordinator_input` presentation, probe `C.planner.users`; before, a plan
+  child's plan reminder stood in front of its prompt); chat_subagent.rs (the port's types from
+  the session; per profile: mode via `resolve_subagent_permission_mode`, skills via
+  `FilteredSkillPort` and the filtered listing, model id via `resolve_subagent_selection`;
+  `child_tool_names` through `resolve_allowed_tools` + `resolve_subagent_tool_allowlist`: an
+  empty `tools: []` now inherits, before it gave the child no tools); chat.rs (the screen loads
+  `~/.zcodium` or `ZCODE_STORAGE_DIR` profiles at the start; diagnostics as dim notices at the
+  start, after `/new`, `/clear` and every reopen).
+
+### Tests (part 1)
+
+- zc-core 6 new: `subagent::profile::tests::the_loader_reads_the_directories_the_original_reads`,
+  `markdown_names_match_as_the_originals_pattern`, `runtime::methods::subagent::tests::{a_profile_
+  changes_the_parents_mode_only_by_its_permission_mode, the_allowlist_inherits_or_follows_the_
+  profile}`, `runtime::helpers::subagent_selection::tests::{the_profile_wins_over_the_parent_and_
+  an_override_over_both, an_unresolvable_selection_fails_with_its_reason_and_never_falls_back}`.
+- agent_loop.rs `subagents::profiles` 5 new, real loop, scripted model, scratch storage root and
+  project: `custom_profiles_are_listed_and_started_with_their_prompt_tools_and_model` (whole
+  listing text; reviewer: model `glm-alt`, agent prompt, tools Read/Glob/Bash/Write in parent
+  order; the user's Explore and the project's general-purpose shadow the built-ins with their own
+  prompt and tools; `tools: []` inherits), `a_profiles_permission_mode_sets_its_childs_mode`
+  (plan child: plan reminder after the prompt, `touch` refused with the pinned text, no file;
+  bypassPermissions child: the command runs without a question; parent stays build),
+  `a_profile_with_skills_sees_and_loads_only_those` (listing names alpha only, gamma refused
+  `Skill is not allowed for subagent`), `a_broken_profile_is_a_notice_at_the_start_and_at_every_
+  new_session`, `profiles_change_between_sessions_not_between_turns` (same session: no
+  announcement, `Agent type 'late' not found. Available agents: ...`; after a reopen: the delta
+  with `late` added and `yolo-agent` removed).
+- Control: with the child model forced to the parent's and the child's reminders put before its
+  prompt, 2 of the 5 loop tests fail (run, then reverted).
+- Counts (`ZC_LANE=t3 ./x test -p <crate> --no-fail-fast`): zc-core 244 passed, 0 failed;
+  polybius 256 passed (lib 124, agent_loop 67, approval 36 + 1 ignored, bash_tool 20,
+  file_tools 3, home_file 3, tools 3), 0 failed. agent_loop repeated 5 times: 5/5. Clippy
+  (`clippy-mine` polybius, zc-core): 0 findings; `fmt-mine` clean; no non-ASCII character in the
+  touched files.
+
+### Decisions and deviations (part 1)
+
+- Broken files: the original only logs `Agent profile diagnostic`; the screen has no log and
+  shows each as a dim notice `Agent profile diagnostic: <message>` (start, `/new`, reopen).
+- A directory or file that cannot be read: the original's app creation fails; here one
+  `agent_read_failed` diagnostic (`Failed to read agent profiles: <path>: <io error>`).
+- Legacy provider ids: the original rewrites the user's files and the state file in place
+  before reading; the screen applies the same migrations in memory and writes nothing.
+- Model: the profile's model id on the screen's endpoint; the provider (an unknown one fails in
+  the original: `Provider Registry ... nowhere`) and `thoughtLevel` are ignored (R-PROF-1).
+- Not ported: plugin agents, added directories (`--add-dir`, the loader supports them),
+  `memory` (persistent agent memory), `mcpServers` (the child borrows the parent MCP tools its
+  tool list allows), `maxTurns` (no reader in the original), `color` (no colored rows yet).
+- The loader lives in zc-core `subagent/profile.rs` (R-PROF-2).
+
+### Live check (coordinator)
+
+Put `~/.zcodium/agents/reviewer.md` (front matter `name: reviewer`, `description: ...`,
+`tools: Read, Grep, Glob`) or `<project>/.zcode/agents/...` in place, start the screen, ask
+"Use the reviewer agent to look at README.md". The first request lists `- reviewer: ...
+(Tools: Read, Grep, Glob)`; the Agent row runs; the sidebar shows the subagent. A file without
+front matter shows `Agent profile diagnostic: Agent Markdown must include frontmatter: <path>`.
+
+### Not verified
+
+A live model run; a profile with `background: true` on the screen (the launch path is the
+BRIEF-8 one, unchanged; no new test); a project profile's stripped bypass asking on the panel
+(the stripping is pinned in the loader test); the Kelvin-sign file name on a real file system.
+
 ## BRIEF-16 (2026-12-01): yolo mode asks nothing about MCP servers either (DONE; STOP: report)
 
 - chat_session.rs `ChatSession::start_unasked_mcp() -> Vec<String>`: when `tui_mode()` is

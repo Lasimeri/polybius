@@ -26,8 +26,13 @@
 //!   budget, not the remainder of the call's.
 //! - The SDK's own request timeout of `tools/call` (`MCP error -32001: Request timed out`) and
 //!   a JSON-RPC error answer (`MCP error <code>: <message>`) use the SDK 1.x texts: unverified
-//!   against the SDK 2 the original bundles (the probe never reached either; the executor's
-//!   timeout in zc-core fires first).
+//!   against the SDK 2 the original bundles (the probe never reached either). Through zc-core
+//!   the request timeout never wins: the executor's timer is armed first, for the same length,
+//!   on the same zc-rt timer queue as the request's (timeout.rs), so the call ends with the
+//!   executor's reason, sent to the server in `notifications/cancelled`, as in the original.
+//! - The SDK's `resetTimeoutOnProgress: true` of `tools/call` is not ported: a progress
+//!   notification does not push the request's own timeout back. Through zc-core it changes no
+//!   outcome (the executor's timeout, which progress never resets, ends the call first).
 //! - `tools/list` is checked against the parts of the SDK's `ListToolsResultSchema` a result
 //!   can miss (`tools`, each tool's `name`, `description`, `inputSchema` with `type: "object"`);
 //!   the text is the original's `Invalid result for tools/list: <zod issues>`.
@@ -62,7 +67,9 @@ use super::descriptor::normalize_mcp_tool_descriptor;
 use super::stdio_transport::{
     ProcessTreeStdioClientTransport, StdioServerParameters, TransportEvent,
 };
-use super::timeout::{McpWaitError, create_mcp_deadline, remaining_mcp_deadline_ms};
+use super::timeout::{
+    McpWaitError, create_mcp_deadline, remaining_mcp_deadline, remaining_mcp_deadline_ms,
+};
 
 const DEFAULT_MCP_TIMEOUT_MS: i64 = 30_000;
 const MCP_STDIO_STDERR_LOG_MAX_CHARS: usize = 4_000;
@@ -659,7 +666,7 @@ impl McpAdapter {
     fn call_tool_on_client(
         client: &RpcClient,
         request: &McpCallToolRequest,
-        timeout: u64,
+        time_limit: Duration,
         on_progress: Option<McpToolCallProgressCallback>,
         cancel: &CancelToken,
     ) -> Result<McpToolCallResult, RpcFailure> {
@@ -680,7 +687,7 @@ impl McpAdapter {
             method: "tools/call",
             params: Some(Value::Object(params)),
             on_progress,
-            timeout_ms: timeout,
+            time_limit,
             timeout_message: "Request timed out",
             on_timeout: RpcTimeout::Cancel,
         };
@@ -992,7 +999,7 @@ impl McpPort for McpAdapter {
             cancel,
         )?;
         let remaining = |deadline| {
-            remaining_mcp_deadline_ms(deadline, &timeout_message)
+            remaining_mcp_deadline(deadline, &timeout_message)
                 .map_err(|error| PortError::named("McpTimeoutError", error.message))
         };
         let first = Self::call_tool_on_client(
@@ -1087,7 +1094,7 @@ struct RpcCall<'a> {
     method: &'a str,
     params: Option<Value>,
     on_progress: Option<McpToolCallProgressCallback>,
-    timeout_ms: u64,
+    time_limit: Duration,
     timeout_message: &'a str,
     on_timeout: RpcTimeout,
 }
@@ -1099,7 +1106,7 @@ impl<'a> RpcCall<'a> {
             method,
             params,
             on_progress: None,
-            timeout_ms,
+            time_limit: Duration::from_millis(timeout_ms),
             timeout_message: message,
             on_timeout: RpcTimeout::Wait,
         }
@@ -1196,7 +1203,7 @@ impl RpcClient {
             method,
             params,
             on_progress,
-            timeout_ms,
+            time_limit,
             timeout_message,
             on_timeout,
         } = call;
@@ -1227,7 +1234,7 @@ impl RpcClient {
         } else {
             match self.transport.send(&Value::Object(message)) {
                 Err(error) => Err(RpcFailure::Error(error)),
-                Ok(()) => self.wait(id, &rx, timeout_ms, timeout_message, on_timeout, cancel),
+                Ok(()) => self.wait(id, &rx, time_limit, timeout_message, on_timeout, cancel),
             }
         };
         relock(&self.state.pending).remove(&id);
@@ -1239,12 +1246,12 @@ impl RpcClient {
         &self,
         id: i64,
         rx: &zc_rt::Mailbox<RpcReply>,
-        timeout_ms: u64,
+        time_limit: Duration,
         timeout_message: &str,
         on_timeout: RpcTimeout,
         cancel: &CancelToken,
     ) -> Result<Value, RpcFailure> {
-        match super::timeout::with_timeout(rx, timeout_ms, timeout_message, cancel) {
+        match super::timeout::with_time_limit(rx, time_limit, timeout_message, cancel) {
             Ok(RpcReply::Result(result)) => Ok(result),
             Ok(RpcReply::Error { code, message }) => {
                 Err(RpcFailure::Error(format!("MCP error {code}: {message}")))

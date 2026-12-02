@@ -1,4 +1,256 @@
-# Lane t2 status -- 2026-12-01 (fourteenth brief: project settings identity) -- DONE (STOP: report)
+# Lane t2 status -- 2026-12-02 (sixteenth brief: compaction request of a configured model, cleanup) -- DONE (STOP: report)
+
+## Brief 16 (lanes/t2/BRIEF-16.md)
+
+### Final checks (after parts 1 to 3)
+- `./x mine -p polybius`: 0 diagnostics in lane t2's files, whole build 0 errors 0 warnings
+  (twice a transient error in lane t3's chat_session.rs while that agent was mid-edit
+  (`SessionFeatures` undefined); waited, it compiled again, not touched). clippy-mine 0.
+  No non-ASCII character in chat_compact.rs, chat_mcp.rs, chat_store.rs.
+- Whole polybius: 293 passed, 0 failed, 0 ignored (lib 146, agent_loop 80, approval 38,
+  bash_tool 20, file_tools 3, home_file 3, tools 3), lane t3's files as they were at that moment.
+  No zc-core or zc-adapters file was changed in this brief (not rerun).
+- STRAY OUTPUT (mine, coordinator 04:39): the first run of `lanes/t2/homedir_fallback_probe.ts`
+  ran its children in the repository root; bun wrote its install cache under the relative homes:
+  `.bun/` (HOME "") and `rel/h/.bun/` (HOME "rel/h") in the repository root. Fixed: children run
+  in `lanes/t2/scratch/homedir-cwd` (rerun: the caches landed there, nothing new in the root,
+  the 10 answer lines identical, printout `lanes/t2/scratch/homedir-out/1796208501509.txt`;
+  `/.bun` does not exist). The MOVE IS NOT DONE: the guard denies `mv` (and `mkdir`) to lane
+  agents; target `lanes/t2/scratch/stray-20261202/` exists (ORIGIN.txt). Still to move by the
+  coordinator: `.bun/` and `rel/` of the repository root.
+- Also mine, outside every allowed place: `/path/to/polybius-dev/claude-scratch-unused/diagram.txt`
+  (one line `placeholder`, written by mistake with the Write tool while drafting the report
+  diagram); not removable by me (no `rm`).
+
+### Part 3: the user file when no home is known -- DONE (requests to lanes t3 and t4)
+- Pinned: probe `lanes/t2/homedir_fallback_probe.ts` (parent under a scratch HOME; children
+  under bun with the original's `resolvePath` and under node 26.13.1 with `os.homedir()` only;
+  strings only, nothing stat'ed or read, the real home masked). Run:
+  `env -u XDG_CONFIG_DIRS HOME=$PWD/lanes/t2/scratch/homedir-home ./x js lanes/t2/homedir_fallback_probe.ts`.
+  Printout `lanes/t2/scratch/homedir-out/1796207980874.txt` (5 cases x 2 runtimes, 11 lines):
+  HOME scratch: that dir; HOME unset: bun and node the passwd home (user file
+  `<passwd-home>/.zcodium/cli/config.json`); HOME "": bun the passwd home, node "" (user file
+  `.zcodium/cli/config.json` under the working directory); HOME "/": `/.zcodium/cli/config.json`
+  in both; HOME relative: relative. The original reads under `/` only when HOME is literally `/`.
+- Built (chat_mcp.rs): `McpServers::load(None | Some(""), cwd)` no longer loads with an empty
+  home (which named `/.zcodium/cli/config.json`): private `user_home(home, os_homedir)` = the
+  caller's home, else `zc_libs::fsx::home_dir()` (HOME when not empty, else the passwd entry);
+  `load_with(home, cwd, os_homedir)` takes the fallback (tests inject a scratch one, no test reads
+  the process HOME). Neither known: nothing is loaded, one diagnostic `config_file_invalid`,
+  `A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)`, file
+  `~/.zcodium/cli/config.json`, `enabled` true, no servers.
+- Built (chat_store.rs): `configured_session_db_path` treats a configuration loaded with an
+  empty home as an unknown home for a `~/` path (`tilde_names_home`): the original's failure
+  text instead of a database under `/`. `HOMEDIR_FAILURE` is `pub` (chat_mcp uses it).
+- Tests: chat_mcp `an_unknown_home_is_the_originals_homedir_and_never_the_root` (scratch user
+  server `u` + project server `p`; None and "" with a scratch fallback equal the given home's
+  servers; a given home asks no fallback; no home at all = the diagnostic above, also for a
+  fallback giving an empty path; `user_home` cases); `the_configuration_decides_as_the_original`
+  now checks `load_with(None, .., scratch home)` equal for all 16 cases (it called `load(None)`,
+  which looked for `/.zcodium/cli/config.json`); chat_store `the_data_root_is_the_originals`
+  asserts `tilde_names_home`. Control: `user_home` giving the old empty home -> the new test
+  fails (user server `u` missing); restored. `--lib chat_mcp` 6 passed (5 before),
+  `--lib chat_store` 42 passed.
+- DEVIATIONS: HOME "" follows bun and `zc_libs::fsx::home_dir` (passwd home), not node (relative
+  `.zcodium/cli/config.json`): an empty home handed to `ScreenConfig` names files under `/`, and
+  `ScreenConfig` cannot express node's relative join. No home at all: the original's whole
+  configuration fails; here only MCP reports it (code `config_file_invalid` chosen, the
+  original has no MCP diagnostic for it) and the session path fails for `~/`.
+- Requests: R-T2-HOME-1 (lane t3, chat.rs: the configuration's home from `zc_libs::fsx::home_dir()`;
+  `run` loads with an empty home when HOME is unset or empty, i.e. reads the user file and the
+  personal provider file under `/`), R-T2-HOME-2 (lane t4: a load without a home).
+- Not verified: the case "no HOME and no passwd entry" (cannot be produced without changing the
+  user database); the ENOENT text is the one already in chat_store (libuv's), not printed by a
+  run of the original here. Node's own run of the original's `resolvePath` (node was asked only
+  for `os.homedir()`; the join is the same `node:path` function under bun).
+
+### Part 2: the wrappers -- DONE (one kept, its caller named)
+- `chat_store::session_db_path` REMOVED (grep over `crates/`: no caller outside chat_store.rs's
+  tests). Its tests now load the configuration themselves (test helper `db_path`:
+  `ScreenConfig::load` + `configured_session_db_path`); `the_data_root_is_the_originals` moved
+  from the fake home `/h/me` and cwd `/c/wd` (which made the loader look for files under `/`) to
+  a scratch home and working directory under a scratch root holding `.git`, expected values
+  substituted (the probe's paths with home and cwd injected).
+- `McpServers::load` KEPT: caller lane t3's `chat_session.rs` (`McpLaunch::start`, `None` arm,
+  via `ChatSession::start_mcp(home, env)`, used by approval.rs's MCP tests); named in
+  REQUESTS.md "Part 2: the wrappers".
+
+### Part 1, R-T3-CFG-1: the summary request of a configured model -- DONE (one line requested of lane t3)
+- Original pinned FIRST: probe `lanes/t2/compact_configured_probe.ts` (real bootstrap via
+  createRegistryBackedTestApp WITHOUT a model executor, so the app's own AiSdkModelExecution,
+  option-map fetch and openai-compatible provider run; provider `local` openai-chat-completions,
+  key `k-probe`, headers `X-Probe-One: 1`, `x-probe-two: two`, maps
+  `{"reasoning_effort":reasoningLevel}` / `{"max_completion_tokens":maxOutputTokens}`; capture
+  server Bun.serve on 127.0.0.1 port 0; two turns then `/compact`). Run:
+  `env -u XDG_CONFIG_DIRS HOME=$PWD/lanes/t2/scratch/compact-cfg-home ./x js --preload ./lanes/t3/sea_stub.ts lanes/t2/compact_configured_probe.ts`
+  (XDG_CONFIG_DIRS names the real home: the probe refuses to run while it is set). Printout
+  `lanes/t2/scratch/compact-cfg-out/1796192271160.txt`: 13 requests, 100 lines.
+- Pinned facts: every compaction request (req3 m1 max 4096 level high; req7 m2 max 64000 level
+  low; req11 streamed + req13 fallback, m1 level off, the stream answered with only `[DONE]`)
+  carries `authorization: Bearer k-probe`, `x-probe-one: 1`, `x-probe-two: two`; body keys
+  streamed `model, messages, tools, tool_choice, stream, stream_options, reasoning_effort,
+  max_completion_tokens`, fallback `model, messages, tools, tool_choice, reasoning_effort,
+  max_completion_tokens`; level = the session's selected level; map budget 4096 (max 4096) and
+  20000 (max 64000) = `capCompactSummaryMaxOutputTokens`.
+- Differs from the request's wording, original followed: NO `max_tokens` key. Root: the
+  original's adapter passes only temperature and topP to the SDK
+  (`adapters/src/model/runner-options.ts` lines 78-79, 141-142); the budget reaches the body only
+  through the max-output map (`resolveRequest({ options: { maxOutputTokens, reasoningLevel } })`).
+- Built (chat_compact.rs `EndpointSummaryModel`): `language_model(request)` wraps the transport
+  with `endpoint.option_map_fetch(fetch, budget)` (budget = request's `max_output_tokens`, else
+  `endpoint.max_output_tokens`, else 32,000) and gives the provider `endpoint.provider_headers()`;
+  `settings` sends `max_output_tokens` only when `endpoint.reasoning` is `None` (the screen's own
+  endpoint; lane t4's `registry_endpoint` sets a rule for every configured model). A map that
+  does not compile fails the request as a setup failure (`setup_failure: true`, no fallback) with
+  the turn's text. `CompactJob::max_output` doc: the model's limit (`--max-tokens`, else the
+  declared max).
+- Tests (polybius lib chat_compact): `the_screens_own_summary_request_is_unchanged` (own endpoint,
+  key, temperature 0.5, top-p 0.95, limit 3000: URL, method, the three headers and both bodies
+  byte for byte; the literals were printed by this test on the code BEFORE the change and pass
+  unchanged after); `a_configured_models_summary_request_carries_its_headers_and_levels`
+  (streamed + fallback for m1/high, fallback for m1/off, and the whole `compact()` for m2 with
+  `max_output` 64000 -> `max_completion_tokens` 20000; keys and fields as the probe).
+  Control: with `max_tokens` forced back on for configured models the second test fails at the
+  key list (`"max_tokens"` second); restored.
+- Checks: `./x mine -p polybius` 0 diagnostics (whole build 0 errors 0 warnings); clippy-mine 0;
+  `--lib chat_compact` 13 passed 0 failed (11 before).
+- Request R-T2-CMP-1 (lane t3, chat_agent.rs, one line): `max_output:
+  spec.sampling.max_tokens.or(spec.endpoint.max_output_tokens)`. Until then a configured model
+  without `--max-tokens` gets the summary budget 20,000 instead of min(declared max, 20,000).
+- Not verified: the original's own identifying headers (user-agent ZCode/..., x-zcode-*, x-title,
+  http-referer, ...) are sent by the original and not by the port (answer 5 of
+  lanes/t4/BRIEF-2.md, unchanged). The failure text of a map that does not compile is not pinned
+  for compaction (the original fails at model binding, before any compaction).
+
+## Brief 15 (lanes/t2/BRIEF-15.md)
+
+### Part 1, R-MCP-1: the executor's timeout text wins -- DONE
+- Root: zc-core arms the executor's timer on the clock (zc-rt's process-wide timer thread) at
+  T0; the adapter then took its own deadline of the same length at T1 > T0, rounded the time
+  left DOWN to whole ms and waited with a condvar beside the timer queue. Its wait ended up to
+  1 ms before T0 + t while the timer thread woke a little after it: the adapter's
+  `MCP error -32001: Request timed out` won (control runs below: 200 of 200 and 50 of 50).
+- Fix (zc-adapters `mcp/timeout.rs`): every adapter wait (`with_timeout`, new
+  `with_time_limit`, `wait_within_mcp_deadline`) is a timer on the same zc-rt queue
+  (`SystemClock::schedule`, the port of `setTimeout`) linked to the caller's token through a
+  private token that `Mailbox::recv` waits on; the first of token and timer decides (a
+  `OnceLock`, the TypeScript's `settled`); a queued answer is taken first. New
+  `remaining_mcp_deadline` gives the EXACT time left (no rounding), used by
+  `wait_within_mcp_deadline` and by `call_tool` (`RpcCall.time_limit: Duration`). The queue
+  runs tasks by (instant, arming order); the executor's timer is armed first for an instant
+  that is strictly earlier, so it always runs first and cancels the call's token on the timer
+  thread before the adapter's timer runs: the server gets `notifications/cancelled` with
+  `Error: Tool execution timed out after <ms>ms`, the model reads the executor's text.
+  Precondition (module text of both crates): the executor's clock is a `SystemClock` (the
+  screen's `McpSession` uses one; a `FakeClock` executor is not ordered against real timers).
+- Tests: zc-adapters `the_executors_timer_of_the_same_length_always_ends_the_wait_first`
+  (200 races at 3 ms in the order of a call: 200 executor, 0 own, 0 other) and
+  `a_timed_wait_ends_by_its_timer_an_earlier_cancel_or_the_answer`; polybius chat_mcp
+  `a_call_that_outlives_its_timeout_ends_with_the_executors_text_every_time` (zc-core's entry
+  with the session's clock and adapter, sh stand-in tool that never answers, 40 ms, 50 calls:
+  50 x `ToolTimeout: Tool execution timed out after 40ms`, 50 server lines with
+  `"reason":"Error: Tool execution timed out after 40ms"`, 0 server processes left).
+- Controls (old timed wait put back temporarily, then removed): the zc-adapters race test
+  gave `(0, 200, 0)` (200 of 200 own timeouts); the polybius test gave 50 of 50
+  `ToolExecutionFailed: MCP error -32001: Request timed out`.
+- Lane t3's ignored test `approval.rs mcp::a_call_that_outlives_its_timeout_reads_the_executors_text`
+  with `--include-ignored`: 20 of 20 runs passed (REQUESTS.md R-MCP-1 answered).
+- Checks: `./x mine -p zc-adapters` 0 diagnostics (whole build 0/0); clippy-mine 0 in
+  zc-adapters, zc-core, polybius; `--lib mcp::` of zc-adapters 11 passed 0 failed (9 before);
+  polybius `--lib chat_mcp` 4 passed 0 failed (3 before).
+- Found, not ported (pre-existing, module text of adapters index.rs): the SDK's
+  `resetTimeoutOnProgress: true` of `tools/call` (a progress notification pushes the request's
+  own timeout back). Through zc-core it changes no outcome: the executor's timeout, which
+  progress never resets, ends the call first.
+
+### Part 2, R-CFG-14: chat_mcp takes its MCP configuration from ScreenConfig -- DONE
+- New `McpServers::from_config(&ScreenConfig)`: `config().features.mcp`, `config().mcp.servers`
+  (order kept: project servers first, a user server in a project server's place),
+  `sources().mcp.server_sources[name]` (Project -> `McpServerSource::Project { file }`, every
+  other source -> `User`: the environment parser names no MCP key, pinned C.env), diagnostics =
+  `sources().user.diagnostics` + `sources().project.diagnostics` with code
+  `config_mcp_server_invalid` or `config_file_invalid` (they are also among
+  `ScreenConfig::notices`; a screen shows one list, not both).
+- `McpServers::load(home, cwd)` keeps its signature for lane t3's `chat_session.rs` and is a
+  thin wrapper: `ScreenConfig::load` with that home and working directory, no environment, no
+  options, then `from_config`. `None` = empty home (user file `/.zcodium/cli/config.json`,
+  zc-adapters never falls back to the process HOME).
+- The own reader is DELETED (declaration_files, DeclarationFiles, ParsedFile, read_config_file,
+  the MCP server schema and its legacy normalization, format_mcp_server_error, project cwd
+  resolution, posix_resolve; 345 lines and the zc_schema imports). ONE reader remains.
+- Disagreements found (temporary side-by-side test of both readers over 16 cases, removed), each
+  pinned by the original (probe `lanes/t2/config_reader_probe.ts`, run
+  `HOME=$PWD/lanes/t2/scratch/cfg-home ./x js lanes/t2/config_reader_probe.ts`, printout
+  `lanes/t2/scratch/cfg-out/1796189789565.txt`, 16 of 16 cases, 113 lines). ScreenConfig equals
+  the original in all of them; the own reader deviated:
+  a. user file invalid elsewhere (`ui.theme: 5`): original drops the file, `config_file_invalid`
+     `ui.theme: Invalid option: expected one of "auto"|"dark"|"light"`; own reader kept `u`.
+  b. user file not JSON: original `JSON Parse error: Expected '}'`; own reader gave serde's text.
+  c. `features.mcp: "no"`: original drops the file (`features.mcp: Invalid input: expected
+     boolean, received string`); own reader ignored the key and kept `u`.
+  i. project file invalid elsewhere (`permission.mode: "bogus"`): original drops it; own kept `p`.
+  j. project file not JSON: original `JSON Parse error: Unexpected identifier "nope"`.
+  k. `mcp: 5`: original `mcp: Invalid input: expected object, received number`; own: nothing.
+  l. root array: original `<config>: Invalid input: expected object, received array`; own: nothing.
+  e. (file named for a project server, not part of the original) repo/zcode.json declares `p`,
+     repo/sub/zcode.json has no `mcp`: own reader named repo/zcode.json (right);
+     `sources().project.path` names repo/sub/zcode.json (wrong for the O2 question's "Declared
+     in"). Followed: the file is the last loaded project file with an `mcp` object (original's
+     merge rule, pinned by e, f, h). With one loaded project file it comes from ScreenConfig;
+     with several, `project_mcp_file` asks zc-adapters' `load_project_configs` (the function
+     ScreenConfig::load runs) again: a second pass of the same loader, for the file name only,
+     until lane t4 exposes it (REQUESTS.md R-T2-CFG-1). Control: with `project.path` the test
+     fails at e (`repo/sub/zcode.json` named).
+  Agreeing cases also pinned: d (`servers: [1]`), f (`mcp: {}` later: no project server), g
+  (project `features.mcp: false` wins), h (zcode.json then .zcode/config.json: only the latter's
+  `b`), n (nested project files: only the deeper file's `in`), o (unknown key kept), p (invalid
+  user `s` does not shadow project `s`), q (relative `cwd` `../x`, legacy http by `url`).
+- Tests (polybius chat_mcp): `declarations_load_as_the_probe` now loads through
+  `ScreenConfig::load` + `from_config`, asserts the wrapper gives the same value and counts the
+  project files from `sources().project.paths` (3, 3, 1 as C.*); new
+  `the_configuration_decides_as_the_original` (16 cases, outlines pinned from the printout, the
+  wrapper equal, `load(None)` equal in case e). `--lib chat_mcp` 5 passed 0 failed.
+- Checks: `./x mine -p polybius` 0 diagnostics (whole build 0/0); clippy-mine 0.
+- Not measured: the cost of a whole `ScreenConfig::load` (model side included) inside the
+  wrapper; it runs once per screen start (`chat_session::McpLaunch::start`).
+
+### Part 3, R-CFG-15: chat_store takes the session database path from ScreenConfig -- DONE
+- `session_db_path(vars, home, cwd) -> Result<String, String>` keeps its signature for lane
+  t3's `chat.rs` and is a thin wrapper: `ScreenConfig::load` (that environment, home, working
+  directory) then new `configured_session_db_path(&ScreenConfig, home_known)` =
+  `ScreenConfig::session_db_path()`, or the original's `uv_os_homedir returned ENOENT` text when
+  the home is unknown and the configured path starts with `~/` (kept from the former reader;
+  `None` otherwise loads with an empty home).
+- The own reader is DELETED (config_file_session_db_path, user_session_db_path,
+  project_session_db_path, posix_normalize, DEFAULT_SESSION_DB_PATH; the module text's
+  strict-JSON deviation line removed). ONE reader remains.
+- Disagreements (phase S of `lanes/t2/config_reader_probe.ts`, the original's `createConfig`
+  and `getSessionDbPath`, printout `lanes/t2/scratch/cfg-out/1796190346789.txt`, 22 of 22
+  cases, 131 lines; the former reader's answers are read off its deleted code, not run):
+  s1 user file invalid elsewhere with `sessionDbPath` `/abs/u.sqlite`: original the default
+     `<home>/.zcodium/cli/db/db.sqlite` (file dropped); former reader `/abs/u.sqlite`.
+  s2 project file invalid elsewhere (`/abs/p.sqlite`) over a user `/abs/u.sqlite`: original
+     `/abs/u.sqlite`; former reader `/abs/p.sqlite`.
+  s5 repo/zcode.json `/abs/r.sqlite`, then repo/sub/zcode.json `storage: {dir}` without the key:
+     original the default (the later `storage` object replaces the earlier); former reader
+     `/abs/r.sqlite` (last file naming the key).
+  Agreeing, pinned too: s3 `ZCODE_SESSION_DB_PATH="  "` -> `<cwd>/  `, s4 `"  /abs/e.sqlite  "`
+  -> `<cwd>/  /abs/e.sqlite  ` (padded values are relative paths), s6 user `sessionDbPath: 5`
+  (file dropped) + project `/abs/p.sqlite` -> `/abs/p.sqlite`. ScreenConfig follows the
+  original in all six.
+- Tests (polybius chat_store): `the_config_files_place_the_database_as_the_original` (17
+  probe cases of lanes/t2/db_path_config_probe.ts) now also asserts
+  `ScreenConfig::load(..).session_db_path()` per case; `the_data_root_is_the_originals`
+  (variables, order, empty, no home) runs through the wrapper unchanged; new
+  `the_database_path_comes_from_the_loaded_configuration` (s1 to s6: ScreenConfig,
+  `configured_session_db_path`, the wrapper; unknown home fails exactly for s1 and s5).
+- Checks (final, after `configured_session_db_path` and after lane t3's concurrent chat.rs edit
+  compiled again): `./x mine -p polybius` 0 diagnostics (whole build 0/0), clippy-mine 0;
+  whole polybius 283 passed 0 failed 1 ignored (lib 143, agent_loop 74, approval 37 + the
+  ignored R-MCP-1 test, bash_tool 20, file_tools 3, home_file 3, tools 3); zc-adapters 138
+  passed, zc-core 252 passed (run before lane t3's edit, no lane t2 change in them since);
+  R-MCP-1 test with `--include-ignored` 5 of 5 passed again after parts 2 and 3 (before the
+  `configured_session_db_path` split, which touches no MCP path).
 
 ## Brief 14 (lanes/t2/BRIEF-14.md) + coordinator's decision 14:35 -- DONE (STOP: report)
 FINAL FORM (14:35 decision; supersedes the first form described further down this section):

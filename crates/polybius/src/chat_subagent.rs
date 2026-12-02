@@ -1,6 +1,6 @@
-//! `chat_subagent`: the screen's subagents, what the Agent tool starts. Stages 1 and 2 of the
+//! `chat_subagent`: the screen's subagents, what the Agent tool starts. Stages 1 to 4 of the
 //! Agent design (lanes/t3/STATUS.md): foreground and background subagents of the two built-in
-//! profiles.
+//! profiles and of the user's and the project's Markdown profiles.
 //!
 //! The screen has no ported `AgentRuntime`, so a child is one more run of the screen's turn loop
 //! (`chat_agent::run_child_turn`) over a child session ([`ChatSession::child`]) and a child tool
@@ -46,9 +46,13 @@
 //! running they are denied with the CLI's text `No interactive approval handler configured for
 //! <tool>` (the coordinator's D2; lanes/t3/background_agent_probe.ts).
 //!
-//! The child's events never reach the screen's transcript (ZCodium keeps child events out of the
-//! main session's view); the screen sees [`SubagentChange`]s for its sidebar section
-//! `Subagents (n)` (a background child counts as running until it ends).
+//! The child's events never reach the screen's main transcript (ZCodium keeps child events out of
+//! the main session's view); the screen sees [`SubagentChange`]s for its sidebar section
+//! `Subagents (n)` (a background child counts as running until it ends) and, for the read-only
+//! child view (BRIEF-19), every run's prompt ([`SubagentChange::Prompt`]) and every event of the
+//! child's turn ([`SubagentChange::Event`], forwarded by the run's relay thread [`RELAY_THREAD`]
+//! while the turn runs, joined right after it), which the screen keeps per child
+//! (`Conversation::child_transcripts`).
 //!
 //! SendMessage (stage 3, the runner's `sendMessageToLocalAgent`): a running child's task carries
 //! its message sink ([`CoordinatorInbox`] behind zc-core's `createSubagentMessageSink`), so the
@@ -60,10 +64,28 @@
 //! file of its first run. Unknown targets, a cancelled call and an unavailable profile answer
 //! with the original's texts (zc-core `subagent::runner`).
 //!
-//! Not built (named, with the reason): RespondToCoordinator (stage 3, part 2); a resumed child
-//! from a saved session (the screen keeps ended children only for its run, until lane t2's
-//! child-session API is wired); the child's own view, Markdown profiles from `.zcode/agents` and a
-//! per-profile model (stage 4); the idle watchdog (600 s without model activity); the
+//! Profiles (stage 4, BRIEF-17): the session's agent types are the built-ins and the Markdown
+//! profiles its last load found ([`ChatSession::agent_definitions`]; zc-core's
+//! `load_zcode_agent_profiles` over `<storage>/agents` and `<cwd>/.zcode/agents`, loaded at the
+//! start and at `/new`, `/clear`, `/resume`, `/fork`). A profile decides its child's prompt (its
+//! body), tools (`resolveAllowedTools` + `resolveSubagentToolAllowlist`: no list, an empty list
+//! or `*` inherit), permission mode (`resolveSubagentPermissionMode`), skills (the filtered skill
+//! port and listing), instructions (`injectAgentsMd`), background launch and model (without
+//! providers in the configuration: the profile's model id on the screen's endpoint, its level not
+//! sent). A child's first reminders follow its prompt
+//! (`TurnInput::CoordinatorInput`). R-CFG-12 (BRIEF-22): when the loaded configuration declares
+//! providers, a profile's `provider/model` and `thoughtLevel` are checked against its registry as
+//! the original command line program checks them (it passes no selection resolver: the model
+//! factory's `validateSelection`, [`registry_selection_endpoint`]) and the child runs on that
+//! model's endpoint; a refused selection fails the child's turn with the original's text before
+//! any request. Not ported: plugin agents (no plugins), added directories (no
+//! `--add-dir`), persistent agent memory (`memory`), a profile's MCP server list (`mcpServers`:
+//! the child borrows every parent MCP tool its tools allow), `maxTurns` (no reader in the
+//! original).
+//!
+//! Not built (named, with the reason): a resumed child from a saved session (the screen keeps
+//! ended children only for its run, until lane t2's child-session API is wired); the idle
+//! watchdog (600 s without model activity); the
 //! `metadata.json` file beside the output file and a foreground child's output files (no reader
 //! on this screen); moving a running foreground child to the background (`backgroundTask`: the
 //! CLI never sets `autoBackgroundMs` and the screen has no key for it).
@@ -88,7 +110,9 @@ use zc_aisdk::fetch::SharedFetch;
 use zc_aisdk::prompt::ModelMessage;
 use zc_contracts::interfaces::context_source_port::ResolvedUserInstructions;
 use zc_contracts::interfaces::coordinator_response_port::CoordinatorResponsePort;
-use zc_contracts::interfaces::session_port::{PortError, TurnSteerRejectReason, TurnSteerResult};
+use zc_contracts::interfaces::session_port::{
+    CollaborationMode, PortError, TurnSteerRejectReason, TurnSteerResult,
+};
 use zc_contracts::interfaces::shared::create_session_id;
 use zc_contracts::interfaces::subagent_port::{
     SubagentLaunchOptions, SubagentLaunchRequest, SubagentOptionalMethod, SubagentPort,
@@ -100,6 +124,13 @@ use zc_contracts::tools::agent::{AgentOutput, AgentTextContentBlock};
 use zc_contracts::tools::respond_to_coordinator::RESPOND_TO_COORDINATOR_TOOL_NAME;
 use zc_contracts::tracing::tracer::TraceContext;
 use zc_core::context::types::ContextModel;
+use zc_core::runtime::helpers::subagent_selection::{
+    SubagentSelectionInput, resolve_subagent_selection,
+};
+use zc_core::runtime::methods::subagent::{
+    FilteredSkillPort, resolve_subagent_execution_state, resolve_subagent_permission_mode,
+    resolve_subagent_tool_allowlist,
+};
 use zc_core::runtime::methods::subagent_messages::{SubagentMessageText, format_subagent_message};
 use zc_core::runtime_task::registry::{
     RuntimeTaskPendingMessage, RuntimeTaskRegistry, RuntimeTaskSnapshot, RuntimeTaskType,
@@ -111,7 +142,7 @@ use zc_core::subagent::context_builder::{
 use zc_core::subagent::coordinator_response::{
     CreateCoordinatorResponsePortOptions, create_coordinator_response_port,
 };
-use zc_core::subagent::definitions::{GetAgentDefinitions, create_agent_definitions_reader};
+use zc_core::subagent::definitions::GetAgentDefinitions;
 use zc_core::subagent::explore::{ExploreAgentPromptOptions, build_explore_agent_prompt};
 use zc_core::subagent::explore_tools::build_explore_allowed_tools;
 use zc_core::subagent::interaction_origin::SubagentInteractionOriginContext;
@@ -119,21 +150,25 @@ use zc_core::subagent::message_steering::{
     SteerableRuntime, SubagentSteerInput, create_subagent_message_sink,
 };
 use zc_core::subagent::profile::{AgentProfile, is_built_in_explore_agent_profile};
+use zc_core::subagent::runner::resolve_allowed_tools;
 use zc_core::subagent::runner::{
     create_runtime_task_pending_message, create_send_message_failure, create_send_message_success,
     missing_child_session_text, no_local_agent_task_text, profile_unavailable_text,
     send_message_aborted_text,
 };
-use zc_core::subagent::tool_policy::filter_subagent_child_tool_names;
 use zc_core::system_reminder::incoming_message::format_incoming_message;
 use zc_core::system_reminder::source::sanitize_system_reminder_body;
 use zc_core::tool::compat::AGENT_TOOL_NAME;
+use zc_provider::config::provider_config::ProviderApiType;
+use zc_provider::registry::{ModelSelectionValidation, validate_model_selection_options};
 use zc_rt::registry::Handle;
-use zc_rt::{CancelReason, CancelToken, Sender, mailbox};
+use zc_rt::{CancelReason, CancelToken, Mailbox, Sender, mailbox};
+use zc_shared::model_selection::ModelSelection;
 
 use crate::chat_agent::{TurnSpec, run_child_turn};
 use crate::chat_approval::{ScreenPrompter, wall_ms};
 use crate::chat_client::{Delta, Endpoint, NetEvent, Sampling, TurnEnd};
+use crate::chat_config::{ScreenConfig, ScreenEndpoint};
 use crate::chat_parts::{PartKind, PartList};
 use crate::chat_session::{ChatSession, PROVIDER_ID, prefix_messages, user_message};
 use crate::chat_state::Conversation;
@@ -171,6 +206,8 @@ pub enum SubagentRowStatus {
     Failed,
     /// Escape stopped it.
     Cancelled,
+    /// A saved child whose run left no outcome (the screen ended while it ran).
+    Lost,
 }
 
 /// One subagent as the sidebar lists it.
@@ -187,7 +224,7 @@ pub struct SubagentRow {
 }
 
 /// What the screen hears of its subagents.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum SubagentChange {
     /// A child started.
     Started(SubagentRow),
@@ -198,6 +235,80 @@ pub enum SubagentChange {
         /// How.
         status: SubagentRowStatus,
     },
+    /// A run of a child begins (a fresh launch and a resume alike): its prompt opens a turn of
+    /// the child's transcript on the screen (`Conversation::child_transcripts`, the child view).
+    Prompt {
+        /// The agent id.
+        agent_id: String,
+        /// The run's prompt (a resume's: the coordinator's message).
+        prompt: String,
+    },
+    /// One event of a child's turn as its turn loop posted it, forwarded by the run's relay
+    /// thread ([`RELAY_THREAD`]); the screen applies it to the child's transcript.
+    Event {
+        /// The agent id.
+        agent_id: String,
+        /// The child's event (its turn number is the parent's; the screen renumbers it).
+        event: Box<NetEvent>,
+    },
+}
+
+/// The name of a child run's relay thread (followed by a space and the agent id): it forwards
+/// every event of the child's turn to the screen as [`SubagentChange::Event`] and sums the
+/// usage the endpoint reported per request. It ends right after the child's turn returns.
+pub const RELAY_THREAD: &str = "polybius-subagent-relay";
+
+/// The relay of one child run (see [`RELAY_THREAD`]).
+struct Relay {
+    stop: CancelToken,
+    handle: Handle<Option<i64>>,
+}
+
+impl Relay {
+    /// Starts the relay of `agent_id` over the child turn's mailbox `rx`.
+    fn start(host: &SubagentHost, agent_id: &str, rx: Mailbox<NetEvent>) -> Relay {
+        let stop = CancelToken::new();
+        let token = stop.clone();
+        let screen = host.tx.clone();
+        let turn = host.turn;
+        let agent_id = agent_id.to_string();
+        let name = format!("{RELAY_THREAD} {agent_id}");
+        let handle = zc_rt::registry::spawn(&name, move || {
+            let mut total_tokens: Option<i64> = None;
+            // Queued events come before the stop's `Cancelled`: nothing of the turn is lost.
+            while let Ok(event) = rx.recv(&token) {
+                if let NetEvent::Delta {
+                    delta:
+                        Delta::Usage {
+                            prompt_tokens,
+                            completion_tokens,
+                        },
+                    ..
+                } = &event
+                {
+                    let tokens =
+                        i64::try_from(prompt_tokens + completion_tokens).unwrap_or(i64::MAX);
+                    total_tokens = Some(total_tokens.unwrap_or(0).saturating_add(tokens));
+                }
+                let _ = screen.send(NetEvent::Subagent {
+                    turn,
+                    change: SubagentChange::Event {
+                        agent_id: agent_id.clone(),
+                        event: Box::new(event),
+                    },
+                });
+            }
+            total_tokens
+        });
+        Relay { stop, handle }
+    }
+
+    /// Ends the relay once the child's turn has returned (every event it posted is forwarded
+    /// first) and returns the tokens it summed (`aggregateModelUsage`).
+    fn finish(self) -> Option<i64> {
+        self.stop.cancel(CancelReason::Shutdown);
+        self.handle.join().unwrap_or(None)
+    }
 }
 
 /// What a launch needs from the parent's turn.
@@ -750,6 +861,12 @@ fn run_child(
         child.read_file_state = earlier.session.read_file_state.clone();
         child.reminder_history = earlier.session.reminder_history.clone();
     }
+    // BRIEF-17: what the profile decides for a new and a resumed child alike: its permission
+    // mode, its skills, its model.
+    apply_profile_mode(&host.session, &child, profile);
+    restrict_child_skills(&mut child, profile);
+    let target = child_target(host, profile);
+    let model = target.model.clone();
     let mut tools = ChatTools::new(child.clone());
     // R26: the parent's MCP tools, borrowed (`resolveSubagentToolAllowlist`: a profile that
     // inherits the available tools gets them all, a profile with its own list only those it
@@ -765,7 +882,7 @@ fn run_child(
     // then its turns through the turn loop's recorder like any session's. A failed write is
     // the parent's store notice.
     if let Some(store) = &child.store {
-        let facts = child.facts(&host.model, tools.names());
+        let facts = child.facts(&model, tools.names());
         if let Err(text) = store.begin_child_session(
             &facts,
             &request.session_id,
@@ -822,7 +939,7 @@ fn run_child(
         None => child_request(
             &child,
             profile,
-            &host.model,
+            &model,
             host.instructions.as_ref(),
             &request.prompt,
         ),
@@ -848,19 +965,31 @@ fn run_child(
         messages.len().saturating_sub(1)
     };
     tools.set_prefix_len(prefix_len);
+    // BRIEF-19: the run's prompt opens a turn of the child's transcript on the screen, then the
+    // relay forwards the turn's events to it while the turn runs.
+    post_change(
+        host,
+        SubagentChange::Prompt {
+            agent_id: agent_id.to_string(),
+            prompt: request.prompt.clone(),
+        },
+    );
     let (tx, rx) = mailbox();
+    let relay = Relay::start(host, agent_id, rx);
     let (end, record) = run_child_turn(TurnSpec {
         turn: host.turn,
-        endpoint: host.endpoint.clone(),
-        model: host.model.clone(),
+        endpoint: target.endpoint,
+        model,
         sampling: host.sampling.clone(),
-        live_stats: host.live_stats,
+        live_stats: target.live_stats,
         messages: messages.clone(),
         tools,
         fetch: host.fetch.clone(),
         cancel: cancel.clone(),
         tx,
     });
+    // The child's usage is what the endpoint reported per request.
+    let total_tokens = relay.finish();
     // A message taken after the last request (Escape, a failure) reaches no request.
     child.coordinator_inbox.close();
     // Kept before the task is marked ended, so that a SendMessage that sees the end finds it.
@@ -871,23 +1000,6 @@ fn run_child(
             conversation: conversation_after(&messages, &record),
         },
     );
-    // The child's events stay out of the transcript; its usage is what the endpoint reported
-    // per request (`aggregateModelUsage`).
-    let mut total_tokens: Option<i64> = None;
-    while let Some(event) = rx.try_recv() {
-        if let NetEvent::Delta {
-            delta:
-                Delta::Usage {
-                    prompt_tokens,
-                    completion_tokens,
-                },
-            ..
-        } = event
-        {
-            let tokens = i64::try_from(prompt_tokens + completion_tokens).unwrap_or(i64::MAX);
-            total_tokens = Some(total_tokens.unwrap_or(0).saturating_add(tokens));
-        }
-    }
     let total_duration_ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
     if end == TurnEnd::Stopped {
         child
@@ -944,11 +1056,13 @@ pub struct ScreenSubagentPort {
 }
 
 impl ScreenSubagentPort {
-    /// The port of one parent turn, with the two built-in profiles.
+    /// The port of one parent turn, with the session's agent types (the built-ins and the
+    /// profiles its last load found, BRIEF-17).
     pub fn new(host: SubagentHost) -> ScreenSubagentPort {
+        let snapshot = host.session.agent_definitions();
         ScreenSubagentPort {
             host,
-            definitions: create_agent_definitions_reader(&[], None),
+            definitions: Arc::new(move || snapshot.clone()),
         }
     }
 
@@ -1602,21 +1716,30 @@ fn normalize_agent_type_for_match(agent_type: &str) -> Option<String> {
 /// The tools a child of `profile` is offered: the parent's, without the subagent tools, Explore's
 /// allowed tools for the built-in Explore, the profile's list when it names one, and never the
 /// plan tools or the profile's disallowed tools.
+///
+/// The runner's `resolveAllowedTools` then the runtime's `resolveSubagentToolAllowlist`: no list,
+/// an empty list (`tools: []`) or `*` inherit every parent tool; a list keeps the parent's tools
+/// it names, in the parent's offer order (lanes/t3/profile_probe.ts `C.reviewer.tools`); a
+/// profile with skills also gets `Skill`.
 pub fn child_tool_names(parent_tool_names: &[String], profile: &AgentProfile) -> Vec<String> {
-    let mut names: Vec<String> = parent_tool_names
+    let available: Vec<String> = parent_tool_names
         .iter()
         .filter(|name| !CHILD_WITHOUT_SUBAGENT_TOOLS.contains(&name.as_str()))
         .cloned()
         .collect();
-    if is_built_in_explore_agent_profile(profile) {
-        let allowed = build_explore_allowed_tools(Some(EMBEDDED_SEARCH_BRANCH_ENABLED));
-        names.retain(|name| allowed.contains(&name.as_str()));
-    } else if let Some(tools) = &profile.tools
-        && !tools.iter().any(|tool| tool == "*")
-    {
-        names.retain(|name| tools.contains(name));
-    }
-    let mut names = filter_subagent_child_tool_names(&names, profile.disallowed_tools.as_deref());
+    let allowed = resolve_allowed_tools(
+        profile,
+        build_explore_allowed_tools(Some(EMBEDDED_SEARCH_BRANCH_ENABLED)),
+    );
+    let allowlist = resolve_subagent_tool_allowlist(
+        &available,
+        &allowed,
+        profile.disallowed_tools.as_deref().unwrap_or_default(),
+    );
+    let mut names: Vec<String> = available
+        .into_iter()
+        .filter(|name| allowlist.contains(name))
+        .collect();
     // The child's control tool, whatever the profile allows (`appendChildControlTool`,
     // `appendCoordinatorResponseTool`).
     if !names
@@ -1626,6 +1749,178 @@ pub fn child_tool_names(parent_tool_names: &[String], profile: &AgentProfile) ->
         names.push(RESPOND_TO_COORDINATOR_TOOL_NAME.to_string());
     }
     names
+}
+
+/// The child's permission mode when its profile declares one (`resolveSubagentPermissionMode`
+/// over the parent's mode, `plan` while the parent's plan mode is on; a plan child keeps the
+/// parent's base mode with plan mode on). Without a declaration the child keeps the copy of
+/// the parent's mode it was made with (the same state). A project profile's declaration was
+/// removed by the parser.
+fn apply_profile_mode(parent: &ChatSession, child: &ChatSession, profile: &AgentProfile) {
+    if profile.permission_mode.is_none() {
+        return;
+    }
+    let mode = parent.mode();
+    let parent_mode = if mode.plan_on() {
+        CollaborationMode::Plan
+    } else {
+        mode.mode
+    };
+    let child_mode = resolve_subagent_permission_mode(
+        Some(parent_mode),
+        profile.permission_mode,
+        profile.permission_mode_restrict_only == Some(true),
+    );
+    let (base, plan) = resolve_subagent_execution_state(child_mode, Some(mode.mode));
+    child.restore_mode(base, plan);
+}
+
+/// A profile that names skills (`resolveSubagentSkillPort`): the child's skill port and its
+/// listing keep only those skills.
+fn restrict_child_skills(child: &mut ChatSession, profile: &AgentProfile) {
+    let Some(names) = profile.skills.as_deref().filter(|names| !names.is_empty()) else {
+        return;
+    };
+    let Some(skills) = child.skills.clone() else {
+        return;
+    };
+    let filtered = FilteredSkillPort::new(skills, Some(names));
+    if let Some(outcome) = &mut child.skill_outcome {
+        outcome
+            .skills
+            .retain(|skill| filtered.is_allowed_skill(skill));
+        outcome.total_discovered = outcome.skills.len() as i64;
+    }
+    child.skills = Some(Arc::new(filtered));
+}
+
+/// Where a child's requests go and with which model.
+struct ChildTarget {
+    /// The endpoint (a refused one fails the child's turn before any request).
+    endpoint: Endpoint,
+    /// The model id the requests name.
+    model: String,
+    /// Ask a llama.cpp server for live statistics (the parent's server only).
+    live_stats: bool,
+}
+
+/// The endpoint and model of a child (`resolveSubagentSelection` as the original command line
+/// program calls it, without a selection resolver, then its model factory): a profile without a
+/// model inherits the parent's endpoint and model (with the parent's level). R-CFG-12: when the
+/// session's configuration declares providers, a profile's `provider/model` (with its
+/// `thoughtLevel`) is checked by [`registry_selection_endpoint`] and the child runs on that
+/// model's endpoint with the parent's network settings, or fails before any request with the
+/// original's text. Without declared providers its model id goes to the screen's endpoint, as
+/// before the configuration was read.
+fn child_target(host: &SubagentHost, profile: &AgentProfile) -> ChildTarget {
+    let inherited = ChildTarget {
+        endpoint: host.endpoint.clone(),
+        model: host.model.clone(),
+        live_stats: host.live_stats,
+    };
+    let parent = ModelSelection {
+        provider_id: host.endpoint.provider_id.clone(),
+        model_id: host.model.clone(),
+        options: None,
+    };
+    // Without a resolver a selection is always found (the parent's model is always set).
+    let Ok(chosen) = resolve_subagent_selection(SubagentSelectionInput {
+        profile_selection: profile.model_selection.as_ref(),
+        parent_selection: Some(&parent),
+        ..SubagentSelectionInput::default()
+    }) else {
+        return inherited;
+    };
+    if !chosen.has_concrete_model {
+        return inherited;
+    }
+    let configured = host
+        .session
+        .config
+        .as_ref()
+        .filter(|config| !config.registry_models().is_empty());
+    let Some(config) = configured else {
+        return ChildTarget {
+            model: chosen.selection.model_id,
+            ..inherited
+        };
+    };
+    let selection = &chosen.selection;
+    match registry_selection_endpoint(config, selection) {
+        Ok(endpoint) if endpoint.provider_id == PROVIDER_ID => ChildTarget {
+            model: selection.model_id.clone(),
+            ..inherited
+        },
+        Ok(endpoint) => ChildTarget {
+            endpoint: Endpoint {
+                network: host.endpoint.network.clone(),
+                ..Endpoint::configured(&endpoint)
+            },
+            model: selection.model_id.clone(),
+            live_stats: false,
+        },
+        Err(text) => ChildTarget {
+            endpoint: Endpoint {
+                network: host.endpoint.network.clone(),
+                ..Endpoint::refused(&text)
+            },
+            model: selection.model_id.clone(),
+            live_stats: false,
+        },
+    }
+}
+
+/// The endpoint of `selection` in the configuration's registry, checked as the original command
+/// line program checks a model before it makes it (`registry.validateSelection` and
+/// `createRegistrySelectionProtocolError`, bootstrap/src/app/provider-registry-selection.ts;
+/// pinned by lanes/t3/subagent_provider_probe.ts): the provider, the model, then the reasoning
+/// level against the levels the model publishes. The provider `polybius` is the screen's own
+/// endpoint when no registry provider has that id (any model id, no level). A model of an API
+/// format the screen does not speak (it speaks chat completions only) fails with the screen's
+/// own notice text.
+pub fn registry_selection_endpoint(
+    config: &ScreenConfig,
+    selection: &ModelSelection,
+) -> Result<ScreenEndpoint, String> {
+    let (provider, model) = (&selection.provider_id, &selection.model_id);
+    let missing = "Provider Registry \u{4e2d}\u{4e0d}\u{5b58}\u{5728}";
+    let registry = config.registry_models();
+    let Some((_, models)) = registry.iter().find(|(id, _)| id == provider) else {
+        if provider == PROVIDER_ID
+            && let Some(own) = config.endpoint_for(selection)
+        {
+            return Ok(own);
+        }
+        return Err(format!("{missing} Provider: {provider}"));
+    };
+    let endpoint = models
+        .contains(model)
+        .then(|| config.endpoint_for(selection))
+        .flatten()
+        .ok_or_else(|| format!("{missing} Model: {provider}/{model}"))?;
+    let levels = endpoint
+        .reasoning
+        .as_ref()
+        .map(|rule| rule.levels.clone())
+        .unwrap_or_default();
+    match validate_model_selection_options(&levels, selection) {
+        ModelSelectionValidation::ReasoningLevelMissing { .. } => Err(format!(
+            "Reasoning level is required for {provider}/{model}"
+        )),
+        ModelSelectionValidation::ReasoningLevelNotSupported {
+            reasoning_level, ..
+        } => Err(format!(
+            "Reasoning effort \"{reasoning_level}\" is not supported by {provider}/{model}"
+        )),
+        _ if endpoint.api_type != ProviderApiType::OpenaiChatCompletions => Err(format!(
+            "{provider}: {} is not spoken by this screen yet",
+            serde_json::to_value(endpoint.api_type)
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_string))
+                .unwrap_or_default()
+        )),
+        _ => Ok(endpoint),
+    }
 }
 
 /// The child's first request: the subagent context of `profile` in `child`, then the prompt.

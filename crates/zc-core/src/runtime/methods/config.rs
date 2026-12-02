@@ -1,1 +1,1260 @@
-//! Port of `apps/zcode-cli/packages/core/src/runtime/methods/config.ts` (295 lines). Not yet ported.
+//! Port of `apps/zcode-cli/packages/core/src/runtime/methods/config.ts` (295 lines): the
+//! runtime's configuration methods. Lane t4, BRIEF-4 part 2.
+//!
+//! The runtime the original's functions take as `this` (`AgentRuntimeInternal`,
+//! `runtime/internal.ts`) is not ported yet (`runtime/internal.rs` and `runtime/types.rs` are
+//! skeletons). As `compact_active.rs` does, each method with logic of its own is a free function
+//! over a small host trait that names exactly the runtime members it reads and writes; the
+//! original's callees that are not ported yet are host methods too, each named with its file:
+//! - [`update_config`], [`get_mode`], [`get_plan_enabled`] ([`ConfigUpdateHost`]: the config's
+//!   `mode`, `planEnabled`, `language`, `outputStyle`; `needsPlanModeExitReminder`; whether a turn
+//!   is active; `rebuildContextPrefix`, `runtime/methods/context-refresh.ts`). The execution state
+//!   is `zc_shared::execution_state::resolve_execution_state` (legacy `"plan"`, unknown modes).
+//! - [`get_active_turn_info`] ([`ActiveTurnSource`]).
+//! - [`get_tools`], [`invalidate_tool_cache`] ([`RuntimeToolsHost`]: the tool cache, the
+//!   registry's contracts; `filterEmbeddedSearchRuntimeVisibleTools`,
+//!   `runtime/methods/embedded-search-branch.ts`; `resolveToolSearchMode`,
+//!   `tool/search/exposure.ts`; `projectToolModelContract`, `tool/model-contract.ts`). The
+//!   provider order is the ported `tool::provider_visible_order`.
+//! - [`notify_external_child_session_event`] ([`ChildEventHost`]: `notifyEventSinks`, notify
+//!   only, never append; `mirrorSubagentInteractionEvent`, `subagent/tool-event-mirror.ts`).
+//! - [`get_context_builder`] ([`ContextBuilderHost`]).
+//! - [`get_pending_permission_requests`] ([`PermissionBrokerView`]).
+//!
+//! The rest of the file has no logic of its own: plain members of the runtime (`getToolRegistry`,
+//! `getToolExecutor`, `getSessionEventStore`, `getSessionId`, `getProjection` =
+//! `rebuildProjection`, `subscribeEvents` = add to the sink set and return its removal,
+//! `setWorkingDirectory`, `getSessionModelSelection` / `setSessionModelSelection` = a clone of
+//! the stored selection, clearing allowed) and one-line delegations to files that are not ported
+//! (`setExecutionState` -> `applyRuntimeExecutionState`, `runtime/execution-state.ts`;
+//! `initializeSessionShellEnvironmentIfNeeded`, `getSessionShellSelection` ->
+//! `runtime/methods/session-shell-environment.ts`; `ensureSessionPersistedForExternalActivity`
+//! -> `ensureSessionPersisted` with the root trace by default; `createChildClientPorts` ->
+//! `deriveChildClientPorts` with `parentSessionId` = the runtime's session id,
+//! `runtime/helpers/child-client-ports.ts`; `getProjectId` -> `projectIdFromDirectory(
+//! workspaceRoot)`, `runtime/helpers/project.ts`, whose pinned port today is lane t2's
+//! `polybius::chat_store::project_id_from_directory`). They become members of the runtime when
+//! `internal.rs` is ported.
+//!
+//! Differences from the TypeScript: the methods block instead of returning promises; the config
+//! fields are typed ([`RuntimeConfigFields`]): a key written with `undefined` (the original's
+//! `outputStyle: undefined`) is an absent value here, which reads the same; the original's
+//! `getPendingPermissionRequests` without a broker dies on the engine's `TypeError`, which is the
+//! error text here ([`NO_PERMISSION_BROKER_ERROR`]).
+//!
+//! Every expected value of the tests was printed by the original:
+//! `lanes/t4/runtime_config_probe.ts` (printout `lanes/t4/scratch/runtime-config-out/
+//! 1796189045558.txt`, 72 lines, embedded in the tests).
+
+use zc_shared::execution_state::{ExecutionState, ExecutionStateInput, resolve_execution_state};
+
+use crate::context::types::OutputStylePromptConfig;
+use crate::tool::provider_visible_order::order_provider_visible_tool_contracts;
+
+/// The fields of `AgentRuntimeConfig` these methods read and write.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RuntimeConfigFields {
+    /// `mode` as stored (a `CollaborationMode`; the legacy `"plan"` may still be there).
+    pub mode: Option<String>,
+    /// `planEnabled`.
+    pub plan_enabled: Option<bool>,
+    /// `language`.
+    pub language: Option<String>,
+    /// `outputStyle`.
+    pub output_style: Option<OutputStylePromptConfig>,
+}
+
+/// `Pick<AgentRuntimeConfig, "mode" | "planEnabled" | "language" | "outputStyle">`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RuntimeConfigPatch {
+    /// `mode` (`undefined`: not changed).
+    pub mode: Option<String>,
+    /// `planEnabled` (`undefined`: not changed).
+    pub plan_enabled: Option<bool>,
+    /// `language` (`undefined`: not changed; `""` is a change).
+    pub language: Option<String>,
+    /// `"outputStyle" in patch`: `Some(None)` clears the style, `None` leaves it.
+    pub output_style: Option<Option<OutputStylePromptConfig>>,
+}
+
+/// The runtime members [`update_config`] reads and writes.
+pub trait ConfigUpdateHost {
+    /// `this.config`.
+    fn config_mut(&mut self) -> &mut RuntimeConfigFields;
+    /// `this.needsPlanModeExitReminder = value`.
+    fn set_needs_plan_mode_exit_reminder(&mut self, value: bool);
+    /// `this.activeTurn !== undefined`.
+    fn has_active_turn(&self) -> bool;
+    /// `rebuildContextPrefix(this)` (`runtime/methods/context-refresh.ts`).
+    fn rebuild_context_prefix(&mut self);
+}
+
+fn execution_state_of(config: &RuntimeConfigFields) -> ExecutionState {
+    resolve_execution_state(
+        &ExecutionStateInput {
+            mode: config.mode.clone(),
+            plan_enabled: config.plan_enabled,
+        },
+        None,
+    )
+}
+
+/// `updateConfig(patch)`: a mode or plan change resolves the execution state against the current
+/// one (and asks for the plan-mode exit reminder when planning was switched off, clears it when
+/// switched on); a language or output style change rebuilds the context prefix unless a turn
+/// is active (once per changed key).
+pub fn update_config<H: ConfigUpdateHost + ?Sized>(host: &mut H, patch: &RuntimeConfigPatch) {
+    if patch.mode.is_some() || patch.plan_enabled.is_some() {
+        let previous = execution_state_of(host.config_mut());
+        let next = resolve_execution_state(
+            &ExecutionStateInput {
+                mode: patch.mode.clone(),
+                plan_enabled: patch.plan_enabled,
+            },
+            Some(previous),
+        );
+        let config = host.config_mut();
+        config.mode = Some(next.mode.as_str().to_string());
+        config.plan_enabled = Some(next.plan_enabled);
+        if previous.plan_enabled != next.plan_enabled {
+            host.set_needs_plan_mode_exit_reminder(!next.plan_enabled);
+        }
+    }
+    if let Some(language) = &patch.language {
+        host.config_mut().language = Some(language.clone());
+        if !host.has_active_turn() {
+            host.rebuild_context_prefix();
+        }
+    }
+    if let Some(output_style) = &patch.output_style {
+        host.config_mut().output_style = output_style.clone();
+        if !host.has_active_turn() {
+            host.rebuild_context_prefix();
+        }
+    }
+}
+
+/// `getMode()`: the stored mode as it is, `"build"` when none.
+pub fn get_mode(config: &RuntimeConfigFields) -> &str {
+    config.mode.as_deref().unwrap_or("build")
+}
+
+/// `getPlanEnabled()`: the resolved plan flag (the legacy mode `"plan"` means planning unless
+/// `planEnabled` says otherwise).
+pub fn get_plan_enabled(config: &RuntimeConfigFields) -> bool {
+    execution_state_of(config).plan_enabled
+}
+
+/// `ActiveTurnKind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ActiveTurnKind {
+    /// `"regular"`.
+    Regular,
+    /// `"compact"`.
+    Compact,
+    /// `"rewind"`.
+    Rewind,
+}
+
+/// `ActiveTurnInfo`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveTurnInfo {
+    /// The kind of turn.
+    pub kind: ActiveTurnKind,
+    /// The turn's input id (`TurnStarted.inputId`), when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_id: Option<String>,
+    /// The number of inputs queued behind it.
+    pub queue_length: usize,
+    /// Whether it accepts steering.
+    pub steerable: bool,
+    /// The turn id.
+    pub turn_id: String,
+}
+
+/// The part of the runtime's active turn [`get_active_turn_info`] reads.
+pub trait ActiveTurnSource {
+    /// `kind`.
+    fn kind(&self) -> ActiveTurnKind;
+    /// `inputId`.
+    fn input_id(&self) -> Option<&str>;
+    /// `pendingInputs.length`.
+    fn pending_input_count(&self) -> usize;
+    /// `steerable`.
+    fn steerable(&self) -> bool;
+    /// `turnId`.
+    fn turn_id(&self) -> &str;
+}
+
+/// `getActiveTurnInfo()`.
+pub fn get_active_turn_info<T: ActiveTurnSource + ?Sized>(
+    active_turn: Option<&T>,
+) -> Option<ActiveTurnInfo> {
+    let turn = active_turn?;
+    Some(ActiveTurnInfo {
+        kind: turn.kind(),
+        input_id: turn.input_id().map(str::to_string),
+        queue_length: turn.pending_input_count(),
+        steerable: turn.steerable(),
+        turn_id: turn.turn_id().to_string(),
+    })
+}
+
+/// The tool search mode that hides the two search tools (`ResolvedToolSearchMode` `"off"`).
+pub const TOOL_SEARCH_MODE_OFF: &str = "off";
+
+/// The runtime members and callees [`get_tools`] uses.
+pub trait RuntimeToolsHost {
+    /// `Model`.
+    type Model;
+    /// `ModelToolContract`.
+    type Tool;
+    /// The tool's name.
+    fn tool_name(tool: &Self::Tool) -> &str;
+    /// `this.cachedTools` (`None`: `null`).
+    fn cached_tools(&mut self) -> &mut Option<Vec<Self::Tool>>;
+    /// `this.registry.toContracts()`.
+    fn registry_contracts(&mut self) -> Vec<Self::Tool>;
+    /// `filterEmbeddedSearchRuntimeVisibleTools(this, tools)`
+    /// (`runtime/methods/embedded-search-branch.ts`).
+    fn filter_embedded_search_visible_tools(&self, tools: Vec<Self::Tool>) -> Vec<Self::Tool>;
+    /// `resolveToolSearchMode(model, this.config.toolSearch?.mode)` (`tool/search/exposure.ts`):
+    /// `"off"`, `"local"` or `"native"`, or the message it throws.
+    fn tool_search_mode(&self, model: &Self::Model) -> Result<String, String>;
+    /// `model.properties.supportsNativeWebSearch`.
+    fn supports_native_web_search(&self, model: &Self::Model) -> bool;
+    /// `projectToolModelContract(tool, this.registry.get(tool.name), { model })`
+    /// (`tool/model-contract.ts`).
+    fn project_tool(&self, tool: &Self::Tool, model: Option<&Self::Model>) -> Self::Tool;
+}
+
+/// `getTools(model)`: the runtime-visible tools (cached once from the registry: the embedded
+/// search filter, then the provider order), then per call: ToolSearch and DeferredToolCall only
+/// when a model is given and its tool search mode is not off (no model: kept), WebSearch only
+/// when no model is given or it searches natively, each projected for the model. The error is
+/// the one `resolveToolSearchMode` throws (asked only when a search tool is in the list).
+pub fn get_tools<H: RuntimeToolsHost + ?Sized>(
+    host: &mut H,
+    model: Option<&H::Model>,
+) -> Result<Vec<H::Tool>, String> {
+    if host.cached_tools().is_none() {
+        let contracts = host.registry_contracts();
+        let visible = filter_runtime_visible_tools(host, contracts);
+        *host.cached_tools() = Some(visible);
+    }
+    let cached = host.cached_tools().take().unwrap_or_default();
+    let mut search_mode: Option<Result<bool, String>> = None;
+    let mut result = Vec::new();
+    let mut failure = None;
+    for tool in &cached {
+        let name = H::tool_name(tool);
+        if (name == "ToolSearch" || name == "DeferredToolCall")
+            && let Some(model) = model
+        {
+            let on = search_mode.get_or_insert_with(|| {
+                host.tool_search_mode(model)
+                    .map(|mode| mode != TOOL_SEARCH_MODE_OFF)
+            });
+            match on {
+                Ok(true) => {}
+                Ok(false) => continue,
+                Err(message) => {
+                    failure = Some(message.clone());
+                    break;
+                }
+            }
+        }
+        if name == "WebSearch"
+            && let Some(model) = model
+            && !host.supports_native_web_search(model)
+        {
+            continue;
+        }
+        result.push(host.project_tool(tool, model));
+    }
+    *host.cached_tools() = Some(cached);
+    match failure {
+        Some(message) => Err(message),
+        None => Ok(result),
+    }
+}
+
+/// `invalidateToolCache()`.
+pub fn invalidate_tool_cache<H: RuntimeToolsHost + ?Sized>(host: &mut H) {
+    *host.cached_tools() = None;
+}
+
+/// `filterRuntimeVisibleTools`: the toolset decides the set, the provider order the output.
+fn filter_runtime_visible_tools<H: RuntimeToolsHost + ?Sized>(
+    host: &H,
+    tools: Vec<H::Tool>,
+) -> Vec<H::Tool> {
+    let visible = host.filter_embedded_search_visible_tools(tools);
+    order_provider_visible_tool_contracts(visible, H::tool_name)
+}
+
+/// The runtime members and callees [`notify_external_child_session_event`] uses.
+pub trait ChildEventHost {
+    /// `SessionEvent`.
+    type Event;
+    /// `TraceContext` (its `sessionId` is given separately).
+    type Trace: Clone;
+    /// `ChildClientPortsContext`.
+    type InteractionOrigin;
+    /// `this.rootTraceContext`.
+    fn root_trace_context(&self) -> Self::Trace;
+    /// `this.sessionId`.
+    fn session_id(&self) -> String;
+    /// `this.notifyEventSinks(event, { ...trace, sessionId })`: notify, never append.
+    fn notify_event_sinks(&mut self, event: &Self::Event, trace: &Self::Trace, session_id: &str);
+    /// `mirrorSubagentInteractionEvent(event, { ...origin, parentSessionId })`
+    /// (`subagent/tool-event-mirror.ts`).
+    fn mirror_subagent_interaction_event(
+        &self,
+        event: &Self::Event,
+        origin: &Self::InteractionOrigin,
+        parent_session_id: &str,
+    ) -> Option<Self::Event>;
+}
+
+/// The input of [`notify_external_child_session_event`].
+pub struct ExternalChildSessionEvent<'a, H: ChildEventHost + ?Sized> {
+    /// `childSessionId`.
+    pub child_session_id: &'a str,
+    /// `event`.
+    pub event: &'a H::Event,
+    /// `traceContext` (default: the root trace).
+    pub trace_context: Option<H::Trace>,
+    /// `interactionOrigin`.
+    pub interaction_origin: Option<&'a H::InteractionOrigin>,
+}
+
+/// `notifyExternalChildSessionEvent(input)`: a child runtime built outside the class (it stored
+/// the event under its own session id) fans its event out to this runtime's sinks under the
+/// child's session id; with an interaction origin, the mirrored interaction (if the event is
+/// one) goes out once more under this runtime's session id. Nothing is appended.
+pub fn notify_external_child_session_event<H: ChildEventHost + ?Sized>(
+    host: &mut H,
+    input: ExternalChildSessionEvent<'_, H>,
+) {
+    let trace = input
+        .trace_context
+        .unwrap_or_else(|| host.root_trace_context());
+    host.notify_event_sinks(input.event, &trace, input.child_session_id);
+    let Some(origin) = input.interaction_origin else {
+        return;
+    };
+    let parent = host.session_id();
+    let Some(mirrored) = host.mirror_subagent_interaction_event(input.event, origin, &parent)
+    else {
+        return;
+    };
+    host.notify_event_sinks(&mirrored, &trace, &parent);
+}
+
+/// The runtime members [`get_context_builder`] uses.
+pub trait ContextBuilderHost {
+    /// `ContextBuilder`.
+    type Builder;
+    /// The config-only context snapshot.
+    type Snapshot;
+    /// `this.contextBuilder`.
+    fn context_builder(&mut self) -> &mut Option<Self::Builder>;
+    /// `this.workingDirectory`.
+    fn working_directory(&self) -> String;
+    /// `this.createConfigOnlyContextSnapshot(workingDirectory)`.
+    fn create_config_only_context_snapshot(&self, working_directory: &str) -> Self::Snapshot;
+    /// `this.createContextBuilderFromSnapshot(snapshot, memoryRoot, { persistEnvInfo })`.
+    fn create_context_builder_from_snapshot(
+        &self,
+        snapshot: Self::Snapshot,
+        memory_root: Option<&str>,
+        persist_env_info: bool,
+    ) -> Self::Builder;
+}
+
+/// `getContextBuilder()`: the runtime's builder, created once from the config-only snapshot of
+/// the working directory (no memory root, `persistEnvInfo: false`) when there is none; a
+/// synchronous preview builder that never initializes the message history.
+pub fn get_context_builder<H: ContextBuilderHost + ?Sized>(host: &mut H) -> &mut H::Builder {
+    if host.context_builder().is_none() {
+        let working_directory = host.working_directory();
+        let snapshot = host.create_config_only_context_snapshot(&working_directory);
+        let builder = host.create_context_builder_from_snapshot(snapshot, None, false);
+        return host.context_builder().insert(builder);
+    }
+    host.context_builder()
+        .as_mut()
+        .expect("the context builder exists")
+}
+
+/// The engine's error of the original's `getPendingPermissionRequests` on a runtime without a
+/// permission broker (`isInspectablePermissionBroker(undefined)` reads a member of `undefined`).
+pub const NO_PERMISSION_BROKER_ERROR: &str =
+    "undefined is not an object (evaluating 'broker.listPendingRequests')";
+
+/// A permission broker as [`get_pending_permission_requests`] sees it.
+pub trait PermissionBrokerView {
+    /// `PermissionBrokerRequest`.
+    type Request;
+    /// `listPendingRequests()` of an inspectable broker; `None` when the broker has no such
+    /// function (`isInspectablePermissionBroker` is false).
+    fn list_pending_requests(&self) -> Option<Vec<Self::Request>>;
+}
+
+/// `getPendingPermissionRequests()`: the pending requests of an inspectable broker, else none.
+pub fn get_pending_permission_requests<B: PermissionBrokerView + ?Sized>(
+    broker: Option<&B>,
+) -> Result<Vec<B::Request>, &'static str> {
+    let broker = broker.ok_or(NO_PERMISSION_BROKER_ERROR)?;
+    Ok(broker.list_pending_requests().unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    //! The expected values are the original's (`lanes/t4/runtime_config_probe.ts`, printout
+    //! [`PRINTOUT`]); the answers of the original's callees that the hosts give back (the
+    //! embedded search decision, `resolveToolSearchMode`, the mirror) are read from the same
+    //! printout or are the probe's own fakes, mirrored here.
+    use super::*;
+    use serde_json::{Map, Value, json};
+    use std::collections::BTreeMap;
+
+    fn printout() -> BTreeMap<&'static str, &'static str> {
+        PRINTOUT
+            .lines()
+            .filter(|line| !line.is_empty())
+            .map(|line| line.rsplit_once('\t').expect("label and value"))
+            .collect()
+    }
+
+    fn style(name: &str, prompt: &str, keep: Option<bool>) -> OutputStylePromptConfig {
+        OutputStylePromptConfig {
+            name: name.to_string(),
+            prompt: prompt.to_string(),
+            keep_coding_instructions: keep,
+        }
+    }
+
+    fn fields(mode: Option<&str>, plan: Option<bool>) -> RuntimeConfigFields {
+        RuntimeConfigFields {
+            mode: mode.map(str::to_string),
+            plan_enabled: plan,
+            ..RuntimeConfigFields::default()
+        }
+    }
+
+    fn config_json(config: &RuntimeConfigFields) -> Value {
+        let mut map = Map::new();
+        if let Some(mode) = &config.mode {
+            map.insert("mode".into(), json!(mode));
+        }
+        if let Some(plan) = config.plan_enabled {
+            map.insert("planEnabled".into(), json!(plan));
+        }
+        if let Some(language) = &config.language {
+            map.insert("language".into(), json!(language));
+        }
+        if let Some(style) = &config.output_style {
+            map.insert(
+                "outputStyle".into(),
+                serde_json::to_value(style).expect("style"),
+            );
+        }
+        Value::Object(map)
+    }
+
+    /// The original's config object in the fixed key order, `undefined` values dropped (the key
+    /// order of a JavaScript object and a key holding `undefined` are no behaviour).
+    fn normalized_config(value: &Value) -> Value {
+        let mut map = Map::new();
+        for key in ["mode", "planEnabled", "language", "outputStyle"] {
+            match value.get(key) {
+                None => {}
+                Some(Value::String(text)) if text == "<undefined>" => {}
+                Some(found) => {
+                    map.insert(key.into(), found.clone());
+                }
+            }
+        }
+        Value::Object(map)
+    }
+
+    #[derive(Default)]
+    struct UpdateHost {
+        config: RuntimeConfigFields,
+        reminder: Option<bool>,
+        active: bool,
+        rebuilds: u32,
+    }
+
+    impl ConfigUpdateHost for UpdateHost {
+        fn config_mut(&mut self) -> &mut RuntimeConfigFields {
+            &mut self.config
+        }
+        fn set_needs_plan_mode_exit_reminder(&mut self, value: bool) {
+            self.reminder = Some(value);
+        }
+        fn has_active_turn(&self) -> bool {
+            self.active
+        }
+        fn rebuild_context_prefix(&mut self) {
+            self.rebuilds += 1;
+        }
+    }
+
+    #[test]
+    fn update_config_changes_what_the_original_changes() {
+        let expected = printout();
+        let patch = |mode: Option<&str>, plan: Option<bool>| RuntimeConfigPatch {
+            mode: mode.map(str::to_string),
+            plan_enabled: plan,
+            ..RuntimeConfigPatch::default()
+        };
+        let cases: Vec<(&str, RuntimeConfigFields, RuntimeConfigPatch, bool)> = vec![
+            (
+                "mode-edit",
+                fields(None, None),
+                patch(Some("edit"), None),
+                false,
+            ),
+            (
+                "plan-off-by-mode",
+                fields(Some("build"), Some(true)),
+                patch(Some("auto"), None),
+                false,
+            ),
+            (
+                "plan-on",
+                fields(Some("build"), None),
+                patch(None, Some(true)),
+                false,
+            ),
+            (
+                "legacy-plan-mode",
+                fields(Some("build"), None),
+                patch(Some("plan"), None),
+                false,
+            ),
+            (
+                "legacy-plan-config",
+                fields(Some("plan"), None),
+                patch(None, Some(false)),
+                false,
+            ),
+            (
+                "unknown-mode",
+                fields(Some("guarded"), Some(true)),
+                patch(Some("bogus"), None),
+                false,
+            ),
+            (
+                "plan-same",
+                fields(Some("edit"), Some(true)),
+                patch(Some("plan"), None),
+                false,
+            ),
+            (
+                "language-idle",
+                fields(None, None),
+                RuntimeConfigPatch {
+                    language: Some("fr".into()),
+                    ..RuntimeConfigPatch::default()
+                },
+                false,
+            ),
+            (
+                "language-active",
+                fields(None, None),
+                RuntimeConfigPatch {
+                    language: Some("fr".into()),
+                    ..RuntimeConfigPatch::default()
+                },
+                true,
+            ),
+            (
+                "language-empty",
+                RuntimeConfigFields {
+                    language: Some("de".into()),
+                    ..RuntimeConfigFields::default()
+                },
+                RuntimeConfigPatch {
+                    language: Some(String::new()),
+                    ..RuntimeConfigPatch::default()
+                },
+                false,
+            ),
+            (
+                "style-undefined",
+                RuntimeConfigFields {
+                    output_style: Some(style("x", "p", None)),
+                    ..RuntimeConfigFields::default()
+                },
+                RuntimeConfigPatch {
+                    output_style: Some(None),
+                    ..RuntimeConfigPatch::default()
+                },
+                false,
+            ),
+            (
+                "style-set-active",
+                fields(None, None),
+                RuntimeConfigPatch {
+                    output_style: Some(Some(style("x", "p", Some(true)))),
+                    ..RuntimeConfigPatch::default()
+                },
+                true,
+            ),
+            (
+                "all",
+                fields(Some("yolo"), None),
+                RuntimeConfigPatch {
+                    mode: Some("plan".into()),
+                    plan_enabled: Some(false),
+                    language: Some("it".into()),
+                    output_style: Some(Some(style("s", "q", None))),
+                },
+                false,
+            ),
+            (
+                "nothing",
+                fields(Some("edit"), Some(true)),
+                RuntimeConfigPatch::default(),
+                false,
+            ),
+            (
+                "undefined-keys",
+                fields(Some("edit"), None),
+                RuntimeConfigPatch::default(),
+                false,
+            ),
+        ];
+        assert_eq!(cases.len(), 15);
+        for (name, config, patch, active) in cases {
+            let mut host = UpdateHost {
+                config,
+                active,
+                ..UpdateHost::default()
+            };
+            update_config(&mut host, &patch);
+            let want: Value =
+                serde_json::from_str(expected[format!("update\t{name}").as_str()]).expect("JSON");
+            assert_eq!(
+                config_json(&host.config),
+                normalized_config(&want["config"]),
+                "{name}"
+            );
+            let reminder = match &want["needsPlanModeExitReminder"] {
+                Value::Bool(value) => Some(*value),
+                _ => None,
+            };
+            assert_eq!(host.reminder, reminder, "{name}");
+            assert_eq!(
+                Some(u64::from(host.rebuilds)),
+                want["rebuilds"].as_u64(),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn mode_and_plan_flag_read_as_the_original_reads_them() {
+        let expected = printout();
+        let cases = [
+            ("empty", fields(None, None)),
+            ("plan", fields(Some("plan"), None)),
+            ("plan-false", fields(Some("plan"), Some(false))),
+            ("auto", fields(Some("auto"), None)),
+            ("plan-flag", fields(None, Some(true))),
+            ("bogus", fields(Some("bogus"), None)),
+        ];
+        for (name, config) in cases {
+            assert_eq!(
+                get_mode(&config),
+                expected[format!("mode\t{name}").as_str()],
+                "{name}"
+            );
+            assert_eq!(
+                get_plan_enabled(&config).to_string(),
+                expected[format!("plan-enabled\t{name}").as_str()],
+                "{name}"
+            );
+        }
+    }
+
+    struct Turn(
+        ActiveTurnKind,
+        Option<&'static str>,
+        usize,
+        bool,
+        &'static str,
+    );
+
+    impl ActiveTurnSource for Turn {
+        fn kind(&self) -> ActiveTurnKind {
+            self.0
+        }
+        fn input_id(&self) -> Option<&str> {
+            self.1
+        }
+        fn pending_input_count(&self) -> usize {
+            self.2
+        }
+        fn steerable(&self) -> bool {
+            self.3
+        }
+        fn turn_id(&self) -> &str {
+            self.4
+        }
+    }
+
+    #[test]
+    fn the_active_turn_info_is_the_original_projection() {
+        let expected = printout();
+        assert_eq!(get_active_turn_info::<Turn>(None), None);
+        assert_eq!(expected["active\tnone"], "<undefined>");
+        let with_input = Turn(ActiveTurnKind::Regular, Some("in-1"), 3, true, "turn-1");
+        let no_input = Turn(ActiveTurnKind::Compact, None, 0, false, "turn-2");
+        for (name, turn) in [("with-input", with_input), ("no-input", no_input)] {
+            let info = get_active_turn_info(Some(&turn)).expect("info");
+            assert_eq!(
+                zc_json::stringify::to_string(&serde_json::to_value(info).expect("info")),
+                expected[format!("active\t{name}").as_str()],
+                "{name}"
+            );
+        }
+    }
+
+    #[derive(Clone)]
+    struct TestTool {
+        name: String,
+        description: String,
+        schema: Value,
+    }
+
+    struct TestModel {
+        id: &'static str,
+        web: bool,
+    }
+
+    /// The probe's runtime: its registry (`names`, `d-<name>`, `{"type":"object"}`; `Read`
+    /// projects its description, `Bash` its schema, `Write` nothing), the embedded search
+    /// decision and the tool search mode the original printed for the case.
+    struct ToolsHost {
+        cached: Option<Vec<TestTool>>,
+        contracts: Vec<Vec<TestTool>>,
+        registry_calls: usize,
+        embedded: bool,
+        search_mode: Result<String, String>,
+    }
+
+    fn probe_contracts() -> Vec<TestTool> {
+        [
+            "Write",
+            "mcp__x__y",
+            "Glob",
+            "ToolSearch",
+            "Bash",
+            "WebSearch",
+            "DeferredToolCall",
+            "Grep",
+            "Read",
+            "zeta_local",
+            "Agent",
+        ]
+        .iter()
+        .map(|name| TestTool {
+            name: name.to_string(),
+            description: format!("d-{name}"),
+            schema: json!({ "type": "object" }),
+        })
+        .collect()
+    }
+
+    impl RuntimeToolsHost for ToolsHost {
+        type Model = TestModel;
+        type Tool = TestTool;
+        fn tool_name(tool: &TestTool) -> &str {
+            &tool.name
+        }
+        fn cached_tools(&mut self) -> &mut Option<Vec<TestTool>> {
+            &mut self.cached
+        }
+        fn registry_contracts(&mut self) -> Vec<TestTool> {
+            self.registry_calls += 1;
+            let index = (self.registry_calls - 1).min(self.contracts.len() - 1);
+            self.contracts[index].clone()
+        }
+        fn filter_embedded_search_visible_tools(&self, tools: Vec<TestTool>) -> Vec<TestTool> {
+            if !self.embedded {
+                return tools;
+            }
+            tools
+                .into_iter()
+                .filter(|tool| tool.name != "Glob" && tool.name != "Grep")
+                .collect()
+        }
+        fn tool_search_mode(&self, _model: &TestModel) -> Result<String, String> {
+            self.search_mode.clone()
+        }
+        fn supports_native_web_search(&self, model: &TestModel) -> bool {
+            model.web
+        }
+        fn project_tool(&self, tool: &TestTool, model: Option<&TestModel>) -> TestTool {
+            let mut projected = tool.clone();
+            match tool.name.as_str() {
+                "Read" => {
+                    projected.description =
+                        format!("Read for {}", model.map_or("no model", |model| model.id));
+                }
+                "Bash" => projected.schema = json!({ "type": "object", "title": "bash" }),
+                _ => {}
+            }
+            projected
+        }
+    }
+
+    fn mode_from_printout(value: Option<&&str>) -> Result<String, String> {
+        match value {
+            None => Ok("off".to_string()),
+            Some(text) => match text.strip_prefix("THROWS Error: ") {
+                Some(message) => Err(message.to_string()),
+                None => Ok(text.to_string()),
+            },
+        }
+    }
+
+    fn tool_lines(tools: &[TestTool]) -> String {
+        zc_json::stringify::to_string(&Value::Array(
+            tools
+                .iter()
+                .map(|tool| {
+                    Value::String(format!(
+                        "{}|{}|{}",
+                        tool.name,
+                        tool.description,
+                        zc_json::stringify::to_string(&tool.schema)
+                    ))
+                })
+                .collect(),
+        ))
+    }
+
+    #[test]
+    fn the_tools_are_filtered_ordered_and_projected_as_the_original_does() {
+        let expected = printout();
+        let models = [
+            ("no-model", None),
+            (
+                "plain-model",
+                Some(TestModel {
+                    id: "m-plain",
+                    web: false,
+                }),
+            ),
+            (
+                "web-auto-local",
+                Some(TestModel {
+                    id: "m-web",
+                    web: true,
+                }),
+            ),
+            (
+                "auto-native",
+                Some(TestModel {
+                    id: "m-native",
+                    web: false,
+                }),
+            ),
+            (
+                "auto-no-toolcall",
+                Some(TestModel {
+                    id: "m-none",
+                    web: false,
+                }),
+            ),
+            (
+                "native-unsupported",
+                Some(TestModel {
+                    id: "m-x",
+                    web: false,
+                }),
+            ),
+            (
+                "local-no-toolcall",
+                Some(TestModel {
+                    id: "m-y",
+                    web: false,
+                }),
+            ),
+            (
+                "bash-disallowed",
+                Some(TestModel {
+                    id: "m-plain",
+                    web: false,
+                }),
+            ),
+        ];
+        for (name, model) in models {
+            let mut host = ToolsHost {
+                cached: None,
+                contracts: vec![probe_contracts()],
+                registry_calls: 0,
+                embedded: expected[format!("tools\t{name}\tembedded").as_str()] == "true",
+                search_mode: mode_from_printout(
+                    expected.get(format!("tools\t{name}\tsearch-mode").as_str()),
+                ),
+            };
+            let got = match get_tools(&mut host, model.as_ref()) {
+                Ok(tools) => tool_lines(&tools),
+                Err(message) => format!("THROWS Error: {message}"),
+            };
+            assert_eq!(
+                got,
+                expected[format!("tools\t{name}\tresult").as_str()],
+                "{name}"
+            );
+        }
+
+        // The cache (embedded search on and tool search off, as the original printed for the
+        // probe's config `{}`).
+        let names = |tools: &[TestTool]| {
+            zc_json::stringify::to_string(&json!(
+                tools
+                    .iter()
+                    .map(|tool| tool.name.clone())
+                    .collect::<Vec<_>>()
+            ))
+        };
+        let late = vec![TestTool {
+            name: "Late".to_string(),
+            description: "d-Late".to_string(),
+            schema: Value::Null,
+        }];
+        let mut host = ToolsHost {
+            cached: None,
+            contracts: vec![probe_contracts(), late],
+            registry_calls: 0,
+            embedded: expected["tools\tno-model\tembedded"] == "true",
+            search_mode: mode_from_printout(expected.get("tools\tplain-model\tsearch-mode")),
+        };
+        let web = TestModel {
+            id: "m-web",
+            web: true,
+        };
+        let first = get_tools(&mut host, Some(&web)).expect("tools");
+        assert_eq!(names(&first), expected["cache\tfirst"]);
+        let second = get_tools(&mut host, None).expect("tools");
+        assert_eq!(names(&second), expected["cache\tsecond"]);
+        invalidate_tool_cache(&mut host);
+        assert!(host.cached.is_none());
+        assert_eq!(expected["cache\tinvalidated"], "null");
+        let third = get_tools(&mut host, None).expect("tools");
+        assert_eq!(names(&third), expected["cache\tthird"]);
+        assert_eq!(
+            host.registry_calls.to_string(),
+            expected["cache\tregistry-calls"]
+        );
+    }
+
+    struct Event {
+        kind: &'static str,
+        tool_call_id: Option<String>,
+    }
+
+    struct Origin {
+        agent_id: &'static str,
+    }
+
+    /// The probe's runtime (`t-root`, `sess_parent`) and the original mirror's answers for the
+    /// probe's events (the interaction types, with a tool call id: the id becomes
+    /// `tool_subagent_<agentId>_<id>`).
+    struct EventHost {
+        calls: Vec<Value>,
+    }
+
+    impl ChildEventHost for EventHost {
+        type Event = Event;
+        type Trace = String;
+        type InteractionOrigin = Origin;
+        fn root_trace_context(&self) -> String {
+            "t-root".to_string()
+        }
+        fn session_id(&self) -> String {
+            "sess_parent".to_string()
+        }
+        fn notify_event_sinks(&mut self, event: &Event, trace: &String, session_id: &str) {
+            self.calls.push(json!({
+                "type": event.kind,
+                "toolCallId": event.tool_call_id.clone().unwrap_or_else(|| "<none>".to_string()),
+                "ctx": { "traceId": trace, "sessionId": session_id },
+            }));
+        }
+        fn mirror_subagent_interaction_event(
+            &self,
+            event: &Event,
+            origin: &Origin,
+            _parent_session_id: &str,
+        ) -> Option<Event> {
+            let mirrored = [
+                "permission_requested",
+                "permission_resolved",
+                "permission_denied",
+            ];
+            if !mirrored.contains(&event.kind) {
+                return None;
+            }
+            let id = event.tool_call_id.as_ref()?;
+            Some(Event {
+                kind: event.kind,
+                tool_call_id: Some(format!("tool_subagent_{}_{id}", origin.agent_id)),
+            })
+        }
+    }
+
+    /// One probe case: name, trace id, interaction origin, event type, tool call id.
+    type EventCase<'a> = (
+        &'static str,
+        Option<&'static str>,
+        Option<&'a Origin>,
+        &'static str,
+        Option<&'static str>,
+    );
+
+    #[test]
+    fn a_child_event_reaches_the_sinks_as_in_the_original() {
+        let expected = printout();
+        let origin = Origin { agent_id: "ag-1" };
+        let cases: [EventCase<'_>; 6] = [
+            ("root-trace", None, None, "AssistantMessageDelta", None),
+            (
+                "own-trace",
+                Some("t-own"),
+                None,
+                "AssistantMessageDelta",
+                None,
+            ),
+            (
+                "origin-not-interaction",
+                None,
+                Some(&origin),
+                "AssistantMessageDelta",
+                Some("c1"),
+            ),
+            (
+                "origin-interaction-name",
+                None,
+                Some(&origin),
+                "PermissionRequested",
+                Some("c1"),
+            ),
+            (
+                "origin-interaction",
+                Some("t-own"),
+                Some(&origin),
+                "permission_requested",
+                Some("c1"),
+            ),
+            (
+                "origin-interaction-no-call",
+                None,
+                Some(&origin),
+                "permission_requested",
+                None,
+            ),
+        ];
+        for (name, trace, origin, kind, call) in cases {
+            let mut host = EventHost { calls: Vec::new() };
+            let event = Event {
+                kind,
+                tool_call_id: call.map(str::to_string),
+            };
+            notify_external_child_session_event(
+                &mut host,
+                ExternalChildSessionEvent {
+                    child_session_id: "sess_child",
+                    event: &event,
+                    trace_context: trace.map(str::to_string),
+                    interaction_origin: origin,
+                },
+            );
+            assert_eq!(
+                zc_json::stringify::to_string(&Value::Array(host.calls)),
+                expected[format!("notify\t{name}").as_str()],
+                "{name}"
+            );
+        }
+    }
+
+    /// Records the arguments of every creation, as the probe's fake runtime does.
+    struct BuilderHost {
+        builder: Option<Value>,
+        created: std::cell::RefCell<Vec<Value>>,
+    }
+
+    impl ContextBuilderHost for BuilderHost {
+        type Builder = Value;
+        type Snapshot = Value;
+        fn context_builder(&mut self) -> &mut Option<Value> {
+            &mut self.builder
+        }
+        fn working_directory(&self) -> String {
+            "/w".to_string()
+        }
+        fn create_config_only_context_snapshot(&self, working_directory: &str) -> Value {
+            json!({ "snapshotOf": working_directory })
+        }
+        fn create_context_builder_from_snapshot(
+            &self,
+            snapshot: Value,
+            memory_root: Option<&str>,
+            persist_env_info: bool,
+        ) -> Value {
+            let mut created = self.created.borrow_mut();
+            created.push(json!({
+                "snapshot": snapshot,
+                "memoryRoot": memory_root.unwrap_or("<undefined>"),
+                "options": { "persistEnvInfo": persist_env_info },
+            }));
+            json!({ "builder": created.len() })
+        }
+    }
+
+    #[test]
+    fn the_context_builder_is_created_once_as_in_the_original() {
+        let expected = printout();
+        let mut host = BuilderHost {
+            builder: None,
+            created: std::cell::RefCell::new(Vec::new()),
+        };
+        let first = zc_json::stringify::to_string(get_context_builder(&mut host));
+        assert_eq!(first, expected["context\tfirst"]);
+        let second = zc_json::stringify::to_string(get_context_builder(&mut host));
+        assert_eq!(second, expected["context\tsecond"]);
+        assert_eq!(
+            zc_json::stringify::to_string(&Value::Array(host.created.borrow().clone())),
+            expected["context\tcreated"]
+        );
+        host.builder = Some(json!({ "builder": "existing" }));
+        let existing = zc_json::stringify::to_string(get_context_builder(&mut host));
+        assert_eq!(existing, expected["context\texisting"]);
+        assert_eq!(host.created.borrow().len(), 1);
+    }
+
+    struct Broker(Option<Vec<Value>>);
+
+    impl PermissionBrokerView for Broker {
+        type Request = Value;
+        fn list_pending_requests(&self) -> Option<Vec<Value>> {
+            self.0.clone()
+        }
+    }
+
+    #[test]
+    fn the_pending_permission_requests_are_the_original_answers() {
+        let expected = printout();
+        let answer = |broker: Option<&Broker>| match get_pending_permission_requests(broker) {
+            Ok(requests) => zc_json::stringify::to_string(&Value::Array(requests)),
+            Err(message) => format!("THROWS TypeError: {message}"),
+        };
+        assert_eq!(answer(None), expected["pending\tno-broker"]);
+        assert_eq!(
+            answer(Some(&Broker(None))),
+            expected["pending\tplain-broker"]
+        );
+        assert_eq!(
+            answer(Some(&Broker(None))),
+            expected["pending\tnot-a-function"]
+        );
+        let inspectable = Broker(Some(vec![
+            json!({ "requestId": "r1" }),
+            json!({ "requestId": "r2" }),
+        ]));
+        assert_eq!(answer(Some(&inspectable)), expected["pending\tinspectable"]);
+    }
+
+    #[test]
+    fn the_embedded_printout_holds_its_72_distinct_lines() {
+        // 15 update + 12 mode/plan + 3 active + 23 tools + 5 cache + 6 notify + 4 context
+        // + 4 pending; distinct labels, so no line shadows another in the lookup.
+        assert_eq!(printout().len(), 72);
+    }
+
+    /// `lanes/t4/scratch/runtime-config-out/1796189045558.txt` (72 lines, ASCII).
+    const PRINTOUT: &str = r##"
+update	mode-edit	{"config":{"mode":"edit","planEnabled":false},"keys":["mode","planEnabled"],"needsPlanModeExitReminder":"<absent>","rebuilds":0}
+update	plan-off-by-mode	{"config":{"mode":"auto","planEnabled":false},"keys":["mode","planEnabled"],"needsPlanModeExitReminder":true,"rebuilds":0}
+update	plan-on	{"config":{"mode":"build","planEnabled":true},"keys":["mode","planEnabled"],"needsPlanModeExitReminder":false,"rebuilds":0}
+update	legacy-plan-mode	{"config":{"mode":"build","planEnabled":true},"keys":["mode","planEnabled"],"needsPlanModeExitReminder":false,"rebuilds":0}
+update	legacy-plan-config	{"config":{"mode":"build","planEnabled":false},"keys":["mode","planEnabled"],"needsPlanModeExitReminder":true,"rebuilds":0}
+update	unknown-mode	{"config":{"mode":"guarded","planEnabled":true},"keys":["mode","planEnabled"],"needsPlanModeExitReminder":"<absent>","rebuilds":0}
+update	plan-same	{"config":{"mode":"edit","planEnabled":true},"keys":["mode","planEnabled"],"needsPlanModeExitReminder":"<absent>","rebuilds":0}
+update	language-idle	{"config":{"language":"fr"},"keys":["language"],"needsPlanModeExitReminder":"<absent>","rebuilds":1}
+update	language-active	{"config":{"language":"fr"},"keys":["language"],"needsPlanModeExitReminder":"<absent>","rebuilds":0}
+update	language-empty	{"config":{"language":""},"keys":["language"],"needsPlanModeExitReminder":"<absent>","rebuilds":1}
+update	style-undefined	{"config":{"outputStyle":"<undefined>"},"keys":["outputStyle"],"needsPlanModeExitReminder":"<absent>","rebuilds":1}
+update	style-set-active	{"config":{"outputStyle":{"name":"x","prompt":"p","keepCodingInstructions":true}},"keys":["outputStyle"],"needsPlanModeExitReminder":"<absent>","rebuilds":0}
+update	all	{"config":{"mode":"yolo","planEnabled":false,"language":"it","outputStyle":{"name":"s","prompt":"q"}},"keys":["mode","planEnabled","language","outputStyle"],"needsPlanModeExitReminder":"<absent>","rebuilds":2}
+update	nothing	{"config":{"mode":"edit","planEnabled":true},"keys":["mode","planEnabled"],"needsPlanModeExitReminder":"<absent>","rebuilds":0}
+update	undefined-keys	{"config":{"mode":"edit"},"keys":["mode"],"needsPlanModeExitReminder":"<absent>","rebuilds":0}
+mode	empty	build
+plan-enabled	empty	false
+mode	plan	plan
+plan-enabled	plan	true
+mode	plan-false	plan
+plan-enabled	plan-false	false
+mode	auto	auto
+plan-enabled	auto	false
+mode	plan-flag	build
+plan-enabled	plan-flag	true
+mode	bogus	bogus
+plan-enabled	bogus	false
+active	none	<undefined>
+active	with-input	{"kind":"regular","inputId":"in-1","queueLength":3,"steerable":true,"turnId":"turn-1"}
+active	no-input	{"kind":"compact","queueLength":0,"steerable":false,"turnId":"turn-2"}
+tools	no-model	embedded	true
+tools	no-model	result	["Agent|d-Agent|{\"type\":\"object\"}","Bash|d-Bash|{\"type\":\"object\",\"title\":\"bash\"}","Read|Read for no model|{\"type\":\"object\"}","WebSearch|d-WebSearch|{\"type\":\"object\"}","Write|d-Write|{\"type\":\"object\"}","mcp__x__y|d-mcp__x__y|{\"type\":\"object\"}","ToolSearch|d-ToolSearch|{\"type\":\"object\"}","DeferredToolCall|d-DeferredToolCall|{\"type\":\"object\"}","zeta_local|d-zeta_local|{\"type\":\"object\"}"]
+tools	plain-model	embedded	true
+tools	plain-model	search-mode	off
+tools	plain-model	result	["Agent|d-Agent|{\"type\":\"object\"}","Bash|d-Bash|{\"type\":\"object\",\"title\":\"bash\"}","Read|Read for m-plain|{\"type\":\"object\"}","Write|d-Write|{\"type\":\"object\"}","mcp__x__y|d-mcp__x__y|{\"type\":\"object\"}","zeta_local|d-zeta_local|{\"type\":\"object\"}"]
+tools	web-auto-local	embedded	true
+tools	web-auto-local	search-mode	local
+tools	web-auto-local	result	["Agent|d-Agent|{\"type\":\"object\"}","Bash|d-Bash|{\"type\":\"object\",\"title\":\"bash\"}","Read|Read for m-web|{\"type\":\"object\"}","WebSearch|d-WebSearch|{\"type\":\"object\"}","Write|d-Write|{\"type\":\"object\"}","mcp__x__y|d-mcp__x__y|{\"type\":\"object\"}","ToolSearch|d-ToolSearch|{\"type\":\"object\"}","DeferredToolCall|d-DeferredToolCall|{\"type\":\"object\"}","zeta_local|d-zeta_local|{\"type\":\"object\"}"]
+tools	auto-native	embedded	true
+tools	auto-native	search-mode	native
+tools	auto-native	result	["Agent|d-Agent|{\"type\":\"object\"}","Bash|d-Bash|{\"type\":\"object\",\"title\":\"bash\"}","Read|Read for m-native|{\"type\":\"object\"}","Write|d-Write|{\"type\":\"object\"}","mcp__x__y|d-mcp__x__y|{\"type\":\"object\"}","ToolSearch|d-ToolSearch|{\"type\":\"object\"}","DeferredToolCall|d-DeferredToolCall|{\"type\":\"object\"}","zeta_local|d-zeta_local|{\"type\":\"object\"}"]
+tools	auto-no-toolcall	embedded	true
+tools	auto-no-toolcall	search-mode	off
+tools	auto-no-toolcall	result	["Agent|d-Agent|{\"type\":\"object\"}","Bash|d-Bash|{\"type\":\"object\",\"title\":\"bash\"}","Read|Read for m-none|{\"type\":\"object\"}","Write|d-Write|{\"type\":\"object\"}","mcp__x__y|d-mcp__x__y|{\"type\":\"object\"}","zeta_local|d-zeta_local|{\"type\":\"object\"}"]
+tools	native-unsupported	embedded	true
+tools	native-unsupported	search-mode	THROWS Error: --toolsearch-mode native requires an Anthropic Messages provider.
+tools	native-unsupported	result	THROWS Error: --toolsearch-mode native requires an Anthropic Messages provider.
+tools	local-no-toolcall	embedded	true
+tools	local-no-toolcall	search-mode	THROWS Error: --toolsearch-mode local requires a provider that supports tool calls.
+tools	local-no-toolcall	result	THROWS Error: --toolsearch-mode local requires a provider that supports tool calls.
+tools	bash-disallowed	embedded	false
+tools	bash-disallowed	search-mode	off
+tools	bash-disallowed	result	["Agent|d-Agent|{\"type\":\"object\"}","Bash|d-Bash|{\"type\":\"object\",\"title\":\"bash\"}","Glob|d-Glob|{\"type\":\"object\"}","Grep|d-Grep|{\"type\":\"object\"}","Read|Read for m-plain|{\"type\":\"object\"}","Write|d-Write|{\"type\":\"object\"}","mcp__x__y|d-mcp__x__y|{\"type\":\"object\"}","zeta_local|d-zeta_local|{\"type\":\"object\"}"]
+cache	first	["Agent","Bash","Read","WebSearch","Write","mcp__x__y","zeta_local"]
+cache	second	["Agent","Bash","Read","WebSearch","Write","mcp__x__y","ToolSearch","DeferredToolCall","zeta_local"]
+cache	invalidated	null
+cache	third	["Late"]
+cache	registry-calls	2
+notify	root-trace	[{"type":"AssistantMessageDelta","toolCallId":"<none>","ctx":{"traceId":"t-root","sessionId":"sess_child"}}]
+notify	own-trace	[{"type":"AssistantMessageDelta","toolCallId":"<none>","ctx":{"traceId":"t-own","sessionId":"sess_child"}}]
+notify	origin-not-interaction	[{"type":"AssistantMessageDelta","toolCallId":"c1","ctx":{"traceId":"t-root","sessionId":"sess_child"}}]
+notify	origin-interaction-name	[{"type":"PermissionRequested","toolCallId":"c1","ctx":{"traceId":"t-root","sessionId":"sess_child"}}]
+notify	origin-interaction	[{"type":"permission_requested","toolCallId":"c1","ctx":{"traceId":"t-own","sessionId":"sess_child"}},{"type":"permission_requested","toolCallId":"tool_subagent_ag-1_c1","ctx":{"traceId":"t-own","sessionId":"sess_parent"}}]
+notify	origin-interaction-no-call	[{"type":"permission_requested","toolCallId":"<none>","ctx":{"traceId":"t-root","sessionId":"sess_child"}}]
+context	first	{"builder":1}
+context	second	{"builder":1}
+context	created	[{"snapshot":{"snapshotOf":"/w"},"memoryRoot":"<undefined>","options":{"persistEnvInfo":false}}]
+context	existing	{"builder":"existing"}
+pending	no-broker	THROWS TypeError: undefined is not an object (evaluating 'broker.listPendingRequests')
+pending	plain-broker	[]
+pending	inspectable	[{"requestId":"r1"},{"requestId":"r2"}]
+pending	not-a-function	[]
+"##;
+}

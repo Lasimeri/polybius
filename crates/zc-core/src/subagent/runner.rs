@@ -2,7 +2,7 @@
 //! local agent answers (`sendMessageToLocalAgent`'s texts and records): the pending message made
 //! from the request (`createRuntimeTaskPendingMessage`), the success for each delivery
 //! (`createSendMessageSuccess`) and the failure (`createSendMessageFailure`) with the refusal
-//! texts.
+//! texts; and the tools a profile's launch allows (`resolveAllowedTools`, BRIEF-17).
 //!
 //! Not ported here: the runner itself (the port's launch, run, start, task lookups, stop, the
 //! delivery to a running agent, the resume of an ended one, the background completion and its
@@ -20,6 +20,8 @@ use zc_contracts::interfaces::subagent_port::{
 use crate::runtime_task::registry::{
     RuntimeTaskPendingMessage, RuntimeTaskPendingMessageOrigin, RuntimeTaskSnapshot,
 };
+use crate::subagent::profile::{AgentProfile, is_built_in_explore_agent_profile};
+use crate::subagent::tool_policy::filter_subagent_child_tool_names;
 
 /// `SendMessage was aborted for <to>.` (the call was cancelled before it started).
 pub fn send_message_aborted_text(to: &str) -> String {
@@ -123,6 +125,31 @@ pub fn create_send_message_failure(to: &str, error: &str) -> SubagentSendMessage
         task_id: None,
         output_file: None,
     }
+}
+
+/// `resolveAllowedTools`: the tools a launch of `profile` allows: the built-in Explore's allowed
+/// tools (`explore_allowed`, the port's `getAllowedTools`), else the profile's list (none: an
+/// empty list, which the runtime reads as "inherit every tool"); `Skill` added when the profile
+/// preloads skills and does not disallow it; never the plan tools or a disallowed tool.
+pub fn resolve_allowed_tools(profile: &AgentProfile, explore_allowed: &[&str]) -> Vec<String> {
+    let mut base: Vec<String> = if is_built_in_explore_agent_profile(profile) {
+        explore_allowed
+            .iter()
+            .map(|name| name.to_string())
+            .collect()
+    } else {
+        profile.tools.clone().unwrap_or_default()
+    };
+    let disallowed = profile.disallowed_tools.as_deref().unwrap_or_default();
+    if profile
+        .skills
+        .as_ref()
+        .is_some_and(|skills| !skills.is_empty())
+        && !disallowed.iter().any(|name| name == "Skill")
+    {
+        base.push("Skill".to_string());
+    }
+    filter_subagent_child_tool_names(&base, profile.disallowed_tools.as_deref())
 }
 
 #[cfg(test)]
