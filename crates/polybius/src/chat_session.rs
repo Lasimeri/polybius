@@ -62,6 +62,7 @@ use zc_core::subagent::profile::{
     LoadZCodeAgentProfilesInput, LoadZCodeAgentProfilesResult, load_zcode_agent_profiles,
 };
 use zc_core::tool::types::ToolSessionStore;
+use zc_shared::model_selection::ModelSelection;
 use zc_shared::runtime_env::EnvRecord;
 
 use crate::chat_compact::{
@@ -152,6 +153,17 @@ impl Default for SessionFeatures {
     }
 }
 
+/// What a configured screen still has to do with its registry selection after the session
+/// changed (BRIEF-23, `chat::apply_pending_selection`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PendingSelection {
+    /// `/new` or `/clear`: the default for new sessions.
+    New,
+    /// `-c`, `--resume`, `/resume`, `/continue`, `/fork`: the reopened session and the selection
+    /// it stored (its last `runtime/model_selection` entry).
+    Reopened(Option<ModelSelection>),
+}
+
 /// The session state the tools share.
 #[derive(Clone)]
 pub struct ChatSession {
@@ -232,6 +244,20 @@ pub struct ChatSession {
     /// (every test session of [`ChatSession::new`]): a profile's model id goes to the screen's
     /// endpoint. A child has its parent's.
     pub config: Option<Arc<ScreenConfig>>,
+    /// BRIEF-23: the registry selection the session runs on (provider, model, level) on a
+    /// configured screen; `None` on the screen's own endpoint and while a reopened session is
+    /// unbound. Shared by the clones of one screen's session; a child has its own, empty (its
+    /// model comes from `chat_subagent::child_target`).
+    pub selection: Arc<Mutex<Option<ModelSelection>>>,
+    /// BRIEF-23: the default for new sessions on a configured screen: the start's configured
+    /// selection, then every selection `/model` or `/effort` saved as the personal file's
+    /// default (the original's `/new` creates its app from that file,
+    /// `lanes/t3/resume_selection_probe.ts` case `effort`, E8 to E10).
+    pub default_selection: Arc<Mutex<Option<ModelSelection>>>,
+    /// BRIEF-23: what the screen still has to do with the selection after the session changed:
+    /// set by [`ChatSession::reset`] (a new session) and by `chat::reopen_session` (a reopened
+    /// one, with what it stored), taken by `chat::apply_pending_selection`.
+    pub pending_selection: Arc<Mutex<Option<PendingSelection>>>,
     /// The agent listing deltas announced to the model (`agent_listing_delta` attachments; the
     /// original reads them back from its history, the screen keeps them here). A saved session
     /// must keep them with the listing's reminder, so that a resumed one does not list again.
@@ -592,6 +618,9 @@ impl ChatSession {
             features: SessionFeatures::default(),
             instruction_files: None,
             config: None,
+            selection: Arc::default(),
+            default_selection: Arc::default(),
+            pending_selection: Arc::default(),
             agent_listing: Arc::new(Mutex::new(Vec::new())),
             agent_storage_root: None,
             agent_profiles: Arc::default(),
@@ -1157,6 +1186,11 @@ impl ChatSession {
             features: self.features,
             instruction_files: self.instruction_files.clone(),
             config: self.config.clone(),
+            // BRIEF-23: a child's model comes from `chat_subagent::child_target`; the screen's
+            // selection state is the parent's alone.
+            selection: Arc::default(),
+            default_selection: Arc::default(),
+            pending_selection: Arc::default(),
             agent_listing: Arc::new(Mutex::new(Vec::new())),
             agent_storage_root: self.agent_storage_root.clone(),
             agent_profiles: self.agent_profiles.clone(),
@@ -1481,6 +1515,57 @@ impl ChatSession {
             self.stop_mcp();
             self.launch_mcp();
         }
+        // BRIEF-23: the new app starts on the default for new sessions (a reopen replaces this
+        // with the selection the session stored).
+        self.set_pending_selection(PendingSelection::New);
+    }
+
+    /// The registry selection the session runs on ([`ChatSession::selection`]).
+    pub fn selection(&self) -> Option<ModelSelection> {
+        self.selection
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Sets the registry selection the session runs on (`None`: the own endpoint, or unbound).
+    pub fn set_selection(&self, selection: Option<ModelSelection>) {
+        *self
+            .selection
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = selection;
+    }
+
+    /// The default for new sessions ([`ChatSession::default_selection`]).
+    pub fn default_selection(&self) -> Option<ModelSelection> {
+        self.default_selection
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Sets the default for new sessions (the start's selection, or a saved one).
+    pub fn set_default_selection(&self, selection: Option<ModelSelection>) {
+        *self
+            .default_selection
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = selection;
+    }
+
+    /// Notes what the screen has to do with the selection after the session changed.
+    pub fn set_pending_selection(&self, pending: PendingSelection) {
+        *self
+            .pending_selection
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(pending);
+    }
+
+    /// Takes what the screen has to do with the selection (`None`: nothing changed).
+    pub fn take_pending_selection(&self) -> Option<PendingSelection> {
+        self.pending_selection
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
     }
 
     /// The directory the next tool call starts in.

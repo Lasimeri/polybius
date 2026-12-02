@@ -1,4 +1,131 @@
-# Lane t2 status -- 2026-12-02 (sixteenth brief: compaction request of a configured model, cleanup) -- DONE (STOP: report)
+# Lane t2 status -- 2026-12-02 (seventeenth brief: three small requests) -- DONE (STOP: report)
+
+## Brief 17 (lanes/t2/BRIEF-17.md)
+
+### File states (coordinator's working order 2026-12-02: batch writing, then per-file checks)
+The order arrived after the three parts were built in small steps; the files were then checked
+one by one as the order says (`./x mine -p polybius` and `./x clippy-mine -p polybius`, output
+grepped per file path; `./x fmt-mine`, no change to the diff, 379 insertions 173 deletions;
+then each file's tests alone):
+- `crates/polybius/src/chat_mcp.rs`: done (0 diagnostics, 0 clippy findings, `--lib chat_mcp::`
+  6 passed 0 failed).
+- `crates/polybius/src/chat_store.rs`: done (0, 0, `--lib chat_store::` 42 passed 0 failed).
+- `crates/polybius/src/chat_compact.rs`: done (0, 0, `--lib chat_compact::` 14 passed 0 failed).
+- `lanes/t2/compact_stall_probe.ts`: done (ran against the original, printout
+  `lanes/t2/scratch/compact-stall-out/1796211858302.txt`; 0 non-ASCII bytes).
+- Written, not compiled: none.
+From the next brief on, lane t2 writes each part's whole change in one pass, then compiles and
+fixes one file at a time, and records the state of each file here.
+
+### Final checks (after parts 1 to 3)
+- `./x mine -p polybius`: 0 diagnostics in lane t2's files, whole build 0 errors 0 warnings;
+  `clippy-mine` (all targets) 0; `fmt-mine` run. 0 non-ASCII bytes in chat_compact.rs,
+  chat_mcp.rs, chat_store.rs, compact_stall_probe.ts.
+- Whole polybius (`--no-fail-fast`, HEAD 8935a6d + my three files): 311 passed, 0 failed,
+  0 ignored (lib 152, agent_loop 92, approval 38, bash_tool 20, file_tools 3, home_file 3,
+  tools 3). No zc-core or zc-adapters file changed (not rerun).
+- Nothing outside `lanes/t2/` written by the probe (`git status`: only my three Rust files,
+  STATUS.md and the probe; the probe's working directory `lanes/t2/scratch/compact-stall-cwd`
+  stayed empty).
+
+### Part 3, R-T3-NET-1: the summary request's transport and a stalled stream -- DONE
+- Original pinned FIRST: probe `lanes/t2/compact_stall_probe.ts` (real bootstrap, the app's own
+  model adapter and runner, provider `local` openai-chat-completions on a Bun.serve stand-in on
+  127.0.0.1 port 0, project file `{"modelStream":{"idleTimeoutMs":1000}}` under a scratch root
+  with `.git`, two turns then `/compact`; working directory moved to
+  `lanes/t2/scratch/compact-stall-cwd`). Run:
+  `env -u XDG_CONFIG_DIRS HOME=$PWD/lanes/t2/scratch/compact-stall-home ./x js --preload ./lanes/t3/sea_stub.ts lanes/t2/compact_stall_probe.ts`.
+  Printout `lanes/t2/scratch/compact-stall-out/1796211858302.txt` (85 lines, 34 requests, 7 cases):
+  - stall-ok (headers + role delta, then nothing; fallback answers): warn
+    `compact.summary.stream_to_non_stream_fallback` errorMessage `Model stream stalled: no event
+    received for 1000ms.` at 1029 ms, fallback (non-streamed) at 1032 ms, `Compacted`.
+  - hang-ok (no headers at all): same text at 1018 ms, fallback at 1021 ms, `Compacted` (a stall
+    before the headers is NOT a setup failure).
+  - tool-stall (role delta + one complete tool call, then nothing): text at 1025 ms, fallback at
+    1028 ms, `Compacted` (the tool call is handed over only at the stream's end: no commit).
+  - reason-stall (role delta + reasoning_content + content, then nothing): NO fallback; `/compact`
+    throws `Compact failed` (type unknown_error) at 1030 ms; timeline row and compaction part
+    `failed`, reason `Model stream stalled: no event received for 1000ms.`.
+  - stall-500 (fallback HTTP 500): fallback at 1023 ms, `Compact failed`, reason `Provider
+    returned a server error.` (the original's classified text).
+  - stall-hang (fallback answers nothing for 5000 ms, then bun answers 500): the fallback waited
+    the whole 5000 ms (failed at 6161 ms): the non-streamed request has NO idle limit.
+  - stall-ok-r1 (`ZCODE_MODEL_RETRY_MAX_RETRIES=1`): still ONE streamed request (fallback at
+    1046 ms): the compaction stream is not retried (a turn's is, lane t3's probe).
+  - Also seen, not examined: one concurrent non-streamed request per `/compact` (the original's
+    memory extraction subagent, last message "You are now acting as the memory extraction
+    subagent...", also req4/req8/req12 of compact_configured_probe's printout).
+- Port checked before building: zc-aisdk compat_stream emits ToolInputEnd/ToolCall only at
+  flush and closes reasoning when text starts, so SummaryStreamFold commits where the original
+  did; `stream_text` is lazy (worker thread), so a stall before the headers arrives through
+  `stream.next`, never as the setup failure of `stream_text()`. `client_options` on an empty
+  `EndpointNetwork` = the old `ClientOptions { idle_timeout: None, ..default }` (default proxy
+  and tls are None): nothing changes without configuration.
+- Built (chat_compact.rs `EndpointSummaryModel`): `language_model(request, stalled)`: client
+  from `endpoint.network.client_options(streamed)` (streamed = the summary stream; the fallback
+  `client_options(false)`: no idle limit, proxy and trust roots kept); with an idle limit the
+  stream's transport is wrapped in `chat_client::StallWatch` (before the option-map fetch, as
+  `run_step`). `stream_text`: every failure while the stall flag is set becomes
+  `request_error(stalled_text)` (cancelled flag kept, setup_failure false, committed flag kept),
+  so zc-core's `handle_compact_summary_stream_failure` falls back unless a block was committed.
+  Doc of `EndpointSummaryModel` names the pinned facts.
+- Test (polybius lib): `a_stalled_summary_stream_ends_as_the_originals`: a std TcpListener
+  stand-in thread on 127.0.0.1 (joined in every case), idle limit 1000 ms, fetch None, through
+  zc-core's `run_compact_summary_model_request`: stall-ok, hang-ok, tool-stall -> the summary,
+  requests [streamed, non-streamed], the fallback 950 ms..10 s after the stream; reason-stall ->
+  `Err("Model stream stalled: no event received for 1000ms.")`, one request; slow-fallback (the
+  fallback answers after 2500 ms) -> the summary. Controls: stall text disabled -> reason-stall
+  fails with the transport's own `fetch failed`; client without the idle limit -> stall-ok's
+  fallback 20.16 s after the stream (the stand-in's read timeout); both restored.
+  `the_screens_own_summary_request_is_unchanged` unchanged and green. `--lib chat_compact`
+  14 passed (13 before).
+- DEVIATIONS: none added. Known and unchanged: the original's timeline reason of a failed
+  fallback is its classified text (`Provider returned a server error.` for HTTP 500); the port
+  has no such text anywhere in `crates/` (grep), its reason is the error's own message (not
+  verified for this case). The idle limit counts bytes in the port, stream events in the
+  original (lane t3's deviation, same transport).
+- Not verified: the port's whole `/compact` on the screen against a stalling endpoint (tested
+  at the summary request through zc-core's request function, not through `compact()` and the
+  timeline row); the proxy and CA settings on the summary request (same `client_options` as the
+  turn's, no test here).
+
+### Part 1, R-CFG-21: the declaring project file from ScreenConfig -- DONE
+- chat_mcp.rs: the private `project_mcp_file(config)` (one loaded project file: that file; several:
+  zc-adapters' `load_project_configs` run a second time) is gone; `from_config` names
+  `config.project_mcp_file().unwrap_or_default()` (lane t4's: last loaded project layer with an
+  own `mcp` object). The `load_project_configs` import is gone: the project files are read once.
+  `None` is never named for a server (a project server implies such a file).
+- Test: `the_configuration_decides_as_the_original` case e (deeper `repo/sub/zcode.json` without
+  `mcp`, servers from `repo/zcode.json`) green. Control: `sources.project.path` in its place ->
+  case e fails (`project:<R>/repo/sub/zcode.json` instead of `project:<R>/repo/zcode.json`);
+  restored. `--lib chat_mcp` 6 passed 0 failed.
+
+### Part 2, R-CFG-22 (lane t2's side): no home -> load_without_home; McpServers::load REMOVED
+- grep over `crates/` and `lanes/t3/API.md`: no caller of `McpServers::load` outside chat_mcp.rs's
+  own tests (lane t3's chat.rs `load_screen_config` already picks `ScreenConfig::load_without_home`
+  when `zc_libs::fsx::home_dir()` is `None`). REMOVED with it: `load_with`, `user_home`,
+  `USER_FILE_UNNAMED`, the own no-home diagnostic, the `HOMEDIR_FAILURE` and `PathBuf` imports.
+  `McpServers::from_config` is the only entry point. The HOME "" deviation of BRIEF-16 part 3
+  now lives in the caller's choice of home (chat.rs: `zc_libs::fsx::home_dir()`), not here.
+- Tests rewritten onto the screen's path (test helper `load(home, cwd)` = `ScreenConfig::load` +
+  `from_config`); the wrapper comparisons in `declarations_load_as_the_probe` and
+  `the_configuration_decides_as_the_original` are gone (they compared the wrapper with itself).
+  `an_unknown_home_is_the_originals_homedir_and_never_the_root` replaced by
+  `a_process_without_a_home_reads_no_user_file`: `load_without_home` with `inputs.home` naming a
+  scratch home WITH a user file (server `u`): `home_dir()` None, servers = only project `p`
+  (equal to its load with the home, declared in `repo/zcode.json`), one diagnostic
+  `config_file_invalid`, node's text, `~/.zcodium/cli/config.json`, enabled. Pinned by lane t4's
+  run of the original without a home, `lanes/t4/scratch/nohome-out/1796210167498.txt` lines
+  `H.createConfig.userPath` (user not loaded, servers ["p"]) and `H.homedir.node`. Control:
+  `ScreenConfig::load` in its place -> fails at `home_dir()` (Some(scratch home)); restored.
+- chat_store.rs (builds no ScreenConfig outside tests): `the_data_root_is_the_originals` adds
+  `load_without_home` cases through `configured_session_db_path(&config, true)`: default path ->
+  node's failure text even with `home_known` true; `ZCODE_SESSION_DB=x.sqlite` -> `<cwd>/x.sqlite`.
+  `HOMEDIR_FAILURE` doc no longer names chat_mcp.
+- Checks: `./x mine -p polybius` 0 diagnostics (whole build 0 errors 0 warnings); clippy-mine 0;
+  `--lib chat_mcp` 6 passed; `--lib chat_store` 42 passed. No non-ASCII in both files.
+- Not verified: the original's behaviour beyond lane t4's printout (it does not start without a
+  home at all; loading the project servers then is lane t4's documented deviation).
 
 ## Brief 16 (lanes/t2/BRIEF-16.md)
 

@@ -8090,11 +8090,14 @@ mod configured_start {
         turn_prefix, turn_spec,
     };
     use polybius::chat_config::ScreenConfig;
+    use polybius::chat_session::PendingSelection;
     use std::sync::Arc;
+    use std::time::Instant;
     use zc_aisdk::fetch::FetchRequest;
     use zc_contracts::interfaces::context_source_port::EnvInfo;
     use zc_contracts::interfaces::session_port::CollaborationMode;
     use zc_rt::{Mailbox, Sender};
+    use zc_shared::model_selection::{ModelSelection, ModelSelectionOptions};
 
     /// A scratch home and a workspace with its own `.git` (the project discovery stops there).
     fn machine(name: &str) -> (PathBuf, PathBuf) {
@@ -9542,6 +9545,385 @@ mod configured_start {
             ),
             "Reasoning effort selection is not available for the current model."
         );
+        opened.session.shut_down();
+        assert_eq!(files_under(&home), Vec::<String>::new());
+    }
+
+    /// BRIEF-23 part 2, pinned by `lanes/t3/resume_selection_probe.ts` case `agents` (the
+    /// original command line program's prompt handler, parent on `local/m1`): a profile whose
+    /// selection the registry refuses (`local/nope`) fails the Agent call with the original's
+    /// text and leaves the subagent directory empty (R1: no running, no ended row), so the
+    /// sidebar shows no row; a background profile on `local/m1` with `thoughtLevel: disabled`
+    /// runs its child on that provider with the `disabled` fields and 4096 while the parent
+    /// keeps `enabled` (R2: the child's request, the only one offered RespondToCoordinator), and
+    /// its row ends completed (R2 `status: success`).
+    #[test]
+    fn a_refused_child_has_no_row_and_a_background_child_runs_on_its_provider() {
+        use polybius::chat_subagent::SubagentRowStatus;
+        let (home, work) = configured("refused-and-background", LLAMA);
+        provider_profiles(&home);
+        let drain = |opened: &mut ScreenStart, rx: &Mailbox<NetEvent>| {
+            while let Some(event) = rx.try_recv() {
+                opened.chat.apply(event);
+            }
+        };
+
+        let (mut opened, rx, tx) = open(&home, &work, &[], &[]);
+        let (end, fetch) = agent_turn(
+            &mut opened,
+            &tx,
+            "local-nope",
+            vec![agent_step("local-nope"), text_step("parent done")],
+        );
+        assert_eq!(end, TurnEnd::Complete);
+        assert_eq!(fetch.requests().len(), 2);
+        assert_eq!(
+            last_tool_result(&request_body(&fetch, 1)),
+            "Provider Registry \u{4e2d}\u{4e0d}\u{5b58}\u{5728} Model: local/nope"
+        );
+        drain(&mut opened, &rx);
+        assert!(
+            opened.chat.subagents.is_empty(),
+            "{:?}",
+            opened.chat.subagents
+        );
+        opened.session.shut_down();
+
+        // The background child on local/m1 (disabled).
+        let (mut opened, rx, tx) = open(&home, &work, &[], &[]);
+        let input = json!({"description": "Run on-local", "prompt": "Do the on-local work.", "subagent_type": "on-local", "run_in_background": true});
+        let mut call = delta(json!({"role": "assistant", "tool_calls": [{
+            "index": 0, "id": "call_on-local", "type": "function",
+            "function": {"name": "Agent", "arguments": input.to_string()}
+        }]}));
+        call.push_str(&finish("tool_calls", 5, 1, json!(null)));
+        let (end, fetch) = agent_turn(
+            &mut opened,
+            &tx,
+            "on-local",
+            vec![sse(call), text_step("done"), text_step("done")],
+        );
+        assert_eq!(end, TurnEnd::Complete);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            drain(&mut opened, &rx);
+            let ended = opened
+                .chat
+                .subagents
+                .iter()
+                .any(|row| row.status != SubagentRowStatus::Running);
+            if (fetch.requests().len() == 3 && ended) || std::time::Instant::now() > deadline {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let requests = fetch.requests();
+        assert_eq!(requests.len(), 3);
+        let bodies: Vec<Value> = (0..3).map(|index| request_body(&fetch, index)).collect();
+        let offers_respond = |body: &Value| {
+            body["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|tool| tool["function"]["name"] == "RespondToCoordinator")
+        };
+        let children: Vec<usize> = (0..3).filter(|&i| offers_respond(&bodies[i])).collect();
+        assert_eq!(children.len(), 1, "one child request");
+        let child = children[0];
+        assert_eq!(
+            requests[child].url,
+            "http://127.0.0.1:8080/v1/chat/completions"
+        );
+        assert_eq!(
+            level_fields(&requests[child]),
+            json!({"model":"m1","thinking":{"type":"disabled"},"enable_thinking":false,"reasoning_effort":"none","reasoning":{"effort":"none"},"max_completion_tokens":4096})
+        );
+        for parent in (0..3).filter(|&i| i != child) {
+            assert_eq!(
+                level_fields(&requests[parent]),
+                json!({"model":"m1","thinking":{"type":"enabled"},"enable_thinking":true,"reasoning_effort":"high","reasoning":{"effort":"high"},"max_completion_tokens":4096})
+            );
+        }
+        assert_eq!(opened.chat.subagents.len(), 1);
+        assert_eq!(opened.chat.subagents[0].agent_type, "on-local");
+        assert_eq!(
+            opened.chat.subagents[0].status,
+            SubagentRowStatus::Completed
+        );
+        // The child's thread is joined (shut_down waits for the background subagents).
+        opened.session.shut_down();
+    }
+
+    /// The two providers of `lanes/t3/resume_selection_probe.ts` (`local/m1` the default,
+    /// `main/p1`; neither has a name, so the list labels them by id), at fixed ports.
+    const LOCAL_AND_MAIN: &str = r#"{"provider":{"local":{"kind":"openai-compatible","options":{"baseURL":"http://127.0.0.1:8080/v1","apiKey":"any-non-empty-text"},"models":{"m1":{"limit":{"context":32768,"output":4096}}}},"main":{"kind":"openai-compatible","options":{"baseURL":"http://127.0.0.1:8081/v1","apiKey":"placeholder-main"},"models":{"p1":{"limit":{"context":65536,"output":8192}}}}},"model":"local/m1"}"#;
+
+    /// A registry selection with a level.
+    fn chosen(provider: &str, model: &str, level: &str) -> ModelSelection {
+        ModelSelection {
+            provider_id: provider.to_string(),
+            model_id: model.to_string(),
+            options: Some(ModelSelectionOptions {
+                reasoning_level: Some(level.to_string()),
+            }),
+        }
+    }
+
+    /// `/model`, `/effort` or `/variant` as `App::command` dispatches it: the registry's answer
+    /// when `routes_to_registry` says so (`None`: the own endpoint's `/model`).
+    fn dispatch(opened: &mut ScreenStart, line: &str) -> Option<String> {
+        use polybius::chat::{configured_model_command, routes_to_registry};
+        let (name, argument) = line
+            .split_once(' ')
+            .map_or((line, ""), |(name, rest)| (name, rest.trim()));
+        routes_to_registry(name, &opened.options, &opened.config).then(|| {
+            configured_model_command(
+                name,
+                argument,
+                &mut opened.options,
+                &mut opened.chat,
+                &opened.session,
+                &opened.config,
+            )
+        })
+    }
+
+    /// The body fields the probe printed for a turn request (`model` and the option maps' and
+    /// output budget's fields).
+    fn level_fields(request: &FetchRequest) -> Value {
+        let body: Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+        json!({
+            "model": body["model"],
+            "thinking": body["thinking"],
+            "enable_thinking": body["enable_thinking"],
+            "reasoning_effort": body["reasoning_effort"],
+            "reasoning": body["reasoning"],
+            "max_completion_tokens": body["max_completion_tokens"],
+        })
+    }
+
+    /// BRIEF-23 part 1, pinned by `lanes/t3/resume_selection_probe.ts` (the original command
+    /// line program's prompt handler, case `switch` and `effort`): a reopened session goes on
+    /// with the selection it stored although the default for new sessions differs (B4 to B7:
+    /// `/model`, `/effort`, the next turn on `main` with the `disabled` fields and 8192), the
+    /// personal file stays as it is (B4); `/new` goes on with the default for new sessions (E8
+    /// to E10), and after a saved `/model` with that one (A2, B1). The stored selection reaches
+    /// the screen through `PendingSelection::Reopened` (lane t2's `LoadedSession` gives the
+    /// provider and level after R-T3-SEL-1; `chat::loaded_selection`). The dispatch of the
+    /// screen's `/model` and `/effort` is `routes_to_registry`.
+    #[test]
+    fn a_reopened_session_goes_on_with_its_stored_selection_and_new_with_the_default() {
+        use polybius::chat::{apply_pending_selection, selection_label, session_command};
+        let (home, work) = configured("resume-selection", LOCAL_AND_MAIN);
+        let (mut opened, _rx, tx) = open(&home, &work, &[], &[]);
+        let start = chosen("local", "m1", "enabled");
+        assert_eq!(opened.session.selection(), Some(start.clone()));
+        assert_eq!(opened.session.default_selection(), Some(start.clone()));
+
+        // A session that stored `main/p1 (disabled)` is reopened.
+        opened
+            .session
+            .set_pending_selection(PendingSelection::Reopened(Some(chosen(
+                "main", "p1", "disabled",
+            ))));
+        apply_pending_selection(
+            &mut opened.options,
+            &mut opened.chat,
+            &opened.session,
+            &opened.config,
+        );
+        assert_eq!(
+            dispatch(&mut opened, "/model").as_deref(),
+            Some(
+                "Current model: main/p1.\nAvailable models:\n- local/m1 (m1; local)\n- main/p1 (p1; main)\nUse /model <provider/model> to select a model, then /effort <level> to change reasoning effort."
+            )
+        );
+        assert_eq!(
+            dispatch(&mut opened, "/effort").as_deref(),
+            Some(
+                "Current reasoning effort: disabled.\nAvailable reasoning efforts:\n- disabled (current)\n- enabled\nUse /effort <level>, /variant <level>, or /effort list."
+            )
+        );
+        assert_eq!(
+            selection_label(&opened.options).as_deref(),
+            Some("main/p1 (disabled)")
+        );
+        assert_eq!(
+            opened.session.selection(),
+            Some(chosen("main", "p1", "disabled"))
+        );
+        assert_eq!(opened.chat.server_context_window(), Some(65536));
+        let request = first_request(&mut opened, &tx, None);
+        assert_eq!(request.url, "http://127.0.0.1:8081/v1/chat/completions");
+        assert_eq!(
+            level_fields(&request),
+            json!({"model":"p1","thinking":{"type":"disabled"},"enable_thinking":false,"reasoning_effort":"none","reasoning":{"effort":"none"},"max_completion_tokens":8192})
+        );
+        assert_eq!(files_under(&home), [USER_FILE], "a resume saves nothing");
+
+        // `/new`: the default for new sessions, not the reopened session's selection.
+        assert!(session_command(
+            "/new",
+            "",
+            &mut opened.chat,
+            &mut opened.session,
+            None
+        ));
+        apply_pending_selection(
+            &mut opened.options,
+            &mut opened.chat,
+            &opened.session,
+            &opened.config,
+        );
+        assert_eq!(
+            dispatch(&mut opened, "/effort").as_deref(),
+            Some(
+                "Current reasoning effort: enabled.\nAvailable reasoning efforts:\n- disabled\n- enabled (current)\nUse /effort <level>, /variant <level>, or /effort list."
+            )
+        );
+        let request = first_request(&mut opened, &tx, None);
+        assert_eq!(request.url, "http://127.0.0.1:8080/v1/chat/completions");
+        assert_eq!(
+            level_fields(&request),
+            json!({"model":"m1","thinking":{"type":"enabled"},"enable_thinking":true,"reasoning_effort":"high","reasoning":{"effort":"high"},"max_completion_tokens":4096})
+        );
+
+        // A saved `/model` is the default for the next `/new` (A2, B1).
+        assert_eq!(
+            dispatch(&mut opened, "/model main/p1$disabled").as_deref(),
+            Some("Model switched to main/p1 (disabled).")
+        );
+        assert_eq!(
+            opened.session.default_selection(),
+            Some(chosen("main", "p1", "disabled"))
+        );
+        session_command("/new", "", &mut opened.chat, &mut opened.session, None);
+        apply_pending_selection(
+            &mut opened.options,
+            &mut opened.chat,
+            &opened.session,
+            &opened.config,
+        );
+        assert_eq!(
+            selection_label(&opened.options).as_deref(),
+            Some("main/p1 (disabled)")
+        );
+        opened.session.shut_down();
+    }
+
+    /// BRIEF-23 part 1, pinned by `lanes/t3/resume_selection_probe.ts` case `gone-default`: a
+    /// reopened session whose stored selection the registry no longer has stays unbound, with
+    /// no fallback to the default (H1 `/model`, H2 `/effort`, H3 the prompt fails with `Model
+    /// creation failed` and sends nothing); `/model` binds a model again. A session that stored
+    /// the screen's own endpoint goes on with the default (the screen's deviation, module text
+    /// of `chat.rs`). On the screen's own endpoint nothing changes and `/model` stays the
+    /// screen's.
+    #[test]
+    fn a_reopened_session_whose_selection_is_gone_stays_unbound() {
+        use polybius::chat::{apply_pending_selection, routes_to_registry, selection_label};
+        let (home, work) = configured("resume-gone", LLAMA);
+        let (mut opened, _rx, tx) = open(&home, &work, &[], &[]);
+        opened
+            .session
+            .set_pending_selection(PendingSelection::Reopened(Some(chosen(
+                "main", "p1", "disabled",
+            ))));
+        apply_pending_selection(
+            &mut opened.options,
+            &mut opened.chat,
+            &opened.session,
+            &opened.config,
+        );
+        assert_eq!(opened.session.selection(), None);
+        assert_eq!(selection_label(&opened.options), None);
+        assert_eq!(
+            dispatch(&mut opened, "/model").as_deref(),
+            Some(
+                "Current model: not selected.\nAvailable models:\n- local/m1 (m1; local)\nUse /model <provider/model> to select a model, then /effort <level> to change reasoning effort."
+            )
+        );
+        assert_eq!(
+            dispatch(&mut opened, "/effort").as_deref(),
+            Some("Reasoning effort selection is not available for the current model.")
+        );
+        assert_eq!(
+            refused_turn(&mut opened, &tx),
+            (TurnEnd::Failed("Model creation failed".to_string()), 0)
+        );
+        assert_eq!(files_under(&home), [USER_FILE]);
+        // `/model` selects a model of the registry again.
+        dispatch(&mut opened, "/model local/m1");
+        assert_eq!(
+            selection_label(&opened.options).as_deref(),
+            Some("local/m1 (enabled)")
+        );
+        assert_eq!(opened.chat.refusal, None);
+        assert_eq!(opened.options.endpoint.refusal, None);
+        let request = first_request(&mut opened, &tx, None);
+        assert_eq!(request.url, "http://127.0.0.1:8080/v1/chat/completions");
+        opened.session.shut_down();
+
+        // A session the screen stored on its own endpoint: the default for new sessions.
+        let (home, work) = configured("resume-own-row", LOCAL_AND_MAIN);
+        let (mut opened, _rx, _tx) = open(&home, &work, &[], &[]);
+        dispatch(&mut opened, "/effort disabled");
+        opened
+            .session
+            .set_pending_selection(PendingSelection::Reopened(Some(ModelSelection {
+                provider_id: "polybius-endpoint".to_string(),
+                model_id: "m1".to_string(),
+                options: None,
+            })));
+        apply_pending_selection(
+            &mut opened.options,
+            &mut opened.chat,
+            &opened.session,
+            &opened.config,
+        );
+        assert_eq!(
+            selection_label(&opened.options).as_deref(),
+            Some("local/m1 (disabled)")
+        );
+        opened.session.shut_down();
+
+        // The screen's own endpoint: a stored registry selection changes nothing.
+        let (home, work) = machine("resume-own-endpoint");
+        let (mut opened, _rx, _tx) = open(&home, &work, &["--model", "m2"], &[]);
+        let before = opened.options.endpoint.clone();
+        opened
+            .session
+            .set_pending_selection(PendingSelection::Reopened(Some(chosen(
+                "main", "p1", "disabled",
+            ))));
+        apply_pending_selection(
+            &mut opened.options,
+            &mut opened.chat,
+            &opened.session,
+            &opened.config,
+        );
+        assert_eq!(opened.options.endpoint, before);
+        assert_eq!(opened.options.model.as_deref(), Some("m2"));
+        assert_eq!(opened.session.selection(), None);
+        assert!(!routes_to_registry(
+            "/model",
+            &opened.options,
+            &opened.config
+        ));
+        assert!(routes_to_registry(
+            "/effort",
+            &opened.options,
+            &opened.config
+        ));
+        assert!(routes_to_registry(
+            "/variant",
+            &opened.options,
+            &opened.config
+        ));
+        assert!(!routes_to_registry(
+            "/system",
+            &opened.options,
+            &opened.config
+        ));
         opened.session.shut_down();
         assert_eq!(files_under(&home), Vec::<String>::new());
     }

@@ -77,8 +77,10 @@
 //! providers, a profile's `provider/model` and `thoughtLevel` are checked against its registry as
 //! the original command line program checks them (it passes no selection resolver: the model
 //! factory's `validateSelection`, [`registry_selection_endpoint`]) and the child runs on that
-//! model's endpoint; a refused selection fails the child's turn with the original's text before
-//! any request. Not ported: plugin agents (no plugins), added directories (no
+//! model's endpoint; a refused selection of a foreground child fails the Agent call with the
+//! original's text before any task, sidebar row, child session or request exists (BRIEF-23,
+//! `lanes/t3/resume_selection_probe.ts` case `agents`); a background child's refusal (not
+//! pinned) still fails its turn and ends its row Failed. Not ported: plugin agents (no plugins), added directories (no
 //! `--add-dir`), persistent agent memory (`memory`), a profile's MCP server list (`mcpServers`:
 //! the child borrows every parent MCP tool its tools allow), `maxTurns` (no reader in the
 //! original).
@@ -1091,6 +1093,12 @@ impl ScreenSubagentPort {
         request: &SubagentRunRequest,
         cancel: &CancelToken,
     ) -> Result<AgentOutput, PortError> {
+        // BRIEF-23 (`lanes/t3/resume_selection_probe.ts` case `agents`, R1): a selection the
+        // registry refuses fails the call with the original's text before any task, sidebar row
+        // or child session exists (the original's subagent directory stays empty).
+        if let Some(text) = child_target(&self.host, profile).endpoint.refusal {
+            return Err(PortError::named("CoreError", text));
+        }
         let started = Instant::now();
         let agent_id = format!("agent_{}", zc_libs::ids::uuid_v4());
         let child_session_id = create_session_id(Some(&format!("subagent_{agent_id}")));

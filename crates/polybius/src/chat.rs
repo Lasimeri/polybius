@@ -31,6 +31,21 @@
 //! provider by its id (the original by its `providerName`: REQUESTS R-T3-CFG-4); a model of an
 //! API format the screen does not speak is refused with the screen's own text; the sidebar's
 //! `model` row and the input box's footer show `provider/model (level)` of a configured session.
+//!
+//! A configured session saved and reopened (BRIEF-23, [`apply_pending_selection`]; pinned by
+//! `lanes/t3/resume_selection_probe.ts`): the session keeps its registry selection
+//! (`ChatSession::selection`) and the default for new sessions (the start's selection, then
+//! every saved one). `/new` goes on with that default; a reopened session (`-c`, `--resume`,
+//! `/resume`, `/continue`, `/fork`) with the selection it stored when the registry still has
+//! it, else it stays unbound as the original's does (`/model` says `Current model: not
+//! selected.`, a prompt fails with `Model creation failed`, no fallback to the default).
+//! Deliberate differences: the original prepares a resume at start lazily (its `/model` says
+//! `not selected` until the first prompt), the screen binds the stored selection before its
+//! first frame, the state the original reaches after that prompt; a session that stored the
+//! screen's own endpoint (`polybius-endpoint`: every session the store writes until lane t2's
+//! R-T3-SEL-1) goes on with the default for new sessions, and the screen's own endpoint
+//! reopens as before. Not yet wired, waiting for R-T3-SEL-1: the store writes the configured
+//! provider and level ([`loaded_selection`] reads what the store gives today).
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -79,11 +94,11 @@ use crate::chat_mcp;
 use crate::chat_memory::Memory;
 use crate::chat_parts::{PartKind, ReminderPart};
 use crate::chat_session::{
-    self, ChatSession, PrefixInput, QueuedTicket, SessionFeatures, TitleTransport,
+    self, ChatSession, PendingSelection, PrefixInput, QueuedTicket, SessionFeatures, TitleTransport,
 };
 use crate::chat_state::{Conversation, Item};
 use crate::chat_store::{self, LoadedSession, QueuedPromptEnd, ScreenStore, TurnOutcome};
-use crate::chat_subagent::{SubagentRow, SubagentRowStatus};
+use crate::chat_subagent::{SubagentRow, SubagentRowStatus, registry_selection_endpoint};
 use crate::chat_tools::ChatTools;
 use crate::chat_view::{
     CHILD_TRANSCRIPT, COMMANDS, ChildView, ClickTarget, Frame, GLOW_LETTERS, InstructionFile,
@@ -96,6 +111,7 @@ use zc_contracts::interfaces::session_store_port::SessionLastOutcome;
 use zc_contracts::skills::index::SkillPort;
 use zc_core::permission::service::PermissionConfig;
 use zc_provider::config::provider_config::ProviderApiType;
+use zc_shared::model_selection::{ModelSelection, ModelSelectionOptions};
 use zc_shared::runtime_env::EnvRecord;
 use zc_tui::app_compact_timeline::compact_command_from_text;
 
@@ -379,6 +395,144 @@ pub fn selection_label(options: &ChatOptions) -> Option<String> {
     Some(format!("{}/{model}{level}", options.endpoint.provider_id))
 }
 
+/// BRIEF-23: the registry selection of a configured session (provider, model, level), as the
+/// original's session holds it; `None` on the screen's own endpoint and while unbound.
+pub fn session_selection(options: &ChatOptions) -> Option<ModelSelection> {
+    if !on_configured_model(options) {
+        return None;
+    }
+    Some(ModelSelection {
+        provider_id: options.endpoint.provider_id.clone(),
+        model_id: options.model.clone()?,
+        options: options
+            .endpoint
+            .reasoning
+            .as_ref()
+            .and_then(|rule| rule.level.clone())
+            .map(|level| ModelSelectionOptions {
+                reasoning_level: Some(level),
+            }),
+    })
+}
+
+/// BRIEF-23: the screen runs on the configuration's registry (its start model is a configured
+/// one, not the screen's own endpoint of `--base-url`, `--model`, the variables or the build's
+/// default): `/model` lists the registry even while a reopened session is unbound.
+pub fn registry_screen(config: &ScreenConfig) -> bool {
+    matches!(config.model(), ScreenModel::Configured { .. })
+}
+
+/// The screen's dispatch of `/model`, `/effort` and `/variant` (`App::command`): true when
+/// [`configured_model_command`] answers the command: `/effort` and `/variant` always, `/model`
+/// on a configured model or on a registry screen whose session is unbound (the original lists
+/// the registry with `Current model: not selected.`); false for the own endpoint's `/model`
+/// and every other command.
+pub fn routes_to_registry(name: &str, options: &ChatOptions, config: &ScreenConfig) -> bool {
+    match name {
+        "/effort" | "/variant" => true,
+        "/model" => on_configured_model(options) || registry_screen(config),
+        _ => false,
+    }
+}
+
+/// Puts the session on the registry's `endpoint` of `selection` (the network settings kept):
+/// options, the conversation's model and window, the session's window and selection. Neither
+/// stored nor saved (the callers do what the original does after it).
+fn bind_selection(
+    options: &mut ChatOptions,
+    chat: &mut Conversation,
+    session: &ChatSession,
+    selection: &ModelSelection,
+    endpoint: &chat_config::ScreenEndpoint,
+) {
+    let network = options.endpoint.network.clone();
+    options.endpoint = Endpoint {
+        network,
+        ..Endpoint::configured(endpoint)
+    };
+    options.model = Some(selection.model_id.clone());
+    chat.model = Some(selection.model_id.clone());
+    chat.refusal = None;
+    chat.apply(NetEvent::Models(Ok(vec![ModelInfo {
+        id: selection.model_id.clone(),
+        llama_cpp: false,
+        context_window: endpoint.context_window,
+    }])));
+    session.set_server_context_window(chat.server_context_window());
+    session.set_selection(session_selection(options));
+}
+
+/// An unbound session (the original's `setSessionModelSelection(undefined)`): no model, every
+/// turn fails with `Model creation failed` before any request, until `/model` selects one.
+fn unbind_selection(options: &mut ChatOptions, chat: &mut Conversation, session: &ChatSession) {
+    let network = options.endpoint.network.clone();
+    options.endpoint = Endpoint {
+        network,
+        ..Endpoint::refused(chat_config::MODEL_CREATION_FAILED_MESSAGE)
+    };
+    options.model = None;
+    chat.model = None;
+    chat.refusal = Some(chat_config::MODEL_CREATION_FAILED_MESSAGE.to_string());
+    session.set_selection(None);
+}
+
+/// The selection a reopened session stored, as lane t2's `LoadedSession` gives it today: the
+/// model id of its `runtime/model_selection` entry, whose provider the store writes as
+/// `polybius-endpoint` for every session (`chat_store::SCREEN_PROVIDER_ID`) and without a
+/// level. Lane t2's R-T3-SEL-1 item 4 (`LoadedSession::selection`) replaces it with the stored
+/// provider and level.
+pub fn loaded_selection(loaded: &LoadedSession) -> Option<ModelSelection> {
+    loaded.model.clone().map(|model_id| ModelSelection {
+        provider_id: chat_store::SCREEN_PROVIDER_ID.to_string(),
+        model_id,
+        options: None,
+    })
+}
+
+/// BRIEF-23: what a registry screen does with its selection after the session changed
+/// (`ChatSession::take_pending_selection`; nothing on the screen's own endpoint). `/new`: the
+/// default for new sessions (the original creates its new app from the personal file's
+/// default). A reopened session: the selection it stored when the registry still has it with a
+/// level it publishes (`restorePersistedModelSelection`, bootstrap create-app.ts, through
+/// `registry.validateSelection`), else unbound (no fallback to the default: case `gone-default`
+/// of `lanes/t3/resume_selection_probe.ts`); a session that stored the screen's own endpoint
+/// goes on with the default for new sessions (the screen's deviation, see the module text).
+/// Nothing is stored or saved: the session's entry already holds the selection, and a resume
+/// leaves the personal file's default as it is (probe case `switch`, B4).
+pub fn apply_pending_selection(
+    options: &mut ChatOptions,
+    chat: &mut Conversation,
+    session: &ChatSession,
+    config: &ScreenConfig,
+) {
+    let Some(pending) = session.take_pending_selection() else {
+        return;
+    };
+    if !registry_screen(config) {
+        return;
+    }
+    let target = match pending {
+        PendingSelection::Reopened(Some(stored))
+            if stored.provider_id != chat_store::SCREEN_PROVIDER_ID =>
+        {
+            Some(stored)
+        }
+        PendingSelection::Reopened(None) => None,
+        PendingSelection::Reopened(Some(_)) | PendingSelection::New => session.default_selection(),
+    };
+    let bound = target.and_then(|selection| {
+        registry_selection_endpoint(config, &selection)
+            .ok()
+            .map(|endpoint| (selection, endpoint))
+    });
+    match bound {
+        Some((selection, endpoint)) => {
+            bind_selection(options, chat, session, &selection, &endpoint)
+        }
+        None => unbind_selection(options, chat, session),
+    }
+}
+
 /// The usage line of `/effort` (cli/src/command-center/handlers/effort.ts).
 const EFFORT_COMMAND_USAGE: &str = "Use /effort <level>, /variant <level>, or /effort list.";
 
@@ -453,7 +607,8 @@ pub fn configured_model_command(
     if let Some(rule) = options.endpoint.reasoning.as_mut() {
         rule.level = Some(requested.clone());
     }
-    let warning = remember_selection(options, config);
+    session.set_selection(session_selection(options));
+    let warning = remember_selection(options, session, config);
     format!("Reasoning effort switched to {requested}.{warning}")
 }
 
@@ -510,26 +665,14 @@ fn model_switch_command(
         Ok((selection, endpoint))
     }) {
         Ok((selection, endpoint)) => {
-            let network = options.endpoint.network.clone();
-            options.endpoint = Endpoint {
-                network,
-                ..Endpoint::configured(&endpoint)
-            };
-            options.model = Some(selection.model_id.clone());
-            chat.model = Some(selection.model_id.clone());
-            chat.apply(NetEvent::Models(Ok(vec![ModelInfo {
-                id: selection.model_id.clone(),
-                llama_cpp: false,
-                context_window: endpoint.context_window,
-            }])));
-            session.set_server_context_window(chat.server_context_window());
+            bind_selection(options, chat, session, &selection, &endpoint);
             session.record_model(&selection.model_id);
             let level = selection
                 .options
                 .as_ref()
                 .and_then(|options| options.reasoning_level.clone())
                 .unwrap_or_default();
-            let warning = remember_selection(options, config);
+            let warning = remember_selection(options, session, config);
             format!(
                 "Model switched to {}/{} ({level}).{warning}",
                 selection.provider_id, selection.model_id
@@ -589,8 +732,13 @@ pub fn resolve_model_selection(
 
 /// `rememberCurrentModelSelection` (cli/src/command-center/model-selection.ts): the session's
 /// model and level saved as the personal file's default selection; the switch stands either
-/// way, a failure is the original's warning appended to the answer (`""` when saved).
-fn remember_selection(options: &ChatOptions, config: &ScreenConfig) -> String {
+/// way, a failure is the original's warning appended to the answer (`""` when saved). A saved
+/// selection is the session's default for new sessions from then on (BRIEF-23).
+fn remember_selection(
+    options: &ChatOptions,
+    session: &ChatSession,
+    config: &ScreenConfig,
+) -> String {
     let level = options
         .endpoint
         .reasoning
@@ -607,7 +755,10 @@ fn remember_selection(options: &ChatOptions, config: &ScreenConfig) -> String {
         }),
     };
     match config.save_default_selection(Some(&selection)) {
-        Ok(_) => String::new(),
+        Ok(_) => {
+            session.set_default_selection(Some(selection));
+            String::new()
+        }
         Err(message) => chat_config::selection_save_warning(&message),
     }
 }
@@ -1193,6 +1344,9 @@ pub fn reopen_session(
 ) -> String {
     chat.clear();
     session.reopen(&loaded.info.id);
+    // BRIEF-23: the selection the session stored, for `apply_pending_selection` (the caller's,
+    // which holds the options and the configuration).
+    session.set_pending_selection(PendingSelection::Reopened(loaded_selection(loaded)));
     // BRIEF-17: the profiles were loaded again; what could not be loaded is shown.
     for notice in session.agent_profile_notices() {
         chat.notice(notice, false);
@@ -2144,6 +2298,10 @@ pub fn open_screen(
     if let Some(root) = agent_storage_root {
         session = session.with_agent_profiles(root);
     }
+    // BRIEF-23: a configured start's selection is the session's and the default for new
+    // sessions (none on the screen's own endpoint or when the configuration cannot run).
+    session.set_selection(session_selection(&options));
+    session.set_default_selection(session.selection());
     if start.loaded.is_none() {
         for notice in &start_notices {
             chat.notice(notice.clone(), false);
@@ -2168,6 +2326,8 @@ pub fn open_screen(
     // `--resume` / `--continue`: the saved conversation, before the first draw.
     if let Some(loaded) = &start.loaded {
         let text = reopen_session(&mut chat, &mut session, loaded);
+        // BRIEF-23: the stored selection, before the first frame.
+        apply_pending_selection(&mut options, &mut chat, &session, &config);
         // The reopen replaced the conversation: the start notices follow its own.
         for notice in &start_notices {
             chat.notice(notice.clone(), false);
@@ -3549,6 +3709,13 @@ impl App {
                     &mut self.session,
                     self.cancel.as_ref(),
                 );
+                // BRIEF-23: a new session's default, a reopened one's stored selection.
+                apply_pending_selection(
+                    &mut self.options,
+                    &mut self.chat,
+                    &self.session,
+                    &self.config,
+                );
                 self.follow_tail();
             }
             "/permissions" => {
@@ -3565,6 +3732,13 @@ impl App {
             }
             "/rewind" | "/fork" => {
                 checkpoint_command(name, argument, &mut self.chat, &mut self.session);
+                // BRIEF-23: `/fork` reopened the forked session (its stored selection).
+                apply_pending_selection(
+                    &mut self.options,
+                    &mut self.chat,
+                    &self.session,
+                    &self.config,
+                );
                 self.follow_tail();
             }
             "/agents" => {
@@ -3678,7 +3852,7 @@ A click on a subagent in the sidebar (or /agents N) shows its transcript read-on
             // R-CFG-13: a configured session's `/model` and `/effort` act on the registry and
             // save the selection; the screen's own endpoint keeps its `/model`.
             "/model" | "/effort" | "/variant"
-                if name != "/model" || on_configured_model(&self.options) =>
+                if routes_to_registry(name, &self.options, &self.config) =>
             {
                 let text = configured_model_command(
                     name,

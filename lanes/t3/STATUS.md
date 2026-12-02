@@ -1,5 +1,123 @@
 # Lane t3 status
 
+## BRIEF-23 (2026-12-02): a configured session saved and reopened
+
+Method (coordinator's order of the user, 2026-12-02): a part is written in one pass across its
+files, then each file is compiled to zero diagnostics on its own, then clippy, fmt, tests.
+
+### Part 1, step 1 DONE: the original pinned (`lanes/t3/resume_selection_probe.ts`)
+
+Run: `env -i HOME=$PWD/lanes/t3/scratch/resume-selection/<case>-<n> PATH=$PATH TERM=dumb ./x js
+--preload ./lanes/t3/sea_stub.ts lanes/t3/resume_selection_probe.ts <case>` (fresh HOME per run,
+the probe creates it; cases `switch`, `effort`, `gone`, `gone-default`). The CLI's own
+`createTuiSubmitPrompt`, legacy user file with `local/m1` (default) and `main/p1`, levels
+`disabled`, `enabled`, a stand-in on 127.0.0.1. Facts:
+- A turn stores the user message with `modelSelection {providerId, modelId, options:
+  {reasoningLevel}}` and `model {providerID, modelID, variant: <level>}`; the assistant message
+  with `providerId`, `modelId`; `model_usage` with provider, model, variant = level.
+- `/model main/p1$disabled` writes the `runtime/model_selection` entry and, at the start of the
+  next turn, a `model_change` timeline row (assistant message, `finish` `completed`, part with
+  `toModel`, `fromModelSelection`, `toModelSelection`, labels `provider/model`). `/effort`
+  rewrites the entry, no timeline row.
+- `/resume <id>` inside the program, default changed in between (`/model local/m1$enabled`):
+  answer `model main/p1`, `thoughtLevel disabled`; `/model` -> `Current model: main/p1.` + list;
+  `/effort` -> `disabled (current)`; the next turn goes to `/main/v1` with the `disabled`
+  fields, 8192; the personal default stays `local/m1 enabled` (a resume saves nothing).
+  `effort` case: the stored level wins the same way (`disabled` over the default `enabled`).
+- `-c` / `--resume <id>` at start: `getSessionMetadata()` gives `model ""` and `/model` says
+  `Current model: not selected.` until the first prompt (the original prepares the resume
+  lazily); that prompt goes to the stored `main/p1 disabled`, after it the metadata is `main/p1`
+  `disabled` and `/effort` lists `disabled (current)`.
+- Stored selection no longer in the registry (`gone-default`: `main` removed from both provider
+  files, the default `local/m1 enabled` valid): NO fallback to the default. `/model` ->
+  `Current model: not selected.` + the list; `/effort` -> `Reasoning effort selection is not
+  available for the current model.`; a prompt -> `Model creation failed`, no request, the prompt
+  stored with `model {}` and no `modelSelection`. (`gone`: default gone too, same answers.)
+- Source: bootstrap create-app.ts `restorePersistedModelSelection` (stored selection bound only
+  when `registry.validateSelection` passes, else unbound), session-store.ts
+  `readSessionModelSelection`, runtime-config.ts (`initialModelSelection` on resume).
+Request R-T3-SEL-1 (lane t2) written: the store side (facts selection, rows, entry,
+`set_selection`, the timeline row, `LoadedSession::selection`).
+- `/new` after a resume (case `effort`, E8 to E10): the default for new sessions
+  (`local/m1 enabled`), not the resumed session's `disabled`.
+
+### Part 1, step 2 DONE (screen side; the store side waits for R-T3-SEL-1)
+File states: chat_session.rs done, chat.rs done, tests/agent_loop.rs done (each 0 diagnostics,
+clippy-mine 0 findings, fmt-mine clean, 0 non-ASCII bytes).
+- chat_session.rs: `PendingSelection { New, Reopened(Option<ModelSelection>) }`;
+  `ChatSession::selection` (the registry selection now), `default_selection` (the default for
+  new sessions), `pending_selection` + accessors; `reset` sets `New`; a child gets its own empty
+  ones.
+- chat.rs: `session_selection(options)`, `registry_screen(config)` (start model
+  `ScreenModel::Configured`), `routes_to_registry(name, options, config)` (the App's `/model`
+  `/effort` `/variant` guard: `/model` also on an unbound registry screen), `bind_selection` /
+  `unbind_selection` (refused endpoint + `chat.refusal` = `Model creation failed`, network
+  kept), `loaded_selection(loaded)` (today's rows: `polybius-endpoint` + model id),
+  `apply_pending_selection` (registry screen only: `New` -> default; `Reopened(stored)` ->
+  stored when `registry_selection_endpoint` accepts it, else unbound; `Reopened(None)` ->
+  unbound; stored `polybius-endpoint` -> default). Called in `open_screen` after the start
+  reopen and in `App::command` after `/new` `/clear` `/resume` `/continue` `/rewind` `/fork`;
+  `reopen_session` sets `Reopened(loaded_selection(..))`; `open_screen` sets the start
+  selection and default; a saved `/model` or `/effort` sets the default; `/effort` updates the
+  session's selection.
+- Tests (agent_loop `configured_start::`): `a_reopened_session_goes_on_with_its_stored_
+  selection_and_new_with_the_default` (probe B4 to B7, E8 to E10, A2/B1: `/model` and `/effort`
+  texts through `routes_to_registry`, label `main/p1 (disabled)`, window 65536, the request to
+  :8081 with model p1 and the 5 `disabled` fields + 8192, nothing written by the resume; `/new`
+  -> enabled fields + 4096 on :8080; after a saved `/model main/p1$disabled` `/new` keeps it),
+  `a_reopened_session_whose_selection_is_gone_stays_unbound` (H1, H2, H3: `not selected` list,
+  no-levels text, `Model creation failed` with 0 requests; `/model local/m1` binds again; a
+  `polybius-endpoint` row -> the default; the own endpoint unchanged, `/model` not routed).
+- Counts (`ZC_LANE=t3 ./x test -p polybius --no-fail-fast`): lib 152, agent_loop 94, approval
+  38, bash_tool 20, file_tools 3, home_file 3, tools 3 = 313 passed, 0 failed, 0 ignored.
+  `configured_start` 20 passed (the rule-above-all test unchanged and green).
+- Deviations: the start reopen binds before the first frame (the original: lazily at the first
+  prompt; its `/model` says `not selected` until then); a session stored on `polybius-endpoint`
+  goes on with the default (the original would leave a non-registry selection unbound; every
+  row the screen wrote so far says `polybius-endpoint`); the own endpoint reopens as before.
+- Not done until R-T3-SEL-1 exists: `facts` filling the selection, `/model` and `/effort`
+  writing it (`set_selection`), the timeline row, `loaded_selection` reading
+  `LoadedSession::selection`; an end-to-end test through the real store (`-c` / `--resume` /
+  `/resume` of a session saved after a configured `/model`). Not tested: `Reopened(None)`
+  (source-read: unbound) and a stored selection without a level (source-read: unbound).
+
+### Part 2 DONE: the three missing tests (STOP: report)
+Pinned first (probe case `agents`: parent on `local/m1`, profiles `local-nope` and `on-local`
+with `thoughtLevel: disabled`; run line above with `agents`):
+- R1 refused selection: Agent result `Provider Registry \u{4e2d}\u{4e0d}\u{5b58}\u{5728} Model:
+  local/nope`, `readSubagents` = `{childSessionIds: [], running: [], ended: {total: 0}}` (the
+  sidebar's directory: NO row), no child session row in the database.
+- R2 background `on-local`: launch answer `Async agent launched successfully. ...`; the child's
+  request (the only one offered RespondToCoordinator, 14 tools) to `/local/v1`, streamed, model
+  m1, `thinking disabled`, `enable_thinking false`, `reasoning_effort none`, `reasoning none`,
+  4096; parent requests `enabled`; the ended row `status: success`, summary `child done`.
+  Unexplained: one more request before the child's (`req4`: 17 tools, NOT streamed, the
+  `disabled` fields); not identified, the screen makes no such request.
+Built: chat_subagent.rs `run_profile` checks `child_target` first: a refused selection returns
+`PortError::named("CoreError", text)` (the failed path's error, same Agent result) before any
+registry task, `Started` row or child session (was: a `Failed` row). Foreground only: a
+background child with a refused selection is not pinned and still gets a Failed row.
+Tests (file states: chat_subagent.rs done, tests/agent_loop.rs done):
+- dispatch of `/model` and `/effort`: `routes_to_registry` (the App's guard) through the test
+  helper `dispatch` in both part 1 tests (configured model, unbound registry screen, own
+  endpoint `/model` false, `/effort` and `/variant` true, `/system` false).
+- `configured_start::a_refused_child_has_no_row_and_a_background_child_runs_on_its_provider`:
+  R1 (2 requests, the text, `chat.subagents` empty after every event applied), R2 (3 requests,
+  exactly 1 child request: :8080, the disabled fields + 4096; both parent requests the enabled
+  fields + 4096; one row `on-local` ended `Completed`; waits up to 10 s for the end, then
+  `shut_down` joins the child). Repeated 5 times: 5 passed, 0.52 to 0.54 s each.
+- Counts (`ZC_LANE=t3 ./x test -p polybius --no-fail-fast`): lib 152, agent_loop 95, approval
+  38, bash_tool 20, file_tools 3, home_file 3, tools 3 = 314 passed, 0 failed, 0 ignored;
+  `configured_start` 21 passed. clippy-mine 0 findings; fmt-mine clean; 0 non-ASCII bytes in
+  chat.rs, chat_session.rs, chat_subagent.rs, agent_loop.rs, the probe. (A first test run met
+  17 errors in lane t5's zc-core runtime files mid-edit; the retry a minute later compiled.)
+- Not verified: the App's own key loop typing `/model` (the guard is tested, `App::command`
+  needs a terminal); the live screen.
+
+### Part 3: nothing to do yet
+`ScreenConfig::provider_label` does not exist (grep of chat_config.rs, 2026-12-02); the list
+keeps the provider id (R-T3-CFG-4 open).
+
 ## BRIEF-22 (2026-12-02): the configuration on the screen, part 3
 
 ### Step 0 DONE: the sidebar's `instructions` line names every file that is sent

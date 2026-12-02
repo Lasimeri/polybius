@@ -10,15 +10,15 @@
 //!   directory, the last loaded project file with an `mcp` object supplying every project
 //!   server, user servers shadowing project servers of the same name), each server's source,
 //!   and the files' diagnostics (a file invalid anywhere is dropped whole with
-//!   `config_file_invalid`, as the original). [`McpServers::load`] is a thin wrapper that loads
-//!   a `ScreenConfig` from a home and a working directory (no environment, no options); its one
-//!   caller is lane t3's `chat_session::McpLaunch::new` (a session started without a loaded
-//!   configuration). An unknown home is the original's `os.homedir()` (`HOME`, else the passwd
-//!   entry), never an empty home, which would name files under `/` (sixteenth brief part 3).
+//!   `config_file_invalid`, as the original). It is the only entry point (seventeenth brief
+//!   part 2: the former wrapper `McpServers::load` lost its last caller and is gone); a process
+//!   without any home directory hands it `ScreenConfig::load_without_home` (R-CFG-22: no user
+//!   file read, its one `config_file_invalid` diagnostic with node's `os.homedir()` failure,
+//!   the project servers as the original's `createConfig` with an explicit user path loads
+//!   them, lanes/t4/scratch/nohome-out/1796210167498.txt line `H.createConfig.userPath`).
 //!   The file a project server was declared in (the O2 question's "Declared in") is not part of
-//!   the original's configuration: with one loaded project file it is that file; with several,
-//!   zc-adapters' project loader (the one `ScreenConfig` runs) is asked again for the last one
-//!   with an `mcp` object, until `ScreenConfig` names it (request to lane t4).
+//!   the original's configuration: it is `ScreenConfig::project_mcp_file` (R-CFG-21), the last
+//!   loaded project file with an own `mcp` object; the project files are read once.
 //! - Decision O2 (DEVIATION, on purpose): a server declared in a WORKSPACE file starts only after
 //!   the user's word ([`WorkspaceServerQuestion`], [`WorkspaceServerAnswer`]); "always" is kept
 //!   per project by name and declaration digest (`chat_store::ScreenStore::
@@ -37,13 +37,11 @@
 //!   stored text, O4), MCP Apps, elicitation, resources and prompts, plugin servers, tool search.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use zc_adapters::config::config_factory::McpServerConfigSource;
-use zc_adapters::config::project_config_adapter::load_project_configs;
 use zc_adapters::config::schema::ConfigDiagnosticCode;
 use zc_adapters::mcp::index::{
     CreateMcpAdapterOptions, McpAdapter, create_mcp_adapter, stdio_declaration_digest,
@@ -61,8 +59,8 @@ use zc_rt::{CancelReason, CancelToken, Clock, SystemClock};
 use zc_shared::runtime_env::EnvRecord;
 use zc_tui::app_terminal_width::{display_width, truncate_display};
 
-use crate::chat_config::{ScreenConfig, ScreenConfigInputs};
-use crate::chat_store::{HOMEDIR_FAILURE, ScreenStore, ToolResultFields};
+use crate::chat_config::ScreenConfig;
+use crate::chat_store::{ScreenStore, ToolResultFields};
 
 /// The usage line of `/mcp`.
 pub const MCP_USAGE: &str = "Usage: /mcp [list|status|connect <server>|disconnect <server>]";
@@ -125,25 +123,6 @@ pub struct McpServers {
     pub enabled: bool,
 }
 
-/// The project file whose `mcp` object holds the project servers: the last loaded project
-/// file that has one (the merge keeps that object whole; lanes/t2/config_reader_probe.ts cases
-/// e, f, h). With one loaded project file it is that file; with several, `ScreenConfig` names
-/// none (request to lane t4), so zc-adapters' project loader, the one `ScreenConfig::load`
-/// runs, is asked again.
-fn project_mcp_file(config: &ScreenConfig) -> String {
-    let project = &config.sources().project;
-    if project.paths.len() <= 1 {
-        return project.paths.first().cloned().unwrap_or_default();
-    }
-    load_project_configs(config.working_directory(), None, config.home())
-        .files
-        .iter()
-        .rev()
-        .find(|file| file.config.get("mcp").is_some_and(Value::is_object))
-        .map(|file| file.path.clone())
-        .unwrap_or_else(|| project.path.clone().unwrap_or_default())
-}
-
 impl McpServers {
     /// The servers of the screen's loaded configuration (R-CFG-14, module text): in the
     /// configuration's order (project servers first, a user server in the place of a project
@@ -154,7 +133,11 @@ impl McpServers {
     /// `ScreenConfig::notices`, so a screen shows one of the two lists, not both.
     pub fn from_config(config: &ScreenConfig) -> McpServers {
         let sources = config.sources();
-        let project_file = project_mcp_file(config);
+        // R-CFG-21: the last loaded project file with an own `mcp` object (the merge keeps that
+        // object whole; lanes/t2/config_reader_probe.ts cases e, f, h; section M of
+        // lanes/t4/config_sources_probe.ts). A project server implies such a file, so `None`
+        // (no file) is never named for a server.
+        let project_file = config.project_mcp_file().unwrap_or_default().to_string();
         let servers = config
             .config()
             .mcp
@@ -195,66 +178,6 @@ impl McpServers {
             diagnostics,
             enabled: config.config().features.mcp,
         }
-    }
-
-    /// The entry point of a screen session started without a loaded configuration (a thin
-    /// wrapper, module text; `chat_session::McpLaunch::new`): the servers of the configuration
-    /// loaded for the home directory `home` and the working directory `cwd`, without the
-    /// environment and the screen's options (which name no MCP key). An unknown home (`None` or
-    /// empty) is the original's `os.homedir()` ([`user_home`]): `HOME`, else the passwd entry's
-    /// directory; when neither is known nothing is loaded (no file under `/` is read) and the
-    /// original's failure is the one diagnostic.
-    pub fn load(home: Option<&str>, cwd: &str) -> McpServers {
-        McpServers::load_with(home, cwd, zc_libs::fsx::home_dir)
-    }
-
-    /// [`McpServers::load`] with the `os.homedir()` port given (tests pass a scratch one).
-    fn load_with(
-        home: Option<&str>,
-        cwd: &str,
-        os_homedir: impl FnOnce() -> Option<PathBuf>,
-    ) -> McpServers {
-        let Some(home) = user_home(home, os_homedir) else {
-            return McpServers {
-                servers: Vec::new(),
-                diagnostics: vec![ConfigDiagnostic {
-                    code: ConfigDiagnosticCode::ConfigFileInvalid.as_str().to_string(),
-                    message: HOMEDIR_FAILURE.to_string(),
-                    path: None,
-                    file_path: USER_FILE_UNNAMED.to_string(),
-                }],
-                // `features.mcp` defaults to true; no server is declared.
-                enabled: true,
-            };
-        };
-        McpServers::from_config(&ScreenConfig::load(&ScreenConfigInputs {
-            home,
-            working_directory: cwd.to_string(),
-            ..ScreenConfigInputs::default()
-        }))
-    }
-}
-
-/// The user file as the original names it before `~` is expanded (`DEFAULT_BASE_DIR` +
-/// `DEFAULT_CONFIG_FILE` of file-config.adapter.ts): the diagnostic's file when no home exists.
-const USER_FILE_UNNAMED: &str = "~/.zcodium/cli/config.json";
-
-/// The home directory the original's user file is read under (sixteenth brief part 3, pinned by
-/// lanes/t2/homedir_fallback_probe.ts, printout lanes/t2/scratch/homedir-out/1796207980874.txt):
-/// the user file is `join(os.homedir(), ".zcodium/cli", "config.json")`, and `os.homedir()` is
-/// `HOME` when set, else the passwd entry's directory (HOME unset: bun and node both give the
-/// passwd home). So a caller's `home`, else `os_homedir` (`zc_libs::fsx::home_dir`: `HOME` when
-/// not empty, else the passwd entry). `None` when neither is known: the original's
-/// `os.homedir()` then fails (`uv_os_homedir returned ENOENT`). DEVIATION for `HOME=""`: node
-/// gives `""` (its user file is then `.zcodium/cli/config.json` under the working directory),
-/// bun the passwd home; this follows bun and `zc_libs::fsx::home_dir`, because an empty home
-/// handed to `ScreenConfig` names `/.zcodium/cli/config.json`, a file under `/`.
-fn user_home(home: Option<&str>, os_homedir: impl FnOnce() -> Option<PathBuf>) -> Option<String> {
-    match home.filter(|home| !home.is_empty()) {
-        Some(home) => Some(home.to_string()),
-        None => os_homedir()
-            .map(|path| path.to_string_lossy().into_owned())
-            .filter(|home| !home.is_empty()),
     }
 }
 
@@ -936,6 +859,7 @@ fn locale_compare(left: &str, right: &str) -> std::cmp::Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat_config::ScreenConfigInputs;
     use std::path::{Path, PathBuf};
     use zc_adapters::mcp::process_tree::process_table;
 
@@ -998,9 +922,20 @@ done
         path.display().to_string()
     }
 
+    /// The servers of the configuration loaded for the scratch home `home` and the working
+    /// directory `cwd` (no environment, no options): `ScreenConfig::load`, then
+    /// `McpServers::from_config`, the screen's own path.
+    fn load(home: &Path, cwd: &str) -> McpServers {
+        McpServers::from_config(&ScreenConfig::load(&ScreenConfigInputs {
+            home: text(home),
+            working_directory: cwd.to_string(),
+            ..ScreenConfigInputs::default()
+        }))
+    }
+
     /// Phase C of lanes/t2/mcp_probe.ts (C.sub, C.repo, C.deeper): the same files, the same
     /// servers, sources, diagnostic and project files, through `ScreenConfig::load` and
-    /// `McpServers::from_config` (R-CFG-14) and through the wrapper.
+    /// `McpServers::from_config` (R-CFG-14).
     #[test]
     fn declarations_load_as_the_probe() {
         let s = scratch("load");
@@ -1105,7 +1040,6 @@ done
                 ..ScreenConfigInputs::default()
             });
             let loaded = McpServers::from_config(&config);
-            assert_eq!(McpServers::load(Some(&home_text), &text(&cwd)), loaded);
             let names: Vec<&str> = loaded.servers.iter().map(|s| s.name.as_str()).collect();
             let mut expected: Vec<&str> = project.iter().map(|(name, _, _)| *name).collect();
             expected.extend(["user-only", "remote", "sse1", "both"]);
@@ -1153,7 +1087,7 @@ done
             repo.join("sub/.zcode/config.json"),
             json!({"features": {"mcp": false}}),
         );
-        let off = McpServers::load(Some(&home_text), &text(&repo.join("sub")));
+        let off = load(&home, &text(&repo.join("sub")));
         assert!(!off.enabled);
         let session = McpSession::start(off, &[], EnvRecord::new(), &text(&repo), "0.0.0");
         assert_eq!(session.command("list"), MCP_NOT_AVAILABLE);
@@ -1197,7 +1131,7 @@ done
         let db = text(&s.root.join("store.sqlite"));
         let store = ScreenStore::open(&db).expect("scratch store");
         let directory = text(&repo);
-        let servers = McpServers::load(Some(&text(&home)), &directory);
+        let servers = load(&home, &directory);
         let env: EnvRecord = std::env::vars()
             .filter(|(key, _)| key == "PATH")
             .chain([("HOME".to_string(), text(&home))])
@@ -1318,10 +1252,8 @@ done
         session.wait_ready(&CancelToken::new()).expect("ready");
         assert!(session.revision() > before);
         assert_eq!(session.questions(), []);
-        let digest = stdio_declaration_digest(
-            &McpServers::load(Some(&text(&home)), &directory).servers[0].config,
-        )
-        .expect("a digest");
+        let digest =
+            stdio_declaration_digest(&load(&home, &directory).servers[0].config).expect("a digest");
         assert_eq!(
             store.trusted_workspace_servers(&directory),
             [("proj".to_string(), digest)]
@@ -1365,7 +1297,7 @@ done
         // A new session of the same project starts the trusted server without a question; a
         // changed declaration asks again.
         let again = McpSession::start(
-            McpServers::load(Some(&text(&home)), &directory),
+            load(&home, &directory),
             &store.trusted_workspace_servers(&directory),
             env.clone(),
             &directory,
@@ -1379,7 +1311,7 @@ done
             json!({"mcp": {"servers": {"proj": server("full")}}}),
         );
         let changed = McpSession::start(
-            McpServers::load(Some(&text(&home)), &directory),
+            load(&home, &directory),
             &store.trusted_workspace_servers(&directory),
             env,
             &directory,
@@ -1414,7 +1346,7 @@ done
             .filter(|(key, _)| key == "PATH")
             .chain([("HOME".to_string(), text(&home))])
             .collect();
-        let servers = McpServers::load(Some(&text(&home)), &directory);
+        let servers = load(&home, &directory);
         let session = McpSession::start(servers, &[], env, &directory, "1.2.3");
         session.wait_ready(&CancelToken::new()).expect("ready");
         let mut hang = session
@@ -1519,13 +1451,14 @@ done
 
     /// R-CFG-14: 16 cases against the original's `createConfig` (lanes/t2/config_reader_probe.ts,
     /// printout lanes/t2/scratch/cfg-out/1796189789565.txt), loaded through `ScreenConfig::load`
-    /// and `McpServers::from_config`, and through the wrapper with the same result. Ten are where
+    /// and `McpServers::from_config`. Ten are where
     /// this module's former own reader disagreed with the original: a file invalid anywhere is
     /// dropped whole with `config_file_invalid` (a, c, i, k, l; the own reader kept its servers
     /// or said nothing), the parser's texts are JavaScript's (b, j), and the file named for a
     /// project server is the last project file with an `mcp` object (e; `sources().project.path`
-    /// would name the later file without one). The files named in f, h, n, p, q are that file
-    /// too (the original names none; the servers, sources and flags are the original's).
+    /// would name the later file without one; since R-CFG-21 `ScreenConfig::project_mcp_file`).
+    /// The files named in f, h, n, p, q are that file too (the original names none; the
+    /// servers, sources and flags are the original's).
     #[test]
     fn the_configuration_decides_as_the_original() {
         let user_file = "@<R>/home/.zcodium/cli/config.json";
@@ -1829,31 +1762,22 @@ done
             });
             let loaded = McpServers::from_config(&config);
             assert_eq!(outline(&loaded, &s.root), *expected, "{label}");
-            assert_eq!(
-                McpServers::load(Some(&text(&home)), &cwd),
-                loaded,
-                "{label}"
-            );
-            // An absent home is `os.homedir()`'s (here the scratch home, never the process's).
-            assert_eq!(
-                McpServers::load_with(None, &cwd, || Some(home.clone())),
-                loaded,
-                "{label}"
-            );
             matched += 1;
         }
         assert_eq!(matched, 16);
     }
 
-    /// Sixteenth brief part 3, pinned by lanes/t2/homedir_fallback_probe.ts (printout
-    /// lanes/t2/scratch/homedir-out/1796207980874.txt): when the caller knows no home, the user
-    /// file is read under `os.homedir()`'s home (HOME unset: the passwd home, bun and node), never
-    /// under an empty home (`/.zcodium/cli/config.json`); with no home at all nothing is loaded
-    /// and the original's `os.homedir()` failure is the diagnostic. The fallback is injected: no
-    /// test reads the process's HOME.
+    /// R-CFG-22 (seventeenth brief part 2): a process without any home directory loads with
+    /// `ScreenConfig::load_without_home`, which ignores `inputs.home` (here a scratch home WITH a
+    /// user file, so a read of it would show its server `u`). Pinned by lane t4's run of the
+    /// original without a home (lanes/t4/scratch/nohome-out/1796210167498.txt): line
+    /// `H.createConfig.userPath` (user file not loaded, project `repo/zcode.json`, servers
+    /// `["p"]`) and line `H.homedir.node` (node's `os.homedir()` failure, the diagnostic's text);
+    /// the diagnostic's file is the user file before `~` is expanded (`DEFAULT_BASE_DIR` +
+    /// `DEFAULT_CONFIG_FILE`). The same files with the home given show both servers.
     #[test]
-    fn an_unknown_home_is_the_originals_homedir_and_never_the_root() {
-        let s = scratch("unknown-home");
+    fn a_process_without_a_home_reads_no_user_file() {
+        let s = scratch("no-home");
         let home = s.root.join("home");
         std::fs::write(
             home.join(USER_CONFIG_FILE),
@@ -1866,48 +1790,46 @@ done
         )
         .expect("project");
         let cwd = text(&s.root.join("repo/sub"));
-        let given = McpServers::load(Some(&text(&home)), &cwd);
+        let given = load(&home, &cwd);
         let mut names: Vec<&str> = given.servers.iter().map(|s| s.name.as_str()).collect();
         names.sort_unstable();
         assert_eq!(names, ["p", "u"]);
         assert!(given.diagnostics.is_empty() && given.enabled);
-        for unknown in [None, Some("")] {
-            assert_eq!(
-                McpServers::load_with(unknown, &cwd, || Some(home.clone())),
-                given,
-                "{unknown:?}"
-            );
-        }
-        let asked = || -> Option<PathBuf> { panic!("a given home asks no fallback") };
+        // The project server as it loads with a home (its `cwd` the file's directory, phase C of
+        // lanes/t2/mcp_probe.ts), declared in `repo/zcode.json`.
+        let project = given
+            .servers
+            .iter()
+            .find(|s| s.name == "p")
+            .cloned()
+            .expect("p");
         assert_eq!(
-            McpServers::load_with(Some(&text(&home)), &cwd, asked),
-            given
+            project.source,
+            McpServerSource::Project {
+                file: text(&s.root.join("repo/zcode.json")),
+            }
         );
-        let nothing = McpServers {
-            servers: Vec::new(),
-            diagnostics: vec![ConfigDiagnostic {
-                code: "config_file_invalid".to_string(),
-                message: "A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)"
-                    .to_string(),
-                path: None,
-                file_path: "~/.zcodium/cli/config.json".to_string(),
-            }],
-            enabled: true,
-        };
-        assert_eq!(McpServers::load_with(None, &cwd, || None), nothing);
+        let config = ScreenConfig::load_without_home(&ScreenConfigInputs {
+            home: text(&home),
+            working_directory: cwd.clone(),
+            ..ScreenConfigInputs::default()
+        });
+        assert_eq!(config.home_dir(), None);
+        let no_home = McpServers::from_config(&config);
         assert_eq!(
-            McpServers::load_with(Some(""), &cwd, || Some(PathBuf::new())),
-            nothing
+            no_home,
+            McpServers {
+                servers: vec![project],
+                diagnostics: vec![ConfigDiagnostic {
+                    code: "config_file_invalid".to_string(),
+                    message: "A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)"
+                        .to_string(),
+                    path: None,
+                    file_path: "~/.zcodium/cli/config.json".to_string(),
+                }],
+                enabled: true,
+            }
         );
-        assert_eq!(
-            user_home(Some("given"), || Some(PathBuf::from("fallback"))).as_deref(),
-            Some("given")
-        );
-        assert_eq!(
-            user_home(None, || Some(PathBuf::from("fallback"))).as_deref(),
-            Some("fallback")
-        );
-        assert_eq!(user_home(Some(""), || None), None);
     }
 
     /// Pinned by bun: `[...].sort((a, b) => a.localeCompare(b))`.

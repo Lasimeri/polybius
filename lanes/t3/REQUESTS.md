@@ -1,5 +1,60 @@
 # Lane t3 requests (files lane t3 does not own)
 
+## 2026-12-02 (BRIEF-23 part 1: a configured session saved and reopened)
+
+R-T3-SEL-1 (lane t2: `crates/polybius/src/chat_store.rs`) store and read back the registry
+selection of a configured session. Today every row says `providerId` `polybius-endpoint`
+(`SCREEN_PROVIDER_ID`, `model_selection(model_id)`), no level, and `LoadedSession` gives the
+model id only, so a session reopened on a configured screen cannot go on with its provider and
+level. Pinned on the ORIGINAL by `lanes/t3/resume_selection_probe.ts` (the CLI's own
+`createTuiSubmitPrompt` on a scratch HOME, two openai-compatible providers `local/m1` and
+`main/p1` with levels `disabled`, `enabled`; run line in the file; cases `switch`, `effort`,
+`gone`, `gone-default`). P/M/L below = provider id, model id, reasoning level.
+1. `SessionFacts` gains `selection: Option<zc_shared::model_selection::ModelSelection>`. `None` =
+   the screen's own endpoint: every row exactly as today. `Some` = a configured session; lane t3
+   fills it in `ChatSession::facts` from `ChatSession::selection()` (already built). Rows then:
+   - every message that carries `modelSelection` today (prompt, follow-up, reminders, notices):
+     `"modelSelection":{"providerId":P,"modelId":M,"options":{"reasoningLevel":L}}` and
+     `"model":{"providerID":P,"modelID":M,"variant":L}` (`options` / `variant` left out when the
+     selection has no level);
+   - assistant message: `"modelId":M,"providerId":P` (no level);
+   - `model_usage`: `provider_id` P, `model_id` M, `variant` L (`main_turn`; the original's
+     `session_title` row has variant `disabled`);
+   - the `runtime/model_selection` entry: `{"modelSelection":{"providerId":P,"modelId":M,
+     "options":{"reasoningLevel":L}}}` when the session row is created (case `gone`), and
+     `{"modelSelection":{"modelId":M,"providerId":P,"options":{...}}}` (this key order,
+     `persistSessionModelSelection`) when a persisted session switches.
+2. `ScreenStore::set_model(session_id, model_id)` -> wanted `set_selection(session_id,
+   &ModelSelection)` (or `set_model` taking the selection). The original rewrites the entry on
+   `/model` AND on `/effort` (case `effort`: after `/effort disabled` the entry holds
+   `disabled`; bootstrap session-facade.ts `setModel`, `setThoughtLevel`).
+3. The model-change timeline row, on `/model` only (none on `/effort`, case `effort`): written at
+   the START of the next turn, before its prompt message (core turn.ts:665
+   `persistPendingModelChangeTimeline`). An assistant message, keys `role,time,parentID,modelId,
+   providerId,mode,planEnabled,agent,path,cost,tokens,finish,semantics`, P/M of the new model,
+   `finish` `completed`, semantics kind `timeline_event`; one part `{"timelineType":
+   "model_change","display":"separator","status":"completed","anchorMessageId":<the latest
+   conversation message id>,"time":{"start":t,"end":t},"type":"timeline","toModel":
+   {"providerID":P,"modelID":M,"variant":L,"label":"P/M"},"fromModelSelection":{"providerId":
+   "local","modelId":"m1","options":{"reasoningLevel":"enabled"},"label":"local/m1"},
+   "toModelSelection":{"providerId":P,"modelId":M,"options":{"reasoningLevel":L},"label":
+   "P/M"}}` (`anchorMessageId` absent when the switch came before the first turn, case `gone`).
+   Pending-change rule (timeline-persistence.ts `recordPendingModelChange`): the first `from` is
+   kept across several switches before a turn; a switch back to that `from` drops the pending
+   row. Wanted: `record_model_change(session_id, from: Option<&ModelSelection>, to:
+   &ModelSelection)` which lane t3 calls on every `/model` switch, written by the store at the
+   next turn's start.
+4. `LoadedSession` gains `selection: Option<ModelSelection>`: the last `runtime/model_selection`
+   entry as `readSessionModelSelection` reads it (bootstrap/src/app/session-store.ts:50): the
+   complete selection when it parses, else `{providerId, modelId}` alone when those parse, else
+   `None`. (`model` can stay.)
+5. For information: a configured session reopened with a selection the registry no longer has
+   stays unbound in the original; its prompt fails with `Model creation failed` and the original
+   stores that prompt with `"model":{}` and no `modelSelection` (case `gone-default`, H.db.msg4).
+Lane t3's side is built against 1 to 4: `ChatSession::selection()`, the restore on reopen
+(`chat::apply_reopened_selection`); once the API exists lane t3 wires `facts`, `/model`,
+`/effort` and `reopen_session` to it (each a one-call change) and adds the end-to-end tests.
+
 ## 2026-12-02 (BRIEF-22 part 3: profiles on a configured provider, `/model` and `/effort`)
 
 R-T3-CFG-4 (lane t4: `crates/polybius/src/chat_config.rs`) the provider label of `/model`'s

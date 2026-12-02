@@ -81,3 +81,22 @@ You are one of two lane agents working at the same time in ONE shared tree:
   you ran with their counts, what to type on a live model to see it, deviations, what you did not
   verify. The coordinator then verifies in a clean tree, tries it on the live model, installs it for
   the user, and sends you on.
+
+## How to work: write in bulk, then check each file (2026-12-02, every lane)
+
+- Write large pieces at once: a whole file in one pass, and the files of one part in one batch.
+  No edit-compile-edit in small steps; build output is the most expensive thing in your context.
+- Then go back: compile and check EACH file you created or edited on its own (your lane's
+  diagnostics filtered to that file's path, then clippy, fmt, then its tests) and fix it to zero
+  before you take the next one.
+- The bar does not drop: a file is done only when its own diagnostics are zero and its tests
+  pass, and every expected value is still pinned by the original.
+- `lanes/<lane>/STATUS.md` says for every file of a batch `written, not compiled` or `done`, so
+  that a successor knows which files are verified.
+- A file that is written but not yet checked must not be seen by the compiler, because every
+  lane builds the same tree and a broken crate stalls all of them. Keep its whole body (after
+  the leading `//!` lines) inside `#[cfg(any())] mod unverified { ... }` until its turn comes;
+  then remove the wrapper of that ONE file, bring it to zero and leave it unwrapped. Never more
+  than one unwrapped file of yours with diagnostics at a time, never one at the end of a run.
+  The wrapped text must still be syntactically valid Rust. `written, not compiled` in STATUS.md
+  means: wrapped.

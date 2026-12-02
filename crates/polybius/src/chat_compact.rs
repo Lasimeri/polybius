@@ -39,6 +39,7 @@
 //! the entries' order. A failed save of the summary stops saving (shown once) and the
 //! compaction stands; the original removes the rows it wrote and fails the compaction.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use serde_json::{Value, json};
@@ -78,11 +79,11 @@ use zc_core::runtime::methods::compact_summary_model_request::{
     CompactStreamFailure, CompactSummaryModel, CompactSummaryModelRequest, CompactSummaryResult,
 };
 use zc_core::tool::types::ReadFileStateMap;
-use zc_net::client::{Client, ClientOptions};
+use zc_net::client::Client;
 use zc_rt::CancelToken;
 
 use crate::chat_agent::normalize_reasoning_history;
-use crate::chat_client::{Endpoint, Sampling};
+use crate::chat_client::{Endpoint, Sampling, StallWatch};
 use crate::chat_session::PROVIDER_ID;
 use crate::chat_store::{
     CompactReminderRow, CompactSummaryRows, CompactUsageEnd, SessionFacts, StepUsage, TurnRecorder,
@@ -1275,6 +1276,18 @@ pub fn compact(
 /// `resolveRequest({ options: { maxOutputTokens, reasoningLevel } })`); the limit reaches the
 /// body through the max-output map only, as in the original, whose adapter gives the SDK no
 /// `maxOutputTokens` (`runner-options.ts`), so no `max_tokens` is sent there.
+///
+/// The transport (R-T3-NET-1) is the turn's: `endpoint.network` gives both requests the
+/// configured proxy and extra trust roots, and the streamed one the configured stream idle
+/// limit; without a configuration all of it is empty and the requests go out as before. Pinned
+/// by `lanes/t2/compact_stall_probe.ts` (idle limit 1000 ms, printout
+/// `lanes/t2/scratch/compact-stall-out/1796211858302.txt`): a stalled summary stream (after the
+/// headers, before them, or after a complete tool call, which the provider hands over only at
+/// the stream's end) fails with `Model stream stalled: no event received for 1000ms.` about
+/// 1.02 s after it began and the non-streamed fallback follows at once; that fallback has no
+/// idle limit (it waited the probe's whole 5,000 ms); a stall after a committed block
+/// (reasoning, then text) sends no fallback and the stall text is the failed compaction's
+/// reason; the stalled stream is not sent again, even with one model retry configured.
 pub struct EndpointSummaryModel {
     /// Where requests go.
     pub endpoint: Endpoint,
@@ -1301,17 +1314,28 @@ impl EndpointSummaryModel {
     }
 
     /// The model of one request; `Err` is the text a model option map that does not compile
-    /// fails it with (the turn's text, `Endpoint::option_map_fetch`).
+    /// fails it with (the turn's text, `Endpoint::option_map_fetch`). `stalled` is `Some` for
+    /// the streamed request: its client has the configured idle limit, and when one is
+    /// configured the transport notes a stall there (`chat_client::StallWatch`, as the turn's
+    /// `run_step`); the non-streamed fallback has none (the original's has none either).
     fn language_model(
         &self,
         request: &CompactSummaryModelRequest<ModelMessage>,
+        stalled: Option<&Arc<AtomicBool>>,
     ) -> Result<Arc<dyn LanguageModel>, String> {
+        let network = &self.endpoint.network;
         let fetch: SharedFetch = self.fetch.clone().unwrap_or_else(|| {
-            Arc::new(NetFetch::new(Client::new(ClientOptions {
-                idle_timeout: None,
-                ..ClientOptions::default()
-            })))
+            Arc::new(NetFetch::new(Client::new(
+                network.client_options(stalled.is_some()),
+            )))
         });
+        let fetch: SharedFetch = match stalled {
+            Some(stalled) if network.idle_timeout_ms.is_some() => Arc::new(StallWatch {
+                inner: fetch,
+                stalled: stalled.clone(),
+            }),
+            _ => fetch,
+        };
         let fetch = self
             .endpoint
             .option_map_fetch(fetch, self.budget(request))?;
@@ -1369,12 +1393,31 @@ impl CompactSummaryModel<ModelMessage> for EndpointSummaryModel {
         request: &CompactSummaryModelRequest<ModelMessage>,
         cancel: &CancelToken,
     ) -> Result<CompactSummaryResult, CompactStreamFailure> {
+        let stalled = Arc::new(AtomicBool::new(false));
         let model = self
-            .language_model(request)
+            .language_model(request, Some(&stalled))
             .map_err(|message| CompactStreamFailure {
                 error: setup_error(&message),
                 committed_content_block: false,
             })?;
+        // R-T3-NET-1: a stall ends the stream with the original's text (the turn's text); it is
+        // never a setup failure, so the fallback follows unless a block was committed.
+        let stall_text = self.endpoint.network.stalled_text();
+        let stall = |failure: CompactStreamFailure| -> CompactStreamFailure {
+            match stall_text
+                .as_deref()
+                .filter(|_| stalled.load(Ordering::SeqCst))
+            {
+                Some(text) => CompactStreamFailure {
+                    error: CompactRequestError {
+                        cancelled: failure.error.cancelled,
+                        ..request_error(text)
+                    },
+                    ..failure
+                },
+                None => failure,
+            }
+        };
         let mut options =
             StreamTextOptions::new(model, normalize_reasoning_history(request.messages.clone()));
         options.allow_system_in_messages = Some(true);
@@ -1398,17 +1441,17 @@ impl CompactSummaryModel<ModelMessage> for EndpointSummaryModel {
             match stream.next(cancel) {
                 Ok(Some(part)) => {
                     if let Err(error) = fold.apply(part, cancel) {
-                        return Err(fold.failure(error));
+                        return Err(stall(fold.failure(error)));
                     }
                 }
                 Ok(None) => break,
                 Err(error) => {
                     let error = ai_request_error(&error, cancel);
-                    return Err(fold.failure(error));
+                    return Err(stall(fold.failure(error)));
                 }
             }
         }
-        fold.finish()
+        fold.finish().map_err(stall)
     }
 
     fn generate_text(
@@ -1417,7 +1460,7 @@ impl CompactSummaryModel<ModelMessage> for EndpointSummaryModel {
         cancel: &CancelToken,
     ) -> Result<CompactSummaryResult, CompactRequestError> {
         let model = self
-            .language_model(request)
+            .language_model(request, None)
             .map_err(|message| setup_error(&message))?;
         let mut options =
             GenerateTextOptions::new(model, normalize_reasoning_history(request.messages.clone()));
@@ -1577,6 +1620,7 @@ impl SummaryStreamFold {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
     use zc_aisdk::fetch::{Canned, CannedFetch};
     use zc_aisdk::types::{TextPart, ToolCallPart, ToolResultPart};
 
@@ -2372,5 +2416,225 @@ mod tests {
                 "stream_options": {"include_usage": true}, "reasoning_effort": "low",
                 "max_completion_tokens": 20000})
         );
+    }
+
+    /// How the stand-in answers the streamed summary request (the stream modes of
+    /// lanes/t2/compact_stall_probe.ts).
+    #[derive(Clone, Copy, Debug)]
+    enum StallMode {
+        /// SSE headers and one role delta, then nothing (`stall`).
+        AfterHeaders,
+        /// No response at all (`hang`).
+        BeforeHeaders,
+        /// SSE headers, a role delta and one complete tool call `Read`, then nothing
+        /// (`tool-stall`).
+        AfterToolCall,
+        /// SSE headers, a role delta, one `reasoning_content` and one `content` delta, then
+        /// nothing (`reason-stall`: the reasoning block is committed when the text begins).
+        AfterCommittedBlock,
+    }
+
+    /// One HTTP request's body (the head read up to its blank line, then `content-length`
+    /// bytes); `None` when the peer closed or the read timed out first.
+    fn read_request(stream: &mut std::net::TcpStream) -> Option<String> {
+        use std::io::Read;
+        let mut seen = Vec::new();
+        let mut buf = [0u8; 8192];
+        let head_end = loop {
+            let n = stream.read(&mut buf).ok().filter(|n| *n > 0)?;
+            seen.extend_from_slice(&buf[..n]);
+            if let Some(at) = seen.windows(4).position(|w| w == b"\r\n\r\n") {
+                break at + 4;
+            }
+        };
+        let head = String::from_utf8_lossy(&seen[..head_end]).to_lowercase();
+        let length: usize = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:"))
+            .and_then(|value| value.trim().parse().ok())
+            .unwrap_or(0);
+        while seen.len() < head_end + length {
+            let n = stream.read(&mut buf).ok().filter(|n| *n > 0)?;
+            seen.extend_from_slice(&buf[..n]);
+        }
+        Some(String::from_utf8_lossy(&seen[head_end..]).into_owned())
+    }
+
+    /// The requests a stand-in endpoint received: streamed or not, and when (since it began).
+    type Arrivals = Vec<(bool, Duration)>;
+
+    /// A stand-in endpoint on 127.0.0.1: the streamed summary request is answered as `mode`
+    /// says and held open until the client lets it go (end of file, at most 20 s); the
+    /// non-streamed one gets the summary after `fallback_delay`, then the connection closes.
+    /// The thread ends once `done` is set and no connection waits.
+    fn stalling_endpoint(
+        mode: StallMode,
+        fallback_delay: Duration,
+    ) -> (u16, Arc<AtomicBool>, std::thread::JoinHandle<Arrivals>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("address").port();
+        listener.set_nonblocking(true).expect("nonblocking");
+        let done = Arc::new(AtomicBool::new(false));
+        let stop = done.clone();
+        let event = |delta: Value| {
+            let line = format!(
+                "data: {}\n\n",
+                json!({"id": "c1", "object": "chat.completion.chunk", "created": 1, "model": "m1",
+                    "choices": [{"index": 0, "delta": delta, "finish_reason": null}]})
+            );
+            format!("{:x}\r\n{line}\r\n", line.len())
+        };
+        let mut head = String::new();
+        if !matches!(mode, StallMode::BeforeHeaders) {
+            head.push_str("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n");
+            head.push_str("transfer-encoding: chunked\r\n\r\n");
+            head.push_str(&event(json!({"role": "assistant", "content": ""})));
+        }
+        match mode {
+            StallMode::AfterToolCall => head.push_str(&event(json!({"tool_calls": [{
+                "index": 0, "id": "call_1", "type": "function",
+                "function": {"name": "Read", "arguments": "{\"file_path\":\"/x\"}"}}]}))),
+            StallMode::AfterCommittedBlock => {
+                head.push_str(&event(json!({"reasoning_content": "think"})));
+                head.push_str(&event(json!({"content": "partial"})));
+            }
+            StallMode::AfterHeaders | StallMode::BeforeHeaders => {}
+        }
+        let summary = json!({
+            "id": "c1", "object": "chat.completion", "created": 1, "model": "m1",
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": SUMMARY_TEXT},
+                "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 5, "total_tokens": 105},
+        })
+        .to_string();
+        let handle = std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            let mut seen = Vec::new();
+            loop {
+                let mut stream = match listener.accept() {
+                    Ok((stream, _)) => stream,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        if stop.load(Ordering::SeqCst) {
+                            return seen;
+                        }
+                        std::thread::sleep(Duration::from_millis(5));
+                        continue;
+                    }
+                    Err(error) => panic!("accept: {error}"),
+                };
+                stream.set_nonblocking(false).expect("blocking");
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(20)))
+                    .expect("read timeout");
+                let Some(body) = read_request(&mut stream) else {
+                    continue;
+                };
+                let streamed = body.contains(r#""stream":true"#);
+                seen.push((streamed, started.elapsed()));
+                if streamed {
+                    let _ = stream.write_all(head.as_bytes());
+                    let mut sink = [0u8; 1024];
+                    while matches!(stream.read(&mut sink), Ok(n) if n > 0) {}
+                } else {
+                    std::thread::sleep(fallback_delay);
+                    let _ = stream.write_all(
+                        format!(
+                            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{summary}",
+                            summary.len()
+                        )
+                        .as_bytes(),
+                    );
+                }
+            }
+        });
+        (port, done, handle)
+    }
+
+    /// R-T3-NET-1: the summary request with a configured stream idle limit of 1000 ms, against
+    /// a stand-in on 127.0.0.1 that stalls as lanes/t2/compact_stall_probe.ts's server did
+    /// (printout lanes/t2/scratch/compact-stall-out/1796211858302.txt). The original: a stall
+    /// after the headers (`stall-ok`), before them (`hang-ok`) or after a complete tool call
+    /// (`tool-stall`) is followed about 1 s later by the non-streamed fallback, and the summary
+    /// is the fallback's; after a committed block (`reason-stall`) no fallback is sent and the
+    /// failure is `Model stream stalled: no event received for 1000ms.`; the fallback has no
+    /// idle limit (`stall-hang` waited 5000 ms; here it answers after 2500 ms, 2.5 times the
+    /// limit, and the summary arrives). The stand-in thread is joined in every case.
+    #[test]
+    fn a_stalled_summary_stream_ends_as_the_originals() {
+        use crate::chat_client::EndpointNetwork;
+        use zc_core::runtime::methods::compact_summary_model_request::{
+            CompactCallCause, run_compact_summary_model_request,
+        };
+        let stalled = "Model stream stalled: no event received for 1000ms.";
+        let cases = [
+            ("stall-ok", StallMode::AfterHeaders, 0, Ok(SUMMARY_TEXT), 2),
+            ("hang-ok", StallMode::BeforeHeaders, 0, Ok(SUMMARY_TEXT), 2),
+            (
+                "tool-stall",
+                StallMode::AfterToolCall,
+                0,
+                Ok(SUMMARY_TEXT),
+                2,
+            ),
+            (
+                "reason-stall",
+                StallMode::AfterCommittedBlock,
+                0,
+                Err(stalled),
+                1,
+            ),
+            (
+                "slow-fallback",
+                StallMode::AfterHeaders,
+                2500,
+                Ok(SUMMARY_TEXT),
+                2,
+            ),
+        ];
+        for (name, mode, delay_ms, expected, requests) in cases {
+            let (port, done, server) = stalling_endpoint(mode, Duration::from_millis(delay_ms));
+            let mut model = EndpointSummaryModel {
+                endpoint: Endpoint {
+                    network: EndpointNetwork {
+                        idle_timeout_ms: Some(1000),
+                        ..EndpointNetwork::default()
+                    },
+                    ..Endpoint::new(
+                        &format!("http://127.0.0.1:{port}/v1"),
+                        Some("k-stall".to_string()),
+                    )
+                },
+                model: "m1".to_string(),
+                sampling: Sampling::default(),
+                tools: ToolSet::new(),
+                fetch: None,
+            };
+            let request = CompactSummaryModelRequest {
+                messages: vec![user("Say hi"), assistant("Hi."), user("Summarize.")],
+                max_output_tokens: Some(3000),
+                call_cause: CompactCallCause::Initial,
+            };
+            let outcome =
+                run_compact_summary_model_request(&mut model, &request, &CancelToken::new());
+            done.store(true, Ordering::SeqCst);
+            let seen = server.join().expect("the stand-in ends");
+            assert_eq!(
+                outcome
+                    .map(|result| result.text)
+                    .map_err(|error| error.message),
+                expected.map(str::to_string).map_err(str::to_string),
+                "{name}"
+            );
+            let kinds: Vec<bool> = seen.iter().map(|(streamed, _)| *streamed).collect();
+            assert_eq!(kinds, [true, false][..requests], "{name}");
+            if requests == 2 {
+                let gap = seen[1].1 - seen[0].1;
+                assert!(
+                    gap >= Duration::from_millis(950) && gap < Duration::from_secs(10),
+                    "{name}: the fallback {gap:?} after the stream"
+                );
+            }
+        }
     }
 }

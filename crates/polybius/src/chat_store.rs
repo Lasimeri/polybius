@@ -216,8 +216,8 @@ fn now_ms() -> i64 {
 // The data root
 // ---------------------------------------------------------------------------------------------
 
-/// `os.homedir()` failing (no `HOME`, no passwd entry): the session database path starts with
-/// `~/`, or `chat_mcp` cannot name the user file.
+/// `os.homedir()` failing (no `HOME`, no passwd entry) while the session database path starts
+/// with `~/` (equal to `chat_config::NO_HOME_FAILURE`, node's text).
 pub const HOMEDIR_FAILURE: &str =
     "A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)";
 
@@ -5627,6 +5627,26 @@ mod tests {
         assert!(tilde_names_home(&h, true));
         assert!(!tilde_names_home(&h, false));
         assert!(!tilde_names_home("", true));
+        // R-CFG-22: a process without any home loads with `ScreenConfig::load_without_home`
+        // (`inputs.home` ignored): a `~/` path is the same failure even when the caller claims
+        // a home, a path without `~/` is unchanged.
+        let no_home = |pairs: &[(&str, &str)]| {
+            let config = ScreenConfig::load_without_home(&ScreenConfigInputs {
+                home: h.clone(),
+                working_directory: c.clone(),
+                env: vars(pairs),
+                ..ScreenConfigInputs::default()
+            });
+            configured_session_db_path(&config, true)
+        };
+        assert_eq!(
+            no_home(&[]).unwrap_err(),
+            "A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)"
+        );
+        assert_eq!(
+            no_home(&[("ZCODE_SESSION_DB", "x.sqlite")]).unwrap(),
+            format!("{c}/x.sqlite")
+        );
     }
 
     #[test]
