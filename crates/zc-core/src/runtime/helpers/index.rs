@@ -4,11 +4,12 @@
 //!
 //! A glob re-export of a module that is still a one-line skeleton is an unused import, so the
 //! line of each barrel entry is added when its file is ported. Entries still missing (their
-//! files are skeletons): permission-broker, child-client-ports, steering,
-//! conversation, tool-result, turn-errors, attachments,
-//! streaming-tool-ledger, media-budget, media-observability,
-//! provider-request-messages, runtime-provider-request-messages.
+//! files are skeletons or still wrapped): permission-broker, conversation, turn-errors,
+//! streaming-tool-ledger, media-budget, media-observability, provider-request-messages,
+//! runtime-provider-request-messages.
 
+pub use super::attachments::*;
+pub use super::child_client_ports::*;
 pub use super::commands::*;
 pub use super::compact::*;
 pub use super::compact_media::*;
@@ -22,4 +23,6 @@ pub use super::plan_file_continuity::*;
 pub use super::project::*;
 pub use super::rewind::*;
 pub use super::runtime_reminders::*;
+pub use super::steering::*;
+pub use super::tool_result::*;
 pub use super::turn_file_changes::*;
