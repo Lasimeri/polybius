@@ -16,6 +16,21 @@
 //!   without the whole store. `sessionModePort` is the contracts' `SessionModePort`,
 //!   `httpClientPort` the contracts' `HttpClientPort`; `model` is the [`ToolModelPort`]: the
 //!   part of the model the ported tools call (WebFetch's prompt processing).
+//! - The background task control (`BackgroundTaskControlStopOptions`,
+//!   `BackgroundTaskControlStopResult` with its reason as [`BackgroundTaskControlStopFailure`],
+//!   `BackgroundTaskControlPort`) has the shapes `tool/handlers/task_stop.rs` gave it while this
+//!   file lacked it, so that file can re-export these.
+//! - `{ result: true; input } | ToolHandlerFailure` results are enums (`Resolved` / `Adjusted`
+//!   or `Failed`), like [`ToolInputValidationResult`]. `ToolBatchEvent`'s `error: Error` is a
+//!   [`ToolError`]; its `tool_complete` result and the `ask` gate's display are boxed (large
+//!   variants).
+//! - Not fields yet: the members of the original's `ToolMetadata` (`mcpPresentation`),
+//!   `ToolExecutionContext`, `ToolEntry`, `ToolExecutionResult` (`display`,
+//!   `readFileStateMetadata`, `serialization`, `performance`), its `error.stack`,
+//!   `ExecutableToolCall.modelCallWrapper` and `ToolInputValidationContext.runtimeTaskRegistry`
+//!   that the ported structs lack: a new field breaks every struct literal of the type in other
+//!   lanes' files. They are listed with their Rust types in request R-T8-1
+//!   (lanes/t8/REQUESTS.md).
 
 use std::sync::{Arc, Mutex};
 
@@ -23,24 +38,48 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use zc_contracts::errors::index::CoreError;
 use zc_contracts::events::session_events::SessionEvent;
+use zc_contracts::interfaces::automation_port::AutomationPort;
+use zc_contracts::interfaces::browser_control_port::BrowserControlPort;
 use zc_contracts::interfaces::coordinator_response_port::CoordinatorResponsePort;
+use zc_contracts::interfaces::dynamic_workflow_run_port::DynamicWorkflowRunPort;
+use zc_contracts::interfaces::dynamic_workflow_snippet_port::DynamicWorkflowSnippetPort;
+use zc_contracts::interfaces::execution_port::EmbeddedSearchBackend;
 use zc_contracts::interfaces::execution_port::{ExecutionPort, ExecutionShellSelection};
 use zc_contracts::interfaces::file_system_port::FileSystemPort;
 use zc_contracts::interfaces::http_client_port::HttpClientPort;
-use zc_contracts::interfaces::permission_port::PermissionBrokerReasonSource;
+use zc_contracts::interfaces::image_processor_port::ImageProcessorPort;
+use zc_contracts::interfaces::model_catalog_port::ModelCatalogPort;
+use zc_contracts::interfaces::off_peak_port::OffPeakPort;
+use zc_contracts::interfaces::pdf_document_port::PdfDocumentPort;
+use zc_contracts::interfaces::permission_port::{
+    PermissionBrokerReasonSource, PermissionCapabilityGroup,
+};
 use zc_contracts::interfaces::session_port::{PortError, RiskLevel};
 use zc_contracts::interfaces::session_store_port::{MessageWithParts, SessionInfo};
-use zc_contracts::interfaces::subagent_port::SubagentPort;
+use zc_contracts::interfaces::subagent_port::{SubagentModelOverride, SubagentPort};
+use zc_contracts::interfaces::tool_artifact_store_port::ToolArtifactStorePort;
 use zc_contracts::interfaces::topic_resource_port::TopicResourcePort;
+use zc_contracts::interfaces::workflow_escalate_port::WorkflowEscalatePort;
+use zc_contracts::interfaces::workflow_port::WorkflowPort;
+use zc_contracts::interfaces::workflow_submit_port::WorkflowSubmitPort;
 use zc_contracts::model::index::{
     JsonSchema, ModelInputMessage, ModelMessageContent, ModelToolSideEffectScope,
 };
-use zc_contracts::skills::index::SkillPort;
-use zc_contracts::tools::contract::ToolContractDeclaration;
+use zc_contracts::skills::index::{SkillPort, SkillTelemetryMetadata};
+use zc_contracts::telemetry::agent_execution::ToolExecutionSpanWriter;
+use zc_contracts::tools::contract::{ToolContractDeclaration, ToolResultBudgetStrategy};
+use zc_contracts::tools::deferred_tool_call::ModelCallWrapper;
+use zc_contracts::tools::performance::ToolExecutionTelemetry;
 use zc_contracts::tools::plan_mode::SessionModePort;
 use zc_contracts::tools::todo::TodoItem;
+use zc_contracts::tools::tool_result_metadata::ToolResultDisplayPayload;
+use zc_contracts::tools::tool_search::ToolSearchExecutionContext;
+use zc_contracts::tracing::tracer::TraceContext;
+use zc_shared::mcp_apps::contract::McpToolUiDescriptor;
 
+use crate::runtime_task::registry::{RuntimeTaskRegistry, RuntimeTaskStopInitiator};
 use crate::tool::handlers::bash_background_lifecycle::BashBackgroundLifecycleExecutionPort;
+use crate::tool::read_file_state_metadata::PersistedReadFileStateMetadata;
 use zc_rt::CancelToken;
 use zc_schema::schema::Schema;
 
@@ -101,6 +140,31 @@ pub struct ToolMetadata {
     /// guessing from the tool name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop_turn_on_success: Option<bool>,
+    /// How an MCP tool is presented (`mcpPresentation`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_presentation: Option<ToolMetadataMcpPresentation>,
+}
+
+/// The `mcpPresentation` of [`ToolMetadata`]: the server and tool an MCP tool came from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolMetadataMcpPresentation {
+    /// The MCP server.
+    pub server_name: String,
+    /// The tool's name on that server.
+    pub tool_name: String,
+    /// The tool's description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// The server is an official one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub official: Option<bool>,
+    /// The plugin that provides the server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_id: Option<String>,
+    /// The tool's MCP app UI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui: Option<McpToolUiDescriptor>,
 }
 
 // -----------------------------------------------
@@ -116,6 +180,68 @@ pub enum ToolRuntimeScope {
     /// A subagent.
     #[serde(rename = "subagent")]
     Subagent,
+}
+
+/// How a stop is asked for (`BackgroundTaskControlStopOptions`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BackgroundTaskControlStopOptions {
+    /// Who stops it: TaskStop says `Model`; the terminal notification words itself by it.
+    pub initiator: Option<RuntimeTaskStopInitiator>,
+    /// Always `true` (a task that already ended is a failure, not a success).
+    pub strict: bool,
+    /// The trace.
+    pub trace_context: Option<TraceContext>,
+}
+
+/// Why a stop failed (`BackgroundTaskControlStopResult.reason`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackgroundTaskControlStopFailure {
+    /// `"background_task_cancel_not_supported"`
+    CancelNotSupported,
+    /// `"background_task_not_found"`
+    NotFound,
+    /// `"background_task_not_running"`
+    NotRunning,
+}
+
+impl BackgroundTaskControlStopFailure {
+    /// The wire name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BackgroundTaskControlStopFailure::CancelNotSupported => {
+                "background_task_cancel_not_supported"
+            }
+            BackgroundTaskControlStopFailure::NotFound => "background_task_not_found",
+            BackgroundTaskControlStopFailure::NotRunning => "background_task_not_running",
+        }
+    }
+}
+
+/// What a stop did (`BackgroundTaskControlStopResult`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BackgroundTaskControlStopResult {
+    /// The task's command (or an agent's description).
+    pub command: Option<String>,
+    /// The stop was accepted.
+    pub ok: bool,
+    /// Why not.
+    pub reason: Option<BackgroundTaskControlStopFailure>,
+    /// The task's status.
+    pub status: Option<String>,
+    /// The task.
+    pub task_id: String,
+    /// The task's type.
+    pub type_: Option<String>,
+}
+
+/// Stops background tasks of the runtime (`BackgroundTaskControlPort`).
+pub trait BackgroundTaskControlPort: Send + Sync {
+    /// `stopBackgroundTask(taskId, options)` (blocking).
+    fn stop_background_task(
+        &self,
+        task_id: &str,
+        options: &BackgroundTaskControlStopOptions,
+    ) -> Result<BackgroundTaskControlStopResult, ToolError>;
 }
 
 /// What a tool's runtime permission resolvers see besides the input
@@ -204,8 +330,18 @@ pub trait ToolSessionStore: Send + Sync {
 /// Everything a handler may use for one call.
 #[derive(Clone)]
 pub struct ToolExecutionContext {
+    /// The tool search state of the call (`toolSearch`).
+    pub tool_search: Option<ToolSearchExecutionContext>,
     /// The call.
     pub tool_call_id: String,
+    /// The span writer of the call (`telemetry`).
+    pub telemetry: Option<Arc<dyn ToolExecutionSpanWriter>>,
+    /// The turn is an automation run (`automationTurn`).
+    pub automation_turn: Option<bool>,
+    /// The turn is an off-peak run (`offPeakTurn`).
+    pub off_peak_turn: Option<bool>,
+    /// The trace context of the call (`traceContext`).
+    pub trace_context: Option<TraceContext>,
     /// The trace.
     pub trace_id: String,
     /// The span of the call.
@@ -214,6 +350,8 @@ pub struct ToolExecutionContext {
     pub parent_span_id: Option<String>,
     /// Fires when the call is to stop (`abortSignal`).
     pub cancel: CancelToken,
+    /// Stops background tasks (`backgroundTaskControlPort`).
+    pub background_task_control_port: Option<Arc<dyn BackgroundTaskControlPort>>,
     /// Publishes a session event while the call runs (`emitEvent`; Bash sends its output as
     /// `tool_call_progress` events through it).
     pub emit_event: Option<ToolEventEmitter>,
@@ -221,39 +359,81 @@ pub struct ToolExecutionContext {
     pub execution_port: Option<Arc<dyn ExecutionPort>>,
     /// The same port, when it can hand a Bash command to the background.
     pub bash_background_lifecycle: Option<Arc<dyn BashBackgroundLifecycleExecutionPort>>,
-    /// The shell the Bash commands of the session run in, once it is chosen.
-    pub bash_shell_selection: Option<ExecutionShellSelection>,
+    /// Drives the browser (`browserControlPort`).
+    pub browser_control_port: Option<Arc<dyn BrowserControlPort>>,
+    /// Where the browser documentation lives (`browserDocumentationRoot`).
+    pub browser_documentation_root: Option<String>,
     /// Reads and writes files.
     pub file_system_port: Option<Arc<dyn FileSystemPort>>,
-    /// What the session's tools have read.
-    pub read_file_state: Option<Arc<Mutex<ReadFileStateMap>>>,
-    /// Takes the read-file state a Read, Write or Edit records for its saved tool part
-    /// (`recordReadFileStateMetadata`; the call runner keeps the last one for the result).
-    /// `None`: nothing is recorded.
-    pub record_read_file_state_metadata: Option<ReadFileStateMetadataRecorder>,
-    /// The session's todo list (`sessionStore`).
-    pub session_store: Option<Arc<dyn ToolSessionStore>>,
-    /// The session's mode switch (`sessionModePort`: EnterPlanMode, ExitPlanMode).
-    pub session_mode_port: Option<Arc<dyn SessionModePort>>,
     /// The network client (`httpClientPort`: WebFetch).
     pub http_client_port: Option<Arc<dyn HttpClientPort>>,
+    /// Processes images (`imageProcessorPort`).
+    pub image_processor_port: Option<Arc<dyn ImageProcessorPort>>,
+    /// Reads PDF documents (`pdfDocumentPort`).
+    pub pdf_document_port: Option<Arc<dyn PdfDocumentPort>>,
     /// The session's model (`model`: WebFetch's prompt processing).
     pub model: Option<Arc<dyn ToolModelPort>>,
+    /// The model a subagent runs on (`subagentModelOverride`).
+    pub subagent_model_override: Option<SubagentModelOverride>,
     /// The skills (`skillPort`: the Skill tool).
     pub skill_port: Option<Arc<dyn SkillPort>>,
     /// The child agents (`subagentPort`: SendMessage).
     pub subagent_port: Option<Arc<dyn SubagentPort>>,
     /// The parent of a subagent (`coordinatorResponsePort`: RespondToCoordinator).
     pub coordinator_response_port: Option<Arc<dyn CoordinatorResponsePort>>,
+    /// Submits a workflow (`workflowSubmitPort`).
+    pub workflow_submit_port: Option<Arc<dyn WorkflowSubmitPort>>,
+    /// Escalates a workflow (`workflowEscalatePort`).
+    pub workflow_escalate_port: Option<Arc<dyn WorkflowEscalatePort>>,
+    /// Stores tool artifacts (`artifactStore`).
+    pub artifact_store: Option<Arc<dyn ToolArtifactStorePort>>,
+    /// The automations (`automationPort`).
+    pub automation_port: Option<Arc<dyn AutomationPort>>,
+    /// The off-peak runs (`offPeakPort`).
+    pub off_peak_port: Option<Arc<dyn OffPeakPort>>,
     /// The topic of the bot conversation the task came from (`topicResourcePort`:
     /// ReplyToChannel).
     pub topic_resource_port: Option<Arc<dyn TopicResourcePort>>,
+    /// The session's todo list (`sessionStore`).
+    pub session_store: Option<Arc<dyn ToolSessionStore>>,
+    /// The session's mode switch (`sessionModePort`: EnterPlanMode, ExitPlanMode).
+    pub session_mode_port: Option<Arc<dyn SessionModePort>>,
+    /// The workflows (`workflowPort`).
+    pub workflow_port: Option<Arc<dyn WorkflowPort>>,
+    /// Runs dynamic workflows (`dynamicWorkflowRunPort`).
+    pub dynamic_workflow_run_port: Option<Arc<dyn DynamicWorkflowRunPort>>,
+    /// Evaluates dynamic workflow snippets (`dynamicWorkflowSnippetPort`).
+    pub dynamic_workflow_snippet_port: Option<Arc<dyn DynamicWorkflowSnippetPort>>,
+    /// The model catalog (`modelCatalogPort`).
+    pub model_catalog_port: Option<Arc<dyn ModelCatalogPort>>,
+    /// The runtime's tasks (`runtimeTaskRegistry`).
+    pub runtime_task_registry: Option<Arc<dyn RuntimeTaskRegistry>>,
+    /// What the session's tools have read.
+    pub read_file_state: Option<Arc<Mutex<ReadFileStateMap>>>,
+    /// Takes the read-file state a Read, Write or Edit records for its saved tool part
+    /// (`recordReadFileStateMetadata`; the call runner keeps the last one for the result).
+    /// `None`: nothing is recorded.
+    pub record_read_file_state_metadata: Option<ReadFileStateMetadataRecorder>,
+    /// Takes the telemetry metadata of a loaded skill (`recordSkillTelemetryMetadata`).
+    pub record_skill_telemetry_metadata: Option<SkillTelemetryMetadataRecorder>,
+    /// The shell the Bash commands of the session run in, once it is chosen.
+    pub bash_shell_selection: Option<ExecutionShellSelection>,
+    /// The embedded search of the call (`embeddedSearch`).
+    pub embedded_search: Option<ToolEmbeddedSearchContext>,
     /// Changes the working directory of later calls.
     pub set_working_directory: Option<WorkingDirectorySetter>,
     /// The working directory.
     pub working_directory: String,
     /// The workspace root.
     pub workspace_root: String,
+    /// The identity of the workspace (`workspaceIdentity`).
+    pub workspace_identity: Option<String>,
+    /// The remote session (`remoteSessionId`).
+    pub remote_session_id: Option<String>,
+    /// The client's mode (`clientMode`).
+    pub client_mode: Option<ToolExecutionDeliveryKind>,
+    /// How results are delivered (`deliveryKind`).
+    pub delivery_kind: Option<ToolExecutionDeliveryKind>,
     /// The memory directory.
     pub memory_root: Option<String>,
     /// Main agent or subagent.
@@ -279,29 +459,56 @@ impl ToolExecutionContext {
         cancel: CancelToken,
     ) -> Self {
         ToolExecutionContext {
+            tool_search: None,
             tool_call_id: tool_call_id.into(),
+            telemetry: None,
+            automation_turn: None,
+            off_peak_turn: None,
+            trace_context: None,
             trace_id: String::new(),
             span_id: None,
             parent_span_id: None,
             cancel,
+            background_task_control_port: None,
             emit_event: None,
             execution_port: None,
             bash_background_lifecycle: None,
-            bash_shell_selection: None,
+            browser_control_port: None,
+            browser_documentation_root: None,
             file_system_port: None,
-            read_file_state: None,
-            record_read_file_state_metadata: None,
-            session_store: None,
-            session_mode_port: None,
             http_client_port: None,
+            image_processor_port: None,
+            pdf_document_port: None,
             model: None,
+            subagent_model_override: None,
             skill_port: None,
             subagent_port: None,
             coordinator_response_port: None,
+            workflow_submit_port: None,
+            workflow_escalate_port: None,
+            artifact_store: None,
+            automation_port: None,
+            off_peak_port: None,
             topic_resource_port: None,
+            session_store: None,
+            session_mode_port: None,
+            workflow_port: None,
+            dynamic_workflow_run_port: None,
+            dynamic_workflow_snippet_port: None,
+            model_catalog_port: None,
+            runtime_task_registry: None,
+            read_file_state: None,
+            record_read_file_state_metadata: None,
+            record_skill_telemetry_metadata: None,
+            bash_shell_selection: None,
+            embedded_search: None,
             set_working_directory: None,
             working_directory: working_directory.into(),
             workspace_root: workspace_root.into(),
+            workspace_identity: None,
+            remote_session_id: None,
+            client_mode: None,
+            delivery_kind: None,
             memory_root: None,
             runtime_scope: None,
             provider_visible_tool_names: None,
@@ -324,6 +531,29 @@ impl std::fmt::Debug for ToolExecutionContext {
     }
 }
 
+/// The `clientMode` and `deliveryKind` of a call (`"desktop-continuous" |
+/// "web-remote-replayable"`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ToolExecutionDeliveryKind {
+    /// `"desktop-continuous"`
+    #[serde(rename = "desktop-continuous")]
+    DesktopContinuous,
+    /// `"web-remote-replayable"`
+    #[serde(rename = "web-remote-replayable")]
+    WebRemoteReplayable,
+}
+
+/// The embedded search of a call (`ToolEmbeddedSearchContext`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolEmbeddedSearchContext {
+    /// How Bash-level find, grep and rg run.
+    pub backend: Option<EmbeddedSearchBackend>,
+    /// Embedded search is on.
+    pub enabled: bool,
+    /// The find and grep commands go through it too.
+    pub find_and_grep_enabled: Option<bool>,
+}
+
 /// Which tool read a file (`PersistedReadFileStateTool`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ReadFileStateTool {
@@ -335,6 +565,12 @@ pub enum ReadFileStateTool {
     Edit,
     /// Bash.
     Bash,
+    /// CreateWorkflow: the inline draft the tool wrote.
+    CreateWorkflow,
+    /// AmendWorkflow.
+    AmendWorkflow,
+    /// FillWorkflowHole.
+    FillWorkflowHole,
 }
 
 /// What a tool saw of a file.
@@ -435,8 +671,22 @@ pub struct ToolHandlerFailure {
 }
 
 /// What `validateInput` sees besides the input.
-#[derive(Debug, Clone, Default)]
-pub struct ToolInputValidationContext {}
+#[derive(Clone, Default)]
+pub struct ToolInputValidationContext {
+    /// The runtime's tasks (`runtimeTaskRegistry`).
+    pub runtime_task_registry: Option<Arc<dyn RuntimeTaskRegistry>>,
+}
+
+impl std::fmt::Debug for ToolInputValidationContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ToolInputValidationContext")
+            .field(
+                "runtime_task_registry",
+                &self.runtime_task_registry.is_some(),
+            )
+            .finish()
+    }
+}
 
 /// `{ result: true } | ToolHandlerFailure`.
 #[derive(Debug, Clone, PartialEq)]
@@ -445,6 +695,66 @@ pub enum ToolInputValidationResult {
     Valid,
     /// It is not.
     Invalid(ToolHandlerFailure),
+}
+
+/// What `resolveInput` sees besides the input (`ToolInputResolutionContext`). Narrowed to what
+/// resolution really needs: the working directory is the only way in to where the project's
+/// things live; more would turn a normalization hook into a second execution entry.
+#[derive(Clone, Default)]
+pub struct ToolInputResolutionContext {
+    /// The directory the call starts in.
+    pub working_directory: Option<String>,
+    /// The runtime's background tasks.
+    pub runtime_task_registry: Option<Arc<dyn RuntimeTaskRegistry>>,
+    /// The workflow run port and this session's id: AmendWorkflow resolves `run_id` into the
+    /// facts "is the predecessor this session's, is it still running" with them. Still read-only:
+    /// the normalization hook does not become a second execution entry through it.
+    pub dynamic_workflow_run_port: Option<Arc<dyn DynamicWorkflowRunPort>>,
+    /// The model catalog: CreateWorkflow and AmendWorkflow resolve `subagent_model` into its
+    /// canonical form with it, and refuse one they cannot resolve as a business failure before
+    /// the confirmation window. Synchronous and read-only, here for the same reason as
+    /// `dynamic_workflow_run_port`. Absent: a given field is refused, never a string the host
+    /// cannot resolve passed through silently.
+    pub model_catalog_port: Option<Arc<dyn ModelCatalogPort>>,
+    /// The session.
+    pub session_id: Option<String>,
+    /// The probe "does this session have that skill loaded right now"
+    /// (handlers/workflow-skill-gate.ts), answered by the runtime from the provider-visible
+    /// history (agent/loaded-skills.ts), so after a compaction the answer turns back to no with
+    /// the history. Absent: the session has no Skill tool or the caller takes no part (a context
+    /// built by a unit test); the gate does not apply.
+    pub has_loaded_skill: Option<LoadedSkillProbe>,
+}
+
+/// `hasLoadedSkill(skillName)` of [`ToolInputResolutionContext`].
+pub type LoadedSkillProbe = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
+/// `{ result: true; input } | ToolHandlerFailure` (`ToolInputResolutionResult`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ToolInputResolutionResult {
+    /// The input as it will run.
+    Resolved {
+        /// The resolved input.
+        input: Value,
+    },
+    /// A business failure, answered before the hooks.
+    Failed(ToolHandlerFailure),
+}
+
+/// The result of `applyInputAdjustments` (`ToolInputAdjustmentResult`): the adjusted input and
+/// the part of the adjustments that really took effect (keyed by input field; a change equal to
+/// the input's own value does not count). No `applied`: nothing changed.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ToolInputAdjustmentResult {
+    /// The adjusted input.
+    Adjusted {
+        /// The input after the adjustments.
+        input: Value,
+        /// The adjustments that took effect.
+        applied: Option<Map<String, Value>>,
+    },
+    /// The adjustments cannot apply: the tool fails and its handler does not run.
+    Failed(ToolHandlerFailure),
 }
 
 /// A handler: blocking, cancelled through `context.cancel`.
@@ -457,6 +767,59 @@ pub type ToolError = Box<CoreError>;
 
 /// `setWorkingDirectory`.
 pub type WorkingDirectorySetter = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// `recordSkillTelemetryMetadata`.
+pub type SkillTelemetryMetadataRecorder = Arc<dyn Fn(SkillTelemetryMetadata) + Send + Sync>;
+
+/// What `retainExecution` returns: the call's cancel token and the release of the hold.
+#[derive(Clone)]
+pub struct ToolRetainedExecution {
+    /// Fires when the retained call is to stop (`signal`).
+    pub cancel: CancelToken,
+    /// Ends the hold (`release()`).
+    pub release: Arc<dyn Fn() + Send + Sync>,
+}
+
+/// `retainExecution`: keeps a call's execution alive past its handler.
+pub type ToolExecutionRetainer = Arc<dyn Fn(&str) -> ToolRetainedExecution + Send + Sync>;
+
+/// `resolveInput`.
+pub type ToolInputResolver =
+    Arc<dyn Fn(&Value, &ToolInputResolutionContext) -> ToolInputResolutionResult + Send + Sync>;
+
+/// `applyInputAdjustments`.
+pub type ToolInputAdjustmentApplier = Arc<
+    dyn Fn(&Value, &Map<String, Value>, &ToolInputResolutionContext) -> ToolInputAdjustmentResult
+        + Send
+        + Sync,
+>;
+
+/// `formatPersistedModelContent`.
+pub type ToolPersistedModelContentFormatter =
+    Arc<dyn Fn(&ToolPersistedModelContentInput) -> Option<ModelMessageContent> + Send + Sync>;
+
+/// `resolvePermissionCapability`.
+pub type ToolPermissionCapabilityResolver = Arc<
+    dyn Fn(
+            &Value,
+            Option<&ToolRuntimePermissionCapabilityContext>,
+        ) -> Option<ToolRuntimePermissionCapability>
+        + Send
+        + Sync,
+>;
+
+/// `resolvePermissionRulePolicy`.
+pub type ToolPermissionRulePolicyResolver = Arc<
+    dyn Fn(
+            &Value,
+            Option<&ToolRuntimePermissionCapabilityContext>,
+        ) -> Option<Arc<dyn ToolPermissionRulePolicy>>
+        + Send
+        + Sync,
+>;
+
+/// `prepareApproval`.
+pub type ToolApprovalPreparer = Arc<dyn Fn(&Value) -> ToolApprovalGate + Send + Sync>;
 
 /// `recordReadFileStateMetadata`.
 pub type ReadFileStateMetadataRecorder = Arc<
@@ -520,23 +883,44 @@ pub struct ToolExecutionModelContext {
 pub struct ToolEntry {
     /// The contract (`ToolEntry extends ToolContractDeclaration`).
     pub declaration: ToolContractDeclaration,
+    /// Keeps a call's execution alive past its handler (`retainExecution`).
+    pub retain_execution: Option<ToolExecutionRetainer>,
     /// Other names the tool answers to.
     pub aliases: Vec<String>,
+    /// The protection kind of the model content (`modelContentProtection`,
+    /// `ModelContentProtection["kind"]`).
+    pub model_content_protection: Option<String>,
     /// A provider-visible character threshold for tools whose upstream contract budgets UTF-16
     /// characters rather than UTF-8 bytes.
     pub max_model_chars: Option<usize>,
+    /// The content type of a result artifact (`resultArtifactContentType`).
+    pub result_artifact_content_type: Option<String>,
     /// The registry metadata.
     pub metadata: ToolMetadata,
+    /// The permission capability group (`permissionCapabilityGroup`).
+    pub permission_capability_group: Option<PermissionCapabilityGroup>,
     /// The handler.
     pub handler: ToolHandler,
     /// The descriptor of the current turn's model.
     pub resolve_model_contract: Option<ToolModelContractResolver>,
     /// The semantic input check.
     pub validate_input: Option<ToolInputValidator>,
+    /// Resolves the input before hooks and permissions (`resolveInput`).
+    pub resolve_input: Option<ToolInputResolver>,
+    /// Applies the user's adjustments to the input (`applyInputAdjustments`).
+    pub apply_input_adjustments: Option<ToolInputAdjustmentApplier>,
     /// The model content of an output.
     pub format_model_content: Option<ToolModelContentFormatter>,
+    /// The model content of a persisted output (`formatPersistedModelContent`).
+    pub format_persisted_model_content: Option<ToolPersistedModelContentFormatter>,
     /// The timeout budget of a call.
     pub resolve_timeout_budget_ms: Option<ToolTimeoutBudgetResolver>,
+    /// The permission capability of a call (`resolvePermissionCapability`).
+    pub resolve_permission_capability: Option<ToolPermissionCapabilityResolver>,
+    /// The tool's own reading of its permission rules (`resolvePermissionRulePolicy`).
+    pub resolve_permission_rule_policy: Option<ToolPermissionRulePolicyResolver>,
+    /// The last word of the tool on an `ask` decision (`prepareApproval`).
+    pub prepare_approval: Option<ToolApprovalPreparer>,
     /// The runtime input schema (the zod schema).
     pub runtime_input_schema: Option<Schema>,
     /// The runtime output schema.
@@ -549,6 +933,36 @@ impl std::fmt::Debug for ToolEntry {
             .field("name", &self.metadata.name)
             .finish()
     }
+}
+
+/// The last word of a tool on an `ask` decision (`ToolApprovalGate`, returned by
+/// `prepareApproval`): pass the call, or ask with an optional preview.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "gate")]
+pub enum ToolApprovalGate {
+    /// `{ gate: "proceed" }`
+    #[serde(rename = "proceed")]
+    Proceed,
+    /// `{ gate: "ask"; display? }`
+    #[serde(rename = "ask")]
+    Ask {
+        /// The preview shown with the question (boxed: it is large).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        display: Option<Box<ToolResultDisplayPayload>>,
+    },
+}
+
+/// What `formatPersistedModelContent` reads (`ToolPersistedModelContentInput`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolPersistedModelContentInput {
+    /// The handler's output.
+    pub output: Value,
+    /// The preview text.
+    pub content: String,
+    /// Where the whole output was saved.
+    pub persisted_path: String,
+    /// UTF-8 bytes of the whole output.
+    pub original_bytes: usize,
 }
 
 // -----------------------------------------------
@@ -583,21 +997,24 @@ pub struct ToolExecutionTurnControl {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolExecutionError {
+    /// The error type (`CoreErrorType` string or error name).
+    #[serde(rename = "type")]
+    pub type_: String,
+    /// The message.
+    pub message: String,
     /// The error code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
     /// Details.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
-    /// The error type (`CoreErrorType` string or error name).
-    #[serde(rename = "type")]
-    pub type_: String,
-    /// The message.
-    pub message: String,
     /// Where a denial's reason came from (plan or workflow feedback only; `createErrorResult`
     /// keeps the message unshortened for these).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason_source: Option<PermissionBrokerReasonSource>,
+    /// The stack of the thrown error (`stack`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack: Option<String>,
 }
 
 /// User input a result hands to the turn (`ToolExecutionFollowUpUserInput`): the runtime steers
@@ -626,8 +1043,16 @@ pub struct ToolExecutionResult {
     pub turn_control: Option<ToolExecutionTurnControl>,
     /// User input the turn takes in after this result.
     pub follow_up_user_input: Option<ToolExecutionFollowUpUserInput>,
+    /// What the user sees of the result (`display`).
+    pub display: Option<ToolResultDisplayPayload>,
     /// What the model reads, when it is not derived from the output.
     pub model_content: Option<ModelMessageContent>,
+    /// The read-file state recorded for the saved tool part (`readFileStateMetadata`).
+    pub read_file_state_metadata: Option<PersistedReadFileStateMetadata>,
+    /// What the model reads under the tool's result budget (`serialization`).
+    pub serialization: Option<ToolResultSerialization>,
+    /// The call's performance telemetry (`performance`).
+    pub performance: Option<ToolExecutionTelemetry>,
     /// The error of a failed call.
     pub error: Option<ToolExecutionError>,
     /// Milliseconds the call took.
@@ -638,6 +1063,43 @@ pub struct ToolExecutionResult {
     pub completed_at: i64,
 }
 
+/// What the model reads of a result under the tool's result budget (`ToolResultSerialization`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolResultSerialization {
+    /// The serialized text.
+    pub content: String,
+    /// The content the model reads, when it is not the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_content: Option<ModelMessageContent>,
+    /// UTF-8 bytes of the whole text.
+    pub original_bytes: usize,
+    /// The bytes that really go into the model request. For a protected CUA structured frame
+    /// the serialized text renders an image block as a short placeholder while the real base64
+    /// raster is sent as it is, so this is the serialized text's bytes plus the real media
+    /// payload: cost and usage observation must not count the images short. This aggregate is
+    /// the only public measured state.
+    pub returned_bytes: usize,
+    /// The model reads less than the whole text.
+    pub truncated: bool,
+    /// The budget's strategy.
+    pub budget_strategy: ToolResultBudgetStrategy,
+    /// The artifact holding the whole text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_path: Option<String>,
+}
+
+/// The results of one call's batch (`ToolBatchResult`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolBatchResult {
+    /// The call.
+    pub tool_call_id: String,
+    /// The results.
+    pub results: Vec<ToolExecutionResult>,
+    /// Every result succeeded.
+    pub all_succeeded: bool,
+}
+
 // -----------------------------------------------
 // Executable Tool Call
 // -----------------------------------------------
@@ -645,10 +1107,52 @@ pub struct ToolExecutionResult {
 /// A tool call to execute.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExecutableToolCall {
+    /// The wrapper the model called the tool through (`modelCallWrapper`).
+    pub model_call_wrapper: Option<ModelCallWrapper>,
     /// The call id.
     pub id: String,
     /// The tool name.
     pub name: String,
     /// The input.
     pub input: Value,
+}
+
+// -----------------------------------------------
+// Batch Events
+// -----------------------------------------------
+
+/// What a batch run reports while it runs (`ToolBatchEvent`).
+#[derive(Debug, Clone)]
+pub enum ToolBatchEvent {
+    /// `{ type: "batch_start" }`: a parallel group starts.
+    BatchStart {
+        /// The group.
+        parallel_group_index: usize,
+        /// Its calls.
+        tool_call_ids: Vec<String>,
+    },
+    /// `{ type: "batch_complete" }`: a parallel group ended.
+    BatchComplete {
+        /// The group.
+        parallel_group_index: usize,
+        /// Its results.
+        results: Vec<ToolExecutionResult>,
+    },
+    /// `{ type: "tool_start" }`
+    ToolStart {
+        /// The call.
+        tool_call_id: String,
+    },
+    /// `{ type: "tool_complete" }`
+    ToolComplete {
+        /// The call's result.
+        result: Box<ToolExecutionResult>,
+    },
+    /// `{ type: "error" }`
+    Error {
+        /// The error.
+        error: ToolError,
+        /// The call, when the error belongs to one.
+        tool_call_id: Option<String>,
+    },
 }

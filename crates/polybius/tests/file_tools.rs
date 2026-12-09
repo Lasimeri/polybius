@@ -64,6 +64,7 @@ fn tools(dir: &Path) -> ChatTools {
 fn call(tools: &ChatTools, name: &str, input: Value) -> ToolOutcome {
     tools.execute(
         &ExecutableToolCall {
+            model_call_wrapper: None,
             id: "c".to_string(),
             name: name.to_string(),
             input,

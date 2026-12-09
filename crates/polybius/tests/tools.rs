@@ -22,6 +22,7 @@ fn scratch(name: &str) -> PathBuf {
 fn read(tools: &ChatTools, input: Value) -> (String, bool, Option<ToolPartStatus>) {
     let outcome = tools.execute(
         &ExecutableToolCall {
+            model_call_wrapper: None,
             id: "c".to_string(),
             name: "Read".to_string(),
             input,

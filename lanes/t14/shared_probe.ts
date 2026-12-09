@@ -1,0 +1,71 @@
+// Pins the expected values of the t14 shared workflow files' tests.
+// Run from lanes/t14/scratch: HOME=$PWD ../../../x js /path/to/polybius-dev/Rust-Port/lanes/t14/shared_probe.ts
+const C = "/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages";
+const H = `${C}/core/src/tool/handlers`;
+const show = (label: string, value: unknown) => console.log(`${label}\t${JSON.stringify(value ?? null)}`);
+
+const i = await import(`${H}/workflow-run-introspection.ts`);
+for (const ms of [40500, 310000, 65000, 8100000, 266400000, -5]) show(`dur ${ms}`, i.formatWorkflowRunDuration(ms));
+show("count", i.formatWorkflowRunCount(1234567));
+show("countNeg", i.formatWorkflowRunCount(-999));
+show("ts0", i.formatWorkflowRunTimestamp(0));
+show("tsNaN", i.formatWorkflowRunTimestamp(NaN));
+show("tsBig", i.formatWorkflowRunTimestamp(9e15));
+show("instant", i.formatWorkflowRunInstant(61000, 0));
+show("ageNone", i.formatRelativeAge(1, undefined));
+show("attr", i.workflowRunAttribute("label", " a\n b <c> "));
+show("attrN", i.workflowRunAttribute("n", 3));
+
+const s = await import(`${H}/workflow-settings-adjustment.ts`);
+const applied = s.readAppliedWorkflowSettings({ subagent_model: "p/m", max_concurrency: 3 });
+show("adj", s.describeWorkflowSettingsAdjustment(applied, 8));
+show("adjNull", s.describeWorkflowSettingsAdjustment(s.readAppliedWorkflowSettings({ subagent_model: null, max_concurrency: null }), undefined));
+show("adjNone", s.describeWorkflowSettingsAdjustment(s.readAppliedWorkflowSettings(undefined), undefined));
+show("runSettings", s.describeWorkflowRunSettings({ applied: {}, defaultConcurrency: undefined, describeLimit: () => " L.", describeModel: () => " M." }));
+show("withAdj", s.withWorkflowAdjustableSettings({ result: true, input: { script: "s", adjustable_settings: { x: 1 } } }, {}));
+
+const m = await import(`${H}/workflow-script-models.ts`);
+const b = m.readScriptModelBindings({ model_bindings: { fast: "p/m", bad: 3, deep: "p/n$high" } });
+show("bindings", b);
+show("bindingsArr", m.readScriptModelBindings({ model_bindings: [] }));
+show("describe", m.describeScriptModelBindings(b));
+show("describeEmpty", m.describeScriptModelBindings({}));
+show("selectionsEmpty", m.scriptModelSelections({}));
+show("resolveNoCatalog", m.resolveScriptModelBindings(["x"], undefined));
+
+const d = await import(`${H}/workflow-drafts.ts`);
+for (const n of ["PR review #12", "代码 审查", " ../.. ", "a/b:c*d", "x".repeat(70)]) show(`slug ${n}`, d.workflowDraftSlug(n));
+show("nameBlank", d.resolveWorkflowDraftName("  ", undefined));
+show("nameN", d.resolveWorkflowDraftName("n", undefined));
+show("draftNoCwd", await d.writeWorkflowDraft({ cwd: undefined, name: "n", source: "s" }));
+const sp = await import(`${H}/workflow-script-path.ts`);
+show("sp1", sp.describeWorkflowScriptPath("/w/a/b.dwf.ts", "/w"));
+show("sp2", sp.describeWorkflowScriptPath("/x/b.dwf.ts", "/w"));
+show("sp3", sp.describeWorkflowScriptPath("/w", "/w"));
+show("sp4", sp.describeWorkflowScriptPath("/w/a", undefined));
+const ps = await import(`${H}/workflow-path-source.ts`);
+show("ps1", ps.resolveWorkflowScriptFilePath("/w", "a/../b.ts"));
+show("ps2", ps.resolveWorkflowScriptFilePath("/w", "/x//y/./z.ts"));
+show("psMissing", await ps.readWorkflowScriptFile({ cwd: "/nonexistent-t14", inputPath: "m.dwf.ts" }));
+const n = await import(`${H}/workflow-script-notes.ts`);
+const dl = { kind: "draft", described: "d.dwf.ts", lineOffset: 3 };
+const pl = { kind: "path", described: "p.dwf.ts", lineOffset: 0 };
+const diags = [{ code: 1, line: 2, column: 5, message: "m" }];
+show("diagNone", n.formatWorkflowDiagnosticLines(diags, undefined));
+show("diagDraft", n.formatWorkflowDiagnosticLines(diags, dl));
+show("noteDraft", n.workflowScriptFileNote(dl));
+show("notePath", n.workflowScriptFileNote(pl));
+show("savedNote", n.workflowSavedDraftNote({ savedName: "s", savedPath: "/s.dwf.ts", draft: "d.dwf.ts" }));
+show("launched", n.workflowLaunchedScriptSentence(pl));
+show("amended", n.workflowAmendedScriptSentence(dl));
+const g = await import(`${H}/workflow-skill-gate.ts`);
+show("gateOpen", g.requireDynamicWorkflowSkill({}, "CreateWorkflow"));
+show("gateClosed", g.requireDynamicWorkflowSkill({ hasLoadedSkill: () => false }, "CreateWorkflow"));
+show("cSaved", g.createWorkflowNeedsSkill({ saved: "s" }));
+show("cSavedPath", g.createWorkflowNeedsSkill({ saved: "s", path: "p" }));
+show("cNull", g.createWorkflowNeedsSkill(null));
+show("aRun", g.amendWorkflowNeedsSkill({ run_id: "r" }));
+show("aScript", g.amendWorkflowNeedsSkill({ script: "x" }));
+const cwd = `${process.cwd()}/drafts-${Date.now()}`;
+show("draft1", (await d.writeWorkflowDraft({ cwd, name: "my run", source: "one" }))?.path.slice(cwd.length));
+show("draft2", (await d.writeWorkflowDraft({ cwd, name: "my run", source: "two" }))?.path.slice(cwd.length));

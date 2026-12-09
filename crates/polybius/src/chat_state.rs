@@ -1281,6 +1281,7 @@ fn restore_parts(
             RestoredPart::Text(text) => parts.apply(PartChange::Text(text.clone()), ids),
             RestoredPart::Tool(tool) => {
                 let call = ExecutableToolCall {
+                    model_call_wrapper: None,
                     id: tool.call_id.clone(),
                     name: tool.tool.clone(),
                     input: tool.input.clone(),

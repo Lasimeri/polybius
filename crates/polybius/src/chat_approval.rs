@@ -1031,6 +1031,7 @@ mod tests {
         let (resolver, _deferred) = zc_rt::deferred();
         let session = ChatSession::new("/w");
         let call = ExecutableToolCall {
+            model_call_wrapper: None,
             id: "call_q".to_string(),
             name: "AskUserQuestion".to_string(),
             input: json!({}),
@@ -1100,6 +1101,7 @@ mod tests {
                 let (resolver, _deferred) = zc_rt::deferred();
                 let session = ChatSession::new("/w");
                 let call = ExecutableToolCall {
+                    model_call_wrapper: None,
                     id: "call_q".to_string(),
                     name: "AskUserQuestion".to_string(),
                     input: json!({}),
@@ -1152,6 +1154,7 @@ mod tests {
     fn the_broker_request_is_the_executors() {
         let session = ChatSession::new("/w");
         let call = ExecutableToolCall {
+            model_call_wrapper: None,
             id: "call_1".to_string(),
             name: "Write".to_string(),
             input: json!({"file_path": "/w/a.txt", "content": "x"}),
@@ -1299,6 +1302,7 @@ mod tests {
     fn plan_prompt(plan: &str) -> (ApprovalPrompt, zc_rt::Deferred<PermissionBrokerResult>) {
         let session = ChatSession::new("/w");
         let call = ExecutableToolCall {
+            model_call_wrapper: None,
             id: "call_x".to_string(),
             name: "ExitPlanMode".to_string(),
             input: json!({ "plan": plan }),

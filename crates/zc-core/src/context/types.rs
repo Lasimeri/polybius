@@ -3,10 +3,14 @@
 //!
 //! Differences: `ContextBuilderConfig.model` is the provider and model id of the step
 //! ([`ContextModel`]) instead of a whole `Model` handle, because the builder reads only those two
-//! ids. `agentProfiles` and `compact` are left out of the config: no section of the builder
-//! reads them (they travel with the config for other runtime subsystems, which are not ported).
+//! ids. `agentProfiles` and `compact` are carried as the original carries them (no section of
+//! the builder reads them); the constructor leaves both absent, as the original's optional
+//! fields are.
 
 use serde::{Deserialize, Serialize};
+use zc_shared::subagent_profile::AgentProfile;
+
+use crate::compact::policy::AutoCompactPolicyConfig;
 use zc_contracts::interfaces::context_source_port::UserInstructionsOptions;
 use zc_contracts::model::index::ModelInputMessage;
 
@@ -243,6 +247,8 @@ pub struct ContextBuilderConfig {
     pub memory_index_content: Option<String>,
     /// The discovered skills.
     pub skills: Option<SkillLoadOutcome>,
+    /// The subagent profiles of the runtime config (`config.subagents?.profiles`).
+    pub agent_profiles: Option<Vec<AgentProfile>>,
     /// Embedded search is on.
     pub embedded_search_enabled: Option<bool>,
     /// Characters the skill listing may take.
@@ -256,6 +262,8 @@ pub struct ContextBuilderConfig {
     pub language: Option<String>,
     /// The output style.
     pub output_style: Option<OutputStylePromptConfig>,
+    /// The automatic compaction policy.
+    pub compact: Option<AutoCompactPolicyConfig>,
     /// The tool names of the runtime right now (`None`: not known).
     pub guidance_tool_names: Option<Vec<String>>,
 }
@@ -276,12 +284,14 @@ impl ContextBuilderConfig {
             memory_root: None,
             memory_index_content: None,
             skills: None,
+            agent_profiles: None,
             embedded_search_enabled: None,
             skill_metadata_budget: None,
             custom_system_prompt: None,
             workflow_actor: None,
             language: None,
             output_style: None,
+            compact: None,
             guidance_tool_names: None,
         }
     }

@@ -7,6 +7,12 @@
 //!   decision, and an implementation that registers asynchronously calls
 //!   `PermissionBrokerRequestOptions::on_registered` once the request can be answered.
 //! - `requestedAt` / `resolvedAt` (`Date`) are epoch milliseconds.
+//! - The core tests a broker for two methods the port does not declare
+//!   (`typeof broker.resolvePermission === "function"`, `typeof broker.listPendingRequests ===
+//!   "function"`; runtime/helpers/permission-broker.ts, the manual broker of
+//!   core/permission/broker.ts has both). They are the port's optional methods here, in the form
+//!   the other ports use: [`PermissionBrokerOptionalMethod`], `implements` (default: none) and
+//!   default bodies for an implementation without them (request R-T6-1).
 
 use std::fmt;
 use std::sync::Arc;
@@ -302,14 +308,46 @@ impl fmt::Debug for PermissionBrokerRequestOptions {
     }
 }
 
+/// The optional methods of [`PermissionBrokerPort`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PermissionBrokerOptionalMethod {
+    /// `resolvePermission(requestIdOrToolCallId, result)`.
+    ResolvePermission,
+    /// `listPendingRequests()`.
+    ListPendingRequests,
+}
+
 /// The asynchronous permission boundary to the client (`PermissionBrokerPort`).
 pub trait PermissionBrokerPort: Send + Sync {
+    /// Whether the implementation provides `method` (default: none).
+    fn implements(&self, method: PermissionBrokerOptionalMethod) -> bool {
+        let _ = method;
+        false
+    }
+
     /// Asks for a permission and blocks until it is answered, cancelled or timed out.
     fn request_permission(
         &self,
         request: &PermissionBrokerRequest,
         options: &PermissionBrokerRequestOptions,
     ) -> Result<PermissionBrokerResult, PortError>;
+
+    /// Optional. Answers the pending request with this request id (or, failing that, this tool
+    /// call id); false when none is pending. Default (not provided): false.
+    fn resolve_permission(
+        &self,
+        request_id_or_tool_call_id: &str,
+        result: &PermissionBrokerResult,
+    ) -> bool {
+        let _ = (request_id_or_tool_call_id, result);
+        false
+    }
+
+    /// Optional. The pending requests, in the order they were asked. Default (not provided):
+    /// none.
+    fn list_pending_requests(&self) -> Vec<PermissionBrokerRequest> {
+        Vec::new()
+    }
 }
 
 #[cfg(test)]

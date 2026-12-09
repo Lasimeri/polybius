@@ -204,10 +204,15 @@ mod tests {
                 type_: "permission_denied".to_string(),
                 message: message.to_string(),
                 reason_source: source,
+                stack: None,
             }),
             duration_ms: 0,
             started_at: 0,
             completed_at: 0,
+            display: None,
+            read_file_state_metadata: None,
+            serialization: None,
+            performance: None,
         }
     }
 

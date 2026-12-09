@@ -613,6 +613,7 @@ fn the_memory_recalls_an_earlier_session_and_keeps_its_trace() {
     let tools = ChatTools::new(next.clone());
     let found = tools.execute(
         &zc_core::tool::types::ExecutableToolCall {
+            model_call_wrapper: None,
             id: "m".to_string(),
             name: "MemorySearch".to_string(),
             input: json!({"query": "rotation table", "scope": "all"}),
@@ -772,6 +773,7 @@ mod notices {
         let call = |id: &str, input: Value| {
             tools.execute(
                 &zc_core::tool::types::ExecutableToolCall {
+                    model_call_wrapper: None,
                     id: id.to_string(),
                     name: "Bash".to_string(),
                     input,
@@ -1335,6 +1337,486 @@ mod notices {
         assert_eq!(session.exec.take_background_task_notice_batch(), None);
         session.shut_down();
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// BRIEF-24, the user's order: a Bash or TaskOutput row shows the call's whole output under
+    /// `output:`, every line, wrapped to the transcript's width, live while a command runs, and
+    /// after a reopen; so does a subagent's Bash row in the child view. The original shows none
+    /// of it in its live main transcript and the first eight lines after a reopen and in the
+    /// child view (lanes/t3/bash_output_probe.ts A1 to A3 and R1). The texts the rows hold are
+    /// the model's texts the probe pinned (`EV.tool_call_result.*`).
+    mod bash_rows {
+        use super::*;
+        use polybius::chat::{open_child_view, reopen_session};
+        use polybius::chat_store::ScreenStore;
+        use polybius::chat_view::{TRANSCRIPT, transcript_lines};
+
+        const COLS: u16 = 100;
+        /// The transcript's width at 100 columns without the sidebar (`metrics(100,
+        /// false).text`); a row's text is two columns narrower, an output piece four more.
+        const TEXT: usize = 95;
+        const PIECE: usize = 89;
+        const FEW: &str = "printf 'one\\ntwo\\nthree\\n'";
+        const FAIL: &str = "echo partial; echo oops >&2; exit 3";
+        const LONG: &str = "printf 'w%03d ' $(seq 1 60); echo";
+        const RUN: &str = "printf 'r1\\nr2\\n'; while [ ! -e go ]; do sleep 0.05; done; echo r3";
+        const BACKGROUND: &str = "echo bg-start; sleep 1; seq 1 12";
+
+        /// The screen's ports with a scratch output root and HOME, and progress reads every
+        /// 50 ms after 100 ms (the screen's own: every 1,000 ms after 2,000 ms, the original's).
+        fn exec_options(
+            dir: &Path,
+        ) -> impl Fn() -> NodeExecutionAdapterOptions + Send + Sync + 'static {
+            let mut env = BTreeMap::new();
+            env.insert(
+                "PATH".to_string(),
+                std::env::var("PATH").unwrap_or_default(),
+            );
+            env.insert("HOME".to_string(), dir.join("home").display().to_string());
+            env.insert("SHELL".to_string(), "/bin/bash".to_string());
+            let options = NodeExecutionAdapterOptions {
+                output_root_dir: Some(dir.join("out").display().to_string()),
+                cwd_capture_dir: Some(dir.join("cwd").display().to_string()),
+                process_env: Some(env),
+                progress_threshold_ms: Some(100),
+                progress_interval_ms: Some(50),
+                ..NodeExecutionAdapterOptions::default()
+            };
+            move || options.clone()
+        }
+
+        /// A saved yolo session in a scratch directory: the directory, workspace, store, session.
+        fn saved_session(name: &str) -> (PathBuf, PathBuf, ScreenStore, ChatSession) {
+            let dir = fs::canonicalize(scratch(name)).unwrap();
+            let workspace = dir.join("ws");
+            fs::create_dir_all(&workspace).unwrap();
+            let store = ScreenStore::open(dir.join("sessions.sqlite").to_str().unwrap()).unwrap();
+            let session = ChatSession::new(workspace.to_str().unwrap())
+                .with_exec_options(exec_options(&dir))
+                .with_store(store.clone());
+            session.set_mode(CollaborationMode::Yolo);
+            (dir, workspace, store, session)
+        }
+
+        fn bash(command: &str, description: &str) -> Value {
+            json!({"command": command, "description": description})
+        }
+
+        /// The text of the tool message answering `call` in a request.
+        fn result_in(request: &FetchRequest, call: &str) -> String {
+            let body: Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+            body["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|message| message["tool_call_id"] == call)
+                .map(text_of)
+                .unwrap_or_else(|| panic!("no result for {call}"))
+        }
+
+        /// The probe's turn: one call per step, then the answer.
+        fn probe_model() -> Arc<Script> {
+            Script::new(|index, request| match index {
+                0 => call_step("c_few", "Bash", bash(FEW, "Three lines")),
+                1 => call_step("c_empty", "Bash", bash("true", "Nothing")),
+                2 => call_step("c_fail", "Bash", bash(FAIL, "Fail")),
+                3 => call_step("c_many", "Bash", bash("seq 1 500", "Many lines")),
+                4 => call_step("c_long", "Bash", bash(LONG, "One long line")),
+                5 => call_step("c_huge", "Bash", bash("seq 1 8000", "Over the cap")),
+                6 => call_step("c_run", "Bash", bash(RUN, "Runs until go")),
+                7 => call_step(
+                    "c_bg",
+                    "Bash",
+                    json!({"command": BACKGROUND, "description": "Background", "run_in_background": true}),
+                ),
+                8 => call_step(
+                    "c_task",
+                    "TaskOutput",
+                    json!({"task_id": task_id(&result_in(request, "c_bg")), "block": true, "timeout": 10000}),
+                ),
+                _ => text_step("all done"),
+            })
+        }
+
+        /// The call `id` of the newest reply that has it.
+        fn find_call<'a>(
+            chat: &'a Conversation,
+            id: &str,
+        ) -> Option<&'a polybius::chat_parts::ToolCall> {
+            chat.items.iter().rev().find_map(|item| match item {
+                Item::Reply(reply) => reply.parts.parts.iter().find_map(|part| match &part.kind {
+                    PartKind::Tool(call) if call.view.tool_call_id == id => Some(&**call),
+                    _ => None,
+                }),
+                _ => None,
+            })
+        }
+
+        fn call_of<'a>(chat: &'a Conversation, id: &str) -> &'a polybius::chat_parts::ToolCall {
+            find_call(chat, id).unwrap_or_else(|| panic!("no row of {id}"))
+        }
+
+        /// Applies the screen's events until `done` holds (10 s at most).
+        fn pump(
+            rx: &Mailbox<NetEvent>,
+            chat: &mut Conversation,
+            what: &str,
+            done: impl Fn(&Conversation) -> bool,
+        ) {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                while let Some(event) = rx.try_recv() {
+                    chat.apply(event);
+                }
+                if done(chat) {
+                    return;
+                }
+                assert!(Instant::now() < deadline, "{what} within 10 s");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+
+        fn trimmed(rows: Vec<String>) -> Vec<String> {
+            rows.into_iter()
+                .map(|row| row.trim_end().to_string())
+                .collect()
+        }
+
+        /// The cells left of the transcript's scrollbar: shell padding, content padding and the
+        /// 95 columns of text.
+        const MAIN: usize = 97;
+
+        /// A frame's main column (the scrollbar and what is right of it cut off), right ends
+        /// trimmed.
+        fn main_column(rows: Vec<String>) -> Vec<String> {
+            trimmed(
+                rows.into_iter()
+                    .map(|row| row.chars().take(MAIN).collect())
+                    .collect(),
+            )
+        }
+
+        /// The transcript's rows as text (right ends trimmed).
+        fn transcript_texts(chat: &Conversation) -> Vec<String> {
+            trimmed(
+                transcript_lines(chat, TEXT, &Theme::dark(), &Ui::default())
+                    .iter()
+                    .map(|line| line.text())
+                    .collect(),
+            )
+        }
+
+        /// A frame of `rows` rows whose transcript is scrolled `top` rows down from its start.
+        fn frame_at(chat: &Conversation, rows: u16, top: usize) -> Vec<String> {
+            let theme = Theme::dark();
+            let composer = TextArea::new();
+            let ui = Ui::default();
+            let mut scroll = ScrollState::new();
+            let metrics = {
+                let frame = Frame {
+                    chat,
+                    composer: &composer,
+                    scroll: &scroll,
+                    theme: &theme,
+                    ui: &ui,
+                    host: "127.0.0.1:9",
+                    cols: COLS,
+                    rows,
+                };
+                layout(&build(&frame), Rect::from_size(COLS, rows))
+                    .scroll_metrics(TRANSCRIPT)
+                    .expect("the transcript is a scroll node")
+            };
+            scroll.apply_metrics(metrics);
+            assert!(scroll.scroll_by(isize::try_from(top).unwrap()));
+            let frame = Frame {
+                chat,
+                composer: &composer,
+                scroll: &scroll,
+                theme: &theme,
+                ui: &ui,
+                host: "127.0.0.1:9",
+                cols: COLS,
+                rows,
+            };
+            let tree = layout(&build(&frame), Rect::from_size(COLS, rows));
+            let mut grid = Grid::new(COLS, rows);
+            paint(&tree, &mut grid);
+            main_column(grid.text_lines())
+        }
+
+        /// `rows` holds `expected` on consecutive rows; the index of its first row.
+        fn block_at(rows: &[String], expected: &[String]) -> usize {
+            rows.windows(expected.len())
+                .position(|window| window == expected)
+                .unwrap_or_else(|| panic!("{expected:#?}\nnot in\n{}", rows.join("\n")))
+        }
+
+        /// A tool row of the transcript (`margin` columns in front of its text): the title, the
+        /// detail rows, `output:`, then every output row.
+        fn row_block(
+            margin: &str,
+            title: &str,
+            details: &[String],
+            output: &[String],
+        ) -> Vec<String> {
+            let mut rows = vec![format!("{margin}{title}")];
+            rows.extend(details.iter().map(|detail| format!("{margin}  {detail}")));
+            rows.push(format!("{margin}  output:"));
+            rows.extend(
+                output
+                    .iter()
+                    .map(|line| format!("{margin}    {line}").trim_end().to_string()),
+            );
+            rows
+        }
+
+        /// The output rows of an ASCII `text`: every line, cut into pieces of [`PIECE`]
+        /// columns (an empty line is one empty row).
+        fn pieces(text: &str) -> Vec<String> {
+            text.split('\n')
+                .flat_map(|line| {
+                    if line.is_empty() {
+                        return vec![String::new()];
+                    }
+                    line.as_bytes()
+                        .chunks(PIECE)
+                        .map(|piece| String::from_utf8(piece.to_vec()).unwrap())
+                        .collect()
+                })
+                .collect()
+        }
+
+        fn lines(text: &str) -> Vec<String> {
+            text.split('\n').map(str::to_string).collect()
+        }
+
+        /// Every row of the probe's turn on the transcript, live (the running command's lines
+        /// while it runs) and after a reopen from the store; the frames show the running row,
+        /// the middle of the 500 lines once the view is scrolled up, and the end of the turn.
+        #[test]
+        fn a_bash_row_shows_every_line_of_its_output_live_and_after_a_reopen() {
+            let (dir, workspace, store, session) = saved_session("bash-rows");
+            let fetch = probe_model();
+            let (tx, rx) = mailbox();
+            let mut chat = Conversation::new(Some("m".to_string()), None);
+            let (turn, messages) = chat.begin_turn("Run them.", &[]);
+            let spec = notice_spec(&session, turn, fetch.clone(), messages, tx);
+            let worker = std::thread::spawn(move || run_turn(spec));
+
+            // Running: the lines read so far, under the running row (the original: none).
+            pump(
+                &rx,
+                &mut chat,
+                "the running command's first lines",
+                |chat| {
+                    find_call(chat, "c_run").is_some_and(|call| {
+                        call.view
+                            .output
+                            .as_deref()
+                            .is_some_and(|output| output.contains("r2"))
+                    })
+                },
+            );
+            let running = main_column(screen(&chat, &Ui::default(), COLS, 30));
+            block_at(
+                &running,
+                &row_block(
+                    "   ",
+                    "Tool Bash running",
+                    &[format!("command: {RUN}")],
+                    &lines("r1\nr2"),
+                ),
+            );
+            fs::write(workspace.join("go"), "").unwrap();
+            assert_eq!(worker.join().unwrap(), TurnEnd::Complete);
+            pump(&rx, &mut chat, "the turn's end", |chat| {
+                !chat.is_streaming()
+            });
+            assert_eq!(fetch.count(), 10);
+
+            // The texts the rows hold are the model's (the probe's contents).
+            let content = |id: &str| call_of(&chat, id).result.as_ref().unwrap().content.clone();
+            let background = content("c_bg");
+            let id = task_id(&background);
+            assert!(
+                background.ends_with(". You will be notified when it completes. To check interim output, use Read on that file path."),
+                "{background}"
+            );
+            let huge = content("c_huge");
+            let saved_to = "<persisted-output>\nOutput too large (38KB). Full output saved to: ";
+            assert!(huge.starts_with(saved_to), "{huge}");
+            // The uncut output lives in the call's output file.
+            let file = huge[saved_to.len()..]
+                .split('\n')
+                .next()
+                .unwrap()
+                .to_string();
+            let uncut = fs::read_to_string(&file).unwrap();
+            assert_eq!(uncut.lines().count(), 8000);
+            assert_eq!(uncut.lines().last(), Some("8000"));
+            let long: String = (1..=60).map(|n| format!("w{n:03} ")).collect();
+            let long = long.trim_end().to_string();
+            let numbers = |last: u32| (1..=last).map(|n| n.to_string()).collect::<Vec<_>>();
+            let task = format!(
+                "<retrieval_status>success</retrieval_status>\n\n<task_id>{id}</task_id>\n\n<task_type>local_bash</task_type>\n\n<status>completed</status>\n\n<exit_code>0</exit_code>\n\n<output>\nbg-start\n{}\n</output>",
+                numbers(12).join("\n")
+            );
+            assert_eq!(content("c_task"), task);
+            let completed = "Tool Bash completed";
+            let blocks = |margin: &str| {
+                vec![
+                    row_block(
+                        margin,
+                        completed,
+                        &[format!("command: {FEW}")],
+                        &lines("one\ntwo\nthree"),
+                    ),
+                    row_block(
+                        margin,
+                        completed,
+                        &["command: true".to_string()],
+                        &lines("(Bash completed with no output)"),
+                    ),
+                    row_block(
+                        margin,
+                        completed,
+                        &[format!("command: {FAIL}")],
+                        &lines("Exit code 3\npartial\noops"),
+                    ),
+                    row_block(
+                        margin,
+                        completed,
+                        &["command: seq 1 500".to_string()],
+                        &numbers(500),
+                    ),
+                    row_block(
+                        margin,
+                        completed,
+                        &[format!("command: {LONG}")],
+                        &pieces(&long),
+                    ),
+                    row_block(
+                        margin,
+                        completed,
+                        &["command: seq 1 8000".to_string()],
+                        &pieces(&huge),
+                    ),
+                    row_block(
+                        margin,
+                        completed,
+                        &[format!("command: {RUN}")],
+                        &lines("r1\nr2\nr3"),
+                    ),
+                    row_block(
+                        margin,
+                        completed,
+                        &[
+                            format!("command: {BACKGROUND}"),
+                            "background: true".to_string(),
+                        ],
+                        &pieces(&background),
+                    ),
+                    row_block(
+                        margin,
+                        "Tool TaskOutput completed",
+                        &[
+                            format!("task_id: {id}"),
+                            "block: true".to_string(),
+                            "timeout: 10000".to_string(),
+                        ],
+                        &pieces(&task),
+                    ),
+                ]
+            };
+            // Every row in order on the transcript, with one empty row between the parts.
+            let texts = transcript_texts(&chat);
+            let mut at = 0;
+            for block in blocks(" ") {
+                let start = block_at(&texts[at..], &block) + at;
+                assert_eq!(texts[start - 1], "", "a margin row above {}", block[0]);
+                at = start + block.len();
+            }
+            assert_eq!(texts[at..], ["", " all done"]);
+            assert!(!texts.iter().any(|row| row.contains("[truncated")));
+
+            // Frames: the end of the turn (the view follows), and the middle of the 500 lines
+            // once it is scrolled up.
+            let end = main_column(screen(&chat, &Ui::default(), COLS, 30));
+            block_at(
+                &end,
+                &lines("       11\n       12\n       </output>\n\n   all done"),
+            );
+            let middle = texts.iter().position(|row| row == "     250").unwrap();
+            let scrolled = frame_at(&chat, 30, middle);
+            let window: Vec<String> = (250..=259).map(|n| format!("       {n}")).collect();
+            block_at(&scrolled, &window);
+            assert!(!scrolled.iter().any(|row| row.contains("all done")));
+
+            // Reopened from the store: the same rows.
+            let loaded = store.load(&session.session_id).unwrap();
+            let mut reopened = ChatSession::new(workspace.to_str().unwrap())
+                .with_exec_options(exec_options(&dir))
+                .with_store(store.clone());
+            let mut again = Conversation::new(Some("m".to_string()), None);
+            reopen_session(&mut again, &mut reopened, &loaded);
+            let texts = transcript_texts(&again);
+            let mut at = 0;
+            for block in blocks(" ") {
+                at = block_at(&texts[at..], &block) + at + block.len();
+            }
+            let end = main_column(screen(&again, &Ui::default(), COLS, 30));
+            block_at(
+                &end,
+                &lines("       11\n       12\n       </output>\n\n   all done"),
+            );
+            session.shut_down();
+            reopened.shut_down();
+            let _ = fs::remove_dir_all(&dir);
+        }
+
+        /// A subagent's Bash row in the child view: every line (the original's child view: the
+        /// first eight and `[truncated 12 lines]`).
+        #[test]
+        fn a_subagents_bash_row_shows_every_line_in_the_child_view() {
+            let (dir, _workspace, _store, session) = saved_session("bash-rows-child");
+            let fetch = Script::new(|index, _| match index {
+                0 => call_step(
+                    "call_agent",
+                    "Agent",
+                    json!({"description": "Count", "prompt": "Count to twenty.", "subagent_type": "general-purpose"}),
+                ),
+                1 => call_step("child_seq", "Bash", bash("seq 1 20", "Count")),
+                2 => text_step("Counted."),
+                _ => text_step("Done."),
+            });
+            let (tx, rx) = mailbox();
+            let mut chat = Conversation::new(Some("m".to_string()), None);
+            let (turn, messages) = chat.begin_turn("Use an agent.", &[]);
+            let end = run_turn(notice_spec(&session, turn, fetch.clone(), messages, tx));
+            assert_eq!(end, TurnEnd::Complete);
+            pump(&rx, &mut chat, "the child's transcript", |chat| {
+                !chat.is_streaming() && !chat.child_transcripts.is_empty()
+            });
+            assert_eq!(fetch.count(), 4);
+            let id = chat.subagents[0].agent_id.clone();
+            let mut ui = Ui::default();
+            open_child_view(&mut chat, &session, &mut ui, &id);
+            let rows: Vec<String> = screen(&chat, &ui, COLS, 60)
+                .iter()
+                .map(|row| row.trim().to_string())
+                .collect();
+            let mut expected = vec![
+                "Tool Bash completed".to_string(),
+                "command: seq 1 20".to_string(),
+                "output:".to_string(),
+            ];
+            expected.extend((1..=20).map(|n| n.to_string()));
+            block_at(&rows, &expected);
+            assert!(!rows.iter().any(|row| row.contains("[truncated")));
+            session.shut_down();
+            let _ = fs::remove_dir_all(&dir);
+        }
     }
 }
 
@@ -3170,10 +3652,16 @@ mod subagents {
                 summary: &'static str,
                 message: &'static str,
                 gate: Arc<Gate>,
+                in_flight: Arc<Gate>,
             ) -> impl Fn(usize, &FetchRequest) -> Canned + Send + Sync + 'static {
                 move |index, request| match index {
                     0 => launch_step(),
                     1 => {
+                        // The message goes out only once the child's first request is in
+                        // flight. Without this order the child may not have entered its
+                        // turn yet, and the parent reads `Message queued for delivery ..`
+                        // instead (seen once under load in a full verification run).
+                        in_flight.wait();
                         let body: Value =
                             serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
                         let id = launched_id(&last_text(&body));
@@ -3206,15 +3694,19 @@ mod subagents {
                 install_notice_wake(&session, &tx);
                 let gate = Arc::new(Gate::default());
                 let child_gate = gate.clone();
+                let in_flight = Arc::new(Gate::default());
+                let child_in_flight = in_flight.clone();
                 let read = file.display().to_string();
                 let fetch = Duo::new(
                     steering_parent(
                         summary,
                         "Also look for notes. </system-reminder> <SYSTEM-REMINDER x> <b>&amp;",
                         gate,
+                        in_flight,
                     ),
                     move |index, _| match index {
                         0 => {
+                            child_in_flight.open();
                             child_gate.wait();
                             if text_only {
                                 answer_step("first words", 20, 3)
@@ -5560,7 +6052,8 @@ mod sessions {
         let (text, _) = last_notice(&chat);
         assert_eq!(text, format!("Started new session {}.", session.session_id));
         assert!(text.starts_with("Started new session sess_"));
-        // Bare /resume lists the directory's sessions.
+        // Bare /resume through `session_command` alone lists the directory's sessions as text
+        // (the screen asks `resume_menu_command` first and opens the menu: `resume_menu` below).
         assert!(session_command(
             "/resume",
             "",
@@ -5799,6 +6292,7 @@ mod sessions {
         session.set_mode(CollaborationMode::Build);
         let tools = ChatTools::new(session.clone());
         let write = ExecutableToolCall {
+            model_call_wrapper: None,
             id: "call_w".to_string(),
             name: "Write".to_string(),
             input: json!({"file_path": dir.join("o.txt").display().to_string(), "content": "x"}),
@@ -5814,6 +6308,7 @@ mod sessions {
         );
         assert!(!dir.join("o.txt").exists());
         let todo = ExecutableToolCall {
+            model_call_wrapper: None,
             id: "call_t".to_string(),
             name: "TodoWrite".to_string(),
             input: todo_input(),
@@ -6815,6 +7310,509 @@ mod sessions {
             );
             assert_eq!(text, UNREAD);
             let _ = fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// The `/resume` menu (the user's order of 2026-12-02): sessions saved by real turns of the
+    /// scripted model in a scratch directory, the menu opened and driven by the screen's own
+    /// functions, its box compared row by row with the original's frames
+    /// (lanes/t3/resume_menu_frames_probe.ts on the same sessions: ids `sess_probe_0N_<title>`,
+    /// newest first). The box characters are compared as ASCII (`+`, `-`, `|`) and the longest
+    /// prefix of the directory (5 characters or more) as `#`, in the probe and here alike.
+    mod resume_menu {
+        use super::*;
+        use polybius::chat::{
+            RESUME_MENU_ANSWER, ResumeMenuKey, ScreenInputs, StartStore, open_screen,
+            resume_menu_command, resume_menu_key, screen_config_inputs,
+        };
+        use polybius::chat_config::ScreenConfig;
+        use polybius::chat_view::{CURRENT_SESSION_MARK, Ui};
+        use zc_term::event::{KeyCode, KeyEvent};
+
+        const TITLES: [&str; 7] = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta"];
+
+        /// The distinct rows of the probe's boxes (generated from its frames.txt, rows 14 to 24).
+        const ROWS: [&str; 29] = [
+            " +-Resume Session---------------------------------------------------------------------------------+",
+            " |                                                                                                |",
+            " | Choose a session to resume.                                                                    |",
+            " | filter: - | Type to filter, Up/Down choose, Enter resumes, Esc cancels                         |",
+            " | > alpha                                    sess_probe_01_a... | ###########################... |",
+            " |   beta                                     sess_probe_02_beta | ###########################... |",
+            " |   gamma                                    sess_probe_03_g... | ###########################... |",
+            " |   delta                                    sess_probe_04_d... | ###########################... |",
+            " |   epsilon                                  sess_probe_05_e... | ###########################... |",
+            " +------------------------------------------------------------------------------------------------+",
+            " |   alpha                                    sess_probe_01_a... | ###########################... |",
+            " | > gamma                                    sess_probe_03_g... | ###########################... |",
+            " | filter: ph | Type to filter, Up/Down choose, Enter resumes, Esc cancels                        |",
+            " | filter: p | Type to filter, Up/Down choose, Enter resumes, Esc cancels                         |",
+            " | filter: zzz | Type to filter, Up/Down choose, Enter resumes, Esc cancels                       |",
+            " | No saved sessions found for this directory.                                                    |",
+            " |   zeta                                     sess_probe_06_zeta | ###########################... |",
+            " | > eta                                      sess_probe_07_eta | ############################... |",
+            " | > beta                                     sess_probe_02_beta | ###########################... |",
+            " +-Resume Session-----------------------------------------+",
+            " |                                                        |",
+            " | filter:a-s|sType to filter, Up/Down choose, Enter      |",
+            " | resumes, Esc cancels                                   |",
+            " | > alpha                  sess_probe_01_a... | #####... |",
+            " |   beta                   sess_probe_02_beta | #####... |",
+            " |   gamma                  sess_probe_03_g... | #####... |",
+            " |   delta                  sess_probe_04_d... | #####... |",
+            " |   epsilon                sess_probe_05_e... | #####... |",
+            " +--------------------------------------------------------+",
+        ];
+        // The probe's frames as rows of `ROWS` (A: five sessions, width 100; B: the filter;
+        // C: seven sessions; D: none; E: width 60).
+        const A1_OPEN: [usize; 11] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 1, 9];
+        const A3_THIRD: [usize; 11] = [0, 1, 2, 3, 10, 5, 11, 7, 8, 1, 9];
+        const B1_FILTER_PH: [usize; 11] = [0, 1, 2, 12, 4, 1, 1, 1, 1, 1, 9];
+        const B2_BACKSPACE_P: [usize; 11] = [0, 1, 2, 13, 4, 5, 6, 7, 8, 1, 9];
+        const B3_CTRL_U: [usize; 11] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 1, 9];
+        const B4_NO_MATCH: [usize; 11] = [0, 1, 2, 14, 15, 1, 1, 1, 1, 1, 9];
+        const C1_SEVENTH: [usize; 11] = [0, 1, 2, 3, 6, 7, 8, 16, 17, 1, 9];
+        const C2_PAST_THE_END: [usize; 11] = [0, 1, 2, 3, 6, 7, 8, 16, 17, 1, 9];
+        const C3_SECOND: [usize; 11] = [0, 1, 2, 3, 10, 18, 6, 7, 8, 1, 9];
+        const D1_EMPTY: [usize; 11] = [0, 1, 2, 3, 15, 1, 1, 1, 1, 1, 9];
+        const E1_NARROW: [usize; 11] = [19, 20, 21, 22, 23, 24, 25, 26, 27, 20, 28];
+
+        /// The screen's columns whose input box is as wide as the original's at 100 (98: the
+        /// shell's padding and the square take 17), and at 60 (58).
+        const WIDE: u16 = 115;
+        const NARROW: u16 = 75;
+
+        fn expected(frame: &[usize; 11]) -> Vec<String> {
+            frame.iter().map(|&row| ROWS[row].to_string()).collect()
+        }
+
+        /// `count` sessions saved in `dir` by one real turn each (prompt = title), oldest first
+        /// so that `alpha` is the newest, as the probe lists them.
+        fn save_sessions(dir: &Path, store: &ScreenStore, count: usize) {
+            for index in (0..count).rev() {
+                let mut session = saved_session(dir, store);
+                session.session_id = format!("sess_probe_{:02}_{}", index + 1, TITLES[index]);
+                let mut chat = Conversation::new(Some("m".to_string()), None);
+                let (end, _) = turn(
+                    &mut chat,
+                    &session,
+                    TITLES[index],
+                    vec![answer_step("Done.")],
+                );
+                assert_eq!(end, TurnEnd::Complete);
+                assert!(session.shut_down().is_empty());
+                // `listZCodeSessions` orders by the update time (then the id): one per tick.
+                std::thread::sleep(Duration::from_millis(3));
+            }
+        }
+
+        /// A scratch directory with `count` saved sessions, its store, and a new session there
+        /// (not saved yet: no row of the menu is marked) with an empty conversation.
+        fn directory(
+            name: &str,
+            count: usize,
+        ) -> (PathBuf, ScreenStore, ChatSession, Conversation) {
+            let dir = scratch(&format!("resume-menu-{name}"));
+            let path = dir.display().to_string();
+            // The probe's directory is longer than the detail column and holds none of the
+            // filters typed below; so must this one be, for the same rows.
+            assert!(path.len() > 31, "{path}");
+            for filter in ["ph", "zzz"] {
+                assert!(
+                    !path.to_lowercase().contains(filter),
+                    "{path} holds {filter}"
+                );
+            }
+            let store = ScreenStore::open(&scratch_db(&format!("resume-menu-{name}"))).unwrap();
+            save_sessions(&dir, &store, count);
+            let session = saved_session(&dir, &store);
+            (
+                dir,
+                store,
+                session,
+                Conversation::new(Some("m".to_string()), None),
+            )
+        }
+
+        /// `line`'s first `width` columns with the box characters as ASCII and the longest
+        /// prefix of `dir` (5 characters or more) as `#`.
+        fn ascii_masked(line: &str, dir: &str, width: usize) -> String {
+            let mut text: String = line
+                .chars()
+                .take(width)
+                .map(|c| match c {
+                    '\u{250c}' | '\u{2510}' | '\u{2514}' | '\u{2518}' => '+',
+                    '\u{2500}' => '-',
+                    '\u{2502}' => '|',
+                    other => other,
+                })
+                .collect();
+            if let Some(prefix) = (5..=dir.len())
+                .rev()
+                .filter(|&k| dir.is_char_boundary(k))
+                .map(|k| &dir[..k])
+                .find(|prefix| text.contains(prefix))
+            {
+                text = text.replace(prefix, &"#".repeat(prefix.len()));
+            }
+            text
+        }
+
+        /// The frame of a screen `cols` x 40: the menu's eleven rows (`None`: no menu), and the
+        /// two rows under it (its margin and the input box's top border).
+        fn menu_box(
+            chat: &Conversation,
+            ui: &Ui,
+            dir: &Path,
+            cols: u16,
+        ) -> Option<(Vec<String>, [String; 2])> {
+            let width = usize::from(cols) - 16;
+            let lines = screen(chat, ui, cols, 40);
+            let top = lines
+                .iter()
+                .position(|line| line.contains("\u{250c}\u{2500}Resume Session"))?;
+            let dir = dir.display().to_string();
+            let rows = lines[top..top + 11]
+                .iter()
+                .map(|line| ascii_masked(line, &dir, width))
+                .collect();
+            let under = |row: usize| lines[row].chars().take(width).collect::<String>();
+            Some((rows, [under(top + 11), under(top + 12)]))
+        }
+
+        fn rows_of(chat: &Conversation, ui: &Ui, dir: &Path, cols: u16) -> Vec<String> {
+            menu_box(chat, ui, dir, cols).expect("the menu is drawn").0
+        }
+
+        fn press(ui: &mut Ui, key: KeyEvent) -> ResumeMenuKey {
+            resume_menu_key(ui, &key).expect("the menu is open")
+        }
+
+        fn type_text(ui: &mut Ui, text: &str) {
+            for character in text.chars() {
+                assert_eq!(
+                    press(ui, KeyEvent::plain(KeyCode::Char(character))),
+                    ResumeMenuKey::default()
+                );
+            }
+        }
+
+        fn status(text: &str) -> ResumeMenuKey {
+            ResumeMenuKey {
+                status: Some(text.to_string()),
+                command: None,
+            }
+        }
+
+        /// `/resume` alone as the screen runs it: the answer and the menu.
+        fn open(chat: &mut Conversation, session: &ChatSession) -> Ui {
+            let menu = resume_menu_command("/resume", "", chat, session).expect("the menu opens");
+            assert_eq!(last_notice(chat), (RESUME_MENU_ANSWER.to_string(), false));
+            Ui {
+                resume_menu: Some(menu),
+                ..Ui::default()
+            }
+        }
+
+        #[test]
+        fn open_then_escape_leaves_the_conversation_as_it_was() {
+            let (dir, _store, session, mut chat) = directory("escape", 5);
+            let mut ui = open(&mut chat, &session);
+            // Frame A1: the original's box, above the input box, which stays (one row of
+            // margin, then its rounded top border).
+            let (rows, under) = menu_box(&chat, &ui, &dir, WIDE).expect("the menu is drawn");
+            assert_eq!(rows, expected(&A1_OPEN));
+            assert_eq!(under[0].trim(), "");
+            assert!(under[1].starts_with(" \u{256d}"), "{}", under[1]);
+            let items = chat.items.clone();
+            let id = session.session_id.clone();
+            // Frame A2: Escape closes it; the answer stays, nothing else changed.
+            assert_eq!(
+                press(&mut ui, KeyEvent::plain(KeyCode::Esc)),
+                status("Selection cancelled.")
+            );
+            assert!(ui.resume_menu.is_none());
+            assert!(menu_box(&chat, &ui, &dir, WIDE).is_none());
+            assert_eq!(chat.items, items);
+            assert_eq!(session.session_id, id);
+            assert!(resume_menu_key(&mut ui, &KeyEvent::plain(KeyCode::Esc)).is_none());
+            let _ = fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn down_twice_and_enter_reopen_the_third_of_five() {
+            let (dir, _store, mut session, mut chat) = directory("third", 5);
+            let mut ui = open(&mut chat, &session);
+            for _ in 0..2 {
+                assert_eq!(
+                    press(&mut ui, KeyEvent::plain(KeyCode::Down)),
+                    ResumeMenuKey::default()
+                );
+            }
+            assert_eq!(rows_of(&chat, &ui, &dir, WIDE), expected(&A3_THIRD));
+            // Frame A4: Enter closes the menu and submits the row's command (probe SUBMIT
+            // `/resume sess_probe_03_gamma`).
+            let chosen = press(&mut ui, KeyEvent::plain(KeyCode::Enter));
+            assert_eq!(
+                chosen,
+                ResumeMenuKey {
+                    status: Some("Selected gamma.".to_string()),
+                    command: Some("/resume sess_probe_03_gamma".to_string()),
+                }
+            );
+            assert!(ui.resume_menu.is_none());
+            // The screen runs it as typed: `/resume <id>`, as before the menu.
+            let command = chosen.command.unwrap();
+            let (name, argument) = command.split_once(' ').unwrap();
+            assert!(resume_menu_command(name, argument, &mut chat, &session).is_none());
+            assert!(session_command(
+                name,
+                argument,
+                &mut chat,
+                &mut session,
+                None
+            ));
+            assert_eq!(session.session_id, "sess_probe_03_gamma");
+            assert_eq!(chat.items[0], Item::User("gamma".to_string()));
+            let (text, error) = last_notice(&chat);
+            assert!(
+                !error && text.starts_with("Resumed session sess_probe_03_gamma."),
+                "{text}"
+            );
+            // DEVIATION 4: opened again, the menu marks the session the screen shows.
+            let ui = open(&mut chat, &session);
+            let mut marked = expected(&A1_OPEN);
+            let plain = format!("gamma{}", " ".repeat(CURRENT_SESSION_MARK.len()));
+            marked[6] = marked[6].replacen(&plain, &format!("gamma{CURRENT_SESSION_MARK}"), 1);
+            assert!(marked[6].contains("|   gamma  current   "), "{}", marked[6]);
+            assert_eq!(rows_of(&chat, &ui, &dir, WIDE), marked);
+            assert!(session.shut_down().is_empty());
+            let _ = fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn the_filter_narrows_and_backspace_widens() {
+            let (dir, _store, session, mut chat) = directory("filter", 5);
+            let mut ui = open(&mut chat, &session);
+            type_text(&mut ui, "ph");
+            assert_eq!(rows_of(&chat, &ui, &dir, WIDE), expected(&B1_FILTER_PH));
+            assert_eq!(
+                press(&mut ui, KeyEvent::plain(KeyCode::Backspace)),
+                ResumeMenuKey::default()
+            );
+            assert_eq!(rows_of(&chat, &ui, &dir, WIDE), expected(&B2_BACKSPACE_P));
+            assert_eq!(
+                press(&mut ui, KeyEvent::ctrl('u')),
+                status("Selection filter cleared.")
+            );
+            assert_eq!(rows_of(&chat, &ui, &dir, WIDE), expected(&B3_CTRL_U));
+            // No row left: the empty text; Enter keeps the menu (frame B5 = B4).
+            type_text(&mut ui, "zzz");
+            assert_eq!(rows_of(&chat, &ui, &dir, WIDE), expected(&B4_NO_MATCH));
+            assert_eq!(
+                press(&mut ui, KeyEvent::plain(KeyCode::Enter)),
+                status("No matching item to select.")
+            );
+            assert_eq!(rows_of(&chat, &ui, &dir, WIDE), expected(&B4_NO_MATCH));
+            // Ctrl+C, a mode key and Tab do nothing to the menu (it takes every key).
+            for key in [
+                KeyEvent::ctrl('c'),
+                KeyEvent::plain(KeyCode::BackTab),
+                KeyEvent::plain(KeyCode::Tab),
+            ] {
+                assert_eq!(press(&mut ui, key), ResumeMenuKey::default());
+            }
+            assert_eq!(rows_of(&chat, &ui, &dir, WIDE), expected(&B4_NO_MATCH));
+            assert_eq!(
+                press(&mut ui, KeyEvent::plain(KeyCode::Esc)),
+                status("Selection cancelled.")
+            );
+            let _ = fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn a_list_longer_than_five_rows_scrolls() {
+            let (dir, _store, session, mut chat) = directory("seven", 7);
+            let mut ui = open(&mut chat, &session);
+            for _ in 0..6 {
+                press(&mut ui, KeyEvent::plain(KeyCode::Down));
+            }
+            assert_eq!(rows_of(&chat, &ui, &dir, WIDE), expected(&C1_SEVENTH));
+            press(&mut ui, KeyEvent::plain(KeyCode::Down));
+            assert_eq!(rows_of(&chat, &ui, &dir, WIDE), expected(&C2_PAST_THE_END));
+            for _ in 0..5 {
+                press(&mut ui, KeyEvent::plain(KeyCode::Up));
+            }
+            assert_eq!(rows_of(&chat, &ui, &dir, WIDE), expected(&C3_SECOND));
+            let _ = fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn a_directory_without_sessions_opens_the_empty_menu() {
+            let (dir, _store, session, mut chat) = directory("empty", 0);
+            let mut ui = open(&mut chat, &session);
+            assert_eq!(rows_of(&chat, &ui, &dir, WIDE), expected(&D1_EMPTY));
+            assert_eq!(
+                press(&mut ui, KeyEvent::plain(KeyCode::Enter)),
+                status("No matching item to select.")
+            );
+            assert_eq!(rows_of(&chat, &ui, &dir, WIDE), expected(&D1_EMPTY));
+            assert_eq!(
+                press(&mut ui, KeyEvent::plain(KeyCode::Esc)),
+                status("Selection cancelled.")
+            );
+            assert!(ui.resume_menu.is_none());
+            let _ = fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn a_narrow_screen_keeps_the_five_rows() {
+            // Frame E1 (content width 54): the helper line wraps; the original draws it over the
+            // prompt row (`filter:a-s|sType ...`), the screen drops the prompt row instead.
+            let (dir, _store, session, mut chat) = directory("narrow", 5);
+            let ui = open(&mut chat, &session);
+            let mut original = expected(&E1_NARROW);
+            assert!(original[2].contains("filter:a-s|sType"));
+            original[2] = " | filter: - | Type to filter, Up/Down choose, Enter      |".to_string();
+            assert_eq!(rows_of(&chat, &ui, &dir, NARROW), original);
+            let _ = fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn continue_alone_opens_the_menu_from_two_sessions_on() {
+            // DEVIATION 1: two sessions, `/continue` opens the menu with both.
+            let (dir, _store, session, mut chat) = directory("continue-two", 2);
+            let menu =
+                resume_menu_command("/continue", "", &mut chat, &session).expect("the menu opens");
+            assert_eq!(last_notice(&chat), (RESUME_MENU_ANSWER.to_string(), false));
+            let ui = Ui {
+                resume_menu: Some(menu),
+                ..Ui::default()
+            };
+            assert_eq!(
+                rows_of(&chat, &ui, &dir, WIDE),
+                expected(&[0, 1, 2, 3, 4, 5, 1, 1, 1, 1, 9])
+            );
+            // With an id, `/continue` reopens it as before.
+            assert!(
+                resume_menu_command("/continue", "sess_probe_02_beta", &mut chat, &session)
+                    .is_none()
+            );
+            let _ = fs::remove_dir_all(&dir);
+            // One session: `/continue` reopens it, as the original does.
+            let (dir, _store, mut session, mut chat) = directory("continue-one", 1);
+            assert!(resume_menu_command("/continue", "", &mut chat, &session).is_none());
+            assert!(session_command(
+                "/continue",
+                "",
+                &mut chat,
+                &mut session,
+                None
+            ));
+            assert_eq!(session.session_id, "sess_probe_01_alpha");
+            assert_eq!(chat.items[0], Item::User("alpha".to_string()));
+            assert!(session.shut_down().is_empty());
+            let _ = fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn resume_with_an_id_reopens_as_before() {
+            let (dir, _store, mut session, mut chat) = directory("with-id", 2);
+            assert!(
+                resume_menu_command("/resume", "sess_probe_02_beta", &mut chat, &session).is_none()
+            );
+            assert!(session_command(
+                "/resume",
+                "sess_probe_02_beta",
+                &mut chat,
+                &mut session,
+                None
+            ));
+            assert_eq!(session.session_id, "sess_probe_02_beta");
+            assert_eq!(chat.items[0], Item::User("beta".to_string()));
+            let (text, _) = last_notice(&chat);
+            assert!(
+                text.starts_with("Resumed session sess_probe_02_beta."),
+                "{text}"
+            );
+            assert!(resume_menu_command("/resume", "sess_none", &mut chat, &session).is_none());
+            assert!(session_command(
+                "/resume",
+                "sess_none",
+                &mut chat,
+                &mut session,
+                None
+            ));
+            assert_eq!(
+                last_notice(&chat),
+                ("Session not found: sess_none".to_string(), true)
+            );
+            // A run that saves nothing opens no menu: the screen's text, as before.
+            let mut unsaved = ChatSession::new(dir.to_str().unwrap());
+            let mut other = Conversation::new(Some("m".to_string()), None);
+            assert!(resume_menu_command("/resume", "", &mut other, &unsaved).is_none());
+            assert!(session_command(
+                "/resume",
+                "",
+                &mut other,
+                &mut unsaved,
+                None
+            ));
+            assert_eq!(last_notice(&other), (SAVING_OFF.to_string(), true));
+            assert!(session.shut_down().is_empty());
+            let _ = fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn resume_without_a_value_opens_the_menu_at_start() {
+            // DEVIATION 2: `polybius chat --resume` opens the menu over the new session's screen.
+            let root = scratch("resume-menu-start");
+            let home = root.join("home");
+            let work = root.join("work");
+            fs::create_dir_all(&home).unwrap();
+            fs::create_dir_all(work.join(".git")).unwrap();
+            let store = ScreenStore::open(&scratch_db("resume-menu-start")).unwrap();
+            save_sessions(&work, &store, 5);
+            let options = parse_args(&["--resume".to_string()], |_| None).unwrap();
+            assert!(options.resume_menu && options.resume.is_none());
+            let config = ScreenConfig::load(&screen_config_inputs(
+                &options,
+                home.to_str().unwrap(),
+                work.to_str().unwrap(),
+                Vec::new(),
+            ));
+            let inputs = ScreenInputs {
+                config,
+                home: Some(home.clone()),
+                working_directory: work.to_str().unwrap().to_string(),
+                start_memory: Box::new(|| Memory::off("test")),
+                skills: None,
+                agent_storage_root: None,
+                mcp: None,
+            };
+            let (tx, _rx) = mailbox();
+            let start = StartStore {
+                store: Some(store),
+                ..StartStore::default()
+            };
+            let mut opened = open_screen(options, inputs, start, &tx);
+            assert!(opened.ui.resume_menu.is_some());
+            let items = opened.chat.items.clone();
+            assert!(!items.iter().any(|item| matches!(
+                item,
+                Item::Notice { text, .. } if text == RESUME_MENU_ANSWER
+            )));
+            assert_eq!(
+                rows_of(&opened.chat, &opened.ui, &work, WIDE),
+                expected(&A1_OPEN)
+            );
+            assert_eq!(
+                press(&mut opened.ui, KeyEvent::plain(KeyCode::Esc)),
+                status("Selection cancelled.")
+            );
+            assert_eq!(opened.chat.items, items);
+            assert!(opened.session.shut_down().is_empty());
+            let _ = fs::remove_dir_all(&root);
         }
     }
 }

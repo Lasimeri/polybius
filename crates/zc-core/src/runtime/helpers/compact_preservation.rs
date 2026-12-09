@@ -101,6 +101,61 @@ pub fn count_compact_preserved_runtime_messages<E: CompactRuntimeEntry>(entries:
         .count()
 }
 
+/// `selectPersistedCompactTail({ sessionStore, sessionId, summaryMessageId, groupsPreserved })`
+/// as the runtime calls it: the active branch read from the session store (with the session's
+/// rewind state), filtered by `isCompactPreservableSessionMessage`, then the core above.
+pub mod on_runtime {
+    use zc_contracts::interfaces::session_store_port::SessionStorePort;
+    use zc_contracts::interfaces::shared::{MessageId, SessionId};
+
+    use super::{PersistedCompactTail, PreservableMessage};
+    use crate::agent::compact_session::is_compact_preservable_session_message;
+    use crate::agent::session_history_hydrator::{
+        ActiveSessionMessagesOptions, active_session_messages,
+    };
+    use crate::runtime::types::RuntimeError;
+
+    /// `selectPersistedCompactTail(input)`.
+    pub fn select_persisted_compact_tail(
+        session_store: &dyn SessionStorePort,
+        session_id: &SessionId,
+        groups_preserved: usize,
+        summary_message_id: &MessageId,
+    ) -> Result<PersistedCompactTail, RuntimeError> {
+        if groups_preserved == 0 {
+            return Ok(PersistedCompactTail::default());
+        }
+        let messages = session_store.messages(session_id)?;
+        let session = session_store.get_session(session_id)?;
+        let revert = session.as_ref().and_then(|session| session.revert.as_ref());
+        let active: Vec<PreservableMessage> = active_session_messages(
+            &messages,
+            &ActiveSessionMessagesOptions {
+                branch_cut_after_message_id: revert
+                    .and_then(|revert| revert.branch_cut_after_message_id.clone()),
+                include_compact_preserved_segment: None,
+                rewind_created_message_id: revert
+                    .and_then(|revert| revert.created_message_id.clone()),
+                rewind_kept_message_ids: revert.and_then(|revert| revert.kept_message_ids.clone()),
+                rewind_target_message_id: revert
+                    .and_then(|revert| revert.target_message_id.clone()),
+            },
+        )
+        .iter()
+        .filter(|message| is_compact_preservable_session_message(message))
+        .map(|message| PreservableMessage {
+            id: message.info.id().as_str().to_string(),
+            role: message.info.role().to_string(),
+        })
+        .collect();
+        Ok(super::select_persisted_compact_tail(
+            &active,
+            summary_message_id.as_str(),
+            groups_preserved,
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::compact_selection::tests::{entry, probe_entries};

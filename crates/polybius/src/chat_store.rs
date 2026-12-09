@@ -5442,6 +5442,10 @@ mod tests {
             duration_ms: 1,
             started_at: now,
             completed_at: now,
+            display: None,
+            read_file_state_metadata: None,
+            serialization: None,
+            performance: None,
         }
     }
 
@@ -5454,6 +5458,7 @@ mod tests {
                 type_: "tool_execution_failed".to_string(),
                 message: message.to_string(),
                 reason_source: None,
+                stack: None,
             }),
             ..result(call, tool, false)
         }
@@ -6235,6 +6240,7 @@ mod tests {
         turn.user_prompt(&facts, "V prompt").unwrap();
         turn.step_started(&facts).unwrap();
         let call = |id: &str, name: &str, input: Value| ExecutableToolCall {
+            model_call_wrapper: None,
             id: id.to_string(),
             name: name.to_string(),
             input,

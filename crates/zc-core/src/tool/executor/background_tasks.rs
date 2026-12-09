@@ -741,6 +741,7 @@ mod tests {
             );
         }
         let call = |input: Value| ExecutableToolCall {
+            model_call_wrapper: None,
             id: "c".to_string(),
             name: "Bash".to_string(),
             input,

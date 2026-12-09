@@ -6,12 +6,7 @@
 //! result (`HookJSONOutput | HookCallbackResult | void`) is [`HookCallbackReturn`]; the
 //! descriptor that is a value or a function of the input is [`HookRegistrationDescriptor`];
 //! the field `async` is `async_`; the inline function types of `admission` and `emitEvent` are
-//! named [`HookAdmission`] and [`HookEmitEvent`].
-//!
-//! Not ported yet, kept below in its place inside `#[cfg(any())]`:
-//! `ConfiguredHookRunnerOptions` needs `WorkspaceHookRuntimeAdmissionPort`
-//! (`hooks/workspace_hook_runtime_admission.rs`, lane t7, a skeleton) and
-//! `WorkspaceHookBundleSnapshot` (`zc-contracts` `hooks/workspace_hook_trust.rs`, not ported).
+//! named [`HookAdmission`] and [`HookEmitEvent`]; `getWorkingDirectory` is a shared closure.
 
 use std::sync::Arc;
 
@@ -20,11 +15,14 @@ use serde_json::Value;
 use zc_contracts::events::session_events::SessionEvent;
 use zc_contracts::hooks::index::{
     HookEventName, HookExecutionDescriptor, HookInput, HookJsonOutput, HookPermissionDecision,
-    HookSourceKind, PermissionRequestHookDecision,
+    HookSourceKind, HooksRuntimeConfig, PermissionRequestHookDecision,
 };
+use zc_contracts::hooks::workspace_hook_trust::WorkspaceHookBundleSnapshot;
+use zc_contracts::interfaces::execution_port::ExecutionPort;
 use zc_contracts::logging::logger::Logger;
 use zc_rt::CancelToken;
 
+use crate::hooks::workspace_hook_runtime_admission::WorkspaceHookRuntimeAdmissionPort;
 use crate::runtime::types::RuntimeError;
 
 /// `HookCallbackContext`.
@@ -202,30 +200,21 @@ pub struct HookRunnerOptions {
     pub logger: Option<Arc<dyn Logger>>,
 }
 
-#[cfg(any())]
-mod unverified {
-    use super::*;
-    use crate::hooks::workspace_hook_runtime_admission::WorkspaceHookRuntimeAdmissionPort;
-    use zc_contracts::hooks::index::HooksRuntimeConfig;
-    use zc_contracts::hooks::workspace_hook_trust::WorkspaceHookBundleSnapshot;
-    use zc_contracts::interfaces::execution_port::ExecutionPort;
-
-    /// `ConfiguredHookRunnerOptions`.
-    #[derive(Clone)]
-    pub struct ConfiguredHookRunnerOptions {
-        /// The hooks configuration.
-        pub config: HooksRuntimeConfig,
-        /// Emits a lifecycle event.
-        pub emit_event: Option<HookEmitEvent>,
-        /// Runs the command hooks.
-        pub execution_port: Arc<dyn ExecutionPort>,
-        /// The working directory of a run.
-        pub get_working_directory: Arc<dyn Fn() -> String + Send + Sync>,
-        /// The logger.
-        pub logger: Option<Arc<dyn Logger>>,
-        /// Admits workspace hooks.
-        pub workspace_hook_admission: Option<Arc<dyn WorkspaceHookRuntimeAdmissionPort>>,
-        /// The workspace hook bundle.
-        pub workspace_hook_snapshot: Option<WorkspaceHookBundleSnapshot>,
-    }
+/// `ConfiguredHookRunnerOptions`.
+#[derive(Clone)]
+pub struct ConfiguredHookRunnerOptions {
+    /// The hooks configuration.
+    pub config: HooksRuntimeConfig,
+    /// Emits a lifecycle event.
+    pub emit_event: Option<HookEmitEvent>,
+    /// Runs the command hooks.
+    pub execution_port: Arc<dyn ExecutionPort>,
+    /// The working directory of a run.
+    pub get_working_directory: Arc<dyn Fn() -> String + Send + Sync>,
+    /// The logger.
+    pub logger: Option<Arc<dyn Logger>>,
+    /// Admits workspace hooks.
+    pub workspace_hook_admission: Option<Arc<dyn WorkspaceHookRuntimeAdmissionPort>>,
+    /// The workspace hook bundle.
+    pub workspace_hook_snapshot: Option<WorkspaceHookBundleSnapshot>,
 }

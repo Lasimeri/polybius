@@ -120,35 +120,69 @@ pub fn select_compact_entries_after_prompt_too_long<E: CompactRuntimeEntry>(
     trigger: CompactTrigger,
     current_groups_preserved: usize,
 ) -> Option<CompactEntrySelection<E>> {
+    infallible(select_compact_entries_after_prompt_too_long_core(
+        entries,
+        prompt_too_long_cause,
+        trigger,
+        current_groups_preserved,
+        &screen_estimate::<E>,
+    ))
+}
+
+/// The token estimate a selection core measures with: the screen's per-entry estimate, or the
+/// runtime's projection of the whole list (`on_runtime`), which can fail as the original throws.
+type EntryTokenEstimate<'a, E, X> = &'a dyn Fn(&[E]) -> Result<i64, X>;
+
+fn screen_estimate<E: CompactRuntimeEntry>(entries: &[E]) -> Result<i64, std::convert::Infallible> {
+    Ok(estimate_runtime_entry_tokens(entries))
+}
+
+fn infallible<T>(result: Result<T, std::convert::Infallible>) -> T {
+    match result {
+        Ok(value) => value,
+        Err(never) => match never {},
+    }
+}
+
+fn select_compact_entries_after_prompt_too_long_core<E: CompactRuntimeEntry, X>(
+    entries: &[E],
+    prompt_too_long_cause: &PromptTooLongCause,
+    trigger: CompactTrigger,
+    current_groups_preserved: usize,
+    estimate: EntryTokenEstimate<'_, E, X>,
+) -> Result<Option<CompactEntrySelection<E>>, X> {
     let split = split_runtime_entries_for_compact_selection(entries, trigger);
     if !split.should_preserve_recent || split.groups.len() < 2 {
-        return None;
+        return Ok(None);
     }
 
     let max_groups_to_preserve = split.groups.len() - 1;
     if current_groups_preserved >= max_groups_to_preserve {
-        return None;
+        return Ok(None);
     }
 
     let summarized_group_count = split.groups.len() - current_groups_preserved;
     let groups_for_summary = &split.groups[..summarized_group_count];
     if groups_for_summary.len() < 2 {
-        return None;
+        return Ok(None);
     }
 
     let groups_to_move = count_recent_groups_to_preserve_after_prompt_too_long(
         groups_for_summary,
         prompt_too_long_cause,
-    );
+        estimate,
+    )?;
     let next_groups_preserved =
         max_groups_to_preserve.min(current_groups_preserved + groups_to_move);
     if next_groups_preserved <= current_groups_preserved {
-        return None;
+        return Ok(None);
     }
 
     let next_selection = select_compact_entries(entries, Some(next_groups_preserved), trigger);
-    has_enough_runtime_entries_to_compact(&next_selection.entries_for_summary)
-        .then_some(next_selection)
+    Ok(
+        has_enough_runtime_entries_to_compact(&next_selection.entries_for_summary)
+            .then_some(next_selection),
+    )
 }
 
 /// `selectCompactEntriesForInitialPromptTooLong`: the first selection of a reactive compaction
@@ -159,17 +193,33 @@ pub fn select_compact_entries_for_initial_prompt_too_long<E: CompactRuntimeEntry
     prompt_too_long_cause: &PromptTooLongCause,
     trigger: CompactTrigger,
 ) -> Option<CompactEntrySelection<E>> {
+    infallible(select_compact_entries_for_initial_prompt_too_long_core(
+        entries,
+        prompt_too_long_cause,
+        trigger,
+        &screen_estimate::<E>,
+    ))
+}
+
+fn select_compact_entries_for_initial_prompt_too_long_core<E: CompactRuntimeEntry, X>(
+    entries: &[E],
+    prompt_too_long_cause: &PromptTooLongCause,
+    trigger: CompactTrigger,
+    estimate: EntryTokenEstimate<'_, E, X>,
+) -> Result<Option<CompactEntrySelection<E>>, X> {
     let split = split_runtime_entries_for_compact_selection(entries, trigger);
     if !split.should_preserve_recent || split.groups.len() <= 3 {
-        return None;
+        return Ok(None);
     }
 
-    let token_gap = get_prompt_too_long_token_gap(prompt_too_long_cause)?;
-    let group_token_estimates = estimate_compact_group_tokens(&split.groups);
+    let Some(token_gap) = get_prompt_too_long_token_gap(prompt_too_long_cause) else {
+        return Ok(None);
+    };
+    let group_token_estimates = estimate_compact_group_tokens(&split.groups, estimate)?;
     let already_preserved_tokens = group_token_estimates.last().copied().unwrap_or(0);
     let remaining_token_gap = token_gap - already_preserved_tokens;
     if remaining_token_gap <= 0 {
-        return None;
+        return Ok(None);
     }
 
     let additional_groups_to_preserve = count_recent_groups_to_cover_token_gap(
@@ -179,8 +229,10 @@ pub fn select_compact_entries_for_initial_prompt_too_long<E: CompactRuntimeEntry
     );
     let next_selection =
         select_compact_entries(entries, Some(1 + additional_groups_to_preserve), trigger);
-    has_enough_runtime_entries_to_compact(&next_selection.entries_for_summary)
-        .then_some(next_selection)
+    Ok(
+        has_enough_runtime_entries_to_compact(&next_selection.entries_for_summary)
+            .then_some(next_selection),
+    )
 }
 
 /// `getRuntimeEntriesToSummarize`: every entry outside the context prefix.
@@ -220,10 +272,29 @@ pub fn truncate_compact_summary_request_entries_after_prompt_too_long<E: Compact
     cause: &PromptTooLongCause,
     entries_for_summary: &[E],
 ) -> Option<Vec<E>> {
+    infallible(
+        truncate_compact_summary_request_entries_after_prompt_too_long_core(
+            attempt,
+            cause,
+            entries_for_summary,
+            &screen_estimate::<E>,
+        ),
+    )
+}
+
+fn truncate_compact_summary_request_entries_after_prompt_too_long_core<
+    E: CompactRuntimeEntry,
+    X,
+>(
+    attempt: i64,
+    cause: &PromptTooLongCause,
+    entries_for_summary: &[E],
+    estimate: EntryTokenEstimate<'_, E, X>,
+) -> Result<Option<Vec<E>>, X> {
     if attempt >= MAX_COMPACT_PROMPT_TOO_LONG_RETRIES {
-        return None;
+        return Ok(None);
     }
-    truncate_runtime_entries_for_compact_retry(entries_for_summary, cause)
+    truncate_runtime_entries_for_compact_retry(entries_for_summary, cause, estimate)
 }
 
 struct CompactSplit<E> {
@@ -252,19 +323,20 @@ pub fn count_context_prefix_messages<E: CompactRuntimeEntry>(entries: &[E]) -> u
         .count()
 }
 
-fn count_recent_groups_to_preserve_after_prompt_too_long<E: CompactRuntimeEntry>(
+fn count_recent_groups_to_preserve_after_prompt_too_long<E: CompactRuntimeEntry, X>(
     groups_for_summary: &[Vec<E>],
     prompt_too_long_cause: &PromptTooLongCause,
-) -> usize {
+    estimate: EntryTokenEstimate<'_, E, X>,
+) -> Result<usize, X> {
     let Some(token_gap) = get_prompt_too_long_token_gap(prompt_too_long_cause) else {
-        return 1;
+        return Ok(1);
     };
-    let group_token_estimates = estimate_compact_group_tokens(groups_for_summary);
-    count_recent_groups_to_cover_token_gap(
+    let group_token_estimates = estimate_compact_group_tokens(groups_for_summary, estimate)?;
+    Ok(count_recent_groups_to_cover_token_gap(
         &group_token_estimates,
         groups_for_summary.len(),
         token_gap,
-    )
+    ))
 }
 
 fn count_recent_groups_to_cover_token_gap(
@@ -292,17 +364,18 @@ fn count_recent_groups_to_cover_token_gap(
     groups_covered.max(1)
 }
 
-fn estimate_compact_group_tokens<E: CompactRuntimeEntry>(groups: &[Vec<E>]) -> Vec<i64> {
-    groups
-        .iter()
-        .map(|group| estimate_runtime_entry_tokens(group))
-        .collect()
+fn estimate_compact_group_tokens<E: CompactRuntimeEntry, X>(
+    groups: &[Vec<E>],
+    estimate: EntryTokenEstimate<'_, E, X>,
+) -> Result<Vec<i64>, X> {
+    groups.iter().map(|group| estimate(group)).collect()
 }
 
-fn truncate_runtime_entries_for_compact_retry<E: CompactRuntimeEntry>(
+fn truncate_runtime_entries_for_compact_retry<E: CompactRuntimeEntry, X>(
     entries: &[E],
     prompt_too_long_cause: &PromptTooLongCause,
-) -> Option<Vec<E>> {
+    estimate: EntryTokenEstimate<'_, E, X>,
+) -> Result<Option<Vec<E>>, X> {
     let prefix_count = entries
         .iter()
         .take_while(|entry| entry.is_context_prefix())
@@ -317,14 +390,14 @@ fn truncate_runtime_entries_for_compact_retry<E: CompactRuntimeEntry>(
 
     let groups = group_runtime_entries_by_compact_round(candidates);
     if groups.len() < 2 {
-        return None;
+        return Ok(None);
     }
 
     let mut drop_count = 0;
     if let Some(token_gap) = get_prompt_too_long_token_gap(prompt_too_long_cause) {
         let mut dropped_tokens = 0;
         for group in &groups {
-            dropped_tokens += estimate_runtime_entry_tokens(group);
+            dropped_tokens += estimate(group)?;
             drop_count += 1;
             if dropped_tokens >= token_gap {
                 break;
@@ -336,18 +409,20 @@ fn truncate_runtime_entries_for_compact_retry<E: CompactRuntimeEntry>(
 
     drop_count = drop_count.min(groups.len() - 1);
     if drop_count < 1 {
-        return None;
+        return Ok(None);
     }
 
     let sliced: Vec<E> = groups[drop_count..].iter().flatten().cloned().collect();
-    let first = sliced.first()?;
+    let Some(first) = sliced.first() else {
+        return Ok(None);
+    };
     let needs_marker = first.compact_role() == "assistant";
     let mut out = entries[..prefix_count].to_vec();
     if needs_marker {
         out.push(E::plain_user(COMPACT_PROMPT_TOO_LONG_RETRY_MARKER));
     }
     out.extend(sliced);
-    Some(out)
+    Ok(Some(out))
 }
 
 fn is_compact_prompt_too_long_retry_marker<E: CompactRuntimeEntry>(entry: &E) -> bool {
@@ -391,6 +466,234 @@ fn parse_prompt_too_long_token_gap(message: &str) -> Option<i64> {
         return None;
     }
     Some((actual - limit).ceil() as i64)
+}
+
+/// The runtime's entry points over its own history (`RuntimeMessageEntry`), with the original's
+/// `useMidConversationSystem` and the error object a too-long request failed with. They run the
+/// cores above; the token estimate is the original's: the provider projection of the whole list
+/// (`buildProviderRequestMessages`), whose error is thrown as the original throws it. The
+/// truncation retry's logger is not ported (PORTING section 7, telemetry).
+pub mod on_runtime {
+    use zc_contracts::model::index::ModelMessageRole;
+
+    use super::{
+        CompactEntrySelection, CompactRuntimeEntry, PromptTooLongCause,
+        select_compact_entries_after_prompt_too_long_core,
+        select_compact_entries_for_initial_prompt_too_long_core,
+        truncate_compact_summary_request_entries_after_prompt_too_long_core,
+    };
+    use crate::agent::message_history::{
+        RuntimeMessageEntry, RuntimeMessageMessageEntry, RuntimeMessageSource,
+        RuntimeOwnMessageSource, create_runtime_user_entry, invalidate_runtime_token_usage,
+    };
+    use crate::compact::manual::{CompactModelMessage, estimate_message_tokens};
+    use crate::runtime::helpers::compact::CompactPostEntry;
+    use crate::runtime::helpers::provider_request_messages::{
+        BuildProviderRequestMessagesInput, build_provider_request_messages,
+    };
+    use crate::runtime::methods::compact::compact_model_messages;
+    use crate::runtime::types::RuntimeError;
+    use crate::system_reminder::source::SystemReminderSource;
+    use zc_contracts::compact::index::CompactTrigger;
+
+    fn source_str(source: RuntimeMessageSource) -> &'static str {
+        match source {
+            RuntimeMessageSource::SystemReminder(source) => source.as_str(),
+            RuntimeMessageSource::Runtime(RuntimeOwnMessageSource::SharedContext) => {
+                "shared_context"
+            }
+            RuntimeMessageSource::Runtime(RuntimeOwnMessageSource::RealUser) => "real_user",
+            RuntimeMessageSource::Runtime(RuntimeOwnMessageSource::LegacySynthetic) => {
+                "legacy_synthetic"
+            }
+        }
+    }
+
+    fn is_prefix_source(source: RuntimeMessageSource) -> bool {
+        matches!(
+            source,
+            RuntimeMessageSource::SystemReminder(
+                SystemReminderSource::ContextPrefix | SystemReminderSource::SkillsListing
+            )
+        )
+    }
+
+    fn project(
+        entries: &[RuntimeMessageEntry],
+        use_mid_conversation_system: Option<bool>,
+    ) -> Result<Vec<CompactModelMessage>, RuntimeError> {
+        let projection = build_provider_request_messages(BuildProviderRequestMessagesInput {
+            entries,
+            apply_cache_control: Some(false),
+            skip_cache_write: None,
+            use_mid_conversation_system,
+            loaded_tool_call_ids: None,
+        })?;
+        Ok(compact_model_messages(&projection.messages))
+    }
+
+    impl CompactRuntimeEntry for RuntimeMessageEntry {
+        fn compact_role(&self) -> &str {
+            match self {
+                RuntimeMessageEntry::Attachment(_) => "user",
+                RuntimeMessageEntry::Message(entry) => match entry.message.role {
+                    ModelMessageRole::System => "system",
+                    ModelMessageRole::User => "user",
+                    ModelMessageRole::Assistant => "assistant",
+                    ModelMessageRole::Tool => "tool",
+                },
+            }
+        }
+
+        /// `isRuntimeContextPrefixEntry`.
+        fn is_context_prefix(&self) -> bool {
+            match self {
+                RuntimeMessageEntry::Attachment(entry) => is_prefix_source(entry.metadata.source),
+                RuntimeMessageEntry::Message(entry) => match entry.message.role {
+                    ModelMessageRole::System => true,
+                    ModelMessageRole::User => match &entry.metadata {
+                        Some(metadata) => is_prefix_source(metadata.source),
+                        None => zc_contracts::model::index::model_message_content_to_text(
+                            &entry.message.content,
+                        )
+                        .trim_start()
+                        .starts_with("<system-reminder>"),
+                    },
+                    _ => false,
+                },
+            }
+        }
+
+        fn is_attachment(&self) -> bool {
+            matches!(self, RuntimeMessageEntry::Attachment(_))
+        }
+
+        /// The entry's own provider messages (a projection error reads as none; the runtime's
+        /// estimate goes through [`estimate_runtime_entry_tokens`], which throws it).
+        fn provider_messages(&self) -> Vec<CompactModelMessage> {
+            project(std::slice::from_ref(self), None).unwrap_or_default()
+        }
+
+        fn plain_user(content: &str) -> Self {
+            RuntimeMessageEntry::Message(create_runtime_user_entry(
+                zc_contracts::model::index::ModelMessageContent::Text(content.to_string()),
+                None,
+            ))
+        }
+
+        fn attachment_source(&self) -> Option<&str> {
+            match self {
+                RuntimeMessageEntry::Attachment(entry) => Some(source_str(entry.metadata.source)),
+                RuntimeMessageEntry::Message(_) => None,
+            }
+        }
+
+        fn is_query_scoped(&self) -> bool {
+            matches!(self, RuntimeMessageEntry::Message(entry) if entry.query_scope.is_some())
+        }
+    }
+
+    impl CompactPostEntry for RuntimeMessageEntry {
+        /// `cloneCompactPreservedRuntimeEntry`: an assistant message's tokens invalidated.
+        fn invalidated(&self) -> Self {
+            match self {
+                RuntimeMessageEntry::Message(entry)
+                    if entry.message.role == ModelMessageRole::Assistant =>
+                {
+                    RuntimeMessageEntry::Message(RuntimeMessageMessageEntry {
+                        tokens: entry.tokens.as_ref().map(invalidate_runtime_token_usage),
+                        ..entry.clone()
+                    })
+                }
+                other => other.clone(),
+            }
+        }
+    }
+
+    /// `estimateRuntimeEntryTokens(entries, { useMidConversationSystem })`.
+    pub fn estimate_runtime_entry_tokens(
+        entries: &[RuntimeMessageEntry],
+        use_mid_conversation_system: bool,
+    ) -> Result<i64, RuntimeError> {
+        Ok(estimate_message_tokens(&project(
+            entries,
+            Some(use_mid_conversation_system),
+        )?))
+    }
+
+    /// The texts `getPromptTooLongTokenGap(cause)` walks: per level `message` (the Rust error
+    /// carries no `errorDetails` / `details` / `body` property), then `cause`, at most 7 levels.
+    pub fn prompt_too_long_cause_from_error(error: &RuntimeError) -> PromptTooLongCause {
+        let mut texts = Vec::new();
+        let mut current = Some(error);
+        for _ in 0..=6 {
+            let Some(error) = current else {
+                break;
+            };
+            texts.push(error.to_string());
+            current = match error {
+                RuntimeError::Thrown(thrown) => thrown.cause.as_deref(),
+                RuntimeError::Cancelled(_) => None,
+            };
+        }
+        PromptTooLongCause { texts }
+    }
+
+    /// `selectCompactEntriesAfterPromptTooLong({ currentGroupsPreserved, entries,
+    /// promptTooLongCause, trigger, useMidConversationSystem })`.
+    pub fn select_compact_entries_after_prompt_too_long(
+        current_groups_preserved: usize,
+        entries: &[RuntimeMessageEntry],
+        prompt_too_long_cause: &RuntimeError,
+        trigger: CompactTrigger,
+        use_mid_conversation_system: bool,
+    ) -> Result<Option<CompactEntrySelection<RuntimeMessageEntry>>, RuntimeError> {
+        select_compact_entries_after_prompt_too_long_core(
+            entries,
+            &prompt_too_long_cause_from_error(prompt_too_long_cause),
+            trigger,
+            current_groups_preserved,
+            &|group: &[RuntimeMessageEntry]| {
+                estimate_runtime_entry_tokens(group, use_mid_conversation_system)
+            },
+        )
+    }
+
+    /// `selectCompactEntriesForInitialPromptTooLong({ entries, promptTooLongCause, trigger,
+    /// useMidConversationSystem })`.
+    pub fn select_compact_entries_for_initial_prompt_too_long(
+        entries: &[RuntimeMessageEntry],
+        prompt_too_long_cause: &RuntimeError,
+        trigger: CompactTrigger,
+        use_mid_conversation_system: bool,
+    ) -> Result<Option<CompactEntrySelection<RuntimeMessageEntry>>, RuntimeError> {
+        select_compact_entries_for_initial_prompt_too_long_core(
+            entries,
+            &prompt_too_long_cause_from_error(prompt_too_long_cause),
+            trigger,
+            &|group: &[RuntimeMessageEntry]| {
+                estimate_runtime_entry_tokens(group, use_mid_conversation_system)
+            },
+        )
+    }
+
+    /// `truncateCompactSummaryRequestEntriesAfterPromptTooLong({ attempt, cause,
+    /// entriesForSummary, useMidConversationSystem })`.
+    pub fn truncate_compact_summary_request_entries_after_prompt_too_long(
+        attempt: i64,
+        cause: &RuntimeError,
+        entries_for_summary: &[RuntimeMessageEntry],
+        use_mid_conversation_system: bool,
+    ) -> Result<Option<Vec<RuntimeMessageEntry>>, RuntimeError> {
+        truncate_compact_summary_request_entries_after_prompt_too_long_core(
+            attempt,
+            &prompt_too_long_cause_from_error(cause),
+            entries_for_summary,
+            &|group: &[RuntimeMessageEntry]| {
+                estimate_runtime_entry_tokens(group, use_mid_conversation_system)
+            },
+        )
+    }
 }
 
 #[cfg(test)]

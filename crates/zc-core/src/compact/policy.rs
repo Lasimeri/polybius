@@ -3,15 +3,14 @@
 //!
 //! Differences: token counts and window sizes are integers (`i64`); `positiveInt` keeps its
 //! rule for them (a negative value is absent, a non-finite or fractional value cannot occur).
-//! The `microcompact` key of the configuration is not ported: microcompaction is off in the
-//! original application (nothing sets `config.compact.microcompact.enabled`) and is not part of
-//! the port's first compaction stage.
+//! The `microcompact` key is the policy of `microcompact.rs`; nothing here reads it.
 
 use zc_shared::zcode_protocol::{
     DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY, ZCodeModelContextBudgetStrategy,
 };
 
 use super::manual::{CompactModelMessage, estimate_message_tokens, has_enough_messages_to_compact};
+use super::microcompact::LocalMicrocompactPolicyConfig;
 
 /// The window assumed when the model does not report one.
 pub const DEFAULT_COMPACT_CONTEXT_WINDOW: i64 = 200_000;
@@ -29,7 +28,7 @@ pub const DEFAULT_AUTOCOMPACT_THRESHOLD_PERCENT: i64 = 100;
 /// Automatic compaction stops after this many failures in a row (the circuit breaker).
 pub const MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES: i64 = 3;
 
-/// `AutoCompactPolicyConfig` (without `microcompact`, see the module text).
+/// `AutoCompactPolicyConfig`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AutoCompactPolicyConfig {
     /// `false` turns automatic compaction off.
@@ -48,6 +47,8 @@ pub struct AutoCompactPolicyConfig {
     pub threshold_percent_override: Option<i64>,
     /// The circuit breaker's limit.
     pub max_consecutive_failures: Option<i64>,
+    /// `microcompact`: the local microcompaction policy (`microcompact.rs`).
+    pub microcompact: Option<LocalMicrocompactPolicyConfig>,
 }
 
 /// `AutoCompactTokenSource`.

@@ -307,9 +307,15 @@ impl PartList {
                     PartKind::Tool(call) if call.view.tool_call_id == tool_call_id => Some(call),
                     _ => None,
                 }) {
-                    apply_patch(&mut call.view, *patch);
-                    if result.is_some() {
-                        call.result = result;
+                    let mut patch = *patch;
+                    // A progress read that lands after the result does not replace it.
+                    if result.is_none() && call.result.is_some() {
+                        patch.output = None;
+                    }
+                    apply_patch(&mut call.view, patch);
+                    if let Some(result) = result {
+                        show_full_output(call, &result);
+                        call.result = Some(result);
                     }
                 }
             }
@@ -620,6 +626,21 @@ impl PartList {
             }
         }
         out
+    }
+}
+
+/// The user's order (BRIEF-24): the row of a completed Bash or TaskOutput call shows the text
+/// the call returned (the model's text: what the original's reopened row and child view show
+/// under `output:`, lanes/t3/bash_output_probe.ts R1), in the live turn, in a child's transcript
+/// and in a reopened session alike; it replaces the running command's last progress read. The
+/// original's main transcript shows no output while the turn runs (probe A1 to A3: only `Tool
+/// Bash completed` and `command:`). A failed row keeps its error row and shows no output, as
+/// the original's reopened failed row.
+fn show_full_output(call: &mut ToolCall, result: &ModelToolResult) {
+    if call.view.status == ToolPartStatus::Completed
+        && zc_tui::app_tool_components::shows_full_output(&call.view.tool_name)
+    {
+        call.view.output = Some(result.content.clone());
     }
 }
 

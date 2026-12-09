@@ -4,8 +4,9 @@
 //! Ported so far: the transcript model (`Message`, `TranscriptPart` and its three part types,
 //! `ToolResultDisplay` with its lines and hunks, `TimelineMessage`), `TuiTextFormat`,
 //! `ApprovalDecision` and `approvalDecisions`, `QuestionPromptState`, `ApprovalPrompt`,
-//! `QueuedInput`, `ContextUsage`. The draft, selection, sidebar and network types follow with the
-//! screens that use them (lanes/t3/STATUS.md); `palette` is the theme of `zc-term` in the port.
+//! `QueuedInput`, `ContextUsage`, `SelectionState` (the `/resume` menu's). The draft, the other
+//! selection states, the sidebar and network types follow with the screens that use them
+//! (lanes/t3/STATUS.md); `palette` is the theme of `zc-term` in the port.
 
 use std::fmt;
 
@@ -298,6 +299,20 @@ pub struct ToolResultDisplayHunk {
     pub old_lines: i64,
     /// Old start line.
     pub old_start: i64,
+}
+
+/// `SelectionState` (`TuiSelection & { filter, input?, pending?, selectedIndex }`): an open
+/// selection with the text typed to filter it and its selected row (an index into the filtered
+/// rows). `input` and `pending` are not ported: no item of the port asks for typed input or waits
+/// for a pending command (`crate::types`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectionState {
+    /// The selection as the command handed it over.
+    pub selection: crate::types::TuiSelection,
+    /// The filter text.
+    pub filter: String,
+    /// The selected row among the filtered ones.
+    pub selected_index: usize,
 }
 
 /// A queued input.

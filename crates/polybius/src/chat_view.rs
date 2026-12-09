@@ -19,6 +19,16 @@
 //! `Loading subagent output...` is never shown; the ended list is not paged (`Load more`); the
 //! original's selection copy (Ctrl+C, Ctrl+Y) copies nothing (the screen draws no selection);
 //! F2 works in the view (the screen's mouse switch has no counterpart in the original).
+//!
+//! The `/resume` menu (the user's order of 2026-12-02; the original's `SelectionPanel` with
+//! `placement: "composer"`, pinned by lanes/t3/resume_menu_frames_probe.ts): [`Ui::resume_menu`]
+//! is drawn above the input box, which stays, as a square-cornered accent box titled `Resume
+//! Session` with one cell of padding, eleven rows high, then one row of margin. Two deviations,
+//! both the coordinator's order: the row of the session the screen shows ends its name with
+//! [`CURRENT_SESSION_MARK`] (the original marks none); where the helper line wraps (content
+//! narrower than its 72 columns) the box keeps the five rows of the list and drops the prompt
+//! row (the original lays the wrapped helper over the prompt row, frame E1 of the probe:
+//! `filter:a-s|sType to filter, ...`).
 
 use std::collections::BTreeSet;
 
@@ -31,12 +41,17 @@ use zc_term::node::{Border, Edges, Node, NodeId, Rect, Size};
 use zc_term::theme::{Role, Theme};
 use zc_term::widgets::scroll::ScrollState;
 use zc_term::widgets::textarea::TextArea;
-use zc_term::wrap::{self, Line, Span};
+use zc_term::wrap::{self, Line, Span, WrapMode};
 use zc_tui::app_locale::default_tui_copy;
 use zc_tui::app_mode_command::{filter_mode_options, mode_command_query, mode_description};
-use zc_tui::app_model::{QueuedInput, TimelineMessage, TimelineStatus};
+use zc_tui::app_model::{QueuedInput, SelectionState, TimelineMessage, TimelineStatus};
 use zc_tui::app_queued_inputs::{QueuedInputPanel, queued_input_panel};
+use zc_tui::app_selection_panel::{
+    CHOICE_PANEL_HEIGHT, FittedSelectionRow, PANEL_CHROME_ROWS as SELECTION_CHROME_ROWS,
+    SELECTION_ROW_DETAIL_GAP_WIDTH, SelectionPanelRow, primary_column_budget, selection_panel,
+};
 use zc_tui::app_sidebar::{SidebarTone, todo_lines};
+use zc_tui::app_terminal_width::{display_width, truncate_display};
 
 use crate::chat_compact::separator_row;
 use crate::chat_mcp::{SidebarLine, SidebarTone as McpTone};
@@ -202,7 +217,25 @@ pub struct Ui {
     /// (`chat::selection_label`), shown by the sidebar's `model` row and the input box's footer
     /// instead of the model id; `None` on the screen's own endpoint.
     pub selection: Option<String>,
+    /// The open `/resume` menu (`chat::resume_menu_command`, `chat::resume_menu_key`): drawn
+    /// above the input box while no other panel replaces the box.
+    pub resume_menu: Option<ResumeMenu>,
 }
+
+/// The open `/resume` menu: the original's selection state (the CLI's `buildSessionSelection`,
+/// `chat::resume_selection`) and the session the screen shows when it opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResumeMenu {
+    /// The rows, the filter, the selected row.
+    pub state: SelectionState,
+    /// The id of the session the screen shows: its row carries [`CURRENT_SESSION_MARK`] (a
+    /// deviation, the coordinator's order; the original marks no row).
+    pub current: String,
+}
+
+/// What follows the name of the current session's row in the `/resume` menu (muted, the mode
+/// list's `  current` marker). The name is cut to leave room for it.
+pub const CURRENT_SESSION_MARK: &str = "  current";
 
 /// One instruction file a turn sends, as the sidebar names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -385,6 +418,7 @@ impl Default for Ui {
             subagents_ended_open: false,
             instruction_files: Vec::new(),
             selection: None,
+            resume_menu: None,
         }
     }
 }
@@ -517,9 +551,20 @@ fn main_column(frame: &Frame<'_>, m: Metrics) -> Node {
     let queue_rows = queue.as_ref().map_or(0, |panel| {
         u16::try_from(panel.height + 1).unwrap_or(u16::MAX)
     });
+    // The `/resume` menu above them, with its row of margin, while the input box is drawn (an
+    // approval or a server's question replaces the box and hides the menu, as the original's
+    // action panel hides its composer area).
+    let menu = frame
+        .ui
+        .resume_menu
+        .as_ref()
+        .filter(|_| frame.ui.panel.is_none());
+    let menu_rows = menu.map_or(0, |_| {
+        u16::try_from(CHOICE_PANEL_HEIGHT + 1).unwrap_or(u16::MAX)
+    });
     // Shell padding (2), margin under the transcript (1), the panels, the box, status row (1),
     // transcript content padding (2).
-    let fixed = 2 + 1 + panel_rows + queue_rows + box_rows + 1 + 2;
+    let fixed = 2 + 1 + menu_rows + panel_rows + queue_rows + box_rows + 1 + 2;
     let viewport = usize::from(frame.rows.saturating_sub(fixed));
 
     let lines = if frame.chat.items.is_empty() {
@@ -545,8 +590,13 @@ fn main_column(frame: &Frame<'_>, m: Metrics) -> Node {
 
     // The command bar: the input box over the status row, and the square to their right.
     // The square's row of column numbers stands beside the margin row above the box.
-    let bar_rows = panel_rows + queue_rows + box_rows + 1;
+    let bar_rows = menu_rows + panel_rows + queue_rows + box_rows + 1;
     let mut bar = vec![Node::spacer().height(Size::Fixed(1))];
+    // The original's composer area: the selection panel first, then the suggestion panels.
+    if let Some(menu) = menu {
+        bar.push(resume_menu_panel(menu, m.bottom, theme).height(Size::Fixed(menu_rows - 1)));
+        bar.push(Node::spacer().height(Size::Fixed(1)));
+    }
     if !suggestions.is_empty() {
         let current_mode = mode_command_query(&frame.composer.text()).map(|_| frame.ui.mode);
         bar.push(
@@ -600,7 +650,8 @@ fn child_view(frame: &Frame<'_>, view: &ChildView, m: Metrics) -> Node {
         ),
         Line::plain(labels.readonly.to_string(), theme.style(Role::TextMuted)),
     ];
-    if frame.ui.panel.is_some() {
+    // `pendingMain`: an approval or a selection waits (the `/resume` menu is one).
+    if frame.ui.panel.is_some() || frame.ui.resume_menu.is_some() {
         header.push(Line::plain(
             wrap::truncate_with_ellipsis(labels.pending_main, m.inner),
             theme.style(Role::Warning),
@@ -1277,6 +1328,109 @@ fn command_panel(
         .title(vec![Span::new(title, theme.style(Role::Border))])
         .border_style(theme.style(Role::Border))
         .fill(theme.style(Role::BackgroundMenu))
+}
+
+/// The `/resume` menu in a box `inner` columns wide (the input box's width): the rows of
+/// `zc_tui::app_selection_panel::selection_panel` for a content width of `inner - 4`. The prompt
+/// and the helper line wrap by words; the list keeps its rows and the two text rows keep their
+/// last lines in what is left of the seven (see the module text); an item row is `> ` or two
+/// spaces, the name, the room, the detail ending at the right edge (`SelectionRow`); the current
+/// session's name is cut to leave room for [`CURRENT_SESSION_MARK`].
+fn resume_menu_panel(menu: &ResumeMenu, inner: usize, theme: &Theme) -> Node {
+    let content = inner.saturating_sub(4).max(1);
+    let view = selection_panel(&menu.state, Some(content), default_tui_copy());
+    let room = view.height.saturating_sub(SELECTION_CHROME_ROWS);
+    let row_lines = |row: &SelectionPanelRow| -> Vec<Line> {
+        match row {
+            SelectionPanelRow::Text { fg, text } => wrap::wrap(
+                &[Span::new(
+                    text.clone(),
+                    theme.style(crate::chat_approval::role_of(*fg)),
+                )],
+                content,
+            ),
+            SelectionPanelRow::Item {
+                key,
+                selected,
+                disabled,
+                fitted,
+            } => vec![menu_item_line(
+                menu, key, *selected, *disabled, fitted, content, theme,
+            )],
+        }
+    };
+    // `selectionContent`: the prompt and the helper line come first, always.
+    let (head, list) = view.rows.split_at(view.rows.len().min(2));
+    let head: Vec<Line> = head.iter().flat_map(row_lines).collect();
+    let list: Vec<Line> = list.iter().flat_map(row_lines).collect();
+    let keep = room.saturating_sub(list.len()).min(head.len());
+    let mut lines: Vec<Line> = head[head.len() - keep..].to_vec();
+    lines.extend(list);
+    lines.truncate(room);
+    let border = theme.style(crate::chat_approval::role_of(view.border));
+    Node::boxed(
+        Border::Single,
+        Node::lines(lines).wrap(WrapMode::NoWrap).pad(1),
+    )
+    .title(vec![Span::new(view.title, border)])
+    .border_style(border)
+    .fill(theme.style(Role::BackgroundPanel))
+}
+
+/// One row of the `/resume` menu's list, `content` columns wide (`SelectionRow`: the selector
+/// and the name in the accent colour when selected, the name muted when disabled, the detail
+/// muted, the room between them at least [`SELECTION_ROW_DETAIL_GAP_WIDTH`]).
+fn menu_item_line(
+    menu: &ResumeMenu,
+    key: &str,
+    selected: bool,
+    disabled: bool,
+    fitted: &FittedSelectionRow,
+    content: usize,
+    theme: &Theme,
+) -> Line {
+    let accent = theme.style(Role::Accent);
+    let muted = theme.style(Role::TextMuted);
+    let name_style = if selected {
+        accent
+    } else if disabled {
+        muted
+    } else {
+        theme.style(Role::Text)
+    };
+    let mut spans = vec![Span::new(
+        if selected { "> " } else { "  " },
+        if selected { accent } else { muted },
+    )];
+    let mut used = 2;
+    if key == menu.current {
+        // The name as it would be cut without the mark, less the mark's columns.
+        let full = menu
+            .state
+            .selection
+            .items
+            .iter()
+            .find(|item| item.id == key)
+            .map_or(fitted.primary.as_str(), |item| item.primary.as_str());
+        let budget = primary_column_budget(fitted.detail_width, content)
+            .saturating_sub(display_width(CURRENT_SESSION_MARK))
+            .max(1);
+        let name = truncate_display(full, budget);
+        used += display_width(&name) + display_width(CURRENT_SESSION_MARK);
+        spans.push(Span::new(name, name_style));
+        spans.push(Span::new(CURRENT_SESSION_MARK, muted));
+    } else {
+        used += display_width(&fitted.primary);
+        spans.push(Span::new(fitted.primary.clone(), name_style));
+    }
+    if !fitted.detail.is_empty() {
+        let gap = content
+            .saturating_sub(used + fitted.detail_width)
+            .max(SELECTION_ROW_DETAIL_GAP_WIDTH);
+        spans.push(Span::new(" ".repeat(gap), muted));
+        spans.push(Span::new(fitted.detail.clone(), muted));
+    }
+    Line::new(spans)
 }
 
 /// A panel in place of the input box.

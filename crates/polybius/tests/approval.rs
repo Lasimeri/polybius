@@ -2056,6 +2056,7 @@ done
         }
         let outcome = tools.execute(
             &ExecutableToolCall {
+                model_call_wrapper: None,
                 id: "call_2".to_string(),
                 name: "mcp__mine__echo".to_string(),
                 input: json!({"text": "hi"}),

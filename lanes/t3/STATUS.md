@@ -1,5 +1,264 @@
 # Lane t3 status
 
+## The `/resume` menu (user's order relayed 2026-12-02): BUILT AND TESTED (STOP: report)
+
+Every file of this piece is `done` (unwrapped, 0 diagnostics, clippy-mine 0 findings, fmt-mine
+clean, 0 non-ASCII characters, its tests pass); nothing is wrapped.
+
+### Pinned on the original (`lanes/t3/resume_menu_probe.ts`)
+Run: `env -i HOME=$PWD/lanes/t3/scratch/resume-menu-probe/home PATH=$PATH TERM=dumb ./x js
+lanes/t3/resume_menu_probe.ts`; TuiApp at 100 x 34 fed the CLI's own `buildSessionSelection`
+for seven placeholder sessions, then none; frames in
+`lanes/t3/scratch/resume-menu-probe/frames.txt`. Facts:
+- `/resume` without an argument (command-center/create.ts: only `rawName === "resume"`, so
+  `/continue` alone reopens the newest and opens no menu): the transcript gets the user row
+  `/resume` and the answer `Select a session to resume.`; a panel opens ABOVE the input box (the
+  input box stays, `placement: "composer"`): bordered box titled `Resume Session`, height 11
+  (4 chrome + 7), padding 1; rows: blank, `Choose a session to resume.`, `filter: - | Type to
+  filter, Up/Down choose, Enter resumes, Esc cancels` (`filter: <typed>` while filtering), then at
+  most 5 item rows: `> ` (selected, accent) or two spaces, the primary (title, else the id), and
+  right-aligned the detail `<secondary>  (<meta>)` cut to 55% of the content width with `...`
+  (secondary = `shortId(id) | directory`, shortId = first 15 characters + `...` when over 18;
+  meta = `YYYY-MM-DD HH:MM | root` or `fork of <shortId>`, UTC; at width 100 the meta is cut away).
+- Order: `listZCodeSessions({directory, limit: 50})` (the port's `ScreenStore::list_sessions`).
+- Keys (app-selection-keyboard.ts): Up/Down move, clamped at both ends (P3b); the window keeps
+  the selection as its last row once past five (P3: gamma to eta, `> eta`); a printable key
+  appends to the filter and selects the first row (case-insensitive substring over primary,
+  secondary, meta, command and keywords = directory, title, parent id; `ta` -> beta, delta, zeta,
+  eta); Backspace removes one character; Ctrl+U clears the filter (status `Selection filter
+  cleared.`); no match: the empty text `No saved sessions found for this directory.` (warning
+  colour) in place of the rows, Enter then keeps the panel (status `No matching item to
+  select.`); Enter submits the item's command `/resume <id>` (P7: the transcript shows it as a
+  user row) and closes the panel (status `Selected <primary>.`); Esc closes it (status
+  `Selection cancelled.`), the transcript keeps the `/resume` row and its answer.
+- Mouse: none. A click on the row `delta` (x 5, y 21) changed nothing and submitted nothing.
+- Empty list: the same panel with `No saved sessions found for this directory.`; Enter keeps it,
+  Esc closes it.
+- `--resume` without a value: the CLI refuses before starting: `Option '--resume <value>'
+  argument missing` (`parseGlobalArgs`); `--resume sess_x` -> `{resume: "sess_x"}`.
+- Checkpoints (source-read, command-center/create.ts lines 249 and 263; not run): the original
+  ALSO offers this picker for `/rewind` and `/fork` without an argument
+  (`buildCheckpointSelection`: title `Rewind To Checkpoint` / `Fork From Checkpoint`, prompt
+  `Choose a checkpoint to rewind to.` / `fork from.`, help `Type to filter, Up/Down choose, Enter
+  rewind to, Esc cancels`, empty `No workspace checkpoints are available yet.`, rows: preview,
+  shortId, `<n> file(s) | <time>[ | compact ...]`). Not to be built in this run (order).
+
+### Pinned again for the tests (`lanes/t3/resume_menu_frames_probe.ts`)
+Run: `env -i HOME=$PWD/lanes/t3/scratch/resume-menu-frames/home PATH=$PATH TERM=dumb ./x js
+lanes/t3/resume_menu_frames_probe.ts`; frames in `lanes/t3/scratch/resume-menu-frames/frames.txt`
+(276 rows). The sessions are exactly the ones the Rust tests save: ROOT sessions (the first
+probe made delta a fork, whose parent id `sess_probe_01_alpha` matched the filter `ph`) with ids
+`sess_probe_0N_<title>`, five (alpha to epsilon) or seven (to eta), newest first; the directory's
+longest prefix of 10 characters or more is masked as `#` in every row. Frames: A1 open, A2 Esc
+(the transcript keeps `/resume` and `Select a session to resume.`), A3 Down twice, A4 Enter
+(SUBMIT `/resume sess_probe_03_gamma`); B1 filter `ph` (alpha only), B2 Backspace (`p`: all
+five, every id holds `probe`), B3 Ctrl+U, B4 `zzz` (the empty text), B5 Enter on no row (same
+box); C1 seven rows Down six times (gamma to eta, `> eta`), C2 Down once more (unchanged), C3 Up
+five times (`> beta`, window back at alpha); D1 to D3 no session; E1 width 60 (content 54): the
+helper line wraps in two and the ORIGINAL DRAWS IT OVER THE PROMPT ROW (`filter:a-s|sType to
+filter, Up/Down choose, Enter`: the prompt's letters show through the helper's spaces), the five
+rows stay, the detail is 29 columns (`sess_probe_01_a... | /medi...`).
+
+### Built
+- zc-tui `types.rs` (from the one-line skeleton; part of types.ts): `TuiSelectionPlacement`,
+  `TuiSelectionItem` (no `input`, no `pending`: named), `TuiSelection`. `app_model.rs`:
+  `SelectionState { selection, filter, selected_index }`. `app_selection_state.rs`:
+  `create_selection_state`. `app_selection_keyboard.rs`: `filter_selection_items` (matchesText
+  over primary, secondary, meta, command, keywords), `SelectionItemWindow`,
+  `visible_selection_item_window` (borrowed slice, generic), `handle_selection_key` (Escape, Up,
+  Down, Backspace, Ctrl+U, Enter, printable; `submit_selected_item` with the disabled reason),
+  the status texts as constants; input and pending modes named as not ported; Backspace pops one
+  character (the original's `slice(0, -1)` would split a surrogate pair: named).
+  `app_selection_panel.rs`: `SelectionPanelView`, `SelectionPanelRow::{Text, Item}`,
+  `FittedSelectionRow`, `selection_panel`, `selection_helper_text`, `selection_row_detail`,
+  `fit_selection_row`, `primary_column_budget` (the original's inline expression, named),
+  `detail_column_budget`, `normalize_selection_content_width`, the constants.
+- polybius `chat_view.rs`: `ResumeMenu { state, current }`, `Ui::resume_menu`,
+  `CURRENT_SESSION_MARK` (`  current`), the menu drawn ABOVE the input box (which stays) as a
+  `Border::Single` accent box titled `Resume Session` (no spaces: `+-Resume Session-`), padding
+  1, 11 rows, one row of margin, before the command panel and the queue panel; hidden while
+  `Ui::panel` (approval, server question) replaces the input box; the child view's warning row
+  also shows while the menu is open (`pendingMain`). Text rows wrap by words; the list keeps its
+  rows and the prompt and helper keep their last lines in what is left of 7.
+- polybius `chat.rs`: `RESUME_MENU_TITLE/PROMPT/HELP/EMPTY/ANSWER/LIMIT`, `resume_selection`
+  (`buildSessionSelection`: lane t2's `session_selection_items` plus keywords directory, title,
+  parent id), `resume_menu(session)`, `resume_menu_command(name, argument, chat, session) ->
+  Option<ResumeMenu>` (the screen asks it before `session_command`), `ResumeMenuKey { status,
+  command }`, `resume_menu_key(ui, key)`; `ChatOptions::resume_menu`; `parse_args`: `--resume`
+  followed by nothing or by an option sets it (conflict with `-c` and the unsaved run refused as
+  for `--resume ID`); `open_screen` opens the menu at start; `open_start_store` refuses a
+  database that cannot be opened for it, as for `--resume ID`; `App::key`: after the approval
+  panel, every key goes to the menu unless a server's question is shown; its status is flashed;
+  Enter's `/resume <id>` is recorded in the input history (the command center records it) and
+  run through `App::command`; `App::command`: `/new|/clear|/resume|/continue` asks
+  `resume_menu_command` first. USAGE: `[--resume [ID]]` and one line. `session_command` keeps
+  its text list for bare `/resume` (what a caller without the menu gets; doc says so).
+
+### Deviations (named in the module texts)
+1. `/continue` alone opens the menu when the directory has two saved sessions or more (the
+   original reopens the newest; with one it still does, with none its text).
+2. `polybius chat --resume` without an id opens the menu at start over the new session's empty
+   screen, without the answer row (the original refuses: `Option '--resume <value>' argument
+   missing`).
+3. No prompt count yet: `ScreenStore::load` writes (ledger settlement, compaction recovery) and
+   the read-only `messages` reads every part of up to 50 sessions while the classification is
+   lane t2's private `restore_items`. Request R-T3-RESUME-1 (lanes/t3/REQUESTS.md).
+4. The current session's row: name, then `  current` (muted), the name cut to leave room.
+5. Narrow screens: where the helper wraps, the prompt row is dropped instead of being drawn under
+   the helper (the original's overdraw, frame E1).
+- Kept as the original: the detail `shortId | directory  (time | root)` cut to 55% (at width 100
+  the time is cut away, as in the original; the predecessor's idea of leading with the time was
+  not ordered and is not built); the mode keys and Ctrl+C do nothing while the menu is open (the
+  original's selection takes every key); no mouse.
+
+### Tests
+- zc-tui (43 passed, was 36): `app_selection_state::tests::a_selection_opens_with_an_empty_
+  filter_and_a_clamped_row`; `app_selection_keyboard::tests::{the_keys_move_filter_choose_and_
+  cancel_as_the_original (resume_menu_probe.ts P1 to P7), a_disabled_row_and_a_selection_
+  without_filter, the_window_follows_the_selected_row}`; `app_selection_panel::tests::{the_rows_
+  are_the_originals_at_content_width_94_and_54, the_budgets_follow_the_original, the_detail_
+  joins_secondary_meta_and_the_disabled_note}`.
+- polybius `chat::tests::the_session_options_resume_continue_and_the_save_switch` updated
+  (`--resume` alone, `--resume --yolo`, `--resume -c`, `--resume --no-save`, USAGE).
+- agent_loop `sessions::resume_menu` (9 tests; sessions saved by real turns of the scripted
+  model in scratch directories, the box of the painted frame compared row by row with the
+  probe's rows, generated from frames.txt by an awk program: box characters as `+ - |`, the
+  directory's prefix as `#`; screens of 115 and 75 columns give the original's box widths 98 and
+  58): `open_then_escape_leaves_the_conversation_as_it_was` (A1; one margin row, then the input
+  box's top border; Esc: `Selection cancelled.`, items and session id unchanged),
+  `down_twice_and_enter_reopen_the_third_of_five` (A3; `Selected gamma.` and `/resume
+  sess_probe_03_gamma`; reopened gamma; menu again: A1 with `gamma  current`),
+  `the_filter_narrows_and_backspace_widens` (B1, B2, B3 with `Selection filter cleared.`, B4,
+  Enter `No matching item to select.`, Ctrl+C, Shift+Tab, Tab do nothing),
+  `a_list_longer_than_five_rows_scrolls` (C1, C2, C3), `a_directory_without_sessions_opens_the_
+  empty_menu` (D1), `a_narrow_screen_keeps_the_five_rows` (E1 but the clean helper line),
+  `continue_alone_opens_the_menu_from_two_sessions_on` (two: menu; one: reopens alpha),
+  `resume_with_an_id_reopens_as_before` (beta, `Session not found: sess_none`, unsaved run),
+  `resume_without_a_value_opens_the_menu_at_start` (`open_screen` on a scratch home and store:
+  A1, no answer row, Esc leaves the start screen). 5 repeated runs: 9 passed each, 0.76 to
+  1.02 s.
+- Counts (`ZC_LANE=t3 ./x test -p polybius --no-fail-fast`): lib 152, agent_loop 106, approval
+  38, bash_tool 20, file_tools 3, home_file 3, tools 3 = 325 passed, 0 failed, 0 ignored.
+  `configured_start::without_configuration_the_screen_starts_as_before` unchanged and green.
+
+### Not verified
+- `App::key` / `App::command` routing on a real terminal (the tests drive the same functions
+  the App calls; the App itself needs a terminal); the flashed status texts on the status row;
+  colours (the frames are the painter's characters); a live run against the user's database.
+- What the original does with paste while the menu is open (the port pastes into the input box,
+  which stays visible); not probed.
+
+### To see it live
+`/resume` (or `polybius chat --resume`), then Down, Down, Enter; type part of a title to filter,
+Backspace or Ctrl+U to widen, Esc to close; `/continue` in a directory with two saved sessions.
+
+## BRIEF-24 (2026-12-02): Bash rows show their full output
+
+Queue after it (coordinator, 2026-12-02): the `/resume` menu (second order of the user). Items A
+(title request after the first turn) and B (first-request comparison) were WITHDRAWN by the
+user before they were started: nothing of them exists.
+
+### Step 1 DONE: the original pinned (`lanes/t3/bash_output_probe.ts`)
+Run: `env -i HOME=$PWD/lanes/t3/scratch/bash-output-probe/home-<n> PATH=$PATH TERM=dumb ./x js
+--preload ./lanes/t3/sea_stub.ts lanes/t3/bash_output_probe.ts` (fresh HOME per run). The real
+bootstrap app, scripted model, one call per step, TuiApp under the test renderer at 100 x 400;
+frames in `lanes/t3/scratch/bash-output-probe/frames.txt`. Facts:
+- MAIN transcript, live (A1 at 1,000 ms and A2 at 3,500 ms of a 4 s command, A3 at the end):
+  NO output for any call. A row is `Tool Bash <status>` plus `  command: <command>` (background
+  adds `  background: true`; TaskOutput: `  task_id: <id>`, `  block: true`, `  timeout:
+  10000`). Running: `Tool Bash running`, nothing under it although two progress events arrived
+  (payload `outputPreview {text, fullText, totalLines, totalBytes, linesEstimated}`, `stdoutTail`;
+  `text` = last 5 lines, `fullText` = last 100 lines of a tail read of at most 4 KiB). A failing
+  command (`exit 3`) is `Tool Bash completed` (a `tool_call_result`, not an error). Empty, 500
+  lines, a 299-character line, background, TaskOutput: the same two-row shape.
+- Result texts (`EV.tool_call_result.*`, the model's text): `one\ntwo\nthree`; `(Bash completed
+  with no output)`; `Exit code 3\npartial\noops`; `1\n...\n500`; the long line whole; `r1\nr2\nr3`;
+  background `Command running in background with ID: <task>. Output is being written to:
+  <file>. You will be notified when it completes. To check interim output, use Read on that file
+  path.`; TaskOutput `<retrieval_status>success</retrieval_status>\n\n<task_id>..</task_id>\n\n
+  <task_type>local_bash</task_type>\n\n<status>completed</status>\n\n<exit_code>0</exit_code>\n\n
+  <output>\nbg-start\n1\n...\n12\n</output>`; `seq 1 8000` (38 KB, over Bash's 30,000-character
+  cap `BASH_MAX_OUTPUT_LENGTH`): `<persisted-output>\nOutput too large (38KB). Full output saved
+  to: <file>\n\nPreview (first 2KB):\n1\n2...` (the uncut output lives in that file).
+- REOPENED session (R1, `loadSessionTranscript` -> `initialResult.restoredMessages`): every
+  completed tool part carries `output` = the saved model text and the row shows it: title `Bash`
+  (muted), detail rows, `  output:`, then the first 8 lines (blank ones dropped after the cut),
+  each cut to width - 4 with `...`, then `[truncated N lines]` (500 lines: 1 to 8 and
+  `[truncated 492 lines]`; TaskOutput: its 4 non-blank lines of the first 8 and `[truncated 17
+  lines]`). A failed part shows its error only.
+- Child view (app-subagent-transcript.ts, read and pinned in BRIEF-19): a `tool_call_*` event's
+  string `result.content` (else the stdout and stderr tails) becomes the row's output, the same
+  8-line component.
+- No fold or expand control anywhere: app-tool-components.tsx has no key, no click, no state.
+
+### Step 2 and 4: built and tested
+Before: a main Bash row showed `Tool Bash completed` and `command:` only; while a command ran
+longer than 2 s the row showed the progress `text` (last 5 lines), which then stayed after the
+result; a reopened row showed no output; the child view cut at 8 lines.
+Now (the user's order; deviations named in the module texts):
+- `zc_tui::app_tool_components`: `FULL_OUTPUT_TOOLS` = Bash, TaskOutput; `shows_full_output`,
+  `screen_tool_part_rows` (the screen's renderer: those tools get `full_output_rows`, every other
+  tool the original's `tool_transcript_part_rows` unchanged), `full_output_rows` (every line
+  under the 4-column indent, wrapped by cluster at width - 4 with the indent on each
+  continuation row, nothing cut or trimmed, blank lines inside kept, a final newline opens no
+  row, tabs to stops of 4, control characters dropped by the grid's wrap; blank-only output: no
+  rows).
+- `chat_parts::PartList::apply`: the result of a COMPLETED Bash or TaskOutput row becomes its
+  `output` (live, a child's transcript, and a reopen, which replays results through `apply`); a
+  progress read arriving after the result is dropped; a FAILED row keeps its error row only.
+- `chat_agent::progress_sink`: shows `outputPreview.fullText` (else `text`, else the tails); a
+  read without text (TaskOutput's waiting progress) sends nothing.
+- `chat_tool_view`: draws through `screen_tool_part_rows`.
+- "Full" = the call's text as returned: Bash keeps at most 30,000 characters
+  (`BASH_MAX_OUTPUT_LENGTH`, at most 150,000); above it the row shows the original's
+  `<persisted-output>` text (path of the call's output file plus a 2 KB preview), the uncut
+  output is in that file. While a command runs the screen receives only the progress reads
+  (first after 2,000 ms, then every 1,000 ms, each the last 100 lines of at most 4 KiB): the row
+  shows that window; the result replaces it.
+
+Deviations: live main rows show output (original: none); every line (original: 8 and
+`[truncated N lines]`, after a reopen and in the child view); wrapped (original: cut with
+`...`); blank lines kept (original: dropped); no fold control (the original has none, so none
+was added).
+
+### Step 3: which other tools show their result today (unchanged in this brief)
+Main transcript, live and reopened alike: Read (title `Read <path>` + range rows), Glob, Grep,
+TodoWrite, TodoRead, Agent, AskUserQuestion, Skill, WebFetch, the memory tools and MCP tools
+show their input rows only, NO result; Write and Edit show their result as the diff box (12
+rows, `... diff truncated`). Child view: every tool with a non-empty result shows it under
+`output:` with the original's 8-line cut. The original shows every completed tool's result (8
+lines) after a reopen; the port shows none for those tools (open question for the user).
+
+### Tests (BRIEF-24 DONE; file states: all `done`)
+Files: zc-tui app_tool_components.rs, polybius chat_parts.rs, chat_agent.rs, chat_tool_view.rs,
+tests/agent_loop.rs (each 0 diagnostics, clippy-mine 0 findings, fmt-mine clean, 0 non-ASCII).
+- zc-tui `app_tool_components::tests`: `a_bash_row_on_the_screen_shows_every_line_of_its_output`
+  (500 lines: original 2 + 1 + 9 rows ending `[truncated 492 lines]`; screen 503 rows; TaskOutput
+  the same; Read unchanged), `full_output_rows_wrap_long_lines_and_keep_every_character`.
+- polybius `chat_agent::tests::progress_shows_the_preview_text_else_the_tails` (fullText, text,
+  tails, nothing for a text-less read).
+- agent_loop `notices::bash_rows::a_bash_row_shows_every_line_of_its_output_live_and_after_a_reopen`
+  (real turn loop, scripted model, saved session, the probe's nine calls plus `seq 1 8000`;
+  progress every 50 ms after 100 ms in the test's adapter options): frame while `c_run` runs
+  (`Tool Bash running`, `command:`, `output:`, `r1`, `r2`); every row of every call in order on
+  the transcript (few, empty text, `Exit code 3` text, 500 lines, the 299-character line in 89-cell
+  pieces, the `<persisted-output>` text with the uncut 8,000 lines in the named file, `r1 r2 r3`,
+  the background text, the TaskOutput text with its blank lines), no `[truncated`; the end frame
+  (`11`, `12`, `</output>`, `all done`); a frame scrolled to the middle (rows `250` to `259`,
+  `all done` out of view); the same rows after `reopen_session` from the store, and its end frame.
+  `notices::bash_rows::a_subagents_bash_row_shows_every_line_in_the_child_view` (foreground
+  child runs `seq 1 20`; the child view shows all 20, no `[truncated`).
+  Both repeated 5 times: 5 passed each, 1.76 to 1.78 s per run.
+- Counts (`ZC_LANE=t3 ./x test -p polybius --no-fail-fast`): lib 152, agent_loop 97, approval
+  38, bash_tool 20, file_tools 3, home_file 3, tools 3 = 316 passed, 0 failed, 0 ignored;
+  `./x test -p zc-tui`: 36 passed. `configured_start::without_configuration_the_screen_starts_
+  as_before` unchanged and green.
+- Not verified: the live screen on a real model; a terminal's own rendering of a 500-line row
+  while it scrolls (the frames are the painter's grid); colour escape sequences in a command's
+  output (ESC is dropped by the wrap, the rest of the sequence stays visible as text).
+- To see it live: ask the model to run `seq 1 40`, `ls -la /`, and `for i in 1 2 3; do echo $i;
+  sleep 2; done` (the rows show every line; the last one shows its lines while it runs).
+
 ## BRIEF-23 (2026-12-02): a configured session saved and reopened
 
 Method (coordinator's order of the user, 2026-12-02): a part is written in one pass across its

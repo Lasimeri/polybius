@@ -383,6 +383,7 @@ pub fn create_agent_tool_entry(dynamic_workflow_enabled: Option<bool>) -> ToolEn
             needs_approval: false,
             provider_visible: None,
             stop_turn_on_success: None,
+            mcp_presentation: None,
         },
         handler: Arc::new(agent_handler),
         resolve_model_contract: None,
@@ -391,6 +392,16 @@ pub fn create_agent_tool_entry(dynamic_workflow_enabled: Option<bool>) -> ToolEn
         resolve_timeout_budget_ms: None,
         runtime_input_schema: Some(agent_input_schema()),
         runtime_output_schema: Some(agent_output_schema()),
+        retain_execution: None,
+        model_content_protection: None,
+        result_artifact_content_type: None,
+        permission_capability_group: None,
+        resolve_input: None,
+        apply_input_adjustments: None,
+        format_persisted_model_content: None,
+        resolve_permission_capability: None,
+        resolve_permission_rule_policy: None,
+        prepare_approval: None,
     }
 }
 

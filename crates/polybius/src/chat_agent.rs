@@ -1917,6 +1917,7 @@ fn run_step(
             }
             TextStreamPart::ToolCall(call) => {
                 let call = ExecutableToolCall {
+                    model_call_wrapper: None,
                     id: call.tool_call_id.clone(),
                     name: call.tool_name.clone(),
                     input: call.input.clone(),
@@ -2040,11 +2041,18 @@ pub fn progress_sink(tx: Sender<NetEvent>, turn: u64, tool_call_id: &str) -> Too
             return;
         }
         // `outputPreview` is an `ExecutionOutputPreview` object (`text`, `fullText`,
-        // `totalLines`, `totalBytes`, `linesEstimated`); its `text` is the bounded tail.
-        let preview = payload
-            .get("outputPreview")
-            .and_then(|preview| preview.get("text"))
-            .and_then(Value::as_str);
+        // `totalLines`, `totalBytes`, `linesEstimated`) read from the last 4 KiB of the
+        // command's output file: `text` holds its last five lines, `fullText` its last hundred
+        // (bash-output-preview.ts). The row shows `fullText`, the most the screen receives while
+        // a command runs (BRIEF-24, the user's order; the original's main transcript shows none
+        // of it, lanes/t3/bash_output_probe.ts A1 and A2). A read without text (TaskOutput's
+        // waiting progress) leaves the row as it is.
+        let preview = payload.get("outputPreview").and_then(|preview| {
+            preview
+                .get("fullText")
+                .or_else(|| preview.get("text"))
+                .and_then(Value::as_str)
+        });
         let output = match preview {
             Some(preview) => preview.to_string(),
             None => ["stdoutTail", "stderrTail"]
@@ -2053,6 +2061,9 @@ pub fn progress_sink(tx: Sender<NetEvent>, turn: u64, tool_call_id: &str) -> Too
                 .collect::<Vec<_>>()
                 .join("\n"),
         };
+        if output.is_empty() {
+            return;
+        }
         let _ = tx.send(NetEvent::Part {
             turn,
             change: PartChange::ToolUpdate {
@@ -2316,8 +2327,10 @@ mod tests {
         );
     }
 
-    /// The payload of bash.ts `emitProgressEvent`: `outputPreview` is an object whose `text` is
-    /// shown; without it the stdout and stderr tails are.
+    /// The payload of bash.ts `emitProgressEvent`: `outputPreview` is an object whose
+    /// `fullText` (the last hundred lines of the tail read) is shown (BRIEF-24), else its
+    /// `text`; without it the stdout and stderr tails are; a read without any text (TaskOutput's
+    /// waiting progress, lanes/t3/bash_output_probe.ts `PROGRESS.c_task`) sends nothing.
     #[test]
     fn progress_shows_the_preview_text_else_the_tails() {
         let (tx, rx) = zc_rt::mailbox();
@@ -2346,9 +2359,16 @@ mod tests {
         })));
         sink(event(serde_json::json!({
             "toolCallId": "call_1",
+            "outputPreview": {"text": "c"}
+        })));
+        sink(event(serde_json::json!({
+            "toolCallId": "call_1",
             "stdoutTail": "out",
             "stderrTail": "err"
         })));
+        sink(event(
+            serde_json::json!({"toolCallId": "call_1", "toolName": "TaskOutput", "elapsedMs": 5}),
+        ));
         sink(event(
             serde_json::json!({"toolCallId": "other", "stdoutTail": "x"}),
         ));
@@ -2360,7 +2380,7 @@ mod tests {
         {
             outputs.push(patch.output.unwrap_or_default());
         }
-        assert_eq!(outputs, ["a\nb", "out\nerr"]);
+        assert_eq!(outputs, ["a\nb\n", "c", "out\nerr"]);
     }
 
     #[test]

@@ -7,6 +7,23 @@
 //! `--no-save` or `POLYBIUS_SAVE=off`) and reopened with `--resume`, `--continue`, `/resume`
 //! and `/continue`; `/new` (alias `/clear`) starts a new session.
 //!
+//! The `/resume` menu (the user's order of 2026-12-02; the original's session picker, pinned by
+//! lanes/t3/resume_menu_probe.ts and lanes/t3/resume_menu_frames_probe.ts): `/resume` without an
+//! argument answers `Select a session to resume.` and opens the CLI's `buildSessionSelection`
+//! ([`resume_selection`]) above the input box ([`resume_menu_command`]); its keys are the
+//! original's `handleSelectionKey` ([`resume_menu_key`]); Enter runs `/resume <id>` as if typed
+//! (it goes into the input history, as the command center records it). `/resume <id>` is
+//! unchanged. Deviations, the coordinator's order: (1) `/continue` without an argument opens
+//! the same menu while the directory has two saved sessions or more (the original reopens the
+//! newest; with one session it still does); (2) `--resume` without an id opens the menu at
+//! start (the original refuses: `Option '--resume <value>' argument missing`); (3) the rows show
+//! no prompt count yet: the store cannot give one without writing (`ScreenStore::load` settles
+//! queued inputs and recovers compactions) or reading every message of up to 50 sessions, so it
+//! is lane t2's request R-T3-RESUME-1 (lanes/t3/REQUESTS.md); (4) the row of the session the
+//! screen shows is marked `current` (`chat_view::CURRENT_SESSION_MARK`). The menu takes every
+//! key, the mode keys too, as the original's selection does, except while a server's question is
+//! shown (the question replaces the input box and hides the menu); the mouse does nothing to it.
+//!
 //! One thread owns the terminal and all state; every turn runs on its own thread and reports
 //! through a mailbox (`chat_client::NetEvent`).
 //!
@@ -76,6 +93,9 @@ use zc_tui::app_locale::default_tui_copy;
 use zc_tui::app_mode::{TuiSetModeResult, switch_tui_mode};
 use zc_tui::app_model::ApprovalPrompt;
 use zc_tui::app_permission::apply_approval_queue_update;
+use zc_tui::app_selection_keyboard::handle_selection_key;
+use zc_tui::app_selection_state::create_selection_state;
+use zc_tui::types::{TuiSelection, TuiSelectionItem, TuiSelectionPlacement};
 
 use crate::chat_agent::{
     TurnInput, TurnSpec, spawn_compact_command, spawn_notice_turn, spawn_subagent_message_turn,
@@ -102,12 +122,12 @@ use crate::chat_subagent::{SubagentRow, SubagentRowStatus, registry_selection_en
 use crate::chat_tools::ChatTools;
 use crate::chat_view::{
     CHILD_TRANSCRIPT, COMMANDS, ChildView, ClickTarget, Frame, GLOW_LETTERS, InstructionFile,
-    SPINNER_FRAME_MS, SPINNER_FRAMES, SuggestAction, TRANSCRIPT, Ui, build, click_target, metrics,
-    panel_content_width, screen_mode_label, subagent_order, subagent_status_label,
-    suggestion_action, thought_row_at,
+    ResumeMenu, SPINNER_FRAME_MS, SPINNER_FRAMES, SuggestAction, TRANSCRIPT, Ui, build,
+    click_target, metrics, panel_content_width, screen_mode_label, subagent_order,
+    subagent_status_label, suggestion_action, thought_row_at,
 };
 use zc_contracts::interfaces::input_history_port::InputHistoryKind;
-use zc_contracts::interfaces::session_store_port::SessionLastOutcome;
+use zc_contracts::interfaces::session_store_port::{SessionInfo, SessionLastOutcome};
 use zc_contracts::skills::index::SkillPort;
 use zc_core::permission::service::PermissionConfig;
 use zc_provider::config::provider_config::ProviderApiType;
@@ -155,6 +175,10 @@ pub struct ChatOptions {
     pub memory: bool,
     /// `--resume ID`: reopen that saved session before the first draw.
     pub resume: Option<String>,
+    /// `--resume` without an id (nothing after it, or another option next): open the `/resume`
+    /// menu at start (a DEVIATION, the coordinator's order: the original refuses with
+    /// `Option '--resume <value>' argument missing`).
+    pub resume_menu: bool,
     /// `--continue` / `-c`: reopen the newest saved session of the working directory.
     pub continue_session: bool,
     /// Save the conversation in the original's session database; off with `--no-save` or
@@ -1072,14 +1096,15 @@ pub fn sent_instruction_files(
 pub const USAGE: &str = "usage: polybius chat [--base-url URL] [--model ID] [--system TEXT] \
 [--temperature N] [--top-p N] [--max-tokens N] [--theme dark|light] [--thinking shown|folded] \
 [--mode build|edit|plan|yolo|guarded] [--yolo] [--no-memory] [--no-home-file] [--check] \
-[--resume ID] [--continue|-c] [--no-save] [--context-window N] [--auto-compact 75|80|90|95|off]\n\
+[--resume [ID]] [--continue|-c] [--no-save] [--context-window N] [--auto-compact 75|80|90|95|off]\n\
 environment: POLYBIUS_BASE_URL, POLYBIUS_MODEL, POLYBIUS_SYSTEM, POLYBIUS_API_KEY, POLYBIUS_MODE,\n\
 POLYBIUS_MEMORY=off, POLYBIUS_SAVE=off, POLYBIUS_CONTEXT_WINDOW=N, POLYBIUS_AUTO_COMPACT=95\n\
 --context-window N: the context window in tokens, instead of the one the server reports\n\
 --auto-compact: compact automatically at 75, 80, 90 or 95 (default) percent of the window, or off\n\
 (off: a full context stops the request; /compact still works; /autocompact changes it on the screen)\n\
 sessions are saved in ZCodium's database (~/.zcodium/cli/db/db.sqlite, ZCODE_ variables move it);\n\
---resume ID reopens one, --continue the newest of this directory; --no-save: nothing is saved in this run\n\
+--resume ID reopens one, --resume alone opens a menu of them (also /resume on the screen),\n\
+--continue the newest of this directory; --no-save: nothing is saved in this run\n\
 --yolo (also f5 and /yolo on the screen): tool calls run without asking, dangerous commands still ask\n\
 (the original's guarded mode); --mode: the permission mode (build asks before changes; plan only reads;\n\
 yolo, shown as Unrestricted, asks for nothing); shift+tab cycles plan, build, guarded, yolo; /mode switches\n\
@@ -1115,6 +1140,7 @@ pub fn parse_args(
     let mut memory = set("POLYBIUS_MEMORY").is_none_or(|value| value.trim() != "off");
     let mut save = set("POLYBIUS_SAVE").is_none_or(|value| value.trim() != "off");
     let mut resume: Option<String> = None;
+    let mut resume_menu = false;
     let mut continue_session = false;
     let mut context_window = match set("POLYBIUS_CONTEXT_WINDOW") {
         Some(value) => Some(
@@ -1132,6 +1158,15 @@ pub fn parse_args(
     };
     let mut rest = args.iter();
     while let Some(flag) = rest.next() {
+        // `--resume` takes the next argument as the id unless there is none or it is another
+        // option: then the menu opens at start (DEVIATION 2, see the module text).
+        if flag == "--resume" {
+            match rest.as_slice().first() {
+                Some(next) if !next.starts_with('-') => resume = rest.next().cloned(),
+                _ => resume_menu = true,
+            }
+            continue;
+        }
         let mut value = || {
             rest.next()
                 .cloned()
@@ -1182,7 +1217,6 @@ pub fn parse_args(
             "--no-memory" => memory = false,
             "--no-home-file" => home_file = false,
             "--check" => check = true,
-            "--resume" => resume = Some(value()?),
             "--continue" | "-c" => continue_session = true,
             "--no-save" => save = false,
             "--context-window" => {
@@ -1197,11 +1231,13 @@ pub fn parse_args(
             _ => return Err(format!("unknown argument {flag:?}\n{USAGE}")),
         }
     }
-    // cli/src/resume.ts: both at once is refused before anything starts.
-    if resume.is_some() && continue_session {
+    // cli/src/resume.ts: both at once is refused before anything starts (the menu counts as
+    // `--resume`).
+    let resumes = resume.is_some() || resume_menu;
+    if resumes && continue_session {
         return Err(chat_store::RESUME_CONTINUE_CONFLICT.to_string());
     }
-    if !save && (resume.is_some() || continue_session) {
+    if !save && (resumes || continue_session) {
         return Err(RESUME_NEEDS_SAVE.to_string());
     }
     typed.detected_locale = detect_locale(&env);
@@ -1219,6 +1255,7 @@ pub fn parse_args(
         yolo,
         memory,
         resume,
+        resume_menu,
         continue_session,
         save,
         context_window,
@@ -1375,11 +1412,13 @@ pub fn reopen_session(
 }
 
 /// The session commands (REQUESTS R15 G; command-center/create.ts and slash-commands.ts): `/new`
-/// and its alias `/clear` start a new session, `/resume` lists the directory's saved sessions,
-/// `/resume <id>` and `/continue [<id>]` reopen one (`/continue` alone: the newest). `cancel` is
-/// the running turn's token: a command that replaces the conversation stops that turn and the
-/// session's background tasks first. Answers go into the transcript. Returns false for any
-/// other command.
+/// and its alias `/clear` start a new session, `/resume <id>` and `/continue [<id>]` reopen one
+/// (`/continue` alone: the newest). `/resume` alone lists the directory's saved sessions as text:
+/// the screen asks [`resume_menu_command`] first and opens the menu instead, so the text is what
+/// a caller without the menu gets (and the screen's answer when the list could not be read).
+/// `cancel` is the running turn's token: a command that replaces the conversation stops that
+/// turn and the session's background tasks first. Answers go into the transcript. Returns false
+/// for any other command.
 pub fn session_command(
     name: &str,
     argument: &str,
@@ -1451,6 +1490,130 @@ pub fn session_command(
         _ => return false,
     }
     true
+}
+
+/// The title of the `/resume` menu (cli/src/command-center/selections.ts `buildSessionSelection`).
+pub const RESUME_MENU_TITLE: &str = "Resume Session";
+/// Its prompt row.
+pub const RESUME_MENU_PROMPT: &str = "Choose a session to resume.";
+/// Its help, after the filter on the helper line.
+pub const RESUME_MENU_HELP: &str = "Type to filter, Up/Down choose, Enter resumes, Esc cancels";
+/// Its text in place of the rows when none is left.
+pub const RESUME_MENU_EMPTY: &str = "No saved sessions found for this directory.";
+/// The command center's answer when `/resume` opens the menu (command-center/create.ts).
+pub const RESUME_MENU_ANSWER: &str = "Select a session to resume.";
+/// The sessions the menu lists at most (`listZCodeSessions({ directory, limit: 50 })`).
+pub const RESUME_MENU_LIMIT: i64 = 50;
+
+/// `buildSessionSelection(sessions)`: one row per session (lane t2's
+/// `chat_store::session_selection_items`: `/resume <id>`, the title else the id, `<shortId> |
+/// <directory>`, `<time> | root` or `<time> | fork of <shortId>`) with the keywords the filter
+/// also matches (the directory, the title, the parent id or an empty text), placed above the
+/// input box (`placement: "composer"`).
+pub fn resume_selection(sessions: &[SessionInfo]) -> TuiSelection {
+    let items = chat_store::session_selection_items(sessions)
+        .into_iter()
+        .zip(sessions)
+        .map(|(item, session)| TuiSelectionItem {
+            command: item.command,
+            disabled_reason: None,
+            id: item.id,
+            keywords: vec![
+                session.directory.clone(),
+                session.title.clone(),
+                session.parent_id.clone().unwrap_or_default(),
+            ],
+            meta: Some(item.meta),
+            primary: item.primary,
+            secondary: Some(item.secondary),
+        })
+        .collect();
+    TuiSelection {
+        empty_message: RESUME_MENU_EMPTY.to_string(),
+        filterable: None,
+        help: Some(RESUME_MENU_HELP.to_string()),
+        items,
+        placement: Some(TuiSelectionPlacement::Composer),
+        prompt: RESUME_MENU_PROMPT.to_string(),
+        selected_index: None,
+        title: RESUME_MENU_TITLE.to_string(),
+    }
+}
+
+/// The `/resume` menu of `sessions` as `session` opens it: the first row selected, no filter,
+/// the session the screen shows marked.
+fn resume_menu_of(sessions: &[SessionInfo], session: &ChatSession) -> Option<ResumeMenu> {
+    create_selection_state(Some(resume_selection(sessions))).map(|state| ResumeMenu {
+        state,
+        current: session.session_id.clone(),
+    })
+}
+
+/// The `/resume` menu of `session`'s directory: its saved root sessions, newest first, at most
+/// [`RESUME_MENU_LIMIT`]. `Ok(None)` when the run saves nothing; `Err` is the store's text.
+pub fn resume_menu(session: &ChatSession) -> Result<Option<ResumeMenu>, String> {
+    let Some(store) = &session.store else {
+        return Ok(None);
+    };
+    let sessions = store.list_sessions(&session.working_directory, RESUME_MENU_LIMIT)?;
+    Ok(resume_menu_of(&sessions, session))
+}
+
+/// `/resume` without an argument, and `/continue` without one while the directory has two saved
+/// sessions or more (DEVIATION 1, see the module text): the answer [`RESUME_MENU_ANSWER`] goes
+/// into the transcript and the menu is returned for the screen to open (empty: its text `No saved
+/// sessions found for this directory.`). `None` for every other command and argument, when the
+/// run saves nothing, and when the list cannot be read: [`session_command`] then answers as
+/// before (`/resume <id>`, `/continue` with one session or none, the unsaved run's text, the
+/// store's error).
+pub fn resume_menu_command(
+    name: &str,
+    argument: &str,
+    chat: &mut Conversation,
+    session: &ChatSession,
+) -> Option<ResumeMenu> {
+    if !argument.is_empty() || !matches!(name, "/resume" | "/continue") {
+        return None;
+    }
+    let store = session.store.as_ref()?;
+    let sessions = store
+        .list_sessions(&session.working_directory, RESUME_MENU_LIMIT)
+        .ok()?;
+    if name == "/continue" && sessions.len() < 2 {
+        return None;
+    }
+    let menu = resume_menu_of(&sessions, session)?;
+    chat.notice(RESUME_MENU_ANSWER, false);
+    Some(menu)
+}
+
+/// What a key did to the open `/resume` menu ([`resume_menu_key`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ResumeMenuKey {
+    /// The status text: `Selection cancelled.`, `Selection filter cleared.`, `No matching item
+    /// to select.`, `Selected <name>.`.
+    pub status: Option<String>,
+    /// Enter chose a session: the command to run as if typed (`/resume <id>`).
+    pub command: Option<String>,
+}
+
+/// The keys of the open `/resume` menu (`handleSelectionKey`, `zc_tui::app_selection_keyboard`):
+/// Up and Down choose (the rows stop at both ends, the window follows past the fifth), a
+/// printable key filters, Backspace and Ctrl+U edit and clear the filter, Enter closes the menu
+/// and returns the chosen row's command (none while no row is left), Escape closes it and leaves
+/// the conversation as it was; every other key does nothing. `None` while no menu is open.
+pub fn resume_menu_key(ui: &mut Ui, key: &KeyEvent) -> Option<ResumeMenuKey> {
+    let ResumeMenu { state, current } = ui.resume_menu.take()?;
+    let mut open = Some(state);
+    let (mut status, mut command) = (None, None);
+    handle_selection_key(
+        &chat_approval::tui_key(key),
+        &mut open,
+        &mut |text| status = Some(text),
+        &mut |line| command = Some(line),
+    );
+    ui.resume_menu = open.map(|state| ResumeMenu { state, current });
+    Some(ResumeMenuKey { status, command })
 }
 
 /// The prefix of a subagent's child session id (`sess_subagent_<agentId>`,
@@ -2343,6 +2506,16 @@ pub fn open_screen(
             chat.notice(notice, false);
         }
     }
+    // DEVIATION 2 (see the module text): `--resume` without an id opens the menu over the new
+    // session's screen; Escape leaves that screen as it is.
+    let start_menu = if options.resume_menu {
+        resume_menu(&session).unwrap_or_else(|text| {
+            chat.notice(text, true);
+            None
+        })
+    } else {
+        None
+    };
     let ui = Ui {
         show_reasoning: options.thinking_shown,
         tools,
@@ -2353,6 +2526,7 @@ pub fn open_screen(
             config.home(),
         ),
         selection: selection_label(&options),
+        resume_menu: start_menu,
         ..Ui::default()
     };
     let list_models = options.endpoint.lists_models();
@@ -2627,7 +2801,9 @@ fn open_start_store(
             start.loaded = start_session(&store, options, cwd)?;
             start.store = Some(store);
         }
-        Err(reason) if options.resume.is_some() || options.continue_session => {
+        Err(reason)
+            if options.resume.is_some() || options.resume_menu || options.continue_session =>
+        {
             return Err(chat_store::open_failed_notice(&reason));
         }
         Err(reason) => start.notice = Some(chat_store::open_failed_notice(&reason)),
@@ -3253,6 +3429,25 @@ impl App {
             self.approval_key(&key);
             return Ok(Flow::Continue);
         }
+        // The `/resume` menu takes every key while it is open (app-keyboard.ts: after the
+        // approval panel, before everything else), unless a server's question hides it. Enter's
+        // command runs as if typed.
+        if self.session.mcp_questions().is_empty()
+            && let Some(outcome) = resume_menu_key(&mut self.ui, &key)
+        {
+            if let Some(status) = outcome.status {
+                self.flash(status);
+            }
+            if let Some(command) = outcome.command {
+                if records_slash_command(&command) {
+                    let session_id = self.session.session_id.clone();
+                    self.history
+                        .record(&session_id, &command, InputHistoryKind::SlashCommand);
+                }
+                return self.command(&command);
+            }
+            return Ok(Flow::Continue);
+        }
         // Shift+Tab cycles the permission mode, F5 toggles yolo (THE USER'S ORDER), also while
         // a workspace server's question is open (BRIEF-16: the next tick answers it when the
         // switch went into yolo or Unrestricted).
@@ -3702,6 +3897,15 @@ impl App {
         match name {
             "/quit" | "/exit" => return Ok(Flow::Quit),
             "/new" | "/clear" | "/resume" | "/continue" => {
+                // The user's order: `/resume` alone (and `/continue` alone with two sessions or
+                // more) opens the menu; Enter in it comes back here as `/resume <id>`.
+                if let Some(menu) =
+                    resume_menu_command(name, argument, &mut self.chat, &self.session)
+                {
+                    self.ui.resume_menu = Some(menu);
+                    self.follow_tail();
+                    return Ok(Flow::Continue);
+                }
                 session_command(
                     name,
                     argument,
@@ -4005,8 +4209,22 @@ mod tests {
         );
         let resumed = parse_args(&args(&["--resume", "x"]), none).unwrap();
         assert_eq!(resumed.resume.as_deref(), Some("x"));
-        assert!(!resumed.continue_session);
-        assert!(parse_args(&args(&["--resume"]), none).is_err());
+        assert!(!resumed.continue_session && !resumed.resume_menu);
+        // DEVIATION 2 (the coordinator's order): `--resume` without an id opens the menu at
+        // start (lanes/t3/resume_menu_probe.ts: the original refuses with `Option '--resume
+        // <value>' argument missing`); an option after it is not taken as the id.
+        let menu = parse_args(&args(&["--resume"]), none).unwrap();
+        assert!(menu.resume_menu && menu.resume.is_none());
+        let menu = parse_args(&args(&["--resume", "--yolo"]), none).unwrap();
+        assert!(menu.resume_menu && menu.resume.is_none() && menu.yolo);
+        assert_eq!(
+            parse_args(&args(&["--resume", "-c"]), none).unwrap_err(),
+            chat_store::RESUME_CONTINUE_CONFLICT
+        );
+        assert_eq!(
+            parse_args(&args(&["--resume", "--no-save"]), none).unwrap_err(),
+            RESUME_NEEDS_SAVE
+        );
         // Saving is on unless switched off (the screen's own switch).
         assert!(parse_args(&[], none).unwrap().save);
         assert!(!parse_args(&args(&["--no-save"]), none).unwrap().save);
@@ -4016,7 +4234,7 @@ mod tests {
             parse_args(&args(&["--resume", "x"]), off).unwrap_err(),
             RESUME_NEEDS_SAVE
         );
-        assert!(USAGE.contains("[--resume ID] [--continue|-c] [--no-save]"));
+        assert!(USAGE.contains("[--resume [ID]] [--continue|-c] [--no-save]"));
     }
 
     #[test]

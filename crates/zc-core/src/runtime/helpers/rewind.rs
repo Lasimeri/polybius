@@ -229,6 +229,602 @@ pub fn file_count_text(count: usize) -> String {
     format!("{count} file{}", if count == 1 { "" } else { "s" })
 }
 
+/// The original's helpers over the runtime's session events, messages and restore results
+/// (lane t13): the forms of `selectCheckpointForRewind`, `formatWorkspaceRewindNoticeBody`,
+/// `formatWorkspaceForkNoticeBody` and `formatUnavailableRewindResponse` that the runtime
+/// methods call, and the items the screen does not reach. The notice bodies go through the
+/// same `notice` core as the screen's. Named `rewind_on_runtime`, not `on_runtime`:
+/// `helpers/index.rs` glob-re-exports this file beside `helpers/compact.rs`, whose inner module
+/// is `on_runtime`, and two globs naming the same module are a hard error
+/// (`ambiguous_glob_reexports`).
+pub mod rewind_on_runtime {
+    use serde::Serialize;
+    use zc_contracts::compact::index::{CompactBoundaryPayload, parse_compact_boundary_payload};
+    use zc_contracts::errors::index::ContractsError;
+    use zc_contracts::events::session_events::{SessionEvent, SessionEventType};
+    use zc_contracts::interfaces::session_store_port::{MessagePart, MessageWithParts};
+    use zc_contracts::interfaces::shared::{MessageId, SessionId};
+    use zc_contracts::rewind::index::{
+        CheckpointCreatedPayload, RewindScope, RewindTargetEvaluation,
+        parse_checkpoint_created_payload,
+    };
+
+    use super::notice;
+    use crate::runtime::types::{
+        RuntimeError, WorkspaceFileRewindAction, WorkspaceRewindRestoredFile,
+    };
+
+    /// `RewindEvaluationItem`: the items `evaluateRewindTarget` walks (keys in the original's
+    /// order; the evaluation reads `id` and `compactBoundary` from the JSON form).
+    #[derive(Debug, Clone, PartialEq, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct RewindEvaluationItem {
+        /// `compactBoundary`.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub compact_boundary: Option<CompactBoundaryPayload>,
+        /// `id`.
+        pub id: String,
+    }
+
+    /// A thrown `parse...Payload` error as the runtime's error value (`ZodError` for a schema
+    /// rejection, `Error` otherwise).
+    pub fn contracts_error(error: ContractsError) -> RuntimeError {
+        match error {
+            ContractsError::Schema(error) => RuntimeError::named("ZodError", error.to_string()),
+            ContractsError::Failed(message) => RuntimeError::new(message),
+        }
+    }
+
+    fn workspace_checkpoints(
+        events: &[SessionEvent],
+    ) -> Result<Vec<CheckpointCreatedPayload>, RuntimeError> {
+        let mut checkpoints = Vec::new();
+        for event in events {
+            if event.type_ != SessionEventType::CheckpointCreated {
+                continue;
+            }
+            let checkpoint =
+                parse_checkpoint_created_payload(&event.payload).map_err(contracts_error)?;
+            if matches!(checkpoint.scope, RewindScope::Workspace | RewindScope::Both) {
+                checkpoints.push(checkpoint);
+            }
+        }
+        Ok(checkpoints)
+    }
+
+    /// `selectCheckpointForRewind(events, checkpointId?)`: the parsed checkpoint payloads go
+    /// through the screen's selection (an empty id counts as absent, as `if (checkpointId)`).
+    pub fn select_checkpoint_for_rewind(
+        events: &[SessionEvent],
+        checkpoint_id: Option<&str>,
+    ) -> Result<Option<CheckpointCreatedPayload>, RuntimeError> {
+        let checkpoints = workspace_checkpoints(events)?;
+        let checkpoint_id = checkpoint_id.filter(|id| !id.is_empty());
+        Ok(super::select_checkpoint_for_rewind(&checkpoints, checkpoint_id).cloned())
+    }
+
+    /// `selectCheckpointForMessage(events, targetMessageId)`.
+    pub fn select_checkpoint_for_message(
+        events: &[SessionEvent],
+        target_message_id: &MessageId,
+    ) -> Result<Option<CheckpointCreatedPayload>, RuntimeError> {
+        select_checkpoint_for_messages(events, std::slice::from_ref(target_message_id))
+    }
+
+    /// `selectCheckpointsForMessages(events, targetMessageIds)`.
+    pub fn select_checkpoints_for_messages(
+        events: &[SessionEvent],
+        target_message_ids: &[MessageId],
+    ) -> Result<Vec<CheckpointCreatedPayload>, RuntimeError> {
+        if target_message_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(workspace_checkpoints(events)?
+            .into_iter()
+            .filter(|checkpoint| {
+                target_message_ids
+                    .iter()
+                    .any(|target| checkpoint_matches_message(checkpoint, target))
+            })
+            .collect())
+    }
+
+    /// `selectCheckpointForMessages(events, targetMessageIds)`.
+    pub fn select_checkpoint_for_messages(
+        events: &[SessionEvent],
+        target_message_ids: &[MessageId],
+    ) -> Result<Option<CheckpointCreatedPayload>, RuntimeError> {
+        Ok(select_checkpoints_for_messages(events, target_message_ids)?.pop())
+    }
+
+    /// `activeSuffixMessageIdsForRewind(messages, targetMessageId)`.
+    pub fn active_suffix_message_ids_for_rewind(
+        messages: &[MessageWithParts],
+        target_message_id: &MessageId,
+    ) -> Vec<MessageId> {
+        match messages
+            .iter()
+            .position(|message| message.info.id() == target_message_id)
+        {
+            Some(index) => messages[index..]
+                .iter()
+                .map(|message| message.info.id().clone())
+                .collect(),
+            None => Vec::new(),
+        }
+    }
+
+    fn checkpoint_matches_message(
+        checkpoint: &CheckpointCreatedPayload,
+        target_message_id: &MessageId,
+    ) -> bool {
+        &checkpoint.message_id == target_message_id
+            || checkpoint.target_message_id.as_ref() == Some(target_message_id)
+            || checkpoint.tool_message_id.as_ref() == Some(target_message_id)
+    }
+
+    /// `previewTextFromMessage(message)`: the first non-synthetic text part (else the first
+    /// text part), whitespace runs collapsed, cut to 137 UTF-16 units plus `...` above 140.
+    pub fn preview_text_from_message(message: &MessageWithParts) -> Option<String> {
+        let text_part = message
+            .parts
+            .iter()
+            .find_map(|part| match part {
+                MessagePart::Text(text) if text.synthetic != Some(true) => Some(text),
+                _ => None,
+            })
+            .or_else(|| {
+                message.parts.iter().find_map(|part| match part {
+                    MessagePart::Text(text) => Some(text),
+                    _ => None,
+                })
+            })?;
+        let compact = text_part
+            .text
+            .split(char::is_whitespace)
+            .filter(|word| !word.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if compact.is_empty() {
+            return None;
+        }
+        let units: Vec<u16> = compact.encode_utf16().collect();
+        if units.len() > 140 {
+            Some(format!("{}...", String::from_utf16_lossy(&units[..137])))
+        } else {
+            Some(compact)
+        }
+    }
+
+    /// `buildMessageRewindEvaluationItems(messages)`: the compaction part's boundary (already
+    /// the parsed payload type in the store's message shape).
+    pub fn build_message_rewind_evaluation_items(
+        messages: &[MessageWithParts],
+    ) -> Vec<RewindEvaluationItem> {
+        messages
+            .iter()
+            .map(|message| {
+                let compact_boundary = message.parts.iter().find_map(|part| match part {
+                    MessagePart::Compaction(compaction) => compaction.compact_boundary.clone(),
+                    _ => None,
+                });
+                RewindEvaluationItem {
+                    compact_boundary,
+                    id: message.info.id().to_string(),
+                }
+            })
+            .collect()
+    }
+
+    /// `buildRewindEvaluationItems(events)`.
+    pub fn build_rewind_evaluation_items(
+        events: &[SessionEvent],
+    ) -> Result<Vec<RewindEvaluationItem>, RuntimeError> {
+        let mut items = Vec::new();
+        for event in events {
+            if event.type_ == SessionEventType::CheckpointCreated {
+                let checkpoint =
+                    parse_checkpoint_created_payload(&event.payload).map_err(contracts_error)?;
+                items.push(RewindEvaluationItem {
+                    compact_boundary: None,
+                    id: checkpoint
+                        .target_message_id
+                        .unwrap_or(checkpoint.message_id)
+                        .to_string(),
+                });
+                continue;
+            }
+            if event.type_ == SessionEventType::CompactBoundary {
+                let compact_boundary =
+                    parse_compact_boundary_payload(&event.payload).map_err(contracts_error)?;
+                items.push(RewindEvaluationItem {
+                    id: format!("compact_boundary:{}", compact_boundary.boundary_id),
+                    compact_boundary: Some(compact_boundary),
+                });
+            }
+        }
+        Ok(items)
+    }
+
+    fn restored_file_lines(files: &[WorkspaceRewindRestoredFile]) -> String {
+        files
+            .iter()
+            .map(|file| {
+                let action = match file.action {
+                    WorkspaceFileRewindAction::Restore => "restore",
+                    WorkspaceFileRewindAction::Delete => "delete",
+                };
+                format!("{action} {}", file.path)
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// `formatConversationRewindNoticeBody(options)`.
+    pub fn format_conversation_rewind_notice_body(
+        kept_message_count: u64,
+        preview: Option<&str>,
+        rewind_id: &str,
+        target_message_id: &MessageId,
+    ) -> String {
+        notice(&[
+            "Conversation rewind applied.".to_string(),
+            format!("rewindId: {rewind_id}"),
+            format!("targetMessageId: {target_message_id}"),
+            format!("keptMessageCount: {kept_message_count}"),
+            preview
+                .filter(|preview| !preview.is_empty())
+                .map(|preview| format!("rewoundPromptPreview: {preview}"))
+                .unwrap_or_default(),
+            "Continue from the conversation state before the target user message. Do not assume messages after that target happened in this active branch.".to_string(),
+        ])
+    }
+
+    /// `formatWorkspaceRewindNoticeBody(options)`.
+    pub fn format_workspace_rewind_notice_body(
+        checkpoint: &CheckpointCreatedPayload,
+        evaluation: &RewindTargetEvaluation,
+        restored_files: &[WorkspaceRewindRestoredFile],
+        rewind_id: &str,
+    ) -> String {
+        notice(&[
+            "Workspace rewind applied.".to_string(),
+            format!("rewindId: {rewind_id}"),
+            format!("checkpointId: {}", checkpoint.checkpoint_id),
+            format!("strategy: {}", evaluation.strategy.as_str()),
+            format!("restoredFiles: {}", restored_files.len()),
+            restored_file_lines(restored_files),
+            "Conversation history was not rewritten by this file restore.".to_string(),
+        ])
+    }
+
+    /// `formatWorkspaceForkNoticeBody(options)`.
+    pub fn format_workspace_fork_notice_body(
+        checkpoint: &CheckpointCreatedPayload,
+        parent_session_id: &SessionId,
+        restored_files: &[WorkspaceRewindRestoredFile],
+    ) -> String {
+        notice(&[
+            "This session was forked from a previous session checkpoint.".to_string(),
+            format!("parentSessionId: {parent_session_id}"),
+            format!("checkpointId: {}", checkpoint.checkpoint_id),
+            format!("targetMessageId: {}", checkpoint.message_id),
+            format!("restoredSnapshotRef: {}", checkpoint.snapshot_ref),
+            format!("restoredFiles: {}", restored_files.len()),
+            restored_file_lines(restored_files),
+            "Continue from this fork. Do not assume messages after the fork point happened in this session.".to_string(),
+        ])
+    }
+
+    /// `formatWorkspaceForkAtMessageNoticeBody(options)`.
+    pub fn format_workspace_fork_at_message_notice_body(
+        parent_session_id: &SessionId,
+        restored_files: &[WorkspaceRewindRestoredFile],
+        target_message_id: &MessageId,
+        undone_checkpoint_count: usize,
+    ) -> String {
+        notice(&[
+            "This session was forked from a previous session message.".to_string(),
+            format!("parentSessionId: {parent_session_id}"),
+            format!("targetMessageId: {target_message_id}"),
+            format!("undoneCheckpointCount: {undone_checkpoint_count}"),
+            format!("restoredFiles: {}", restored_files.len()),
+            restored_file_lines(restored_files),
+            "Workspace files changed after the fork point were restored to their state at the fork point.".to_string(),
+            "Continue from this fork. Do not assume messages after the fork point happened in this session.".to_string(),
+        ])
+    }
+
+    /// `formatConversationForkNoticeBody(options)`.
+    pub fn format_conversation_fork_notice_body(
+        parent_session_id: &SessionId,
+        target_message_id: &MessageId,
+    ) -> String {
+        notice(&[
+            "This session was forked from a previous session message.".to_string(),
+            format!("parentSessionId: {parent_session_id}"),
+            format!("targetMessageId: {target_message_id}"),
+            "No workspace checkpoint was restored for this fork.".to_string(),
+            "Continue from this fork. Do not assume messages after the fork point happened in this session.".to_string(),
+        ])
+    }
+
+    /// `formatUnavailableRewindResponse(reason, checkpointId?, targetMessageId?)`, every
+    /// reason of the original (empty ids count as absent, as the original's truthiness test).
+    pub fn format_unavailable_rewind_response(
+        reason: &str,
+        checkpoint_id: Option<&str>,
+        target_message_id: Option<&str>,
+    ) -> String {
+        let target = checkpoint_id
+            .filter(|id| !id.is_empty())
+            .map(|id| format!(" {id}"))
+            .unwrap_or_default();
+        let target_message_id = target_message_id.filter(|id| !id.is_empty());
+        let message_target = target_message_id
+            .map(|id| format!(" {id}"))
+            .unwrap_or_default();
+        match reason {
+            "no_checkpoint_available" => "No workspace checkpoint is available yet.".to_string(),
+            "target_checkpoint_not_found" => match target_message_id {
+                Some(_) => {
+                    format!("No workspace checkpoint was found for message{message_target}.")
+                }
+                None => format!("Checkpoint{target} was not found."),
+            },
+            "target_message_not_found" => {
+                format!(
+                    "Message{message_target} is not available in the active conversation branch."
+                )
+            }
+            "target_message_is_not_user_prompt" => {
+                format!("Message{message_target} is not a rewindable user prompt.")
+            }
+            "conversation_rewind_requires_session_store" => {
+                "Conversation rewind is unavailable because session storage is not configured."
+                    .to_string()
+            }
+            "artifact_store_not_configured" => {
+                "Workspace rewind is unavailable because artifact storage is not configured."
+                    .to_string()
+            }
+            "file_system_port_not_configured" => {
+                "Workspace rewind is unavailable because file-system access is not configured."
+                    .to_string()
+            }
+            "checkpoint_snapshot_unavailable" => format!(
+                "Checkpoint{target} cannot be restored because its snapshot artifact is unavailable."
+            ),
+            "target_covered_by_compact_requires_fork" => {
+                let shown = if message_target.is_empty() {
+                    &target
+                } else {
+                    &message_target
+                };
+                format!(
+                    "Message{shown} is covered by compact for conversation rewind; create a fork to rewind conversation history."
+                )
+            }
+            other => format!("Workspace rewind is unavailable: {other}."),
+        }
+    }
+
+    /// Expected values printed by lanes/t13/rewind_helpers_probe.ts (run 2026-12-08).
+    #[cfg(test)]
+    mod tests {
+        use serde_json::json;
+
+        use super::*;
+        use zc_contracts::rewind::index::{RewindStrategy, RewindTargetStatus};
+
+        fn event(type_: &str, payload: serde_json::Value) -> SessionEvent {
+            serde_json::from_value(json!({
+                "id": "evt", "sessionId": "ses", "type": type_,
+                "timestamp": "2026-01-01T00:00:00.000Z", "traceId": "tr",
+                "sequenceNumber": 0, "payload": payload,
+            }))
+            .expect("a session event")
+        }
+
+        fn checkpoint() -> CheckpointCreatedPayload {
+            serde_json::from_value(json!({ "checkpointId": "cp_1", "messageId": "msg_1",
+                "targetMessageId": "msg_0", "scope": "workspace", "snapshotRef": "artifact://snap" }))
+            .expect("a checkpoint")
+        }
+
+        fn events() -> Vec<SessionEvent> {
+            vec![
+                event(
+                    "checkpoint_created",
+                    serde_json::to_value(checkpoint()).unwrap(),
+                ),
+                event("turn_started", json!({})),
+                event(
+                    "checkpoint_created",
+                    json!({ "checkpointId": "cp_2", "messageId": "msg_2",
+                        "scope": "conversation", "snapshotRef": "s2" }),
+                ),
+            ]
+        }
+
+        fn restored() -> Vec<WorkspaceRewindRestoredFile> {
+            vec![
+                WorkspaceRewindRestoredFile {
+                    action: WorkspaceFileRewindAction::Restore,
+                    bytes_written: Some(3),
+                    path: "/w/a.txt".into(),
+                },
+                WorkspaceRewindRestoredFile {
+                    action: WorkspaceFileRewindAction::Delete,
+                    bytes_written: None,
+                    path: "/w/b.txt".into(),
+                },
+            ]
+        }
+
+        #[test]
+        fn unavailable_answers_equal_the_probe() {
+            let rows = [
+                (
+                    "no_checkpoint_available",
+                    "No workspace checkpoint is available yet.",
+                    "No workspace checkpoint is available yet.",
+                    "No workspace checkpoint is available yet.",
+                    "No workspace checkpoint is available yet.",
+                ),
+                (
+                    "target_checkpoint_not_found",
+                    "Checkpoint was not found.",
+                    "Checkpoint cp_1 was not found.",
+                    "No workspace checkpoint was found for message msg_9.",
+                    "No workspace checkpoint was found for message msg_9.",
+                ),
+                (
+                    "target_message_not_found",
+                    "Message is not available in the active conversation branch.",
+                    "Message is not available in the active conversation branch.",
+                    "Message msg_9 is not available in the active conversation branch.",
+                    "Message msg_9 is not available in the active conversation branch.",
+                ),
+                (
+                    "target_message_is_not_user_prompt",
+                    "Message is not a rewindable user prompt.",
+                    "Message is not a rewindable user prompt.",
+                    "Message msg_9 is not a rewindable user prompt.",
+                    "Message msg_9 is not a rewindable user prompt.",
+                ),
+                (
+                    "conversation_rewind_requires_session_store",
+                    "Conversation rewind is unavailable because session storage is not configured.",
+                    "Conversation rewind is unavailable because session storage is not configured.",
+                    "Conversation rewind is unavailable because session storage is not configured.",
+                    "Conversation rewind is unavailable because session storage is not configured.",
+                ),
+                (
+                    "artifact_store_not_configured",
+                    "Workspace rewind is unavailable because artifact storage is not configured.",
+                    "Workspace rewind is unavailable because artifact storage is not configured.",
+                    "Workspace rewind is unavailable because artifact storage is not configured.",
+                    "Workspace rewind is unavailable because artifact storage is not configured.",
+                ),
+                (
+                    "file_system_port_not_configured",
+                    "Workspace rewind is unavailable because file-system access is not configured.",
+                    "Workspace rewind is unavailable because file-system access is not configured.",
+                    "Workspace rewind is unavailable because file-system access is not configured.",
+                    "Workspace rewind is unavailable because file-system access is not configured.",
+                ),
+                (
+                    "checkpoint_snapshot_unavailable",
+                    "Checkpoint cannot be restored because its snapshot artifact is unavailable.",
+                    "Checkpoint cp_1 cannot be restored because its snapshot artifact is unavailable.",
+                    "Checkpoint cp_1 cannot be restored because its snapshot artifact is unavailable.",
+                    "Checkpoint cannot be restored because its snapshot artifact is unavailable.",
+                ),
+                (
+                    "target_covered_by_compact_requires_fork",
+                    "Message is covered by compact for conversation rewind; create a fork to rewind conversation history.",
+                    "Message cp_1 is covered by compact for conversation rewind; create a fork to rewind conversation history.",
+                    "Message msg_9 is covered by compact for conversation rewind; create a fork to rewind conversation history.",
+                    "Message msg_9 is covered by compact for conversation rewind; create a fork to rewind conversation history.",
+                ),
+                (
+                    "something_else",
+                    "Workspace rewind is unavailable: something_else.",
+                    "Workspace rewind is unavailable: something_else.",
+                    "Workspace rewind is unavailable: something_else.",
+                    "Workspace rewind is unavailable: something_else.",
+                ),
+            ];
+            for (reason, none, checkpoint, both, message) in rows {
+                assert_eq!(format_unavailable_rewind_response(reason, None, None), none);
+                assert_eq!(
+                    format_unavailable_rewind_response(reason, Some("cp_1"), None),
+                    checkpoint
+                );
+                assert_eq!(
+                    format_unavailable_rewind_response(reason, Some("cp_1"), Some("msg_9")),
+                    both
+                );
+                assert_eq!(
+                    format_unavailable_rewind_response(reason, None, Some("msg_9")),
+                    message
+                );
+            }
+        }
+
+        #[test]
+        fn notice_bodies_equal_the_probe() {
+            let evaluation = RewindTargetEvaluation {
+                allowed_scopes: Vec::new(),
+                compact_boundary: None,
+                compact_boundary_id: None,
+                reason: "r".into(),
+                strategy: RewindStrategy::ActiveChain,
+                target_status: RewindTargetStatus::ActiveChain,
+            };
+            let files = restored();
+            assert_eq!(
+                format_workspace_rewind_notice_body(&checkpoint(), &evaluation, &files, "rewind_x"),
+                "Workspace rewind applied.\nrewindId: rewind_x\ncheckpointId: cp_1\nstrategy: active_chain\nrestoredFiles: 2\nrestore /w/a.txt\ndelete /w/b.txt\nConversation history was not rewritten by this file restore."
+            );
+            assert_eq!(
+                format_workspace_fork_notice_body(&checkpoint(), &"ses_p".to_string(), &files),
+                "This session was forked from a previous session checkpoint.\nparentSessionId: ses_p\ncheckpointId: cp_1\ntargetMessageId: msg_1\nrestoredSnapshotRef: artifact://snap\nrestoredFiles: 2\nrestore /w/a.txt\ndelete /w/b.txt\nContinue from this fork. Do not assume messages after the fork point happened in this session."
+            );
+            assert_eq!(
+                format_workspace_fork_at_message_notice_body(
+                    &"ses_p".to_string(),
+                    &files,
+                    &"msg_3".to_string(),
+                    2
+                ),
+                "This session was forked from a previous session message.\nparentSessionId: ses_p\ntargetMessageId: msg_3\nundoneCheckpointCount: 2\nrestoredFiles: 2\nrestore /w/a.txt\ndelete /w/b.txt\nWorkspace files changed after the fork point were restored to their state at the fork point.\nContinue from this fork. Do not assume messages after the fork point happened in this session."
+            );
+            assert_eq!(
+                format_conversation_fork_notice_body(&"ses_p".to_string(), &"msg_3".to_string()),
+                "This session was forked from a previous session message.\nparentSessionId: ses_p\ntargetMessageId: msg_3\nNo workspace checkpoint was restored for this fork.\nContinue from this fork. Do not assume messages after the fork point happened in this session."
+            );
+            assert_eq!(
+                format_conversation_rewind_notice_body(
+                    4,
+                    Some("hi there"),
+                    "rewind_x",
+                    &"msg_3".to_string()
+                ),
+                "Conversation rewind applied.\nrewindId: rewind_x\ntargetMessageId: msg_3\nkeptMessageCount: 4\nrewoundPromptPreview: hi there\nContinue from the conversation state before the target user message. Do not assume messages after that target happened in this active branch."
+            );
+            assert_eq!(
+                format_conversation_rewind_notice_body(0, None, "rewind_x", &"msg_3".to_string()),
+                "Conversation rewind applied.\nrewindId: rewind_x\ntargetMessageId: msg_3\nkeptMessageCount: 0\nContinue from the conversation state before the target user message. Do not assume messages after that target happened in this active branch."
+            );
+        }
+
+        #[test]
+        fn selection_and_evaluation_items_equal_the_probe() {
+            let events = events();
+            let id = |selected: Option<CheckpointCreatedPayload>| selected.map(|c| c.checkpoint_id);
+            assert_eq!(
+                id(select_checkpoint_for_rewind(&events, None).unwrap()).as_deref(),
+                Some("cp_1")
+            );
+            assert_eq!(
+                id(select_checkpoint_for_rewind(&events, Some("cp_1")).unwrap()).as_deref(),
+                Some("cp_1")
+            );
+            assert_eq!(
+                id(select_checkpoint_for_rewind(&events, Some("cp_2")).unwrap()),
+                None
+            );
+            let items = build_rewind_evaluation_items(&events).unwrap();
+            assert_eq!(
+                serde_json::to_string(&items).unwrap(),
+                r#"[{"id":"msg_0"},{"id":"msg_2"}]"#
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

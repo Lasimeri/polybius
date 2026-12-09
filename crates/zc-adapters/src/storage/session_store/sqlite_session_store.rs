@@ -894,6 +894,10 @@ impl SqliteSessionStore {
 }
 
 impl SessionStorePort for SqliteSessionStore {
+    fn as_usage_store(&self) -> Option<&dyn UsageStorePort> {
+        Some(self)
+    }
+
     fn implements(&self, method: SessionStoreOptionalMethod) -> bool {
         let _ = method;
         true
@@ -3022,5 +3026,30 @@ mod round_trip_tests {
                 .expect("read")
                 .is_some()
         );
+    }
+}
+
+#[cfg(test)]
+mod usage_store_reach_tests {
+    use super::*;
+
+    /// The session store answers for its own usage store, as the original finds the four usage
+    /// methods on the same object.
+    #[test]
+    fn the_sqlite_session_store_is_reachable_as_its_usage_store() {
+        let path = reference_tests::scratch("usage-store-reach")
+            .join("cli")
+            .join("db")
+            .join("db.sqlite");
+        let store = SqliteSessionStore::open(
+            &SqliteSessionStoreOptions {
+                db_path: Some(path.to_string_lossy().into_owned()),
+                ..Default::default()
+            },
+            None,
+        )
+        .expect("the store opens");
+        let port: &dyn SessionStorePort = &store;
+        assert!(port.as_usage_store().is_some());
     }
 }

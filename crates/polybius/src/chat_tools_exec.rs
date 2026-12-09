@@ -177,6 +177,7 @@ pub fn entries_for(embedded_search_branch_enabled: bool) -> Vec<ToolEntry> {
         }
         if let Some(tracker) = runtime_task_ports(context).and_then(|ports| ports.tracker) {
             let call = ExecutableToolCall {
+                model_call_wrapper: None,
                 id: context.tool_call_id.clone(),
                 name: "Bash".to_string(),
                 input: input.clone(),

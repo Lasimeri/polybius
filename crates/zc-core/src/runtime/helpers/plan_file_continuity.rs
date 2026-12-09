@@ -3,9 +3,9 @@
 //! session can pick the plan up.
 //!
 //! Ported: [`resolve_approved_plan_file_path`], [`write_approved_plan_file`],
-//! [`format_plan_file_reference`]. Not ported: `readApprovedPlanFileReferenceEntry`, which turns
-//! the file into a `plan_file_reference` system reminder entry of the runtime's message history
-//! (`agent/message-history.ts`, not ported yet); nothing in the port reads the file back yet.
+//! [`format_plan_file_reference`], and (lane t5, thirteenth run)
+//! [`read_approved_plan_file_reference_entry`], which turns the file into a
+//! `plan_file_reference` system reminder entry (the caller is the runtime's compaction).
 
 use zc_contracts::errors::index::{
     CoreError, CoreErrorType, CreateCoreErrorOptions, create_core_error,
@@ -90,6 +90,56 @@ pub fn write_approved_plan_file(
             }
         })?;
     Ok(path)
+}
+
+/// `PLAN_FILE_REFERENCE_MAX_BYTES`.
+const PLAN_FILE_REFERENCE_MAX_BYTES: i64 =
+    zc_contracts::tools::plan_mode::PLAN_MODE_MAX_PLAN_CHARS as i64 * 4 + 1024;
+
+/// `readApprovedPlanFileReferenceEntry(input)`: the approved plan file of the session as a
+/// `plan_file_reference` system reminder entry; `None` when the file does not exist or holds only
+/// whitespace. Any other failure is the error (the original throws it).
+pub fn read_approved_plan_file_reference_entry(
+    file_system_port: &dyn FileSystemPort,
+    session_id: &str,
+    trace_context: Option<TraceContext>,
+    workspace_root: &str,
+    cancel: &CancelToken,
+) -> Result<Option<crate::agent::message_history::RuntimeMessageEntry>, PlanFileError> {
+    let path = resolve_approved_plan_file_path(session_id, workspace_root)
+        .map_err(PlanFileError::Invalid)?;
+    let content = match file_system_port.read_text_file(
+        &zc_contracts::interfaces::file_system_port::FileSystemReadTextRequest {
+            path: path.clone(),
+            encoding: None,
+            max_bytes: Some(PLAN_FILE_REFERENCE_MAX_BYTES),
+            trace: trace_context,
+        },
+        &FileSystemOperationOptions::default(),
+        cancel,
+    ) {
+        Ok(read) => read.content,
+        Err(error) if error.code == FileSystemErrorCode::NotFound => return Ok(None),
+        Err(error) if error.code == FileSystemErrorCode::Cancelled => {
+            return Err(PlanFileError::Cancelled);
+        }
+        Err(error) => return Err(PlanFileError::FileSystem(error.message)),
+    };
+
+    if content
+        .trim_matches(zc_json::number::is_js_whitespace)
+        .is_empty()
+    {
+        return Ok(None);
+    }
+    Ok(Some(
+        crate::agent::message_history::RuntimeMessageEntry::Attachment(
+            crate::agent::message_history::system_reminder_attachment_entry(
+                crate::system_reminder::source::SystemReminderSource::PlanFileReference,
+                format_plan_file_reference(&content, &path),
+            ),
+        ),
+    ))
 }
 
 /// The reminder text that names the plan file and repeats the plan.

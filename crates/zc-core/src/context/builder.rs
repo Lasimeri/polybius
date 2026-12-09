@@ -5,6 +5,8 @@
 //! and the meta user bodies (skill listing, context prefix). An OpenAI-compatible adapter joins
 //! the leading system messages with no separator; every later block brings its own left margin.
 
+use std::sync::Arc;
+
 use zc_contracts::model::index::{
     ModelCacheControl, ModelCacheControlType, ModelInputMessage, ModelMessageContent,
     ModelMessageRole,
@@ -33,6 +35,7 @@ use crate::context::types::{
     EnvInfo, PresentationSurface,
 };
 use crate::memory::project_memory_retrieval_branch::ACTIVE_PROJECT_MEMORY_RETRIEVAL_BRANCH;
+use crate::tool::registry::ToolRegistry;
 
 const EPHEMERAL_CACHE_CONTROL: ModelCacheControl = ModelCacheControl {
     type_: ModelCacheControlType::Ephemeral,
@@ -84,6 +87,12 @@ impl ContextBuilder {
             config,
             custom_sections: Vec::new(),
         }
+    }
+
+    /// `setToolRegistry`: kept as a compatible entry point. Tool descriptions travel in the model
+    /// request's `tools` field and are no longer mirrored into the system prompt.
+    pub fn set_tool_registry(&mut self, _registry: Arc<dyn ToolRegistry>) -> &mut Self {
+        self
     }
 
     /// Replaces the environment facts.

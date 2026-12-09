@@ -191,6 +191,10 @@ mod tests {
             duration_ms: 1,
             started_at: 0,
             completed_at: 0,
+            display: None,
+            read_file_state_metadata: None,
+            serialization: None,
+            performance: None,
         }
     }
 
@@ -314,6 +318,7 @@ mod tests {
                 type_: "Error".to_string(),
                 message: message.to_string(),
                 reason_source: None,
+                stack: None,
             });
             result
         };

@@ -612,10 +612,28 @@ mod tests {
         WorkspaceHookTrustStoreState, WorkspaceHookTrustStoreStatus,
     };
 
+    use zc_contracts::events::session_events::{SessionEvent, SessionEventType};
+    use zc_contracts::hooks::HookInput;
+    use zc_contracts::interfaces::execution_port::{
+        ExecutionCommand, ExecutionPort, ExecutionRequest, ExecutionResult, ExecutionRunOptions,
+    };
+    use zc_contracts::interfaces::session_port::PortError;
+
+    use super::super::configured_runner::create_configured_hook_runner;
+    use super::super::types::{
+        ConfiguredHookRunnerOptions, HookEmitEvent, HookRunOptions, HookRunner,
+    };
+    use crate::runtime::types::RuntimeError;
+
     // Ported from tests/workspace-hook-runtime-admission.test.ts: the cases that drive the
-    // admission itself. The cases that run hooks through the configured runner wait for
-    // hooks/configured_runner.rs; "evaluateSnapshot throws during activate" mocks the
-    // coordinator with vi.spyOn, which has no seam here.
+    // admission itself, and the two configured-runner cases whose project hook is blocked
+    // before its callback. The configured-runner cases that run a hook ("only the exact
+    // persistent digest runs", "revoke and policy hot deny", "mixed-source lifecycle order",
+    // "toggle rebuild", "initially disabled declaration", "rewritten declaration", the
+    // SessionStart guard cases) are not ported: the configured callback writes its stdin
+    // transcript under the system temporary directory, which tests here must not touch.
+    // "evaluateSnapshot throws during activate" mocks the coordinator with vi.spyOn, which has
+    // no seam here.
 
     const WORKSPACE: &str = "local:/workspace";
     const DIGEST_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -761,6 +779,156 @@ mod tests {
             reason_code,
             skip_lifecycle: None,
         }
+    }
+
+    /// `completedExecutionPort(onRun)`: records the command of every run. The cases ported
+    /// here never reach it; the cases that do run a hook are not ported, because the
+    /// configured callback writes its stdin transcript under the system temporary directory.
+    #[derive(Default)]
+    struct RecordingExecution {
+        commands: Mutex<Vec<String>>,
+    }
+
+    impl ExecutionPort for RecordingExecution {
+        fn run(
+            &self,
+            request: &ExecutionRequest,
+            _options: &ExecutionRunOptions,
+            _cancel: &CancelToken,
+        ) -> Result<ExecutionResult, PortError> {
+            let command = match &request.command {
+                ExecutionCommand::Shell { command, .. } => command.clone(),
+                ExecutionCommand::Argv { file, .. } => file.clone(),
+            };
+            self.commands
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(command);
+            Err(PortError::failed("a blocked hook never runs"))
+        }
+    }
+
+    /// The admission, the runner, the recorded events and the execution port of
+    /// [`configured_runner`].
+    type ConfiguredRunnerFixture = (
+        Arc<WorkspaceHookRuntimeAdmission>,
+        Arc<dyn HookRunner>,
+        Arc<Mutex<Vec<SessionEvent>>>,
+        Arc<RecordingExecution>,
+    );
+
+    /// `configuredRunner({ coordinator, hookSnapshot, events, commands })`.
+    fn configured_runner(
+        coordinator: Arc<WorkspaceHookTrustCoordinator>,
+        hook_snapshot: WorkspaceHookBundleSnapshot,
+    ) -> ConfiguredRunnerFixture {
+        let admission = Arc::new(create_workspace_hook_runtime_admission(
+            WorkspaceHookRuntimeAdmissionOptions {
+                coordinator,
+                enabled: None,
+                logger: None,
+                ready: resolved(),
+                on_admission_state_changed: None,
+                snapshot: hook_snapshot.clone(),
+            },
+        ));
+        let events: Arc<Mutex<Vec<SessionEvent>>> = Arc::default();
+        let sink = events.clone();
+        let emit: HookEmitEvent = Arc::new(move |event| {
+            sink.lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(event);
+            Ok(())
+        });
+        let execution = Arc::new(RecordingExecution::default());
+        let runner = create_configured_hook_runner(&ConfiguredHookRunnerOptions {
+            config: serde_json::from_value(json!({
+                "enabled": true, "events": {}, "maxOutputBytes": 32768, "timeoutMs": 60000
+            }))
+            .expect("the configuration parses"),
+            emit_event: Some(emit),
+            execution_port: execution.clone(),
+            get_working_directory: Arc::new(|| "/workspace".to_string()),
+            logger: None,
+            workspace_hook_admission: Some(admission.clone()),
+            workspace_hook_snapshot: Some(hook_snapshot),
+        })
+        .expect("expected configured runner");
+        (admission, runner, events, execution)
+    }
+
+    fn session_start_input() -> HookInput {
+        serde_json::from_value(json!({
+            "cwd": "/workspace", "hookEventName": "SessionStart", "mode": "build",
+            "sessionId": "session-1", "source": "startup",
+            "timestamp": "2026-08-06T00:00:00.000Z", "traceId": "trace-1"
+        }))
+        .expect("the input parses")
+    }
+
+    fn run_startup(
+        admission: &WorkspaceHookRuntimeAdmission,
+        runner: &Arc<dyn HookRunner>,
+    ) -> Result<(), RuntimeError> {
+        admission
+            .activate(WorkspaceHookActivationSource::Startup, None)
+            .map_err(RuntimeError::Cancelled)?;
+        runner
+            .run(
+                &session_start_input(),
+                Some(HookRunOptions {
+                    match_value: Some("startup".to_string()),
+                    ..HookRunOptions::default()
+                }),
+            )
+            .map(|_| ())
+    }
+
+    #[test]
+    fn an_untrusted_startup_project_hook_is_blocked_before_hook_run_started_and_the_port() {
+        let (admission, runner, events, execution) =
+            configured_runner(create_coordinator(false), snapshot(None));
+        run_startup(&admission, &runner).expect("the run succeeds");
+        assert!(
+            execution
+                .commands
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty()
+        );
+        let events = events
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let types: Vec<SessionEventType> = events.iter().map(|event| event.type_).collect();
+        assert_eq!(types, vec![SessionEventType::HookRunBlocked]);
+        let payload = &events[0].payload;
+        assert_eq!(payload["descriptor"]["sourceKind"], json!("project"));
+        assert_eq!(payload["descriptor"]["clientVisible"], json!(true));
+        assert_eq!(payload["errorCode"], json!("workspace_hooks_pending_trust"));
+        assert_eq!(payload["outcome"], json!("blocked"));
+    }
+
+    #[test]
+    fn a_blocked_async_project_hook_starts_no_callback() {
+        let mut hook_snapshot = snapshot(None);
+        hook_snapshot.hooks[0].async_ = Some(true);
+        let (admission, runner, events, execution) =
+            configured_runner(create_coordinator(false), hook_snapshot);
+        run_startup(&admission, &runner).expect("the run succeeds");
+        assert!(
+            execution
+                .commands
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty()
+        );
+        let types: Vec<SessionEventType> = events
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .map(|event| event.type_)
+            .collect();
+        assert_eq!(types, vec![SessionEventType::HookRunBlocked]);
     }
 
     #[test]

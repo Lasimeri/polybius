@@ -3297,6 +3297,8 @@ pub enum SessionStoreOptionalMethod {
     FinishTargetRun,
     /// `recoverInterruptedTargetRun`.
     RecoverInterruptedTargetRun,
+    /// `readTarget`: the stable fork boundary tests for it before it reads the goal.
+    ReadTarget,
 }
 
 fn unsupported<T>(method: &'static str) -> Result<T, PortError> {
@@ -3606,6 +3608,12 @@ pub trait SessionStorePort: Send + Sync {
     ) -> Result<(), PortError>;
     /// Clears the pending revert.
     fn clear_revert(&self, session_id: &SessionId) -> Result<(), PortError>;
+    /// The usage store this session store also is, when it is one. The original duck-types
+    /// `runtime.sessionStore` as a `UsageStorePort` (`recordModelUsage && upsertTurnUsage &&
+    /// upsertToolUsage && pruneUsage`); a store without those four methods answers `None`.
+    fn as_usage_store(&self) -> Option<&dyn UsageStorePort> {
+        None
+    }
 }
 
 #[cfg(test)]

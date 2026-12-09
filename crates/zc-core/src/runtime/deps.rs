@@ -7,20 +7,18 @@
 //! [`join`], [`resolve_path`]); the contracts' items are re-exported from the contracts'
 //! barrel (`zc_contracts::*`).
 //!
-//! Not re-exported yet (the source file is not ported; the owner is named): from agent/
-//! (lane t3) `ToolCall`, `TurnAttachment`, `TurnState`, `activeSessionMessages`,
-//! `hydrateMessageHistoryFromSession`, `SessionHistoryHydrationResult`,
-//! `countContextPrefixMessages`, `MessageHistoryImpl`, `MessageHistory`, `TurnMachineImpl`;
-//! from hooks/ (lane t3) `createConfiguredHookRunner`, `createInMemoryHookRunner`,
-//! `createSessionMailboxHookRegistrations`, `HookRunner`, `HookRunResult`; from tool/ (lane
-//! t3) `ToolDependency`, `ToolSchedule`, `defaultScheduler`, `ToolScheduler`,
-//! `createToolExecutor`, `createToolRegistry`, `registerBuiltInTools`, `ToolExecutor`,
-//! `ToolRegistry`; from permission/broker.ts (lane t3) `createDenyPermissionBroker`; from
-//! context/index.ts (lane t3) `createContextBuilder`, `estimateTokens`,
-//! `ContextBuilderConfig`; from compact/microcompact.ts (not ported, see compact/index.rs)
-//! `maybeLocalMicrocompactMessages`, `buildDefaultMicrocompactThreshold`,
-//! `LocalMicrocompactPolicyConfig`; from subagent/index.ts (lane t3) the subagent barrel.
-//! Request R-T5-1 in lanes/t5/REQUESTS.md.
+//! The re-exports from the barrels of core (`hooks/index`, `tool/index`, `context/index`,
+//! `subagent/index`) name the file that defines the item, since those barrels are still
+//! skeletons; the item is the same.
+//!
+//! Not re-exported yet (the source item does not exist yet; the owner is named):
+//! `createConfiguredHookRunner`,
+//! `createInMemoryHookRunner` (hooks/configured_runner.rs, hooks/runner.rs, lane t7);
+//! `createToolExecutor` (tool/executor/impl_.rs, lane t7), `registerBuiltInTools`
+//! (tool/index.rs); `maybeLocalMicrocompactMessages`, `buildDefaultMicrocompactThreshold`,
+//! `LocalMicrocompactPolicyConfig` (compact/microcompact.rs, not ported, see
+//! compact/index.rs); `createExploreSubagentPort`, `ExploreSubagentRuntimeRequest`
+//! (subagent/index.ts barrel, not ported); `registerMcpTools` (mcp/index.rs).
 //!
 //! Not re-exported by rule: `getCurrentTraceContext`, `getCurrentModelInvocationContext`,
 //! `runWithContextAsync`, `runWithModelInvocationContext` (`AsyncLocalStorage`, which
@@ -180,6 +178,37 @@ pub fn trace_context_to_log_context(context: &TraceContext) -> LogContext {
     log_context
 }
 
+/// `{ ...traceContextToLogContext(traceContext), ...fields }`: the log context every runtime
+/// file builds, the trace's keys first and `fields` (a JSON object) over them. Known keys
+/// (`event`, `module`, `status`, `durationMs`, ...) land in their typed fields, the rest in
+/// `extra` in the object's order. A field whose value does not fit its typed field (a status
+/// outside the contracts' set) leaves the trace's context without the fields. Rust addition:
+/// the object spread has no Rust counterpart.
+pub fn trace_log_context(trace_context: &TraceContext, fields: Value) -> LogContext {
+    let base = trace_context_to_log_context(trace_context);
+    let mut merged = match serde_json::to_value(&base) {
+        Ok(Value::Object(map)) => map,
+        _ => serde_json::Map::new(),
+    };
+    if let Value::Object(fields) = fields {
+        for (key, value) in fields {
+            merged.insert(key, value);
+        }
+    }
+    serde_json::from_value(Value::Object(merged)).unwrap_or(base)
+}
+
+/// `getCurrentTraceContext()` (re-exported by deps.ts from the contracts' tracer): the trace
+/// context of the running continuation. The contracts' port does not carry the
+/// `AsyncLocalStorage` (zc-contracts `tracing/tracer.rs` header, lane q3 decision C1: the
+/// context is an explicit parameter, and a thread-local would not follow work onto the
+/// threads tool calls run on). No continuation ever has a stored context, so the answer is
+/// the original's answer outside every `runWithContext`: absent. Every reader falls back
+/// (`getCurrentTraceContext() ?? runtime.rootTraceContext`), as in the original.
+pub fn get_current_trace_context() -> Option<TraceContext> {
+    None
+}
+
 pub use zc_contracts::{
     COMPLETED_TOOL_PART_METADATA_SCHEMA_VERSION, CompactPhase, CompactReason,
     CompactTimelineDisplay, CompactTimelineStatus, CompactTrigger, CoreErrorType, EventReducer,
@@ -243,9 +272,17 @@ pub use zc_contracts::{
     WorkflowLaunchMeta, WorkflowPort, WorkflowSubmitPort, WorkspaceCheckpointArtifact,
 };
 
+pub use crate::agent::message_history::{
+    MessageHistory, MessageHistoryImpl, count_context_prefix_messages,
+};
 pub use crate::agent::read_file_state_hydrator::{
     ReadFileStateHydrationResult, hydrate_read_file_state as hydrate_read_file_state_from_session,
 };
+pub use crate::agent::session_history_hydrator::{
+    SessionHistoryHydrationResult, active_session_messages, hydrate_message_history_from_session,
+};
+pub use crate::agent::turn_machine::TurnMachineImpl;
+pub use crate::agent::turn_state::{ToolCall, TurnAttachment, TurnState};
 pub use crate::compact::index::{
     AutoCompactPolicyConfig, AutoCompactTokenOverride, COMPACT_PROMPT_TOO_LONG_RETRY_MARKER,
     COMPACT_PROMPT_TOO_LONG_USER_MESSAGE, DEFAULT_COMPACT_CONTEXT_WINDOW,
@@ -256,12 +293,36 @@ pub use crate::compact::index::{
     should_auto_compact,
 };
 pub use crate::context::builder::ContextBuilder;
+pub use crate::context::builder::create_context_builder;
+pub use crate::context::types::ContextBuilderConfig;
 pub use crate::context::types::{ContextBuildResult, OutputStylePromptConfig};
+pub use crate::context::utils::estimate_tokens;
+pub use crate::hooks::session_mailbox::create_session_mailbox_hook_registrations;
+pub use crate::hooks::types::{HookRunResult, HookRunner};
+pub use crate::permission::broker::create_deny_permission_broker;
 pub use crate::permission::service::{PermissionService, default_permission_config};
+pub use crate::subagent::context_builder::create_subagent_context_builder;
+pub use crate::subagent::explore::{
+    EXPLORE_AGENT_TYPE, build_explore_agent_prompt, build_explore_system_prompt,
+};
+pub use crate::subagent::explore_tools::{
+    EXPLORE_AGENT_ALLOWED_TOOLS, build_explore_allowed_tools,
+};
+pub use crate::subagent::general_purpose::{
+    GENERAL_PURPOSE_AGENT_TYPE, build_general_purpose_system_prompt,
+};
+pub use crate::subagent::profile::DEFAULT_SUBAGENT_TYPE;
+pub use crate::tool::executor::types::ToolExecutor;
+pub use crate::tool::registry::ToolRegistry;
+pub use crate::tool::registry::create_tool_registry;
+pub use crate::tool::scheduler::{
+    ToolDependency, ToolSchedule, ToolScheduler, default_tool_scheduler as default_scheduler,
+};
 pub use crate::tool::types::{
     ExecutableToolCall, ReadFileStateEntry, ReadFileStateMap, ToolExecutionResult,
 };
 pub use zc_contracts::{EnvInfo, ProjectContext, UserInstructionsOptions};
+pub use zc_shared::subagent_profile::AgentProfile;
 
 #[cfg(test)]
 mod tests {

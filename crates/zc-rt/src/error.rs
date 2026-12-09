@@ -16,6 +16,14 @@ pub enum CancelReason {
     Superseded,
     /// Any other reason, with the text the TypeScript code would have used.
     Other(String),
+    /// An external fault error given as the abort reason: the original aborts a turn with
+    /// `createExternalTurnFaultError(code, message)` as `AbortSignal.reason`.
+    Fault {
+        /// `error.code`.
+        code: String,
+        /// `error.message`.
+        message: String,
+    },
 }
 
 impl fmt::Display for CancelReason {
@@ -26,6 +34,7 @@ impl fmt::Display for CancelReason {
             CancelReason::Shutdown => f.write_str("shutting down"),
             CancelReason::Superseded => f.write_str("superseded"),
             CancelReason::Other(text) => f.write_str(text),
+            CancelReason::Fault { message, .. } => f.write_str(message),
         }
     }
 }
@@ -77,5 +86,34 @@ impl std::error::Error for RtError {
 impl From<std::io::Error> for RtError {
     fn from(err: std::io::Error) -> Self {
         RtError::Io(err)
+    }
+}
+
+#[cfg(test)]
+mod fault_reason_tests {
+    use super::*;
+
+    /// A fault reason reads as the fault's message and keeps its code apart from every other
+    /// reason.
+    #[test]
+    fn a_fault_reason_reads_as_its_message_and_keeps_its_code() {
+        let reason = CancelReason::Fault {
+            code: String::from("host_gone"),
+            message: String::from("the host stopped the turn"),
+        };
+        assert_eq!(reason.to_string(), "the host stopped the turn");
+        assert_ne!(
+            reason,
+            CancelReason::Other(String::from("the host stopped the turn"))
+        );
+        let CancelReason::Fault { code, .. } = &reason else {
+            panic!("not a fault");
+        };
+        assert_eq!(code, "host_gone");
+        assert!(RtError::Cancelled(reason.clone()).is_cancelled());
+        assert_eq!(
+            RtError::Cancelled(reason).to_string(),
+            "cancelled: the host stopped the turn"
+        );
     }
 }

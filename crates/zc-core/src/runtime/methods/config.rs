@@ -412,6 +412,388 @@ pub fn get_pending_permission_requests<B: PermissionBrokerView + ?Sized>(
     Ok(broker.list_pending_requests().unwrap_or_default())
 }
 
+/// The original's functions of config.ts over the runtime (`this` is `runtime: &AgentRuntime`),
+/// lane t5, seventh run. They live in this inner module because the screen's cores above hold
+/// the same names (`get_mode`, `get_plan_enabled`, `get_tools`, ...) with other signatures that
+/// stay as they are; a caller inside the runtime writes
+/// `crate::runtime::methods::config::on_runtime::get_plan_enabled(runtime)`. Where a core above
+/// holds the logic, the function here reads the fields under one lock and calls it. Every
+/// signature is the one of the trait method of the same name (internal_methods.rs).
+pub mod on_runtime {
+    use std::sync::Arc;
+
+    use zc_contracts::interfaces::session_port::{
+        CollaborationMode, SessionEventSink, SessionEventStorePort, SessionProjection,
+    };
+    use zc_contracts::interfaces::shared::{ProjectId, SessionId};
+    use zc_shared::model_selection::ModelSelection;
+
+    use super::RuntimeConfigFields;
+    use crate::runtime::agent_runtime::AgentRuntime;
+    use crate::runtime::helpers::project::project_id_from_directory;
+    use crate::runtime::internal_methods::Unsubscribe;
+    use crate::runtime::methods::message_persistence::rebuild_projection;
+    use crate::runtime::model_selection::clone_model_selection;
+    use crate::runtime::types::{ActiveTurnInfo, RuntimeError};
+    use crate::tool::executor::types::ToolExecutor;
+    use crate::tool::registry::ToolRegistry;
+    use crate::tool::search::exposure::ResolvedToolSearchModeName;
+
+    /// The config fields the screen's cores read, taken from the runtime's config.
+    fn config_fields(runtime: &AgentRuntime) -> RuntimeConfigFields {
+        let internal = runtime.lock();
+        RuntimeConfigFields {
+            mode: internal.config.mode.and_then(|mode| {
+                serde_json::to_value(mode)
+                    .ok()
+                    .and_then(|mode| mode.as_str().map(str::to_string))
+            }),
+            plan_enabled: internal.config.plan_enabled,
+            language: None,
+            output_style: None,
+        }
+    }
+
+    /// `getMode()`: `this.config.mode ?? "build"`.
+    pub fn get_mode(runtime: &AgentRuntime) -> CollaborationMode {
+        runtime
+            .lock()
+            .config
+            .mode
+            .unwrap_or(CollaborationMode::Build)
+    }
+
+    /// `getPlanEnabled()`: `resolveExecutionState(this.config).planEnabled`.
+    pub fn get_plan_enabled(runtime: &AgentRuntime) -> bool {
+        super::get_plan_enabled(&config_fields(runtime))
+    }
+
+    /// `getSessionModelSelection()`: a clone of the stored selection.
+    pub fn get_session_model_selection(runtime: &AgentRuntime) -> Option<ModelSelection> {
+        runtime
+            .lock()
+            .session_model_selection
+            .as_ref()
+            .map(clone_model_selection)
+    }
+
+    /// `setSessionModelSelection(selection)`: a resume or a configuration refresh may clear a
+    /// stale selection; an unbound session must not borrow the default model, and the active
+    /// model of a running turn is not touched.
+    pub fn set_session_model_selection(runtime: &AgentRuntime, selection: Option<ModelSelection>) {
+        runtime.lock().session_model_selection = selection.as_ref().map(clone_model_selection);
+    }
+
+    /// `getProjectId()`: a `cd` of Bash changes the execution cwd, but the project identity must
+    /// not drift with it.
+    pub fn get_project_id(runtime: &AgentRuntime) -> ProjectId {
+        let workspace_root = runtime.lock().workspace_root.clone();
+        project_id_from_directory(&workspace_root)
+    }
+
+    /// `setWorkingDirectory(cwd)`: the persisted Bash cwd affects only this runtime's session,
+    /// never the workspace identity.
+    pub fn set_working_directory(runtime: &AgentRuntime, cwd: &str) {
+        runtime.lock().working_directory = cwd.to_string();
+    }
+
+    /// `getActiveTurnInfo()`.
+    pub fn get_active_turn_info(runtime: &AgentRuntime) -> Option<ActiveTurnInfo> {
+        let internal = runtime.lock();
+        let active_turn = internal.active_turn.as_ref()?;
+        Some(ActiveTurnInfo {
+            kind: active_turn.kind,
+            input_id: active_turn.input_id.clone(),
+            queue_length: active_turn.pending_inputs.len(),
+            steerable: active_turn.steerable,
+            turn_id: active_turn.turn_id.clone(),
+        })
+    }
+
+    /// `invalidateToolCache()`.
+    pub fn invalidate_tool_cache(runtime: &AgentRuntime) {
+        runtime.lock().cached_tools = None;
+    }
+
+    /// The runtime as the screen's [`super::RuntimeToolsHost`]: `cachedTools` is copied out and
+    /// written back after the core ran, every callee locks on its own (rule 4: no lock across
+    /// a call of another runtime function such as the embedded-search filter).
+    struct RuntimeTools<'a> {
+        runtime: &'a AgentRuntime,
+        registry: Arc<dyn ToolRegistry>,
+        tool_search_mode: Option<zc_contracts::tools::tool_search::ToolSearchMode>,
+        cached: Option<Vec<crate::runtime::deps::ModelToolContract>>,
+    }
+
+    impl super::RuntimeToolsHost for RuntimeTools<'_> {
+        type Model = Arc<dyn zc_contracts::model::model::Model>;
+        type Tool = crate::runtime::deps::ModelToolContract;
+        fn tool_name(tool: &Self::Tool) -> &str {
+            &tool.name
+        }
+        fn cached_tools(&mut self) -> &mut Option<Vec<Self::Tool>> {
+            &mut self.cached
+        }
+        fn registry_contracts(&mut self) -> Vec<Self::Tool> {
+            self.registry.to_contracts()
+        }
+        fn filter_embedded_search_visible_tools(&self, tools: Vec<Self::Tool>) -> Vec<Self::Tool> {
+            crate::runtime::methods::embedded_search_branch::filter_embedded_search_runtime_visible_tools(
+                self.runtime,
+                tools,
+            )
+        }
+        fn tool_search_mode(&self, model: &Self::Model) -> Result<String, String> {
+            crate::tool::search::exposure::resolve_tool_search_mode(
+                model.as_ref(),
+                self.tool_search_mode,
+            )
+            .map(|mode| mode.as_str().to_string())
+            .map_err(|error| error.to_string())
+        }
+        fn supports_native_web_search(&self, model: &Self::Model) -> bool {
+            model.properties().supports_native_web_search
+        }
+        fn project_tool(&self, tool: &Self::Tool, model: Option<&Self::Model>) -> Self::Tool {
+            crate::tool::model_contract::project_tool_model_contract(
+                tool.clone(),
+                self.registry.get(&tool.name).as_deref(),
+                &crate::tool::types::ToolExecutionModelContext {
+                    supports_pdf: model
+                        .is_some_and(|model| model.properties().input_format.supports_pdf),
+                },
+            )
+        }
+    }
+
+    /// `getTools(model?)`. The original throws what `resolveToolSearchMode` throws; the error
+    /// is that `Error`'s message (the trait method of internal_methods.rs answers a plain list:
+    /// listed in lanes/t5/STATUS.md as a signature mismatch for methods/index.rs).
+    pub fn get_tools(
+        runtime: &AgentRuntime,
+        model: Option<&Arc<dyn zc_contracts::model::model::Model>>,
+    ) -> Result<Vec<crate::runtime::deps::ModelToolContract>, RuntimeError> {
+        let mut host = {
+            let internal = runtime.lock();
+            RuntimeTools {
+                runtime,
+                registry: internal.registry.clone(),
+                tool_search_mode: internal
+                    .config
+                    .tool_search
+                    .as_ref()
+                    .and_then(|search| search.mode),
+                cached: internal.cached_tools.clone(),
+            }
+        };
+        let result = super::get_tools(&mut host, model);
+        runtime.lock().cached_tools = host.cached;
+        result.map_err(RuntimeError::new)
+    }
+
+    /// `getToolRegistry()`.
+    pub fn get_tool_registry(runtime: &AgentRuntime) -> Arc<dyn ToolRegistry> {
+        runtime.lock().registry.clone()
+    }
+
+    /// `getToolExecutor()`.
+    pub fn get_tool_executor(runtime: &AgentRuntime) -> Arc<dyn ToolExecutor> {
+        runtime
+            .lock()
+            .executor
+            .clone()
+            .expect("the constructor sets the executor before the runtime is handed out")
+    }
+
+    /// `subscribeEvents(sink)`: adds the sink to the set (once) and returns its removal.
+    pub fn subscribe_events(
+        runtime: &AgentRuntime,
+        sink: Arc<dyn SessionEventSink>,
+    ) -> Unsubscribe {
+        {
+            let mut internal = runtime.lock();
+            if !internal
+                .event_sinks
+                .iter()
+                .any(|existing| Arc::ptr_eq(existing, &sink))
+            {
+                internal.event_sinks.push(sink.clone());
+            }
+        }
+        let weak = runtime.weak();
+        Box::new(move || {
+            if let Some(runtime) = weak.upgrade() {
+                runtime
+                    .lock()
+                    .event_sinks
+                    .retain(|existing| !Arc::ptr_eq(existing, &sink));
+            }
+        })
+    }
+
+    /// `getSessionEventStore()`: a child runtime built outside the class shares the parent's
+    /// store, so its session's events land where `loadPersistedEvents(childSessionId)` reads.
+    pub fn get_session_event_store(runtime: &AgentRuntime) -> Arc<dyn SessionEventStorePort> {
+        runtime.lock().event_store.clone()
+    }
+
+    /// `getProjection()`: `this.rebuildProjection()`.
+    pub fn get_projection(runtime: &AgentRuntime) -> Result<SessionProjection, RuntimeError> {
+        rebuild_projection(runtime)
+    }
+
+    /// `getSessionId()`.
+    pub fn get_session_id(runtime: &AgentRuntime) -> SessionId {
+        runtime.lock().session_id.clone()
+    }
+
+    /// Tests over the runtime; values pinned by `lanes/t5/runtime_tests_probe.ts` (2026-12-08,
+    /// rows `config.*`).
+    #[cfg(test)]
+    mod runtime_tests {
+        use zc_contracts::events::session_events::SessionEvent;
+
+        use super::*;
+        use crate::runtime::agent_runtime::test_support::test_runtime;
+        use crate::runtime::types::AgentRuntimeConfig;
+
+        fn selection(provider_id: &str, model_id: &str) -> ModelSelection {
+            ModelSelection {
+                provider_id: provider_id.to_string(),
+                model_id: model_id.to_string(),
+                options: None,
+            }
+        }
+
+        #[test]
+        fn defaults_of_a_new_runtime() {
+            let runtime = test_runtime(AgentRuntimeConfig::default());
+            assert_eq!(get_mode(&runtime), CollaborationMode::Build);
+            assert!(!get_plan_enabled(&runtime));
+            assert_eq!(
+                get_session_model_selection(&runtime),
+                Some(selection("test", "default-runtime-model"))
+            );
+            assert!(get_active_turn_info(&runtime).is_none());
+            assert_eq!(
+                get_session_id(&runtime),
+                "sess_00000000-0000-4000-8000-000000000001"
+            );
+        }
+
+        #[test]
+        fn plan_mode_resolves_to_build_with_plan_enabled() {
+            for config in [
+                AgentRuntimeConfig {
+                    mode: Some(CollaborationMode::Plan),
+                    ..AgentRuntimeConfig::default()
+                },
+                AgentRuntimeConfig {
+                    plan_enabled: Some(true),
+                    ..AgentRuntimeConfig::default()
+                },
+            ] {
+                let runtime = test_runtime(config);
+                assert_eq!(get_mode(&runtime), CollaborationMode::Build);
+                assert!(get_plan_enabled(&runtime));
+            }
+        }
+
+        #[test]
+        fn the_session_model_selection_is_set_and_cleared() {
+            let runtime = test_runtime(AgentRuntimeConfig::default());
+            set_session_model_selection(&runtime, Some(selection("p", "m")));
+            assert_eq!(
+                get_session_model_selection(&runtime),
+                Some(selection("p", "m"))
+            );
+            set_session_model_selection(&runtime, None);
+            assert_eq!(get_session_model_selection(&runtime), None);
+        }
+
+        #[test]
+        fn the_project_id_does_not_follow_the_working_directory() {
+            let runtime = test_runtime(AgentRuntimeConfig::default());
+            assert_eq!(get_project_id(&runtime), "proj_work-probe");
+            set_working_directory(&runtime, "/work/probe/sub");
+            assert_eq!(runtime.lock().working_directory, "/work/probe/sub");
+            assert_eq!(get_project_id(&runtime), "proj_work-probe");
+        }
+
+        // Ran 2026-12-09 and failed: the registry lacks WebSearch, ToolSearch, the ten dynamic
+        // workflow tools and ListModels, whose entries are gated in
+        // `crate::tool::handlers::index::built_in_tools` (lane t7). WAITS ON: the entries of
+        // crates/zc-core/src/tool/handlers/{tool_search,websearch,create_workflow,
+        // amend_workflow,save_workflow,eval_workflow_snippet,list_workflow_runs,get_workflow_run,
+        // resume_workflow_run,resolve_workflow_question,fill_workflow_hole,list_saved_workflows,
+        // list_models}.rs. Expected value unchanged (pinned by the probe).
+        #[cfg(any())]
+        #[test]
+        fn get_tools_fills_the_cache_and_invalidate_clears_it() {
+            let runtime = test_runtime(AgentRuntimeConfig::default());
+            let names = get_tools(&runtime, None)
+                .unwrap()
+                .into_iter()
+                .map(|tool| tool.name)
+                .collect::<Vec<String>>();
+            assert_eq!(
+                names,
+                [
+                    "Agent",
+                    "AskUserQuestion",
+                    "Bash",
+                    "Edit",
+                    "EnterPlanMode",
+                    "ExitPlanMode",
+                    "Read",
+                    "TaskOutput",
+                    "TaskStop",
+                    "TodoRead",
+                    "TodoWrite",
+                    "WebFetch",
+                    "WebSearch",
+                    "Write",
+                    "ToolSearch",
+                    "DeferredToolCall",
+                    "SendMessage",
+                    "ReadSessionContext",
+                    "ReplyToChannel",
+                    "CreateWorkflow",
+                    "AmendWorkflow",
+                    "SaveWorkflow",
+                    "EvalWorkflowSnippet",
+                    "ListWorkflowRuns",
+                    "GetWorkflowRun",
+                    "ResumeWorkflowRun",
+                    "ResolveWorkflowQuestion",
+                    "FillWorkflowHole",
+                    "ListSavedWorkflows",
+                    "ListModels",
+                ]
+            );
+            assert_eq!(runtime.lock().cached_tools.as_ref().map(Vec::len), Some(30));
+            invalidate_tool_cache(&runtime);
+            assert!(runtime.lock().cached_tools.is_none());
+        }
+
+        struct CountingSink;
+
+        impl SessionEventSink for CountingSink {
+            fn on_session_event(&self, _event: &SessionEvent) {}
+        }
+
+        #[test]
+        fn subscribe_events_adds_once_and_unsubscribe_removes() {
+            let runtime = test_runtime(AgentRuntimeConfig::default());
+            let sink: Arc<dyn SessionEventSink> = Arc::new(CountingSink);
+            let unsubscribe = subscribe_events(&runtime, sink.clone());
+            assert_eq!(runtime.lock().event_sinks.len(), 1);
+            unsubscribe();
+            assert_eq!(runtime.lock().event_sinks.len(), 0);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! The expected values are the original's (`lanes/t4/runtime_config_probe.ts`, printout

@@ -3,13 +3,18 @@
 //! under it when unfolded), a tool row per call as the original TUI draws it (title, summary
 //! rows, result display, output, error; the ported `zc_tui::app_tool_components`), and the
 //! answer text as markdown. One empty row separates the parts, as the original's margins do.
+//!
+//! A Bash or TaskOutput row shows every line of its output, wrapped to the width (the user's
+//! order, BRIEF-24: `zc_tui::app_tool_components::screen_tool_part_rows`; the original cuts at
+//! eight lines and shows none in the live main transcript); the other tools keep the original's
+//! rows.
 
 use zc_term::markdown;
 use zc_term::theme::{Role, Theme};
 use zc_term::wrap::{self, Line, Span};
 use zc_tui::app_model::ThoughtStatus;
 use zc_tui::app_thought_components::thought_row_text;
-use zc_tui::app_tool_components::{ToolRowTone, tool_transcript_part_rows};
+use zc_tui::app_tool_components::{ToolRowTone, screen_tool_part_rows};
 
 use crate::chat_parts::PartKind;
 use crate::chat_state::{Phase, Reply};
@@ -71,7 +76,7 @@ pub fn reply_rows(
                 out.push(Line::empty());
             }
             PartKind::Tool(call) => {
-                for row in tool_transcript_part_rows(&call.view, inner) {
+                for row in screen_tool_part_rows(&call.view, inner) {
                     let style = theme.style(role_of(row.tone));
                     indented(out, wrap::wrap(&[Span::new(row.text, style)], inner));
                 }

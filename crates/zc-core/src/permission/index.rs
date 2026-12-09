@@ -1,7 +1,5 @@
-//! Port of `apps/zcode-cli/packages/core/src/permission/index.ts`: the permission exports.
-//!
-//! The TypeScript also re-exports `broker.ts` (the deny-all and manual permission brokers); the
-//! chat screen answers permission requests with its own prompter (`polybius::chat_approval`), so
-//! the broker is not ported yet and has nothing to export.
+//! Port of `apps/zcode-cli/packages/core/src/permission/index.ts`: the permission exports
+//! (`broker.ts`, the deny-all and manual permission brokers, and `service.ts`).
 
+pub use super::broker::*;
 pub use super::service::*;

@@ -1,5 +1,289 @@
 # Lane t5 status: the original's runtime object, ported one to one
 
+## EIGHTEENTH RUN (2026-12-09)
+
+COMPILES (0 errors, `./x mine`): `crate::runtime::methods::resume::resume_from_store(runtime: &AgentRuntime, options: Option<ResumeSessionOptions>) -> Result<ResumeSessionResult, RuntimeError>` (types from `crate::runtime::types`). Lane t12: the statement gate on `resume_from_store(&child_runtime, Some(resume_options))?` in methods/subagent.rs can go.
+With it: the private helpers `sync_persisted_session_title_for_resume`, `has_restored_title_event`, `extract_persisted_env_info` (resume.ts is now ported whole). Deviations: the message history is moved out of the state while `hydrateMessageHistoryFromSession` fills it (no lock across the hydrator's artifact reads) and put back at once; `hydrateReadFileStateFromSession` uses the port hydrator's input mapping of methods/rewind_message.rs; `modelSelection` of the result is `None` (the original's return never sets it).
+TESTS (live over `test_runtime_with` + `RecordingSessionStore`, pinned by `lanes/t5/resume_from_store_probe.ts`, run 2026-12-09): `resume_restores_one_user_and_one_assistant_message`, `resume_restores_a_tool_call_and_its_result`, `resume_of_an_empty_session_restores_nothing`, `resume_from_a_store_without_the_optional_methods`, `resume_without_a_store_or_a_session_fails`: 5 of 5 pass. Fixture: `RecordingSessionStore::new_port_with_session_entries()` (implements answers `saveSessionEntry`/`sessionEntries` as the original store has them; `new_port` keeps answering them absent).
+ITEM 2 DONE: `compact_summary_model_request::runtime_tests` (`a_streamed_summary_folds_into_one_result`, `a_stream_without_finish_fails`) run `on_runtime::run_compact_summary_model_request` over a scripted streaming `Model` (base `TestRuntimeModel`); pinned by `lanes/t5/compact_summary_stream_probe.ts` (run 2026-12-09): 2 of 2 pass.
+Last `ZC_LANE=t5 ./x test -p zc-core --lib -- runtime:: agent::`: 348 passed, 0 failed, 438 filtered out.
+NOT DONE this run: item 3 (the 10 skeletons) and item 4 (`methods/index.rs`): stopped at a finished item for context.
+Also un-gated: the whole of methods/session_shell_environment.rs (`restore_session_shell_environment_selection_for_resume`, `apply_session_shell_environment`, `initialize_session_shell_environment_if_needed` -> `Result<bool, RuntimeError>`).
+
+## SEVENTEENTH RUN (BRIEF-14, 2026-12-09)
+
+COMPILES (0 errors in lane t5 files by `./x mine`):
+- R-T13-3: `crate::runtime::methods::resume::inject_target_state_into_message_history(runtime: &AgentRuntime, target: Option<&SessionGoal>)`.
+- `crate::runtime::methods::plugin_reference::inject_plugin_reference_reminder_from_turn` (no gate in the file).
+- `crate::runtime::methods::background_notifications::enqueue_background_task_notification(runtime: &AgentRuntime, notification: BackgroundTaskNotificationInput)` (lanes t6 and t12: your statement gates on it can go).
+- `crate::runtime::methods::dynamic_workflow_blocked_reminder::create_workflow_blocked_reminder(runtime: Weak<AgentRuntime>, clock: Arc<dyn Clock>) -> WorkflowBlockedReminderClock`.
+- `crate::runtime::methods::target::continue_active_target_if_idle(runtime: &AgentRuntime, options: Option<ContinueActiveTargetIfIdleOptions>) -> Result<Option<TurnResult>, RuntimeError>`; `execute_target_continuation_command` calls `turn::execute_turn_command` (no gate).
+- THE CONSTRUCTOR HAS NO GATE AT ALL: the workflow blocked reminder statement is live.
+- R-T11-3: `begin_active_turn` / `reserve_turn_start` already return `Result<_, RuntimeError>` in `internal_methods.rs` (no change needed).
+
+TESTS (live over `test_runtime`): new `resume::runtime_tests::the_target_state_becomes_one_attachment` (pinned by `lanes/t5/inject_target_state_probe.ts`); `usage_observability::tests::a_tool_usage_record_reaches_only_a_usage_store` un-gated onto `test_runtime_with` + `RecordingSessionStore::new_usage_port()` (new fixture half: `as_usage_store`, `tool_usage_records()`), re-pinned by `lanes/t5/usage_store_fixture_probe.ts` (the fixture's session id and registry add `sideEffectScope`/`readOnly`/`destructive`); compared as JSON values because the contract's `ToolUsageRecord` serializes `approvalStatus,status,startedAt` where the original's literal has `startedAt,status,approvalStatus` (same keys, same values). Last `ZC_LANE=t5 ./x test -p zc-core --lib -- runtime:: agent::`: 326 passed, 0 failed, 429 filtered out.
+
+NOT DONE this run: item 5 second test (`compact_summary_model_request::on_runtime::run_compact_summary_model_request` with a scripted streaming `Model`), item 7 (10 skeletons, `methods/index.rs`).
+
+NOT DONE, R-T13-1: `scope: Option<RewindScope>` on `RewindConversationToMessageOptions` is NOT added: lane t13's `methods/rewind_message.rs` builds the struct with three full literals (lines 553, 567, 653) without struct update syntax, so the field would break their file. Request: lane t13: move the third parameter into the options (add `scope` to the struct and the three literals in one edit; the struct is in `runtime/internal_turn_methods.rs`, lane t5 agrees to the field).
+
+## THE CONSTRUCTOR (sixteenth run, BRIEF-13, 2026-12-09)
+
+COMPILES: `crate::runtime::agent_runtime::AgentRuntime::new(session_id: SessionId, config: AgentRuntimeConfig, deps: AgentRuntimeDeps) -> Result<Arc<AgentRuntime>, RuntimeError>` (`Err` only where the original throws: a `deps.context_builder` whose build fails). Lane t12: call it for the child runtime.
+
+Statement gates in it (R-T10-12), ONE:
+- `runtime.lock().workflow_blocked_reminder = Some(Arc::new(create_workflow_blocked_reminder(runtime.weak(), Arc::new(SystemClock::new()))))`, first statement of phase 2. WAITS ON `methods::dynamic_workflow_blocked_reminder::create_workflow_blocked_reminder` (`mod unverified`, waits on lane t11's `runtime_command_queue::enqueue_runtime_command` through `enqueue_background_task_notification`). While absent: the runtime has no workflow blocked reminder clock (no reminder when a dynamic workflow run blocks while the runtime is idle); the field stays `None`.
+
+Called directly: `create_default_subagent_port` (lane t12), `initialize_runtime_tooling` (lane t6), `initialize_message_history_from_context`, `start_mcp_startup`. The constructor does not call `enqueue_runtime_command`.
+
+Name fixes at un-gating (Rust bridges, no behaviour change): `ExecutionStateInput.mode` is the wire string (`CollaborationMode::as_str`), the resolved `ExecutionPermissionMode` maps back variant for variant to `CollaborationMode`; the config's shared `BuiltInModelSelectionOverrides` is copied field for field into the reader's `BuiltInSubagentModelSelectionOverrides`; `max_concurrency` u64 -> usize; `ToolSchedulerOptions.read_only_tools: None` (the original passes only maxConcurrency).
+
+FIXTURE: `agent_runtime::test_support::{test_runtime, test_runtime_with, test_deps, test_model_factory, test_session_id, test_trace, TestRuntimeModel}` compile (no gate).
+
+TESTS: 14 runtime test modules un-gated (background, background_notifications, context, context_refresh, events, mcp, message_persistence, residency, resume, target, timeline_persistence, config, session_mode_port, helpers::agent_listing). 1 failure, re-gated with its cause: `config::on_runtime::runtime_tests::get_tools_fills_the_cache_and_invalidate_clears_it` expected the probe's 30 tool names, got 17 (missing WebSearch, ToolSearch, the ten dynamic workflow tools, ListModels): their entries are gated in `tool::handlers::index::built_in_tools` (lane t7), not a constructor gate; expected value unchanged. Still gated: `usage_observability::a_tool_usage_record_reaches_only_a_usage_store` (written against a `crate::runtime::test_fixtures` module that does not exist; needs rewriting onto `test_runtime_with` + `RecordingSessionStore`).
+Counts: `-- runtime_tests` 25 passed 0 failed (26 ran, 1 re-gated as above). Last `ZC_LANE=t5 ./x test -p zc-core --lib -- runtime:: agent::`: 322 passed, 0 failed, 423 filtered out. Items 3 to 6: NOT DONE this run.
+
+## FIFTEENTH RUN (BRIEF-12, 2026-12-08)
+
+COMPILE NOW (lane t11: un-gate from this list; zc-core and polybius 0 errors 0 warnings,
+clippy-mine 0, fmt-mine applied):
+- ITEM 1: `methods::target::execute_target_continuation_command(runtime: &AgentRuntime, options: crate::runtime::command_queue::TargetContinuationRuntimeCommandOptions) -> Result<Option<TurnResult>, RuntimeError>` (top level of target.rs, out of `mod waiting`). ONE STATEMENT GATE (R-T10-12): its final `execute_turn_command(..)` call, WAITS ON `crate::runtime::methods::turn::execute_turn_command` (lane t11, `mod turn_body`); while absent the function prepares and logs the continuation and answers `Ok(None)`. Un-gating: drop the `cfg`, the `let _ = (..)` and the trailing `Ok(None)`. `continue_active_target_if_idle` stays in `mod waiting` (WAITS ON lane t11's `runtime_command_submit::enqueue_cancellable_runtime_command`).
+- ITEM 1: `methods::dynamic_workflow_blocked_reminder::note_workflow_reminder_command_started(runtime: &AgentRuntime, command: &RuntimeCommand)` compiles (it did since the ninth run; it was never inside `mod unverified`). `mod unverified` (`create_workflow_blocked_reminder`, the constructor's callee) still WAITS ON `methods::background_notifications::enqueue_background_task_notification` -> lane t11's `runtime_command_queue::enqueue_runtime_command`.
+- ITEM 1: `methods::target_completion_verification::{verify_active_target_completion_for_continuation(runtime, VerifyActiveTargetCompletionForContinuationInput { abort_signal: Option<CancelToken>, target: SessionGoal, trace_context: TraceContext }) -> Result<Option<TargetCompletionVerificationResult { target, verification: GoalCompletionVerificationOutput }>, RuntimeError>}` WHOLE FILE (405 original lines). `target_completion_verification_telemetry.rs`: header only, telemetry not ported (PORTING 7), the verification runs directly. `target::maybe_target` is `pub(crate)`.
+- ITEM 2: `methods::mcp::{initialize_mcp(runtime: &AgentRuntime, trace_context: &TraceContext) -> Result<(), RuntimeError>, refresh_mcp_tools_if_changed(runtime, &TraceContext) -> Result<(), RuntimeError>}` + private `registration_options`, `build_plugin_id_by_server_name`, `mcp_tools_signature`: no gate left in mcp.rs (options = `mcp::index::on_registry::RegisterMcpToolsOptions`, the two computed values in `Some(..)`).
+- ITEM 2: `methods::compact_active::on_runtime::compact_active_conversation(runtime: &AgentRuntime, custom_instructions: Option<&str>, turn_trace_context: &TraceContext, events: &mut Vec<SessionEvent>, options: Option<CompactActiveConversationOptions>) -> Result<CompactActiveConversationResult, RuntimeError>` COMPILES (all name fixes applied; screen code, public signatures and tests unchanged).
+- ITEM 2: `methods::compact::{execute_manual_compact(runtime, input: &str, custom_instructions: Option<&str>, turn_id, turn_trace_context, tail: ManualCompactTail<'_>) -> Result<TurnResult, RuntimeError>, auto_compact_if_needed(runtime, trace, events: &mut Vec<SessionEvent>, abort: Option<&CancelToken>, context: &mut AutoCompactLoopContext) -> Result<AutoCompactOutcome, RuntimeError>, reactive_compact_after_context_exceeded(runtime, original_error: &RuntimeError, trace, events, abort, context: &mut ReactiveCompactLoopContext) -> Result<CompactAttemptOutcome, RuntimeError>}` COMPILE (no gate left in compact.rs; signatures exactly as in the twelfth run below).
+- Additions beside existing code: `helpers::agent_listing::on_runtime::collect_runtime_agent_listing_by_names(runtime, entries, tool_names: &[String]) -> Option<RuntimeAttachmentEntry>` (the existing `collect_runtime_agent_listing` delegates to it; compaction's `agent_listing_tools` is a list of names); `compact_summary_model_request::on_runtime::summary_of` made `pub`.
+- Rust bridges in compact_active (not behaviour changes): the caller's `events` is moved into the status sink's `Arc<Mutex<Vec<_>>>` for the summary request and moved back after it; the screen's post-compact read-state reminders (source always `resume_referenced_session_context`) become `system_reminder_attachment_entry(..)`; `readFileState.clear()` = an empty `ReadFileStateMap` (it has no `clear`); `PlanFileError` -> `Invalid` core error / `Cancelled` "This operation was aborted" / `FileSystem` message.
+- ITEMS 3 to 6: NOT DONE (item 3 waits on lane t6's `crate::plugin_reference`, not written; items 4 to 6 not started: context budget).
+- Skeletons left in the lane: 10 (target_completion_verification{,_telemetry} done).
+- Last `ZC_LANE=t5 ./x test -p zc-core --lib -- runtime:: agent::`: 296 passed, 0 failed, 418 filtered out.
+
+## FOURTEENTH RUN (BRIEF-11 + addendum, 2026-12-08)
+
+COMPILE NOW (lib build: 0 diagnostics in lane t5's files; the crate's other errors are all in
+lane t10's `turn_model_step.rs`, mid-unwrap, so borrow check and lints of the files below run
+only once that file compiles):
+- ITEM 1 (R-T5-21 applied): `methods::title_generation_sidecar::{retain_title_model_context(runtime, off_peak_execution_id: Option<&str>) -> TitleModelContext` (off-peak branch not ported: explicit title selection, else the session selection; binding always None), `generate_title_candidate(runtime, input: &str, GenerateTitleCandidateOptions { message_id, query_source, trace_context, model_context }) -> Result<Option<GeneratedTitleCandidate>, RuntimeError>`}; `methods::session_title::{maybe_start_session_title_generation, maybe_start_deferred_session_title_generation, maybe_start_session_title_generation_from_external_input}` (signatures as in the twelfth run below); `methods::goal_summary_title::maybe_start_goal_summary_title_generation(runtime, input, target_id, Option<GoalSummaryTitleOptions>) -> bool`. Modules renamed `waiting` -> `on_runtime`, re-exported at the file top level as before.
+- ADDENDUM: `impl From<zc_contracts::model::index::ModelProtocolError> for RuntimeError` (runtime/types.rs): `Thrown { name: ModelProtocolError::NAME, message, code: code.as_str(), context }`, identical to the local `model_protocol_error` of lane t10's model.rs / sample_model.rs, which may drop theirs. No new field or variant: size of RuntimeError unchanged.
+- ITEM 2: `helpers::compact::on_runtime::maybe_local_microcompact_runtime_entries(MaybeLocalMicrocompactRuntimeEntriesInput<'_>) -> Result<RuntimeMicrocompactResult, RuntimeError>` (also re-exported as `helpers::compact::*`); `RuntimeMicrocompactResult.payload: Option<crate::compact::microcompact::LocalMicrocompactBoundaryPayload>`. Test `runtime_microcompact_equals_the_probe` (probe `lanes/t5/microcompact_runtime_probe.ts`, imports the original from `ref/ZCodium-build`, run today) written; passes (see the counts below).
+- ITEM 3 (callees in lane t5's own files, ALL COMPILE; inherited code, public signatures and tests unchanged, polybius 0 errors):
+  - `helpers::compact_selection`: one core per selection function, parameterized by a fallible estimate (`EntryTokenEstimate<'_, E, X> = &dyn Fn(&[E]) -> Result<i64, X>`); the screen's public functions pass the per-entry estimate (`X = Infallible`). New `compact_selection::on_runtime::{impl CompactRuntimeEntry for RuntimeMessageEntry, impl CompactPostEntry for RuntimeMessageEntry (assistant tokens invalidated), estimate_runtime_entry_tokens(&[RuntimeMessageEntry], use_mid_conversation_system: bool) -> Result<i64, RuntimeError>, prompt_too_long_cause_from_error(&RuntimeError) -> PromptTooLongCause, select_compact_entries_after_prompt_too_long(current_groups_preserved: usize, entries, cause: &RuntimeError, trigger, use_mid: bool) -> Result<Option<CompactEntrySelection<RuntimeMessageEntry>>, RuntimeError>, select_compact_entries_for_initial_prompt_too_long(entries, &RuntimeError, trigger, bool) -> same, truncate_compact_summary_request_entries_after_prompt_too_long(attempt: i64, &RuntimeError, entries, bool) -> Result<Option<Vec<RuntimeMessageEntry>>, RuntimeError>}`.
+  - `helpers::compact_preservation::on_runtime::select_persisted_compact_tail(&dyn SessionStorePort, &SessionId, groups_preserved: usize, &MessageId) -> Result<PersistedCompactTail, RuntimeError>` (store messages + session revert -> active_session_messages -> is_compact_preservable_session_message -> the existing core).
+  - `methods::compact_summary_model_request::on_runtime::{RuntimeCompactModelRequest { abort_signal, max_output_tokens: i64, messages: Vec<ModelInputMessage>, metadata: LogContext, compaction_outer_attempt: i64, compaction_trigger, operation_id, status_sink: Arc<dyn ModelStatusSink>, preserve_provider_stream_boundaries, trace_context, tools, tool_search_enabled, refresh_runtime_headers_before_attempt }, run_compact_summary_model_request(Option<Arc<dyn Logger>>, &dyn Model, &RuntimeCompactModelRequest) -> Result<RuntimeModelTextResult, RuntimeError>}`: private `RuntimeSummaryModel` implements `CompactSummaryModel<ModelInputMessage>` over `&dyn Model` with the original's stream state machine; the existing core decides the fallback. No test yet (needs a scripted `Model` + stream; candidate for the next run).
+  - STILL GATED: `compact_active::on_runtime::compact_active_conversation`, WAITS ON `methods::mcp::initialize_mcp` only (lane t6's `register_mcp_tools` existed mid-edit at stop, not listed in lane t6's STATUS). The module text of compact_active.rs lists the name fixes the un-gating needs. Hence `methods/compact.rs`'s three entry points STAY GATED.
+- ITEMS 4 to 6: NOT DONE (item 4 waits on lane t6's listing of register_mcp_tools; plugin_reference module present as skeleton-sized files, 14 lines total, at stop).
+- Skeletons left in the lane: 12 (unchanged).
+- Last `ZC_LANE=t5 ./x test -p zc-core --lib -- runtime:: agent::`: 293 passed, 0 failed, 417 filtered out. zc-core whole build 0 errors 0 warnings; polybius 0; clippy-mine 0; fmt-mine done.
+
+## THIRTEENTH RUN (BRIEF-10 + addendum R-T10-10, 2026-12-08)
+
+COMPILE NOW (lanes t10/t8/t11: un-gate from this list):
+- R-T10-10: `methods::resume::to_schedule_state(runtime: &AgentRuntime, schedule: &crate::tool::scheduler::ToolSchedule) -> crate::agent::turn_state::ToolScheduleState` (test gated on AgentRuntime::new, probe `lanes/t5/schedule_state_probe.ts`, run today)
+- ITEM 1: `methods::usage_observability::record_model_usage_fact(runtime: &AgentRuntime, input: RecordModelUsageFactInput<'_>) -> Result<(), RuntimeError>` (always Ok, as record_turn_usage_fact). Input = the original's `RecordModelUsageInput` field for field, NO Default (Model, TraceContext have none), name every field:
+  `pub struct RecordModelUsageFactInput<'a> { assistant_message_id: Option<MessageId>, attempt_index: Option<i64>, error: Option<RuntimeError>, events: &'a [SessionEvent], model: Arc<dyn zc_contracts::model::model::Model>, network_event_start_index: usize, parent_user_message_id: Option<MessageId>, query_source: String, result: Option<RuntimeModelTextResult>, started_at: i64, status: ModelUsageFactStatus, tool_call_count: Option<i64>, trace_context: TraceContext }`
+  `pub type ModelUsageFactStatus = TurnUsageFactStatus;` (enum Completed | Error | Cancelled; no `as_str`). Events BORROWED (`readonly SessionEvent[]`): a caller holding `Mutex<Vec<_>>` clones into a local and passes `&snapshot`. `error_info_for` now takes the failed network event (original's 2-parameter form); test `the_error_info_follows_the_original_branches`, probe `lanes/t5/usage_model_probe.ts`.
+- ITEM 2 (partial): `OffPeakRuntimeExecution.authority: off_peak::model_binding::OffPeakTicketAuthority` compiles (plain data: `new(ticket_id, provider_id, provider_error_code)`, getters). `create_binding` NOT written: PORTING section 7 (off-peak = no behaviour; lifecycle transitions unported); ruling asked, R-T5-21 in REQUESTS.md. Therefore STILL GATED: `retain_title_model_context`, `generate_title_candidate` (calls it; its two usage calls are already adapted to item 1's input), session_title's three `maybe_start_*`, `maybe_start_goal_summary_title_generation`.
+- ITEM 3 (part): `methods/compact_persistence.rs` WHOLE, compiles: `build_compact_timeline_payload(runtime, &CompactTimelineContext, CompactTimelineUpdate) -> CompactTimelinePayload`, `persist_compact_timeline(runtime, &CompactTimelinePayload, &TraceContext) -> Result<(), RuntimeError>`, `finish_compact_timeline_failure(runtime, FinishCompactTimelineFailureOptions<'_>) -> Result<(), RuntimeError>` (logs, never throws the persist failure), `recover_interrupted_compact_timelines(runtime, &mut [MessageWithParts], &TraceContext) -> Result<usize, RuntimeError>` (trait corrected to `&mut`: the original assigns into the parts), `persist_compact_summary(runtime, &MessageId, content, summary, &CompactBoundaryPayload, &TraceContext, Option<PersistCompactSummaryOptions>) -> Result<(), RuntimeError>`, `compact_failure_error(&RuntimeError) -> CompactFailureError`.
+- ITEM 3 (more): COMPILE: `compact_active_helpers::on_runtime::{persist_compact_timeline_event(runtime, SessionEventType, &CompactTimelinePayload, &TraceContext, &mut Vec<SessionEvent>) -> Result<(), RuntimeError>, build_compact_summary_request_messages(&[RuntimeMessageEntry], &str, BuildCompactSummaryRequestMessagesOptions { use_mid_conversation_system, loaded_tool_call_ids }) -> Result<Vec<ModelInputMessage>, RuntimeError>}`; `helpers::plan_file_continuity::read_approved_plan_file_reference_entry(&dyn FileSystemPort, session_id, Option<TraceContext>, workspace_root, &CancelToken) -> Result<Option<RuntimeMessageEntry>, PlanFileError>`.
+  WRITTEN WHOLE, GATED IN PLACE: `compact_active::on_runtime::compact_active_conversation(runtime, custom_instructions: Option<&str>, &TraceContext, &mut Vec<SessionEvent>, Option<CompactActiveConversationOptions>) -> Result<CompactActiveConversationResult, RuntimeError>` (signature = the trait's). WAITS ON (module text lists them): `helpers::runtime_provider_request_messages::prepare_runtime_provider_request` (t6), `methods::mcp::initialize_mcp` (gated on mcp::index::register_mcp_tools), `helpers::project_memory_recall::reset_project_memory_recall` (t6), the runtime-shaped forms of lane t2's screen helpers (selection fns with use_mid_conversation_system; `select_persisted_compact_tail` over the session store; `run_compact_summary_model_request` over the runtime Model with the full request: needs a `CompactSummaryModel` impl over `Arc<dyn Model>` or a runtime-shaped request, NOT written). Unchecked code: expect name fixes on un-gating. Telemetry wrapper dropped (PORTING 7). Hence compact.rs's three entry points STAY GATED.
+- ITEM 4: `methods/plugin_reference.rs` WRITTEN WHOLE, GATED IN PLACE: `inject_plugin_reference_reminder_from_turn(runtime, user_input: &str, &TraceContext, tool_disallowlist: Option<&[String]>) -> Result<(), RuntimeError>` (always Ok; matches turn.rs's call) + the three collectors. WAITS ON lane t3's `crate::plugin_reference::{extract_plugin_references, build_plugin_reference_reminder_body, BuildPluginReferenceReminderBodyInput, LivePlugin{McpServer,Skill,Subagent}}` (all four files 1-line skeletons) and `methods::mcp::initialize_mcp`.
+- NOT DONE: item 5 (lane t8's `maybe_local_microcompact_messages<T: LocalMicrocompactMessage>` exists now, 802-line file: match the types in helpers/compact.rs on_runtime and un-gate, with a probe), item 6 (BRIEF-9 items 2 to 6), `create_binding` (R-T5-21). Skeletons left in the lane: 12 (background_bash_output, dynamic_workflow_run_{hole_notification,progress,settings,settings_turn,start,track}, methods/index, target_completion_verification{,_telemetry}, workspace_generate_text, permission_full_access).
+- Last `ZC_LANE=t5 ./x test -p zc-core --lib -- runtime:: agent::`: 288 passed, 0 failed, 416 filtered out. zc-core and polybius 0 errors, clippy-mine 0, fmt-mine done.
+  CALLERS (lane t10): sample_model.rs: name the 4 missing fields `None`, `events: &snapshot`, add `?` or `let _ =`; turn_model_step_usage.rs: `status:` takes the enum, not `.as_str()`; add `attempt_index: None`.
+
+## TWELFTH RUN (BRIEF-9, 2026-12-08): the six skeletons the turn calls
+
+COMPILE NOW (lane t11/t10: un-gate from this list):
+- `methods::compact::estimate_current_model_input_tokens(messages: &[ModelInputMessage], source_entries: &[Option<RuntimeMessageEntry>]) -> i64`
+- `methods::compact::compact_model_messages(&[ModelInputMessage]) -> Vec<CompactModelMessage>` (pub(crate), Rust bridge to the compact policy's message type)
+- `methods::compact_log_context::auto_compact_decision_log_context(&AutoCompactDecision) -> serde_json::Map<String, Value>` (whole file)
+- `methods::usage_observability::record_turn_usage_fact(runtime, RecordTurnUsageFactInput<'_>) -> Result<(), RuntimeError>` (always Ok; struct `RecordTurnUsageFactInput { completed_at: i64, error: Option<RuntimeError>, events: &[SessionEvent], started_at: i64, status: TurnUsageFactStatus, trace_context: TraceContext, turn_id: TurnId, user_message_id: Option<MessageId> }`, NO Default: TraceContext has none; enum `TurnUsageFactStatus { Completed, Error, Cancelled }`)
+- `methods::title_generation_sidecar::{normalize_title_input(&str) -> String, build_title_messages(&str) -> Vec<ModelInputMessage>, clean_generated_title(&str) -> Option<String>, positive_timeout_ms(Option<u64>) -> u64, log_title_generation_skipped(runtime, query_source: &str, trace_context: &TraceContext, reason: &str), TitleModelContext { selection, request_dependencies, binding }.release(), SESSION_TITLE_QUERY_SOURCE, GOAL_SUMMARY_TITLE_QUERY_SOURCE}`; 4 tests (probe `lanes/t5/title_sidecar_probe.ts`, run today)
+- `methods::session_title::{set_custom_session_title(runtime, SetCustomSessionTitleInput) -> Result<(), RuntimeError>, persist_generated_session_title(runtime, PersistGeneratedSessionTitleInput) -> Result<(), RuntimeError>, MaybeStartSessionTitleGenerationOptions { defer_if_provider_runtime_headers_refresh, goal_summary_target_id, off_peak_execution_id } (Default)}` and the private first-query-edit checks
+WRITTEN, GATED IN PLACE (`mod waiting`):
+- compact.rs `execute_manual_compact(runtime, input, custom_instructions: Option<&str>, turn_id, turn_trace_context, tail: ManualCompactTail<'_>) -> Result<TurnResult, RuntimeError>`, `auto_compact_if_needed(runtime, trace, events: &mut Vec<SessionEvent>, abort: Option<&CancelToken>, context: &mut AutoCompactLoopContext) -> Result<AutoCompactOutcome, RuntimeError>`, `reactive_compact_after_context_exceeded(runtime, original_error: &RuntimeError, trace, events, abort, context: &mut ReactiveCompactLoopContext) -> Result<CompactAttemptOutcome, RuntimeError>`: signatures EXACTLY as the trait in internal_turn_methods.rs. WAIT ON `compact_active::on_runtime::compact_active_conversation` (lane t5's own: compact-active.ts over the runtime is not written; lane t2's host-trait core exists).
+- title_generation_sidecar.rs `retain_title_model_context` WAITS ON `OffPeakRuntimeExecution.authority` (absent in off_peak/runtime.rs); `generate_title_candidate(runtime, input, GenerateTitleCandidateOptions) -> Result<Option<GeneratedTitleCandidate>, RuntimeError>` WAITS ON `usage_observability::record_model_usage_fact` (not written: its callers turn_model_step_usage.rs and sample_model.rs disagree on the input shape, events borrowed vs owned, status enum vs str).
+- session_title.rs `maybe_start_session_title_generation(runtime, input, &MessageId, &TraceContext, Option<MaybeStartSessionTitleGenerationOptions>) -> bool`, `maybe_start_deferred_session_title_generation(runtime, input, &MessageId, &TraceContext, Option<String>) -> bool`, `maybe_start_session_title_generation_from_external_input`: WAIT ON the sidecar's two gated functions and goal_summary_title (skeleton).
+FOR LANE t11 (callers do not match the trait, which binds per R-T5-15): turn_loop.rs passes an invented `AutoCompactContext` (not declared anywhere) by value: the free function takes `&mut AutoCompactLoopContext`; turn_model_step.rs passes `ReactiveCompactAfterContextExceededOptions` (does not exist): it is `&mut ReactiveCompactLoopContext`; turn.rs calls `execute_manual_compact` with 8 arguments: the tail is `ManualCompactTail { abort_signal, input_id, model }`; turn.rs builds `RecordTurnUsageFactInput { .., ..default() }`: name `error: None` / `user_message_id` instead; `MaybeStartSessionTitleGenerationOptions` has a third field (use `..Default::default()`).
+- goal_summary_title.rs COMPILES: `persist_generated_goal_summary_title(runtime, PersistGeneratedGoalSummaryTitleInput { target_id, title, trace_context }) -> Result<(), RuntimeError>`, `persist_fallback_goal_summary_title(runtime, PersistFallbackGoalSummaryTitleInput { objective, reason, target_id, trace_context }) -> Result<(), RuntimeError>`, `should_attempt_goal_summary_title_generation`, `fallback_goal_summary_title(&str) -> Option<String>` (1 test, probe rows goalFallback), `log_goal_summary_fallback_failure`. GATED: `maybe_start_goal_summary_title_generation(runtime, input, target_id, Option<GoalSummaryTitleOptions>) -> bool` WAITS ON sidecar `generate_title_candidate`.
+- session_title.rs: `should_attempt_session_title_generation`, `should_defer_session_title_for_runtime_headers` made pub (callers gated; dead-code otherwise).
+- COORDINATOR ADDENDUM (microcompact): `helpers::compact::on_runtime::maybe_local_microcompact_runtime_entries(MaybeLocalMicrocompactRuntimeEntriesInput<'_> { config: Option<&LocalMicrocompactPolicyConfig>, entries: &[RuntimeMessageEntry], last_assistant_completed_at_ms: Option<i64>, now_ms: Option<i64>, use_mid_conversation_system: Option<bool> }) -> Result<RuntimeMicrocompactResult, RuntimeError>` WRITTEN, GATED: WAITS ON `crate::compact::microcompact::maybe_local_microcompact_messages` (still a 1-line skeleton at stop; the input/decision/payload type names are guesses to be matched to lane t8's). Header corrected; screen code untouched; polybius 0 errors. No probe test yet (needs t8's callee). Note lane t11's microcompact.rs imports it from `helpers::local_microcompact` (wrong path) with positional args.
+Last `ZC_LANE=t5 ./x test -p zc-core --lib -- runtime:: agent::`: 286 passed, 0 failed, 404 filtered out. zc-core, polybius 0 errors; clippy-mine 0.
+NOT DONE: rewind, stable_fork_boundary, plugin_reference (item 1), compact_active on_runtime (blocks compact.rs's three), record_model_usage_fact, items 2 to 6.
+
+## ELEVENTH RUN (BRIEF-8 + addendum 06:55, 2026-12-08): the context builder knot
+
+R-T5-12, the four pieces, ALL COMPILE (zc-core and polybius 0 errors in lane t5's files,
+clippy-mine 0; context:: and subagent::context_builder tests pass unchanged):
+- `context::types::ContextBuilderConfig.{agent_profiles: Option<Vec<AgentProfile>>, compact: Option<AutoCompactPolicyConfig>}`; `ContextBuilderConfig::new` unchanged, both `None`.
+- `context::builder::ContextBuilder::set_tool_registry(&mut self, Arc<dyn ToolRegistry>) -> &mut Self` (no-op, as the original).
+- `runtime::types::RuntimeContextBuilder { Main(Box<ContextBuilder>), Subagent(Box<SubagentContextBuilder>) }` with `build() -> Result<ContextBuildResult, ContextBuildError>`, `set_env_info`, `set_tool_registry`, `From<ContextBuilder>`, `From<SubagentContextBuilder>`. An enum, not a trait: the runtime calls three methods of the interface, the screen's two types keep their shape. `AgentRuntimeInternal.context_builder`, `AgentRuntimeDeps.context_builder` are `Option<RuntimeContextBuilder>`; trait `get_context_builder -> RuntimeContextBuilder`, `create_context_builder_from_snapshot -> Result<RuntimeContextBuilder, RuntimeError>`, `initialize_message_history_from_context(&RuntimeContextBuilder, ..)`.
+- `impl From<WorkflowActorConfig> for WorkflowActorContext` (runtime/types.rs).
+NEW free functions that COMPILE (un-gated this run):
+- `methods::context::ensure_context_initialized(runtime: &AgentRuntime, trace_context: &TraceContext, model: Option<&Arc<dyn Model>>) -> Result<(), RuntimeError>`
+- `methods::context::get_skill_catalog(runtime, trace_context: &TraceContext) -> Result<SkillLoadOutcome, RuntimeError>`
+- `methods::context::create_context_builder_from_snapshot(runtime, snapshot: &ContextSourceSnapshot, memory_root: Option<&str>, options: Option<ContextBuilderFromSnapshotOptions>) -> Result<RuntimeContextBuilder, RuntimeError>`
+- `methods::context::initialize_message_history_from_context(runtime, context_builder: &RuntimeContextBuilder, trace_context) -> Result<(), RuntimeError>` (parameter type changed)
+- `methods::context_refresh::rebuild_context_prefix(runtime, options: RebuildContextPrefixOptions) -> Result<Vec<RuntimeMessageEntry>, RuntimeError>` (whole file compiles)
+- `methods::background_notifications::persist_background_task_notification_batch(runtime, commands: &[TaskNotificationRuntimeCommand], mid_turn: bool) -> Result<PersistedBackgroundTaskNotificationBatch, RuntimeError>` (fixed on un-gating: a `runtime.lock()` inside the callee's argument list would have been held through the call)
+- `methods::background_notifications::persist_background_task_notification_command(runtime, command: TaskNotificationRuntimeCommand) -> Result<String, RuntimeError>`
+- `methods::resume::read_session_todos_for_context(runtime, trace_context: &TraceContext) -> Result<Vec<TodoItem>, RuntimeError>` (FOR LANE t11: turn_loop.rs imports it from `methods::todos`, which is wrong; the original has it in resume.ts)
+- `helpers::agent_listing::append_runtime_agent_listing(runtime, state: &mut TurnRequestState, tools: &[ModelToolContract], trace_context: &TraceContext) -> Result<(), RuntimeError>`
+- `helpers::agent_listing::on_runtime::collect_runtime_agent_listing(runtime, entries: &[RuntimeMessageEntry], tools: &[ModelToolContract]) -> Option<RuntimeAttachmentEntry>` (the top-level `collect_runtime_agent_listing` is the screen's core, unchanged)
+`turn.rs` calls nothing of `helpers/rewind.rs`: it imports `methods::rewind::execute_rewind_command` (methods/rewind.rs, skeleton, item 3).
+STILL GATED: `background_notifications::enqueue_background_task_notification`, `dynamic_workflow_blocked_reminder::create_workflow_blocked_reminder` (WAIT ON lane t11's `runtime_command_queue::enqueue_runtime_command`).
+TESTS (item 2, partial). Probe `lanes/t5/runtime_tests_probe.ts` extended to 90 rows (rows
+`context.ensure.*`, `context.get_skill_catalog*`, `context.create_builder.*`, `refresh.*`,
+`resume.read_session_todos.no_store`, `listing.*`, `store.*`; run 2026-12-08).
+- COMPILES AND PASSES: `agent_runtime.rs::test_session_store::RecordingSessionStore` (ungated
+  `#[cfg(test)]`), the port of the original's `tests/subagent-test-store.ts`
+  (`createRecordingSubagentSessionStore`): `new_port() -> (Arc<RecordingSessionStore>,
+  Arc<dyn SessionStorePort>)`; sessions, entries, messages, parts, permissions, todos as the
+  original; every other method answers `PortError` "store.<name> is not a function". 1 test
+  (`the_fake_answers_as_the_original_store`, rows `store.*`).
+- GATED on `AgentRuntime::new` (written, not compiled): context.rs +3 (4 in all),
+  context_refresh.rs 2, resume.rs 1, helpers/agent_listing.rs 1. Total gated now 26 (+7).
+NOT DONE THIS RUN: item 2's tests over the store fake (persist_*, append_event, target
+accounting) and runtime_command_generation.rs (needs a probe row with a branch generation);
+item 3 (rest of config, usage facts, methods/index.rs, the skeletons session_title,
+goal_summary_title, compact, plugin_reference first).
+Last `ZC_LANE=t5 ./x test -p zc-core --lib -- runtime:: agent::`: 280 passed, 0 failed, 403 filtered out.
+
+## TENTH RUN (BRIEF-7 + addendum 06:20, 2026-12-08): un-gating first
+
+NEW free functions that COMPILE (zc-core: no error in lane t5's files; clippy-mine 0):
+- `methods::config::on_runtime::get_tools(runtime: &AgentRuntime, model: Option<&Arc<dyn Model>>) -> Result<Vec<ModelToolContract>, RuntimeError>` (imports trait `ResolvedToolSearchModeName`)
+- `methods::message_persistence::persist_user_prompt(runtime, message_id: &MessageId, input: &str, attachments: Option<&[ResolvedTurnAttachment]>, trace_context: &TraceContext, options: Option<PersistUserPromptOptions>) -> Result<(), RuntimeError>`
+- `methods::message_persistence::persist_synthetic_user_notice(runtime, message_id: &MessageId, text: &str, trace_context: &TraceContext) -> Result<(), RuntimeError>`
+- `methods::message_persistence::persist_synthetic_user_notice_for_session(runtime, options: PersistSyntheticUserNoticeForSessionOptions) -> Result<..., RuntimeError>` (whole file compiles; `tool_flags` now propagates what `getTools` throws)
+- `methods::context::load_project_memory_root(runtime, trace_context: &TraceContext) -> Result<Option<String>, RuntimeError>`
+STILL GATED, exact remaining wait:
+- `context::{create_context_builder_from_snapshot, ensure_context_initialized, get_skill_catalog}` WAIT ON lane t3's R-T5-12 (checked today: no `From<SubagentContextBuilder> for ContextBuilder`, no `ContextBuilder::set_tool_registry`, no `ContextBuilderConfig.{agent_profiles, compact}`, no `From<WorkflowActorConfig> for WorkflowActorContext`). The `userInstructions.workingDirectory ?? cwd` fallback was dropped: the field is a required string in TS and Rust.
+- `background_notifications::persist_background_task_notification_batch` / `_command` WAIT ON `context::ensure_context_initialized` only.
+- `dynamic_workflow_blocked_reminder::create_workflow_blocked_reminder` WAITS ON `background_notifications::enqueue_background_task_notification` -> lane t11's `runtime_command_queue::enqueue_runtime_command` (gated on its drain); lane t8's input type matches the call as written.
+
+TESTS WAITING ON `AgentRuntime::new` (item 1), each a `#[cfg(any())] #[cfg(test)] mod runtime_tests`
+beside the code, expected values from `lanes/t5/runtime_tests_probe.ts` (run 2026-12-08, 58 rows;
+`HOME=$PWD/lanes/t5/scratch/home ./x js lanes/t5/runtime_tests_probe.ts`; the probe builds the
+original's runtime with its own `createTestAgentRuntime` over the unbounded in-memory event store):
+fixture `agent_runtime.rs::test_support::{test_runtime(config), test_runtime_with(config, deps),
+test_deps(), test_model_factory(), TestRuntimeModel, test_session_id(), test_trace()}` (gated).
+Per file: config.rs `on_runtime::runtime_tests` 6; events.rs 2; residency.rs 2; target.rs 1;
+message_persistence.rs 1; context.rs 1; mcp.rs 1; workspace_checkpoint_persistence.rs 1;
+timeline_persistence.rs 1; background_notifications.rs 1; background.rs 1; session_mode_port.rs 1
+(covers execution_state.rs `read_runtime_execution_state` too). Total 19 tests (+ fixture).
+Not covered this run: runtime_command_generation.rs (its two functions need a RuntimeCommand /
+SessionEvent with a branch generation: no probe row yet), the port-dependent functions
+(persist_*, append_event, ensure_session_persisted, record_target_changed, accounting functions:
+they need a session store fake; next run).
+Facts the probe showed: the constructor already runs `startMcpStartup` (a runtime without an MCP
+port is `mcpInitialized`/`mcpToolsRegistered` before any call); `mode: "plan"` resolves to
+`getMode() == "build"` with `planEnabled` true; the projection of an empty store has id `"unknown"`.
+Last `ZC_LANE=t5 ./x test -p zc-core --lib -- runtime:: agent::`: 267 passed, 0 failed, 399 filtered out.
+NOT DONE THIS RUN: items 3 (rest of config, record_model_usage_fact, record_turn_usage_fact), 4
+(methods/index.rs), 5 (skeletons).
+
+## NINTH RUN (BRIEF-6, 2026-12-08): for lanes t6, t7, t10, t11
+
+Lane t10's requests, each COMPILES (whole zc-core 0 errors 0 warnings):
+- R-T10-1 DONE: `impl Drop for AgentRuntime` un-gated; calls `turn_model::turn_model_state_delete(self)`.
+- R-T10-2 DONE: `types::ModelExecutionContext.selection_scope: Option<ModelExecutionSelectionScope>`.
+- R-T10-3 DONE: trait `create_model_status_sink(.., events: &Arc<Mutex<Vec<SessionEvent>>>, ..)`.
+- R-T10-5 DONE: `types::RunModelTextRequestOptions.events: Arc<Mutex<Vec<SessionEvent>>>`.
+`methods/context_usage.rs`, `context_usage_log_compact.rs` left this lane (lane t10's, 102 files).
+- R-T10-7 STEP 1 DONE: `ThrownError` derives `Default`. STEP 2 (the field `pub context: Option<Map<String, Value>>`) is NOT added yet: four compiled exhaustive literals in lane t6's `crates/zc-core/src/runtime/helpers/turn_errors.rs` (lines 68, 189, 202, 538) would break the crate. Lane t6: end each literal with `..ThrownError::default()` (or add `context: None` the moment step 2 lands); lane t10's `methods/streaming_recovery.rs` line 179 (wrapped) likewise. Lane t5 adds the field once turn_errors.rs carries `..ThrownError::default()`.
+- R-T11-3 DONE: trait `begin_active_turn(..) -> Result<ActiveTurnSteeringState, RuntimeError>`, `reserve_turn_start(..) -> Result<(), RuntimeError>` (internal_methods.rs).
+- FOR LANE t11 (`emit_mode_changed`): the runtime getter is `crate::runtime::methods::config::on_runtime::get_mode(runtime: &AgentRuntime) -> CollaborationMode`. `config::get_mode(&RuntimeConfigFields) -> &str` is the screen's core (inherited file, must stay): import the `on_runtime` path. Every `on_runtime` function takes `runtime: &AgentRuntime` first (checked: get_mode, get_plan_enabled, get_session_model_selection, set_session_model_selection, get_project_id, set_working_directory, get_active_turn_info, invalidate_tool_cache, get_tool_registry, get_tool_executor, subscribe_events, get_session_event_store, get_projection, get_session_id, get_tools); no signature changed.
+
+Item 2, NEW free functions that COMPILE:
+- `methods::events::ensure_session_persisted(runtime: &AgentRuntime, input: &str, trace_context: &TraceContext) -> Result<(), RuntimeError>` (and private `persist_session`)
+- `methods::message_persistence::persist_assistant_message(runtime, message_id: &MessageId, parent_id: &MessageId, created: i64, update: Option<AssistantMessageUpdate>, trace_context: &TraceContext, model: Option<&Arc<dyn Model>>) -> Result<(), RuntimeError>`
+- `methods::embedded_search_branch::{resolve_runtime_embedded_search_enabled(runtime) -> bool, refresh_branch_aware_built_in_tools(runtime), filter_embedded_search_runtime_visible_tools(runtime, Vec<ModelToolContract>) -> Vec<ModelToolContract>}`
+- `methods::dynamic_workflow_activation::{activate_dynamic_workflow_tools(runtime, ActivateDynamicWorkflowToolsInput) -> bool, restore_dynamic_workflow_activation_on_resume(runtime, &[MessageWithParts]) -> Result<(), RuntimeError>, persisted_messages_show_dynamic_workflow(&[MessageWithParts]) -> bool, write_dynamic_workflow_activation_entry_if_activated(runtime) -> Result<(), RuntimeError>}` (whole file)
+- `methods::synthetic_notice_metadata::build_synthetic_user_notice_part_metadata(source, visibility, Option<&Map>) -> Map` (whole file; test pinned)
+- `helpers::runtime_reminders::runtime_metadata_for_synthetic_user_message_source(SyntheticUserMessageSource) -> RuntimeMessageMetadata` (pure)
+Item 3, context.rs (unwrapped in two groups), COMPILE:
+- `methods::context::should_stream_model_text(runtime: &AgentRuntime) -> bool` (for lane t10)
+- `methods::context::initialize_message_history_from_context(runtime, context_builder: &ContextBuilder, trace_context: &TraceContext) -> Result<(), RuntimeError>` (CONSTRUCTOR CALLEE 1 of 4)
+- `methods::context::{create_config_only_context_snapshot(runtime, &str) -> ContextSourceSnapshot, load_project_memory_index_content(runtime, Option<&str>, ProjectMemoryRetrievalBranch) -> Option<String>, log_memory_skipped(runtime, &TraceContext, &str, Option<&Map>), discover_skills_for_context(runtime, &TraceContext) -> Result<Option<SkillLoadOutcome>, RuntimeError>, extract_tool_calls_from_result(runtime, &Value) -> Vec<ModelToolCall>}`
+GATED in context.rs: `ensure_context_initialized`, `get_skill_catalog`, `create_context_builder_from_snapshot` (R-T5-12 lane t3, get_tools/R-T5-19), `load_project_memory_root` (lane t8's `ensure_memory_directory_exists`).
+Item 3, residency.rs (whole file) COMPILES: `methods::residency::{track_residency_blocking_work<T>(runtime, work: impl FnOnce() -> Result<T, RuntimeError>) -> Result<T, RuntimeError>, track_residency_blocking_work_detached<T>(runtime, name: &str, work) -> SharedPromise<T>, has_residency_blocking_work(runtime) -> bool}`.
+context_refresh.rs: `RebuildContextPrefixOptions` compiles; `rebuild_context_prefix` gated (WAITS ON context::create_context_builder_from_snapshot).
+dynamic_workflow_blocked_reminder.rs COMPILES: `note_workflow_reminder_command_started(runtime: &AgentRuntime, command: &RuntimeCommand)` (DRAIN CALLEE 1 of 4, for lane t11), `note_workflow_reminder_run_event(runtime, &DynamicWorkflowRunProgressPayload)`. GATED: `create_workflow_blocked_reminder` (CONSTRUCTOR CALLEE 2) WAITS ON lane t8's `runtime_task::workflow_notification_copy::format_workflow_blocked_notification` (R-T5-20) and `background_notifications::enqueue_background_task_notification` (waits on lane t11's `enqueue_runtime_command`).
+mcp.rs: `methods::mcp::start_mcp_startup(runtime, trace_context: &TraceContext) -> Option<SharedPromise<McpConnectionSnapshot>>` COMPILES (CONSTRUCTOR CALLEE 3). Gated: registration_options, initialize_mcp, build_plugin_id_by_server_name, mcp_tools_signature, refresh_mcp_tools_if_changed (lane t2 R-T5-13). The runtime's zc-shared `McpServerConfig` crosses to the port's contracts mirror as JSON; a failed conversion takes the "MCP startup failed" path.
+CONSTRUCTOR CALLEE 4 `subagent::on_runtime::create_default_subagent_port`: NOT WRITTEN (470 TS lines incl. runExploreAgent, which builds a child runtime); WAITS ON lane t3's `crate::subagent::runner::create_explore_subagent_port` (not ported) and `AgentRuntime::new`.
+DRAIN CALLEES (R-T11-2): 1 `note_workflow_reminder_command_started` COMPILES; 2 `background_notifications::persist_background_task_notification_batch` / `_command` GATED (WAIT ON context::ensure_context_initialized, persist_synthetic_user_notice_for_session; the gated body's options type corrected); 3 `subagent_messages::on_runtime::persist_subagent_message_command(runtime, &SubagentMessageRuntimeCommand, mid_turn: bool) -> Result<MessageId, RuntimeError>` WRITTEN, GATED (same two callees), with `enqueue_subagent_message` (WAITS ON enqueue_runtime_command); 4 `target::execute_target_continuation_command(runtime, TargetContinuationRuntimeCommandOptions) -> Result<Option<TurnResult>, RuntimeError>` WRITTEN, GATED in `target::waiting` (WAITS ON lane t5's target_completion_verification.rs, not written, and lane t11's turn::execute_turn_command).
+target.rs COMPILES: `record_target_changed(runtime, RecordTargetChangedInput) -> Result<(), RuntimeError>`, `target_continuation_candidate(runtime, &TraceContext) -> Result<Option<SessionGoal>, RuntimeError>`, `has_running_background_task_for_goal_continuation(runtime) -> bool`, `account_target_turn_completion(runtime, AccountTargetTurnCompletionInput)`, `start_target_turn_accounting(runtime, StartTargetTurnAccountingInput) -> Option<SessionGoal>`, `heartbeat_target_turn_accounting(runtime, HeartbeatTargetTurnAccountingInput)`, `finish_target_turn_accounting(runtime, FinishTargetTurnAccountingInput) -> Option<SessionGoal>`, `pause_active_target_for_cancellation(runtime, &TraceContext) -> Result<(), RuntimeError>`, `activate_paused_target_after_resume(runtime, &TraceContext) -> Result<Option<SessionGoal>, RuntimeError>`.
+TRAIT/FREE-FUNCTION MISMATCHES for methods/index.rs: `get_tools` free fn returns `Result<Vec<..>, RuntimeError>` (trait: Vec); `create_context_builder_from_snapshot` returns `Result<ContextBuilder, RuntimeError>` (trait: ContextBuilder).
+NOT DONE THIS RUN: item 4 (tests waiting on the constructor), item 5 (rest of config.rs), item 6 (methods/index.rs), create_default_subagent_port.
+STILL GATED: `message_persistence::{persist_user_prompt, persist_synthetic_user_notice, persist_synthetic_user_notice_for_session}` WAIT ON `config::on_runtime::get_tools` (written, gated), which WAITS ON lane t8's `crate::tool::search::exposure::resolve_tool_search_mode` (skeleton, request R-T5-19).
+
+## Runtime cycle (lanes/RUNTIME-CYCLE-2026-12-07.md): STEP 2 DONE (2026-12-07, fifth run)
+
+`&AgentRuntime` IS A REAL TYPE. Exported and compiling (zero diagnostics, clippy clean, whole
+zc-core build 0 errors 0 warnings at the check):
+- `crate::runtime::agent_runtime::{AgentRuntime, AgentRuntimeGuard}`; `AgentRuntime::lock(&self)
+  -> AgentRuntimeGuard<'_>` (Deref/DerefMut to `AgentRuntimeInternal`; panics on re-entry from
+  the holding thread), `weak(&self) -> Weak<AgentRuntime>`, `control_off_peak_execution`,
+  `begin_shutdown`. Gated in place: `new` (step 4), `close_browser_session`, `impl Drop`.
+- `crate::runtime::internal::AgentRuntimeInternal`: every field of internal.ts except
+  `memory_extraction_scheduler`, gated in place (WAITS ON `ProjectMemoryExtractionScheduler`,
+  lane t6's R-T6-2).
+- `crate::runtime::methods::background_stop_types::*` (`RuntimeBackgroundStopOptions`,
+  `RuntimeBackgroundStopResult`, ...), re-exported by `methods::background`; the trait method
+  `AgentRuntimeTurnMethods::stop_background_task` is unwrapped.
+- SIXTH RUN (ruling on R-T5-15 applied). Free functions over `&AgentRuntime` that COMPILE
+  (call them as `crate::runtime::methods::<file>::<fn>(runtime, ..)`):
+  - `methods::events::create_event(runtime: &AgentRuntime, type_: SessionEventType, payload: Value, trace_context: &TraceContext) -> SessionEvent`
+  - `methods::events::notify_event_sinks(runtime: &AgentRuntime, event: &SessionEvent, trace_context: &TraceContext) -> Result<(), RuntimeError>`
+  - `methods::events::is_session_persisted(runtime: &AgentRuntime) -> bool`
+  - `methods::message_persistence::persist_message(runtime: &AgentRuntime, input: &MessageInfo, trace_context: &TraceContext, copy_from: Option<&CopyFrom>) -> Result<(), RuntimeError>`
+  - `methods::message_persistence::persist_part(runtime: &AgentRuntime, input: &MessagePart, trace_context: &TraceContext, copy_from: Option<&CopyFrom>) -> Result<(), RuntimeError>`
+  - `methods::message_persistence::rebuild_projection(runtime: &AgentRuntime) -> Result<SessionProjection, RuntimeError>`
+  - `methods::timeline_persistence::record_pending_model_change(runtime: &AgentRuntime, input: PendingModelChangeInput)`
+  STILL GATED (callee first, read before you unwrap a caller): `events::append_event` WAITS ON
+  `usage_observability::record_tool_usage_from_event` (lane t5 part 5, skeleton) and lane t2's
+  `workspace_checkpoint_persistence::persist_workspace_checkpoint_entry` (R-T5-11, not
+  ported); `events::ensure_session_persisted` WAITS ON `turn_model::persist_runtime_model_selection`
+  and config.rs getters (R-T5-16); `message_persistence::persist_user_prompt`,
+  `persist_assistant_message`, `persist_synthetic_user_notice*` WAIT ON R-T5-16 (and
+  append_event, R-T5-10).
+- SEVENTH RUN (BRIEF-4 items 1 and 2). NEW free functions over `&AgentRuntime` that COMPILE:
+  - `methods::events::append_event(runtime: &AgentRuntime, event: SessionEvent, trace_context: &TraceContext) -> Result<(), RuntimeError>`
+  - `methods::events::session_event_state_delete(runtime: &AgentRuntime)`
+  - `methods::usage_observability::record_tool_usage_from_event(runtime: &AgentRuntime, event: &SessionEvent, trace_context: &TraceContext)` (never fails; usage store unreachable until R-T5-17)
+  - `methods::workspace_checkpoint_persistence::persist_workspace_checkpoint_entry(runtime: &AgentRuntime, event: &SessionEvent, trace_context: &TraceContext)`
+  - `methods::workspace_checkpoint_persistence::persist_workspace_file_rewind_entry(runtime: &AgentRuntime, event: &SessionEvent, trace_context: &TraceContext) -> Result<(), RuntimeError>`
+  - `methods::workspace_checkpoint_persistence::restore_workspace_checkpoint_entries(runtime: &AgentRuntime, trace_context: &TraceContext) -> Result<(), RuntimeError>`
+  - `methods::workspace_checkpoint_persistence::restore_workspace_file_rewind_entries(runtime: &AgentRuntime, trace_context: &TraceContext) -> Result<(), RuntimeError>`
+  - `methods::timeline_persistence::persist_assistant_timeline_part_for_session(runtime: &AgentRuntime, options: PersistAssistantTimelinePartOptions) -> Result<PersistedTimelinePart, RuntimeError>`
+  - `methods::timeline_persistence::persist_pending_model_change_timeline(runtime: &AgentRuntime, trace_context: &TraceContext) -> Result<(), RuntimeError>`
+  - CONFIG GETTERS LIVE IN `methods::config::on_runtime::` (the screen's cores in config.rs hold the same names with other signatures):
+    `get_mode(runtime) -> CollaborationMode`, `get_plan_enabled(runtime) -> bool`,
+    `get_session_model_selection(runtime) -> Option<ModelSelection>`,
+    `set_session_model_selection(runtime, selection: Option<ModelSelection>)`,
+    `get_project_id(runtime) -> ProjectId`, `set_working_directory(runtime, cwd: &str)`,
+    `get_active_turn_info(runtime) -> Option<ActiveTurnInfo>` (types.rs), `invalidate_tool_cache(runtime)`,
+    `get_tool_registry(runtime) -> Arc<dyn ToolRegistry>`, `get_tool_executor(runtime) -> Arc<dyn ToolExecutor>`,
+    `subscribe_events(runtime, sink: Arc<dyn SessionEventSink>) -> Unsubscribe`,
+    `get_session_event_store(runtime) -> Arc<dyn SessionEventStorePort>`,
+    `get_projection(runtime) -> Result<SessionProjection, RuntimeError>`, `get_session_id(runtime) -> SessionId`
+  - `types::ThrownError` has `pub turn_fault: bool` (R-T6-3 point 1). `internal::AgentRuntimeInternal::memory_extraction_scheduler` un-gated; `begin_shutdown` stops it.
+  STILL GATED: `events::ensure_session_persisted` / `persist_session` (WAITS ON `turn_model::persist_runtime_model_selection`, skeleton); `message_persistence::persist_user_prompt` etc. (WAIT ON ensure_session_persisted); config `get_tools`, `update_config`, `get_context_builder`, `notify_external_child_session_event`, `create_child_client_ports`, `get_pending_permission_requests`, `set_execution_state`, `get_session_shell_selection` over the runtime: not written yet.
+- EIGHTH RUN (BRIEF-5 item 1, item 2, R-T5-17). The seven functions of `initialize_runtime_tooling`:
+  - COMPILES `crate::runtime::deps::get_current_trace_context() -> Option<TraceContext>` (always `None`: the contracts' tracer has no AsyncLocalStorage, decision C1; readers fall back to the root trace)
+  - COMPILES `methods::runtime_command_generation::is_stale_branch_runtime_task_event(runtime: &AgentRuntime, event: &SessionEvent) -> bool`
+  - COMPILES `methods::runtime_command_generation::is_stale_branch_runtime_command(runtime: &AgentRuntime, command: &RuntimeCommand) -> bool`
+  - COMPILES `methods::background::stop_background_task(runtime: &AgentRuntime, task_id: &str, options: RuntimeBackgroundStopOptions) -> Result<RuntimeBackgroundStopResult, RuntimeError>` (and `cancel_background_task`, `cancel_running_runtime_background_tasks`: the whole file compiles)
+  - COMPILES `runtime::session_mode_port::create_runtime_session_mode_port(runtime: &Arc<AgentRuntime>) -> Arc<dyn SessionModePort>`
+  - GATED `methods::embedded_search_branch::resolve_runtime_embedded_search_enabled(runtime: &AgentRuntime) -> bool`, WAITS ON `crate::embedded_search::capability::resolve_embedded_search_branch_capability` (lane t3 skeleton, request R-T5-18)
+  - GATED `methods::background_notifications::enqueue_background_task_notification(runtime: &AgentRuntime, notification: BackgroundTaskNotificationInput)` (the struct compiles), WAITS ON `methods::runtime_command_queue::enqueue_runtime_command` (skeleton; its drain is the turn loop) and `methods::residency::track_residency_blocking_work` (wrapped)
+  - NOT WRITTEN `methods::steering::steer_turn`: WAITS ON `turn_model.rs` and `runtime_model::create_runtime_model` (header of steering.rs)
+  Also compiling now: `execution_state::apply_runtime_execution_state(runtime, input, cause) -> Result<ExecutionState, RuntimeError>`, `methods::resume::read_session_target_for_context(runtime, trace) -> Result<Option<SessionGoal>, RuntimeError>`, `methods::background_notifications::{seal_background_task_notifications(runtime, SealBackgroundTaskNotificationsInput), should_suppress_task_notification_runtime_command(runtime, &TaskNotificationRuntimeCommand) -> bool, resolve_background_task_notification_origin_meta(&[TaskNotificationRuntimeCommand]) -> Option<BackgroundResultOriginMeta>}`. `usage_store_for` asks `SessionStorePort::as_usage_store` (R-T5-17 applied).
+- Lanes t6 / t7: step 3 is open for you (functions over `&AgentRuntime`). Step 4 (lane t5) waits
+  on `initialize_runtime_tooling` (t6) and `create_tool_executor` (t7).
+
 Source: `apps/zcode-cli/packages/core/src/runtime/` (163 TS files, 35,794 lines; since
 2026-12-02 lane t5 owns 115 of them and lane t6 the 48 helpers, section 2a;
 `guard-manifest/lanes/t5.files`). Rust: `crates/zc-core/src/runtime/`.
@@ -17,17 +301,73 @@ Legend: `done` = zero diagnostics of mine (check + clippy), fmt, its tests pass;
 | agent/message_history_usage.rs | done (1 test) |
 | agent/tool_part_order.rs | done (1 test) |
 | agent/turn_machine.rs | done (3 tests; tests/turn-machine.test.ts plus every step pinned) |
-| hooks/types.rs | done (types only, no test in the original) except `ConfiguredHookRunnerOptions`, kept in place inside `#[cfg(any())]`: waits on `WorkspaceHookRuntimeAdmissionPort` (hooks/workspace_hook_runtime_admission.rs, lane t7) and `WorkspaceHookBundleSnapshot` (zc-contracts hooks/workspace_hook_trust.rs, not ported) |
+| hooks/types.rs | done, whole file (types only, no test in the original); `ConfiguredHookRunnerOptions` unwrapped in the third run |
 | model_selection.rs | done (1 test) |
-| types.rs | done for every item whose types exist (3 tests); `unverified: 4 items wait on lane t3` (AgentRuntimeDeps, DrainedPendingInputDiagnostics, RunModelTextRequestOptions, ResumeSessionResult; section 5) |
+| types.rs | done, all 74 items (4 tests; `ResumeSessionResult` unwrapped in the fourth run; plus `From<PortError>` and `SharedPromise`, section 7 fourth run) |
 | command_queue.rs | done (10 tests), whole file (`attachments` added 2026-12-02, second run) |
-| deps.rs | done for every re-export whose source exists (2 tests); `unverified: re-exports of lane t3's unported files wait` (listed in its header) |
-| internal.rs, internal_hook_methods.rs, execution_state.rs, session_mode_port.rs, permission_grant_recovery.rs, runtime.rs | written, not compiled (wrapped); each header names what it waits on (section 5, second-run list) |
-| internal_methods.rs, internal_turn_methods.rs, agent_runtime.rs; the 4 missing items of types.rs; the missing re-exports of deps.rs | not written (next for a successor, section 7) |
+| deps.rs | done for every re-export whose source exists (2 tests; third run added the agent, hooks, scheduler, broker, registry, executor, context and subagent re-exports); the rest waits, listed in its header |
+| internal_hook_methods.rs | done (trait only, no test in the original) |
+| execution_state.rs | done except gated items (fifth run; 1 test, probe rows "exec entry"): `apply_runtime_execution_state` in place, WAITS ON the method traits' impl for `AgentRuntime` (methods/index.rs, part 10) |
+| permission_grant_recovery.rs | done (fifth run; no test: every function takes a runtime, and none can be constructed before step 4) |
+| runtime.rs | done except gated items (fifth run): the part 9/10 re-exports in place, WAITS ON methods/workspace_generate_text.rs, dynamic_workflow_run_start.rs, dynamic_workflow_run_settings.rs (skeletons) |
+| session_mode_port.rs | written, wrapped: WAITS ON `apply_runtime_execution_state` (gated); the `impl SessionModePort` cannot be split. `config.mode` corrected to `Option<CollaborationMode>` in the wrapped text |
+| internal_methods.rs | done (trait `AgentRuntimeCoreMethods`: all 112 methods of the interface, name sets compared mechanically; 43 named types (inline types, aliases); compiles, clippy clean; no test in the original); `resume_from_store` unwrapped in the fourth run: the whole trait compiles |
+| internal_turn_methods.rs | done (trait `AgentRuntimeTurnMethods`: all 62 methods, name sets compared mechanically; 37 named types; compiles, clippy clean); the four compaction methods unwrapped in the fourth run; still in place inside `#[cfg(any())]`: `stop_background_task`, WAITS ON methods/background.rs. `executeManualCompact`'s three optional trailing parameters are `ManualCompactTail` (clippy too_many_arguments) |
+| internal.rs | done except gated items (fifth run; state struct, no test): the field `memory_extraction_scheduler` in place, WAITS ON `ProjectMemoryExtractionScheduler` (lane t6, R-T6-2) |
+| agent_runtime.rs | done except gated items (fifth run, cycle step 2; no test yet): struct, guard, `lock()`, `weak`, `control_off_peak_execution`, `begin_shutdown` compile; in place: `new` (WAITS ON `initialize_runtime_tooling` t6, `create_tool_executor` t7 and the rest in its header), `close_browser_session` (WAITS ON `dispose_node_repl_session`), `impl Drop` (WAITS ON permission_grant_recovery.rs and events.rs unwrap) |
 | agent/file_part_hydration.rs | done (2 tests; probe `lanes/t5/file_part_probe.ts`) |
-| agent/message_history.rs, loaded_skills.rs, runtime_input_presentation.rs, compact_session.rs, tool_search_hydration.rs, index.rs | written, not compiled (wrapped); each header names what it waits on (section 5, second-run list) |
-| agent/session_history_hydrator.rs; tool/executor/types.rs, errors.rs, events.rs | not written (section 5, second-run list) |
-| permission_full_access.rs, methods/*, off_peak/* | skeleton (parts 2 to 10) |
+| agent/message_history.rs | done (5 tests ported from tests/message-history.test.ts; the 3 cases that need `buildProviderRequestMessages` / `buildContextHistoryEntries` go with those files) |
+| agent/loaded_skills.rs | done (4 tests: all of tests/loaded-skills.test.ts) |
+| agent/runtime_input_presentation.rs | done (1 test, probe `lanes/t5/run3_probe.ts`; the cases of tests/runtime-input-presentation.test.ts need helpers of lane t6 and the hydrator) |
+| agent/compact_session.rs | done (3 tests, probe `lanes/t5/run3_probe.ts`) |
+| tool/executor/types.rs | done (types only; exercised by the events test) |
+| tool/executor/errors.rs | done (3 tests ported from tests/tool-executor-error.test.ts; its 4 other cases need `stringifyToolResultOutput` / `createTurnFailureError`, lane t6) |
+| tool/executor/events.rs | done (1 test: all 7 functions, 12 events and the skipped warning, probe `lanes/t5/run3_probe.ts`) |
+| agent/tool_search_hydration.rs | done (fourth run; 1 test, probe part2: 7 rows incl. the announcement's refine; returns `RuntimeToolSearchAnnouncement`, the contracts have no announcement type) |
+| agent/session_history_hydrator.rs | unwrapped in the fourth run: compiles, clippy clean; 2 fixes (the message-id closure became a fn item for its lifetimes; `part_id` is `MessagePart::ids().0`); NO test yet: tests/session-history-hydrator.test.ts (2388 lines, 30+ cases) and tool-search-hydration.test.ts (192) are the original's tests, to port next (they need a fake session store and contracts fixtures) |
+| agent/index.rs | done (fourth run; barrel, no test); deps.rs re-exports `active_session_messages`, `hydrate_message_history_from_session`, `SessionHistoryHydrationResult` now |
+| methods/dynamic_workflow_activation.rs | done for the items that compile now (1 test, probe `lanes/t5/part2_probe.ts`): `DynamicWorkflowActivationSource`, `DynamicWorkflowActivationEntryData`, `resolve_initial_dynamic_workflow_tools_activated`, `build_dynamic_workflow_activation_entry`; in place inside `#[cfg(any())]`: the command pattern and the five runtime functions, WAITS ON `AgentRuntime`, `is_dynamic_workflow_tool_name` (tool/handlers/index.rs, lane t3, skeleton), `refresh_branch_aware_built_in_tools` (methods/embedded_search_branch.rs, part 4). Probe rows for the pattern exist (" /workflow" and "  /workflow  " are true: the text is trimmed first) |
+| methods/projection_anchor.rs | done (1 test, probe part2) |
+| methods/input_intent_persistence.rs | done (1 test, probe part2; `ensure_group_task_permission_scope` compiled, untested: needs a store fake) |
+| methods/synthetic_notice_metadata.rs | done for 2 of 3 functions (1 test, probe part2: 28 semantics rows, message metadata); `build_synthetic_user_notice_part_metadata` in place inside `#[cfg(any())]`, WAITS ON `runtime_metadata_for_synthetic_user_message_source` (helpers/runtime_reminders.rs, lane t3, R-T5-10); its expected rows are in the probe (`notice part ...`) |
+| methods/context_history_entries.rs | done (1 test, probe part2) |
+| methods/events.rs | sixth run: unwrapped, compiles except gated items (0 diagnostics, clippy clean); compiles: `create_event`, `notify_event_sinks`, `is_session_persisted`; test waits on the constructor (every function takes a runtime); gated in place with WAITS ON lines: `append_event` + aggregate log, `persist_durable_session_event` + helpers, `ensure_session_persisted` / `persist_session`, the two maps and `session_event_state_delete` |
+| methods/message_persistence.rs | sixth run: unwrapped, compiles except gated items (0 diagnostics, clippy clean); compiles: `persist_message`, `persist_part`, `rebuild_projection`; test waits on the constructor; gated: `persist_user_prompt`, `persist_synthetic_user_notice(_for_session)`, `persist_assistant_message` (R-T5-16, append_event, R-T5-10) |
+| methods/timeline_persistence.rs | sixth run: unwrapped, compiles except gated items (0 diagnostics, clippy clean); compiles: `record_pending_model_change` (+ `now_ms`, `is_same_model_selection`); test waits on the constructor; gated: `persist_assistant_timeline_part_for_session` (R-T5-16), `persist_pending_model_change_timeline` and its two helpers |
+| methods/context.rs, context_refresh.rs (older note for events and message_persistence kept below) | written, wrapped (fourth run); WAITS ON lines in each header (AgentRuntime; events: execution_state, usage_observability, session_shell_environment, turn_model, t2's `persist_workspace_checkpoint_entry` R-T5-11; message_persistence: the part metadata above; context: lane t3 items R-T5-12, t6 project_memory / gen_ui_output, embedded_search_branch) |
+| methods/residency.rs, dynamic_workflow_blocked_reminder.rs | written, wrapped (fourth run); WAITS ON AgentRuntime; residency also off_peak/runtime.rs `get_off_peak_execution` and t6's memory helpers; blocked reminder also lane t3's `format_workflow_blocked_notification` (runtime_task/workflow_notification_copy.rs, skeleton); adapted to lane t8's delivered clock API at the end of the run (R-T5-14 is obsolete) |
+| methods/mcp.rs | done for `MCP_SESSION_OAUTH_AUTHORIZATION_TIMEOUT_MS`, `compute_official_cua_server_names` (1 test, probe part2: the no-authority case only; the captured authority is process-global state that zc-core tests cannot set); in place inside `#[cfg(any())]`: `start_mcp_startup`, `initialize_mcp`, `refresh_mcp_tools_if_changed` and helpers, WAITS ON AgentRuntime, residency.rs, lane t2's `register_mcp_tools` with the CUA / plugin options (R-T5-13) |
+| methods/bash_shell_snapshot.rs | done (2 tests, probe part2: 8 parse rows, 6 usable rows, fallback / stale) |
+| methods/shell_environment.rs | done (1 test, probe part2) |
+| methods/model_request_session_type.rs | done (1 test, probe part2: every task type) |
+| methods/runtime_model.rs | done for `with_model_invocation_context` and its wrapper (compiled, clippy clean, NO test: zc-core has no `Model` fake yet; the first part-3 test needs one); `create_runtime_model`, `with_runtime_invocation_layer` in place inside `#[cfg(any())]`, WAITS ON AgentRuntime, off_peak/model_binding.rs. Lane t7's model_status_sink.rs can use `with_model_invocation_context(Arc<dyn Model>, CreateModelInvocationContext) -> Arc<dyn Model>` now |
+| methods/turn_loop_state.rs | done (1 test, probe part2: 6 rapid-refill rows, both name lists); internal_turn_methods.rs's four compaction methods and their two types unwrapped with it |
+| methods/session_shell_environment.rs | done except gated items (2 tests, probe `lanes/t5/run5_probe.ts`): everything compiles except `initialize_session_shell_environment_if_needed`, `apply_session_shell_environment`, `restore_session_shell_environment_selection_for_resume`, `refresh_pre_conversation_shell_context`, in place, WAITS ON `refresh_branch_aware_built_in_tools` (methods/embedded_search_branch.rs, part 4) and `rebuild_context_prefix` (context_refresh.rs, wrapped). `persist_session_shell_environment_snapshot` returns nothing (the original never rejects); events.rs's call adjusted |
+| methods/background.rs | done except gated items (1 test, 6 probe rows): `build_background_task_payload` (a free function: the original never reads `this`), `has_running_background_tasks` and the pure helpers (`pub` until their gated callers compile); six runtime functions in place, WAITS ON the method traits' impl for `AgentRuntime` (`stop_background_task`, `rebuild_projection`, `create_event`, `append_event`: methods/index.rs part 10) |
+| methods/background_stop_types.rs | done (types only, no test in the original) |
+| methods/background_stop_dynamic_workflow.rs | done (fifth run; no test: needs a constructed runtime) |
+| off_peak/lifecycle.rs, model_binding.rs | done (types kept, behaviour not ported: PORTING section 7; no test) |
+| off_peak/runtime.rs | done (types kept, every function with its behaviour-less answer, header explains; no test: needs a constructed runtime) |
+| off_peak/turn.rs | done except gated items (1 test, probe rows "takeover"): `is_off_peak_user_takeover`; `refresh_off_peak_turn_after_takeover` WAITS ON `create_turn_model` (methods/turn_model.rs, part 3) |
+| methods/reasoning_stream.rs | done (1 test, probe rows "reasoning") |
+| methods/model_streaming_event_queue.rs | done except gated items (1 test, probe rows "queue"; joins its thread): the queue over a writer closure; `create_model_streaming_event_queue` in place, WAITS ON its unwrap turn |
+| methods/model_streaming_event.rs | written, wrapped |
+| methods/usage_observability.rs | seventh run: `record_tool_usage_from_event` + helpers done (1 test, probe `lanes/t5/usage_probe.ts`); `record_model_usage_fact`, `record_turn_usage_fact` not written; `usage_store_for` answers absent until R-T5-17 |
+| methods/workspace_checkpoint_persistence.rs | seventh run: the four runtime functions added beside the screen's code (screen test still passes); runtime test waits on the constructor |
+| methods/config.rs | seventh run: 14 runtime functions in `config::on_runtime` (list at top); rest of config.ts over the runtime not written; screen tests pass |
+| methods/events.rs (seventh run) | append_event, aggregate log, durable persist, both maps, session_event_state_delete compile; gated only ensure_session_persisted / persist_session (WAITS ON turn_model) |
+| methods/timeline_persistence.rs (seventh run) | done, every function compiles; test waits on the constructor |
+| methods/runtime_command_generation.rs (eighth run) | done, whole file compiles (0 diagnostics, clippy clean); test waits on the constructor |
+| methods/background.rs (eighth run) | every function compiles (gates removed, free-function calls); runtime test waits on the constructor |
+| session_mode_port.rs (eighth run) | unwrapped, compiles; test waits on the constructor |
+| execution_state.rs (eighth run) | every item compiles |
+| methods/resume.rs (eighth run) | `read_session_target_for_context` compiles; rest of resume.ts not written |
+| methods/background_notifications.rs (eighth run) | compiles except gated items (1 test, probe `lanes/t5/notifications_probe.ts`, 8 rows); gated: enqueue (runtime_command_queue, residency), persist batch / command (context.rs, persist_synthetic_user_notice_for_session) |
+| methods/embedded_search_branch.rs (eighth run) | written, all three functions gated in place (R-T5-18, lane t7 register_built_in_tools) |
+| methods/steering.rs | not written (header lists WAITS ON) |
+| methods/usage_observability.rs (eighth run) | R-T5-17 applied; gated test `a_tool_usage_record_reaches_only_a_usage_store` (probe `lanes/t5/usage_store_probe.ts`) WAITS ON AgentRuntime::new |
+| agent_runtime.rs (eighth run) | `new` still gated; its trait calls rewritten to free functions; header lists the remaining WAITS ON |
+| permission_full_access.rs, other methods/* | skeleton (parts 3 to 10) |
 
 ## 1. Shape of the runtime object (agent-runtime.ts, internal.ts, methods/index.ts)
 
@@ -400,15 +740,258 @@ unwrapped:
   address; `AgentRuntime`'s `Drop` must remove the entry (`unpublished_permission_grants_delete`).
 - execution_state.rs: `buildExecutionStateEntry` takes the timestamp (the runtime's `now`).
 
-Next for a successor (second run), in this order: (1) write and leave wrapped:
-internal_methods.rs (377 TS lines) and internal_turn_methods.rs (445) as traits,
-agent_runtime.rs (743: `AgentRuntime { internal: Mutex<AgentRuntimeInternal> }`, `lock()` with
-the re-entry self-check, the constructor in the order of section 1, `Drop` clearing
-permission_grant_recovery), agent/session_history_hydrator.rs (598), tool/executor/types.rs
-(254), errors.rs (117), events.rs (228), the 4 missing types.rs items and deps.rs re-exports.
-(2) Whenever an item named in a `WAITS ON:` header lands, unwrap that file alone, bring it to
-zero, pin its tests with a probe. (3) The construction test needs every item of section 5's
-second-run table.
+Next for a successor (second run): done or superseded by the third run below.
+
+### 2026-12-02, third run (unwrap pass, executor files, part 1 continued)
+
+Checks per file (lane t5, through `./x`): `ZC_LANE=t5 ./x mine -p zc-core` 0 diagnostics in
+lane t5's files at every check (whole build 0 errors / 0 warnings except at the last check,
+where 1 error sat in another lane's file); `./x clippy-mine -p zc-core` no findings; `./x
+fmt-mine` applied; `./x test -p zc-core --lib -- tool::executor::events tool::executor::errors
+agent:: hooks::types` 50 passed, 0 failed; `runtime::types` 3, `runtime::deps` 2 passed. Probe:
+`lanes/t5/run3_probe.ts` (run from `lanes/t5/scratch` with `../../../x js
+/path/to/polybius-dev/Rust-Port/lanes/t5/run3_probe.ts`); every expected value of
+the probe-pinned tests matched its printout.
+
+Unwrapped and checked: hooks/types.rs `ConfiguredHookRunnerOptions`; agent/message_history.rs
+(fixes: the token spread copies nothing, `MessageHistoryInput::Entry` boxed, two `Copy`
+clones, one collapsed `if`), loaded_skills.rs, runtime_input_presentation.rs,
+compact_session.rs (the preserved segment's anchor id is a plain `MessageId`).
+Written and checked: tool/executor/types.rs, errors.rs, events.rs; types.rs
+`AgentRuntimeDeps`, `DrainedPendingInputDiagnostics`, `RunModelTextRequestOptions`; deps.rs
+re-exports; internal_hook_methods.rs; internal_methods.rs; internal_turn_methods.rs. Written
+and wrapped:
+agent/session_history_hydrator.rs, types.rs `ResumeSessionResult` (in place),
+agent_runtime.rs. internal.rs corrected (still wrapped): `registry: Arc<dyn ToolRegistry>`,
+`executor: Option<Arc<dyn ToolExecutor>>` (`undefined` until the constructor's tooling step),
+`read_file_state: Arc<Mutex<ReadFileStateMap>>` (shared with the executor and tool contexts,
+as tool/types.rs's context holds it).
+
+Decisions (one to one could not be kept literally):
+- executor/events.rs: `emitToolCallResult` (10 positional parameters) and
+  `emitPermissionRequested` (9) take a run of them as one struct in the same order
+  (`ToolCallResultArgs`, `PermissionRequestedArgs`), because clippy too_many_arguments may not
+  be silenced; payloads are built in the object literal's key order. The `error` object of
+  `tool_call_error` serializes in `ToolExecutionError`'s struct order (tool/types.rs, not
+  lane t5's), which differs from the original's literal order (type, message, code); the test
+  compares that payload by value.
+- executor/errors.rs: `isCoreError` also holds for `RuntimeError::Thrown` carrying a
+  `CoreError`; a non-core error's `name` is the `RuntimeError`'s name or `"Error"`; no
+  `stack` (no field for it in `ToolExecutionError`).
+- executor/types.rs: `executeSchedule`'s async generator is the trait `ToolScheduleRun`
+  (`next(cancel)`, `finish()`); the optional `authorizeAppTool?` is a trait method whose
+  default answers `None`.
+- internal_methods.rs: an `ActiveTurnSteeringState` argument is identified by its `turn_id`;
+  the method works on `AgentRuntimeInternal.active_turn` (the original passes that object).
+- agent_runtime.rs: two-phase construction (header): phase 1 builds the state in the
+  constructor's order inside `Arc::new_cyclic`; phase 2 runs `createDefaultSubagentPort`,
+  `initializeRuntimeTooling`, `initializeMessageHistoryFromContext`, `startMcpStartup` on the
+  finished `Arc`, in order. The fields phase 1 sets after `createDefaultSubagentPort`'s line are
+  not read by it (checked in the TS). Off-peak and telemetry not ported (PORTING section 7).
+
+Next for a successor (third run), in this order:
+1. internal_turn_methods.rs: done in the third run (five methods wait in place, see section 0).
+2. Part 2 (section 4) in bulk, each file wrapped with its WAITS ON line: methods/events.rs,
+   message_persistence.rs, timeline_persistence.rs, context.rs, context_refresh.rs,
+   context_history_entries.rs, mcp.rs, dynamic_workflow_activation.rs (unblocks internal.rs
+   and the constructor), dynamic_workflow_blocked_reminder.rs (`create_workflow_blocked_reminder`
+   takes the runtime's `Weak`), residency.rs, projection_anchor.rs, input_intent_persistence.rs,
+   session_shell_environment.rs, shell_environment.rs, bash_shell_snapshot.rs; off_peak/* types.
+3. Unwrap pass whenever an awaited item lands (look at the tree): tool/search/history.rs
+   (lane t8 step 7) unblocks tool_search_hydration.rs, then session_history_hydrator.rs,
+   agent/index.rs, `ResumeSessionResult`, `resume_from_store`; memory/recall (t8 step 5),
+   workflow_blocked_reminder (t8 step 6), persistent_memory (t8 step 6), helpers
+   runtime_tools / project_memory_* (t6), tool/executor/impl_.rs (t7) unblock internal.rs and
+   agent_runtime.rs.
+4. The construction test (agent_runtime.rs): fake ports (event store, model factory), check the
+   state the constructor leaves (turn number 0, budget strategy preflight, working directory
+   ".", app version "0.0.0", queue auto-drain on, empty history), pinned by a probe that
+   constructs the original `AgentRuntime` over the same fakes.
+
+### 2026-12-02, fourth run (part 2 in bulk, unwrap pass)
+
+Checks (lane t5, through `./x`), at the end of the run: `ZC_LANE=t5 ./x mine -p zc-core` 0
+diagnostics in lane t5's files, whole build 0 errors 0 warnings; `./x clippy-mine -p zc-core` no
+findings; `./x fmt-mine` applied; `./x test -p zc-core --lib -- runtime:: agent::message_history`
+175 passed, 0 failed (lane t5's new tests: dynamic_workflow_activation 1, projection_anchor 1,
+input_intent_persistence 1, synthetic_notice_metadata 1, context_history_entries 1, mcp 1,
+bash_shell_snapshot 2, shell_environment 1, model_request_session_type 1, turn_loop_state 1,
+types 1 more (SharedPromise; 4 in all)). Probe: `lanes/t5/part2_probe.ts`, run from
+`lanes/t5/scratch` with `../../../x js
+/path/to/polybius-dev/Rust-Port/lanes/t5/part2_probe.ts`; every expected value of
+the new tests matched its printout (the bash snapshot selection rows are compared by value: the
+original builds the object in another key order than the contracts' struct declares).
+
+Blockers: at the start of the run every lane t8 / t6 / t7 item was a skeleton. Checked again
+at the end: lane t8 delivered memory/recall/*, memory/project_root.rs, memory_file_path.rs,
+runtime_task/workflow_blocked_reminder.rs, subagent/persistent_memory.rs and
+tool/search/history.rs (`compact_discovery_metadata`) during the run. That unblocked the
+hydrator chain, unwrapped and checked at the end of the run: agent/tool_search_hydration.rs
+(done, 1 test), agent/session_history_hydrator.rs (compiles, clippy clean, tests not ported
+yet), agent/index.rs, types.rs `ResumeSessionResult`, internal_methods.rs `resume_from_store`,
+deps.rs re-exports (final check: `./x test -p zc-core --lib -- runtime:: agent::` 216 passed, 0
+failed; mine / clippy 0). methods/dynamic_workflow_blocked_reminder.rs (wrapped) was adapted to
+lane t8's real clock API (`WorkflowBlockedReminderHost`, `new(host, None, clock)`; the
+constructor passes a `SystemClock`). Still skeletons at the end: helpers runtime_tools,
+project_memory_recall / _extraction / _dream (t6), tool/executor/impl_.rs (t7),
+tool/handlers/index.rs, runtime_task/workflow_notification_copy.rs (t3). So internal.rs and
+agent_runtime.rs stay wrapped (internal.rs waits only on the three t6 helper types) and the
+construction test cannot be written yet.
+
+Additions to done files (compiled and checked in this run):
+- types.rs: `impl From<PortError> for RuntimeError` (cancelled stays the abort, a failed port
+  keeps name and message, an absent optional method is the `TypeError "<method> is not a
+  function"`); [`SharedPromise<T>`]: a stored promise with several waiters (`resolve` first wins,
+  `wait(cancel)` clones), used for `mcpStartupPromise` and the pending session persistence (1 test,
+  joins its waiter thread).
+- deps.rs: `trace_log_context(trace, fields)`, the Rust form of `{ ...traceContextToLogContext(
+  traceContext), ...fields }` (every runtime log call uses it).
+- agent/message_history.rs: `From<&zc_contracts ModelInputMessage>` for the history's
+  `ModelInputMessage` (the context builder's system messages; the two TS interfaces are one
+  structural type).
+- internal_methods.rs: `initialize_message_history_from_context` returns `Result` (a failed
+  `ContextBuilder::build` is the original's throw); `start_mcp_startup` returns
+  `Option<SharedPromise<McpConnectionSnapshot>>` (the original's promise never rejects).
+- internal_turn_methods.rs: `AssistantMessageUpdate.tokens` is `TokenUsageInfo`; the four
+  compaction methods, `MicrocompactContext`, `CompactActiveConversationResult` unwrapped.
+- Wrapped files adjusted: internal.rs (`mcp_startup_promise: Option<SharedPromise<..>>`),
+  agent_runtime.rs (`new` returns `Result<Arc<AgentRuntime>, RuntimeError>`; `Drop` also calls
+  methods/events.rs `session_event_state_delete`).
+
+Decisions (one to one could not be kept literally):
+- Method files call other runtime methods through the traits (`runtime.persist_message(..)`), as
+  the original calls them through `this` (tests of the original patch methods on the instance).
+  A synchronous callee that is a runtime function locks by itself, so the caller releases the lock
+  before calling it (rule 4); the stretch is therefore split at such calls.
+- events.rs: the sink port cannot fail in Rust (`on_session_event` returns nothing), so the
+  original's "Session event sink failed" branch has no input; the two module `WeakMap`s are
+  process-wide maps keyed by the runtime's address, emptied in `Drop`.
+- residency.rs: `trackResidencyBlockingWork(promise)` has a blocking form (the trait method) and
+  a detached form for stored promises that counts in the caller's slice and runs the work on a
+  named registry thread.
+- mcp.rs: `Promise.all([status(), listTools()])` reads the two in order on the startup thread.
+- bash_shell_snapshot.rs: `accessSync(X_OK)` is "exists and an execute bit is set" (no `unsafe`
+  in zc-core for access(2)).
+- context.rs: the original's `ContextBuilder` interface has two Rust types (R-T5-12).
+
+Next for a successor (fourth run), in this order:
+1. Write (wrapped where they need the runtime): methods/session_shell_environment.rs (226 TS
+   lines; types `SessionShellConfig`, `SessionShellEnvironmentCandidate`,
+   `SessionShellEnvironment` and the pure `getSessionShellSelectionFromConfig`,
+   `resolveSessionShellCandidate`, `applySessionShellToEnvInfo` can compile now; events.rs and
+   context.rs import `persist_session_shell_environment_snapshot` and
+   `get_context_source_shell_display_name` from it), methods/background.rs (484; its pure
+   helpers `backgroundInfoFromRuntimeTask`, `commandFromRuntimeTask`,
+   `runtimeTaskTypeFromBackgroundInfo`, `toolNameFromRuntimeTaskType`,
+   `isTerminalBackgroundTaskInfoStatus`, `toBackgroundTaskInfoStatus` and the stop types can
+   compile now; `RuntimeBackgroundStopOptions` / `RuntimeBackgroundStopResult` unblock
+   internal_turn_methods.rs `stop_background_task`), off_peak/{lifecycle, model_binding,
+   runtime, turn}.rs (types, and behaviour-less functions: `get_off_peak_execution` and
+   `get_off_peak_model_binding` answer `None`; residency.rs and runtime_model.rs import them).
+2. The rest of part 2 from section 4: helpers are lane t6's; methods/context_history_entries.rs
+   is done.
+3. Unwrap pass whenever an awaited item lands (`wc -l` the files named in each WAITS ON line);
+   then internal.rs, agent_runtime.rs and the construction test (section 7, third run, item 4).
+4. A `Model` fake for zc-core tests (part 3 needs it anyway), then a test of
+   `with_model_invocation_context` (merge order: the layer's fields win, the call's others stay;
+   `bind` keeps the wrapper), pinned by a probe of `withModelInvocationContext`.
+
+### 2026-12-07, fifth run (part 2 rest, cycle step 2, step 3 as far as it goes, part 3 leaves)
+
+Checks at the end (lane t5, through `./x`): `ZC_LANE=t5 ./x mine -p zc-core` 0 diagnostics in
+lane t5's files, whole build 0 errors 0 warnings; `./x clippy-mine -p zc-core` no findings;
+`./x fmt-mine` applied; `./x test -p zc-core --lib -- runtime:: agent::` 230 passed, 0 failed.
+New tests (8): background 1, session_shell_environment 2, off_peak::turn 1, reasoning_stream 1,
+model_streaming_event_queue 1 (joins its writer thread), execution_state 1, plus the six of the
+first check (6 passed before the unwraps). Probe: `lanes/t5/run5_probe.ts`, run from
+`lanes/t5/scratch` with `../../../x js
+/path/to/polybius-dev/Rust-Port/lanes/t5/run5_probe.ts`; every expected value of
+the new tests matched its printout (payload 6 rows, env 4, reasoning 2, queue 6, exec entry 2,
+takeover 3). Lane t9's sweep was in flight during the first compile (errors in
+tool/executor/errors.rs and events.rs, not touched by this run); it landed during the run.
+
+Written: methods/session_shell_environment.rs, background.rs, background_stop_types.rs,
+background_stop_dynamic_workflow.rs, off_peak/{lifecycle, model_binding, runtime, turn}.rs,
+methods/model_streaming_event.rs (wrapped), reasoning_stream.rs, model_streaming_event_queue.rs.
+Unwrapped: internal.rs, agent_runtime.rs (cycle step 2: `&AgentRuntime` is a real type, top of
+this file), permission_grant_recovery.rs, runtime.rs, execution_state.rs,
+internal_turn_methods.rs `stop_background_task`.
+
+THE RESISTANCE OF STEP 3 (not overcome): `AgentRuntime` implements none of the three method
+traits. Their `impl` is methods/index.rs (part 10) and can compile only when every one of the
+~174 methods has a body. Every method file calls other runtime methods through those traits
+(`runtime.create_event(..)`, `runtime.append_event(..)`, `runtime.persist_message(..)`), so
+the files that waited "only on AgentRuntime" in fact wait on the trait impls: events.rs,
+message_persistence.rs, timeline_persistence.rs, context.rs, context_refresh.rs, residency.rs,
+dynamic_workflow_blocked_reminder.rs, model_streaming_event.rs, session_mode_port.rs and the
+gated functions of execution_state.rs and background.rs. Only functions that use `lock()` and
+free functions alone could be unwrapped (done in this run). Options for the coordinator:
+(a) keep it so, and unwrap the method files in part 10 together with methods/index.rs; (b)
+change the rule so that a method file calls the callee's free function directly
+(`events::append_event(runtime, ..)`) instead of the trait method; then each file unwraps as
+soon as its callees' files compile, and methods/index.rs only routes the public surface. (b)
+loses the original's late binding through `this` (tests that patch a method on the instance);
+(a) keeps it but leaves part 2 unverified until part 10. A decision is needed before more files
+are unwrapped (request R-T5-15).
+
+Decisions (one to one could not be kept literally):
+- background.rs: `buildBackgroundTaskPayload` is a free function without the runtime (the
+  original's `this` method never reads `this`); private helpers are `pub` so that they compile
+  and are tested before their gated callers; the stop result union is an enum
+  (`RuntimeBackgroundStopResult::{Ok, Failed}` with `ok()`); `RuntimeBackgroundStopInitiator`
+  is the registry's `RuntimeTaskStopInitiator`; the dwf `unsupported` callback is a `fn`.
+- session_shell_environment.rs: `applySessionShellToEnvInfo<T>` is written for `EnvInfo`;
+  `persistSessionShellEnvironmentSnapshot` returns nothing (never rejects).
+- reasoning_stream.rs: the map of shared block objects is a list of `(id, index)`.
+- model_streaming_event_queue.rs: the promise chain is one named registry thread fed by a
+  channel; the queue takes a writer closure (`create_model_streaming_event_queue_with_writer`),
+  the runtime form wraps `emit_model_streaming_event`; `events` is `Arc<Mutex<Vec<..>>>`.
+- off_peak/*: types kept, behaviour not ported (PORTING section 7); `OffPeakLifecycle`'s
+  getters are methods (`terminal()`); residency.rs (wrapped) adjusted.
+- agent_runtime.rs: `close_browser_session` corrected to the real port call
+  (`implements(CloseSession)`, `BrowserControlListInput`, a never-firing cancel token).
+- execution_state.rs: `config.mode` is `Option<CollaborationMode>`; the permission mode is
+  converted through its literal (every permission mode is a collaboration mode).
+
+Next for a successor (fifth run), in this order:
+1. Read the coordinator's answer to R-T5-15 (above). Under (b), rewrite the trait calls of the
+   wrapped method files to free-function calls and unwrap them one by one; under (a), go on with
+   part 3 in bulk.
+2. Part 3 in bulk, wrapped (section 4): runtime_model rest, model 520, model_status 142,
+   model_token_limits 81, model_runtime_headers 72, turn_model 218, turn_model_step 884,
+   turn_model_step_usage 201, turn_step_finish 46. Done of part 3: model_request_session_type,
+   reasoning_stream, model_streaming_event_queue (queue), model_streaming_event (wrapped).
+3. Step 4 when `initialize_runtime_tooling` (lane t6, helpers/runtime_tools.rs) and
+   `create_tool_executor` (lane t7, tool/executor/impl_.rs) compile and the field
+   `memory_extraction_scheduler` has its type (R-T6-2): unwrap `AgentRuntime::new`, then the
+   construction test (section 7, third run, item 4).
+
+### 2026-12-07, sixth run (brief 3, part 1 under the ruling on R-T5-15)
+
+Checks at the end (through `./x`, ZC_LANE=t5): `./x mine -p zc-core` 0 diagnostics in lane t5,
+whole build 0 errors 0 warnings; `./x clippy-mine -p zc-core` no findings; `./x fmt-mine`
+applied; `./x test -p zc-core --lib -- runtime:: agent::` 230 passed, 0 failed (no new test:
+every unwrapped function takes a runtime, and none can be constructed before step 4).
+Unwrapped by items gated in place (`#[cfg(any())]` per item with a WAITS ON line, the file's
+order kept): methods/events.rs, message_persistence.rs, timeline_persistence.rs; every
+`runtime.method(..)` call in them is now the free-function call. The list of what compiles is
+at the top of this file.
+THE WALL (not overcome): (1) `append_event` needs `record_tool_usage_from_event`
+(usage_observability.rs, part 5, skeleton) and lane t2's checkpoint writers (R-T5-11, not
+ported); (2) config.rs (lane t4) has no getters over `&AgentRuntime` (new request R-T5-16:
+`get_session_model_selection`, `get_plan_enabled`, `get_tools`). Almost every remaining method
+file reaches one of the two. Not unwrapped, for that reason (still wrapped): context_refresh.rs
+(calls context.rs's gated functions), context.rs (lane t3/t6 items, start_mcp_startup gated),
+residency.rs (`has_active_or_queued_turn_work`, not ported), model_streaming_event.rs
+(append_event), dynamic_workflow_blocked_reminder.rs (`enqueue_background_task_notification`,
+not ported; lane t3 skeleton). Part 2 (model files) not started. Step 4: lane t6 had not yet
+exported `ProjectMemoryExtractionScheduler` and lane t7 had not yet `create_tool_executor`.
+Coordinator's rule since this run: unwrap in groups, every edit sequence brace-balanced before
+a build, `./x fmt-mine` after wrapping.
+
+Next for a successor: (1) port usage_observability.rs `record_tool_usage_from_event` (part 5,
+428 TS lines) or get R-T5-11 answered, then un-gate `append_event`; (2) on R-T5-16's answer
+un-gate the getters' callers; (3) part 2 in bulk; (4) step 4 when t6 / t7 tops say so.
 
 Older plan (first run): (1) when R-T5-1 items 1 to 5 land (or the files move to
 t5/t6), write internal.rs (state struct, fields of internal.ts in order), agent_runtime.rs
@@ -418,3 +1001,37 @@ execution_state.rs, session_mode_port.rs, permission_grant_recovery.rs (a proces
 keyed by the runtime's address, as the original's WeakMap), runtime.rs; add
 `PromptRuntimeCommand.attachments` and the four missing types.rs items; then part 2. (2)
 Without R-T5-1, nothing else of part 1 can be written one to one.
+
+### 2026-12-07, seventh run (BRIEF-4 items 1 and 2, coordinator's two small asks)
+
+Checks at the end (ZC_LANE=t5): `./x mine -p zc-core` 0 diagnostics in lane t5, whole build 0
+errors 0 warnings; `./x clippy-mine -p zc-core` no findings; `./x fmt-mine` applied;
+`./x mine -p polybius` 0 errors 0 warnings; `./x test -p zc-core --lib -- runtime:: agent::`
+232 passed, 0 failed. append_event COMPILES (list at top). TRAP: the Edit tool drops a trailing
+space of `new_string` ("use " became "use", gluing `usecrate::`): never end a replacement in a
+space. Next, in the coordinator's order (before item 4): the items lane t6's
+`initialize_runtime_tooling` waits on: `resolve_runtime_embedded_search_enabled`,
+`is_stale_branch_runtime_task_event`, `steering::steer_turn`,
+`background_notifications::enqueue_background_task_notification`,
+`background::stop_background_task`, `create_runtime_session_mode_port`,
+`deps::get_current_trace_context` (`config::on_runtime::set_working_directory` and
+`events::append_event` are done). Then the constructor: rewrite its call to
+`crate::tool::executor::{create_tool_executor, ToolExecutorOptions}`; it stays gated WAITS ON
+`impl ToolExecutor for ToolExecutorImpl` (tool/executor/impl_.rs) and
+`initialize_runtime_tooling`. Then item 3 (owed tests), item 4, item 5.
+
+### 2026-12-07, eighth run (BRIEF-5 items 1 and 2, R-T5-17)
+
+Checks at the end (ZC_LANE=t5): `./x mine -p zc-core` 0 lane t5 diagnostics, whole build 0
+errors 0 warnings; `./x clippy-mine -p zc-core` no findings; `./x fmt-mine` applied;
+`./x mine -p polybius` 0 errors 0 warnings; `./x test -p zc-core --lib -- runtime:: agent::`
+245 passed, 0 failed. Item 1: 5 of 7 compile (list at top); `resolve_runtime_embedded_search_enabled`
+gated on R-T5-18 (lane t3), `enqueue_background_task_notification` gated on
+runtime_command_queue.rs (turn loop) and residency.rs, `steer_turn` not written. Item 2: the
+constructor's trait calls are free-function calls; besides t6's tooling (and t7's executor in
+it) it still waits on four lane t5 callees (header of agent_runtime.rs). R-T5-17 applied.
+TRAP: `ExecutionPermissionMode` has no `From` into `CollaborationMode`; session_mode_port.rs
+converts through the shared string. TRAP: `TaskNotificationRuntimeCommand.origin_meta` is
+zc-shared's `workflow_row_meta::BackgroundResultOriginMeta`, not the contracts' type of the same
+name. Next: item 3 (`turn_model.rs` `persist_runtime_model_selection`, which also unblocks
+`steer_turn`), then items 4 to 7.

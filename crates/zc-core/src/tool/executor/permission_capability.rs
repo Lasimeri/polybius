@@ -60,6 +60,75 @@ pub fn resolve_runtime_permission_capability(
     }
 }
 
+/// The original's shapes for the executor (lane t7, 2026-12-07): the entry's own runtime
+/// resolver is called with the input, and the executor's dependencies give the context. The
+/// merge is the function above.
+pub mod on_executor {
+    use serde_json::Value;
+    use zc_contracts::tools::contract::ToolSideEffectScope;
+
+    use crate::permission::service::PermissionToolCapability;
+    use crate::tool::executor::types::ToolExecutorDeps;
+    use crate::tool::types::{ToolEntry, ToolRuntimePermissionCapabilityContext};
+
+    /// `resolveRuntimePermissionCapability(entry, input, context)`: the runtime capability is
+    /// `entry.resolvePermissionCapability?.(input, context)`; the capability group is the
+    /// entry's (provenance, never a runtime or model override).
+    pub fn resolve_runtime_permission_capability(
+        entry: &ToolEntry,
+        input: &Value,
+        context: &ToolRuntimePermissionCapabilityContext,
+    ) -> PermissionToolCapability {
+        let runtime_capability = entry
+            .resolve_permission_capability
+            .as_ref()
+            .and_then(|resolve| resolve(input, Some(context)));
+        let mut capability =
+            super::resolve_runtime_permission_capability(entry, runtime_capability.as_ref());
+        capability.permission_capability_group = entry.permission_capability_group;
+        capability
+    }
+
+    /// `{ readOnly?, sideEffectScope? }` of `resolveToolCallCapabilityFlags`.
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+    pub struct ToolCallCapabilityFlags {
+        /// `readOnly`
+        pub read_only: Option<bool>,
+        /// `sideEffectScope`
+        pub side_effect_scope: Option<ToolSideEffectScope>,
+    }
+
+    /// `resolveToolCallCapabilityFlags`: the side-effect flags of one call as resolved for the
+    /// permission decision (carried on `ToolCallStarted`).
+    pub fn resolve_tool_call_capability_flags(
+        deps: &ToolExecutorDeps,
+        entry: &ToolEntry,
+        input: &Value,
+    ) -> ToolCallCapabilityFlags {
+        let capability = resolve_runtime_permission_capability(
+            entry,
+            input,
+            &resolve_runtime_permission_context(deps),
+        );
+        ToolCallCapabilityFlags {
+            read_only: capability.read_only,
+            side_effect_scope: capability.side_effect_scope,
+        }
+    }
+
+    /// `resolveRuntimePermissionContext(deps)`.
+    pub fn resolve_runtime_permission_context(
+        deps: &ToolExecutorDeps,
+    ) -> ToolRuntimePermissionCapabilityContext {
+        ToolRuntimePermissionCapabilityContext {
+            runtime_scope: Some(deps.runtime_scope),
+            working_directory: Some((deps.get_working_directory)()),
+            workspace_root: Some((deps.get_workspace_root)()),
+            ..ToolRuntimePermissionCapabilityContext::default()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,5 +166,49 @@ mod tests {
         let permission = merged.permission.unwrap();
         assert_eq!(permission.permission.as_deref(), Some("edit"));
         assert_eq!(permission.needs_approval, Some(false));
+    }
+
+    /// The context, flags and capability the original printed for a Write call
+    /// (lanes/t7/response_capability_probe.ts, `context`, `flags`, `capability`; the port's
+    /// capability holds only the permission fields, not the metadata's name or description).
+    #[test]
+    fn on_executor_context_flags_and_capability_match_the_original() {
+        use crate::tool::executor::permission_rules_persistence::tests::bare_deps;
+        use crate::tool::types::ToolRuntimeScope;
+        use std::sync::Arc;
+
+        let mut deps = bare_deps();
+        deps.runtime_scope = ToolRuntimeScope::Main;
+        deps.get_working_directory = Arc::new(|| "/w/sub".to_string());
+        deps.get_workspace_root = Arc::new(|| "/w".to_string());
+        let context = on_executor::resolve_runtime_permission_context(&deps);
+        assert_eq!(context.runtime_scope, Some(ToolRuntimeScope::Main));
+        assert_eq!(context.working_directory.as_deref(), Some("/w/sub"));
+        assert_eq!(context.workspace_root.as_deref(), Some("/w"));
+        assert_eq!(context.mode, None);
+        assert_eq!(context.bash_shell_selection, None);
+        let entry = write_tool_entry();
+        let input = serde_json::json!({"file_path": "a.txt", "content": "x"});
+        let flags = on_executor::resolve_tool_call_capability_flags(&deps, &entry, &input);
+        assert_eq!(flags.read_only, Some(false));
+        assert_eq!(
+            flags.side_effect_scope,
+            Some(ToolSideEffectScope::Workspace)
+        );
+        let capability =
+            on_executor::resolve_runtime_permission_capability(&entry, &input, &context);
+        assert_eq!(capability.read_only, Some(false));
+        assert_eq!(capability.destructive, Some(false));
+        assert_eq!(capability.risk_level, Some(RiskLevel::Medium));
+        assert_eq!(capability.needs_approval, Some(true));
+        assert_eq!(capability.permission_capability_group, None);
+        let permission = capability.permission.unwrap();
+        assert_eq!(permission.permission.as_deref(), Some("edit"));
+        assert_eq!(permission.risk_level, Some(RiskLevel::Medium));
+        assert_eq!(
+            permission.side_effect_scope,
+            Some(ToolSideEffectScope::Workspace)
+        );
+        assert_eq!(permission.needs_approval, Some(true));
     }
 }

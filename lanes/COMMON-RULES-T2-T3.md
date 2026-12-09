@@ -100,3 +100,11 @@ You are one of two lane agents working at the same time in ONE shared tree:
   than one unwrapped file of yours with diagnostics at a time, never one at the end of a run.
   The wrapped text must still be syntactically valid Rust. `written, not compiled` in STATUS.md
   means: wrapped.
+- Unwrap a large file in GROUPS, not in one stroke (2026-12-07: one lane's unwrap of a file of
+  1,200 lines left the crate with a parse error through seven checks of another lane). Move
+  the items out of `mod unverified` a group at a time (types first, then functions callee
+  first); when the first check of a group shows more than a handful of errors, put the group
+  back inside the wrapper and take a smaller one. Finish every edit sequence brace-balanced
+  before you start a build: a parse error stops every lane, a type error stops only checks.
+  When a check fails on a file that is not yours, wait one minute and retry twice before you
+  call it a blocker; the owner is probably in the middle of an edit.

@@ -203,6 +203,183 @@ fn validate_permission_response(
     Ok(())
 }
 
+/// The original's shapes for the executor (lane t7, 2026-12-07): the denied flow result carries
+/// the call's failed `ToolExecutionResult` (`{ allowed: false; result }`), and the answer is the
+/// race's `PermissionResponderRaceOutcome`. The guarded-mode check and the input preparation are
+/// the functions above.
+pub mod on_executor {
+    use serde_json::{Map, Value};
+    use zc_contracts::errors::index::{
+        CoreError, CoreErrorType, CreateCoreErrorOptions, create_core_error,
+    };
+    use zc_contracts::events::session_events::PermissionDecision;
+    use zc_contracts::interfaces::permission_port::PermissionApprovalMode;
+    use zc_contracts::interfaces::session_port::CollaborationMode;
+
+    use crate::permission::service::PermissionDecisionResult;
+    use crate::tool::executor::errors::{
+        CreateErrorResultOptions, create_error_result, create_permission_error_result,
+    };
+    use crate::tool::executor::permission_input::{
+        prepare_permission_input, snapshot_permission_input,
+    };
+    use crate::tool::executor::permission_responder_race::{
+        PermissionResponderRaceOutcome, PermissionResponderSource,
+    };
+    use crate::tool::executor::types::ToolExecutorDeps;
+    use crate::tool::types::{ExecutableToolCall, ToolEntry, ToolExecutionResult};
+
+    /// `PermissionFlowResult` of permission-response.ts.
+    #[derive(Debug, Clone)]
+    pub enum PermissionFlowResult {
+        /// `{ allowed: true; executionInput; permissionWaitMs?; inputAdjustments? }`.
+        Allowed {
+            /// `executionInput`
+            execution_input: Value,
+            /// `permissionWaitMs`
+            permission_wait_ms: Option<i64>,
+            /// The adjustments of the confirmation window that took effect (`applied`).
+            input_adjustments: Option<Map<String, Value>>,
+        },
+        /// `{ allowed: false; result }`: the call's failed result.
+        Denied(Box<ToolExecutionResult>),
+    }
+
+    /// `PermissionResponseTransition` of permission-response.ts.
+    #[derive(Debug, Clone)]
+    pub enum PermissionResponseTransition {
+        /// `{ kind: "rewrite"; input }`
+        Rewrite {
+            /// `input`
+            input: Value,
+        },
+        /// `{ kind: "complete"; result }`
+        Complete(PermissionFlowResult),
+    }
+
+    /// The parameters of `interpretPermissionResponse`.
+    pub struct InterpretPermissionResponseParams<'a> {
+        /// `deps` (the TypeScript hands them to `preparePermissionInput`, whose port needs none).
+        pub deps: &'a ToolExecutorDeps,
+        /// `toolCall`
+        pub tool_call: &'a ExecutableToolCall,
+        /// `entry`
+        pub entry: &'a ToolEntry,
+        /// `input`
+        pub input: &'a Value,
+        /// `mode`
+        pub mode: CollaborationMode,
+        /// `decision`
+        pub decision: &'a PermissionDecisionResult,
+        /// `outcome`
+        pub outcome: &'a PermissionResponderRaceOutcome,
+        /// `requestId`
+        pub request_id: &'a str,
+    }
+
+    /// `interpretPermissionResponse`: the responder source is the real responder; the answer
+    /// cannot declare its own authorization exemption.
+    pub fn interpret_permission_response(
+        params: InterpretPermissionResponseParams<'_>,
+    ) -> Result<PermissionResponseTransition, Box<CoreError>> {
+        let InterpretPermissionResponseParams {
+            deps: _,
+            tool_call,
+            entry,
+            mode,
+            decision,
+            outcome,
+            request_id,
+            ..
+        } = params;
+        let response = &outcome.result;
+        let guarded = mode == CollaborationMode::Guarded;
+        if guarded {
+            super::validate_permission_response(
+                response,
+                decision.approval_mode == Some(PermissionApprovalMode::UserOnce),
+            )?;
+        }
+        match response.decision {
+            PermissionDecision::Deny => {
+                let mut context = Map::new();
+                context.insert("mode".to_string(), Value::from(mode.as_str()));
+                context.insert("requestId".to_string(), Value::from(request_id));
+                context.insert("ruleId".to_string(), Value::from(decision.rule_id.as_str()));
+                if let Some(source) = &response.reason_source {
+                    context.insert(
+                        "reasonSource".to_string(),
+                        serde_json::to_value(source).unwrap_or(Value::Null),
+                    );
+                }
+                let options = if response.preserve_reason_formatting == Some(true) {
+                    Some(CreateErrorResultOptions {
+                        preserve_reason_formatting: Some(true),
+                    })
+                } else {
+                    None
+                };
+                return Ok(PermissionResponseTransition::Complete(
+                    PermissionFlowResult::Denied(Box::new(create_permission_error_result(
+                        tool_call,
+                        response.reason.as_deref(),
+                        &context,
+                        options,
+                    ))),
+                ));
+            }
+            PermissionDecision::Escalate => {
+                let mut context = Map::new();
+                context.insert("mode".to_string(), Value::from(mode.as_str()));
+                context.insert("requestId".to_string(), Value::from(request_id));
+                context.insert("ruleId".to_string(), Value::from(decision.rule_id.as_str()));
+                context.insert("toolName".to_string(), Value::from(tool_call.name.as_str()));
+                let error = create_core_error(
+                    CoreErrorType::PermissionEscalation,
+                    response
+                        .reason
+                        .as_deref()
+                        .unwrap_or("Permission escalation requested"),
+                    Some(CreateCoreErrorOptions {
+                        context: Some(context),
+                        recoverable: Some(true),
+                        ..CreateCoreErrorOptions::default()
+                    }),
+                );
+                return Ok(PermissionResponseTransition::Complete(
+                    PermissionFlowResult::Denied(Box::new(create_error_result(
+                        tool_call, &error, None, None,
+                    ))),
+                ));
+            }
+            PermissionDecision::Allow | PermissionDecision::Modify => {}
+        }
+        let mut input = params.input.clone();
+        if response.decision == PermissionDecision::Modify
+            || (guarded && response.modified_input.is_some())
+        {
+            let modified = response.modified_input.as_ref().unwrap_or(params.input);
+            input = prepare_permission_input(modified, entry)?;
+            if guarded {
+                input = snapshot_permission_input(&input);
+                // Root cause: taking an approved change for a hook proposal asked twice; a
+                // broker approval or answer completes the request. The source is the real
+                // responder, a hook rewrite is still judged again.
+                if outcome.source == PermissionResponderSource::Hook {
+                    return Ok(PermissionResponseTransition::Rewrite { input });
+                }
+            }
+        }
+        Ok(PermissionResponseTransition::Complete(
+            PermissionFlowResult::Allowed {
+                execution_input: input,
+                permission_wait_ms: None,
+                input_adjustments: None,
+            },
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -234,6 +411,7 @@ mod tests {
         let entry = ask_user_question_tool_entry();
         let questions = json!([{"question": "Which database should we use?", "header": "Database", "multiSelect": false, "options": [{"label": "SQLite (Recommended)", "description": "One file, no server"}, {"label": "Postgres", "description": "A server"}]}]);
         let call = ExecutableToolCall {
+            model_call_wrapper: None,
             id: "c".to_string(),
             name: "AskUserQuestion".to_string(),
             input: json!({"questions": questions}),
@@ -317,6 +495,7 @@ mod tests {
     fn guarded_single_use_answers_cannot_escalate_or_modify_without_input() {
         let entry = ask_user_question_tool_entry();
         let call = ExecutableToolCall {
+            model_call_wrapper: None,
             id: "c".to_string(),
             name: "Bash".to_string(),
             input: json!({}),
@@ -344,5 +523,184 @@ mod tests {
                 "Invalid permission response; single-use requests cannot persist project rules"
             );
         }
+    }
+
+    /// The nine transitions the original printed for the Write entry
+    /// (lanes/t7/response_capability_probe.ts; stack and times not compared).
+    #[test]
+    fn on_executor_transitions_match_the_original() {
+        use crate::permission::service::{PermissionBehavior, PermissionDecisionResult};
+        use crate::tool::executor::permission_responder_race::{
+            PermissionResponderRaceOutcome, PermissionResponderSource as Source,
+        };
+        use crate::tool::executor::permission_rules_persistence::tests::bare_deps;
+        use crate::tool::handlers::write::write_tool_entry;
+        use on_executor::{
+            InterpretPermissionResponseParams, PermissionFlowResult as Flow,
+            PermissionResponseTransition as Transition, interpret_permission_response,
+        };
+        use zc_contracts::interfaces::session_port::RiskLevel;
+
+        let deps = bare_deps();
+        let entry = write_tool_entry();
+        let call = ExecutableToolCall {
+            model_call_wrapper: None,
+            id: "c1".to_string(),
+            name: "Write".to_string(),
+            input: json!({"file_path": "a.txt", "content": "x"}),
+        };
+        let ask: PermissionDecisionResult = serde_json::from_value(json!({
+            "allowed": false, "decision": "ask", "escalated": false, "mode": "build",
+            "riskLevel": "medium", "ruleId": "rule-7"
+        }))
+        .unwrap();
+        assert_eq!(ask.decision, PermissionBehavior::Ask);
+        assert_eq!(ask.risk_level, RiskLevel::Medium);
+        let mut once = ask.clone();
+        once.approval_mode = Some(PermissionApprovalMode::UserOnce);
+        let run = |mode, answer: Value, source, decision: &PermissionDecisionResult| {
+            interpret_permission_response(InterpretPermissionResponseParams {
+                deps: &deps,
+                tool_call: &call,
+                entry: &entry,
+                input: &call.input,
+                mode,
+                decision,
+                outcome: &PermissionResponderRaceOutcome {
+                    result: serde_json::from_value(answer).unwrap(),
+                    source,
+                },
+                request_id: "perm_1",
+            })
+        };
+        let denied = |transition: Result<Transition, Box<CoreError>>| match transition.unwrap() {
+            Transition::Complete(Flow::Denied(result)) => {
+                assert!(!result.success);
+                let error = result.error.expect("a denial carries its error");
+                (
+                    error.type_,
+                    error.message,
+                    error.code,
+                    error.detail,
+                    error.reason_source,
+                )
+            }
+            other => panic!("expected a denial, got {other:?}"),
+        };
+        let allowed = |transition: Result<Transition, Box<CoreError>>| match transition.unwrap() {
+            Transition::Complete(Flow::Allowed {
+                execution_input, ..
+            }) => zc_json::stringify::to_string(&execution_input),
+            other => panic!("expected an allowance, got {other:?}"),
+        };
+        let build = CollaborationMode::Build;
+        let guarded = CollaborationMode::Guarded;
+        let deny = |message: &str| {
+            (
+                "permission_denied".to_string(),
+                message.to_string(),
+                Some("PERMISSION_DENIED".to_string()),
+                Some("request=perm_1".to_string()),
+                None,
+            )
+        };
+        let escalation = |message: &str| {
+            (
+                "permission_escalation".to_string(),
+                message.to_string(),
+                Some("PERMISSION_ESCALATION".to_string()),
+                Some("request=perm_1".to_string()),
+                None,
+            )
+        };
+        assert_eq!(
+            denied(run(
+                build,
+                json!({"decision": "deny", "reason": "no thanks", "reasonSource": "plan_approval_feedback", "preserveReasonFormatting": true}),
+                Source::Broker,
+                &ask
+            )),
+            {
+                let mut expected = deny("no thanks");
+                expected.4 = Some(
+                    zc_contracts::interfaces::permission_port::PermissionBrokerReasonSource::PlanApprovalFeedback,
+                );
+                expected
+            }
+        );
+        assert_eq!(
+            denied(run(build, json!({"decision": "deny"}), Source::Hook, &ask)),
+            deny("Permission denied for Write")
+        );
+        assert_eq!(
+            denied(run(
+                build,
+                json!({"decision": "escalate", "reason": "ask lead"}),
+                Source::Broker,
+                &ask
+            )),
+            escalation("ask lead")
+        );
+        assert_eq!(
+            denied(run(
+                build,
+                json!({"decision": "escalate"}),
+                Source::Broker,
+                &ask
+            )),
+            escalation("Permission escalation requested")
+        );
+        assert_eq!(
+            allowed(run(
+                build,
+                json!({"decision": "allow"}),
+                Source::Broker,
+                &ask
+            )),
+            r#"{"file_path":"a.txt","content":"x"}"#
+        );
+        assert_eq!(
+            allowed(run(
+                build,
+                json!({"decision": "modify", "modifiedInput": {"file_path": "b.txt", "content": "y"}}),
+                Source::Broker,
+                &ask
+            )),
+            r#"{"file_path":"b.txt","content":"y"}"#
+        );
+        let Transition::Rewrite { input } = run(
+            guarded,
+            json!({"decision": "modify", "modifiedInput": {"file_path": "c.txt", "content": "z"}}),
+            Source::Hook,
+            &ask,
+        )
+        .unwrap() else {
+            panic!("a guarded hook change is judged again");
+        };
+        assert_eq!(
+            zc_json::stringify::to_string(&input),
+            r#"{"file_path":"c.txt","content":"z"}"#
+        );
+        assert_eq!(
+            allowed(run(
+                guarded,
+                json!({"decision": "allow", "modifiedInput": {"file_path": "d.txt", "content": "q"}}),
+                Source::Broker,
+                &ask
+            )),
+            r#"{"file_path":"d.txt","content":"q"}"#
+        );
+        let error = run(
+            guarded,
+            json!({"decision": "escalate"}),
+            Source::Broker,
+            &once,
+        )
+        .unwrap_err();
+        assert_eq!(error.type_, CoreErrorType::InvalidInput);
+        assert_eq!(
+            error.message,
+            "Invalid permission response; single-use requests cannot persist project rules"
+        );
     }
 }

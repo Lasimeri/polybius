@@ -347,10 +347,15 @@ pub fn failed_execution(
             type_: error_type.as_str().to_string(),
             message,
             reason_source: None,
+            stack: None,
         }),
         duration_ms: 0,
         started_at: 0,
         completed_at: 0,
+        display: None,
+        read_file_state_metadata: None,
+        serialization: None,
+        performance: None,
     }
 }
 
@@ -923,6 +928,10 @@ impl ChatTools {
                 duration_ms: 0,
                 started_at: 0,
                 completed_at: 0,
+                display: None,
+                read_file_state_metadata: None,
+                serialization: None,
+                performance: None,
             },
             permission: Vec::new(),
         }
@@ -955,10 +964,15 @@ impl ChatTools {
                 type_: CoreErrorType::PermissionDenied.as_str().to_string(),
                 message,
                 reason_source,
+                stack: None,
             }),
             duration_ms: 0,
             started_at: 0,
             completed_at: 0,
+            display: None,
+            read_file_state_metadata: None,
+            serialization: None,
+            performance: None,
         };
         let result = with_workflow_refine_denied_follow_up(
             with_plan_exit_denied_turn_stop(result, mode.mode, mode.plan_enabled, tool_name),
@@ -998,6 +1012,7 @@ fn failure(content: String, row_error: String) -> ToolOutcome {
 fn failure_of(error_type: CoreErrorType, content: String, row_error: String) -> ToolOutcome {
     let model_content = (content != row_error).then(|| ModelMessageContent::Text(content.clone()));
     let unnamed = ExecutableToolCall {
+        model_call_wrapper: None,
         id: String::new(),
         name: String::new(),
         input: Value::Null,
@@ -1463,6 +1478,7 @@ mod tests {
         let run = |name: &str, input: Value| {
             let outcome = tools.execute(
                 &ExecutableToolCall {
+                    model_call_wrapper: None,
                     id: "call_1".to_string(),
                     name: name.to_string(),
                     input,
@@ -1632,6 +1648,7 @@ mod tests {
 
     fn ask(tool: &ChatTools, name: &str, input: Value) -> ToolPermissionAnswer {
         let call = ExecutableToolCall {
+            model_call_wrapper: None,
             id: "c".to_string(),
             name: name.to_string(),
             input,
@@ -1994,6 +2011,7 @@ mod tests {
         tools.register(slow);
         let outcome = tools.execute(
             &ExecutableToolCall {
+                model_call_wrapper: None,
                 id: "c".to_string(),
                 name: "Slow".to_string(),
                 input: json!({}),
@@ -2046,6 +2064,7 @@ mod tests {
         let tools = tools();
         let cancel = CancelToken::new();
         let call = |name: &str, input: Value| ExecutableToolCall {
+            model_call_wrapper: None,
             id: "c".to_string(),
             name: name.to_string(),
             input,

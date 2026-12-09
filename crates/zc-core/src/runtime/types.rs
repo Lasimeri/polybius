@@ -8,15 +8,16 @@
 //! insertion-ordered `Vec`, inline object and literal-union types get a name of their own, and
 //! an intersection `A & B` is a struct holding `A` as `base` that dereferences to it.
 //!
-//! Not ported yet (each waits on a file of lane t3 that is still a skeleton; request R-T5-1):
-//! `AgentRuntimeDeps` (`ToolScheduler`, `ToolRegistry`, `ToolExecutor`, `HookRunner`,
-//! `WorkspaceHookRuntimeAdmissionPort`), `DrainedPendingInputDiagnostics` and
-//! `RunModelTextRequestOptions` (`RuntimeMessageEntry`, agent/message-history.ts),
-//! `ResumeSessionResult` (`SessionHistoryHydrationResult`, agent/session-history-hydrator.ts).
+//! Every item of types.ts is ported (`ResumeSessionResult` unwrapped in the fourth run, once
+//! agent/session_history_hydrator.rs compiled). `AgentRuntimeDeps` is consumed by the
+//! constructor (no `Clone`: it holds the optional `ContextBuilder` by value); its
+//! `now: () => Date` answers epoch milliseconds.
 //!
 //! Added in Rust: [`RuntimeError`] and [`ThrownError`], the runtime's error enum (PORTING.md
 //! section 6; zc-core has no `error.rs`): the JavaScript `Error` values the runtime throws and
-//! inspects.
+//! inspects; [`SharedPromise`], a promise the runtime stores and several callers await
+//! (`mcpStartupPromise`, the pending session persistence), which `zc_rt::Deferred` (one waiter)
+//! cannot be.
 
 use std::fmt;
 use std::ops::{Deref, DerefMut};
@@ -38,7 +39,7 @@ use zc_contracts::interfaces::execution_port::{EmbeddedSearchBackend, ExecutionS
 use zc_contracts::interfaces::permission_port::PermissionUpdate;
 use zc_contracts::interfaces::runtime_input_presentation::RuntimeInputPresentation;
 use zc_contracts::interfaces::session_port::{
-    CollaborationMode, PendingTurnInput, SessionProjection, SharedContextRef,
+    CollaborationMode, PendingTurnInput, PortError, SessionProjection, SharedContextRef,
     TurnInputIntentMetadata, TurnSteerResult,
 };
 use zc_contracts::interfaces::session_store_port::{
@@ -62,7 +63,7 @@ use zc_contracts::rewind::index::{
 };
 use zc_contracts::tools::tool_search::{ToolSearchExecutionContext, ToolSearchMode};
 use zc_contracts::tracing::tracer::TraceContext;
-use zc_rt::{CancelReason, CancelToken, Deferred, RtError};
+use zc_rt::{CancelReason, CancelToken, Deferred, Latch, RtError};
 use zc_shared::execution_state::ExecutionState;
 use zc_shared::mcp::McpServerConfig;
 use zc_shared::model_selection::ModelSelection;
@@ -76,10 +77,59 @@ use zc_shared::zcode_protocol_v4::workflow_row_meta::{
     BackgroundResultOriginMeta, BackgroundResultSource,
 };
 
+use crate::agent::message_history::{ModelInputMessage, RuntimeMessageEntry};
+use crate::agent::session_history_hydrator::SessionHistoryHydrationResult;
 use crate::compact::policy::AutoCompactPolicyConfig;
-use crate::context::types::{OutputStylePromptConfig, PresentationSurface};
+use crate::context::builder::{ContextBuildError, ContextBuilder};
+use crate::context::types::{
+    ContextBuildResult, OutputStylePromptConfig, PresentationSurface, WorkflowActorContext,
+};
+use crate::hooks::types::HookRunner;
+use crate::hooks::workspace_hook_runtime_admission::WorkspaceHookRuntimeAdmissionPort;
+use crate::permission::service::PermissionService;
+use crate::runtime_task::registry::RuntimeTaskRegistry;
+use crate::subagent::context_builder::SubagentContextBuilder;
+use crate::subagent::definitions::{GetAgentDefinitions, LoadAgentDefinitions};
 use crate::tool::bash_timeout_policy::BashTimeoutPolicy;
+use crate::tool::executor::types::ToolExecutor;
+use crate::tool::registry::ToolRegistry;
+use crate::tool::scheduler::ToolScheduler;
 use crate::tool::types::ToolExecutionResult;
+use zc_contracts::hooks::workspace_hook_trust::WorkspaceHookBundleSnapshot;
+use zc_contracts::interfaces::automation_port::AutomationPort;
+use zc_contracts::interfaces::browser_control_port::BrowserControlPort;
+use zc_contracts::interfaces::coordinator_response_port::CoordinatorResponsePort;
+use zc_contracts::interfaces::dynamic_workflow_run_port::DynamicWorkflowRunPort;
+use zc_contracts::interfaces::dynamic_workflow_snippet_port::DynamicWorkflowSnippetPort;
+use zc_contracts::interfaces::execution_port::ExecutionPort;
+use zc_contracts::interfaces::file_system_port::FileSystemPort;
+use zc_contracts::interfaces::http_client_port::HttpClientPort;
+use zc_contracts::interfaces::image_processor_port::ImageProcessorPort;
+use zc_contracts::interfaces::mcp_port::McpPort;
+use zc_contracts::interfaces::model_catalog_port::ModelCatalogPort;
+use zc_contracts::interfaces::off_peak_port::OffPeakPort;
+use zc_contracts::interfaces::pdf_document_port::PdfDocumentPort;
+use zc_contracts::interfaces::permission_port::PermissionBrokerPort;
+use zc_contracts::interfaces::session_mailbox_port::SessionMailboxPort;
+use zc_contracts::interfaces::session_port::{SessionEventSink, SessionEventStorePort};
+use zc_contracts::interfaces::session_store_port::SessionStorePort;
+use zc_contracts::interfaces::subagent_port::SubagentPort;
+use zc_contracts::interfaces::tool_artifact_store_port::ToolArtifactStorePort;
+use zc_contracts::interfaces::topic_resource_port::TopicResourcePort;
+use zc_contracts::interfaces::workflow_escalate_port::WorkflowEscalatePort;
+use zc_contracts::interfaces::workflow_port::WorkflowPort;
+use zc_contracts::interfaces::workflow_submit_port::WorkflowSubmitPort;
+use zc_contracts::logging::logger::Logger;
+use zc_contracts::model::index::{
+    JsonSchema, ModelNetworkStatusEvent, ModelRequestAdmission, ModelStreamRecoveryStatus,
+    ModelToolContract,
+};
+use zc_contracts::skills::index::SkillPort;
+use zc_contracts::telemetry::agent_execution::{
+    AgentExecutionTelemetryPort, AgentTelemetryCausation, AgentTelemetryCausationMode,
+};
+use zc_shared::model_selection::EffectiveModelSelectionResult;
+use zc_shared::off_peak_execution::OffPeakLifecycleEvent;
 
 // -----------------------------------------------
 // Agent Runtime
@@ -247,6 +297,73 @@ pub struct SubagentContextConfig {
     pub agent_prompt: String,
     /// `userInstructions`.
     pub user_instructions: Option<ResolvedUserInstructions>,
+}
+
+/// The original hands `config.workflowActor` (`{ name?, persona? }`) to the builder's
+/// `WorkflowActorContext` by structural typing; this is that hand-over.
+impl From<WorkflowActorConfig> for WorkflowActorContext {
+    fn from(config: WorkflowActorConfig) -> Self {
+        WorkflowActorContext {
+            name: config.name,
+            persona: config.persona,
+        }
+    }
+}
+
+/// The context builder the runtime holds (`contextBuilder: ContextBuilder | null`). The
+/// original's `SubagentContextBuilder extends ContextBuilder`, so one field holds either; the
+/// runtime calls only `build`, `setEnvInfo` and `setToolRegistry` on it, which delegate here.
+/// An enum keeps both of the screen's builder types unchanged; both are boxed (each is over
+/// 500 bytes and they differ by about as much, clippy `large_enum_variant`).
+#[derive(Debug, Clone)]
+pub enum RuntimeContextBuilder {
+    /// `createContextBuilder(..)`.
+    Main(Box<ContextBuilder>),
+    /// `createSubagentContextBuilder(..)`.
+    Subagent(Box<SubagentContextBuilder>),
+}
+
+impl RuntimeContextBuilder {
+    /// `build()`. The subagent builder cannot fail.
+    pub fn build(&self) -> Result<ContextBuildResult, ContextBuildError> {
+        match self {
+            RuntimeContextBuilder::Main(builder) => builder.build(),
+            RuntimeContextBuilder::Subagent(builder) => Ok(builder.build()),
+        }
+    }
+
+    /// `setEnvInfo(envInfo)`.
+    pub fn set_env_info(&mut self, env_info: EnvInfo) -> &mut Self {
+        match self {
+            RuntimeContextBuilder::Main(builder) => {
+                builder.set_env_info(env_info);
+            }
+            RuntimeContextBuilder::Subagent(builder) => {
+                builder.set_env_info(env_info);
+            }
+        }
+        self
+    }
+
+    /// `setToolRegistry(registry)`: inherited unchanged by the subagent builder (a no-op).
+    pub fn set_tool_registry(&mut self, registry: Arc<dyn ToolRegistry>) -> &mut Self {
+        if let RuntimeContextBuilder::Main(builder) = self {
+            builder.set_tool_registry(registry);
+        }
+        self
+    }
+}
+
+impl From<ContextBuilder> for RuntimeContextBuilder {
+    fn from(builder: ContextBuilder) -> Self {
+        RuntimeContextBuilder::Main(Box::new(builder))
+    }
+}
+
+impl From<SubagentContextBuilder> for RuntimeContextBuilder {
+    fn from(builder: SubagentContextBuilder) -> Self {
+        RuntimeContextBuilder::Subagent(Box::new(builder))
+    }
 }
 
 /// `AgentRuntimeConfig`.
@@ -502,6 +619,138 @@ pub struct MemoryRuntimeConfig {
     pub workspace_identity: Option<String>,
 }
 
+/// `AgentRuntimeDeps.resolveEffectiveModelSelection`.
+pub type ResolveEffectiveModelSelection =
+    Arc<dyn Fn(&ModelSelection) -> EffectiveModelSelectionResult + Send + Sync>;
+
+/// `AgentRuntimeDeps.onOffPeakLifecycleEvent`.
+pub type OnOffPeakLifecycleEvent = Arc<dyn Fn(&OffPeakLifecycleEvent) + Send + Sync>;
+
+/// `AgentRuntimeDeps`: what the runtime is constructed from (consumed by the constructor).
+pub struct AgentRuntimeDeps {
+    /// The read-only catalog entry; it must read memory synchronously and does no I/O while
+    /// a request is collected.
+    pub get_agent_definitions: Option<GetAgentDefinitions>,
+    /// Read once by a new parent context; a child execution must not inherit this loader.
+    pub load_agent_definitions: Option<LoadAgentDefinitions>,
+    /// `agentTelemetry` (types only; telemetry has no behaviour in this port).
+    pub agent_telemetry: Option<Arc<dyn AgentExecutionTelemetryPort>>,
+    /// `agentTelemetryCausation`.
+    pub agent_telemetry_causation: Option<AgentTelemetryCausation>,
+    /// `agentTelemetryCausationMode`: `"child" | "linked_root"`.
+    pub agent_telemetry_causation_mode: Option<AgentTelemetryCausationMode>,
+    /// `appVersion`.
+    pub app_version: Option<String>,
+    /// `eventStore`.
+    pub event_store: Arc<dyn SessionEventStorePort>,
+    /// `sessionStore`.
+    pub session_store: Option<Arc<dyn SessionStorePort>>,
+    /// `sessionMailboxPort`.
+    pub session_mailbox_port: Option<Arc<dyn SessionMailboxPort>>,
+    /// `modelFactory`.
+    pub model_factory: RuntimeModelFactory,
+    /// Optional host capability: resolves the explicit intent of a future execution; never
+    /// used to change a frozen Model.
+    pub resolve_effective_model_selection: Option<ResolveEffectiveModelSelection>,
+    /// `modelIoDir`.
+    pub model_io_dir: Option<String>,
+    /// `providerRuntimeHeadersPort`.
+    pub provider_runtime_headers_port: Option<Arc<dyn ProviderRuntimeHeadersPort>>,
+    /// `permissionService`.
+    pub permission_service: Option<Arc<PermissionService>>,
+    /// `permissionBroker`.
+    pub permission_broker: Option<Arc<dyn PermissionBrokerPort>>,
+    /// `toolScheduler`.
+    pub tool_scheduler: Option<Arc<ToolScheduler>>,
+    /// `toolRegistry`.
+    pub tool_registry: Option<Arc<dyn ToolRegistry>>,
+    /// `toolExecutor`.
+    pub tool_executor: Option<Arc<dyn ToolExecutor>>,
+    /// `hookRunner`.
+    pub hook_runner: Option<Arc<dyn HookRunner>>,
+    /// `workspaceHookAdmission`.
+    pub workspace_hook_admission: Option<Arc<dyn WorkspaceHookRuntimeAdmissionPort>>,
+    /// `workspaceHookSnapshot`.
+    pub workspace_hook_snapshot: Option<WorkspaceHookBundleSnapshot>,
+    /// `executionPort`.
+    pub execution_port: Option<Arc<dyn ExecutionPort>>,
+    /// The browser-use control port; passed through to
+    /// `ToolExecutionContext.browserControlPort` for node_repl.
+    pub browser_control_port: Option<Arc<dyn BrowserControlPort>>,
+    /// `fileSystemPort`.
+    pub file_system_port: Option<Arc<dyn FileSystemPort>>,
+    /// `httpClientPort`.
+    pub http_client_port: Option<Arc<dyn HttpClientPort>>,
+    /// `imageProcessorPort`.
+    pub image_processor_port: Option<Arc<dyn ImageProcessorPort>>,
+    /// `pdfDocumentPort`.
+    pub pdf_document_port: Option<Arc<dyn PdfDocumentPort>>,
+    /// `skillPort`.
+    pub skill_port: Option<Arc<dyn SkillPort>>,
+    /// `mcpPort`.
+    pub mcp_port: Option<Arc<dyn McpPort>>,
+    /// `subagentPort`.
+    pub subagent_port: Option<Arc<dyn SubagentPort>>,
+    /// `coordinatorResponsePort`.
+    pub coordinator_response_port: Option<Arc<dyn CoordinatorResponsePort>>,
+    /// The port a workflow actor submits its final result through; when present it is the
+    /// registration gate of the submit_result tool.
+    pub workflow_submit_port: Option<Arc<dyn WorkflowSubmitPort>>,
+    /// The typed `submit_result` of a mono subagent: when present, the registered tool
+    /// declaration is `{ result: <this schema> }` instead of any JSON. It changes only the
+    /// provider-visible declaration and the strict eligibility; the handler, permission and
+    /// termination are those of workflowSubmitPort alone. Ignored without the port (the port
+    /// is the registration gate).
+    pub workflow_submit_schema: Option<JsonSchema>,
+    /// The port a workflow actor escalates a blocking question through; when present it is
+    /// the registration gate of the escalate tool, injected like workflowSubmitPort.
+    pub workflow_escalate_port: Option<Arc<dyn WorkflowEscalatePort>>,
+    /// The process-wide admission of model requests: when present, every model request
+    /// attempt takes a ticket from it first, along the call context down to the adapter. A
+    /// dwf actor runtime gets the driver's per-actor wrapper (gated), the main runtime the
+    /// governor's observer (signals only); absent, there is no gate.
+    pub model_request_admission: Option<Arc<dyn ModelRequestAdmission>>,
+    /// `onOffPeakLifecycleEvent`.
+    pub on_off_peak_lifecycle_event: Option<OnOffPeakLifecycleEvent>,
+    /// `workflowPort`.
+    pub workflow_port: Option<Arc<dyn WorkflowPort>>,
+    /// The submit, observe and cancel port of workflow runs; when present CreateWorkflow
+    /// really starts, absent it answers the placeholder diagnosis.
+    pub dynamic_workflow_run_port: Option<Arc<dyn DynamicWorkflowRunPort>>,
+    /// `dynamicWorkflowSnippetPort`.
+    pub dynamic_workflow_snippet_port: Option<Arc<dyn DynamicWorkflowSnippetPort>>,
+    /// The model catalog; absent, ListModels reports the capability missing and
+    /// CreateWorkflow rejects `subagent_model`.
+    pub model_catalog_port: Option<Arc<dyn ModelCatalogPort>>,
+    /// `runtimeTaskRegistry`.
+    pub runtime_task_registry: Option<Arc<dyn RuntimeTaskRegistry>>,
+    /// `artifactStore`.
+    pub artifact_store: Option<Arc<dyn ToolArtifactStorePort>>,
+    /// `automationPort`.
+    pub automation_port: Option<Arc<dyn AutomationPort>>,
+    /// `offPeakPort`.
+    pub off_peak_port: Option<Arc<dyn OffPeakPort>>,
+    /// `topicResourcePort`.
+    pub topic_resource_port: Option<Arc<dyn TopicResourcePort>>,
+    /// `contextSourcePort`.
+    pub context_source_port:
+        Option<Arc<dyn zc_contracts::interfaces::context_source_port::ContextSourcePort>>,
+    /// `eventSink`.
+    pub event_sink: Option<Arc<dyn SessionEventSink>>,
+    /// `logger`.
+    pub logger: Option<Arc<dyn Logger>>,
+    /// `traceContext`.
+    pub trace_context: Option<TraceContext>,
+    /// Optional; created from the config otherwise.
+    pub context_builder: Option<RuntimeContextBuilder>,
+    /// `now`: the current time (`Date`, as epoch milliseconds).
+    pub now: Option<Arc<dyn Fn() -> i64 + Send + Sync>>,
+    /// `isRemoteWorkspace`.
+    pub is_remote_workspace: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
+    /// `memoryRoot`.
+    pub memory_root: Option<String>,
+}
+
 /// `RuntimeModelFactoryInput`.
 #[derive(Clone)]
 pub struct RuntimeModelFactoryInput {
@@ -680,8 +929,8 @@ pub struct ModelExecutionContext {
     /// Skips automatic Project Memory Extraction for this Turn only; does not change the
     /// session's Memory config.
     pub memory_extraction: Option<ModelExecutionMemoryExtraction>,
-    /// `selectionScope`.
-    pub selection_scope: ModelExecutionSelectionScope,
+    /// `selectionScope?` (R-T10-2: optional as in the original).
+    pub selection_scope: Option<ModelExecutionSelectionScope>,
     /// The Session candidate fixed before a highspeed input is admitted; passed in memory with
     /// this one command only.
     pub highspeed_fallback_selection: Option<ModelSelection>,
@@ -1477,6 +1726,37 @@ pub struct ActiveTurnSteeringState {
     pub input_id: Option<String>,
 }
 
+/// `ResumeSessionResult extends SessionHistoryHydrationResult`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResumeSessionResult {
+    /// The `SessionHistoryHydrationResult` part.
+    pub base: SessionHistoryHydrationResult,
+    /// `directory`.
+    pub directory: String,
+    /// The current restore candidate: may hold only a valid model identity so that the UI can
+    /// complete the tier; it does not mean the runtime is bound.
+    pub model_selection: Option<ModelSelection>,
+    /// Whether resume wrote back compaction repair facts that the current materialization
+    /// cannot fully reflect.
+    pub persisted_messages_reload_required: bool,
+    /// `readFileStateRestoredCount`.
+    pub read_file_state_restored_count: usize,
+    /// `readFileStateSkippedRangeReadCount`.
+    pub read_file_state_skipped_range_read_count: usize,
+    /// `readFileStateSkippedUnreadableEditCount`.
+    pub read_file_state_skipped_unreadable_edit_count: usize,
+    /// `traceId`.
+    pub trace_id: TraceId,
+}
+
+impl Deref for ResumeSessionResult {
+    type Target = SessionHistoryHydrationResult;
+
+    fn deref(&self) -> &SessionHistoryHydrationResult {
+        &self.base
+    }
+}
+
 /// `ActiveTurnStartReservation`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActiveTurnStartReservation {
@@ -1486,6 +1766,28 @@ pub struct ActiveTurnStartReservation {
     pub trace_context: TraceContext,
     /// `turnId`.
     pub turn_id: TurnId,
+}
+
+/// `DrainedPendingInputDiagnostics`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DrainedPendingInputDiagnostics {
+    /// `injectedMessageIds`.
+    pub injected_message_ids: Vec<MessageId>,
+    /// The atomic Submission configuration an inline Guide carries itself; consumed by the
+    /// next model-step boundary.
+    pub intent: Option<TurnInputIntentMetadata>,
+    /// `latestMessageId`.
+    pub latest_message_id: Option<MessageId>,
+    /// `pendingInputIds`.
+    pub pending_input_ids: Vec<String>,
+    /// `queryIds`.
+    pub query_ids: Option<Vec<QueryId>>,
+    /// The immutable entries this drain committed to the canonical history, so that the
+    /// turn-local query advances with them.
+    pub runtime_entries: Vec<RuntimeMessageEntry>,
+    /// The tool hide list the inputs of this drain carry; the next provider request must keep
+    /// applying it.
+    pub tool_disallowlist: Option<Vec<String>>,
 }
 
 /// `ProviderContextUsageSnapshot.model`.
@@ -1527,6 +1829,58 @@ pub struct ProviderContextUsageSnapshot {
     /// `turnId`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_id: Option<TurnId>,
+}
+
+/// A stream callback of [`RunModelTextRequestOptions`] taking a text delta.
+pub type OnStreamTextDelta = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// `RunModelTextRequestOptions.onStreamSnapshot`.
+pub type OnStreamSnapshot = Arc<dyn Fn(&RuntimeModelStreamSnapshot) + Send + Sync>;
+
+/// `RunModelTextRequestOptions.onStreamToolCall`.
+pub type OnStreamToolCall = Arc<dyn Fn(&ModelToolCall) + Send + Sync>;
+
+/// `RunModelTextRequestOptions.onModelNetworkStatus`.
+pub type OnModelNetworkStatus = Arc<dyn Fn(&ModelNetworkStatusEvent) + Send + Sync>;
+
+/// `RunModelTextRequestOptions`.
+#[derive(Clone)]
+pub struct RunModelTextRequestOptions {
+    /// `toolSearchEnabled`.
+    pub tool_search_enabled: Option<bool>,
+    /// `abortSignal`.
+    pub abort_signal: Option<CancelToken>,
+    /// `assistantMessageId`.
+    pub assistant_message_id: MessageId,
+    /// `events`: shared, the status sink and the streaming queue push into the caller's list
+    /// after the call returns control to the stream (R-T10-5).
+    pub events: Arc<std::sync::Mutex<Vec<SessionEvent>>>,
+    /// `maxOutputTokens`.
+    pub max_output_tokens: Option<u64>,
+    /// `latestRealUserMessageIndex`.
+    pub latest_real_user_message_index: Option<usize>,
+    /// `messages`.
+    pub messages: Vec<ModelInputMessage>,
+    /// The canonical source of each message by index, for local usage accounting only.
+    pub source_entries: Option<Vec<Option<RuntimeMessageEntry>>>,
+    /// `model`.
+    pub model: Arc<dyn Model>,
+    /// `onStreamSnapshot`.
+    pub on_stream_snapshot: Option<OnStreamSnapshot>,
+    /// `onStreamReasoningDelta`.
+    pub on_stream_reasoning_delta: Option<OnStreamTextDelta>,
+    /// `onStreamTextDelta`.
+    pub on_stream_text_delta: Option<OnStreamTextDelta>,
+    /// `onStreamToolCall`.
+    pub on_stream_tool_call: Option<OnStreamToolCall>,
+    /// `onModelNetworkStatus`.
+    pub on_model_network_status: Option<OnModelNetworkStatus>,
+    /// `streamRecovery`.
+    pub stream_recovery: Option<ModelStreamRecoveryStatus>,
+    /// `tools`.
+    pub tools: Vec<ModelToolContract>,
+    /// `traceContext`.
+    pub trace_context: TraceContext,
 }
 
 /// `RuntimeModelStreamSnapshot`.
@@ -1757,8 +2111,9 @@ pub struct ContextUsageMessageRoleBreakdown {
 
 /// A thrown JavaScript `Error` as the runtime reads it: `name` (`"Error"` unless the thrower
 /// set another, such as `"AbortError"`), `message`, an optional `code`, the `CoreError` when
-/// `isCoreError(error)` holds, and `cause`.
-#[derive(Debug, Clone)]
+/// `isCoreError(error)` holds, and `cause`. `Default` lets a literal end in
+/// `..ThrownError::default()`, so a field added later (R-T10-7: `context`) breaks no literal.
+#[derive(Debug, Clone, Default)]
 pub struct ThrownError {
     /// `error.name`.
     pub name: String,
@@ -1770,6 +2125,15 @@ pub struct ThrownError {
     pub core: Option<Box<CoreError>>,
     /// `error.cause`.
     pub cause: Option<Box<RuntimeError>>,
+    /// The own property `zcodeTurnFault: "zcode.externalTurnFault"` that
+    /// `createExternalTurnFaultError` sets and `findExternalTurnFault` looks for along the cause
+    /// chain.
+    pub turn_fault: bool,
+    /// `error.context`: the object some throwers attach to the error (the original reads it by
+    /// property access, for instance on the error of an exhausted automatic retry).
+    /// Boxed: with the map inline, `RuntimeError` grows past the size at which clippy rejects
+    /// it as an `Err` variant (measured: 292 `result_large_err` findings in the workspace).
+    pub context: Option<Box<Map<String, Value>>>,
 }
 
 /// An error the runtime throws, rejects with or catches.
@@ -1795,6 +2159,8 @@ impl RuntimeError {
             code: None,
             core: None,
             cause: None,
+            turn_fault: false,
+            context: None,
         })
     }
 
@@ -1843,6 +2209,37 @@ impl From<RtError> for RuntimeError {
     }
 }
 
+/// A rejected port promise as the runtime sees it: a cancelled port is the abort, a failed one
+/// keeps its error's name and message, and an absent optional method called without `?.` is
+/// the `TypeError` JavaScript throws for it.
+impl From<PortError> for RuntimeError {
+    fn from(error: PortError) -> RuntimeError {
+        match error {
+            PortError::Cancelled(reason) => RuntimeError::Cancelled(reason),
+            PortError::Failed { name, message } => RuntimeError::named(name, message),
+            PortError::Unsupported { method } => {
+                RuntimeError::named("TypeError", format!("{method} is not a function"))
+            }
+        }
+    }
+}
+
+/// A rejected model promise as the runtime sees it: the original rethrows the
+/// `ModelProtocolError` instance, so its name, message, code and context travel on.
+impl From<zc_contracts::model::index::ModelProtocolError> for RuntimeError {
+    fn from(error: zc_contracts::model::index::ModelProtocolError) -> RuntimeError {
+        RuntimeError::Thrown(ThrownError {
+            name: zc_contracts::model::index::ModelProtocolError::NAME.to_string(),
+            message: error.message,
+            code: Some(error.code.as_str().to_string()),
+            core: None,
+            cause: None,
+            turn_fault: false,
+            context: error.context.map(Box::new),
+        })
+    }
+}
+
 impl From<CoreError> for RuntimeError {
     fn from(error: CoreError) -> RuntimeError {
         RuntimeError::Thrown(ThrownError {
@@ -1851,13 +2248,142 @@ impl From<CoreError> for RuntimeError {
             code: Some(error.code.clone()),
             core: Some(Box::new(error)),
             cause: None,
+            turn_fault: false,
+            context: None,
         })
+    }
+}
+
+// -----------------------------------------------
+// A stored promise with several waiters (Rust addition, see the module text)
+// -----------------------------------------------
+
+/// The shared state of a [`SharedPromise`].
+#[derive(Debug)]
+struct SharedPromiseState<T> {
+    settled: Latch,
+    value: std::sync::Mutex<Option<T>>,
+}
+
+/// A promise stored by the runtime and awaited by any number of callers: settled once (the
+/// first `resolve` wins), and every `wait` returns a clone of the value. Clones share the
+/// promise, as JavaScript references to one `Promise` do.
+#[derive(Debug)]
+pub struct SharedPromise<T> {
+    state: Arc<SharedPromiseState<T>>,
+}
+
+impl<T> Clone for SharedPromise<T> {
+    fn clone(&self) -> Self {
+        SharedPromise {
+            state: Arc::clone(&self.state),
+        }
+    }
+}
+
+impl<T: Clone> Default for SharedPromise<T> {
+    fn default() -> Self {
+        SharedPromise::new()
+    }
+}
+
+impl<T: Clone> SharedPromise<T> {
+    /// A pending promise.
+    pub fn new() -> SharedPromise<T> {
+        SharedPromise {
+            state: Arc::new(SharedPromiseState {
+                settled: Latch::new(),
+                value: std::sync::Mutex::new(None),
+            }),
+        }
+    }
+
+    /// `Promise.resolve(value)`: a promise that is already settled.
+    pub fn resolved(value: T) -> SharedPromise<T> {
+        let promise = SharedPromise::new();
+        promise.resolve(value);
+        promise
+    }
+
+    /// Settles the promise; true when this call settled it, false when it was already settled
+    /// (the value is then dropped, as a second `resolve` of a JavaScript promise is ignored).
+    pub fn resolve(&self, value: T) -> bool {
+        let mut slot = self
+            .state
+            .value
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if slot.is_some() {
+            return false;
+        }
+        *slot = Some(value);
+        drop(slot);
+        self.state.settled.set();
+        true
+    }
+
+    /// True once the promise is settled.
+    pub fn is_settled(&self) -> bool {
+        self.state.settled.is_set()
+    }
+
+    /// Blocks until the promise is settled and returns a clone of its value; `Err(Cancelled)`
+    /// when `cancel` fires first.
+    pub fn wait(&self, cancel: &CancelToken) -> Result<T, RtError> {
+        self.state.settled.wait(cancel)?;
+        let slot = self
+            .state
+            .value
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        Ok(slot
+            .clone()
+            .expect("a set latch means the value was stored before it"))
+    }
+
+    /// Whether two handles are the same promise (`===` of two promise references).
+    pub fn ptr_eq(&self, other: &SharedPromise<T>) -> bool {
+        Arc::ptr_eq(&self.state, &other.state)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A stored promise: the first resolve wins, every waiter (on any thread) gets the value,
+    /// a cancelled wait on a pending promise reports the cancellation; the waiter thread is
+    /// joined.
+    #[test]
+    fn a_shared_promise_settles_once_for_every_waiter() {
+        let promise: SharedPromise<Result<i64, RuntimeError>> = SharedPromise::new();
+        assert!(!promise.is_settled());
+        let cancelled = CancelToken::new();
+        cancelled.cancel(CancelReason::User);
+        assert!(promise.wait(&cancelled).is_err());
+        let waiter = {
+            let promise = promise.clone();
+            std::thread::spawn(move || promise.wait(&CancelToken::new()))
+        };
+        assert!(promise.resolve(Ok(7)));
+        assert!(!promise.resolve(Ok(8)));
+        let waited = waiter.join().expect("the waiter thread ends");
+        assert_eq!(
+            waited
+                .expect("not cancelled")
+                .expect("resolved with a value"),
+            7
+        );
+        assert_eq!(
+            promise
+                .wait(&CancelToken::new())
+                .expect("not cancelled")
+                .expect("resolved with a value"),
+            7
+        );
+        assert!(promise.ptr_eq(&promise.clone()));
+        assert!(SharedPromise::resolved(1).is_settled());
+    }
 
     /// The constants, pinned by `lanes/t5/foundation_probe.ts` (section `constants`).
     #[test]

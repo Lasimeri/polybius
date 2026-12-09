@@ -363,6 +363,7 @@ fn search_tools(
 fn call(tools: &ChatTools, name: &str, input: Value) -> (String, bool) {
     let outcome = tools.execute(
         &zc_core::tool::types::ExecutableToolCall {
+            model_call_wrapper: None,
             id: "call_search".to_string(),
             name: name.to_string(),
             input,
@@ -702,6 +703,7 @@ fn the_performance_field_of_a_bash_result_is_the_originals() {
         let id = format!("call_{label}");
         let outcome = tools.execute(
             &zc_core::tool::types::ExecutableToolCall {
+                model_call_wrapper: None,
                 id: id.clone(),
                 name: "Bash".to_string(),
                 input: input.clone(),
@@ -1157,6 +1159,7 @@ fn the_task_output_and_task_stop_definitions_are_the_golden_ones() {
 fn call_as(tools: &ChatTools, id: &str, name: &str, input: Value) -> (String, bool) {
     let outcome = tools.execute(
         &zc_core::tool::types::ExecutableToolCall {
+            model_call_wrapper: None,
             id: id.to_string(),
             name: name.to_string(),
             input,
@@ -1375,6 +1378,7 @@ fn the_background_tracker_settles_and_notifies_as_the_original() {
         context.bash_background_lifecycle = ports.bash_background.clone();
         let output = (bash.handler)(&input, &context).unwrap();
         let call = ExecutableToolCall {
+            model_call_wrapper: None,
             id: id.to_string(),
             name: "Bash".to_string(),
             input,

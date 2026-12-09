@@ -255,3 +255,266 @@ mod tests {
         );
     }
 }
+
+/// The executor's forms of result-serialization.ts (lane t7): `serializeOutput(deps, output,
+/// entry, traceContext, toolCallId, signal)` returning the shared
+/// `crate::tool::types::ToolResultSerialization`, and `appendHookAdditionalContexts`.
+///
+/// `serialize_output` reaches the screen's [`super::serialize_output`] (the differences listed at
+/// the top of this file hold: no artifact write, no tool_reference or official CUA projection);
+/// `deps`, the trace context, the call id and the signal are the artifact write's inputs and go
+/// unused. `append_hook_additional_contexts` ports the string path, the structured-block path
+/// of `projectHookAugmentedModelContent` and the CUA credential filter; the official CUA image
+/// branch (`appendHookWithoutReorderingStructuredContent`) and the tool_reference projection
+/// are not ported for the same reason as above (no ported tool produces them), and an artifact
+/// preview cannot occur because no artifact is written.
+pub mod on_executor {
+    use std::error::Error;
+
+    use zc_contracts::model::index::{
+        ModelMessageContent, ModelMessageContentBlock, ModelTextContentBlock,
+    };
+    use zc_contracts::tools::contract::ToolResultPreviewDirection;
+    use zc_contracts::tracing::tracer::TraceContext;
+    use zc_cua::frame_contract::{
+        OFFICIAL_CUA_FRAME_MODEL_CONTENT_PROTECTION,
+        contains_official_cua_image_ref_credential_text,
+    };
+    use zc_rt::CancelToken;
+
+    use crate::tool::executor::hook_flow::format_hook_additional_contexts;
+    use crate::tool::executor::result_content_projection::fit_content_with_suffix;
+    use crate::tool::executor::types::ToolExecutorDeps;
+    use crate::tool::types::{ToolEntry, ToolResultSerialization};
+
+    /// `serializeOutput(deps, output, entry, traceContext, toolCallId, signal)`.
+    pub fn serialize_output(
+        deps: &ToolExecutorDeps,
+        output: &serde_json::Value,
+        entry: &ToolEntry,
+        trace_context: &TraceContext,
+        tool_call_id: &str,
+        signal: &CancelToken,
+    ) -> Result<ToolResultSerialization, Box<dyn Error + Send + Sync>> {
+        let _ = (deps, trace_context, tool_call_id, signal);
+        let serialization = super::serialize_output(output, entry);
+        Ok(ToolResultSerialization {
+            content: serialization.content,
+            model_content: Some(serialization.model_content),
+            original_bytes: serialization.original_bytes,
+            returned_bytes: serialization.returned_bytes,
+            truncated: serialization.truncated,
+            budget_strategy: serialization.budget_strategy,
+            artifact_path: serialization.artifact_path,
+        })
+    }
+
+    fn max_model_bytes(entry: &ToolEntry) -> usize {
+        let budget = &entry.declaration.result_budget;
+        budget.max_model_bytes.min(budget.max_inline_bytes).max(0) as usize
+    }
+
+    fn should_preserve_structured_block(block: &ModelMessageContentBlock) -> bool {
+        match block {
+            ModelMessageContentBlock::Text(_) => false,
+            ModelMessageContentBlock::File(file) => {
+                !file.text.as_deref().is_some_and(|text| !text.is_empty())
+            }
+            _ => true,
+        }
+    }
+
+    fn budgeted_text_from_structured_content(content: &[ModelMessageContentBlock]) -> String {
+        content
+            .iter()
+            .filter_map(|block| match block {
+                ModelMessageContentBlock::Text(text) => Some(text.text.as_str()),
+                ModelMessageContentBlock::File(file) => file.text.as_deref(),
+                _ => None,
+            })
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+
+    fn text_block(text: String) -> ModelMessageContentBlock {
+        ModelMessageContentBlock::Text(ModelTextContentBlock { text })
+    }
+
+    /// `appendHookAdditionalContexts(serialization, additionalContexts, entry)`.
+    pub fn append_hook_additional_contexts(
+        serialization: ToolResultSerialization,
+        additional_contexts: &[String],
+        entry: &ToolEntry,
+    ) -> ToolResultSerialization {
+        if additional_contexts.is_empty() {
+            return serialization;
+        }
+        let protected = entry.model_content_protection.as_deref()
+            == Some(OFFICIAL_CUA_FRAME_MODEL_CONTENT_PROTECTION);
+        let filtered: Vec<String> = additional_contexts
+            .iter()
+            .filter(|context| {
+                !protected || !contains_official_cua_image_ref_credential_text(context)
+            })
+            .cloned()
+            .collect();
+        let omitted_frame_credential = filtered.len() != additional_contexts.len();
+        if filtered.is_empty() {
+            return ToolResultSerialization {
+                truncated: serialization.truncated || omitted_frame_credential,
+                ..serialization
+            };
+        }
+        let hook_context = format_hook_additional_contexts(&filtered);
+        let suffix = format!("\n\n{hook_context}");
+        let max_model_bytes = max_model_bytes(entry);
+        let preview_direction = entry
+            .declaration
+            .result_budget
+            .preview
+            .as_ref()
+            .and_then(|preview| preview.direction)
+            .unwrap_or(ToolResultPreviewDirection::Head);
+        // appendHookToStringContent
+        let augmented = format!("{}{suffix}", serialization.content);
+        let (content, content_truncated) = if augmented.len() <= max_model_bytes {
+            (augmented, false)
+        } else {
+            (
+                fit_content_with_suffix(
+                    &serialization.content,
+                    max_model_bytes,
+                    &suffix,
+                    preview_direction,
+                ),
+                true,
+            )
+        };
+        let model_content = serialization
+            .model_content
+            .clone()
+            .unwrap_or_else(|| ModelMessageContent::Text(serialization.content.clone()));
+        // projectHookAugmentedModelContent
+        let model_content = if !content_truncated {
+            match model_content {
+                ModelMessageContent::Text(text) => {
+                    ModelMessageContent::Text(format!("{text}\n\n{hook_context}"))
+                }
+                ModelMessageContent::Blocks(mut blocks) => {
+                    blocks.push(text_block(hook_context.clone()));
+                    ModelMessageContent::Blocks(blocks)
+                }
+            }
+        } else {
+            match model_content {
+                ModelMessageContent::Blocks(blocks)
+                    if blocks.iter().any(should_preserve_structured_block) =>
+                {
+                    let budgeted_text = fit_content_with_suffix(
+                        &budgeted_text_from_structured_content(&blocks),
+                        max_model_bytes,
+                        &suffix,
+                        preview_direction,
+                    );
+                    let mut kept: Vec<ModelMessageContentBlock> = blocks
+                        .into_iter()
+                        .filter(should_preserve_structured_block)
+                        .collect();
+                    if !budgeted_text.is_empty() {
+                        kept.push(text_block(budgeted_text));
+                    }
+                    ModelMessageContent::Blocks(kept)
+                }
+                _ => ModelMessageContent::Text(content.clone()),
+            }
+        };
+        ToolResultSerialization {
+            returned_bytes: content.len(),
+            truncated: serialization.truncated || content_truncated || omitted_frame_credential,
+            content,
+            model_content: Some(model_content),
+            ..serialization
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use serde_json::{Value, json};
+        use zc_contracts::tools::contract::ToolResultBudgetStrategy;
+
+        fn entry(max: i64) -> ToolEntry {
+            let mut entry = crate::tool::handlers::deferred_tool_call::deferred_tool_call_entry();
+            entry.metadata.name = "T".to_string();
+            let budget = &mut entry.declaration.result_budget;
+            budget.max_inline_bytes = max;
+            budget.max_model_bytes = max;
+            if let Some(preview) = budget.preview.as_mut() {
+                preview.max_bytes = None;
+            }
+            entry
+        }
+
+        fn base(model_content: Value) -> ToolResultSerialization {
+            ToolResultSerialization {
+                content: "hello world".to_string(),
+                model_content: Some(serde_json::from_value(model_content).unwrap()),
+                original_bytes: 11,
+                returned_bytes: 11,
+                truncated: false,
+                budget_strategy: ToolResultBudgetStrategy::Truncate,
+                artifact_path: None,
+            }
+        }
+
+        fn run(model_content: Value, contexts: &[&str], max: i64) -> Value {
+            let contexts: Vec<String> = contexts.iter().map(|c| c.to_string()).collect();
+            serde_json::to_value(append_hook_additional_contexts(
+                base(model_content),
+                &contexts,
+                &entry(max),
+            ))
+            .unwrap()
+        }
+
+        /// lanes/t7/hook_append_probe.ts: none, fits, cut, blocks, blockscut.
+        #[test]
+        fn hook_contexts_are_appended_as_the_original_does() {
+            let text = json!("hello world");
+            let blocks = json!([{"type":"text","text":"hello world"},{"type":"image","dataUrl":"data:image/png;base64,QQ==","mediaType":"image/png"}]);
+            let image = json!({"type":"image","dataUrl":"data:image/png;base64,QQ==","mediaType":"image/png"});
+            let row = |content: &str, model: Value, returned: usize, truncated: bool| json!({"content":content,"modelContent":model,"originalBytes":11,"returnedBytes":returned,"truncated":truncated,"budgetStrategy":"truncate"});
+            assert_eq!(
+                run(text.clone(), &[], 1000),
+                row("hello world", text.clone(), 11, false)
+            );
+            let fits = "hello world\n\n[Hook additional context]\n#1\nctx one";
+            assert_eq!(
+                run(text.clone(), &["ctx one"], 1000),
+                row(fits, json!(fits), 49, false)
+            );
+            let cut = "he\n\n[Hook additional context]\n#1\nctx one";
+            assert_eq!(run(text, &["ctx one"], 40), row(cut, json!(cut), 40, true));
+            assert_eq!(
+                run(blocks.clone(), &["ctx"], 1000),
+                row(
+                    "hello world\n\n[Hook additional context]\n#1\nctx",
+                    json!([{"type":"text","text":"hello world"},image,{"type":"text","text":"[Hook additional context]\n#1\nctx"}]),
+                    45,
+                    false
+                )
+            );
+            let blocks_cut = "hell\n\n[Hook additional context]\n#1\nctx";
+            assert_eq!(
+                run(blocks, &["ctx"], 38),
+                row(
+                    blocks_cut,
+                    json!([image, {"type":"text","text":blocks_cut}]),
+                    38,
+                    true
+                )
+            );
+        }
+    }
+}

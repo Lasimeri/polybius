@@ -18,7 +18,9 @@ use zc_contracts::interfaces::session_store_port::{
     TimelinePart, TimelinePartCommon, ToolState,
 };
 use zc_contracts::interfaces::shared::{MessageId, PartId, SessionId, create_part_id};
-use zc_contracts::model::index::{ModelInputMessage, ModelMessageRole};
+use zc_contracts::model::index::ModelMessageRole;
+
+use super::conversation::ConversationMessageView;
 use zc_json::Maybe;
 use zc_json::number::is_js_whitespace;
 use zc_json::utf16;
@@ -63,10 +65,13 @@ pub fn preview_input(value: &str) -> String {
 }
 
 /// `findLatestUserMessageFromEnd`: how many messages follow the latest user message.
-pub fn find_latest_user_message_from_end(messages: &[ModelInputMessage]) -> Option<usize> {
+/// Generic over the contract's and the agent's message type (request R-T10-9).
+pub fn find_latest_user_message_from_end<M: ConversationMessageView>(
+    messages: &[M],
+) -> Option<usize> {
     messages
         .iter()
-        .rposition(|message| message.role == ModelMessageRole::User)
+        .rposition(|message| message.message_role() == ModelMessageRole::User)
         .map(|index| messages.len() - 1 - index)
 }
 
@@ -542,6 +547,8 @@ pub fn clone_part_for_fork(
 
 #[cfg(test)]
 mod tests {
+    use zc_contracts::model::index::ModelInputMessage;
+
     use super::*;
 
     fn map(pairs: &[(&str, &str)]) -> HashMap<String, String> {

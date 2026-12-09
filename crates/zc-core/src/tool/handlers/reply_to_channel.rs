@@ -314,6 +314,7 @@ pub fn reply_to_channel_tool_entry() -> ToolEntry {
             needs_approval: false,
             provider_visible: None,
             stop_turn_on_success: None,
+            mcp_presentation: None,
         },
         handler: Arc::new(reply_to_channel_handler),
         resolve_model_contract: None,
@@ -322,6 +323,16 @@ pub fn reply_to_channel_tool_entry() -> ToolEntry {
         resolve_timeout_budget_ms: None,
         runtime_input_schema: Some(reply_to_channel_input_schema()),
         runtime_output_schema: Some(channel_reply_result_schema()),
+        retain_execution: None,
+        model_content_protection: None,
+        result_artifact_content_type: None,
+        permission_capability_group: None,
+        resolve_input: None,
+        apply_input_adjustments: None,
+        format_persisted_model_content: None,
+        resolve_permission_capability: None,
+        resolve_permission_rule_policy: None,
+        prepare_approval: None,
     }
 }
 

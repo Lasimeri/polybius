@@ -1,5 +1,31 @@
 # Lane t3 requests (files lane t3 does not own)
 
+## 2026-12-02 (the `/resume` menu, the user's order)
+
+R-T3-RESUME-1 (lane t2: `crates/polybius/src/chat_store.rs`) a read-only prompt count per saved
+session, for the rows of the `/resume` menu (the coordinator's deviation 3: each row shows how
+many prompts its session holds). Today `ScreenStore` cannot give it without harm:
+`ScreenStore::load(id)` WRITES (it settles the session's admitted ledger rows as `discarded` /
+`session_resumed` through `discard_admitted_inputs`, rewrites interrupted compaction timelines
+through `recover_compact_timeline`, and marks the session persisted), and the read-only path
+`session_port().messages(id)` returns every part of every message (tool outputs up to 30,000
+characters each) for each of up to 50 listed sessions, while the classification of a prompt
+lives in the private `restore_items`. So the menu shows no count yet (named in `chat.rs`).
+1. Add `ScreenStore::prompt_counts(&self, session_ids: &[String]) -> Result<HashMap<String,
+   usize>, String>`: for each id, the number of `RestoredItem::User` that `load(id)` would give
+   (a user message whose `synthetic` is not true and that is not a `turnSteerDelivery: "guide"`
+   follow-up inside an open reply; task notices, subagent messages, reminders and compaction
+   rows do not count; prompts before a compaction do), computed without any write, without
+   reading part bodies where the message rows suffice, ideally in one query for all ids. An id
+   with no row, or a deleted session, is left out of the map.
+2. Tests (lane t2): a session with two prompts and one queued follow-up steered into the turn
+   counts 2; a session whose only turn is an idle task notice counts 0; the count equals
+   `load(id).items` filtered to `RestoredItem::User` for the sessions of the existing reopen
+   tests; the database file is byte for byte the same before and after the call.
+3. Lane t3 then calls it once per opening in `chat::resume_menu_of` (polybius `chat.rs`) for the
+   listed ids, and draws `  <n> prompt` / `  <n> prompts` (muted) after each row's name, kept
+   visible when the name is cut, as `chat_view::CURRENT_SESSION_MARK` is; nothing else changes.
+
 ## 2026-12-02 (BRIEF-23 part 1: a configured session saved and reopened)
 
 R-T3-SEL-1 (lane t2: `crates/polybius/src/chat_store.rs`) store and read back the registry

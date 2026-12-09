@@ -294,6 +294,7 @@ fn plan_mode_entry(spec: PlanModeEntrySpec) -> ToolEntry {
             needs_approval: spec.needs_approval,
             provider_visible: None,
             stop_turn_on_success: None,
+            mcp_presentation: None,
         },
         handler: spec.handler,
         resolve_model_contract: None,
@@ -304,6 +305,16 @@ fn plan_mode_entry(spec: PlanModeEntrySpec) -> ToolEntry {
         resolve_timeout_budget_ms: None,
         runtime_input_schema: Some(input_schema),
         runtime_output_schema: Some(output_schema),
+        retain_execution: None,
+        model_content_protection: None,
+        result_artifact_content_type: None,
+        permission_capability_group: None,
+        resolve_input: None,
+        apply_input_adjustments: None,
+        format_persisted_model_content: None,
+        resolve_permission_capability: None,
+        resolve_permission_rule_policy: None,
+        prepare_approval: None,
     }
 }
 

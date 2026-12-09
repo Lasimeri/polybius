@@ -27,6 +27,16 @@
 //!   (decision O4): the screen sends no media.
 //! - `metadata.mcpPresentation` has no field in the ported `ToolMetadata`;
 //!   [`mcp_tool_presentation`] gives the row's `display` object instead.
+//!
+//! The runtime's entry point (lane t6, 2026-12-08): [`register_mcp_tools`] with the registry
+//! and the original's four options (`on_registry::RegisterMcpToolsOptions`). It shares the
+//! filter loop with [`mcp_tool_entries`] (`filter_mcp_descriptors`: the official CUA name
+//! projection, either name for allow and deny) and builds on the screen's entry
+//! (`on_registry::create_mcp_tool_entry`): it registers app-only tools with
+//! `providerVisible: false`, fills `mcpPresentation`, and for a verified official CUA server
+//! adds the provider spelling alias, the `official_cua` permission group and the frame
+//! protection. Still not carried on that path: the CUA `title` input field, the CUA and host
+//! node_repl result budgets, the node_repl `system` scope.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -76,18 +86,13 @@ pub fn mcp_tool_entries(
     descriptors: &[McpToolDescriptor],
     options: &RegisterMcpToolsOptions,
 ) -> Vec<ToolEntry> {
-    let disallowed = create_tool_rule_name_set(options.disallowed_tools.as_deref());
     let mut entries = Vec::new();
-    for descriptor in descriptors {
-        let name = to_mcp_tool_name(descriptor);
-        if let Some(allowed) = &options.allowed_tools
-            && !allowed.contains(&name)
-        {
-            continue;
-        }
-        if disallowed.as_ref().is_some_and(|set| set.contains(&name)) {
-            continue;
-        }
+    for (name, descriptor, _) in filter_mcp_descriptors(
+        descriptors,
+        options.allowed_tools.as_deref(),
+        options.disallowed_tools.as_deref(),
+        None,
+    ) {
         let visibility =
             resolve_mcp_tool_visibility(descriptor.visibility.as_deref(), descriptor.ui.as_ref());
         if !visibility.contains(&McpAppsToolVisibility::Model) {
@@ -101,6 +106,205 @@ pub fn mcp_tool_entries(
         ));
     }
     entries
+}
+
+/// The loop of `registerMcpTools` both entry points share: each descriptor with its registered
+/// name and whether the official CUA authority gate holds for its server, kept when the allow
+/// list names the registered or the descriptor name and the deny list names neither.
+fn filter_mcp_descriptors<'a>(
+    descriptors: &'a [McpToolDescriptor],
+    allowed_tools: Option<&[String]>,
+    disallowed_tools: Option<&[String]>,
+    official_cua_server_names: Option<&std::collections::BTreeSet<String>>,
+) -> Vec<(String, &'a McpToolDescriptor, bool)> {
+    let disallowed = create_tool_rule_name_set(disallowed_tools);
+    let mut kept = Vec::new();
+    for descriptor in descriptors {
+        let official_cua_authority_verified =
+            official_cua_server_names.is_some_and(|names| names.contains(&descriptor.server_name));
+        let descriptor_name = to_mcp_tool_name(descriptor);
+        let name =
+            on_registry::to_registered_mcp_tool_name(descriptor, official_cua_authority_verified);
+        // Once the official CUA model name is projected, a rule saved under the namespaced name
+        // before the upgrade must still apply: either name hitting deny rejects, either name
+        // hitting allow accepts.
+        if let Some(allowed) = allowed_tools
+            && !allowed.contains(&name)
+            && !allowed.contains(&descriptor_name)
+        {
+            continue;
+        }
+        if disallowed
+            .as_ref()
+            .is_some_and(|set| set.contains(&name) || set.contains(&descriptor_name))
+        {
+            continue;
+        }
+        kept.push((name, descriptor, official_cua_authority_verified));
+    }
+    kept
+}
+
+/// `registerMcpTools(registry, mcpPort, descriptors, options)`: registers the entries of the
+/// descriptors that pass the allow and deny lists and returns their registered names. Unlike
+/// the screen's [`mcp_tool_entries`], a tool whose visibility lacks `model` is registered with
+/// `providerVisible: false` (UI callbacks reuse its metadata). The entries' timeouts run on a
+/// [`zc_rt::SystemClock`].
+pub fn register_mcp_tools(
+    registry: &dyn crate::tool::registry::ToolRegistry,
+    mcp_port: &Arc<dyn McpPort>,
+    descriptors: &[McpToolDescriptor],
+    options: on_registry::RegisterMcpToolsOptions,
+) -> Vec<String> {
+    let clock: Arc<dyn Clock> = Arc::new(zc_rt::SystemClock::new());
+    let mut registered = Vec::new();
+    for (name, descriptor, official_cua_authority_verified) in filter_mcp_descriptors(
+        descriptors,
+        options.allowed_tools.as_deref(),
+        options.disallowed_tools.as_deref(),
+        options.official_cua_server_names.as_ref(),
+    ) {
+        let plugin_id = options
+            .plugin_id_by_server_name
+            .as_ref()
+            .and_then(|map| map.get(&descriptor.server_name))
+            .cloned();
+        registry.register(
+            on_registry::create_mcp_tool_entry(
+                &name,
+                descriptor,
+                Arc::clone(mcp_port),
+                Arc::clone(&clock),
+                official_cua_authority_verified,
+                plugin_id,
+            ),
+            crate::tool::registry::ToolRegistryRegisterOptions::default(),
+        );
+        registered.push(name);
+    }
+    registered
+}
+
+/// The registry forms of the original's items whose names the screen's code above already
+/// holds with a narrower shape (named `on_registry`: the crate barrel re-exports this file and
+/// `subagent/index.rs` together, which already holds an `on_runtime`).
+pub mod on_registry {
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::sync::Arc;
+
+    use zc_contracts::interfaces::mcp_port::{
+        McpPort, McpToolDescriptor, resolve_mcp_tool_visibility,
+    };
+    use zc_contracts::interfaces::permission_port::PermissionCapabilityGroup;
+    use zc_cua::frame_contract::OFFICIAL_CUA_FRAME_MODEL_CONTENT_PROTECTION;
+    use zc_rt::Clock;
+    use zc_shared::mcp::ZCODE_CUA_OFFICIAL_MCP_NAMESPACE_NAME as ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME;
+    use zc_shared::mcp_apps::contract::McpAppsToolVisibility;
+
+    use super::super::name::{to_mcp_tool_name, to_model_visible_mcp_name_part};
+    use crate::tool::types::{ToolEntry, ToolMetadataMcpPresentation};
+
+    const ZCODE_CUA_CANONICAL_MODEL_PREFIX: &str = "mcp__computer-use__";
+    const ZCODE_CUA_PROVIDER_SPELLING_ALIAS_PREFIX: &str = "mcp__computer_use__";
+
+    /// `RegisterMcpToolsOptions` with every field of the original.
+    #[derive(Debug, Clone, Default, PartialEq, Eq)]
+    pub struct RegisterMcpToolsOptions {
+        /// `allowedTools?`.
+        pub allowed_tools: Option<Vec<String>>,
+        /// `disallowedTools?`.
+        pub disallowed_tools: Option<Vec<String>>,
+        /// `officialCuaServerNames?`: the official CUA servers the runtime verified with the
+        /// unforgeable product authority. A name alone is no trust; absent fails closed.
+        pub official_cua_server_names: Option<BTreeSet<String>>,
+        /// `pluginIdByServerName?`: namespaced server name to the plugin's stable id, from the
+        /// session-frozen plugin reference catalog; only for the `display.ui` ownership.
+        pub plugin_id_by_server_name: Option<BTreeMap<String, String>>,
+    }
+
+    /// `toRegisteredMcpToolName`.
+    pub fn to_registered_mcp_tool_name(
+        descriptor: &McpToolDescriptor,
+        official_cua_authority_verified: bool,
+    ) -> String {
+        if official_cua_authority_verified
+            && descriptor.server_name == ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME
+        {
+            // The adapter namespaces the official plugin's server name; once the trust gate
+            // holds only the model-visible name is projected, the handler keeps the route.
+            return format!(
+                "{ZCODE_CUA_CANONICAL_MODEL_PREFIX}{}",
+                to_model_visible_mcp_name_part(&descriptor.tool_name)
+            );
+        }
+        to_mcp_tool_name(descriptor)
+    }
+
+    /// `createMcpToolEntry(name, descriptor, mcpPort, officialCuaAuthorityVerified,
+    /// { pluginId })`: the screen's entry (`super::create_mcp_tool_entry`) with the original's
+    /// runtime fields: provider visibility, `mcpPresentation`, and for a verified official CUA
+    /// server the provider spelling alias, the permission capability group and the frame
+    /// protection. Not carried: the CUA `title` input field and its strip, the CUA and host
+    /// node_repl result budgets and the node_repl `system` scope (`super` module text).
+    pub fn create_mcp_tool_entry(
+        name: &str,
+        descriptor: &McpToolDescriptor,
+        mcp_port: Arc<dyn McpPort>,
+        clock: Arc<dyn Clock>,
+        official_cua_authority_verified: bool,
+        plugin_id: Option<String>,
+    ) -> ToolEntry {
+        let mut entry = super::create_mcp_tool_entry(name, descriptor, mcp_port, clock);
+        let provider_visible =
+            resolve_mcp_tool_visibility(descriptor.visibility.as_deref(), descriptor.ui.as_ref())
+                .contains(&McpAppsToolVisibility::Model);
+        if !provider_visible {
+            entry.metadata.provider_visible = Some(false);
+        }
+        entry.metadata.mcp_presentation = Some(ToolMetadataMcpPresentation {
+            server_name: descriptor.server_name.clone(),
+            tool_name: descriptor.tool_name.clone(),
+            description: descriptor
+                .description
+                .clone()
+                .filter(|description| !description.is_empty()),
+            official: (descriptor.official == Some(true)).then_some(true),
+            plugin_id: plugin_id.filter(|plugin_id| !plugin_id.is_empty()),
+            ui: descriptor.ui.clone(),
+        });
+        if let Some(aliases) = official_cua_provider_spelling_aliases(
+            name,
+            descriptor,
+            official_cua_authority_verified,
+        ) {
+            entry.aliases = aliases;
+        }
+        if official_cua_authority_verified {
+            entry.permission_capability_group = Some(PermissionCapabilityGroup::OfficialCua);
+            entry.model_content_protection =
+                Some(OFFICIAL_CUA_FRAME_MODEL_CONTENT_PROTECTION.to_string());
+        }
+        entry
+    }
+
+    /// `officialCuaProviderSpellingAliases`.
+    pub fn official_cua_provider_spelling_aliases(
+        name: &str,
+        descriptor: &McpToolDescriptor,
+        official_cua_authority_verified: bool,
+    ) -> Option<Vec<String>> {
+        if !official_cua_authority_verified
+            || descriptor.server_name != ZCODE_CUA_OFFICIAL_MCP_SERVER_NAME
+        {
+            return None;
+        }
+        let tool_name = name.strip_prefix(ZCODE_CUA_CANONICAL_MODEL_PREFIX)?;
+        (!tool_name.is_empty()).then(|| {
+            vec![format!(
+                "{ZCODE_CUA_PROVIDER_SPELLING_ALIAS_PREFIX}{tool_name}"
+            )]
+        })
+    }
 }
 
 /// The risk of a descriptor: destructive high, read-only low, else medium.
@@ -222,6 +426,16 @@ pub fn create_mcp_tool_entry(
         resolve_timeout_budget_ms: None,
         runtime_input_schema: None,
         runtime_output_schema: None,
+        retain_execution: None,
+        model_content_protection: None,
+        result_artifact_content_type: None,
+        permission_capability_group: None,
+        resolve_input: None,
+        apply_input_adjustments: None,
+        format_persisted_model_content: None,
+        resolve_permission_capability: None,
+        resolve_permission_rule_policy: None,
+        prepare_approval: None,
     }
 }
 
@@ -1043,6 +1257,174 @@ mod tests {
         assert_eq!(
             mcp_tool_presentation(&descriptor(json!({"toolName": "make.image"}))),
             json!({"kind": "mcp_tool", "serverName": "stand-in", "toolName": "make.image", "description": "Tool echo."})
+        );
+    }
+
+    // Pinned by `lanes/t6/run6_mcp_probe.ts` (rows `plain`, `cua`, `allow`, run 2026-12-08).
+    #[test]
+    fn registers_like_the_original_register_mcp_tools() {
+        use std::collections::{BTreeMap, BTreeSet};
+
+        use crate::tool::registry::create_tool_registry;
+
+        let cua_server = "plugin:computer-use:computer-use";
+        let descriptors = [
+            descriptor(json!({"serverName": cua_server, "toolName": "get_app_state"})),
+            descriptor(json!({})),
+            descriptor(json!({"toolName": "app_only", "visibility": ["app"]})),
+            descriptor(json!({"toolName": "kept", "official": true})),
+        ];
+        let port: Arc<dyn McpPort> = Arc::new(Port {
+            answer: None,
+            seen: std::sync::Mutex::new(Vec::new()),
+        });
+        let run = |options: on_registry::RegisterMcpToolsOptions| {
+            let registry = create_tool_registry();
+            let names = register_mcp_tools(registry.as_ref(), &port, &descriptors, options);
+            let rows: Vec<Value> = names
+                .iter()
+                .map(|name| {
+                    let entry = registry.get(name).expect("registered");
+                    json!({
+                        "aliases": entry.aliases,
+                        "providerVisible": entry.metadata.provider_visible,
+                        "group": entry.permission_capability_group.map(|group| group.as_str()),
+                        "protection": entry.model_content_protection,
+                        "presentation": entry.metadata.mcp_presentation,
+                    })
+                })
+                .collect();
+            (names, rows)
+        };
+        let row = |aliases: Value, visible: Value, cua: bool, presentation: Value| {
+            json!({
+                "aliases": aliases,
+                "providerVisible": visible,
+                "group": if cua { json!("official_cua") } else { Value::Null },
+                "protection": if cua { json!("official_cua_frame_v1") } else { Value::Null },
+                "presentation": presentation,
+            })
+        };
+        let presentation = |server: &str, tool: &str, extra: Value| {
+            let mut value =
+                json!({"serverName": server, "toolName": tool, "description": "Tool echo."});
+            for (key, field) in extra.as_object().cloned().unwrap_or_default() {
+                value[key] = field;
+            }
+            value
+        };
+
+        let (names, rows) = run(on_registry::RegisterMcpToolsOptions::default());
+        assert_eq!(
+            names,
+            [
+                "mcp__plugin_computer-use_computer-use__get_app_state",
+                "mcp__stand-in__echo",
+                "mcp__stand-in__app_only",
+                "mcp__stand-in__kept"
+            ]
+        );
+        assert_eq!(
+            rows,
+            [
+                row(
+                    json!([]),
+                    Value::Null,
+                    false,
+                    presentation(cua_server, "get_app_state", json!({}))
+                ),
+                row(
+                    json!([]),
+                    Value::Null,
+                    false,
+                    presentation("stand-in", "echo", json!({}))
+                ),
+                row(
+                    json!([]),
+                    json!(false),
+                    false,
+                    presentation("stand-in", "app_only", json!({}))
+                ),
+                row(
+                    json!([]),
+                    Value::Null,
+                    false,
+                    presentation("stand-in", "kept", json!({"official": true}))
+                ),
+            ]
+        );
+
+        let official: BTreeSet<String> = [cua_server.to_string()].into_iter().collect();
+        let (names, rows) = run(on_registry::RegisterMcpToolsOptions {
+            allowed_tools: None,
+            disallowed_tools: Some(vec!["mcp__stand-in__echo".to_string()]),
+            official_cua_server_names: Some(official.clone()),
+            plugin_id_by_server_name: Some(BTreeMap::from([(
+                "stand-in".to_string(),
+                "plug@1".to_string(),
+            )])),
+        });
+        assert_eq!(
+            names,
+            [
+                "mcp__computer-use__get_app_state",
+                "mcp__stand-in__app_only",
+                "mcp__stand-in__kept"
+            ]
+        );
+        let cua_row = row(
+            json!(["mcp__computer_use__get_app_state"]),
+            Value::Null,
+            true,
+            presentation(cua_server, "get_app_state", json!({})),
+        );
+        assert_eq!(
+            rows,
+            [
+                cua_row.clone(),
+                row(
+                    json!([]),
+                    json!(false),
+                    false,
+                    presentation("stand-in", "app_only", json!({"pluginId": "plug@1"}))
+                ),
+                row(
+                    json!([]),
+                    Value::Null,
+                    false,
+                    presentation(
+                        "stand-in",
+                        "kept",
+                        json!({"official": true, "pluginId": "plug@1"})
+                    )
+                ),
+            ]
+        );
+
+        let (names, rows) = run(on_registry::RegisterMcpToolsOptions {
+            allowed_tools: Some(vec![
+                "mcp__plugin_computer-use_computer-use__get_app_state".to_string(),
+                "mcp__stand-in__kept".to_string(),
+            ]),
+            disallowed_tools: None,
+            official_cua_server_names: Some(official),
+            plugin_id_by_server_name: None,
+        });
+        assert_eq!(
+            names,
+            ["mcp__computer-use__get_app_state", "mcp__stand-in__kept"]
+        );
+        assert_eq!(
+            rows,
+            [
+                cua_row,
+                row(
+                    json!([]),
+                    Value::Null,
+                    false,
+                    presentation("stand-in", "kept", json!({"official": true}))
+                ),
+            ]
         );
     }
 }

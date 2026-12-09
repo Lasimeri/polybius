@@ -154,6 +154,92 @@ pub fn format_compact_summary_or_throw(
     Ok(summary)
 }
 
+/// The two functions of compact-active-helpers.ts that take the runtime or its provider-request
+/// builder (lane t5, thirteenth run); the screen's code above is unchanged.
+pub mod on_runtime {
+    use std::collections::BTreeSet;
+
+    use zc_contracts::compact::index::CompactTimelinePayload;
+    use zc_contracts::events::session_events::{SessionEvent, SessionEventType};
+    use zc_contracts::model::index::{ModelInputMessage, ModelMessageContent, ModelMessageRole};
+    use zc_contracts::tracing::tracer::TraceContext;
+
+    use crate::agent::message_history::{RuntimeMessageEntry, RuntimeMessageMessageEntry};
+    use crate::runtime::agent_runtime::AgentRuntime;
+    use crate::runtime::helpers::provider_request_messages::{
+        BuildProviderRequestMessagesInput, build_provider_request_messages,
+    };
+    use crate::runtime::methods::compact_persistence::persist_compact_timeline;
+    use crate::runtime::methods::events::{append_event, create_event};
+    use crate::runtime::types::RuntimeError;
+
+    /// `persistCompactTimelineEvent(runtime, type, payload, traceContext, events)`.
+    pub fn persist_compact_timeline_event(
+        runtime: &AgentRuntime,
+        type_: SessionEventType,
+        payload: &CompactTimelinePayload,
+        trace_context: &TraceContext,
+        events: &mut Vec<SessionEvent>,
+    ) -> Result<(), RuntimeError> {
+        persist_compact_timeline(runtime, payload, trace_context)?;
+        let event = create_event(
+            runtime,
+            type_,
+            serde_json::to_value(payload).unwrap_or(serde_json::Value::Null),
+            trace_context,
+        );
+        append_event(runtime, event.clone(), trace_context)?;
+        events.push(event);
+        Ok(())
+    }
+
+    /// The options of `buildCompactSummaryRequestMessages`.
+    #[derive(Debug, Clone, Default)]
+    pub struct BuildCompactSummaryRequestMessagesOptions<'a> {
+        /// `useMidConversationSystem?`.
+        pub use_mid_conversation_system: Option<bool>,
+        /// `loadedToolCallIds?`.
+        pub loaded_tool_call_ids: Option<&'a BTreeSet<String>>,
+    }
+
+    /// `buildCompactSummaryRequestMessages(entriesForSummary, compactPrompt, options?)`.
+    pub fn build_compact_summary_request_messages(
+        entries_for_summary: &[RuntimeMessageEntry],
+        compact_prompt: &str,
+        options: BuildCompactSummaryRequestMessagesOptions<'_>,
+    ) -> Result<Vec<ModelInputMessage>, RuntimeError> {
+        let mut entries = entries_for_summary.to_vec();
+        entries.push(RuntimeMessageEntry::Message(RuntimeMessageMessageEntry {
+            kind: None,
+            message: crate::agent::message_history::ModelInputMessage {
+                role: ModelMessageRole::User,
+                content: ModelMessageContent::Text(compact_prompt.to_string()),
+                cache_control: None,
+                tool_calls: None,
+                tool_call_id: None,
+                tool_name: None,
+                model_call_wrapper: None,
+                is_error: None,
+                provider_id: None,
+                model_id: None,
+            },
+            metadata: None,
+            tokens: None,
+            query_scope: None,
+        }));
+        Ok(
+            build_provider_request_messages(BuildProviderRequestMessagesInput {
+                entries: &entries,
+                apply_cache_control: Some(true),
+                skip_cache_write: Some(true),
+                use_mid_conversation_system: options.use_mid_conversation_system,
+                loaded_tool_call_ids: options.loaded_tool_call_ids,
+            })?
+            .messages,
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

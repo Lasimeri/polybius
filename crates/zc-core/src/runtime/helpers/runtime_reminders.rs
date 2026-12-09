@@ -5,16 +5,22 @@
 //! Differences: the runtime's message history (`RuntimeMessageEntry`, agent/message-history.ts)
 //! is not ported yet, so the rules read a [`ReminderHistoryEntry`]: what they look at of an
 //! entry (attachment or message, its role, its metadata source, the names of its tool calls).
-//! `runtimeMetadataForSyntheticUserMessageSource` is not ported: it builds that history's
-//! metadata and nothing in the port has a synthetic user message yet.
+//! `runtimeMetadataForSyntheticUserMessageSource` builds agent/message_history.rs's
+//! `RuntimeMessageMetadata` (added by lane t5, ninth run; tested through
+//! methods/synthetic_notice_metadata.rs).
 
 use zc_contracts::interfaces::session_port::CollaborationMode;
-use zc_contracts::interfaces::session_store_port::SessionTaskType;
+use zc_contracts::interfaces::session_store_port::{SessionTaskType, SyntheticUserMessageSource};
 use zc_contracts::tools::ask_user_question::ASK_USER_QUESTION_TOOL_NAME;
 use zc_contracts::tools::plan_mode::EXIT_PLAN_MODE_TOOL_NAME;
 use zc_contracts::tools::todo::TodoItem;
 
+use crate::agent::message_history::{
+    RuntimeMessageMetadata, legacy_synthetic_runtime_metadata, system_reminder_runtime_metadata,
+    todo_reminder_runtime_metadata,
+};
 use crate::context::types::OutputStylePromptConfig;
+use crate::system_reminder::source::SystemReminderSource;
 
 /// How often the plan mode reminder is attached (`RUNTIME_MODE_REMINDER_CONFIG`): again after
 /// this many real user turns, and in full every this many attachments.
@@ -390,6 +396,46 @@ fn count_runtime_mode_reminders(entries: &[ReminderHistoryEntry]) -> usize {
         .iter()
         .filter(|entry| entry.source() == Some("runtime_mode"))
         .count()
+}
+
+/// `runtimeMetadataForSyntheticUserMessageSource(source)`: the runtime history metadata of a
+/// synthetic user message (added in the ninth run of lane t5 beside the screen's code; the
+/// builders are agent/message_history.rs's).
+pub fn runtime_metadata_for_synthetic_user_message_source(
+    source: SyntheticUserMessageSource,
+) -> RuntimeMessageMetadata {
+    match source {
+        SyntheticUserMessageSource::BackgroundTask
+        | SyntheticUserMessageSource::SubagentMessage
+        | SyntheticUserMessageSource::SharedContext => legacy_synthetic_runtime_metadata(),
+        SyntheticUserMessageSource::Subagent => {
+            system_reminder_runtime_metadata(SystemReminderSource::QueuedSystemNotification)
+        }
+        SyntheticUserMessageSource::TodoReminder => todo_reminder_runtime_metadata(),
+        SyntheticUserMessageSource::GoalStateChange => {
+            system_reminder_runtime_metadata(SystemReminderSource::GoalStateChange)
+        }
+        SyntheticUserMessageSource::AgentListingDelta => {
+            system_reminder_runtime_metadata(SystemReminderSource::AgentListingDelta)
+        }
+        SyntheticUserMessageSource::PluginReference => {
+            system_reminder_runtime_metadata(SystemReminderSource::PluginReference)
+        }
+        SyntheticUserMessageSource::SelectionSideChat => {
+            system_reminder_runtime_metadata(SystemReminderSource::SelectionSideChat)
+        }
+        SyntheticUserMessageSource::BotTopicContext => {
+            system_reminder_runtime_metadata(SystemReminderSource::BotTopicContext)
+        }
+        SyntheticUserMessageSource::GoalContinuation => {
+            system_reminder_runtime_metadata(SystemReminderSource::TargetContinuation)
+        }
+        SyntheticUserMessageSource::Fork
+        | SyntheticUserMessageSource::Rewind
+        | SyntheticUserMessageSource::WorkflowLaunch => {
+            system_reminder_runtime_metadata(SystemReminderSource::RewindNotice)
+        }
+    }
 }
 
 #[cfg(test)]
