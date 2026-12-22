@@ -51,7 +51,10 @@ use zc_tui::app_selection_panel::{
     SELECTION_ROW_DETAIL_GAP_WIDTH, SelectionPanelRow, primary_column_budget, selection_panel,
 };
 use zc_tui::app_sidebar::{SidebarTone, todo_lines};
+use zc_tui::app_sidebar_subagents::{SubagentsSectionClick, SubagentsSectionView};
+use zc_tui::app_subagent_view::{SubagentViewClick, SubagentViewRow};
 use zc_tui::app_terminal_width::{display_width, truncate_display};
+use zc_tui::theme::PaletteColor;
 
 use crate::chat_compact::separator_row;
 use crate::chat_mcp::{SidebarLine, SidebarTone as McpTone};
@@ -163,7 +166,7 @@ pub const COMMANDS: [(&str, &str); 23] = [
 ];
 
 /// What the screen shows besides the conversation.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Ui {
     /// Thinking text is expanded (F3 flips this for every reply).
     pub show_reasoning: bool,
@@ -209,6 +212,10 @@ pub struct Ui {
     pub child_view: Option<ChildView>,
     /// The sidebar's ended subagents are listed (a click on `Ended (n)` flips it).
     pub subagents_ended_open: bool,
+    /// (lane t18 run 15) The subagents of the ported runtime (`--runtime`) as the port of the
+    /// original's interface draws them; `None` on the screen's own loop, whose rows are
+    /// `Conversation::subagents`.
+    pub runtime_subagents: Option<RuntimeSubagents>,
     /// BRIEF-22 step 0: the original's instruction files the turns send besides the screen's
     /// home file (`chat::sent_instruction_files`), named by the sidebar's `instructions` line
     /// after the home file. Empty without them.
@@ -240,7 +247,7 @@ pub const CURRENT_SESSION_MARK: &str = "  current";
 /// One instruction file a turn sends, as the sidebar names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InstructionFile {
-    /// The file's short name (`~/.zcodium/AGENTS.md`, `AGENTS.md`).
+    /// The file's short name (`~/.polybius/AGENTS.md`, `AGENTS.md`).
     pub label: String,
     /// Its characters.
     pub chars: u64,
@@ -288,9 +295,52 @@ impl ChildView {
     }
 }
 
+/// (lane t18 run 15) What the port of the original's subagent chain draws on the runtime path
+/// (`zc_tui::app_sidebar_subagents`, `zc_tui::app_subagent_view`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RuntimeSubagents {
+    /// The sidebar's section; `None` while the session has no subagent (the screen leaves the
+    /// section out then, on both paths).
+    pub section: Option<SubagentsSectionView>,
+    /// The open view.
+    pub view: Option<RuntimeSubagentView>,
+}
+
+/// The open view of a subagent on the runtime path.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RuntimeSubagentView {
+    /// The rows above the body.
+    pub rows: Vec<SubagentViewRow>,
+    /// The body's rows, wrapped to the text width.
+    pub body: Vec<Line>,
+    /// The body's row a click on which does something.
+    pub body_click: Option<(usize, SubagentViewClick)>,
+}
+
+/// The theme's role of a palette colour of the ported views.
+pub fn palette_role(color: PaletteColor) -> Role {
+    match color {
+        PaletteColor::Accent => Role::Accent,
+        PaletteColor::Background => Role::Background,
+        PaletteColor::Border => Role::Border,
+        PaletteColor::Danger => Role::Error,
+        PaletteColor::Muted => Role::TextMuted,
+        PaletteColor::Panel => Role::BackgroundPanel,
+        PaletteColor::PanelAlt => Role::BackgroundElement,
+        PaletteColor::Success => Role::Success,
+        PaletteColor::Text => Role::Text,
+        PaletteColor::UserMessageBackground => Role::BackgroundMessageUser,
+        PaletteColor::Warning => Role::Warning,
+    }
+}
+
 /// What a mouse click hits (BRIEF-19, [`click_target`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClickTarget {
+    /// (lane t18 run 15) A row of the runtime path's sidebar section.
+    RuntimeSection(SubagentsSectionClick),
+    /// (lane t18 run 15) A row of the runtime path's subagent view.
+    RuntimeView(SubagentViewClick),
     /// A subagent of the sidebar (either of its two rows): opens its view.
     Subagent(String),
     /// The sidebar's `Ended (n)` row: lists or folds the ended subagents.
@@ -416,6 +466,7 @@ impl Default for Ui {
             mcp: Vec::new(),
             child_view: None,
             subagents_ended_open: false,
+            runtime_subagents: None,
             instruction_files: Vec::new(),
             selection: None,
             resume_menu: None,
@@ -657,10 +708,25 @@ fn child_view(frame: &Frame<'_>, view: &ChildView, m: Metrics) -> Node {
             theme.style(Role::Warning),
         ));
     }
+    let mut lines = None;
+    if let Some(runtime) = runtime_view(frame) {
+        header = runtime
+            .rows
+            .iter()
+            .map(|row| {
+                Line::plain(
+                    wrap::truncate_with_ellipsis(&row.text, m.inner),
+                    theme.style(palette_role(row.fg)),
+                )
+            })
+            .collect();
+        lines = Some(runtime.body.clone());
+    }
     let header_rows = u16::try_from(header.len()).unwrap_or(4);
+    let lines = lines.unwrap_or_else(|| child_view_lines(frame, view, m.text));
     let body = Node::scroll(
         &view.scroll,
-        Node::lines(child_view_lines(frame, view, m.text)).padding(Edges {
+        Node::lines(lines).padding(Edges {
             top: 1,
             right: 1,
             bottom: 1,
@@ -681,6 +747,22 @@ fn child_view(frame: &Frame<'_>, view: &ChildView, m: Metrics) -> Node {
     ])
     .pad(1)
     .flex(1)
+}
+
+/// The runtime path's open view.
+fn runtime_view<'a>(frame: &Frame<'a>) -> Option<&'a RuntimeSubagentView> {
+    frame.ui.runtime_subagents.as_ref()?.view.as_ref()
+}
+
+/// (lane t18 run 15) The transcript rows of a subagent on the runtime path, its thoughts folded
+/// or not by the screen's switch (F3).
+pub fn subagent_transcript_lines(
+    child: &Conversation,
+    width: usize,
+    theme: &Theme,
+    show_reasoning: bool,
+) -> Vec<Line> {
+    transcript_with(child, width, theme, &|_| show_reasoning).0
 }
 
 /// The rows of the child view's body: the child's transcript (`No output yet.` while it has
@@ -757,6 +839,17 @@ pub fn click_target(frame: &Frame<'_>, x: u16, y: u16) -> Option<ClickTarget> {
             .find_map(|(row, target)| (row == line).then_some(target));
     }
     let view = frame.ui.child_view.as_ref()?;
+    if let Some(runtime) = runtime_view(frame) {
+        let click = match (row_in(CHILD_HEADER, 0), row_in(CHILD_TRANSCRIPT, 1)) {
+            (Some(line), _) => runtime.rows.get(line)?.click,
+            (None, Some(line)) => runtime
+                .body_click
+                .filter(|(row, _)| *row == line + view.scroll.offset())
+                .map(|(_, click)| click),
+            (None, None) => None,
+        };
+        return click.map(ClickTarget::RuntimeView);
+    }
     if let Some(line) = row_in(CHILD_HEADER, 0) {
         return match line {
             0 => Some(ClickTarget::Back),
@@ -821,17 +914,7 @@ fn transcript_with(
             Item::Reply(reply) => {
                 reply_rows(&mut out, &mut thoughts, reply, width, theme, expanded);
             }
-            Item::Notice { text, error } => {
-                let role = if *error { Role::Error } else { Role::Warning };
-                indented(
-                    &mut out,
-                    wrap::wrap(
-                        &[Span::new(text.clone(), theme.style(role))],
-                        row_width(width),
-                    ),
-                );
-                out.push(Line::empty());
-            }
+            Item::Notice { text, error } => notice_rows(&mut out, text, *error, width, theme),
             Item::Compaction(entry) => {
                 out.push(compaction_row(&entry.timeline, width, theme));
                 out.push(Line::empty());
@@ -843,6 +926,25 @@ fn transcript_with(
         out.pop();
     }
     (out, thoughts)
+}
+
+/// The rows of a line from the program (`error`: it reports a failure) and one row of margin.
+pub(crate) fn notice_rows(
+    out: &mut Vec<Line>,
+    text: &str,
+    error: bool,
+    width: usize,
+    theme: &Theme,
+) {
+    let role = if error { Role::Error } else { Role::Warning };
+    indented(
+        out,
+        wrap::wrap(
+            &[Span::new(text.to_string(), theme.style(role))],
+            row_width(width),
+        ),
+    );
+    out.push(Line::empty());
 }
 
 /// The separator row of a context compaction entry (the original's `CompactTimelineRow`): one
@@ -1831,7 +1933,25 @@ fn sidebar_lines(frame: &Frame<'_>) -> (Vec<Line>, Vec<(usize, ClickTarget)>) {
     // description, then its type and status), the ended ones folded under `Ended (n)`; a click
     // on that row lists them above it (`\u{25bc} Ended (n)`), a click on either row of a child
     // opens its view, whose child is marked `\u{203a}` in the accent colour (BRIEF-19).
-    if !chat.subagents.is_empty() {
+    if let Some(runtime) = &frame.ui.runtime_subagents {
+        // Lane t18 run 15: on the runtime path the section is the port's own.
+        if let Some(section) = &runtime.section {
+            lines.push(Line::empty());
+            lines.push(Line::plain(
+                section.header.text.clone(),
+                theme.style(palette_role(section.header.fg)).bold(),
+            ));
+            for row in section.list.iter().flat_map(|list| &list.rows) {
+                if let Some(click) = &row.click {
+                    targets.push((lines.len(), ClickTarget::RuntimeSection(click.clone())));
+                }
+                lines.push(Line::plain(
+                    wrap::truncate_with_ellipsis(&row.text, width),
+                    theme.style(palette_role(row.fg)),
+                ));
+            }
+        }
+    } else if !chat.subagents.is_empty() {
         let labels = &copy.sidebar.subagents;
         let order = subagent_order(chat);
         let running = order
@@ -2330,8 +2450,8 @@ mod tests {
         };
         assert_eq!(instructions_value(&[], 27), "none");
         assert_eq!(
-            instructions_value(&[file("~/.zcodium/AGENTS.md", 1_250)], 27),
-            "~/.zcodium/AGENTS.md, 1.2K chars"
+            instructions_value(&[file("~/.polybius/AGENTS.md", 1_250)], 27),
+            "~/.polybius/AGENTS.md, 1.2K chars"
         );
         let two = [file("~/CLAUDE.md", 900), file("AGENTS.md", 2_000)];
         assert_eq!(

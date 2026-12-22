@@ -1,0 +1,41 @@
+fits	0	1	1	-	-	true
+fits	3	4	3	-	-	true
+fits	4	8	3	-	-	false
+fits	4	7	100	-	-	false
+fits	4	8	100	-	-	true
+fits	300	400	300	50	-	true
+fits	300	400	300	49	-	false
+fits	301	404	301	51	-	true
+fits	301	404	301	50	-	false
+fits	100	1000	1000	34	0.25	true
+fits	100	1000	1000	33	0.25	false
+fits	1	4	1	0	-	false
+validate	1	1	1	ok
+validate	0	1	1	invalid_request Image resize maxDimension must be a positive finite number
+validate	-5	1	1	invalid_request Image resize maxDimension must be a positive finite number
+validate	1	0	1	invalid_request Image maxBase64Bytes must be a positive finite number
+validate	1	1	0	invalid_request Image maxRawBytes must be a positive finite number
+validate	0	0	0	invalid_request Image resize maxDimension must be a positive finite number
+webp	10	16	10	ok image/webp 10 10 original false
+webp	10	15	10	error WebP image exceeds the model image budget and the current image adapter cannot transcode WebP
+webp	10	16	9	error WebP image exceeds the model image budget and the current image adapter cannot transcode WebP
+webp	0	1	1	ok image/webp 0 0 original false
+normalize	image/jpg	image/jpeg
+normalize	IMAGE/JPG	image/jpeg
+normalize	image/JPEG	image/jpeg
+normalize	image/png	image/png
+normalize	image/gif	image/gif
+normalize	image/webp	image/webp
+normalize	image/bmp	image/png
+normalize	image/tiff	image/png
+normalize	text/plain	image/png
+normalize		image/png
+output	image/png	-	image/png
+output	image/jpeg	image/png	image/jpeg
+output	image/webp	image/gif	image/gif
+output	image/webp	-	image/png
+output	image/bmp	-	image/bmp
+output	image/tiff	-	image/tiff
+output	image/JPEG	image/jpeg	image/jpeg
+output	image/jpg	image/webp	image/png
+output	x	image/bmp	image/bmp

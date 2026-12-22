@@ -34,7 +34,7 @@ pub const SKILL_SCAN_EXCLUDED_DIRECTORY_NAMES: [&str; 12] = [
 /// directory chains formed by symlinks / junctions.
 pub const MAX_SKILL_SCAN_DEPTH: usize = 8;
 
-/// Under skill directories (including `~/.zcodium/skills`), sub-directories starting with `.`
+/// Under skill directories (including `~/.polybius/skills`), sub-directories starting with `.`
 /// are not entered by default, so vendored copies and symlink mirrors such as `.agents` /
 /// `.cursor` are not listed twice; content directories such as `node_modules` are skipped too.
 const SKILL_DISCOVERY_DOT_DIR_ALLOWLIST: [&str; 1] = [".system"];

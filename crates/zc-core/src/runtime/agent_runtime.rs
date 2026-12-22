@@ -12,8 +12,11 @@
 //! `methods::dynamic_workflow_blocked_reminder::create_workflow_blocked_reminder`.
 //!
 //! Kept in place inside `#[cfg(any())]`, each with its WAITS ON:
-//! - `close_browser_session`: `dispose_node_repl_session` (tool/handlers/node_repl.rs, skeleton).
-//! - the `memory_extraction_scheduler` statement of `begin_shutdown` (the field above).
+//! - `close_browser_session`: `dispose_node_repl_session` (tool/handlers/node_repl.rs), itself
+//!   gated on crates/zc-core/src/repl/node_repl_session.rs (a one-line skeleton).
+//!
+//! (The `memory_extraction_scheduler` statement of `begin_shutdown` is open: it compiles and
+//! runs.)
 //!
 //! `impl Drop` compiles (ninth run): it forgets the runtime's entries of the three
 //! process-wide maps (permission grants, session event state, turn model state: R-T10-1).

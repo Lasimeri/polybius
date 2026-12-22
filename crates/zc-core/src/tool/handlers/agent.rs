@@ -15,7 +15,9 @@
 //! JSON text (or as it is, when it is a string), as the original's `safeParse` branch does.
 //!
 //! Every expected text in the tests is pinned by lanes/t3/agent_probe.ts and
-//! lanes/t3/agent_texts_probe.ts.
+//! lanes/t3/agent_texts_probe.ts, except one stated difference (ruling R-ROOT-4): the
+//! description's definition line names `.polybius/agents/*.md` first and the original's
+//! `.zcode/agents/*.md` second (the original names only the latter).
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -126,7 +128,16 @@ pub fn build_agent_provider_description(dynamic_workflow_enabled: Option<bool>) 
         "",
         "- The agent's final message is returned to you as the tool result; it is not shown to the user \u{2014} relay what matters.",
         "- Use SendMessage with the agent's ID to continue a previously spawned agent with its context intact; a new Agent call starts fresh.",
-        "- Each agent type's model, reasoning effort, and tools come from its definition (`.zcode/agents/*.md` frontmatter).",
+        // Ruling R-ROOT-4: a stated difference from the original's text (which names only
+        // `.zcode/agents/*.md`): this program's directory first, the original's second, both
+        // from the one definition (zc_shared::project_names). Both are read, polybius first.
+        concat!(
+            "- Each agent type's model, reasoning effort, and tools come from its definition (`",
+            zc_shared::project_dir_name!(),
+            "/agents/*.md` (or `",
+            zc_shared::original_project_dir_name!(),
+            "/agents/*.md`) frontmatter)."
+        ),
         "- `run_in_background: true` runs the agent asynchronously; you'll be notified when it completes.",
     ];
     // Only the case where the user names a workflow: workflows are always started by the
@@ -492,16 +503,32 @@ mod tests {
             );
         }
         let agent = agent_tool_entry();
+        // The probe's text with the one stated difference (R-ROOT-4) applied.
+        let ported = |key: &str| {
+            texts[key].as_str().map(|text| {
+                text.replace(
+                    concat!(
+                        "(`",
+                        zc_shared::original_project_dir_name!(),
+                        "/agents/*.md` frontmatter)"
+                    ),
+                    concat!(
+                        "(`",
+                        zc_shared::project_dir_name!(),
+                        "/agents/*.md` (or `",
+                        zc_shared::original_project_dir_name!(),
+                        "/agents/*.md`) frontmatter)"
+                    ),
+                )
+            })
+        };
         assert_eq!(
-            agent.metadata.description.as_deref(),
-            texts["descriptionWithWorkflow"].as_str()
+            agent.metadata.description,
+            ported("descriptionWithWorkflow")
         );
         assert_eq!(
-            create_agent_tool_entry(Some(false))
-                .metadata
-                .description
-                .as_deref(),
-            texts["descriptionNoWorkflow"].as_str()
+            create_agent_tool_entry(Some(false)).metadata.description,
+            ported("descriptionNoWorkflow")
         );
         let mut metadata = serde_json::to_value(&agent.metadata).expect("metadata");
         if let Some(object) = metadata.as_object_mut() {
@@ -521,10 +548,7 @@ mod tests {
             texts["cancellation"].as_str()
         );
         let task = task_tool_entry();
-        assert_eq!(
-            task.metadata.description.as_deref(),
-            texts["taskDescription"].as_str()
-        );
+        assert_eq!(task.metadata.description, ported("taskDescription"));
         assert_eq!(
             json!({
                 "name": task.metadata.name,

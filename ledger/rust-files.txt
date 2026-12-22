@@ -27,8 +27,10 @@ crates/polybius/tests/agent_loop.rs
 crates/polybius/tests/approval.rs
 crates/polybius/tests/bash_tool.rs
 crates/polybius/tests/file_tools.rs
+crates/polybius/tests/headless.rs
 crates/polybius/tests/home_file.rs
 crates/polybius/tests/runtime_loop.rs
+crates/polybius/tests/runtime_screen.rs
 crates/polybius/tests/tools.rs
 crates/xksm/build.rs
 crates/xksm/src/ffi.rs
@@ -125,6 +127,7 @@ crates/zc-adapters/src/logging/serialize.rs
 crates/zc-adapters/src/mailbox/index.rs
 crates/zc-adapters/src/mailbox/mod.rs
 crates/zc-adapters/src/mcp/descriptor.rs
+crates/zc-adapters/src/mcp/http_transport.rs
 crates/zc-adapters/src/mcp/index.rs
 crates/zc-adapters/src/mcp/mod.rs
 crates/zc-adapters/src/mcp/network.rs
@@ -1696,12 +1699,14 @@ crates/zc-shared/src/plugin_store_order.rs
 crates/zc-shared/src/plugin_store_ordering.rs
 crates/zc-shared/src/plugin_sync.rs
 crates/zc-shared/src/plugin_types.rs
+crates/zc-shared/src/port_env.rs
 crates/zc-shared/src/process_diagnostic.rs
 crates/zc-shared/src/process_names.rs
 crates/zc-shared/src/process_resource_sample.rs
 crates/zc-shared/src/project_access_token.rs
 crates/zc-shared/src/project_access_token_client.rs
 crates/zc-shared/src/project_access_token_response.rs
+crates/zc-shared/src/project_names.rs
 crates/zc-shared/src/protocol.rs
 crates/zc-shared/src/provider_balance.rs
 crates/zc-shared/src/provider_family_connection_selection.rs
@@ -1875,6 +1880,7 @@ crates/zc-shared/src/zcode_task_mode_schema.rs
 crates/zc-shared/src/zcode_task_types.rs
 crates/zc-shared/src/zcode_task_types_core.rs
 crates/zc-shared/src/zcode_tool_projection_memory.rs
+crates/zc-shared/tests/data_root_names.rs
 crates/zc-term/build.rs
 crates/zc-term/src/cell.rs
 crates/zc-term/src/diff.rs

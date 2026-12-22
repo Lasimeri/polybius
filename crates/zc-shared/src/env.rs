@@ -165,9 +165,8 @@ pub const ZCODE_BUILD_COMMIT_ID_ENV: &str = "ZCODE_BUILD_COMMIT_ID";
 // Runtime environment variables (not compiled in; read from the process environment at start).
 
 /// Debug mode: the value is the inspect-brk port, for example `ZCODE_DEBUG=9230`.
-pub static RUNTIME_ZCODE_DEBUG: LazyLock<Option<String>> = LazyLock::new(|| {
-    std::env::var_os("ZCODE_DEBUG").map(|value| value.to_string_lossy().into_owned())
-});
+pub static RUNTIME_ZCODE_DEBUG: LazyLock<Option<String>> =
+    LazyLock::new(|| crate::port_env::process_var("ZCODE_DEBUG"));
 
 // Optional build-time capabilities (docs/desktop/build-time-optional-capabilities.md); all off
 // when they are not injected.
@@ -330,7 +329,7 @@ mod tests {
     fn the_debug_port_is_the_process_environment_value() {
         assert_eq!(
             *RUNTIME_ZCODE_DEBUG,
-            std::env::var_os("ZCODE_DEBUG").map(|value| value.to_string_lossy().into_owned())
+            crate::port_env::process_var("ZCODE_DEBUG")
         );
     }
 }

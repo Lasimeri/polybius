@@ -269,7 +269,7 @@ pub fn ports() -> ExecPorts {
 
 /// The adapter options of the screen (see the module text).
 pub fn screen_adapter_options() -> NodeExecutionAdapterOptions {
-    let process_env: EnvRecord = std::env::vars().collect();
+    let process_env: EnvRecord = zc_shared::port_env::process_env();
     let output_root = resolve_default_output_root_dir(&process_env);
     let temp_dir = screen_temp_dir(&process_env, &output_root);
     NodeExecutionAdapterOptions {
@@ -1476,12 +1476,12 @@ mod tests {
                 .collect()
         };
         assert_eq!(
-            screen_temp_dir(&env(&[]), "/h/.zcodium/cli/exec"),
-            "/h/.zcodium/cli/tmp"
+            screen_temp_dir(&env(&[]), "/h/.polybius/cli/exec"),
+            "/h/.polybius/cli/tmp"
         );
         assert_eq!(
-            screen_temp_dir(&env(&[("TMPDIR", "/tmp/x")]), "/h/.zcodium/cli/exec"),
-            "/h/.zcodium/cli/tmp"
+            screen_temp_dir(&env(&[("TMPDIR", "/tmp/x")]), "/h/.polybius/cli/exec"),
+            "/h/.polybius/cli/tmp"
         );
         assert_eq!(
             screen_temp_dir(&env(&[("TMPDIR", "/n/t/")]), "/s/cli/exec"),

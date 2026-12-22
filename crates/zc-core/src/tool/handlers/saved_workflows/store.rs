@@ -19,9 +19,10 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use zc_contracts::tools::saved_workflow::{
-    SAVED_WORKFLOW_FILE_EXTENSION, SAVED_WORKFLOW_GLOBAL_DIR, SAVED_WORKFLOW_MAX_NAME_CHARS,
-    SAVED_WORKFLOW_PROJECT_DIR, SavedWorkflowEntry, SavedWorkflowInvalidEntry, SavedWorkflowMeta,
-    SavedWorkflowScope, SavedWorkflowShadowing, is_valid_saved_workflow_name,
+    ORIGINAL_SAVED_WORKFLOW_PROJECT_DIR, SAVED_WORKFLOW_FILE_EXTENSION, SAVED_WORKFLOW_GLOBAL_DIR,
+    SAVED_WORKFLOW_MAX_NAME_CHARS, SAVED_WORKFLOW_PROJECT_DIR, SavedWorkflowEntry,
+    SavedWorkflowInvalidEntry, SavedWorkflowMeta, SavedWorkflowScope, SavedWorkflowShadowing,
+    is_valid_saved_workflow_name,
 };
 
 use super::frontmatter::{
@@ -64,19 +65,43 @@ pub fn saved_workflow_roots(
         Some(home) => home.to_string(),
         None => home_dir(),
     };
-    vec![
-        SavedWorkflowRoot {
+    // Ruling R-ROOT-1 (project level): the project scope has two roots, `.polybius/workflows`
+    // first (the one written) and the original's `.zcode/workflows` after it (read only; a
+    // definition of the same name under the polybius name shadows it). Not the original's
+    // name when the working directory is the home directory (ruling R-ROOT-2).
+    let mut roots = vec![SavedWorkflowRoot {
+        scope: SavedWorkflowScope::Project,
+        dir: join(cwd, SAVED_WORKFLOW_PROJECT_DIR),
+    }];
+    let cwd_path = Path::new(cwd);
+    if zc_shared::project_names::read_dir_names_with_home(cwd_path, Path::new(&home)).len() > 1 {
+        roots.push(SavedWorkflowRoot {
             scope: SavedWorkflowScope::Project,
-            dir: join(cwd, SAVED_WORKFLOW_PROJECT_DIR),
-        },
-        SavedWorkflowRoot {
-            scope: SavedWorkflowScope::Global,
-            dir: join(&home, SAVED_WORKFLOW_GLOBAL_DIR),
-        },
-    ]
+            dir: join(cwd, ORIGINAL_SAVED_WORKFLOW_PROJECT_DIR),
+        });
+    }
+    roots.push(SavedWorkflowRoot {
+        scope: SavedWorkflowScope::Global,
+        dir: join(&home, SAVED_WORKFLOW_GLOBAL_DIR),
+    });
+    roots
 }
 
-/// `savedWorkflowRoot(cwd, scope, options)`: the root of one scope.
+/// Every root of one scope, in priority order (the project scope may have two, see
+/// [`saved_workflow_roots`]).
+pub fn saved_workflow_scope_roots(
+    cwd: &str,
+    scope: SavedWorkflowScope,
+    options: Option<&SavedWorkflowRootsOptions<'_>>,
+) -> Vec<SavedWorkflowRoot> {
+    saved_workflow_roots(cwd, options)
+        .into_iter()
+        .filter(|candidate| candidate.scope == scope)
+        .collect()
+}
+
+/// `savedWorkflowRoot(cwd, scope, options)`: the root of one scope (for the project scope the
+/// one that is written, `.polybius/workflows`).
 pub fn saved_workflow_root(
     cwd: &str,
     scope: SavedWorkflowScope,
@@ -151,7 +176,7 @@ fn roots_for(
     let options = SavedWorkflowRootsOptions { home_dir };
     match scope {
         None => saved_workflow_roots(cwd, Some(&options)),
-        Some(scope) => vec![saved_workflow_root(cwd, scope, Some(&options))],
+        Some(scope) => saved_workflow_scope_roots(cwd, scope, Some(&options)),
     }
 }
 
@@ -384,14 +409,16 @@ pub fn saved_workflow_exists(options: &SavedWorkflowLookupOptions<'_>) -> bool {
     if !is_valid_saved_workflow_name(options.name) {
         return false;
     }
-    let root = saved_workflow_root(
+    // Under either name of the project scope (ruling R-ROOT-1): a save replaces what is listed.
+    saved_workflow_scope_roots(
         options.cwd,
         options.scope.unwrap_or(SavedWorkflowScope::Project),
         Some(&SavedWorkflowRootsOptions {
             home_dir: options.home_dir,
         }),
-    );
-    file_exists(&saved_workflow_path(&root, options.name))
+    )
+    .iter()
+    .any(|root| file_exists(&saved_workflow_path(root, options.name)))
 }
 
 /// The options of `findSavedWorkflowShadowing` (the scope is required).
@@ -417,14 +444,17 @@ pub fn find_saved_workflow_shadowing(
     } else {
         SavedWorkflowScope::Project
     };
-    let other_root = saved_workflow_root(
+    let other_roots = saved_workflow_scope_roots(
         options.cwd,
         other_scope,
         Some(&SavedWorkflowRootsOptions {
             home_dir: options.home_dir,
         }),
     );
-    if !file_exists(&saved_workflow_path(&other_root, options.name)) {
+    if !other_roots
+        .iter()
+        .any(|root| file_exists(&saved_workflow_path(root, options.name)))
+    {
         return None;
     }
     Some(if scope == SavedWorkflowScope::Project {
@@ -708,7 +738,7 @@ mod tests {
             .join(format!("t14-saved-workflows-{}", std::process::id()));
         let cwd = base.join("saved-proj").to_string_lossy().into_owned();
         let home = base.join("saved-home").to_string_lossy().into_owned();
-        let global = Path::new(&home).join(".zcodium/workflows");
+        let global = Path::new(&home).join(".polybius/workflows");
         std::fs::create_dir_all(&global).expect("scratch");
         std::fs::write(global.join("shared.dwf.ts"), SERIALIZED).expect("write");
         std::fs::write(global.join("bad.dwf.ts"), "no block").expect("write");
@@ -724,7 +754,18 @@ mod tests {
             home_dir: Some(&home),
         })
         .expect("saved");
-        assert_eq!(saved.path, format!("{cwd}/.zcode/workflows/shared.dwf.ts"));
+        // The original's rows with the project directory mapped to this program's (R-ROOT-1:
+        // a save lands under `.polybius/workflows`).
+        let ported = |row: &str| {
+            row.replace(
+                ORIGINAL_SAVED_WORKFLOW_PROJECT_DIR,
+                SAVED_WORKFLOW_PROJECT_DIR,
+            )
+        };
+        assert_eq!(
+            saved.path,
+            ported(&format!("{cwd}/.zcode/workflows/shared.dwf.ts"))
+        );
         assert_eq!(saved.scope, SavedWorkflowScope::Project);
         assert!(!saved.overwritten);
 
@@ -746,16 +787,16 @@ mod tests {
             });
             rel(json!({ "entries": list.entries, "invalid": list.invalid }))
         };
-        let invalid = json!([{"path":"<S>/saved-home/.zcodium/workflows/bad name.dwf.ts","reason":"file name is not a usable workflow name"},{"path":"<S>/saved-home/.zcodium/workflows/bad.dwf.ts","reason":"missing_frontmatter: file does not start with the `/* zcode-workflow` metadata block"}]);
+        let invalid = json!([{"path":"<S>/saved-home/.polybius/workflows/bad name.dwf.ts","reason":"file name is not a usable workflow name"},{"path":"<S>/saved-home/.polybius/workflows/bad.dwf.ts","reason":"missing_frontmatter: file does not start with the `/* zcode-workflow` metadata block"}]);
         let args =
             json!({"pr":{"type":"string","required":true},"n":{"type":"number","default":3}});
         assert_eq!(
             list_json(None),
-            json!({"entries":[{"name":"shared","description":"Review a PR","whenToUse":"on review","args":args,"scope":"project","path":"<S>/saved-proj/.zcode/workflows/shared.dwf.ts"}],"invalid":invalid})
+            json!({"entries":[{"name":"shared","description":"Review a PR","whenToUse":"on review","args":args,"scope":"project","path":ported("<S>/saved-proj/.zcode/workflows/shared.dwf.ts")}],"invalid":invalid})
         );
         assert_eq!(
             list_json(Some(SavedWorkflowScope::Global)),
-            json!({"entries":[{"name":"shared","description":"Review a PR","whenToUse":"on review","args":args,"scope":"global","path":"<S>/saved-home/.zcodium/workflows/shared.dwf.ts"}],"invalid":invalid})
+            json!({"entries":[{"name":"shared","description":"Review a PR","whenToUse":"on review","args":args,"scope":"global","path":"<S>/saved-home/.polybius/workflows/shared.dwf.ts"}],"invalid":invalid})
         );
 
         let resolve = |name: &str| {
@@ -804,7 +845,7 @@ mod tests {
                 home_dir: Some(&home),
             }),
             SavedWorkflowMoveResult::TargetExists {
-                path: format!("{cwd}/.zcode/workflows/shared.dwf.ts")
+                path: ported(&format!("{cwd}/.zcode/workflows/shared.dwf.ts"))
             }
         );
         std::fs::remove_dir_all(&base).expect("scratch removed");

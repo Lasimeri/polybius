@@ -4,7 +4,7 @@
 //! What it reads (loading never writes; no network; the three saves below write only on an
 //! explicit action of the user):
 //! - The original's configuration through `zc_adapters::config::create_config`: defaults, the user
-//!   file `~/.zcodium/cli/config.json`, the project files (`zcode.json`, `.zcode/config.json`
+//!   file `~/.polybius/cli/config.json`, the project files (`zcode.json`, `.zcode/config.json`
 //!   from the nearest `.git` down to the working directory), the `ZCODE_*` variables, then the
 //!   screen's layers (the coordinator's answer 1 of `lanes/t4/BRIEF-2.md`): `POLYBIUS_MODE` just
 //!   above `ZCODE_*`, the screen's command line last. Both screen layers name only
@@ -15,7 +15,7 @@
 //! - The model side, as the original's CLI builds it (`bootstrap/src/app/
 //!   process-provider-registry-runtime.ts`, `runtime-config.ts`): the built-in provider release
 //!   (`zcode-builtin.json`: 23 templates and the model rules, DATA only), the personal provider
-//!   file (`ZCODE_PERSONAL_PROVIDER_CONFIG_FILE`, else `<data base>/.zcodium/v2/
+//!   file (`ZCODE_PERSONAL_PROVIDER_CONFIG_FILE`, else `<data base>/.polybius/v2/
 //!   provider_config.json`, data base `ZCODIUM_DATA_BASE_DIR` / legacy `ZCODE_DATA_BASE_DIR`,
 //!   else the home directory), and, while that file does not exist, the legacy `provider` /
 //!   `model` keys of the user file imported IN MEMORY
@@ -47,9 +47,9 @@
 //! set a key; the original's port answers `system` for every key), [`ScreenConfig::
 //! project_mcp_file`], and [`ScreenConfig::load_without_home`] (the original does not start
 //! without a home; the screen loads without the files under it).
-//! - NEITHER writes the data root marker `.zcodium-root.json`, and nothing here moves, renames or
-//!   adopts a data root: the save creates `~/.zcodium/...` without a marker, as the session store
-//!   creates `~/.zcodium/cli/db` (option c of R-CFG-3, until the user decides the marker).
+//! - NEITHER writes the data root marker `.polybius-root.json`, and nothing here moves, renames or
+//!   adopts a data root: the save creates `~/.polybius/...` without a marker, as the session store
+//!   creates `~/.polybius/cli/db` (option c of R-CFG-3, until the user decides the marker).
 //!
 //! Differences from the original (each one decided or forced, see `lanes/t4/STATUS.md` 18):
 //! - Loading never writes: no personal file from the legacy import, no normalization rewrite of
@@ -171,11 +171,16 @@ pub const NO_HOME_FAILURE: &str =
 
 /// The user file as the original names it before `~` is expanded (`DEFAULT_BASE_DIR` +
 /// `DEFAULT_CONFIG_FILE`), the file of the no-home diagnostic.
-pub const USER_FILE_UNEXPANDED: &str = "~/.zcodium/cli/config.json";
+pub const USER_FILE_UNEXPANDED: &str =
+    concat!("~/", zc_shared::data_root_dir_name!(), "/cli/config.json");
 
 /// The personal provider file before `~` is expanded, named when no home and no data base
 /// variable locate it.
-const PERSONAL_FILE_UNEXPANDED: &str = "~/.zcodium/v2/provider_config.json";
+const PERSONAL_FILE_UNEXPANDED: &str = concat!(
+    "~/",
+    zc_shared::data_root_dir_name!(),
+    "/v2/provider_config.json"
+);
 
 /// The layer that set a key of the configuration ([`ScreenConfig::key_source`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -765,7 +770,7 @@ impl ScreenConfig {
     /// entry; R-T2-HOME-2): `inputs.home` is not used, no file under a home is read and no path
     /// under `/` is built for one. The original does not start at all then (pinned:
     /// [`NO_HOME_FAILURE`]); here the configuration loads without the user file (one diagnostic
-    /// `config_file_invalid` with that text for `~/.zcodium/cli/config.json`, also a notice),
+    /// `config_file_invalid` with that text for `~/.polybius/cli/config.json`, also a notice),
     /// without the legacy import, and without the personal provider file unless
     /// `ZCODE_PERSONAL_PROVIDER_CONFIG_FILE` or a data base variable locates it (the original's
     /// provider step calls `homedir()` only when neither is set, line `H.providerEnv.*`). The
@@ -831,7 +836,12 @@ impl ScreenConfig {
         let base = data_base_dir(&inputs.env, home, &mut notices);
         let personal_file = trimmed_variable(&inputs.env, ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV)
             .or_else(|| {
-                base.map(|base| format!("{base}/.zcodium/v2/{PERSONAL_PROVIDER_CONFIG_FILE_NAME}"))
+                base.map(|base| {
+                    format!(
+                        "{base}/{root}/v2/{PERSONAL_PROVIDER_CONFIG_FILE_NAME}",
+                        root = zc_shared::data_root::ZCODE_DATA_ROOT_DIR_NAME
+                    )
+                })
             });
         let personal_file_known = personal_file.is_some();
         let personal_file = personal_file.unwrap_or_else(|| PERSONAL_FILE_UNEXPANDED.to_string());
@@ -1257,6 +1267,13 @@ impl ScreenConfig {
             .collect()
     }
 
+    /// (lane t18 run 5, R-T18-10) The registry providers the screen resolved, each under its
+    /// declared id with its models (the runtime path registers them as they are). The type is
+    /// `zc_provider::resolver::Provider` (`zc_provider::registry` uses it without re-export).
+    pub fn registry_providers(&self) -> Vec<zc_provider::resolver::Provider> {
+        self.model_side.snapshot.registry.providers.to_vec()
+    }
+
     /// The configured default selection of the personal layer (`defaultModelSelection`).
     pub fn configured_default(&self) -> Option<&ModelSelection> {
         self.model_side.configured_default.as_ref()
@@ -1401,7 +1418,20 @@ impl ScreenConfig {
     /// with a final newline, temporary file and rename; a missing file is created. Returns the
     /// written path; the error is the original's message. Never writes the data root marker.
     pub fn save_locale(&self, locale: UiLocale) -> Result<UiLocalePatchResult, String> {
-        let path = self.locale_config_path()?;
+        let source = self.locale_config_path()?;
+        // Rulings R-ROOT-1 and R-ROOT-3: a project file under the original's name
+        // (`zcode.json`, `.zcode/config.json`) is not changed; this program's file beside it is
+        // created from its content and receives the change.
+        let path = zc_shared::project_names::port_path(std::path::Path::new(&source))
+            .display()
+            .to_string();
+        if path != source {
+            zc_shared::project_names::seed_from_original(
+                std::path::Path::new(&path),
+                std::path::Path::new(&source),
+            )
+            .map_err(|error| error.to_string())?;
+        }
         update_ui_locale_in_file_config(&path, locale, &self.home)
             .map_err(|error| error.to_string())
     }
@@ -1539,7 +1569,7 @@ mod tests {
     }
 
     fn user_file(home: &str) -> String {
-        format!("{home}/.zcodium/cli/config.json")
+        format!("{home}/.polybius/cli/config.json")
     }
 
     fn llama_user_file() -> String {
@@ -1636,7 +1666,7 @@ mod tests {
         );
         assert_eq!(
             config.personal_provider_file(),
-            format!("{home}/.zcodium/v2/provider_config.json")
+            format!("{home}/.polybius/v2/provider_config.json")
         );
         assert!(
             !format!("{endpoint:?}").contains(KEY),
@@ -1827,7 +1857,7 @@ mod tests {
             r#"{{"schemaVersion":1,"config":{{"providerConfigRules":{{"providerRules":[{{"providerId":"a","providerName":"Server A","config":{{"group":"standard-personal","access":{{"type":"api-key","apiKey":"{KEY}"}},"api":{{"type":"openai-chat-completions","baseUrl":"http://127.0.0.1:8081/v1"}},"personalModelIds":["x1","x2"],"modelOrder":["x2","x1"]}}}},{{"providerId":"b","config":{{"group":"standard-personal","access":{{"type":"api-key","apiKey":"{KEY}"}},"api":{{"type":"anthropic-messages","baseUrl":"http://127.0.0.1:8082"}},"personalModelIds":["y1"]}}}}]}},"modelConfigRules":{{"providerModelRules":[{{"providerId":"a","modelId":"x1","config":{{"properties":{{"contextWindow":65536}},"optionSpecs":{{"maxOutputTokens":{{"max":8192}}}}}}}}],"manualProviderModelRules":[]}},"defaultModelSelection":{{"providerId":"a","modelId":"x1","options":{{"reasoningLevel":"low"}}}}}}}}"#
         );
         write(
-            &format!("{home}/.zcodium/v2/provider_config.json"),
+            &format!("{home}/.polybius/v2/provider_config.json"),
             &personal,
         );
         let before = tree(&home);
@@ -1904,7 +1934,7 @@ mod tests {
         ] {
             let (home, workspace) = scratch(name);
             write(&user_file(&home), &llama_user_file());
-            let file = format!("{home}/.zcodium/v2/provider_config.json");
+            let file = format!("{home}/.polybius/v2/provider_config.json");
             write(&file, text);
             let before = tree(&home);
             let config = load(&home, &workspace, &[], ScreenCommandLine::default(), None);
@@ -2012,10 +2042,10 @@ mod tests {
         };
         assert_eq!(endpoint.base_url, DEFAULT_BASE_URL);
         assert_eq!(endpoint.model_id, None);
-        assert_eq!(config.storage_dir(), format!("{home}/.zcodium"));
+        assert_eq!(config.storage_dir(), format!("{home}/.polybius"));
         assert_eq!(
             config.session_db_path(),
-            format!("{home}/.zcodium/cli/db/db.sqlite")
+            format!("{home}/.polybius/cli/db/db.sqlite")
         );
         let moved = load(
             &home,
@@ -2030,7 +2060,7 @@ mod tests {
         assert_eq!(moved.storage_dir(), "/s/dir");
         assert_eq!(
             moved.personal_provider_file(),
-            "/data/.zcodium/v2/provider_config.json"
+            "/data/.polybius/v2/provider_config.json"
         );
         assert_eq!(moved.notices().len(), 1, "{:?}", moved.notices());
         assert!(
@@ -2495,7 +2525,7 @@ mod tests {
                 write(&user_file(&home), text);
             }
             if let Some(text) = personal {
-                write(&format!("{home}/.zcodium/v2/provider_config.json"), text);
+                write(&format!("{home}/.polybius/v2/provider_config.json"), text);
             }
             lines.push(format!("{name}\tbefore\t{}", listing(Path::new(&home))));
             let config = load(&home, &workspace, &[], ScreenCommandLine::default(), None);
@@ -2838,7 +2868,13 @@ mod tests {
             let saved = config
                 .save_locale(UiLocale::ZhCn)
                 .expect("the save succeeds");
-            let written = std::fs::read_to_string(&path).expect("the written file");
+            let source_before = std::fs::read(&path).ok();
+            // Rulings R-ROOT-1 / R-ROOT-3: the save lands in `saved.path` (this program's name
+            // beside a file of the original's name, which keeps its bytes).
+            let written = std::fs::read_to_string(&saved.path).expect("the written file");
+            if saved.path != path {
+                assert_eq!(std::fs::read(&path).ok(), source_before, "{name}");
+            }
             lines.push(format!(
                 "L.{name}\t{{\"hasUiLocale\":{},\"uiLocalePath\":{},\"path\":{},\"persisted\":{},\"locale\":{},\"text\":{},\"userExists\":{}}}",
                 project.has_ui_locale,
@@ -2853,21 +2889,32 @@ mod tests {
                 Path::new(&user_file(&home)).exists(),
             ));
         }
-        let expected: Vec<&str> = EXPECTED_LOCALE_FILES.lines().collect();
+        // The original's rows with the persisted file mapped to this program's name (rulings
+        // R-ROOT-1 / R-ROOT-3); every other field is the original's.
+        let port_persisted = |row: &str| -> String {
+            let key = "\"persisted\":\"";
+            let Some(start) = row.find(key).map(|at| at + key.len()) else {
+                return row.to_string();
+            };
+            let end = start + row[start..].find('"').expect("a closed string");
+            let ported = zc_shared::project_names::port_path(Path::new(&row[start..end]));
+            format!("{}{}{}", &row[..start], ported.display(), &row[end..])
+        };
+        let expected: Vec<String> = EXPECTED_LOCALE_FILES.lines().map(port_persisted).collect();
         for (index, (actual, expected)) in lines.iter().zip(&expected).enumerate() {
             assert_eq!(actual, expected, "line {}", index + 1);
         }
         assert_eq!(lines.len(), expected.len(), "line count");
     }
 
-    const EXPECTED_LOCALE_FILES: &str = r##"L.no-project	{"hasUiLocale":false,"uiLocalePath":null,"path":"home/.zcodium/cli/config.json","persisted":"home/.zcodium/cli/config.json","locale":"zh-CN","text":"{\n  \"ui\": {\n    \"locale\": \"zh-CN\"\n  },\n  \"logging\": {\n    \"level\": \"debug\"\n  }\n}\n","userExists":true}
+    const EXPECTED_LOCALE_FILES: &str = r##"L.no-project	{"hasUiLocale":false,"uiLocalePath":null,"path":"home/.polybius/cli/config.json","persisted":"home/.polybius/cli/config.json","locale":"zh-CN","text":"{\n  \"ui\": {\n    \"locale\": \"zh-CN\"\n  },\n  \"logging\": {\n    \"level\": \"debug\"\n  }\n}\n","userExists":true}
 L.project-declares	{"hasUiLocale":true,"uiLocalePath":"repo/zcode.json","path":"repo/zcode.json","persisted":"repo/zcode.json","locale":"zh-CN","text":"{\n  \"ui\": {\n    \"locale\": \"zh-CN\",\n    \"theme\": \"dark\"\n  },\n  \"features\": {\n    \"mcp\": false\n  }\n}\n","userExists":true}
 L.project-declares-no-user-file	{"hasUiLocale":true,"uiLocalePath":"repo/.zcode/config.json","path":"repo/.zcode/config.json","persisted":"repo/.zcode/config.json","locale":"zh-CN","text":"{\n  \"ui\": {\n    \"locale\": \"zh-CN\"\n  }\n}\n","userExists":false}
-L.deeper-ui-without-locale	{"hasUiLocale":false,"uiLocalePath":"repo/zcode.json","path":"home/.zcodium/cli/config.json","persisted":"home/.zcodium/cli/config.json","locale":"zh-CN","text":"{\n  \"ui\": {\n    \"locale\": \"zh-CN\"\n  }\n}\n","userExists":true}
+L.deeper-ui-without-locale	{"hasUiLocale":false,"uiLocalePath":"repo/zcode.json","path":"home/.polybius/cli/config.json","persisted":"home/.polybius/cli/config.json","locale":"zh-CN","text":"{\n  \"ui\": {\n    \"locale\": \"zh-CN\"\n  }\n}\n","userExists":true}
 L.deeper-file-without-ui	{"hasUiLocale":true,"uiLocalePath":"repo/zcode.json","path":"repo/zcode.json","persisted":"repo/zcode.json","locale":"zh-CN","text":"{\n  \"ui\": {\n    \"locale\": \"zh-CN\"\n  }\n}\n","userExists":false}
 L.two-files-one-directory	{"hasUiLocale":true,"uiLocalePath":"repo/.zcode/config.json","path":"repo/.zcode/config.json","persisted":"repo/.zcode/config.json","locale":"zh-CN","text":"{\n  \"ui\": {\n    \"locale\": \"zh-CN\"\n  }\n}\n","userExists":false}
-L.project-invalid-locale	{"hasUiLocale":false,"uiLocalePath":null,"path":"home/.zcodium/cli/config.json","persisted":"home/.zcodium/cli/config.json","locale":"zh-CN","text":"{\n  \"ui\": {\n    \"locale\": \"zh-CN\"\n  }\n}\n","userExists":true}
-L.project-theme-only	{"hasUiLocale":false,"uiLocalePath":null,"path":"home/.zcodium/cli/config.json","persisted":"home/.zcodium/cli/config.json","locale":"zh-CN","text":"{\n  \"ui\": {\n    \"locale\": \"zh-CN\"\n  }\n}\n","userExists":true}
+L.project-invalid-locale	{"hasUiLocale":false,"uiLocalePath":null,"path":"home/.polybius/cli/config.json","persisted":"home/.polybius/cli/config.json","locale":"zh-CN","text":"{\n  \"ui\": {\n    \"locale\": \"zh-CN\"\n  }\n}\n","userExists":true}
+L.project-theme-only	{"hasUiLocale":false,"uiLocalePath":null,"path":"home/.polybius/cli/config.json","persisted":"home/.polybius/cli/config.json","locale":"zh-CN","text":"{\n  \"ui\": {\n    \"locale\": \"zh-CN\"\n  }\n}\n","userExists":true}
 "##;
 
     #[test]
@@ -2975,7 +3022,7 @@ M.user-only	{"servers":["u"],"serverSources":{"u":"user"},"projectPath":null,"su
         // Pinned in no-home mode (`lanes/t4/scratch/nohome-out/1796210167498.txt`): node's
         // `os.homedir()` text (`H.homedir.node`); `createConfig` with an explicit user path
         // loads the project file (`H.createConfig.userPath`: project `repo/zcode.json`, locale
-        // en-US, servers [p], storage dir `~/.zcodium`, user file not loaded); the provider step
+        // en-US, servers [p], storage dir `~/.polybius`, user file not loaded); the provider step
         // calls `homedir()` only without a data base variable (`H.providerEnv.*`); a user-file
         // locale save fails with the homedir error (`H.localeSave.user`).
         let root = scratch_root("no-home");
@@ -2985,7 +3032,7 @@ M.user-only	{"servers":["u"],"serverSources":{"u":"user"},"projectPath":null,"su
             r#"{"mcp":{"servers":{"u":{"command":"u"}}},"ui":{"theme":"dark"}}"#,
         );
         write(
-            &format!("{would_be_home}/.zcodium/v2/provider_config.json"),
+            &format!("{would_be_home}/.polybius/v2/provider_config.json"),
             PERSONAL_TWO,
         );
         let before = tree(&would_be_home);
@@ -3030,7 +3077,7 @@ M.user-only	{"servers":["u"],"serverSources":{"u":"user"},"projectPath":null,"su
             .keys()
             .collect();
         assert_eq!(servers, ["p"]);
-        assert_eq!(config.config().storage.dir, "~/.zcodium");
+        assert_eq!(config.config().storage.dir, "~/.polybius");
         assert_eq!(config.try_storage_dir(), Err(NO_HOME_FAILURE.to_string()));
         assert_eq!(
             config.try_session_db_path(),
@@ -3038,7 +3085,7 @@ M.user-only	{"servers":["u"],"serverSources":{"u":"user"},"projectPath":null,"su
         );
         assert_eq!(
             config.personal_provider_file(),
-            "~/.zcodium/v2/provider_config.json"
+            "~/.polybius/v2/provider_config.json"
         );
         assert_eq!(config.personal_layer_origin(), PersonalLayerOrigin::Empty);
         assert!(matches!(config.model(), ScreenModel::Default(_)));
@@ -3048,13 +3095,19 @@ M.user-only	{"servers":["u"],"serverSources":{"u":"user"},"projectPath":null,"su
         );
         // The project declares `ui.locale`: `/locale` writes it there without a home.
         let saved = config.save_locale(UiLocale::ZhCn).expect("project save");
-        assert_eq!(saved.path, format!("{dir}/repo/zcode.json"));
+        // R-ROOT-1 / R-ROOT-3: this program's file beside the original's.
+        assert_eq!(
+            saved.path,
+            zc_shared::project_names::port_path(Path::new(&format!("{dir}/repo/zcode.json")))
+                .display()
+                .to_string()
+        );
 
         // Absolute paths need no home; the personal file located by the data base variable is
         // read (the original's provider step skips `homedir()` then).
         let data = format!("{root}/data");
         write(
-            &format!("{data}/.zcodium/v2/provider_config.json"),
+            &format!("{data}/.polybius/v2/provider_config.json"),
             PERSONAL_TWO,
         );
         let located = ScreenConfig::load_without_home(&inputs(&[
@@ -3067,7 +3120,7 @@ M.user-only	{"servers":["u"],"serverSources":{"u":"user"},"projectPath":null,"su
         );
         assert_eq!(
             located.personal_provider_file(),
-            format!("{data}/.zcodium/v2/provider_config.json")
+            format!("{data}/.polybius/v2/provider_config.json")
         );
         assert_eq!(located.personal_layer_origin(), PersonalLayerOrigin::File);
         // The same resolution as with a home (`personal-two` of the model side probe: the
@@ -3109,96 +3162,96 @@ M.user-only	{"servers":["u"],"serverSources":{"u":"user"},"projectPath":null,"su
 
     const EXPECTED_SAVES: &str = concat!(
         r##"
-legacy-first	before	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:210"]
+legacy-first	before	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210"]
 legacy-first	1	result	{"providerId":"local","modelId":"m1","options":{"reasoningLevel":"disabled"}}
 legacy-first	1	changed	true
 legacy-first	1	text	"{\n  \"schemaVersion\": 1,\n  \"config\": {\n    \"providerConfigRules\": {\n      \"providerRules\": [\n        {\n          \"providerId\": \"local\",\n          \"config\": {\n            \"group\": \"standard-personal\",\n            \"access\": {\n              \"type\": \"api-key\",\n              \"apiKey\": \"placeholder-not-a-key\"\n            },\n            \"api\": {\n              \"type\": \"openai-chat-completions\",\n              \"baseUrl\": \"http://127.0.0.1:8080/v1\"\n            },\n            \"personalModelIds\": [\n              \"m1\"\n            ],\n            \"modelOrder\": [\n              \"m1\"\n            ]\n          }\n        }\n      ]\n    },\n    \"modelConfigRules\": {\n      \"providerModelRules\": [\n        {\n          \"modelId\": \"m1\",\n          \"config\": {\n            \"properties\": {\n              \"contextWindow\": 32768\n            },\n            \"optionSpecs\": {\n              \"maxOutputTokens\": {\n                \"max\": 4096\n              }\n            }\n          },\n          \"providerId\": \"local\"\n        }\n      ],\n      \"manualProviderModelRules\": []\n    },\n    \"defaultModelSelection\": {\n      \"providerId\": \"local\",\n      \"modelId\": \"m1\",\n      \"options\": {\n        \"reasoningLevel\": \"disabled\"\n      }\n    }\n  }\n}"
-legacy-first	1	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:210",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:600:1205"]
+legacy-first	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:600:1205"]
 legacy-first	2	result	{"providerId":"local","modelId":"m1","options":{"reasoningLevel":"enabled"}}
 legacy-first	2	changed	true
 legacy-first	2	text	"{\n  \"schemaVersion\": 1,\n  \"config\": {\n    \"providerConfigRules\": {\n      \"providerRules\": [\n        {\n          \"providerId\": \"local\",\n          \"config\": {\n            \"group\": \"standard-personal\",\n            \"access\": {\n              \"type\": \"api-key\",\n              \"apiKey\": \"placeholder-not-a-key\"\n            },\n            \"api\": {\n              \"type\": \"openai-chat-completions\",\n              \"baseUrl\": \"http://127.0.0.1:8080/v1\"\n            },\n            \"personalModelIds\": [\n              \"m1\"\n            ],\n            \"modelOrder\": [\n              \"m1\"\n            ]\n          }\n        }\n      ]\n    },\n    \"modelConfigRules\": {\n      \"providerModelRules\": [\n        {\n          \"modelId\": \"m1\",\n          \"config\": {\n            \"properties\": {\n              \"contextWindow\": 32768\n            },\n            \"optionSpecs\": {\n              \"maxOutputTokens\": {\n                \"max\": 4096\n              }\n            }\n          },\n          \"providerId\": \"local\"\n        }\n      ],\n      \"manualProviderModelRules\": []\n    },\n    \"defaultModelSelection\": {\n      \"providerId\": \"local\",\n      \"modelId\": \"m1\",\n      \"options\": {\n        \"reasoningLevel\": \"enabled\"\n      }\n    }\n  }\n}"
-legacy-first	2	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:210",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:600:1204"]
+legacy-first	2	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:600:1204"]
 legacy-first	3	result	null
 legacy-first	3	changed	true
 legacy-first	3	text	"{\n  \"schemaVersion\": 1,\n  \"config\": {\n    \"providerConfigRules\": {\n      \"providerRules\": [\n        {\n          \"providerId\": \"local\",\n          \"config\": {\n            \"group\": \"standard-personal\",\n            \"access\": {\n              \"type\": \"api-key\",\n              \"apiKey\": \"placeholder-not-a-key\"\n            },\n            \"api\": {\n              \"type\": \"openai-chat-completions\",\n              \"baseUrl\": \"http://127.0.0.1:8080/v1\"\n            },\n            \"personalModelIds\": [\n              \"m1\"\n            ],\n            \"modelOrder\": [\n              \"m1\"\n            ]\n          }\n        }\n      ]\n    },\n    \"modelConfigRules\": {\n      \"providerModelRules\": [\n        {\n          \"modelId\": \"m1\",\n          \"config\": {\n            \"properties\": {\n              \"contextWindow\": 32768\n            },\n            \"optionSpecs\": {\n              \"maxOutputTokens\": {\n                \"max\": 4096\n              }\n            }\n          },\n          \"providerId\": \"local\"\n        }\n      ],\n      \"manualProviderModelRules\": []\n    }\n  }\n}"
-legacy-first	3	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:210",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:600:1051"]
-legacy-no-level	before	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:210"]
+legacy-first	3	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:600:1051"]
+legacy-no-level	before	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210"]
 legacy-no-level	1	result	{"providerId":"local","modelId":"m1"}
 legacy-no-level	1	changed	true
 legacy-no-level	1	text	"{\n  \"schemaVersion\": 1,\n  \"config\": {\n    \"providerConfigRules\": {\n      \"providerRules\": [\n        {\n          \"providerId\": \"local\",\n          \"config\": {\n            \"group\": \"standard-personal\",\n            \"access\": {\n              \"type\": \"api-key\",\n              \"apiKey\": \"placeholder-not-a-key\"\n            },\n            \"api\": {\n              \"type\": \"openai-chat-completions\",\n              \"baseUrl\": \"http://127.0.0.1:8080/v1\"\n            },\n            \"personalModelIds\": [\n              \"m1\"\n            ],\n            \"modelOrder\": [\n              \"m1\"\n            ]\n          }\n        }\n      ]\n    },\n    \"modelConfigRules\": {\n      \"providerModelRules\": [\n        {\n          \"modelId\": \"m1\",\n          \"config\": {\n            \"properties\": {\n              \"contextWindow\": 32768\n            },\n            \"optionSpecs\": {\n              \"maxOutputTokens\": {\n                \"max\": 4096\n              }\n            }\n          },\n          \"providerId\": \"local\"\n        }\n      ],\n      \"manualProviderModelRules\": []\n    },\n    \"defaultModelSelection\": {\n      \"providerId\": \"local\",\n      \"modelId\": \"m1\"\n    }\n  }\n}"
-legacy-no-level	1	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:210",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:600:1140"]
-personal-existing	before	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:210",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:644:862"]
+legacy-no-level	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:600:1140"]
+personal-existing	before	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:644:862"]
 personal-existing	1	result	{"providerId":"b","modelId":"y1","options":{"reasoningLevel":"enabled"}}
 personal-existing	1	changed	true
 personal-existing	1	text	"{\n  \"schemaVersion\": 1,\n  \"config\": {\n    \"providerConfigRules\": {\n      \"providerRules\": [\n        {\n          \"providerId\": \"a\",\n          \"providerName\": \"Server A\",\n          \"config\": {\n            \"group\": \"standard-personal\",\n            \"access\": {\n              \"type\": \"api-key\",\n              \"apiKey\": \"placeholder-not-a-key\"\n            },\n            \"api\": {\n              \"type\": \"openai-chat-completions\",\n              \"baseUrl\": \"http://127.0.0.1:8081/v1\"\n            },\n            \"personalModelIds\": [\n              \"x1\",\n              \"x2\"\n            ],\n            \"modelOrder\": [\n              \"x2\",\n              \"x1\"\n            ]\n          }\n        },\n        {\n          \"providerId\": \"b\",\n          \"config\": {\n            \"group\": \"standard-personal\",\n            \"access\": {\n              \"type\": \"api-key\",\n              \"apiKey\": \"placeholder-not-a-key\"\n            },\n            \"api\": {\n              \"type\": \"anthropic-messages\",\n              \"baseUrl\": \"http://127.0.0.1:8082\"\n            },\n            \"personalModelIds\": [\n              \"y1\"\n            ]\n          }\n        }\n      ]\n    },\n    \"modelConfigRules\": {\n      \"providerModelRules\": [\n        {\n          \"modelId\": \"x1\",\n          \"config\": {\n            \"properties\": {\n              \"contextWindow\": 65536\n            },\n            \"optionSpecs\": {\n              \"maxOutputTokens\": {\n                \"max\": 8192\n              }\n            }\n          },\n          \"providerId\": \"a\"\n        }\n      ],\n      \"manualProviderModelRules\": []\n    },\n    \"defaultModelSelection\": {\n      \"providerId\": \"b\",\n      \"modelId\": \"y1\",\n      \"options\": {\n        \"reasoningLevel\": \"enabled\"\n      }\n    }\n  }\n}"
-personal-existing	1	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:210",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:600:1712"]
-personal-pretty	before	[".zcodium:d:755",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:644:2438"]
+personal-existing	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:600:1712"]
+personal-pretty	before	[".polybius:d:755",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:644:2438"]
 personal-pretty	1	result	{"providerId":"a","modelId":"x2","options":{"reasoningLevel":"disabled"}}
 personal-pretty	1	changed	true
 personal-pretty	1	text	"{\n  \"schemaVersion\": 1,\n  \"config\": {\n    \"providerConfigRules\": {\n      \"providerRules\": [\n        {\n          \"providerId\": \"a\",\n          \"providerName\": \"Server A\",\n          \"config\": {\n            \"group\": \"standard-personal\",\n            \"access\": {\n              \"type\": \"api-key\",\n              \"apiKey\": \"placeholder-not-a-key\"\n            },\n            \"api\": {\n              \"type\": \"openai-chat-completions\",\n              \"baseUrl\": \"http://127.0.0.1:8081/v1\"\n            },\n            \"personalModelIds\": [\n              \"x1\",\n              \"x2\"\n            ],\n            \"modelOrder\": [\n              \"x2\",\n              \"x1\"\n            ]\n          }\n        },\n        {\n          \"providerId\": \"b\",\n          \"config\": {\n            \"group\": \"standard-personal\",\n            \"access\": {\n              \"type\": \"api-key\",\n              \"apiKey\": \"placeholder-not-a-key\"\n            },\n            \"api\": {\n              \"type\": \"anthropic-messages\",\n              \"baseUrl\": \"http://127.0.0.1:8082\"\n            },\n            \"personalModelIds\": [\n              \"y1\"\n            ]\n          }\n        }\n      ]\n    },\n    \"modelConfigRules\": {\n      \"providerModelRules\": [\n        {\n          \"modelId\": \"x1\",\n          \"config\": {\n            \"properties\": {\n              \"contextWindow\": 65536\n            },\n            \"optionSpecs\": {\n              \"maxOutputTokens\": {\n                \"max\": 8192\n              }\n            }\n          },\n          \"providerId\": \"a\"\n        }\n      ],\n      \"manualProviderModelRules\": []\n    },\n    \"defaultModelSelection\": {\n      \"providerId\": \"a\",\n      \"modelId\": \"x2\",\n      \"options\": {\n        \"reasoningLevel\": \"disabled\"\n      }\n    }\n  }\n}"
-personal-pretty	1	listing	[".zcodium:d:755",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:600:1713"]
-personal-broken	before	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:210",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:644:23"]
+personal-pretty	1	listing	[".polybius:d:755",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:600:1713"]
+personal-broken	before	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:644:23"]
 personal-broken	1	result	THROWS SyntaxError: JSON Parse error: Property name must be a string literal
 personal-broken	1	changed	false
 personal-broken	1	text	"{ \"schemaVersion\": 1, }"
-personal-broken	1	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:210",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:644:23"]
-personal-future	before	[".zcodium:d:755",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:644:862"]
+personal-broken	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:644:23"]
+personal-future	before	[".polybius:d:755",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:644:862"]
 "##,
         "personal-future\t1\tresult\tTHROWS UnsupportedProviderConfigVersionError: Provider Config schemaVersion 9 \u{9ad8}\u{4e8e}\u{5f53}\u{524d}\u{652f}\u{6301}\u{7684} 1\n",
         r##"
 personal-future	1	changed	false
 personal-future	1	text	"{\"schemaVersion\":9,\"config\":{\"providerConfigRules\":{\"providerRules\":[{\"providerId\":\"a\",\"providerName\":\"Server A\",\"config\":{\"group\":\"standard-personal\",\"access\":{\"type\":\"api-key\",\"apiKey\":\"placeholder-not-a-key\"},\"api\":{\"type\":\"openai-chat-completions\",\"baseUrl\":\"http://127.0.0.1:8081/v1\"},\"personalModelIds\":[\"x1\",\"x2\"],\"modelOrder\":[\"x2\",\"x1\"]}},{\"providerId\":\"b\",\"config\":{\"group\":\"standard-personal\",\"access\":{\"type\":\"api-key\",\"apiKey\":\"placeholder-not-a-key\"},\"api\":{\"type\":\"anthropic-messages\",\"baseUrl\":\"http://127.0.0.1:8082\"},\"personalModelIds\":[\"y1\"]}}]},\"modelConfigRules\":{\"providerModelRules\":[{\"providerId\":\"a\",\"modelId\":\"x1\",\"config\":{\"properties\":{\"contextWindow\":65536},\"optionSpecs\":{\"maxOutputTokens\":{\"max\":8192}}}}],\"manualProviderModelRules\":[]},\"defaultModelSelection\":{\"providerId\":\"a\",\"modelId\":\"x1\",\"options\":{\"reasoningLevel\":\"low\"}}}}"
-personal-future	1	listing	[".zcodium:d:755",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:644:862"]
-legacy-broken	before	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:24"]
+personal-future	1	listing	[".polybius:d:755",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:644:862"]
+legacy-broken	before	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:24"]
 legacy-broken	1	result	THROWS SyntaxError: JSON Parse error: Property name must be a string literal
 legacy-broken	1	changed	false
 legacy-broken	1	text	null
-legacy-broken	1	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:24",".zcodium/v2:d:755"]
-legacy-zod	before	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:19"]
+legacy-broken	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:24",".polybius/v2:d:755"]
+legacy-zod	before	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:19"]
 legacy-zod	1	result	THROWS ZodError: [\n  {\n    "code": "custom",\n    "path": [\n      "model"\n    ],\n    "message": "Model references must use provider/model format"\n  }\n]
 legacy-zod	1	changed	false
 legacy-zod	1	text	null
-legacy-zod	1	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:19",".zcodium/v2:d:755"]
-legacy-unsupported	before	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:82"]
+legacy-zod	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:19",".polybius/v2:d:755"]
+legacy-unsupported	before	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:82"]
 legacy-unsupported	1	result	{"providerId":"n","modelId":"m","options":{"reasoningLevel":"enabled"}}
 legacy-unsupported	1	changed	true
 legacy-unsupported	1	text	"{\n  \"schemaVersion\": 1,\n  \"config\": {\n    \"providerOrder\": [],\n    \"providerConfigRules\": {\n      \"providerRules\": []\n    },\n    \"modelConfigRules\": {\n      \"providerModelRules\": [],\n      \"manualProviderModelRules\": []\n    },\n    \"defaultModelSelection\": {\n      \"providerId\": \"n\",\n      \"modelId\": \"m\",\n      \"options\": {\n        \"reasoningLevel\": \"enabled\"\n      }\n    }\n  }\n}"
-legacy-unsupported	1	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:82",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:600:379"]
-legacy-template	before	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:124"]
+legacy-unsupported	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:82",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:600:379"]
+legacy-template	before	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:124"]
 legacy-template	1	result	{"providerId":"zai-api","modelId":"GLM-5.3","options":{"reasoningLevel":"max"}}
 legacy-template	1	changed	true
 legacy-template	1	text	"{\n  \"schemaVersion\": 1,\n  \"config\": {\n    \"providerConfigRules\": {\n      \"providerRules\": [\n        {\n          \"providerId\": \"zai-api\",\n          \"templateId\": \"zai-api\",\n          \"config\": {\n            \"group\": \"standard-personal\",\n            \"access\": {\n              \"type\": \"api-key\",\n              \"apiKey\": \"placeholder-not-a-key\"\n            }\n          }\n        }\n      ]\n    },\n    \"modelConfigRules\": {\n      \"providerModelRules\": [],\n      \"manualProviderModelRules\": []\n    },\n    \"defaultModelSelection\": {\n      \"providerId\": \"zai-api\",\n      \"modelId\": \"GLM-5.3\",\n      \"options\": {\n        \"reasoningLevel\": \"max\"\n      }\n    }\n  }\n}"
-legacy-template	1	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:124",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:600:654"]
+legacy-template	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:124",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:600:654"]
 nothing	before	[]
 nothing	1	result	{"providerId":"x","modelId":"y","options":{"reasoningLevel":"high"}}
 nothing	1	changed	true
 nothing	1	text	"{\n  \"schemaVersion\": 1,\n  \"config\": {\n    \"providerOrder\": [],\n    \"providerConfigRules\": {\n      \"providerRules\": []\n    },\n    \"modelConfigRules\": {\n      \"providerModelRules\": [],\n      \"manualProviderModelRules\": []\n    },\n    \"defaultModelSelection\": {\n      \"providerId\": \"x\",\n      \"modelId\": \"y\",\n      \"options\": {\n        \"reasoningLevel\": \"high\"\n      }\n    }\n  }\n}"
-nothing	1	listing	[".zcodium:d:755",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:600:376"]
-selection-invalid	before	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:210"]
+nothing	1	listing	[".polybius:d:755",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:600:376"]
+selection-invalid	before	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210"]
 selection-invalid	1	result	THROWS ZodError: [\n  {\n    "origin": "string",\n    "code": "too_small",\n    "minimum": 1,\n    "inclusive": true,\n    "path": [\n      "config",\n      "defaultModelSelection",\n      "modelId"\n    ],\n    "message": "Too small: expected string to have >=1 characters"\n  }\n]
 selection-invalid	1	changed	true
 selection-invalid	1	text	"{\n  \"schemaVersion\": 1,\n  \"config\": {\n    \"providerConfigRules\": {\n      \"providerRules\": [\n        {\n          \"providerId\": \"local\",\n          \"config\": {\n            \"group\": \"standard-personal\",\n            \"access\": {\n              \"type\": \"api-key\",\n              \"apiKey\": \"placeholder-not-a-key\"\n            },\n            \"api\": {\n              \"type\": \"openai-chat-completions\",\n              \"baseUrl\": \"http://127.0.0.1:8080/v1\"\n            },\n            \"personalModelIds\": [\n              \"m1\"\n            ],\n            \"modelOrder\": [\n              \"m1\"\n            ]\n          }\n        }\n      ]\n    },\n    \"modelConfigRules\": {\n      \"providerModelRules\": [\n        {\n          \"modelId\": \"m1\",\n          \"config\": {\n            \"properties\": {\n              \"contextWindow\": 32768\n            },\n            \"optionSpecs\": {\n              \"maxOutputTokens\": {\n                \"max\": 4096\n              }\n            }\n          },\n          \"providerId\": \"local\"\n        }\n      ],\n      \"manualProviderModelRules\": []\n    },\n    \"defaultModelSelection\": {\n      \"providerId\": \"local\",\n      \"modelId\": \"m1\"\n    }\n  }\n}"
-selection-invalid	1	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:210",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:600:1140"]
+selection-invalid	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:600:1140"]
 selection-invalid	2	result	{"providerId":"local","modelId":"m1","options":{}}
 selection-invalid	2	changed	true
 selection-invalid	2	text	"{\n  \"schemaVersion\": 1,\n  \"config\": {\n    \"providerConfigRules\": {\n      \"providerRules\": [\n        {\n          \"providerId\": \"local\",\n          \"config\": {\n            \"group\": \"standard-personal\",\n            \"access\": {\n              \"type\": \"api-key\",\n              \"apiKey\": \"placeholder-not-a-key\"\n            },\n            \"api\": {\n              \"type\": \"openai-chat-completions\",\n              \"baseUrl\": \"http://127.0.0.1:8080/v1\"\n            },\n            \"personalModelIds\": [\n              \"m1\"\n            ],\n            \"modelOrder\": [\n              \"m1\"\n            ]\n          }\n        }\n      ]\n    },\n    \"modelConfigRules\": {\n      \"providerModelRules\": [\n        {\n          \"modelId\": \"m1\",\n          \"config\": {\n            \"properties\": {\n              \"contextWindow\": 32768\n            },\n            \"optionSpecs\": {\n              \"maxOutputTokens\": {\n                \"max\": 4096\n              }\n            }\n          },\n          \"providerId\": \"local\"\n        }\n      ],\n      \"manualProviderModelRules\": []\n    },\n    \"defaultModelSelection\": {\n      \"providerId\": \"local\",\n      \"modelId\": \"m1\",\n      \"options\": {}\n    }\n  }\n}"
-selection-invalid	2	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:210",".zcodium/v2:d:755",".zcodium/v2/provider_config.json:f:600:1161"]
-locale-llama	before	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:210"]
+selection-invalid	2	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:600:1161"]
+locale-llama	before	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210"]
 locale-llama	1	result	{"locale":"zh-CN","path":"<FILE>"}
 locale-llama	1	text	"{\n  \"provider\": {\n    \"local\": {\n      \"kind\": \"openai-compatible\",\n      \"options\": {\n        \"baseURL\": \"http://127.0.0.1:8080/v1\",\n        \"apiKey\": \"placeholder-not-a-key\"\n      },\n      \"models\": {\n        \"m1\": {\n          \"limit\": {\n            \"context\": 32768,\n            \"output\": 4096\n          }\n        }\n      }\n    }\n  },\n  \"model\": \"local/m1\",\n  \"ui\": {\n    \"locale\": \"zh-CN\"\n  }\n}\n"
-locale-llama	1	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:600:399"]
+locale-llama	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:600:399"]
 locale-nothing	before	[]
 locale-nothing	1	result	{"locale":"en-US","path":"<FILE>"}
 locale-nothing	1	text	"{\n  \"ui\": {\n    \"locale\": \"en-US\"\n  }\n}\n"
-locale-nothing	1	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:600:40"]
-locale-broken	before	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:30"]
-locale-broken	1	result	THROWS Error: Unable to parse config file as JSON: <ROOT>/locale-broken/.zcodium/cli/config.json
+locale-nothing	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:600:40"]
+locale-broken	before	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:30"]
+locale-broken	1	result	THROWS Error: Unable to parse config file as JSON: <ROOT>/locale-broken/.polybius/cli/config.json
 locale-broken	1	text	"{ \"ui\": { \"theme\": \"dark\" }, }"
-locale-broken	1	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:30"]
-locale-ui-kept	before	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:644:60"]
+locale-broken	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:30"]
+locale-ui-kept	before	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:60"]
 locale-ui-kept	1	result	{"locale":"zh-CN","path":"<FILE>"}
 locale-ui-kept	1	text	"{\n  \"ui\": {\n    \"theme\": \"light\",\n    \"locale\": \"zh-CN\"\n  },\n  \"model\": \"local/m1\"\n}\n"
-locale-ui-kept	1	listing	[".zcodium:d:755",".zcodium/cli:d:755",".zcodium/cli/config.json:f:600:85"]
+locale-ui-kept	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:600:85"]
 "##,
     );
 }

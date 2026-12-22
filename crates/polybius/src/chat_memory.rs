@@ -53,6 +53,7 @@ enum Job {
     Context {
         prompt: String,
         session: String,
+        cwd: String,
         reply: Sender<Option<String>>,
     },
     Find {
@@ -84,6 +85,8 @@ enum State {
     },
     On {
         jobs: Sender<Job>,
+        /// What the user is told once at start (an old store left untouched beside this one).
+        notice: Option<String>,
         store: String,
         memories: AtomicI64,
     },
@@ -94,7 +97,7 @@ enum State {
 pub enum MemoryState {
     /// Turns are stored and recalled.
     On {
-        /// The index file.
+        /// The store directory.
         store: String,
         /// The memories in the whole store, as last counted.
         memories: i64,
@@ -138,10 +141,12 @@ impl Memory {
             Ok(harness) => harness,
             Err(error) => return Memory::off(&error.message),
         };
+        let notice = harness.legacy_notice();
         let (jobs, inbox) = channel::<Job>();
         let state = Arc::new(State::On {
             jobs,
             store: harness.store_path().display().to_string(),
+            notice,
             memories: AtomicI64::new(harness.memory_count()),
         });
         let counter = Arc::clone(&state);
@@ -165,8 +170,9 @@ impl Memory {
                     Job::Context {
                         prompt,
                         session,
+                        cwd,
                         reply,
-                    } => drop(reply.send(harness.context(&prompt, Some(&session)))),
+                    } => drop(reply.send(harness.context_in(&prompt, Some(&session), Some(&cwd)))),
                     Job::Find {
                         by_meaning,
                         query,
@@ -216,6 +222,15 @@ impl Memory {
         }
     }
 
+    /// What the user is told once when the memory starts: an older XKS-Memory store (SQLite,
+    /// before version 1.0.0) lies beside the store in use; it is left untouched and not read.
+    pub fn notice(&self) -> Option<String> {
+        match &*self.state {
+            State::On { notice, .. } => notice.clone(),
+            State::Off { .. } => None,
+        }
+    }
+
     /// Stores one turn, with the time of this call. Never waits. `Role::User` and
     /// `Role::Assistant` are the dialogue; `Role::ToolUse`, `Role::ToolResult` and
     /// `Role::Thinking` are the trace (searched only on request) and are cut to 65,536 bytes.
@@ -247,8 +262,9 @@ impl Memory {
     }
 
     /// The earlier turns of other sessions that fit `prompt`, as the block XKS-Memory hands to
-    /// a harness, or `None` (nothing fits, memory off, or no answer within 3 s).
-    pub fn context(&self, prompt: &str, session: &str) -> Option<String> {
+    /// a harness, or `None` (nothing fits, memory off, or no answer within 3 s). `cwd` is the
+    /// session's directory: turns of sessions in the same project rank first.
+    pub fn context(&self, prompt: &str, session: &str, cwd: &str) -> Option<String> {
         let State::On { jobs, .. } = &*self.state else {
             return None;
         };
@@ -256,6 +272,7 @@ impl Memory {
         jobs.send(Job::Context {
             prompt: prompt.to_string(),
             session: session.to_string(),
+            cwd: cwd.to_string(),
             reply,
         })
         .ok()?;
@@ -573,7 +590,7 @@ mod tests {
 
     fn memory(name: &str) -> Memory {
         let root = scratch(name);
-        let memory = Memory::start_at(&root, &root.join(".index").join("agents.xksm"));
+        let memory = Memory::start_at(&root, &root.join(".index").join(xksm::harness::STORE));
         assert!(memory.is_on(), "{:?}", memory.state());
         memory
     }
@@ -632,7 +649,7 @@ mod tests {
         );
 
         let block = memory
-            .context("lattice code rotation", "sess-bbbbbbbb2")
+            .context("lattice code rotation", "sess-bbbbbbbb2", "/work")
             .expect("something is recalled");
         assert!(block.starts_with(xksm::harness::RECALL_HEADER), "{block}");
         assert!(
@@ -641,13 +658,14 @@ mod tests {
             "{block}"
         );
         assert_eq!(
-            memory.context("lattice code rotation", "sess-aaaaaaaa1"),
+            memory.context("lattice code rotation", "sess-aaaaaaaa1", "/work"),
             None,
             "the running session is left out"
         );
         assert!(
-            Memory::reminder(&block)
-                .starts_with("<system-reminder>\nXKS-Memory (local store) recalled")
+            Memory::reminder(&block).starts_with(
+                "<system-reminder>\n<xks-memory-reference type=\"historical-data-only\""
+            )
         );
 
         let said = memory.command("search kernel");
@@ -727,13 +745,31 @@ mod tests {
     }
 
     #[test]
+    fn an_older_store_beside_the_new_one_is_left_alone_and_reported() {
+        let root = scratch("legacy");
+        let old = root.join(".index").join(xksm::harness::LEGACY_STORE);
+        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+        let mut bytes = b"SQLite format 3\0".to_vec();
+        bytes.resize(1024, 1);
+        std::fs::write(&old, &bytes).unwrap();
+        let started = Memory::start_at(&root, &root.join(".index").join(xksm::harness::STORE));
+        assert!(started.is_on(), "{:?}", started.state());
+        let notice = started.notice().expect("the older store is reported");
+        assert!(notice.contains("left untouched"), "{notice}");
+        started.record(Role::User, "s", "/work", "A turn in the new store.");
+        started.flush();
+        assert_eq!(std::fs::read(&old).unwrap(), bytes);
+        assert_eq!(memory("fresh").notice(), None);
+    }
+
+    #[test]
     fn a_memory_that_is_off_does_nothing_and_says_why() {
         let memory = Memory::off("turned off at start");
         assert!(!memory.is_on());
         assert_eq!(memory.status_line(), "off: turned off at start");
         memory.record(Role::User, "s", "/", "text");
         memory.flush();
-        assert_eq!(memory.context("text", "t"), None);
+        assert_eq!(memory.context("text", "t", "/"), None);
         assert!(memory.entries().is_empty());
         assert_eq!(
             memory.command("anything"),

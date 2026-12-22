@@ -985,6 +985,13 @@ pub mod on_runtime {
                     tool_disallowlist: config.tool_disallowlist.clone(),
                     embedded_search_backend: config.embedded_search_backend,
                     native_search_enhancements_enabled: config.native_search_enhancements_enabled,
+                    // R-T18-7: a child runtime runs with the parent's stated switch (`None`,
+                    // the original's constant, when the host stated none).
+                    embedded_search_branch_enabled: config.embedded_search_branch_enabled,
+                    // R-T18-17: the original's child shares the parent's execution port, so a
+                    // child runs Bash in the background as its parent does
+                    // (lanes/t18/child_background_probe.ts).
+                    bash_background_lifecycle: config.bash_background_lifecycle.clone(),
                     subagents: Some(AgentRuntimeSubagentsConfig {
                         background_bash_max_ms: config
                             .subagents

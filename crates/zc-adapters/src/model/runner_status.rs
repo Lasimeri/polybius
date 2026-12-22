@@ -260,6 +260,7 @@ pub fn status_event_base(
         request_id: status_context.request_id.clone(),
         provider_id: status_context.provider_id.clone(),
         model_id: status_context.model_id.clone(),
+        model_request_session_type: Some(status_context.model_request_session_type),
         base_url: status_context.base_url.clone(),
         provider_kind: status_context.provider_kind.clone(),
         transport: status_context.transport,
@@ -378,10 +379,7 @@ fn publish_request_observations(
     };
     for observation in observations {
         status_sink.publish(&ModelNetworkStatusEvent::ModelRequestObservation(
-            ModelRequestObservationStatusEvent {
-                base: event.base().clone(),
-                observation,
-            },
+            ModelRequestObservationStatusEvent::of(event, observation),
         ));
     }
 }

@@ -286,6 +286,57 @@ fn log_warn(runtime: &AgentRuntime, message: &str, trace_context: &TraceContext,
     }
 }
 
+/// An event payload as `JSON.stringify` writes the original's object literal: a key whose value
+/// is `undefined` (here: `None`, a null) is left out.
+fn without_absent_keys(payload: Value) -> Value {
+    match payload {
+        Value::Object(mut payload) => {
+            payload.retain(|_, value| !value.is_null());
+            Value::Object(payload)
+        }
+        other => other,
+    }
+}
+
+/// The facts of a `turn_started` payload that do not come from the turn's options.
+struct TurnStartedFacts {
+    execution_started_at: Value,
+    turn_number: Value,
+    input: Value,
+    message_id: Value,
+    foreground_execution_id: Value,
+    query_id: Value,
+    attachments: Value,
+}
+
+/// The `turn_started` payload, keys in the original's order (every key recorded in
+/// lanes/t23/turn_payload_probe.out).
+fn turn_started_payload(facts: TurnStartedFacts, options: Option<&ExecuteTurnOptions>) -> Value {
+    let automation_id = options.and_then(|options| options.automation_id.as_ref());
+    let off_peak = options
+        .filter(|options| options.automation_id.is_none() && options.off_peak_task_id.is_some());
+    without_absent_keys(json!({
+        "executionStartedAt": facts.execution_started_at,
+        "turnNumber": facts.turn_number,
+        "input": facts.input,
+        "messageId": facts.message_id,
+        "inputId": options.and_then(|options| options.input_id.as_ref()),
+        "automationId": automation_id,
+        "offPeakTaskId": off_peak.and_then(|options| options.off_peak_task_id.as_ref()),
+        "offPeakRunType": off_peak.and_then(|options| options.off_peak_run_type),
+        "foregroundExecutionId": facts.foreground_execution_id,
+        "queryId": facts.query_id,
+        "inputSource": options.and_then(|options| options.input_source),
+        "inputVisibility": options.and_then(|options| options.input_visibility),
+        "originMeta": options.and_then(|options| options.origin_meta.as_ref()),
+        "epilogueStart": options.and_then(|options| options.epilogue_start),
+        "backgroundSource": options.and_then(|options| options.background_source),
+        "targetId": options.and_then(|options| options.target_id.as_ref()),
+        "intent": options.and_then(|options| options.intent.as_ref()),
+        "attachments": facts.attachments,
+    }))
+}
+
 /// `Date.now()`.
 fn now_ms() -> i64 {
     SystemClock::new().wall_ms()
@@ -1078,62 +1129,22 @@ fn execute_turn_body(
                 .map(|execution| execution.foreground_execution_id.clone()),
         )
     };
-    let mut payload = Map::new();
-    payload.insert("executionStartedAt".into(), json!(execution_started_at));
-    payload.insert("turnNumber".into(), json!(turn_number));
-    payload.insert("input".into(), json!(admitted.display_input));
-    payload.insert("messageId".into(), json!(user_message_id));
-    payload.insert(
-        "inputId".into(),
-        json!(options.and_then(|options| options.input_id.clone())),
+    let payload = turn_started_payload(
+        TurnStartedFacts {
+            execution_started_at: json!(execution_started_at),
+            turn_number: json!(turn_number),
+            input: json!(admitted.display_input),
+            message_id: json!(user_message_id),
+            foreground_execution_id: json!(foreground_execution_id),
+            query_id: json!(admitted.query_id),
+            attachments: json!(attachment_metas),
+        },
+        options,
     );
-    if let Some(automation_id) = options.and_then(|options| options.automation_id.clone()) {
-        payload.insert("automationId".into(), json!(automation_id));
-    } else if let Some(off_peak_task_id) =
-        options.and_then(|options| options.off_peak_task_id.clone())
-    {
-        payload.insert("offPeakTaskId".into(), json!(off_peak_task_id));
-        if let Some(run_type) = options.and_then(|options| options.off_peak_run_type) {
-            payload.insert("offPeakRunType".into(), json!(run_type));
-        }
-    }
-    payload.insert(
-        "foregroundExecutionId".into(),
-        json!(foreground_execution_id),
-    );
-    payload.insert("queryId".into(), json!(admitted.query_id));
-    payload.insert(
-        "inputSource".into(),
-        json!(options.and_then(|options| options.input_source)),
-    );
-    payload.insert(
-        "inputVisibility".into(),
-        json!(options.and_then(|options| options.input_visibility)),
-    );
-    payload.insert(
-        "originMeta".into(),
-        json!(options.and_then(|options| options.origin_meta.clone())),
-    );
-    if let Some(epilogue_start) = options.and_then(|options| options.epilogue_start) {
-        payload.insert("epilogueStart".into(), json!(epilogue_start));
-    }
-    if let Some(background_source) = options.and_then(|options| options.background_source) {
-        payload.insert("backgroundSource".into(), json!(background_source));
-    }
-    payload.insert(
-        "targetId".into(),
-        json!(options.and_then(|options| options.target_id.clone())),
-    );
-    if let Some(intent) = options.and_then(|options| options.intent.as_ref()) {
-        payload.insert("intent".into(), json!(intent));
-    }
-    if let Some(attachment_metas) = attachment_metas.as_ref() {
-        payload.insert("attachments".into(), json!(attachment_metas));
-    }
     let turn_started_event = create_event(
         runtime,
         SessionEventType::TurnStarted,
-        Value::Object(payload),
+        payload,
         &turn_trace_context,
     );
     phase_started_at = frame.start_turn_phase(runtime, "turn_started_event");
@@ -1295,7 +1306,7 @@ fn execute_turn_main(
         let complete_event = create_event(
             runtime,
             SessionEventType::TurnComplete,
-            json!({
+            without_absent_keys(json!({
                 "response": response,
                 "tokenCount": 0,
                 "usage": turn_usage,
@@ -1304,7 +1315,7 @@ fn execute_turn_main(
                 "resultType": "success",
                 "cacheStats": cache_stats,
                 "inputId": options.and_then(|options| options.input_id.clone()),
-            }),
+            })),
             &turn_trace_context,
         );
         append_event(runtime, complete_event.clone(), &turn_trace_context)?;
@@ -1831,7 +1842,7 @@ fn execute_turn_main(
     let complete_event = create_event(
         runtime,
         SessionEventType::TurnComplete,
-        Value::Object(payload),
+        without_absent_keys(Value::Object(payload)),
         &turn_trace_context,
     );
     append_event(runtime, complete_event.clone(), &turn_trace_context)?;
@@ -2100,6 +2111,72 @@ fn handle_turn_failure(
     match tail() {
         Ok(()) => RuntimeError::from(core_error),
         Err(escaped) => escaped,
+    }
+}
+
+#[cfg(test)]
+mod payload_tests {
+    use super::*;
+
+    /// Every `turn_started` row of lanes/t23/turn_payload_probe.out, compared as text: the order
+    /// of the keys and the absence of the unset ones count.
+    #[test]
+    fn turn_started_payloads_have_the_recorded_keys() {
+        let mut rows = 0;
+        for line in include_str!("../../../../../lanes/t23/turn_payload_probe.out").lines() {
+            let row: Value = serde_json::from_str(line).expect("a recorded row");
+            if row[1] != "turn_started" {
+                continue;
+            }
+            rows += 1;
+            let recorded = &row[2];
+            let mut options = ExecuteTurnOptions::default();
+            match row[0].as_str().expect("a case") {
+                "input id" => options.input_id = Some("in_1".to_string()),
+                "automation" => {
+                    options.input_id = Some("in_1".to_string());
+                    options.automation_id = Some("auto_1".to_string());
+                    options.off_peak_task_id = Some("off_1".to_string());
+                }
+                "off peak" => {
+                    options.off_peak_task_id = Some("off_1".to_string());
+                    options.off_peak_run_type =
+                        serde_json::from_value(json!("resume")).expect("a run type");
+                }
+                "off peak without type" => options.off_peak_task_id = Some("off_1".to_string()),
+                "source" => {
+                    let of = |key: &str| recorded[key].clone();
+                    options.input_source =
+                        serde_json::from_value(of("inputSource")).expect("a source");
+                    options.input_visibility =
+                        serde_json::from_value(of("inputVisibility")).expect("a visibility");
+                    options.origin_meta =
+                        serde_json::from_value(of("originMeta")).expect("an origin");
+                    options.epilogue_start = Some(0);
+                    options.background_source =
+                        serde_json::from_value(of("backgroundSource")).expect("a source");
+                    options.target_id = Some("target_1".to_string());
+                    options.intent = serde_json::from_value(of("intent")).expect("an intent");
+                }
+                _ => {}
+            }
+            let of = |key: &str| recorded.get(key).cloned().unwrap_or_default();
+            let facts = || TurnStartedFacts {
+                execution_started_at: of("executionStartedAt"),
+                turn_number: of("turnNumber"),
+                input: of("input"),
+                message_id: of("messageId"),
+                foreground_execution_id: of("foregroundExecutionId"),
+                query_id: of("queryId"),
+                attachments: of("attachments"),
+            };
+            let answer = turn_started_payload(facts(), Some(&options));
+            assert_eq!(answer.to_string(), recorded.to_string(), "row {line}");
+            if row[0] == "none" {
+                assert_eq!(turn_started_payload(facts(), None), answer);
+            }
+        }
+        assert_eq!(rows, 9);
     }
 }
 

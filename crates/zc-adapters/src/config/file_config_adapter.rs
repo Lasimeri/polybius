@@ -143,7 +143,7 @@ impl fmt::Display for ConfigFileError {
 impl std::error::Error for ConfigFileError {}
 
 const DEFAULT_CONFIG_FILE: &str = "config.json";
-const DEFAULT_BASE_DIR: &str = "~/.zcodium/cli";
+const DEFAULT_BASE_DIR: &str = concat!("~/", zc_shared::data_root_dir_name!(), "/cli");
 
 fn process_cwd() -> String {
     std::env::current_dir()
@@ -462,7 +462,7 @@ pub fn remove_suppressed_builtin_in_file_config(
     Ok(done)
 }
 
-/// The default user configuration file: `<home>/.zcodium/cli/config.json`.
+/// The default user configuration file: `<home>/.polybius/cli/config.json`.
 pub fn get_default_config_path(home: &str) -> String {
     roots::join(&resolve_path(DEFAULT_BASE_DIR, home), DEFAULT_CONFIG_FILE)
 }
@@ -1523,7 +1523,10 @@ mod tests {
 
     #[test]
     fn paths_resolve_as_the_original() {
-        assert_eq!(get_default_config_path("/h"), "/h/.zcodium/cli/config.json");
+        assert_eq!(
+            get_default_config_path("/h"),
+            "/h/.polybius/cli/config.json"
+        );
         assert_eq!(resolve_path("~/x/y", "/h"), "/h/x/y");
         assert_eq!(resolve_path("/a/../b/./c", "/h"), "/b/c");
         assert_eq!(resolve_path("~", "/h"), format!("{}/~", process_cwd()));

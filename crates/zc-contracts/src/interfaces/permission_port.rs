@@ -135,16 +135,18 @@ pub enum PermissionUpdateType {
     AddRules,
 }
 
-/// A change to the ruleset (`PermissionUpdate`).
+/// A change to the ruleset (`PermissionUpdate`). The fields are in the order every construction
+/// site of the original writes them (recorded in lanes/t23/event_mapper_probe.out, rows
+/// `session-updates` and `options`), not in the interface's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PermissionUpdate {
-    /// Always `addRules`.
-    #[serde(rename = "type")]
-    pub type_: PermissionUpdateType,
     /// The behaviour of the added rules.
     pub behavior: PermissionRuleBehavior,
     /// The rules.
     pub rules: Vec<PermissionRuleValue>,
+    /// Always `addRules`.
+    #[serde(rename = "type")]
+    pub type_: PermissionUpdateType,
 }
 
 /// Where a deny reason came from (`PermissionBrokerReasonSource`). Like plan feedback, a
@@ -369,19 +371,20 @@ mod tests {
         assert!(serde_json::from_value::<PermissionRuleset>(json!({"version": 2})).is_err());
     }
 
+    /// The recorded form (lanes/t23/event_mapper_probe.out, row `session-updates`).
     #[test]
-    fn permission_update_serializes_type_first() {
+    fn permission_update_serializes_type_last() {
         let update = PermissionUpdate {
-            type_: PermissionUpdateType::AddRules,
             behavior: PermissionRuleBehavior::Allow,
             rules: vec![PermissionRuleValue {
-                tool_name: "Read".to_string(),
+                tool_name: "CreateWorkflow".to_string(),
                 rule_content: None,
             }],
+            type_: PermissionUpdateType::AddRules,
         };
         assert_eq!(
             serde_json::to_string(&update).unwrap(),
-            r#"{"type":"addRules","behavior":"allow","rules":[{"toolName":"Read"}]}"#
+            r#"{"behavior":"allow","rules":[{"toolName":"CreateWorkflow"}],"type":"addRules"}"#
         );
     }
 }

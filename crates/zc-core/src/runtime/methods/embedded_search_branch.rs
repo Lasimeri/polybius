@@ -30,7 +30,8 @@ pub fn resolve_runtime_embedded_search_enabled(runtime: &AgentRuntime) -> bool {
                 .as_ref()
                 .is_none_or(|allowlist| allowlist.iter().any(|name| name == "Bash"))
                 && !is_tool_name_disallowed("Bash", config.tool_disallowlist.as_deref()),
-            embedded_search_branch_enabled: None,
+            // The original passes `undefined`; a host's stated switch (R-T18-7) goes here.
+            embedded_search_branch_enabled: config.embedded_search_branch_enabled,
         });
     decision.use_embedded_search_branch
 }
@@ -91,4 +92,56 @@ pub fn filter_embedded_search_runtime_visible_tools(
         .into_iter()
         .filter(|tool| tool.name != "Glob" && tool.name != "Grep")
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::agent_runtime::test_support::test_runtime;
+    use crate::runtime::helpers::agent_listing::on_runtime::collect_runtime_agent_listing_by_names;
+    use crate::runtime::types::AgentRuntimeConfig;
+
+    /// The registered tools (sorted), whether the branch is used, and the agent listing.
+    fn surface(switch: Option<bool>) -> (Vec<String>, bool, String) {
+        let runtime = test_runtime(AgentRuntimeConfig {
+            embedded_search_branch_enabled: switch,
+            ..AgentRuntimeConfig::default()
+        });
+        let registry = runtime.lock().registry.clone();
+        let mut names = registry.list();
+        names.sort();
+        let listing = collect_runtime_agent_listing_by_names(&runtime, &[], &names)
+            .map(|entry| entry.content)
+            .unwrap_or_default();
+        (
+            names,
+            resolve_runtime_embedded_search_enabled(&runtime),
+            listing,
+        )
+    }
+
+    fn listing(explore_tools: &str) -> String {
+        format!(
+            "Available agent types for the Agent tool:\n- Explore: Read-only search agent for broad fan-out searches - when answering means sweeping many files, directories, or naming conventions and you only need the conclusion, not the file dumps. It reads excerpts rather than whole files, so it locates code; it doesn't review or audit it. Specify search breadth: \"medium\" for moderate exploration, \"very thorough\" for multiple locations and naming conventions. (Tools: {explore_tools})\n- general-purpose: General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. When you are searching for a keyword or file and are not confident that you will find the right match in the first few tries use this agent to perform the search for you. (Tools: *)\n\nWhen you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently."
+        )
+    }
+
+    /// R-T18-7. Expected values printed by the original (lanes/t5/embedded_search_off_probe.ts):
+    /// the fixture runtime as it is (`undefined`), and the capability resolved with
+    /// `embeddedSearchBranchEnabled: false` followed by the original's built-in registration.
+    #[test]
+    fn the_host_switch_offers_glob_and_grep_as_the_original_with_the_branch_off() {
+        let base = "Agent,AmendWorkflow,AskUserQuestion,Bash,CreateWorkflow,DeferredToolCall,Edit,EnterPlanMode,EvalWorkflowSnippet,ExitPlanMode,FillWorkflowHole,GetWorkflowRun,{GG}ListModels,ListSavedWorkflows,ListWorkflowRuns,Read,ReadSessionContext,ReplyToChannel,ResolveWorkflowQuestion,ResumeWorkflowRun,SaveWorkflow,SendMessage,Task,TaskOutput,TaskStop,TodoRead,TodoWrite,ToolSearch,WebFetch,WebSearch,Write";
+        let (names, enabled, got) = surface(None);
+        assert!(enabled);
+        assert_eq!(names.join(","), base.replace("{GG}", ""));
+        assert_eq!(got, listing("Read, Bash, WebFetch, WebSearch, TodoWrite"));
+        let (names, enabled, got) = surface(Some(false));
+        assert!(!enabled);
+        assert_eq!(names.join(","), base.replace("{GG}", "Glob,Grep,"));
+        assert_eq!(
+            got,
+            listing("Glob, Grep, Read, Bash, WebFetch, WebSearch, TodoWrite")
+        );
+    }
 }

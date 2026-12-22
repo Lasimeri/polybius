@@ -14,6 +14,8 @@ pub fn create_selection_state(selection: Option<TuiSelection>) -> Option<Selecti
     Some(SelectionState {
         selection,
         filter: String::new(),
+        input: None,
+        pending: None,
         selected_index,
     })
 }
@@ -28,8 +30,10 @@ mod tests {
             command: format!("/resume {id}"),
             disabled_reason: None,
             id: id.to_string(),
+            input: None,
             keywords: Vec::new(),
             meta: None,
+            pending: None,
             primary: id.to_string(),
             secondary: None,
         }

@@ -220,9 +220,14 @@ mod tests {
             text(&output),
             "<saved_workflows count=\"1\">\n<workflow name=\"a&quot;b\" scope=\"project\">\n  Does it.\n  When to use: Often.\n  arg n (number, required, default 3) \u{2014} how many\n  arg s (string)\n</workflow>\n<invalid path=\"x&lt;y.ts\">bad <meta></invalid>\n</saved_workflows>"
         );
+        // The original's row with its project directory mapped to this program's (R-ROOT-1).
         assert_eq!(
             text(&json!({ "workflows": [] })),
             "<saved_workflows count=\"0\">\nNo workflows are saved in this project yet. Saved definitions live in .zcode/workflows/.\n</saved_workflows>"
+                .replace(
+                    zc_contracts::tools::saved_workflow::ORIGINAL_SAVED_WORKFLOW_PROJECT_DIR,
+                    SAVED_WORKFLOW_PROJECT_DIR
+                )
         );
         assert_eq!(
             text(&json!({ "workflows": 1 })),

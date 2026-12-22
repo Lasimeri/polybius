@@ -1,20 +1,23 @@
-//! Port of `apps/zcode-cli/packages/tui/src/app-model.ts`: the TUI's message model (a message and
-//! its ordered transcript parts: text, thought, tool call) and the approval decisions.
+//! Port of `apps/zcode-cli/packages/tui/src/app-model.ts` (246 lines): the TUI's message model (a
+//! message and its ordered transcript parts: text, thought, tool call), the draft, the open
+//! selection, the approval prompt and what the sidebar shows.
 //!
-//! Ported so far: the transcript model (`Message`, `TranscriptPart` and its three part types,
-//! `ToolResultDisplay` with its lines and hunks, `TimelineMessage`), `TuiTextFormat`,
-//! `ApprovalDecision` and `approvalDecisions`, `QuestionPromptState`, `ApprovalPrompt`,
-//! `QueuedInput`, `ContextUsage`, `SelectionState` (the `/resume` menu's). The draft, the other
-//! selection states, the sidebar and network types follow with the screens that use them
-//! (lanes/t3/STATUS.md); `palette` is the theme of `zc-term` in the port.
+//! Differences: `ApprovalPrompt` answers through one `Resolver` in place of `cleanup`, `reject`
+//! and `resolve`, and holds the state of this program's plan review. `palette` (the original
+//! re-exports the theme's) is [`crate::theme`]'s.
 
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
+use zc_contracts::interfaces::mcp_port::McpServerStatus;
 use zc_contracts::interfaces::permission_port::{PermissionBrokerRequest, PermissionBrokerResult};
 use zc_contracts::interfaces::shared::JsRecord;
+use zc_contracts::model::index::ModelUsageSummary;
 use zc_contracts::tools::ask_user_question::{AskUserQuestionAnnotation, AskUserQuestionInput};
+use zc_contracts::tools::todo::TodoItem;
 use zc_rt::latch::Resolver;
+
+use crate::types::{TuiSelectionInput, TuiSelectionPending};
 
 /// The role of a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -301,18 +304,56 @@ pub struct ToolResultDisplayHunk {
     pub old_start: i64,
 }
 
+/// `ActiveSelectionPending` (`TuiSelectionPending & { command, itemId }`): the row whose command
+/// runs while the panel waits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveSelectionPending {
+    /// The row's texts.
+    pub pending: TuiSelectionPending,
+    /// The row's command.
+    pub command: String,
+    /// The row's id.
+    pub item_id: String,
+}
+
+/// `ActiveSelectionInput` (`TuiSelectionInput & { command, itemId, value }`): the open text field
+/// of a row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActiveSelectionInput {
+    /// The row's texts.
+    pub input: TuiSelectionInput,
+    /// The row's command.
+    pub command: String,
+    /// The row's id.
+    pub item_id: String,
+    /// What was typed.
+    pub value: String,
+}
+
 /// `SelectionState` (`TuiSelection & { filter, input?, pending?, selectedIndex }`): an open
 /// selection with the text typed to filter it and its selected row (an index into the filtered
-/// rows). `input` and `pending` are not ported: no item of the port asks for typed input or waits
-/// for a pending command (`crate::types`).
+/// rows).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SelectionState {
     /// The selection as the command handed it over.
     pub selection: crate::types::TuiSelection,
     /// The filter text.
     pub filter: String,
+    /// The open text field.
+    pub input: Option<ActiveSelectionInput>,
+    /// The row whose command runs.
+    pub pending: Option<ActiveSelectionPending>,
     /// The selected row among the filtered ones.
     pub selected_index: usize,
+}
+
+/// `SubmitValueOptions`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SubmitValueOptions {
+    /// The status after the submission was aborted.
+    pub abort_status: Option<String>,
+    /// The selection stays open while the command runs.
+    pub preserve_selection: Option<bool>,
 }
 
 /// A queued input.
@@ -636,6 +677,74 @@ pub type EffortCommandSelectionState = SlashSelectionState;
 pub type ModelCommandSelectionState = SlashSelectionState;
 /// `ModeCommandSelectionState`.
 pub type ModeCommandSelectionState = SlashSelectionState;
+
+/// `McpSidebarState`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct McpSidebarState {
+    /// Why the list could not be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// The list is being read.
+    pub loading: bool,
+    /// The servers by name.
+    pub servers: JsRecord<McpServerStatus>,
+}
+
+/// `SidebarState`: what the sidebar shows.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SidebarState {
+    /// `activeTurnId`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_turn_id: Option<String>,
+    /// `busy`.
+    pub busy: bool,
+    /// `cacheStats`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_stats: Option<CacheStats>,
+    /// `contextUsage`.
+    pub context_usage: ContextUsage,
+    /// `draft`.
+    pub draft: String,
+    /// `lastError`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
+    /// `lastEvent`.
+    pub last_event: String,
+    /// `messageCount`.
+    pub message_count: usize,
+    /// `mode`.
+    pub mode: String,
+    /// `mcpStatus`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_status: Option<McpSidebarState>,
+    /// `model`.
+    pub model: String,
+    /// `modifiedFiles`.
+    pub modified_files: Vec<ModifiedFileStat>,
+    /// `networkRequests`.
+    pub network_requests: Vec<NetworkRequest>,
+    /// `status`.
+    pub status: String,
+    /// `statusDetails`.
+    pub status_details: Vec<String>,
+    /// `thoughtLevel`.
+    pub thought_level: String,
+    /// `todos`.
+    pub todos: Vec<TodoItem>,
+    /// `traceId`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace_id: Option<String>,
+    /// `usage`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<ModelUsageSummary>,
+    /// `workspaceGitBranch`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_git_branch: Option<String>,
+    /// `workspaceDirectory`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_directory: Option<String>,
+}
 
 #[cfg(test)]
 mod tests {

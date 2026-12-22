@@ -67,7 +67,7 @@ pub struct DataRootDecisionStatus {
     pub reason: Option<String>,
     /// The base directory that sent the pending decision.
     pub base_dir: String,
-    /// The conflicting directory `{base}/.zcodium` for unowned / corrupt; `undefined` for
+    /// The conflicting directory `{base}/.polybius` for unowned / corrupt; `undefined` for
     /// absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conflicting_root: Option<String>,
@@ -250,7 +250,7 @@ mod tests {
                 "kind": "unowned",
                 "reason": "manifest-missing",
                 "baseDir": "/home/u",
-                "conflictingRoot": "/home/u/.zcodium"
+                "conflictingRoot": "/home/u/.polybius"
             },
             "candidates": [
                 {

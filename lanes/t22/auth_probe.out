@@ -1,0 +1,56 @@
+cipher	shape	{"prefix":"enc:v1:","lens":[16,22,11]}
+cipher	roundtrip	"hello é"
+cipher	plain passes	"plain"
+cipher	is encrypted	[true,false]
+cipher	sample	"enc:v1:kx5qHEGaKwZ0goIV.ip_PzZYJlfg3iLj9-kekEg.oJvbxnli0Is"
+cipher	bad format	{"error":"Credential decrypt failed: invalid ciphertext format"}
+cipher	bad iv	{"error":"Credential decrypt failed: invalid IV length"}
+cipher	bad tag	{"error":"Credential decrypt failed: invalid auth tag length"}
+cipher	mismatch	{"error":"Credential decrypt failed: key mismatch or corrupted ciphertext"}
+cipher	empty secret falls back	{"error":"Credential decrypt failed: key mismatch or corrupted ciphertext"}
+store	path baseDir	"/home/.polybius/v2/credentials.json"
+store	path env	"/home/.polybius/v2/credentials.json"
+store	path filePath	"/home/f.json"
+store	load missing file	null
+store	file keys	["k1","k2"]
+store	file mode	"600"
+store	dir mode	"755"
+store	file text shape	"{\n  \"k1\": \"E\",\n  \"k2\": \"E\"\n}\n"
+store	values encrypted	[true,true]
+store	load	"v1"
+store	loadMany	{"k1":"v1","k3":null}
+store	deleteIfValues	{"k1":false,"k2":true}
+store	deleteIfValues empty	{}
+store	deleteManyIfValue wrong	false
+store	deleteManyIfValue right	true
+store	after	{"k1":"v1","k2":null,"g":null,"a":null}
+store	deleteIfValue	[true,false]
+store	saveReplacing	{"r1":"z","r2":null}
+store	delete	null
+store	empty key	{"error":"Credential key must not be empty"}
+store	empty value	{"error":"Credential value must not be empty"}
+store	file after	[]
+store	plain value read	"plain"
+store	sync load	[null,null]
+store	corrupt	"Shared ZCode credentials are corrupt: <BASE>/corrupt.json. Backup: <BASE>/corrupt.json.corrupt-17eed55d881c0dd5fe0935a9.bak"
+store	corrupt files	["corrupt.json","corrupt.json.corrupt-17eed55d881c0dd5fe0935a9.bak"]
+store	non-string	"Shared ZCode credentials are corrupt: <BASE>/nonstr.json. Backup: <BASE>/nonstr.json.corrupt-015abd7f5cc57a2dd94b7590.bak"
+store	array	"Shared ZCode credentials are corrupt: <BASE>/arr.json. Backup: <BASE>/arr.json.corrupt-4f53cda18c2baa0c0354bb5f.bak"
+store	listener fired	1
+callback	url shape	"http://127.0.0.1:PORT/cb"
+callback	wrong path	[404,"text/plain; charset=utf-8","Authorization failed. You may close this window and return to the CLI."]
+callback	wrong state	[400,"text/plain; charset=utf-8","Authorization failed. You may close this window and return to the CLI."]
+callback	ok	[200,"text/plain; charset=utf-8","Authorization successful! You may close this window and return to the CLI."]
+callback	second	[200,"text/plain; charset=utf-8","Authorization successful! You may close this window and return to the CLI."]
+callback	result	{"code":"c1","url":"http://127.0.0.1/cb?state=st&code=c1&x=%20y"}
+callback	denied status	[400,"Authorization failed. You may close this window and return to the CLI."]
+callback	denied	["OAuth authorization was rejected by the authorization server: access_denied","MCP_OAUTH_CALLBACK_DENIED","access_denied","no"]
+callback	authCode	[200,"ac"]
+callback	missing code	[400,"OAuth callback is missing an authorization code."]
+browser	spawn spawn	["xdg-open",["http://127.0.0.1:1/x"],{"detached":true,"stdio":"ignore","windowsHide":true}]
+browser	linux spawn	{"command":"xdg-open","opened":true}
+browser	spawn error	["open",["http://127.0.0.1:1/x"],{"detached":true,"stdio":"ignore","windowsHide":true}]
+browser	darwin error	{"command":"open","opened":false,"reason":"ENOENT xdg"}
+browser	spawn silent	["cmd.exe",["/c","start","","http://127.0.0.1:1/x"],{"detached":true,"stdio":"ignore","windowsHide":true}]
+browser	win32 silent	{"command":"cmd.exe","opened":true}
+browser	linux throw	{"command":"xdg-open","opened":false,"reason":"spawn threw"}

@@ -407,11 +407,12 @@ fn run_turn_recorded(spec: TurnSpec, input: TurnInput) -> (TurnEnd, PartList) {
     // The built-in memory, on this worker thread before the first request: earlier turns of
     // other sessions that fit the prompt go in front of it as a meta user message (as the
     // context prefix is attached), and the prompt is stored.
+    let mut remembered = None;
     if memory.is_on()
         && input == TurnInput::Prompt
         && let Some(prompt) = last_user_text(&spec.messages)
     {
-        if let Some(block) = memory.context(&prompt, &session.session_id) {
+        if let Some(block) = memory.context(&prompt, &session.session_id, &cwd) {
             let at = spec.messages.len().saturating_sub(1);
             spec.messages
                 .insert(at, user_message(&Memory::reminder(&block)));
@@ -423,16 +424,22 @@ fn run_turn_recorded(spec: TurnSpec, input: TurnInput) -> (TurnEnd, PartList) {
                 },
             );
         }
-        memory.record(Role::User, &session.session_id, &cwd, &prompt);
+        remembered = Some(prompt);
     }
     let mut step_started = Instant::now();
     let mut record = PartList::new();
     // A saved session writes the turn as it happens (prompt or notice first).
-    let mut saver = Saver::new(&spec);
+    let mut saver = Saver::new(&spec, input);
+    if let Some(prompt) = remembered {
+        let (memory, cwd) = (memory.clone(), cwd.clone());
+        saver.hold(move |saver| {
+            memory.record(Role::User, &saver.session.session_id, &cwd, &prompt);
+        });
+    }
     saver.input(input, &spec.messages);
     let end = turn_loop(&spec, input, &mut step_started, &mut record, &mut saver);
     saver.end(&end);
-    if memory.is_on() {
+    if memory.is_on() && !saver.refused {
         record_trace(&memory, &session.session_id, &cwd, &record);
     }
     // What the reminder rules of later turns read: this input and what the turn committed (after
@@ -442,7 +449,10 @@ fn run_turn_recorded(spec: TurnSpec, input: TurnInput) -> (TurnEnd, PartList) {
         entries.push(input.history_entry());
     }
     entries.extend(record.reminder_entries());
-    session.extend_reminder_history(entries);
+    // A refused prompt left the conversation, so the rules never read it.
+    if !saver.refused {
+        session.extend_reminder_history(entries);
+    }
     // A failed write: one error notice (the conversation holds it until the reply ends).
     for text in saver.take_notices() {
         post(&spec, NetEvent::Notice { text, error: true });
@@ -544,17 +554,31 @@ struct Saver {
     finish: Option<(String, StepUsage)>,
     notice: Option<String>,
     title: Option<TitleAsk>,
+    /// (run 16) What a prompt's turn stores before its first request (the prompt, its memory
+    /// row, the first step's reminders), held until the context check lets the request go; a
+    /// prompt the guard refuses stores nothing, as the original stores nothing of a prompt a
+    /// hook refuses (lanes/t18/refused_prompt_probe.ts HOOK). `None`: writes go out at once.
+    held: Option<Vec<HeldWrite>>,
+    /// The guard refused the prompt: nothing of the turn is kept.
+    refused: bool,
+    /// How many agent listing deltas the session had before the turn.
+    listings: usize,
 }
 
+/// A write [`Saver::held`] keeps back.
+type HeldWrite = Box<dyn FnOnce(&mut Saver)>;
+
 impl Saver {
-    fn new(spec: &TurnSpec) -> Saver {
+    fn new(spec: &TurnSpec, input: TurnInput) -> Saver {
         let session = spec.tools.session().clone();
+        let holds = matches!(input, TurnInput::Prompt | TurnInput::CoordinatorInput);
         // The usage rows carry the offered tools' facts (R20 item 1); a prompt queued behind
         // this turn takes its id (R20 item 9).
         let recorder = session.store.as_ref().map(|store| {
             let mut recorder = store.begin_turn(&session.session_id);
             recorder.set_tool_metadata(spec.tools.offered_metadata());
             session.set_running_turn(recorder.turn_id());
+            spec.tools.name_turn(recorder.turn_id());
             recorder
         });
         let title = match session.titles.transport() {
@@ -571,11 +595,49 @@ impl Saver {
             recorder,
             model: spec.model.clone(),
             tool_names: spec.tools.names(),
+            listings: session.agent_listing().len(),
             session,
             open: None,
             finish: None,
             notice: None,
             title,
+            held: holds.then(Vec::new),
+            refused: false,
+        }
+    }
+
+    /// Runs `write` now, or once the held writes are released.
+    fn hold(&mut self, write: impl FnOnce(&mut Saver) + 'static) {
+        match self.held.as_mut() {
+            Some(held) => held.push(Box::new(write)),
+            None => write(self),
+        }
+    }
+
+    /// The first request goes out (or the turn ends without the guard): the held writes are
+    /// made, in their order.
+    fn release(&mut self) {
+        for write in self.held.take().unwrap_or_default() {
+            write(self);
+        }
+    }
+
+    /// The guard refused the prompt before its first request: the held writes are dropped,
+    /// nothing more of the turn is stored, and a queued prompt's ledger row is settled as taken
+    /// back by the user (the prompt goes to the input box).
+    fn refuse(&mut self) {
+        self.held = None;
+        self.refused = true;
+        self.recorder = None;
+        self.session.truncate_agent_listing(self.listings);
+        if let Some(ledger) = self.session.take_next_prompt()
+            && let Some(store) = &self.session.store
+        {
+            store.settle_queued_prompt(
+                &self.session.session_id,
+                &ledger,
+                crate::chat_store::QueuedPromptEnd::UserRemoved,
+            );
         }
     }
 
@@ -618,6 +680,10 @@ impl Saver {
         let Some(text) = last_user_text(messages) else {
             return;
         };
+        self.hold(move |saver| saver.write_input(input, text));
+    }
+
+    fn write_input(&mut self, input: TurnInput, text: String) {
         match input {
             // A queued prompt promotes its ledger row with its message (R20 item 9).
             TurnInput::Prompt | TurnInput::CoordinatorInput => {
@@ -728,6 +794,7 @@ impl Saver {
     /// The turn ended: a stopped turn keeps what streamed of its open part; a failed one keeps
     /// nothing of it (the original saves no part of a failed step).
     fn end(&mut self, end: &TurnEnd) {
+        self.release();
         let outcome = match end {
             TurnEnd::Complete => TurnOutcome::Completed,
             TurnEnd::Stopped => {
@@ -870,8 +937,9 @@ fn turn_loop(
             // only).
             if reminder.source == AGENT_LISTING_DELTA_SOURCE {
                 if let Some(delta) = spec.tools.session().agent_listing().last().cloned() {
-                    saver.write(|recorder, facts| {
-                        recorder.agent_listing(facts, &delta, &reminder.body)
+                    let body = reminder.body.clone();
+                    saver.hold(move |saver| {
+                        saver.write(|recorder, facts| recorder.agent_listing(facts, &delta, &body));
                     });
                 }
                 continue;
@@ -886,8 +954,9 @@ fn turn_loop(
                 }
                 continue;
             }
-            saver.write(|recorder, facts| {
-                recorder.reminder(facts, &reminder.source, &reminder.body)
+            let (source, body) = (reminder.source.clone(), reminder.body.clone());
+            saver.hold(move |saver| {
+                saver.write(|recorder, facts| recorder.reminder(facts, &source, &body));
             });
         }
         let mut request = turn_request(spec, input, record);
@@ -1546,16 +1615,26 @@ fn check_context(
         (decision, state.policy.auto_compact())
     };
     let (tokens, threshold) = match decision {
-        ContextDecision::Fine => return ContextCheck::Go,
+        ContextDecision::Fine => {
+            saver.release();
+            return ContextCheck::Go;
+        }
         ContextDecision::ContextFull { tokens, window } => {
             let text = context_full_text(tokens, window, setting);
-            // The saved turn fails with the guard's line on an assistant message of its own (a
-            // reopened session shows it), as a request the endpoint refused would.
-            saver.write(|recorder, facts| recorder.step_started(facts));
+            if saver.held.is_some() {
+                // The prompt was not sent and goes back into the input box: nothing of it is
+                // stored (run 16).
+                saver.refuse();
+            } else {
+                // The saved turn fails with the guard's line on an assistant message of its own
+                // (a reopened session shows it), as a request the endpoint refused would.
+                saver.write(|recorder, facts| recorder.step_started(facts));
+            }
             return context_full(spec, input, record, text);
         }
         ContextDecision::CompactDue { tokens, threshold } => (tokens, threshold),
     };
+    saver.release();
     let blocked = spec
         .tools
         .session()
@@ -1789,13 +1868,38 @@ fn step_max_output_tokens(spec: &TurnSpec, request: &[ModelMessage]) -> u64 {
     }
 }
 
+/// `normalizeOpenAiCompatibleSystemMessages` (adapters/src/model/system-message-compat.ts) over
+/// the screen's messages: more than one leading system message becomes one, the texts joined
+/// with nothing between them. Only a request goes through it; the history keeps them apart, so
+/// the token estimate rounds each one up by itself.
+pub fn merge_leading_system_messages(messages: Vec<ModelMessage>) -> Vec<ModelMessage> {
+    let mut leading = 0;
+    let mut merged = String::new();
+    for message in &messages {
+        let ModelMessage::System { content, .. } = message else {
+            break;
+        };
+        merged.push_str(content);
+        leading += 1;
+    }
+    if leading <= 1 {
+        return messages;
+    }
+    let mut out = vec![ModelMessage::System {
+        content: merged,
+        provider_options: None,
+    }];
+    out.extend(messages.into_iter().skip(leading));
+    out
+}
+
 /// The stream options of one request.
 pub fn stream_options(
     spec: &TurnSpec,
     model: Arc<dyn LanguageModel>,
     request: Vec<ModelMessage>,
 ) -> StreamTextOptions {
-    let mut options = StreamTextOptions::new(model, request);
+    let mut options = StreamTextOptions::new(model, merge_leading_system_messages(request));
     options.allow_system_in_messages = Some(true);
     let tools = spec.tools.tool_set();
     if !tools.is_empty() {
@@ -1822,6 +1926,7 @@ fn run_step(
     ids: &mut u64,
     saver: &mut Saver,
 ) -> StepEnd {
+    spec.tools.begin_request();
     // R-CFG-9: a configured idle limit ends a stalled stream with the original's text.
     let stalled = Arc::new(AtomicBool::new(false));
     let watched: SharedFetch = match spec.endpoint.network.idle_timeout_ms {

@@ -1090,7 +1090,7 @@ mod tests {
             return;
         };
         assert_eq!(expand_tilde("~"), home);
-        assert_eq!(expand_tilde("~/.zcodium/cli"), home.join(".zcodium/cli"));
+        assert_eq!(expand_tilde("~/.polybius/cli"), home.join(".polybius/cli"));
         assert_eq!(expand_tilde("~//x"), home.join("x"));
         assert_eq!(expand_tilde("~\\x"), home.join("x"));
         assert_eq!(expand_tilde("~other/x"), PathBuf::from("~other/x"));

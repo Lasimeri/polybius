@@ -3,20 +3,20 @@
 //! (`filter: <filter or -> | <help>`), then at most five rows of the filtered list (the window
 //! that follows the selected row), each `> ` or two spaces, the name, and right-aligned the
 //! detail cut to 55% of the content width; the empty text in place of the rows when none is left.
+//! While a row's text field is open, or its command runs, the box holds that row's texts instead.
 //!
 //! Differences: the React element tree is a [`SelectionPanelView`] (title, border colour, the
 //! box's fixed height, the text rows and the item rows with their palette colours); the screen
 //! draws it. `primaryColumnBudget` is the original's inline expression of `fitSelectionRow`,
 //! named here ([`primary_column_budget`]) so that the screen can reserve room in it.
-//!
-//! Not ported: the input and pending contents (`inputSelectionContent`,
-//! `pendingSelectionContent`; see `crate::app_selection_keyboard`).
 
 use zc_i18n::types::{TuiCopy, TuiSelectionFilterLineInput};
 
 use crate::app_approval_panel::ApprovalRowTone;
-use crate::app_model::SelectionState;
-use crate::app_selection_keyboard::{filter_selection_items, visible_selection_item_window};
+use crate::app_model::{ActiveSelectionInput, ActiveSelectionPending, SelectionState};
+use crate::app_selection_keyboard::{
+    filter_selection_items, selection_input_display_value, visible_selection_item_window,
+};
 use crate::app_terminal_width::{display_width, truncate_display};
 use crate::types::TuiSelectionItem;
 
@@ -53,8 +53,9 @@ pub struct FittedSelectionRow {
 /// One row inside the box.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SelectionPanelRow {
-    /// A text row: the prompt (`palette.text`), the helper line (`palette.muted`) or the empty
-    /// text (`palette.warning`). The original's text elements wrap by words.
+    /// A text row: the prompt (`palette.text`), the helper line (`palette.muted`), the empty
+    /// text (`palette.warning`), or a row of a text field or a running command. The original's
+    /// text elements wrap by words.
     Text {
         /// The palette colour.
         fg: ApprovalRowTone,
@@ -95,10 +96,83 @@ pub fn selection_panel(
     content_width: Option<usize>,
     copy: &TuiCopy,
 ) -> SelectionPanelView {
+    let row_content_width = normalize_selection_content_width(content_width);
+    let rows = if let Some(input) = &selection.input {
+        input_selection_content(input, row_content_width)
+    } else if let Some(pending) = &selection.pending {
+        pending_selection_content(pending)
+    } else {
+        selection_content(selection, copy, row_content_width)
+    };
+    SelectionPanelView {
+        title: selection.selection.title.clone(),
+        border: ApprovalRowTone::Accent,
+        height: CHOICE_PANEL_HEIGHT,
+        rows,
+    }
+}
+
+/// A text row, `None` for an absent or empty text.
+fn text_row(fg: ApprovalRowTone, text: Option<&str>) -> Option<SelectionPanelRow> {
+    let text = text.filter(|text| !text.is_empty())?.to_string();
+    Some(SelectionPanelRow::Text { fg, text })
+}
+
+/// `inputSelectionContent`: the field's texts around `> <value>`, which is cut to the width.
+fn input_selection_content(
+    active: &ActiveSelectionInput,
+    row_content_width: usize,
+) -> Vec<SelectionPanelRow> {
+    let line = format!("> {}", selection_input_display_value(active));
+    let input_color = if active.value.is_empty() {
+        ApprovalRowTone::Muted
+    } else {
+        ApprovalRowTone::Text
+    };
+    let field = SelectionPanelRow::Text {
+        fg: input_color,
+        text: truncate_display(&line, row_content_width),
+    };
+    let primary = SelectionPanelRow::Text {
+        fg: ApprovalRowTone::Accent,
+        text: active.input.primary.clone(),
+    };
+    [
+        Some(primary),
+        text_row(ApprovalRowTone::Muted, active.input.secondary.as_deref()),
+        Some(field),
+        text_row(ApprovalRowTone::Muted, active.input.help.as_deref()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// `pendingSelectionContent`.
+fn pending_selection_content(active: &ActiveSelectionPending) -> Vec<SelectionPanelRow> {
+    let primary = SelectionPanelRow::Text {
+        fg: ApprovalRowTone::Accent,
+        text: active.pending.primary.clone(),
+    };
+    [
+        Some(primary),
+        text_row(ApprovalRowTone::Muted, active.pending.secondary.as_deref()),
+        text_row(ApprovalRowTone::Muted, active.pending.help.as_deref()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// `selectionContent`: the prompt, the helper line, then the window of rows or the empty text.
+fn selection_content(
+    selection: &SelectionState,
+    copy: &TuiCopy,
+    row_content_width: usize,
+) -> Vec<SelectionPanelRow> {
     let visible = filter_selection_items(selection);
     let window =
         visible_selection_item_window(&visible, selection.selected_index, SELECTION_VISIBLE_COUNT);
-    let row_content_width = normalize_selection_content_width(content_width);
     let mut rows = vec![
         SelectionPanelRow::Text {
             fg: ApprovalRowTone::Text,
@@ -132,12 +206,46 @@ pub fn selection_panel(
                 }),
         );
     }
-    SelectionPanelView {
-        title: selection.selection.title.clone(),
-        border: ApprovalRowTone::Accent,
-        height: CHOICE_PANEL_HEIGHT,
-        rows,
+    rows
+}
+
+/// The text elements of a panel in drawing order, `[text, colour]`, as the probes write them.
+#[cfg(test)]
+pub(crate) fn panel_texts(view: &SelectionPanelView) -> Vec<serde_json::Value> {
+    use crate::theme::PaletteColor;
+    let hex = |tone: ApprovalRowTone| match tone {
+        ApprovalRowTone::Warning => PaletteColor::Warning.hex(),
+        ApprovalRowTone::Muted => PaletteColor::Muted.hex(),
+        ApprovalRowTone::Accent => PaletteColor::Accent.hex(),
+        ApprovalRowTone::Text => PaletteColor::Text.hex(),
+    };
+    let mut texts = Vec::new();
+    for row in &view.rows {
+        match row {
+            SelectionPanelRow::Text { fg, text } => texts.push(serde_json::json!([text, hex(*fg)])),
+            SelectionPanelRow::Item {
+                selected,
+                disabled,
+                fitted,
+                ..
+            } => {
+                let (mark, mark_tone, tone) = match (selected, disabled) {
+                    (true, _) => ("> ", ApprovalRowTone::Accent, ApprovalRowTone::Accent),
+                    (false, true) => ("  ", ApprovalRowTone::Muted, ApprovalRowTone::Muted),
+                    (false, false) => ("  ", ApprovalRowTone::Muted, ApprovalRowTone::Text),
+                };
+                texts.push(serde_json::json!([mark, hex(mark_tone)]));
+                texts.push(serde_json::json!([fitted.primary, hex(tone)]));
+                if !fitted.detail.is_empty() {
+                    texts.push(serde_json::json!([
+                        fitted.detail,
+                        hex(ApprovalRowTone::Muted)
+                    ]));
+                }
+            }
+        }
     }
+    texts
 }
 
 /// `selectionHelperText`: the help alone while the selection is not filterable (else the copy's
@@ -244,6 +352,8 @@ mod tests {
                 TuiSelectionItem {
                     command: format!("/resume {id}"),
                     disabled_reason: None,
+                    input: None,
+                    pending: None,
                     keywords: vec![directory.to_string(), title.to_string(), String::new()],
                     meta: Some("2026-12-02 12:00 | root".to_string()),
                     primary: title.to_string(),

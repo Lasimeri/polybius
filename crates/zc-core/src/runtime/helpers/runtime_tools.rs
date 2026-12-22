@@ -409,21 +409,30 @@ mod on_tooling {
         let deps_memory_root = deps.memory_root.clone();
 
         // `enqueueBackgroundTaskNotification: (n) => runtime.enqueueBackgroundTaskNotification(n)`.
-        // While the statement below is absent the executor gets no enqueue callback: a finished
-        // background task is not queued as a notification for the next turn.
-        let enqueue_background_task_notification: Option<EnqueueBackgroundTaskNotification> = None;
-        // WAITS ON: crate::runtime::methods::background_notifications::enqueue_background_task_notification
-        #[cfg(any())]
-        let enqueue_background_task_notification: Option<
-            EnqueueBackgroundTaskNotification,
-        > = {
+        // The executor's command and the method's input are two Rust names for the same
+        // TypeScript object: the fields are moved one to one. `originMeta` is one TypeScript
+        // type with two Rust ports (zc-contracts session events, zc-shared protocol v4) of the
+        // same wire shape; it crosses through its JSON form.
+        let enqueue_background_task_notification: Option<EnqueueBackgroundTaskNotification> = {
             let enqueue_runtime = Arc::clone(runtime);
-            Some(Arc::new(move |notification| {
-                crate::runtime::methods::background_notifications::enqueue_background_task_notification(
-                    &enqueue_runtime,
-                    notification,
-                );
-            }))
+            Some(Arc::new(
+                move |notification: crate::tool::executor::types::BackgroundTaskNotificationCommand| {
+                    crate::runtime::methods::background_notifications::enqueue_background_task_notification(
+                        &enqueue_runtime,
+                        crate::runtime::internal_methods::BackgroundTaskNotificationInput {
+                            origin_meta: notification.origin_meta.and_then(|meta| {
+                                serde_json::to_value(meta)
+                                    .and_then(serde_json::from_value)
+                                    .ok()
+                            }),
+                            task_id: notification.task_id,
+                            text: notification.text,
+                            tool_name: notification.tool_name,
+                            trace_context: notification.trace_context,
+                        },
+                    );
+                },
+            ))
         };
 
         let state = runtime.lock();
@@ -452,6 +461,12 @@ mod on_tooling {
                 runtime: Arc::clone(runtime),
             })),
             execution_port: deps.execution_port.clone(),
+            // R-T18-15: the host's lifecycle port, stated in the configuration.
+            bash_background_lifecycle: state
+                .config
+                .bash_background_lifecycle
+                .as_ref()
+                .map(|port| port.0.clone()),
             browser_control_port: if browser_use_enabled {
                 deps.browser_control_port.clone()
             } else {
@@ -474,6 +489,7 @@ mod on_tooling {
             model: None,
             embedded_search_backend: state.config.embedded_search_backend.clone(),
             native_search_enhancements_enabled: state.config.native_search_enhancements_enabled,
+            embedded_search_branch_enabled: state.config.embedded_search_branch_enabled,
             skill_port: deps.skill_port.clone(),
             subagent_port: state.subagent_port.clone(),
             coordinator_response_port: deps.coordinator_response_port.clone(),

@@ -15,13 +15,14 @@
 //! - Log calls go through the runtime's logger with the lock released.
 //! - `refreshOffPeakTurnAfterTakeover` is not ported (ruling R-T5-21).
 //!
-//! GATED AS ONE STATEMENT (ruling R-T10-12), each with its `WAITS ON` at the statement:
-//! - `compact::auto_compact_if_needed` (lane t5, `mod waiting`): absent, the outcome is
-//!   `Skipped` (no automatic compaction; the loop goes on).
-//! - `mcp::initialize_mcp`, `mcp::refresh_mcp_tools_if_changed` (lane t5): absent, no MCP tool
-//!   is registered or refreshed before the round.
-//! - `project_memory_dream::consume_pending_project_memory_update` (`mod waiting`): absent, no
-//!   memory update rides the request.
+//! Every call of the original's round is live (the gates of ruling R-T10-12 are all open):
+//! - `compact::auto_compact_if_needed` runs every round after micro compaction;
+//!   `RapidRefillBlocked` ends the turn with the rapid-refill error, `Compacted`
+//!   records the compaction.
+//! - `mcp::initialize_mcp` then `mcp::refresh_mcp_tools_if_changed` run in the MCP preparation
+//!   stage, before the turn's tools are read.
+//! - `project_memory_dream::consume_pending_project_memory_update` adds its one-shot attachment
+//!   to the request entries (unless the output token recovery is active).
 
 use std::sync::Arc;
 

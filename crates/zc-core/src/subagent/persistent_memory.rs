@@ -79,11 +79,42 @@ pub fn resolve_persistent_agent_memory_root(
         return join(&[input.storage_root, "agent-memory", &agent_key]);
     }
     let workspace = resolve_path(&[input.workspace_root]);
-    if input.scope == AgentMemoryScope::Project {
-        join(&[&workspace, ".zcode", "agent-memory", &agent_key])
+    // Ruling R-ROOT-1: the memory is kept under `.polybius/` (the original's is `.zcode/`; see
+    // [`original_persistent_agent_memory_root`]).
+    join(&[
+        &workspace,
+        zc_shared::project_names::PROJECT_DIR_NAME,
+        project_memory_dir(input.scope),
+        &agent_key,
+    ])
+}
+
+fn project_memory_dir(scope: AgentMemoryScope) -> &'static str {
+    if scope == AgentMemoryScope::Project {
+        "agent-memory"
     } else {
-        join(&[&workspace, ".zcode", "agent-memory-local", &agent_key])
+        "agent-memory-local"
     }
+}
+
+/// The original's memory root of a project or local scope (`.zcode/agent-memory...`), `None`
+/// for the user scope and when the workspace is the home directory (ruling R-ROOT-2).
+pub fn original_persistent_agent_memory_root(
+    input: ResolvePersistentAgentMemoryRootInput<'_>,
+) -> Option<String> {
+    if input.scope == AgentMemoryScope::User {
+        return None;
+    }
+    let workspace = resolve_path(&[input.workspace_root]);
+    if zc_shared::project_names::read_dir_names(std::path::Path::new(&workspace)).len() < 2 {
+        return None;
+    }
+    Some(join(&[
+        &workspace,
+        zc_shared::project_names::ORIGINAL_PROJECT_DIR_NAME,
+        project_memory_dir(input.scope),
+        &sanitize_persistent_agent_memory_key(input.agent_name),
+    ]))
 }
 
 fn is_persistent_agent_memory_enabled(memory: Option<&MemoryRuntimeConfig>) -> bool {
@@ -183,12 +214,22 @@ pub fn load_persistent_agent_memory(
     }
     let storage_root = input.memory?.storage_root.as_deref()?;
 
-    let root_dir = resolve_persistent_agent_memory_root(ResolvePersistentAgentMemoryRootInput {
+    let root_input = ResolvePersistentAgentMemoryRootInput {
         agent_name: &input.profile.name,
         scope,
         storage_root,
         workspace_root: input.workspace_root,
-    });
+    };
+    let root_dir = resolve_persistent_agent_memory_root(root_input);
+    // Ruling R-ROOT-3: a memory that exists only under the original's `.zcode/` is copied to
+    // this program's root before the root is created, so the agent keeps it and every write
+    // lands under `.polybius/`; the original's files are only read.
+    if let Some(original) = original_persistent_agent_memory_root(root_input) {
+        let _ = zc_shared::project_names::seed_dir_from_original(
+            std::path::Path::new(&root_dir),
+            std::path::Path::new(&original),
+        );
+    }
     ensure_memory_directory_exists(
         file_system_port.as_ref(),
         &root_dir,
@@ -266,13 +307,19 @@ mod tests {
             root(AgentMemoryScope::User),
             "/storage/agent-memory/reviewer-a-b"
         );
+        // The original's rows, with the project directory mapped to this program's (R-ROOT-1).
+        let ported = |row: &str| {
+            zc_shared::project_names::port_path(std::path::Path::new(row))
+                .display()
+                .to_string()
+        };
         assert_eq!(
             root(AgentMemoryScope::Project),
-            "/workspace/app/.zcode/agent-memory/reviewer-a-b"
+            ported("/workspace/app/.zcode/agent-memory/reviewer-a-b")
         );
         assert_eq!(
             root(AgentMemoryScope::Local),
-            "/workspace/app/.zcode/agent-memory-local/reviewer-a-b"
+            ported("/workspace/app/.zcode/agent-memory-local/reviewer-a-b")
         );
     }
 

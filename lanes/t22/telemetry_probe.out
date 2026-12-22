@@ -1,0 +1,20 @@
+started	c0	{"mcpId":"custom:d0d36117b947","mcpInstanceId":"inst-1"}
+started	c1	{"mcpId":"plugin:e9d9f1f939e8","mcpInstanceId":"inst-2"}
+started	c2	{"mcpId":"builtin:node_repl","mcpInstanceId":"inst-3"}
+started	c3	{"mcpId":"plugin:629e9c2bbaba","mcpInstanceId":"inst-4"}
+started	c4	{"mcpId":"plugin:45404c9e8afc","mcpInstanceId":"inst-5"}
+started	c5	{"mcpId":"plugin:2d345d9a7e4d","mcpInstanceId":"inst-6"}
+started	b1	{"mcpId":"builtin:z%2F%C3%A9:k","mcpInstanceId":"inst-7"}
+started	bad pid	null
+started	unknown	null
+list	after	[{"pid":102,"serverName":"node_repl","mcpSource":"builtin"},{"pid":103,"serverName":"plugin:node_repl:x y","mcpSource":"plugin","pluginName":"node_repl"},{"pid":104,"serverName":"plugin: :k","mcpSource":"plugin"},{"pid":105,"serverName":"plugin:","mcpSource":"plugin"},{"pid":200,"serverName":"plugin:z/\u00e9:k","mcpSource":"builtin","pluginName":"z/\u00e9"}]
+plugin	names	["a","x",null,null,"a"]
+event	{"arch":"x64","kind":"process_start","mcpId":"custom:d0d36117b947","mcpInstanceId":"inst-1","mcpIsolation":"workspace","mcpSource":"custom","occurredAt":1000,"platform":"linux"}
+event	{"arch":"x64","kind":"process_start","mcpId":"plugin:e9d9f1f939e8","mcpInstanceId":"inst-2","mcpIsolation":"workspace","mcpSource":"plugin","occurredAt":1000,"platform":"linux"}
+event	{"arch":"x64","kind":"process_start","mcpId":"builtin:node_repl","mcpInstanceId":"inst-3","mcpIsolation":"workspace","mcpSource":"builtin","occurredAt":1000,"platform":"linux"}
+event	{"arch":"x64","kind":"process_start","mcpId":"plugin:629e9c2bbaba","mcpInstanceId":"inst-4","mcpIsolation":"workspace","mcpSource":"plugin","occurredAt":1000,"platform":"linux"}
+event	{"arch":"x64","kind":"process_start","mcpId":"plugin:45404c9e8afc","mcpInstanceId":"inst-5","mcpIsolation":"workspace","mcpSource":"plugin","occurredAt":1000,"platform":"linux"}
+event	{"arch":"x64","kind":"process_start","mcpId":"plugin:2d345d9a7e4d","mcpInstanceId":"inst-6","mcpIsolation":"workspace","mcpSource":"plugin","occurredAt":1000,"platform":"linux"}
+event	{"arch":"x64","kind":"process_start","mcpId":"builtin:z%2F%C3%A9:k","mcpInstanceId":"inst-7","mcpIsolation":"session","mcpSource":"builtin","occurredAt":1000,"platform":"linux"}
+event	{"affectedSessionCount":1,"arch":"x64","exitCode":1,"kind":"process_crash","mcpId":"custom:d0d36117b947","mcpInstanceId":"inst-1","mcpIsolation":"workspace","mcpSource":"custom","occurredAt":61000,"platform":"linux","signal":null,"uptimeMs":60000}
+event	{"arch":"x64","configuredCount":3,"connectedCount":2,"failedCount":1,"kind":"session_startup","occurredAt":61000,"platform":"linux","processCount":2,"sessionId":"s1"}

@@ -1,0 +1,95 @@
+fixture	noise64.png	14186
+fixture	solid200x100.png	312
+fixture	noise200x100.png	68621
+fixture	grad300x150.jpg	26237
+fixture	grad48x24.gif	1770
+fixture	noise1200x600.png	2463245
+fixture	tiny.webp	16
+fixture	garbage.bin	19
+jpegdefault	q75	false	4082	1348
+jpegdefault	q90	false	4082	1724
+jpegdefault	q100	true	4082	4082
+prep	fits-original	noise64.png	image/png	2048	10000000	10000000	-	ok	original	image/png	64x64	false	false	64	64	14186	14186
+prep	png-within-over-budget	noise64.png	image/png	2048	8000	10000000	-	ok	jpeg-quality	image/jpeg	64x64	false	true	64	64	14186	6343
+call	png-within-over-budget	0	image/png	64x64	{"deflateLevel":9,"deflateStrategy":3}	14186
+call	png-within-over-budget	1	image/jpeg	64x64	{"quality":80}	6343
+prep	png-oversize-solid	solid200x100.png	image/png	100	10000000	10000000	-	ok	jpeg-quality	image/jpeg	100x50	true	true	200	100	312	772
+call	png-oversize-solid	0	image/jpeg	100x50	{"quality":80}	772
+prep	png-oversize-noise	noise200x100.png	image/png	100	10000000	10000000	-	ok	jpeg-quality	image/jpeg	100x50	true	true	200	100	68621	6006
+call	png-oversize-noise	0	image/jpeg	100x50	{"quality":80}	6006
+prep	png-oversize-noise-tight	noise200x100.png	image/png	100	3000	10000000	-	ok	jpeg-quality	image/jpeg	100x50	true	true	200	100	68621	2468
+call	png-oversize-noise-tight	0	image/jpeg	100x50	{"quality":80}	6006
+call	png-oversize-noise-tight	1	image/jpeg	100x50	{"quality":60}	3844
+call	png-oversize-noise-tight	2	image/jpeg	100x50	{"quality":40}	2468
+prep	jpeg-oversize	grad300x150.jpg	image/jpeg	100	10000000	10000000	-	ok	resized	image/jpeg	100x50	true	true	300	150	26237	4844
+call	jpeg-oversize	0	image/jpeg	100x50	-	4844
+prep	jpeg-within-tight	grad300x150.jpg	image/jpeg	2048	2500	10000000	-	ok	jpeg-quality	image/jpeg	300x150	false	true	300	150	26237	2497
+call	jpeg-within-tight	0	image/jpeg	300x150	{"quality":80}	4812
+call	jpeg-within-tight	1	image/jpeg	300x150	{"quality":60}	3977
+call	jpeg-within-tight	2	image/jpeg	300x150	{"quality":40}	3098
+call	jpeg-within-tight	3	image/jpeg	300x150	{"quality":20}	2497
+prep	gif-oversize	grad48x24.gif	image/gif	24	10000000	10000000	-	ok	resized	image/gif	24x12	true	true	48	24	1770	405
+call	gif-oversize	0	image/gif	24x12	-	405
+prep	gif-within-fits	grad48x24.gif	image/gif	2048	10000000	10000000	-	ok	original	image/gif	48x24	false	false	48	24	1770	1770
+prep	big-noise-fallback	noise1200x600.png	image/png	2048	9000	10000000	-	ok	jpeg-quality	image/jpeg	300x150	true	true	1200	600	2463245	7049
+call	big-noise-fallback	0	image/png	1200x600	{"deflateLevel":9,"deflateStrategy":3}	2463245
+call	big-noise-fallback	1	image/jpeg	1200x600	{"quality":80}	1004923
+call	big-noise-fallback	2	image/jpeg	1200x600	{"quality":60}	706836
+call	big-noise-fallback	3	image/jpeg	1200x600	{"quality":40}	520560
+call	big-noise-fallback	4	image/jpeg	1200x600	{"quality":20}	232401
+call	big-noise-fallback	5	image/jpeg	900x450	{"quality":80}	537343
+call	big-noise-fallback	6	image/jpeg	900x450	{"quality":60}	371095
+call	big-noise-fallback	7	image/jpeg	900x450	{"quality":40}	268417
+call	big-noise-fallback	8	image/jpeg	900x450	{"quality":20}	111611
+call	big-noise-fallback	9	image/jpeg	600x300	{"quality":80}	178483
+call	big-noise-fallback	10	image/jpeg	600x300	{"quality":60}	107165
+call	big-noise-fallback	11	image/jpeg	600x300	{"quality":40}	59400
+call	big-noise-fallback	12	image/jpeg	600x300	{"quality":20}	26232
+call	big-noise-fallback	13	image/jpeg	300x150	{"quality":80}	26763
+call	big-noise-fallback	14	image/jpeg	300x150	{"quality":60}	11132
+call	big-noise-fallback	15	image/jpeg	300x150	{"quality":40}	7049
+prep	too-large	noise64.png	image/png	2048	10	10000000	-	err	too_large	Unable to compress image (14186 bytes) within the requested model image budget
+call	too-large	0	image/png	64x64	{"deflateLevel":9,"deflateStrategy":3}	14186
+call	too-large	1	image/jpeg	64x64	{"quality":80}	6343
+call	too-large	2	image/jpeg	64x64	{"quality":60}	4650
+call	too-large	3	image/jpeg	64x64	{"quality":40}	3601
+call	too-large	4	image/jpeg	64x64	{"quality":20}	1947
+call	too-large	5	image/jpeg	48x48	{"quality":80}	3628
+call	too-large	6	image/jpeg	48x48	{"quality":60}	2708
+call	too-large	7	image/jpeg	48x48	{"quality":40}	2118
+call	too-large	8	image/jpeg	48x48	{"quality":20}	1237
+call	too-large	9	image/jpeg	32x32	{"quality":80}	1629
+call	too-large	10	image/jpeg	32x32	{"quality":60}	1221
+call	too-large	11	image/jpeg	32x32	{"quality":40}	950
+call	too-large	12	image/jpeg	32x32	{"quality":20}	759
+call	too-large	13	image/jpeg	16x16	{"quality":80}	763
+call	too-large	14	image/jpeg	16x16	{"quality":60}	675
+call	too-large	15	image/jpeg	16x16	{"quality":40}	641
+call	too-large	16	image/jpeg	16x16	{"quality":20}	620
+call	too-large	17	image/jpeg	64x64	{"quality":20}	1947
+call	too-large	18	image/jpeg	64x64	{"quality":20}	1947
+call	too-large	19	image/jpeg	64x64	{"quality":20}	1947
+call	too-large	20	image/jpeg	64x64	{"quality":20}	1947
+call	too-large	21	image/jpeg	64x64	{"quality":20}	1947
+call	too-large	22	image/jpeg	64x64	{"quality":20}	1947
+prep	tokens-tight	noise64.png	image/png	2048	10000000	10000000	1000	ok	jpeg-quality	image/jpeg	64x64	false	true	64	64	14186	4650
+call	tokens-tight	0	image/png	64x64	{"deflateLevel":9,"deflateStrategy":3}	14186
+call	tokens-tight	1	image/jpeg	64x64	{"quality":80}	6343
+call	tokens-tight	2	image/jpeg	64x64	{"quality":60}	4650
+prep	webp-fits	tiny.webp	image/webp	2048	10000000	10000000	-	ok	original	image/webp	-x-	false	false	-	-	16	16
+prep	webp-over	tiny.webp	image/webp	2048	5	10000000	-	err	unsupported	WebP image exceeds the model image budget and the current image adapter cannot transcode WebP
+prep	garbage	garbage.bin	image/png	2048	5	10000000	-	err	processing_failed	Unable to decode image data
+prep	empty	-	image/png	2048	5	10000000	-	err	empty	Image file is empty (0 bytes)
+prep	bad-dim	noise64.png	image/png	0	5	10000000	-	err	invalid_request	Image resize maxDimension must be a positive finite number
+resize	within	noise64.png	image/png	64	ok	image/png	64x64	64x64	false	same
+resize	png-down	solid200x100.png	image/png	50	ok	image/png	50x25	200x100	true	new
+call	png-down	0	image/png	50x25	-	122
+resize	jpeg-down	grad300x150.jpg	image/jpeg	100	ok	image/jpeg	100x50	300x150	true	new
+call	jpeg-down	0	image/jpeg	100x50	-	4844
+resize	png-as-jpeg	solid200x100.png	image/jpeg	40	ok	image/jpeg	40x20	200x100	true	new
+call	png-as-jpeg	0	image/jpeg	40x20	-	644
+resize	gif-down	grad48x24.gif	image/gif	10	ok	image/gif	10x5	48x24	true	new
+call	gif-down	0	image/gif	10x5	-	289
+resize	webp	tiny.webp	image/webp	1	ok	image/webp	-x-	-x-	false	same
+resize	bad-dim	noise64.png	image/png	0	err	-	Image resize maxDimension must be a positive finite number
+resize	garbage	garbage.bin	image/png	10	err	-	Could not find MIME for Buffer

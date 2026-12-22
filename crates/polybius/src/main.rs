@@ -7,6 +7,10 @@
 //! - `polybius __probe-chat <base-url> <model> <prompt>`: one streamed chat completion
 //!   (OpenAI chat-completions wire format) through `zc-net`'s client and SSE parser; prints
 //!   the text as it arrives, then time to first token, event count and total time.
+//! - `polybius -p PROMPT`: one prompt without a screen, the original's headless mode (`zc_cli`,
+//!   the port of its command line).
+//! - `polybius hooks trust ...`: the original's command that shows, grants and revokes the trust in
+//!   a project's hooks (`zc_cli` too).
 //! - `polybius chat`: the chat screen: the agent loop and tools of ZCodium over the
 //!   OpenAI chat-completions wire format (see `chat.rs`).
 //! - `polybius __demo-term`: a full-screen frame drawn with `zc-term` (see `demo_term.rs`).
@@ -24,6 +28,9 @@ use zc_rt::CancelToken;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if is_prompt_mode(&args) || args.first().is_some_and(|first| first == "hooks") {
+        return original_command_line(args);
+    }
     let outcome = match args.first().map(String::as_str) {
         Some("__probe-http") if args.len() == 2 => probe_http(&args[1]),
         Some("__probe-chat") if args.len() == 4 => probe_chat(&args[1], &args[2], &args[3]),
@@ -46,6 +53,31 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Whether the command line asks for the original's headless prompt mode: it starts with an
+/// option (no subcommand of this program does, except `--version` and `-v`) and one option
+/// before `--` is `--prompt` or a short group with `p`.
+fn is_prompt_mode(args: &[String]) -> bool {
+    args.first().is_some_and(|first| first.starts_with('-'))
+        && args.iter().take_while(|arg| *arg != "--").any(|arg| {
+            arg == "--prompt"
+                || arg.starts_with("--prompt=")
+                || (arg.starts_with('-') && !arg.starts_with("--") && arg.contains('p'))
+        })
+}
+
+/// The original's command line (`zc_cli`), with the bundled provider release.
+fn original_command_line(argv: Vec<String>) -> ExitCode {
+    let home =
+        zc_libs::fsx::home_dir().map_or_else(|| "/".to_string(), |home| home.display().to_string());
+    let status = zc_cli::main_::main_(zc_cli::main_::CliMainInput {
+        argv,
+        env: zc_shared::port_env::process_env(),
+        home,
+        bundled_release: polybius::chat_config::BUNDLED_BUILTIN_RELEASE.to_string(),
+    });
+    ExitCode::from(u8::try_from(status).unwrap_or(1))
 }
 
 /// One GET; prints what came back and how long each phase took.

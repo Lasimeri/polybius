@@ -13,7 +13,6 @@
 //!   (app/workflow_concurrency_governor.rs, app/script_workflow_runtime.rs,
 //!   app/dynamic_workflow_run_service.rs, app/dynamic_workflow_snippet_service.rs,
 //!   app/model_catalog_port.rs).
-//! - `contextSourcePort` when the options give none: no production context source adapter.
 //! - `offPeakPort`: docs/PORTING.md section 7.
 //!
 //! Not ported yet (original line ranges of `createZCodeApp`): 1 to 559 (imports, option
@@ -23,6 +22,9 @@
 use std::sync::Arc;
 
 use zc_adapters::config::config_factory::ConfigResult;
+use zc_adapters::context::index::{
+    NodeContextSourceAdapterOptions, create_node_context_source_adapter,
+};
 use zc_adapters::skills::index::{NodeSkillAdapterOptions, create_node_skill_adapter};
 use zc_adapters::skills::roots::SkillRootResolutionOptions;
 use zc_contracts::events::in_memory_session_event_store::create_in_memory_session_event_store;
@@ -199,9 +201,13 @@ pub fn assemble_agent_runtime_deps(input: &CreateAgentRuntimeInput) -> AgentRunt
         // docs/PORTING.md section 7: the off-peak port is an account feature, not ported.
         off_peak_port: None,
         topic_resource_port: None,
-        // WAITS ON: a production context source adapter (createNodeContextSourceAdapter,
-        // crates/zc-adapters/src/context); without one only an injected port is used.
-        context_source_port: options.context_source_port.clone(),
+        context_source_port: Some(options.context_source_port.clone().unwrap_or_else(|| {
+            Arc::new(create_node_context_source_adapter(
+                NodeContextSourceAdapterOptions {
+                    env: Some(options.env.clone()),
+                },
+            ))
+        })),
         event_sink: options.event_sink.clone(),
         logger: input.logger.clone(),
         trace_context: Some(input.trace_context.clone()),

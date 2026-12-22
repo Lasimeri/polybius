@@ -190,6 +190,47 @@ supports_structured_outputs, runtime_user_agent }`; `create_openai_compatible`;
 `openaiCompatible`, `<name>` and `camelCase(<name>)`; unknown keys of `<name>` / `camelCase(<name>)`
 are spread into the body at their JavaScript position (`util::JsObject` keeps `undefined` slots).
 
+### anthropic_provider.rs, anthropic_messages.rs, anthropic_prompt.rs, anthropic_stream.rs, anthropic_tools.rs (run 2)
+
+`AnthropicProviderSettings { base_url, api_key, auth_token, headers, fetch, name, generate_id,
+runtime_user_agent }`; `create_anthropic(settings) -> Result<AnthropicProvider, AiError>` (reads
+`ANTHROPIC_BASE_URL` / `ANTHROPIC_API_KEY`; `Err` = apiKey and authToken together) and
+`create_anthropic_with_env(settings, env)`; `AnthropicProvider::{headers, language_model, chat,
+messages}` (headers per call; a missing key is `AI_LoadAPIKeyError` at call time).
+`AnthropicMessagesLanguageModel` (`get_args(options, stream, user_betas) -> AnthropicArgs`,
+`provider_options_name`, `do_generate`, `do_stream`; provider `anthropic.messages`, POST
+`<base>/messages`, provider-utils 4.0.27 in the user agent). `do_stream` keeps the SDK's
+first-chunk check (an Anthropic `error` event first = `APICallError` 529/retryable for
+`overloaded_error`, else 500). Schemas: `anthropic_error_data_schema`,
+`anthropic_language_model_options_schema`, `anthropic_messages_response_schema`,
+`anthropic_messages_chunk_schema`. Helpers: `map_anthropic_stop_reason`,
+`convert_anthropic_messages_usage`, `sanitize_json_schema`, `get_model_capabilities`,
+`extract_citation_documents`, `create_citation_source`,
+`has_web_tool_20260209_without_code_execution`. Prompt: `convert_to_anthropic_messages_prompt`
+(ZCodium video patch included). Tools: `prepare_tools(PrepareToolsArgs)` (every provider tool id,
+betas), `CacheControlValidator`, `get_cache_control`, `ToolNameMapping`,
+`ANTHROPIC_PROVIDER_TOOL_NAMES`, provider tool argument schemas. Stream: `AnthropicMessagesStream`
+(`unshift` puts read-ahead parts back).
+
+### openai_provider.rs, openai_responses.rs, openai_responses_prompt.rs, openai_responses_stream.rs (run 2)
+
+`OpenAIProviderSettings { base_url, api_key, organization, project, headers, fetch, name,
+runtime_user_agent }`; `create_openai(settings) -> OpenAIProvider` (reads `OPENAI_BASE_URL` /
+`OPENAI_API_KEY`) and `create_openai_with_env`; `OpenAIProvider::{headers, responses,
+language_model}`. `OpenAIResponsesLanguageModel` (`get_args -> ResponsesArgs`, `do_generate`,
+`do_stream`; provider `<name>.responses`, POST `<base>/responses`, `stream: true` added to the
+sent body only, as the SDK does). Schemas: `openai_error_data_schema`,
+`openai_responses_options_schema`, `openai_responses_response_schema`,
+`openai_responses_chunk_schema` (with the SDK's `unknown_chunk` fallback). Helpers:
+`get_openai_model_capabilities`, `map_openai_response_finish_reason`,
+`convert_openai_responses_usage`, `prepare_responses_tools`. Input:
+`convert_to_openai_responses_input(prompt, &ResponsesInputOptions)`, `SystemMessageMode`. Stream:
+`OpenAIResponsesStream` (`finish` at the end of the body, the SDK's `flush`).
+
+Additive changes to existing items in run 2: `ApiCallError::response_body_value: Option<Value>`
+(the SDK puts the parsed response object into `responseBody` for a `response.error` of the
+responses API; printed in place of `response_body` when set) and `JsObject::remove` (`delete`).
+
 ### error.rs
 
 `AiError::{Cancelled, ApiCall, Retry, EmptyResponseBody, InvalidArgument, InvalidPrompt,
@@ -232,6 +273,16 @@ Message, Custom, Value}` with `name()` (`AI_APICallError`, ...), `message()` (SD
   `onStepFinish`, `onAbort`, `experimental_on*`), `experimental_transform`, `timeout`,
   telemetry, `Output.array/choice/json`, partial output and element streams, `textStream`,
   UI message streams, `smoothStream`, middleware, registries.
+- Anthropic (run 2): content blocks and replayed results of tools ZCodium never registers (code
+  execution, web fetch, tool search, advisor, MCP). The schemas do not list those blocks (such a
+  block fails validation) and an assistant prompt part replaying one gets the SDK's generic
+  "provider executed tool result ... is not supported" warning. `prepareTools` maps every
+  provider tool id; the web search tool the adapters use is ported end to end. The tool factories
+  (`anthropic.tools.*`) are values built by the adapters (`ToolKind::Provider`).
+- OpenAI (run 2): every model but `.responses`, `provider.tools`, the OpenAI provider tools in
+  `prepareResponsesTools` (skipped, as the SDK skips an unknown id) and their output items and
+  stream events (`unknown_chunk`, ignored), and the input branches that need such a tool
+  (shell, apply-patch, tool search, custom tools).
 - URL downloads of file and image parts (the SDK downloads URLs a model does not support;
   ZCodium only sends base64), so URLs pass through to the provider. Console output of the SDK
   (`console.warn` for system messages, `logWarnings`, default `onError`) is not printed;
@@ -279,7 +330,11 @@ Message, Custom, Value}` with `name()` (`AI_APICallError`, ...), `message()` (SD
 
 ## 7. Verification
 
-`ZC_LANE=m1 timeout 300 ./x test -p zc-aisdk`: 47 unit tests, 2 differential tests replaying 51
-probe cases (39 `streamText`, 12 `generateText`), 1 golden test (`ref/golden/req-001.json`, 17
-tools, body byte-identical after removing the 5 option-map keys), 5 socket tests (loopback
-`zc_net::server`, default `NetFetch`).
+`ZC_LANE=m1 timeout 300 ./x test -p zc-aisdk`: 57 unit tests; 2 differential tests replaying 51
+compat probe cases (39 `streamText`, 12 `generateText`); 2 replaying 32 Anthropic probe cases
+(`lanes/m1/probe_anthropic.mjs`: 25 stream, 7 generate); 2 replaying 24 OpenAI responses probe
+cases (`lanes/m1/probe_openai_responses.mjs`: 18 stream, 6 generate); 1 golden test
+(`ref/golden/req-001.json`, 17 tools, body byte-identical after removing the 5 option-map keys);
+5 socket tests (loopback `zc_net::server`, default `NetFetch`). The gates of both providers in
+`zc-adapters` `create_language_model` are proven by two tests against a scripted 127.0.0.1
+server (`model_execution.rs`).

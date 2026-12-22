@@ -4,42 +4,37 @@
 //! Off-peak execution is a Z.ai account feature (docs/PORTING.md section 7): no behaviour.
 //! `refreshOffPeakTurnAfterTakeover` keeps its control flow; since `getOffPeakExecution` always
 //! answers `None` in the port (off_peak/runtime.rs), it returns `false` after its first checks.
-//! `isOffPeakUserTakeover` is whole.
-//!
-//! WAITS ON: `AgentRuntime` (runtime/agent_runtime.rs, wrapped) and `create_turn_model`
-//! (methods/turn_model.rs, part 3, wrapped) for `refresh_off_peak_turn_after_takeover`, kept in
-//! place inside `#[cfg(any())]`.
+//! `isOffPeakUserTakeover` is whole. The turn loop does not call
+//! `refresh_off_peak_turn_after_takeover` (ruling R-T5-21, turn_loop.rs header).
 
 use crate::runtime::types::RuntimeError;
 
-#[cfg(any())]
 use crate::runtime::agent_runtime::AgentRuntime;
-#[cfg(any())]
 use crate::runtime::methods::turn_loop_state::RegularTurnLoopState;
-#[cfg(any())]
 use crate::runtime::methods::turn_model::create_turn_model;
-#[cfg(any())]
 use crate::runtime::off_peak::model_binding::get_off_peak_model_binding;
-#[cfg(any())]
 use crate::runtime::off_peak::runtime::get_off_peak_execution;
 
 /// A user take-over changes only the ownership; the main turn applies the new selection at a
-/// whole-request boundary, child turns do not call this hook.
-#[cfg(any())]
+/// whole-request boundary, child turns do not call this hook. `createTurnModel` throws in the
+/// original; its error is returned.
 pub fn refresh_off_peak_turn_after_takeover(
     runtime: &AgentRuntime,
     state: &mut RegularTurnLoopState,
-) -> bool {
+) -> Result<bool, RuntimeError> {
     let Some(off_peak_execution_id) = state.off_peak_execution_id.clone() else {
-        return false;
+        return Ok(false);
     };
     let Some(execution) = get_off_peak_execution(runtime) else {
-        return false;
+        return Ok(false);
     };
     if !execution.lifecycle.owned_by_user() || execution.execution_id != off_peak_execution_id {
-        return false;
+        return Ok(false);
     }
-    let model = create_turn_model(runtime);
+    let model = create_turn_model(
+        runtime,
+        crate::runtime::methods::turn_model::CreateTurnModelOptions::default(),
+    )?;
     if let Some(binding) = get_off_peak_model_binding(
         state
             .subagent_model_override
@@ -53,7 +48,7 @@ pub fn refresh_off_peak_turn_after_takeover(
     state.subagent_model_override = None;
     state.off_peak_task_id = None;
     state.off_peak_execution_id = None;
-    true
+    Ok(true)
 }
 
 /// `isOffPeakUserTakeover(error)`: the error's `code` is `"off_peak_user_takeover"`.

@@ -1,1 +1,449 @@
-//! Port of `apps/zcode-cli/packages/cli/src/bootstrap-loader.ts` (8 lines). Not yet ported.
+//! STAND-IN, not a port: to be replaced by create_app.rs
+//! (crates/zc-bootstrap/src/app/create_app.rs; ruling R-T23-2, lanes/t23/STATUS.md). This file
+//! ends as the port of `apps/zcode-cli/packages/cli/src/bootstrap-loader.ts` (8 lines: the CLI's
+//! access to the bootstrap module, a lazy `import("@zcode/bootstrap")`) and nothing more.
+//!
+//! In Rust the bootstrap crate is linked, so there is nothing to load lazily. This file holds
+//! instead the part of the bootstrap module the headless prompt path calls and that the
+//! bootstrap crate does not offer yet: [`create_zcode_app`], the assembly `createZCodeApp`
+//! (bootstrap/src/app/create-app.ts) performs for a CLI prompt, built from the ported pieces
+//! (configuration, `resolve_app_runtime_config`, the model adapter behind the provider model
+//! runtime, `assemble_agent_runtime_deps`, the input facade, the SQLite session store and the
+//! resume boundary).
+//!
+//! DEVIATION (to move into crates/zc-bootstrap/src/app/create_app.rs, which is another lane's
+//! file; lanes/t23/REQUESTS.md): the app object here covers what `prompt-command.ts` uses
+//! (`runtime`, `sessionId`, `traceId`, `submitPrompt`, `close`). Not assembled, each the
+//! runtime's default as on the chat screen's runtime path: plugins and plugin hooks, MCP
+//! servers, bundled skills, workspace hook trust admission, subagent profiles, the workflow
+//! bridges, image and PDF ports, the session mailbox, logging to
+//! file.
+
+use std::sync::Arc;
+
+use zc_adapters::config::config_factory::{ConfigFactoryOptions, create_config};
+use zc_adapters::config::file_config_adapter::resolve_path;
+use zc_adapters::exec::NodeExecutionAdapterOptions;
+use zc_adapters::exec::bash_shell_provider::{
+    EffectiveBashShellResolveOptions, resolve_effective_bash_shell_selection,
+};
+use zc_adapters::exec::node_execution_adapter::create_node_execution_adapter;
+use zc_adapters::fs::index::{NodeFileSystemAdapter, NodeFileSystemAdapterOptions};
+use zc_adapters::http::index::{
+    NodeHttpClientAdapterOptions, create_node_web_fetch_http_client_adapter,
+};
+use zc_adapters::storage::index::{NodeToolArtifactStoreOptions, create_node_tool_artifact_store};
+use zc_bootstrap::app::create_app::{CreateAgentRuntimeInput, assemble_agent_runtime_deps};
+use zc_bootstrap::app::input_facade::{CreateInputFacadeDeps, InputFacade, create_input_facade};
+use zc_bootstrap::app::paths::get_cli_storage_root;
+use zc_bootstrap::app::process_provider_registry_runtime::ProcessProviderRegistryRuntime;
+use zc_bootstrap::app::provider_registry_model_runtime::{
+    ApiProviderModelRuntime, ApiProviderModelRuntimeOptions,
+};
+use zc_bootstrap::app::runtime_config::{ResolveAppRuntimeConfigInput, resolve_app_runtime_config};
+use zc_bootstrap::app::session_facade::{
+    CreateSessionFacadeDeps, SessionFacade, create_session_facade,
+};
+use zc_bootstrap::app::session_store::{open_startup_session_store, read_session_model_selection};
+use zc_bootstrap::app::types::{
+    ModelSelectionMode, PrepareUserExecutionBoundary, ZCodeAppOptions, ZCodeAppRuntimeConfigInput,
+};
+use zc_bootstrap::builtin_prompt_command::{
+    ResolveZCodeBuiltinPromptCommandOptions, resolve_zcode_builtin_prompt_command,
+};
+use zc_bootstrap::model_config::{
+    RuntimeExecutionConfigOptions, create_runtime_ai_sdk_model_execution_config,
+};
+use zc_bootstrap::model_factory::{CreateModelAdapterOptions, create_model_adapter};
+use zc_bootstrap::runtime_platform_headers::RuntimePlatformFacts;
+use zc_contracts::interfaces::permission_port::PermissionBrokerPort;
+use zc_contracts::interfaces::session_store_port::SessionStorePort;
+use zc_contracts::interfaces::shared::create_session_id;
+use zc_contracts::interfaces::tool_artifact_store_port::ToolArtifactStorePort;
+use zc_contracts::logging::logger::{LogContext, Logger};
+use zc_contracts::tracing::tracer::{CreateRootTraceContextOptions, create_root_trace_context};
+use zc_core::permission::service::{PermissionConfig, PermissionService};
+use zc_core::runtime::agent_runtime::AgentRuntime;
+use zc_core::runtime::internal_methods::{AgentRuntimeCoreMethods, ShellSelectionArg};
+use zc_core::runtime::types::{ModelStreamingMode, ResumeSessionOptions};
+use zc_shared::runtime_env::EnvRecord;
+
+/// `mapSessionEvent` of the bootstrap module.
+pub fn map_session_event() -> crate::headless_workflow::MapSessionEvent {
+    Arc::new(|event| {
+        zc_bootstrap::zcode_protocol::session_mapper::map_session_event(event, None, None)
+    })
+}
+
+/// A logger that keeps nothing (the original logs to its log file; not ported here).
+struct QuietLogger;
+
+impl Logger for QuietLogger {
+    fn debug(&self, _message: &str, _context: Option<&LogContext>) {}
+    fn info(&self, _message: &str, _context: Option<&LogContext>) {}
+    fn warn(&self, _message: &str, _context: Option<&LogContext>) {}
+    fn error(
+        &self,
+        _message: &str,
+        _error: Option<&(dyn std::error::Error + 'static)>,
+        _context: Option<&LogContext>,
+    ) {
+    }
+    fn child(&self, _context: &LogContext) -> Arc<dyn Logger> {
+        Arc::new(QuietLogger)
+    }
+}
+
+/// What [`create_zcode_app`] takes (the fields of `ZCodeAppOptions` the CLI sets).
+pub struct CreateZCodeAppInput<'a> {
+    /// `env`.
+    pub env: &'a EnvRecord,
+    /// The home directory (`os.homedir()`).
+    pub home: &'a str,
+    /// `permissionBroker`.
+    pub permission_broker: Arc<dyn PermissionBrokerPort>,
+    /// The process provider registry (`providerRegistry`, `configuredDefaultModelSelection`).
+    pub provider_registry: &'a ProcessProviderRegistryRuntime,
+    /// `resume`.
+    pub resume: bool,
+    /// `runtimeConfig`.
+    pub runtime_config: ZCodeAppRuntimeConfigInput,
+    /// `sessionId`.
+    pub session_id: Option<String>,
+    /// `version`.
+    pub version: String,
+}
+
+/// The app object the headless path uses.
+pub struct ZCodeApp {
+    /// `runtime`.
+    pub runtime: Arc<AgentRuntime>,
+    /// `sessionId`.
+    pub session_id: String,
+    /// `traceId`.
+    pub trace_id: String,
+    facade: Arc<InputFacade>,
+    session: Arc<SessionFacade>,
+    model_runtime: ApiProviderModelRuntime,
+}
+
+impl ZCodeApp {
+    /// The input facade (`submitPrompt`).
+    pub fn facade(&self) -> &Arc<InputFacade> {
+        &self.facade
+    }
+
+    /// The session facade (the goal, the mode, the locale, ...).
+    pub fn session(&self) -> &Arc<SessionFacade> {
+        &self.session
+    }
+
+    /// `close()`: closes the session with its store and disposes the model runtime (the runtime
+    /// itself is released with its last reference).
+    pub fn close(&self) {
+        self.session.close();
+        self.model_runtime.dispose();
+    }
+}
+
+/// `createZCodeApp(options)` for the headless prompt path (see the module text).
+pub fn create_zcode_app(input: CreateZCodeAppInput<'_>) -> Result<ZCodeApp, String> {
+    let working_directory = input
+        .runtime_config
+        .working_directory
+        .clone()
+        .ok_or_else(|| "runtimeConfig.workingDirectory is required".to_string())?;
+    let session_id = input
+        .session_id
+        .clone()
+        .unwrap_or_else(|| create_session_id(None));
+    let trace_context = create_root_trace_context(CreateRootTraceContextOptions {
+        session_id: Some(session_id.clone()),
+        ..CreateRootTraceContextOptions::default()
+    });
+    let env_pairs: Vec<(String, String)> = input
+        .env
+        .iter()
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect();
+    let config_result = Arc::new(create_config(&ConfigFactoryOptions {
+        skip_user_config: false,
+        working_directory: Some(working_directory.clone()),
+        env: env_pairs,
+        home: input.home.to_string(),
+        ..ConfigFactoryOptions::default()
+    }));
+    let session_store = Arc::new(open_startup_session_store(&config_result, input.home)?);
+    let store_port: Arc<dyn SessionStorePort> = session_store.clone();
+    let registry = input.provider_registry.runtime.registry_service.clone();
+    let options = ZCodeAppOptions {
+        model_selection_mode: Some(ModelSelectionMode::CliDefault),
+        additional_directories: None,
+        session_id: Some(session_id.clone()),
+        resume: Some(input.resume),
+        version: Some(input.version.clone()),
+        trace_context: Some(trace_context.clone()),
+        runtime_config: Some(input.runtime_config.clone()),
+        source_title: None,
+        event_store: None,
+        session_store: Some(store_port.clone()),
+        session_mailbox_port: None,
+        input_history_store: None,
+        provider_registry: registry,
+        resolve_effective_model_selection: None,
+        configured_default_model_selection: input
+            .provider_registry
+            .configured_default_model_selection
+            .clone(),
+        model_io_full_retention_enabled: None,
+        provider_endpoint_routing_port: None,
+        provider_runtime_headers_port: None,
+        official_plugin_roots: None,
+        plugin_storage_root: None,
+        execution_port: None,
+        browser_control_port: None,
+        file_system_port: None,
+        http_client_port: None,
+        image_processor_port: None,
+        pdf_document_port: None,
+        artifact_store: None,
+        context_source_port: None,
+        include_visualize: None,
+        skill_port: None,
+        mcp_port: None,
+        permission_broker: Some(input.permission_broker.clone()),
+        event_sink: None,
+        env: input.env.clone(),
+        platform: None,
+        project_config_path: None,
+        skip_user_config: Some(false),
+        user_config_path: None,
+        ui_detected_locale: None,
+        automation_port: None,
+        topic_resource_port: None,
+        workspace_hook_trust_enabled: None,
+    };
+    let storage_root = resolve_path(&config_result.config.storage.dir, input.home);
+    let cli_storage_root = get_cli_storage_root(&storage_root);
+    let resolved = resolve_app_runtime_config(ResolveAppRuntimeConfigInput {
+        cli_storage_root: cli_storage_root.clone(),
+        config_result: &config_result,
+        options: &options,
+        persisted_mode: None,
+        built_in_mcp_servers: None,
+        built_in_subagent_model_selection_overrides: None,
+        plugin_hooks: None,
+        plugin_mcp_servers: None,
+        plugin_runtime_features: None,
+        subagent_output_root_dir: format!("{cli_storage_root}/agents"),
+        subagent_profiles: None,
+        storage_root: Some(storage_root.clone()),
+        working_directory: working_directory.clone(),
+        workspace_identity: None,
+    })
+    .map_err(|error| error.to_string())?;
+    let mut runtime_config = resolved.runtime_config;
+    runtime_config.model_streaming = Some(ModelStreamingMode::On);
+    // `customCommandPromptResolver` (original lines 807 to 817): the built-in prompt commands.
+    // The custom commands (lines 818 to 826) follow with custom_command_prompt.rs.
+    let prompt_commands = ResolveZCodeBuiltinPromptCommandOptions {
+        dynamic_workflow_enabled: runtime_config.dynamic_workflow_enabled,
+        working_directory: working_directory.clone(),
+    };
+    let execution_config = create_runtime_ai_sdk_model_execution_config(
+        input.env,
+        &RuntimeExecutionConfigOptions {
+            app_version: Some(input.version.clone()),
+            endpoint_routing_port: None,
+            network: None,
+            source_title: None,
+            argv: Vec::new(),
+            platform: RuntimePlatformFacts::current(),
+            // `Intl.DateTimeFormat().resolvedOptions()`: see locale.rs for the language.
+            locale: Some(crate::locale::INTL_LOCALE.to_string()),
+            time_zone: Some(zc_libs::tz::Tz::local().name().to_string()),
+        },
+    )
+    .map_err(|error| error.to_string())?;
+    let adapter = create_model_adapter(CreateModelAdapterOptions {
+        env: Some(input.env.clone()),
+        logger: None,
+        model_io_dir: None,
+        model_io_full_retention_enabled: None,
+        stream_idle_timeout_ms: Some(config_result.config.model_stream.idle_timeout_ms as f64),
+        status_sink: None,
+        execution_config,
+    });
+    let model_runtime = ApiProviderModelRuntime::new(ApiProviderModelRuntimeOptions {
+        registry: options.provider_registry.clone(),
+        model_adapter: Arc::new(adapter),
+    });
+    model_runtime.start();
+    let execution_port = create_node_execution_adapter(NodeExecutionAdapterOptions {
+        output_root_dir: Some(format!("{storage_root}/cli/exec")),
+        process_env: Some(input.env.clone()),
+        ..NodeExecutionAdapterOptions::default()
+    });
+    let artifact_store: Arc<dyn ToolArtifactStorePort> = Arc::new(create_node_tool_artifact_store(
+        &NodeToolArtifactStoreOptions {
+            image_cache_root_dir: format!("{storage_root}/cli/image-cache"),
+            pdf_cache_root_dir: Some(format!("{storage_root}/cli/pdf-cache")),
+            root_dir: format!("{storage_root}/cli/artifacts"),
+            video_cache_root_dir: format!("{storage_root}/cli/video-cache"),
+        },
+    ));
+    let permission = &config_result.config.permission;
+    let permission_service = Arc::new(PermissionService::new(PermissionConfig {
+        allowed_tools: permission.allowed_tools.iter().cloned().collect(),
+        disallowed_tools: permission.disallowed_tools.iter().cloned().collect(),
+        auto_approve_high_risk: permission.auto_approve_high_risk,
+        allow_medium_risk_in_auto_mode: permission.allow_medium_risk_in_auto,
+    }));
+    let resume_store = store_port.clone();
+    let resume_registry = options.provider_registry.clone();
+    let runtime_input = CreateAgentRuntimeInput {
+        session_id: session_id.clone(),
+        runtime_config,
+        options,
+        config_result,
+        session_store: Some(store_port),
+        session_mailbox_port: None,
+        logger: None,
+        execution_port: Some(execution_port),
+        workspace_hook_admission: None,
+        workspace_hook_snapshot: None,
+        file_system_port: Some(Arc::new(NodeFileSystemAdapter::new(
+            NodeFileSystemAdapterOptions::default(),
+        ))),
+        http_client_port: Some(create_node_web_fetch_http_client_adapter(
+            NodeHttpClientAdapterOptions {
+                env: Some(input.env.clone()),
+                ..NodeHttpClientAdapterOptions::default()
+            },
+        )),
+        image_processor_port: None,
+        pdf_document_port: None,
+        artifact_store: Some(artifact_store.clone()),
+        mcp_port: None,
+        model_factory: model_runtime.model_factory(),
+        model_io_dir: None,
+        permission_service: Some(permission_service),
+        app_version: Some(input.version.clone()),
+        trace_context: trace_context.clone(),
+        home_directory: Some(input.home.to_string()),
+        extra_resolved_skill_roots: Vec::new(),
+        disabled_skill_paths: Vec::new(),
+    };
+    let deps = assemble_agent_runtime_deps(&runtime_input);
+    let runtime = AgentRuntime::new(
+        runtime_input.session_id.clone(),
+        runtime_input.runtime_config.clone(),
+        deps,
+    )
+    .map_err(|error| error.to_string())?;
+    // create-app.ts `prepareUserExecutionBoundary` -> `prepareResume`: a resumed session's
+    // conversation is read from the store once, before the first user execution.
+    let resume_pending = Arc::new(std::sync::atomic::AtomicBool::new(input.resume));
+    let resume_runtime = Arc::downgrade(&runtime);
+    let boundary_trace = trace_context.clone();
+    let mode_override = input.runtime_config.mode;
+    let resume_session_id = session_id.clone();
+    let shell_env = input.env.clone();
+    let prepare: PrepareUserExecutionBoundary = Arc::new(move |options| {
+        let Some(runtime) = resume_runtime.upgrade() else {
+            return Ok(());
+        };
+        // `initializeSessionShellEnvironment`: the Bash shell is settled once, before the resume
+        // and the context, so that the shell the model is told is the one Bash runs.
+        let env = shell_env.clone();
+        runtime.initialize_session_shell_environment_if_needed(ShellSelectionArg::Lazy(
+            Box::new(move || {
+                resolve_effective_bash_shell_selection(&EffectiveBashShellResolveOptions {
+                    env: &env,
+                    platform: &RuntimePlatformFacts::current().platform,
+                    exists: None,
+                    override_: None,
+                })
+                .selection
+            }),
+        ))?;
+        if !resume_pending.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(());
+        }
+        let trace = options
+            .and_then(|options| options.trace_context.clone())
+            .unwrap_or_else(|| boundary_trace.clone());
+        // `restorePersistedModelSelection`: a resumed runtime starts without a model; the
+        // session's own last choice is bound when the registry still knows it. A choice that
+        // cannot be read counts as none.
+        let selection = read_session_model_selection(resume_store.as_ref(), &resume_session_id)
+            .unwrap_or_default()
+            .filter(|selection| resume_registry.validate_selection(selection).is_ok());
+        runtime.set_session_model_selection(selection);
+        runtime.resume_from_store(Some(ResumeSessionOptions {
+            abort_signal: options.and_then(|options| options.abort_signal.clone()),
+            mode_override,
+            trace_context: Some(trace.clone()),
+            ..ResumeSessionOptions::default()
+        }))?;
+        runtime.activate_paused_target_after_resume(&trace)?;
+        resume_pending.store(false, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    });
+    let owned_store = session_store.clone();
+    let session = create_session_facade(CreateSessionFacadeDeps {
+        cli_default_selection: None,
+        close_dynamic_workflow_runs: None,
+        close_node_repl_browser_broker: None,
+        close_session_store: Some(Arc::new(move || {
+            owned_store.close().map_err(|error| error.to_string())
+        })),
+        config_result: runtime_input.config_result.clone(),
+        configured_mcp_servers: std::collections::BTreeMap::new(),
+        configured_default_model_selection: runtime_input
+            .options
+            .configured_default_model_selection
+            .clone(),
+        execution_port: None,
+        home: input.home.to_string(),
+        local_setting_store: None,
+        logger: Arc::new(QuietLogger),
+        mcp_port: None,
+        owns_execution_port: false,
+        owns_mcp_port: false,
+        prepare_user_execution_boundary: prepare.clone(),
+        prepare_resume: prepare.clone(),
+        project_id: AgentRuntimeCoreMethods::get_project_id(&*runtime),
+        provider_registry: runtime_input.options.provider_registry.clone(),
+        resolve_ui_locale: Arc::new(|locale| {
+            let name = serde_json::to_value(locale).unwrap_or_default();
+            zc_i18n::locale::resolve_locale(name.as_str(), Some(crate::locale::INTL_LOCALE))
+        }),
+        runtime: runtime.clone(),
+        session_id: session_id.clone(),
+        session_store: session_store.clone(),
+        trace_context: trace_context.clone(),
+        working_directory: working_directory.clone(),
+    });
+    let facade = create_input_facade(CreateInputFacadeDeps {
+        cli_default_selection: None,
+        artifact_store: Some(artifact_store),
+        custom_command_prompt_resolver: Some(Arc::new(move |text, _| {
+            Ok(resolve_zcode_builtin_prompt_command(text, &prompt_commands))
+        })),
+        input_history_store: None,
+        logger: Arc::new(QuietLogger),
+        prepare_user_execution_boundary: prepare,
+        runtime: runtime.clone(),
+        session_id: session_id.clone(),
+        trace_context: trace_context.clone(),
+    });
+    Ok(ZCodeApp {
+        runtime,
+        session_id,
+        trace_id: trace_context.trace_id,
+        facade: Arc::new(facade),
+        session: Arc::new(session),
+        model_runtime,
+    })
+}

@@ -26,6 +26,11 @@
 //!   call) and the runtime's `ToolCall` (executor, ledger); `providerExecuted` is carried back
 //!   from the model's call where the original's spread keeps it.
 //! - `abortController.abort()` cancels with the default AbortError message.
+//! - The original's calls run up to their scheduled events one after the other: in every recorded
+//!   stream with two or three calls (lanes/t23/order_probe_original.out) the scheduled event of a
+//!   call stands before the next call is even accepted. Here each accepted call carries a latch
+//!   that is set once its scheduled events are out, or when it ends without them, and the next
+//!   call waits for it ahead of its pending part. The tools themselves run side by side.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -45,7 +50,7 @@ use zc_contracts::tools::contract::ToolSideEffectScope;
 use zc_contracts::tools::tool_search::ToolSearchExecutionContext;
 use zc_contracts::tracing::tracer::TraceContext;
 use zc_rt::cancel::{CancelGuard, CancelToken};
-use zc_rt::{CancelReason, Clock, SystemClock};
+use zc_rt::{CancelReason, Clock, Latch, SystemClock};
 
 use crate::agent::message_history::{
     MessageModelIdentity, RuntimeMessageEntry, ToolCallInput, create_runtime_assistant_entry,
@@ -281,6 +286,18 @@ struct CoordinatorState {
     discarded_reasoning_bytes: usize,
     discarded_text_bytes: usize,
     abort_guard: Option<CancelGuard>,
+    /// The latch of the call accepted last (port only): the next call waits for it.
+    last_scheduled: Option<Latch>,
+}
+
+/// A call's own latch: set when this is dropped, on every way out of the call (its scheduled
+/// events are out, an error, an abort, the runtime gone, a panic).
+struct ScheduledLatch(Latch);
+
+impl Drop for ScheduledLatch {
+    fn drop(&mut self) {
+        self.0.set();
+    }
 }
 
 impl CoordinatorState {
@@ -434,14 +451,16 @@ impl StreamingToolCoordinator {
             return;
         }
         let id = normalized_tool_call.id.to_string();
-        let slot = {
+        let (slot, previous, scheduled) = {
             let mut coordinator = lock(&self.inner.state);
             if coordinator.handle(&id).is_some() {
                 return;
             }
             let slot = HandleSlot::new();
             coordinator.handles.push((id.clone(), Arc::clone(&slot)));
-            slot
+            let own = Latch::new();
+            let previous = coordinator.last_scheduled.replace(own.clone());
+            (slot, previous, ScheduledLatch(own))
         };
         // The model admission is already deduplicated; a read-only tool may persist first,
         // so the index must come from every local declaration.
@@ -449,6 +468,8 @@ impl StreamingToolCoordinator {
         let inner = Arc::clone(&self.inner);
         let tool_name = normalized_tool_call.name.clone();
         std::thread::spawn(move || {
+            // Owned by the thread from its first line, so that every way out sets it.
+            let scheduled = scheduled;
             let Some(runtime) = inner.runtime.upgrade() else {
                 slot.settle(None);
                 return;
@@ -458,6 +479,8 @@ impl StreamingToolCoordinator {
                 &inner,
                 ExecuteDuringStreamOptions {
                     declaration_index,
+                    previous,
+                    scheduled,
                     tool_call: accepted_call,
                 },
             );
@@ -824,6 +847,10 @@ impl StreamingToolCoordinator {
 /// The options of `executeDuringStream` that are not captured in the coordinator.
 struct ExecuteDuringStreamOptions {
     declaration_index: usize,
+    /// The latch of the call accepted before this one (port only).
+    previous: Option<Latch>,
+    /// This call's own latch (port only).
+    scheduled: ScheduledLatch,
     tool_call: ExecutableToolCall,
 }
 
@@ -869,6 +896,10 @@ fn execute_during_stream(
             .and_then(|metadata| metadata.mcp_presentation)
             .as_ref(),
     );
+    if let Some(previous) = &options.previous {
+        // A stop ends the wait, not the call: what follows meets the stop where it did before.
+        let _ = previous.wait(&inner.abort_controller);
+    }
     // during_stream is the first durable writer of the pending/running part; bypassing the
     // metadata write of turn-tools would degrade a Stop before drain to a generic tool card
     // on cold resume.
@@ -906,6 +937,7 @@ fn execute_during_stream(
         trace_context,
     )?;
     lock(&inner.events).extend(scheduled_events);
+    drop(options.scheduled);
     emit_streaming_tool_ledger_update(
         runtime,
         &mut lock(&inner.events),
@@ -1067,4 +1099,396 @@ fn collect_completed_results(
             handle.wait_timeout(left).flatten()
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::{HashMap, HashSet};
+    use std::thread::ThreadId;
+
+    use zc_contracts::events::session_events::SessionEventType;
+    use zc_contracts::interfaces::session_port::{PortError, SessionEventStorePort};
+    use zc_contracts::interfaces::shared::SessionId;
+    use zc_contracts::model::index::ModelToolContract;
+    use zc_shared::model_selection::ModelSelection;
+
+    use super::*;
+    use crate::runtime::agent_runtime::test_support::{
+        TestRuntimeModel, test_deps, test_runtime_with, test_trace,
+    };
+    use crate::runtime::types::AgentRuntimeConfig;
+    use crate::tool::handlers::glob::glob_tool_entry;
+    use crate::tool::registry::{ToolRegistry, ToolRegistryRegisterOptions, create_tool_registry};
+    use crate::tool::types::{ToolEntry, ToolMetadata};
+
+    /// The limit of every wait of these tests.
+    const LIMIT: Duration = Duration::from_secs(10);
+    /// How long an earlier call stands back once the later one is ready: the later call uses
+    /// it to overtake when nothing holds it.
+    const HEAD_START: Duration = Duration::from_millis(2);
+
+    /// What a call's own thread meets at its first look into the registry (ahead of its
+    /// pending part).
+    #[derive(Clone)]
+    enum Hold {
+        /// Stand back until the call of this tool is ready, and give it a head start.
+        UntilReady(&'static str),
+        /// Stand until the test releases the tool.
+        UntilReleased,
+        /// Panic.
+        Panic,
+    }
+
+    #[derive(Default)]
+    struct GateState {
+        arrived: HashSet<String>,
+        ready: HashSet<String>,
+        released: HashSet<String>,
+        /// `closed#<tool>` and `scheduled#<tool>` in the order the event store got them.
+        order: Vec<String>,
+    }
+
+    /// The gate under the test's control: a registry and an event store in one.
+    struct Gate {
+        test_thread: ThreadId,
+        holds: HashMap<&'static str, Hold>,
+        /// The tool whose `tool_call_closed` event the store refuses.
+        refused: Option<&'static str>,
+        state: Mutex<GateState>,
+        changed: Condvar,
+        registry: Arc<dyn ToolRegistry>,
+        store: Arc<dyn SessionEventStorePort>,
+    }
+
+    impl Gate {
+        /// Waits until `ready` holds; false when `limit` passes first.
+        fn wait(&self, limit: Duration, ready: impl Fn(&GateState) -> bool) -> bool {
+            let (state, _) = self
+                .changed
+                .wait_timeout_while(lock(&self.state), limit, |state| !ready(state))
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            ready(&state)
+        }
+
+        fn change(&self, change: impl FnOnce(&mut GateState)) {
+            change(&mut lock(&self.state));
+            self.changed.notify_all();
+        }
+
+        fn order(&self) -> Vec<String> {
+            lock(&self.state).order.clone()
+        }
+
+        fn pass(&self, name: &str) {
+            if std::thread::current().id() == self.test_thread {
+                return;
+            }
+            let mut first = false;
+            self.change(|state| first = state.arrived.insert(name.to_string()));
+            if !first {
+                return;
+            }
+            match self.holds.get(name).cloned() {
+                None => {}
+                Some(Hold::Panic) => panic!("the test's registry panics for {name}"),
+                Some(Hold::UntilReleased) => {
+                    self.wait(LIMIT, |state| state.released.contains(name));
+                }
+                Some(Hold::UntilReady(later)) => {
+                    self.wait(LIMIT, |state| state.ready.contains(later));
+                    let overtaken = format!("scheduled#{later}");
+                    self.wait(HEAD_START, |state| state.order.contains(&overtaken));
+                }
+            }
+            self.change(|state| {
+                state.ready.insert(name.to_string());
+            });
+        }
+    }
+
+    impl ToolRegistry for Gate {
+        fn register(&self, entry: ToolEntry, options: ToolRegistryRegisterOptions) {
+            self.registry.register(entry, options);
+        }
+        fn unregister(&self, name: &str) {
+            self.registry.unregister(name);
+        }
+        fn get(&self, name: &str) -> Option<Arc<ToolEntry>> {
+            self.registry.get(name)
+        }
+        fn has(&self, name: &str) -> bool {
+            self.registry.has(name)
+        }
+        fn list(&self) -> Vec<String> {
+            self.registry.list()
+        }
+        fn get_metadata(&self, name: &str) -> Option<ToolMetadata> {
+            self.pass(name);
+            self.registry.get_metadata(name)
+        }
+        fn to_contracts(&self) -> Vec<ModelToolContract> {
+            self.registry.to_contracts()
+        }
+    }
+
+    impl SessionEventStorePort for Gate {
+        fn append(&self, event: SessionEvent) -> Result<SessionEvent, PortError> {
+            let tool = event.payload["toolName"].as_str().unwrap_or_default();
+            let entry = match event.type_ {
+                SessionEventType::ToolCallScheduled => Some(format!("scheduled#{tool}")),
+                SessionEventType::StreamingToolLedgerUpdated
+                    if event.payload["status"] == "tool_call_closed" =>
+                {
+                    if self.refused == Some(tool) {
+                        return Err(PortError::failed("the test's store refuses the event"));
+                    }
+                    Some(format!("closed#{tool}"))
+                }
+                _ => None,
+            };
+            if let Some(entry) = entry {
+                self.change(|state| state.order.push(entry));
+            }
+            self.store.append(event)
+        }
+        fn get_events(&self, session_id: &SessionId) -> Result<Vec<SessionEvent>, PortError> {
+            self.store.get_events(session_id)
+        }
+        fn get_events_after(
+            &self,
+            session_id: &SessionId,
+            sequence_number: i64,
+        ) -> Result<Vec<SessionEvent>, PortError> {
+            self.store.get_events_after(session_id, sequence_number)
+        }
+        fn get_latest_sequence_number(&self, session_id: &SessionId) -> Result<i64, PortError> {
+            self.store.get_latest_sequence_number(session_id)
+        }
+        fn delete_session(&self, session_id: &SessionId) -> Result<(), PortError> {
+            self.store.delete_session(session_id)
+        }
+    }
+
+    /// A runtime whose registry and event store are the gate, and a coordinator over it.
+    struct Fixture {
+        gate: Arc<Gate>,
+        runtime: Arc<AgentRuntime>,
+        coordinator: StreamingToolCoordinator,
+        turn: CancelToken,
+    }
+
+    impl Fixture {
+        fn new(holds: &[(&'static str, Hold)], refused: Option<&'static str>) -> Fixture {
+            let mut deps = test_deps();
+            let gate = Arc::new(Gate {
+                test_thread: std::thread::current().id(),
+                holds: holds.iter().cloned().collect(),
+                refused,
+                state: Mutex::default(),
+                changed: Condvar::new(),
+                registry: create_tool_registry(),
+                store: Arc::clone(&deps.event_store),
+            });
+            deps.event_store = gate.clone();
+            deps.tool_registry = Some(gate.clone());
+            let runtime = test_runtime_with(
+                AgentRuntimeConfig {
+                    model_streaming: Some(ModelStreamingMode::On),
+                    ..AgentRuntimeConfig::default()
+                },
+                deps,
+            );
+            for name in ["T1", "T2", "T3"] {
+                let mut entry = glob_tool_entry();
+                entry.metadata.name = name.to_string();
+                entry.handler = Arc::new(|_, _| Ok(json!({})));
+                gate.register(entry, ToolRegistryRegisterOptions::default());
+            }
+            let model: Arc<dyn Model> = Arc::new(TestRuntimeModel::new(&ModelSelection {
+                provider_id: "p".to_string(),
+                model_id: "m".to_string(),
+                options: None,
+            }));
+            let turn = CancelToken::new();
+            let abort_controller = CancelToken::new();
+            let linked = abort_controller.clone();
+            let abort_guard = turn.on_cancel(move |reason| {
+                linked.cancel(reason.clone());
+            });
+            let coordinator = StreamingToolCoordinator {
+                inner: Arc::new(CoordinatorInner {
+                    runtime: runtime.weak(),
+                    options: CreateStreamingToolCoordinatorOptions {
+                        assistant_message_id: serde_json::from_value(json!("msg_1"))
+                            .expect("a message id parses"),
+                        model: Arc::clone(&model),
+                        tool_search: None,
+                        trace_context: test_trace(),
+                    },
+                    abort_controller,
+                    turn_abort_signal: turn.clone(),
+                    subagent_model_override: None,
+                    state_model: model,
+                    automation_turn: false,
+                    off_peak_turn: false,
+                    events: Arc::default(),
+                    state: Mutex::new(CoordinatorState {
+                        abort_guard: Some(abort_guard),
+                        ..Default::default()
+                    }),
+                }),
+            };
+            Fixture {
+                gate,
+                runtime,
+                coordinator,
+                turn,
+            }
+        }
+
+        fn accept(&self, names: &[&str]) {
+            for name in names {
+                self.coordinator.accept(ModelToolCall {
+                    id: format!("call-{name}"),
+                    name: name.to_string(),
+                    input: json!({ "pattern": "*" }),
+                    provider_executed: None,
+                });
+            }
+        }
+
+        fn release(&self, name: &str) {
+            self.gate.change(|state| {
+                state.released.insert(name.to_string());
+            });
+        }
+
+        /// Whether the call's thread settles its promise within the limit.
+        fn settles(&self, name: &str) -> bool {
+            let handle = lock(&self.coordinator.inner.state).handle(&format!("call-{name}"));
+            handle
+                .expect("the call was accepted")
+                .wait_timeout(LIMIT)
+                .is_some()
+        }
+    }
+
+    /// The first position at which the order differs from the calls' own, over 200 runs.
+    fn runs_out_of_order(holds: &[(&'static str, Hold)], names: &[&str]) -> (usize, Vec<String>) {
+        let expected: Vec<String> = names
+            .iter()
+            .flat_map(|name| [format!("closed#{name}"), format!("scheduled#{name}")])
+            .collect();
+        let mut wrong = 0;
+        let mut example = Vec::new();
+        for _ in 0..200 {
+            let fixture = Fixture::new(holds, None);
+            fixture.accept(names);
+            for name in names {
+                assert!(fixture.settles(name), "{name} settles");
+            }
+            let order = fixture.gate.order();
+            if order != expected {
+                wrong += 1;
+                example = order;
+            }
+        }
+        (wrong, example)
+    }
+
+    /// lanes/t23/order_probe_original.out, every row with two calls (oa-two, oa-two-slow,
+    /// an-two, an-two-slow, oa-split, an-split): `scheduled#1` stands before `tool_call#2` and
+    /// `tool_call_closed#2`. The second call is ready first in every run here.
+    #[test]
+    fn two_calls_are_closed_and_scheduled_in_the_order_of_the_answer() {
+        assert_eq!(
+            runs_out_of_order(&[("T1", Hold::UntilReady("T2"))], &["T1", "T2"]),
+            (0, Vec::new())
+        );
+    }
+
+    /// The same record, rows oa-three and an-three; the third call is ready first, then the
+    /// second.
+    #[test]
+    fn three_calls_are_closed_and_scheduled_in_the_order_of_the_answer() {
+        assert_eq!(
+            runs_out_of_order(
+                &[
+                    ("T1", Hold::UntilReady("T2")),
+                    ("T2", Hold::UntilReady("T3")),
+                ],
+                &["T1", "T2", "T3"]
+            ),
+            (0, Vec::new())
+        );
+    }
+
+    #[test]
+    fn a_failed_first_call_does_not_hold_the_second() {
+        let fixture = Fixture::new(&[("T1", Hold::UntilReady("T2"))], Some("T1"));
+        fixture.accept(&["T1", "T2"]);
+        assert!(fixture.settles("T1") && fixture.settles("T2"));
+        assert_eq!(fixture.gate.order(), ["closed#T2", "scheduled#T2"]);
+    }
+
+    #[test]
+    fn a_first_call_that_panics_does_not_hold_the_second() {
+        let fixture = Fixture::new(&[("T1", Hold::Panic)], None);
+        fixture.accept(&["T1", "T2"]);
+        assert!(fixture.settles("T2"));
+        assert_eq!(fixture.gate.order(), ["closed#T2", "scheduled#T2"]);
+    }
+
+    /// The turn is stopped while the first call still stands: the second one's wait ends with
+    /// the stop, not with the first call.
+    #[test]
+    fn a_stopped_turn_ends_the_wait_for_the_first_call() {
+        let fixture = Fixture::new(&[("T1", Hold::UntilReleased)], None);
+        fixture.accept(&["T1", "T2"]);
+        assert!(
+            fixture
+                .gate
+                .wait(LIMIT, |state| state.arrived.contains("T1")
+                    && state.ready.contains("T2"))
+        );
+        fixture
+            .turn
+            .cancel(CancelReason::Other("stopped".to_string()));
+        assert!(fixture.settles("T2"));
+        fixture.release("T1");
+        assert!(fixture.settles("T1"));
+    }
+
+    /// The host lets go of the runtime while both calls are open: both end and neither keeps a
+    /// hold on the runtime (the fixture's runtime holds itself, so the count is compared).
+    #[test]
+    fn a_dropped_runtime_leaves_no_call_waiting() {
+        let mut fixture = Fixture::new(&[("T1", Hold::UntilReleased)], None);
+        let weak = fixture.runtime.weak();
+        let holders = weak.strong_count();
+        fixture.accept(&["T1", "T2"]);
+        assert!(
+            fixture
+                .gate
+                .wait(LIMIT, |state| state.arrived.contains("T1")
+                    && state.ready.contains("T2"))
+        );
+        fixture.runtime = Fixture::new(&[], None).runtime;
+        fixture.release("T1");
+        assert!(fixture.settles("T1") && fixture.settles("T2"));
+        let deadline = Instant::now() + LIMIT;
+        while weak.strong_count() >= holders && Instant::now() < deadline {
+            std::thread::yield_now();
+        }
+        assert_eq!(weak.strong_count(), holders - 1);
+    }
+
+    /// A call that ends before it reaches its scheduled events (its thread finds no runtime, for
+    /// one) drops its latch, and that sets it.
+    #[test]
+    fn a_dropped_latch_is_set() {
+        let latch = Latch::new();
+        drop(ScheduledLatch(latch.clone()));
+        assert!(latch.is_set());
+    }
 }

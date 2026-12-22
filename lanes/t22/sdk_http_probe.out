@@ -1,0 +1,36 @@
+A	initialize	[{"method":"POST","url":"/mcp","headers":{"accept":"application/json, text/event-stream","content-type":"application/json","x-extra":"1"},"body":"{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{},\"clientInfo\":{\"name\":\"polybius\",\"version\":\"0.1.0\"}}}"}]
+A	session id	"sess-1"
+A	initialized + standalone + reconnect	[{"method":"POST","url":"/mcp","headers":{"accept":"application/json, text/event-stream","content-type":"application/json","mcp-protocol-version":"2025-11-25","mcp-session-id":"sess-1","x-extra":"1"},"body":"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"},{"method":"GET","url":"/mcp","headers":{"accept":"text/event-stream","mcp-protocol-version":"2025-11-25","mcp-session-id":"sess-1","x-extra":"1"},"body":""},{"method":"GET","url":"/mcp","headers":{"accept":"text/event-stream","last-event-id":"e1","mcp-protocol-version":"2025-11-25","mcp-session-id":"sess-1","x-extra":"1"},"body":""}]
+A	tools/list	[{"method":"POST","url":"/mcp","headers":{"accept":"application/json, text/event-stream","content-type":"application/json","mcp-protocol-version":"2025-11-25","mcp-session-id":"sess-1","x-extra":"1"},"body":"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"}]
+A	tools/call	[{"method":"POST","url":"/mcp","headers":{"accept":"application/json, text/event-stream","content-type":"application/json","mcp-protocol-version":"2025-11-25","mcp-session-id":"sess-1","x-extra":"1"},"body":"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"text\":\"hi\"}}}"}]
+A	delete	[{"method":"DELETE","url":"/mcp","headers":{"mcp-protocol-version":"2025-11-25","mcp-session-id":"sess-1","x-extra":"1","accept":"*/*"},"body":""}]
+A	session after delete	null
+A	messages	[{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"probe","version":"1"}}},{"jsonrpc":"2.0","method":"notifications/tools/list_changed"},{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"echo","inputSchema":{"type":"object"}}]}},{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"hi"}]}},"closed"]
+A	errors	[]
+B	refresh then ok result	"ok"
+B	refresh then ok provider calls	["token tok-1","onUnauthorized 401 http://127.0.0.1:PORT/mcp","token tok-2"]
+B	refresh then ok requests	["Bearer tok-1","Bearer tok-2"]
+B	401 twice result	{"error":"Server returned 401 after re-authentication","name":"SdkHttpError","code":"CLIENT_HTTP_AUTHENTICATION"}
+B	401 twice provider calls	["token","onUnauthorized","token"]
+B	401 twice requests	["Bearer t","Bearer t"]
+B	provider throws result	{"error":"needs interactive","name":"Error","code":null}
+B	provider throws provider calls	["token","onUnauthorized"]
+B	provider throws requests	[null]
+B	no onUnauthorized result	{"error":"Unauthorized","name":"UnauthorizedError","code":null}
+B	no onUnauthorized provider calls	["token"]
+B	no onUnauthorized requests	[null]
+B	no provider result	{"error":"Error POSTing to endpoint: nope","name":"SdkHttpError","code":"CLIENT_HTTP_NOT_IMPLEMENTED"}
+B	no provider provider calls	[]
+B	no provider requests	[null]
+B	500 result	{"error":"Error POSTing to endpoint: boom","name":"SdkHttpError","code":"CLIENT_HTTP_NOT_IMPLEMENTED"}
+B	500 provider calls	[]
+B	500 requests	[null]
+B	bad content type result	{"error":"Unexpected content type: text/html","name":"SdkError","code":"CLIENT_HTTP_UNEXPECTED_CONTENT"}
+B	bad content type provider calls	[]
+B	bad content type requests	[null]
+C	start	[{"method":"GET","url":"/sse","headers":{"accept":"text/event-stream","x-extra":"1"},"body":""}]
+C	posts	[{"method":"POST","url":"/messages?sid=abc","headers":{"content-type":"application/json","x-extra":"1","accept":"*/*"},"body":"{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{},\"clientInfo\":{\"name\":\"polybius\",\"version\":\"0.1.0\"}}}"},{"method":"POST","url":"/messages?sid=abc","headers":{"content-type":"application/json","mcp-protocol-version":"2025-11-25","x-extra":"1","accept":"*/*"},"body":"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"},{"method":"POST","url":"/messages?sid=abc","headers":{"content-type":"application/json","mcp-protocol-version":"2025-11-25","x-extra":"1","accept":"*/*"},"body":"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"}]
+C	messages	[{"jsonrpc":"2.0","id":0,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"probe","version":"1"}}},{"jsonrpc":"2.0","id":1,"result":{"ok":true}},"closed"]
+C	errors	[]
+C	foreign endpoint	"Endpoint origin does not match connection origin: http://127.0.0.2:1"
+C	401 start	["SSE error: Non-200 status code (401)",401]

@@ -482,7 +482,8 @@ pub fn workspace_hook_bundle_snapshot_schema() -> Schema {
         ("discoveryOrder", nonnegative_integer_schema()),
         (
             "configFileKind",
-            enum_(&["zcode.json", ".zcode/config.json", "explicit"]),
+            // The original's three values and this program's two file names (R-ROOT-1).
+            enum_(&WorkspaceHookConfigFileKind::ALL.map(WorkspaceHookConfigFileKind::as_str)),
         ),
         ("explicitProjectConfig", boolean()),
         ("editable", boolean()),

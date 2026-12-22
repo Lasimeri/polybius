@@ -1,0 +1,20 @@
+HOOK First. result	"Answer 1."
+HOOK First. events	["session_title_updated","turn_started","model_request","model_complete","turn_complete"]
+HOOK First. stored	[{"role":"user","parts":["First."]},{"role":"user","source":"agent_listing_delta","parts":["Available agent types for the Agent tool:\n- Explore: Read-only search agent for "]},{"role":"assistant","finish":"stop","parts":["step-start","Answer 1.","step-finish"]}]
+HOOK REFUSED prompt. result	"The hook stops it."
+HOOK REFUSED prompt. events	["turn_started","turn_complete"]
+HOOK REFUSED prompt. stored	[{"role":"user","parts":["First."]},{"role":"user","source":"agent_listing_delta","parts":["Available agent types for the Agent tool:\n- Explore: Read-only search agent for "]},{"role":"assistant","finish":"stop","parts":["step-start","Answer 1.","step-finish"]}]
+HOOK Third. result	"Answer 2."
+HOOK Third. events	["turn_started","model_request","model_complete","turn_complete"]
+HOOK Third. stored	[{"role":"user","parts":["First."]},{"role":"user","source":"agent_listing_delta","parts":["Available agent types for the Agent tool:\n- Explore: Read-only search agent for "]},{"role":"assistant","finish":"stop","parts":["step-start","Answer 1.","step-finish"]},{"role":"user","parts":["Third."]},{"role":"assistant","finish":"stop","parts":["step-start","Answer 2.","step-finish"]}]
+HOOK last request	["user: <system-reminder>\nAvailable agent types ","user: First.","assistant: Answer 1.","user: Third."]
+CREATION First. result	"Answer 1."
+CREATION First. events	["session_title_updated","turn_started","model_request","model_complete","turn_complete"]
+CREATION First. stored	[{"role":"user","parts":["First."]},{"role":"user","source":"agent_listing_delta","parts":["Available agent types for the Agent tool:\n- Explore: Read-only search agent for "]},{"role":"assistant","finish":"stop","parts":["step-start","Answer 1.","step-finish"]}]
+CREATION REFUSED prompt. result	"Error: Model creation failed"
+CREATION REFUSED prompt. events	["turn_started","turn_error"]
+CREATION REFUSED prompt. stored	[{"role":"user","parts":["First."]},{"role":"user","source":"agent_listing_delta","parts":["Available agent types for the Agent tool:\n- Explore: Read-only search agent for "]},{"role":"assistant","finish":"stop","parts":["step-start","Answer 1.","step-finish"]},{"role":"user","parts":["REFUSED prompt."]}]
+CREATION Third. result	"Answer 2."
+CREATION Third. events	["turn_started","model_request","model_complete","turn_complete"]
+CREATION Third. stored	[{"role":"user","parts":["First."]},{"role":"user","source":"agent_listing_delta","parts":["Available agent types for the Agent tool:\n- Explore: Read-only search agent for "]},{"role":"assistant","finish":"stop","parts":["step-start","Answer 1.","step-finish"]},{"role":"user","parts":["REFUSED prompt."]},{"role":"user","parts":["Third."]},{"role":"assistant","finish":"stop","parts":["step-start","Answer 2.","step-finish"]}]
+CREATION last request	["user: <system-reminder>\nThe following skills a","user: <system-reminder>\nAs you answer the user","user: <system-reminder>\nAvailable agent types ","user: First.","assistant: Answer 1.","user: REFUSED prompt.","user: Third."]

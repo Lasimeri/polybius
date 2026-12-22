@@ -901,7 +901,11 @@ mod runner {
             let embedded_search_decision = resolve_embedded_search_branch_capability(
                 ResolveEmbeddedSearchBranchCapabilityInput {
                     bash_available: deps.registry.has("Bash"),
-                    embedded_search_branch_enabled: None,
+                    // The original passes `undefined`. R-T18-7: the host's switch
+                    // (`AgentRuntimeConfig::embedded_search_branch_enabled`, carried on the
+                    // executor's deps); `None` is the original's constant. The decision only sets
+                    // `context.embedded_search.enabled`, which Bash's find/grep prelude reads.
+                    embedded_search_branch_enabled: deps.embedded_search_branch_enabled,
                 },
             );
             let read_file_state_slot = Arc::clone(&read_file_state_metadata);
@@ -926,7 +930,8 @@ mod runner {
                 background_task_control_port: deps.background_task_control_port.clone(),
                 emit_event: Some(Arc::clone(&emit_event)),
                 execution_port: deps.execution_port.clone(),
-                bash_background_lifecycle: None,
+                // R-T18-15: the host's lifecycle port (the original tests the execution port).
+                bash_background_lifecycle: deps.bash_background_lifecycle.clone(),
                 browser_control_port: deps.browser_control_port.clone(),
                 browser_documentation_root: deps.browser_documentation_root.clone(),
                 file_system_port: deps.file_system_port.clone(),

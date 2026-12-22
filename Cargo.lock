@@ -302,6 +302,7 @@ dependencies = [
  "zc-adapters",
  "zc-aisdk",
  "zc-bootstrap",
+ "zc-cli",
  "zc-contracts",
  "zc-core",
  "zc-json",
@@ -707,7 +708,6 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "libc",
- "libsqlite3-sys",
 ]
 
 [[package]]
@@ -811,6 +811,7 @@ dependencies = [
  "zc-regex",
  "zc-rt",
  "zc-schema",
+ "zc-services",
  "zc-shared",
  "zc-shared-types",
  "zc-term",
@@ -991,6 +992,7 @@ name = "zc-services"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",

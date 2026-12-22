@@ -1,5 +1,5 @@
 //! Port of `apps/zcode-cli/packages/adapters/src/device/cli-device-mid.ts`: the device id
-//! (`deviceMid`) of the CLI host, kept in `<base>/.zcodium/v2/telemetry-state.json` (the file
+//! (`deviceMid`) of the CLI host, kept in `<base>/.polybius/v2/telemetry-state.json` (the file
 //! and field the desktop app shares).
 //!
 //! Differences from the TypeScript:
@@ -99,7 +99,7 @@ fn resolve_cli_telemetry_state_file(options: &EnsureCliDeviceMidOptions) -> Stri
         configured
     };
     resolve_user_path(&base_dir)
-        .join(".zcodium")
+        .join(zc_shared::data_root::ZCODE_DATA_ROOT_DIR_NAME)
         .join("v2")
         .join("telemetry-state.json")
         .to_string_lossy()
@@ -284,7 +284,7 @@ mod tests {
         };
         assert_eq!(ensure_cli_device_mid(&options), "mid-1");
         let state = base
-            .join(".zcodium")
+            .join(".polybius")
             .join("v2")
             .join("telemetry-state.json");
         assert_eq!(

@@ -1,7 +1,17 @@
-//! Port of `apps/zcode-cli/packages/tui/src/theme/index.ts` (19 lines): a barrel that re-exports
-//! the theme modules `defaults`, `legacy-palette`, `state`, `terminal` and `types`.
+//! Port of `apps/zcode-cli/packages/tui/src/theme/index.ts`: the names of the theme modules
+//! `defaults`, `legacy-palette`, `state`, `terminal` and `types`, re-exported.
 //!
-//! Empty on purpose: its five siblings (`theme/defaults.rs`, `legacy_palette.rs`, `state.rs`,
-//! `terminal.rs`, `types.rs`) are not ported and belong to no lane yet (not in lane t16's file
-//! list), so there is nothing to re-export. When they are ported this file gets one
-//! `pub use super::<module>::{...};` line per export of the original.
+//! `BUILTIN_TUI_THEMES` is `builtin_tui_theme` and `isTuiThemeMode` is `tui_theme_mode` (see
+//! their files).
+
+pub use super::defaults::{DARK_TUI_THEME, LIGHT_TUI_THEME, builtin_tui_theme};
+pub use super::legacy_palette::{PaletteColor, palette, theme_to_legacy_palette};
+pub use super::state::{
+    active_tui_theme, get_active_tui_theme_mode, resolve_tui_theme_mode, set_active_tui_theme_mode,
+    tui_theme_mode,
+};
+pub use super::terminal::{
+    TerminalColors, TerminalThemeRenderer, infer_theme_mode_from_terminal_colors,
+    resolve_initial_terminal_theme_mode,
+};
+pub use super::types::{TuiLegacyPalette, TuiThemeMode, TuiThemePreference, TuiThemeTokens};

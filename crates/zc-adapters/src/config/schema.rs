@@ -1,5 +1,5 @@
 //! Port of `apps/zcode-cli/packages/adapters/src/config/schema.ts`: the schema of the
-//! configuration files (`~/.zcodium/cli/config.json`, `zcode.json`, `.zcode/config.json`), the
+//! configuration files (`~/.polybius/cli/config.json`, `zcode.json`, `.zcode/config.json`), the
 //! legacy spellings it accepts and the diagnostics it produces.
 //!
 //! Differences from the TypeScript:

@@ -615,8 +615,9 @@ pub fn default_runtime_config() -> RuntimeConfig {
             allow_medium_risk_in_auto: false,
         },
         storage: StorageRuntimeConfig {
-            dir: "~/.zcodium".to_string(),
-            session_db_path: "~/.zcodium/cli/db/db.sqlite".to_string(),
+            dir: concat!("~/", zc_shared::data_root_dir_name!()).to_string(),
+            session_db_path: concat!("~/", zc_shared::data_root_dir_name!(), "/cli/db/db.sqlite")
+                .to_string(),
         },
         network: NetworkRuntimeConfig {
             http_proxy: None,
@@ -758,7 +759,7 @@ mod tests {
                     "autoApproveHighRisk": false,
                     "allowMediumRiskInAuto": false
                 },
-                "storage": { "dir": "~/.zcodium", "sessionDbPath": "~/.zcodium/cli/db/db.sqlite" },
+                "storage": { "dir": "~/.polybius", "sessionDbPath": "~/.polybius/cli/db/db.sqlite" },
                 "network": { "timeout": 180000 },
                 "features": { "compact": true, "rewind": true, "subagent": true, "memory": true, "skill": true, "mcp": true },
                 "memory": { "use": true },

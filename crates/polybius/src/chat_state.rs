@@ -91,10 +91,25 @@ pub struct Reply {
     /// Earlier turns the built-in memory recalled for this prompt (one dim row above the
     /// answer).
     pub recalled: Option<usize>,
+    /// (run 19) Lines the program printed while the reply streamed (the answer of a `/model`),
+    /// oldest first; drawn after the step they came in, not part of the history.
+    pub notices: Vec<ReplyNotice>,
+}
+
+/// A line the program printed while a reply streamed ([`Conversation::notice`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplyNotice {
+    /// The reply's step it came in.
+    pub step: u32,
+    /// The text.
+    pub text: String,
+    /// It reports a failure.
+    pub error: bool,
 }
 
 impl Reply {
-    fn new(turn: u64) -> Reply {
+    /// An empty reply of turn `turn`, streaming.
+    pub fn new(turn: u64) -> Reply {
         Reply {
             turn,
             parts: PartList::new(),
@@ -115,6 +130,7 @@ impl Reply {
             last_ms: None,
             finish: None,
             recalled: None,
+            notices: Vec::new(),
         }
     }
 
@@ -137,8 +153,10 @@ impl Reply {
         let prior_chars = self.sent_chars;
         let turn = self.turn;
         let parts = std::mem::take(&mut self.parts);
+        let notices = std::mem::take(&mut self.notices);
         *self = Reply::new(turn);
         self.parts = parts;
+        self.notices = notices;
         self.prior_prompt = prior_prompt;
         self.sent_chars = sent_chars;
         self.fresh_chars = sent_chars.saturating_sub(prior_chars);
@@ -537,12 +555,41 @@ impl Conversation {
         })
     }
 
-    /// Adds a line from the program.
+    /// Adds a line from the program. What runs has to stay the newest item (a turn is running as
+    /// long as its reply or its compaction is that item), so a line that comes meanwhile joins
+    /// the streaming reply after its current step, where the original shows a command's answer
+    /// (lanes/t18/busy_command_probe.out, BUSY model), or stands before the running compaction.
     pub fn notice(&mut self, text: impl Into<String>, error: bool) {
-        self.items.push(Item::Notice {
-            text: text.into(),
-            error,
-        });
+        let text = text.into();
+        if self.is_compacting() {
+            let at = self.items.len() - 1;
+            self.items.insert(at, Item::Notice { text, error });
+            return;
+        }
+        match self.items.last_mut() {
+            Some(Item::Reply(reply)) if reply.phase == Phase::Streaming => {
+                let step = reply.parts.step;
+                reply.notices.push(ReplyNotice { step, text, error });
+            }
+            _ => self.items.push(Item::Notice { text, error }),
+        }
+    }
+
+    /// (run 14) Adds a line from the program that must be seen while a turn runs: the streaming
+    /// reply has to stay the last item, so the line goes before the turn's input.
+    pub fn notice_before_turn(&mut self, text: impl Into<String>) {
+        let at = if self.active_reply().is_some() {
+            self.items.len().saturating_sub(2)
+        } else {
+            self.items.len()
+        };
+        self.items.insert(
+            at,
+            Item::Notice {
+                text: text.into(),
+                error: false,
+            },
+        );
     }
 
     /// Removes the transcript; the model and the system prompt stay (and the held notices, now
@@ -865,6 +912,12 @@ impl Conversation {
             // A runtime turn's event is folded by `chat_runtime_events::RuntimeView`, which
             // holds the reducer's state; the conversation alone does nothing with it.
             NetEvent::Session { .. } => false,
+            // The admission's answer to a prompt sent during a runtime turn: the screen's
+            // queue and status handle it (`chat.rs`).
+            NetEvent::RuntimeInput { .. } => false,
+            NetEvent::RuntimeOwnTurn { .. } => false,
+            // The runtime path's subagents are the port's own state (`App::subagents`).
+            NetEvent::RuntimeSessionEvent { .. } | NetEvent::SubagentRead(_) => false,
         }
     }
 
@@ -939,9 +992,14 @@ impl Conversation {
             && let [.., Item::User(_), Item::Reply(reply)] = self.items.as_slice()
             && reply.turn == turn
         {
-            self.items.pop();
+            let taken = self.items.pop();
             if let Some(Item::User(prompt)) = self.items.pop() {
                 self.returned_prompt = Some(prompt);
+            }
+            if let Some(Item::Reply(reply)) = taken {
+                for line in reply.notices {
+                    self.notice(line.text, line.error);
+                }
             }
             self.notice(text.clone(), true);
             self.offline = None;
@@ -1178,10 +1236,18 @@ fn renumbered(event: NetEvent, turn: u64) -> NetEvent {
         NetEvent::Approval { event, .. } => NetEvent::Approval { turn, event },
         NetEvent::Subagent { change, .. } => NetEvent::Subagent { turn, change },
         NetEvent::Session { event, .. } => NetEvent::Session { turn, event },
+        NetEvent::RuntimeInput { text, outcome, .. } => NetEvent::RuntimeInput {
+            turn,
+            text,
+            outcome,
+        },
         other @ (NetEvent::Models(_)
         | NetEvent::Compaction(_)
         | NetEvent::Notice { .. }
-        | NetEvent::TaskNotice) => other,
+        | NetEvent::TaskNotice
+        | NetEvent::RuntimeOwnTurn { .. }
+        | NetEvent::RuntimeSessionEvent { .. }
+        | NetEvent::SubagentRead(_)) => other,
     }
 }
 

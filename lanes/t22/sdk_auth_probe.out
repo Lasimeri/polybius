@@ -1,0 +1,30 @@
+discover	prm+as	{"authorizationServerUrl":"BASE/as","authorizationServerMetadata":{"issuer":"BASE/as","authorization_endpoint":"BASE/as/authorize","token_endpoint":"BASE/as/token","registration_endpoint":"BASE/as/register","response_types_supported":["code"],"code_challenge_methods_supported":["S256"]},"resourceMetadata":{"resource":"BASE/mcp","authorization_servers":["BASE/as"]}}
+seen	prm+as	["GET /.well-known/oauth-protected-resource/mcp auth=- ct=- accept=*/* proto=2025-11-25 body=","GET /.well-known/oauth-authorization-server/as auth=- ct=- accept=application/json proto=2025-11-25 body="]
+resource	prm	"BASE/mcp"
+resource	none	null
+resource	mismatch	{"message":"Protected resource BASE/other does not match expected BASE/mcp (or origin)"}
+resource	prefix	"BASE/mcp"
+discover	no prm, root as	{"authorizationServerUrl":"BASE/","authorizationServerMetadata":{"issuer":"BASE","authorization_endpoint":"BASE/as/authorize","token_endpoint":"BASE/as/token","registration_endpoint":"BASE/as/register","response_types_supported":["code"],"code_challenge_methods_supported":["S256"]}}
+seen	no prm, root as	["GET /.well-known/oauth-protected-resource/mcp auth=- ct=- accept=*/* proto=2025-11-25 body=","GET /.well-known/oauth-protected-resource auth=- ct=- accept=*/* proto=2025-11-25 body=","GET /.well-known/oauth-authorization-server auth=- ct=- accept=application/json proto=2025-11-25 body="]
+discover	nothing	{"authorizationServerUrl":"BASE/"}
+seen	nothing	["GET /.well-known/oauth-protected-resource/mcp auth=- ct=- accept=*/* proto=2025-11-25 body=","GET /.well-known/oauth-protected-resource auth=- ct=- accept=*/* proto=2025-11-25 body=","GET /.well-known/oauth-authorization-server auth=- ct=- accept=application/json proto=2025-11-25 body=","GET /.well-known/openid-configuration auth=- ct=- accept=application/json proto=2025-11-25 body="]
+refresh	ok public	{"refresh_token":"rt2","access_token":"at2","token_type":"Bearer","expires_in":60}
+seen	refresh public	["POST /as/token auth=- ct=application/x-www-form-urlencoded accept=application/json proto=- body=grant_type=refresh_token&refresh_token=rt1&resource=http%3A%2F%2F127.0.0.1%3APORT%2Fmcp&client_id=cid"]
+refresh	ok secret	{"refresh_token":"rt2","access_token":"at2","token_type":"Bearer","expires_in":60}
+seen	refresh secret	["POST /as/token auth=Basic Y2lkOnNlYw== ct=application/x-www-form-urlencoded accept=application/json proto=- body=grant_type=refresh_token&refresh_token=rt1"]
+refresh	ok basic	{"refresh_token":"rt2","access_token":"at2","token_type":"Bearer","expires_in":60}
+seen	refresh basic	["POST /as/token auth=Basic Y2lkOnNlYw== ct=application/x-www-form-urlencoded accept=application/json proto=- body=grant_type=refresh_token&refresh_token=rt1"]
+refresh	no metadata keeps refresh token	{"refresh_token":"rt1","access_token":"at3","token_type":"Bearer"}
+seen	refresh no metadata	["POST /token auth=- ct=application/x-www-form-urlencoded accept=application/json proto=- body=grant_type=refresh_token&refresh_token=rt1&client_id=cid"]
+refresh	invalid_grant	{"oauth":"invalid_grant","message":"gone"}
+refresh	invalid_client	{"oauth":"invalid_client","message":"invalid_client"}
+refresh	unauthorized_client	{"oauth":"unauthorized_client","message":"unauthorized_client"}
+refresh	server_error	{"oauth":"server_error","message":"server_error"}
+refresh	html 502	{"oauth":"server_error","message":"HTTP 502: Invalid OAuth error response: SyntaxError: JSON Parse error: Unrecognized token '<'. Raw body: <html>bad</html>"}
+refresh	bad tokens	{"message":"[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"access_token\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"}
+seen	refresh errors	["POST /as/token auth=- ct=application/x-www-form-urlencoded accept=application/json proto=- body=grant_type=refresh_token&refresh_token=rt1&client_id=cid","POST /as/token auth=- ct=application/x-www-form-urlencoded accept=application/json proto=- body=grant_type=refresh_token&refresh_token=rt1&client_id=cid","POST /as/token auth=- ct=application/x-www-form-urlencoded accept=application/json proto=- body=grant_type=refresh_token&refresh_token=rt1&client_id=cid","POST /as/token auth=- ct=application/x-www-form-urlencoded accept=application/json proto=- body=grant_type=refresh_token&refresh_token=rt1&client_id=cid","POST /as/token auth=- ct=application/x-www-form-urlencoded accept=application/json proto=- body=grant_type=refresh_token&refresh_token=rt1&client_id=cid","POST /as/token auth=- ct=application/x-www-form-urlencoded accept=application/json proto=- body=grant_type=refresh_token&refresh_token=rt1&client_id=cid"]
+exchange	ok	{"access_token":"at2","token_type":"Bearer","expires_in":60,"refresh_token":"rt2"}
+seen	exchange	["POST /as/token auth=- ct=application/x-www-form-urlencoded accept=application/json proto=- body=grant_type=authorization_code&code=code1&code_verifier=ver1&redirect_uri=http%3A%2F%2F127.0.0.1%3A1%2Fcb&resource=http%3A%2F%2F127.0.0.1%3APORT%2Fmcp&client_id=cid"]
+register	ok	{"redirect_uris":["http://127.0.0.1:1/cb"],"client_id":"new-cid"}
+seen	register	["POST /as/register auth=- ct=application/json accept=*/* proto=- body={\"client_name\":\"polybius\",\"redirect_uris\":[\"http://127.0.0.1:1/cb\"],\"grant_types\":[\"authorization_code\",\"refresh_token\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\"}"]
+start	params	["BASE/as/authorize",["response_type","client_id","code_challenge","code_challenge_method","redirect_uri","state","scope","resource"],"S256","st1","a b","BASE/mcp","http://127.0.0.1:1/cb",43,43]

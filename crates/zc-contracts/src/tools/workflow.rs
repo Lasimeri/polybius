@@ -3,6 +3,9 @@
 //!
 //! Differences from the TypeScript: the JSON Schema constants are functions;
 //! `WORKFLOW_RUN_ID_PATTERN` is a lazily compiled `JsRegex`; `WorkflowOutputStatus` is an enum.
+//! A stated difference in text (ruling R-ROOT-4): the `name` field's description names
+//! `.polybius/workflows/` first and the original's `.zcode/workflows/` second (the original
+//! names only the latter).
 
 use std::sync::LazyLock;
 
@@ -49,7 +52,16 @@ pub fn workflow_input_schema() -> Schema {
         (
             "name",
             string().min(1).optional().describe(
-                "Name of a predefined workflow (built-in or from .zcode/workflows/). Resolves to a self-contained script.",
+                // Ruling R-ROOT-4: a stated difference from the original's text (which names
+                // only `.zcode/workflows/`): this program's directory first, the original's
+                // second, from the one definition (zc_shared::project_names).
+                concat!(
+                    "Name of a predefined workflow (built-in or from ",
+                    zc_shared::project_dir_name!(),
+                    "/workflows/ or ",
+                    zc_shared::original_project_dir_name!(),
+                    "/workflows/). Resolves to a self-contained script."
+                ),
             ),
         ),
         (
@@ -207,7 +219,7 @@ mod tests {
     #[test]
     fn input_json_schema_is_the_reference() {
         // Pinned in crates/zc-schema/tests/zod_golden.rs (`tool_workflow_input`).
-        let expected = r##"{"type":"object","properties":{"args":{"description":"Optional input value exposed to the script as the global `args`, verbatim. Pass arrays/objects as actual JSON values, NOT as a JSON-encoded string @EM@ a stringified list breaks `args.filter`/`args.map` in the script. Use for parameterized named workflows (e.g. a research question)."},"description":{"type":"string","description":"Ignored @EM@ set the workflow description in the script's `meta` block."},"name":{"type":"string","minLength":1,"description":"Name of a predefined workflow (built-in or from .zcode/workflows/). Resolves to a self-contained script."},"resumeFromRunId":{"type":"string","pattern":"^wf_[a-z0-9-]{6,}$","description":"Run ID of a prior Workflow invocation to resume from. Completed agent() calls with unchanged (prompt, opts) return their cached results instantly; only edited or new calls re-run. Same-session only. Stop the prior run first (TaskStop) before resuming."},"script":{"type":"string","maxLength":524288,"description":"Self-contained workflow script. Must begin with `export const meta = { name, description, phases }` (pure literal, no computed values) followed by the script body using agent()/parallel()/pipeline()/phase()."},"scriptPath":{"type":"string","minLength":1,"description":"Path to a workflow script file on disk. Every Workflow invocation persists its script under the session directory and returns the path in the tool result. To iterate, edit that file with Write/Edit and re-invoke Workflow with the same `scriptPath` instead of re-sending the full script. Takes precedence over `script` and `name`."},"title":{"type":"string","description":"Ignored @EM@ set the workflow title in the script's `meta` block."}},"additionalProperties":false,"$schema":"https://json-schema.org/draft/2020-12/schema"}"##;
+        let expected = r##"{"type":"object","properties":{"args":{"description":"Optional input value exposed to the script as the global `args`, verbatim. Pass arrays/objects as actual JSON values, NOT as a JSON-encoded string @EM@ a stringified list breaks `args.filter`/`args.map` in the script. Use for parameterized named workflows (e.g. a research question)."},"description":{"type":"string","description":"Ignored @EM@ set the workflow description in the script's `meta` block."},"name":{"type":"string","minLength":1,"description":"Name of a predefined workflow (built-in or from .polybius/workflows/ or .zcode/workflows/). Resolves to a self-contained script."},"resumeFromRunId":{"type":"string","pattern":"^wf_[a-z0-9-]{6,}$","description":"Run ID of a prior Workflow invocation to resume from. Completed agent() calls with unchanged (prompt, opts) return their cached results instantly; only edited or new calls re-run. Same-session only. Stop the prior run first (TaskStop) before resuming."},"script":{"type":"string","maxLength":524288,"description":"Self-contained workflow script. Must begin with `export const meta = { name, description, phases }` (pure literal, no computed values) followed by the script body using agent()/parallel()/pipeline()/phase()."},"scriptPath":{"type":"string","minLength":1,"description":"Path to a workflow script file on disk. Every Workflow invocation persists its script under the session directory and returns the path in the tool result. To iterate, edit that file with Write/Edit and re-invoke Workflow with the same `scriptPath` instead of re-sending the full script. Takes precedence over `script` and `name`."},"title":{"type":"string","description":"Ignored @EM@ set the workflow title in the script's `meta` block."}},"additionalProperties":false,"$schema":"https://json-schema.org/draft/2020-12/schema"}"##;
         assert_eq!(
             serde_json::to_string(&workflow_input_json_schema()).expect("schema encodes"),
             expected.replace("@EM@", "\u{2014}")

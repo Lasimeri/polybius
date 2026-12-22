@@ -183,7 +183,7 @@ impl AiSdkModelAdapter {
         let env = options
             .env
             .clone()
-            .unwrap_or_else(|| std::env::vars().collect());
+            .unwrap_or_else(zc_shared::port_env::process_env);
         let retry_env = env.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
         let retry = resolve_ai_sdk_model_retry_options(options.retry.as_ref(), &retry_env);
         AiSdkModelAdapter {
@@ -480,10 +480,13 @@ impl ModelEventStream for AiSdkModelEventStream {
     }
 }
 
-/// The adapter error as the contracts protocol error (code, message and context).
+/// The adapter error as the contracts protocol error (code, message, context and cause).
 pub fn to_protocol_error(error: Box<AiSdkModelAdapterError>) -> ModelProtocolError {
     let error = *error;
-    ModelProtocolError::new(error.code, error.message, error.context)
+    ModelProtocolError {
+        cause: error.cause.map(Box::new),
+        ..ModelProtocolError::new(error.code, error.message, error.context)
+    }
 }
 
 /// `projectRequestHistory`.

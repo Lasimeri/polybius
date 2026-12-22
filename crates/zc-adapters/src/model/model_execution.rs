@@ -440,7 +440,7 @@ impl AiSdkModelExecution {
         });
         AiSdkModelExecution {
             inner: Arc::new(ExecutionInner {
-                env: config.env.unwrap_or_else(|| std::env::vars().collect()),
+                env: config.env.unwrap_or_else(zc_shared::port_env::process_env),
                 default_headers: config.default_headers.unwrap_or_default(),
                 network: config.network.unwrap_or_default(),
                 endpoint_routing_port: config.endpoint_routing_port,
@@ -612,54 +612,42 @@ impl AiSdkModelExecution {
 
         match provider_config.kind {
             AiSdkProviderKind::OpenAI => {
-                // WAITS ON: crates/zc-aisdk/src/openai_provider.rs (create_openai, responses
-                // model). While absent, the kind fails with the error the original throws for a
-                // provider API type it cannot build.
-                #[cfg(any())]
-                {
-                    let provider = zc_aisdk::openai_provider::create_openai(
-                        zc_aisdk::openai_provider::OpenAIProviderSettings {
-                            api_key: api_key.clone(),
-                            base_url: Some(provider_config.base_url.clone()),
-                            fetch: Some(
-                                super::openai_responses_json_compat::create_openai_responses_json_compat_fetch(
-                                    option_fetch.clone(),
-                                ),
+                let provider = zc_aisdk::openai_provider::create_openai(
+                    zc_aisdk::openai_provider::OpenAIProviderSettings {
+                        api_key: api_key.clone(),
+                        base_url: Some(provider_config.base_url.clone()),
+                        fetch: Some(
+                            super::openai_responses_json_compat::create_openai_responses_json_compat_fetch(
+                                option_fetch,
                             ),
-                            headers: Some(to_header_list(&headers)),
-                            ..Default::default()
-                        },
-                    );
-                    return Ok(Arc::new(provider.responses(model_id)));
-                }
-                Err(unsupported_provider_api_type(provider_config))
+                        ),
+                        headers: Some(to_header_list(&headers)),
+                        ..Default::default()
+                    },
+                );
+                Ok(Arc::new(provider.responses(model_id)))
             }
             AiSdkProviderKind::Anthropic => {
-                // WAITS ON: crates/zc-aisdk/src/anthropic_provider.rs (create_anthropic). While
-                // absent, the kind fails with the error the original throws for a provider API
-                // type it cannot build.
-                #[cfg(any())]
-                {
-                    let provider = zc_aisdk::anthropic_provider::create_anthropic(
-                        zc_aisdk::anthropic_provider::AnthropicProviderSettings {
-                            api_key: api_key.clone(),
-                            base_url: normalize_anthropic_base_url(Some(&provider_config.base_url)),
-                            fetch: Some(
-                                super::anthropic_stream_compat::create_anthropic_compat_fetch(
-                                    option_fetch.clone(),
-                                ),
+                // `createAnthropic` throws for an API key together with an auth token; the
+                // adapter never passes a token, so the factory's `Err` is that error only.
+                let provider = zc_aisdk::anthropic_provider::create_anthropic(
+                    zc_aisdk::anthropic_provider::AnthropicProviderSettings {
+                        api_key: api_key.clone(),
+                        base_url: normalize_anthropic_base_url(Some(&provider_config.base_url)),
+                        fetch: Some(
+                            super::anthropic_stream_compat::create_anthropic_compat_fetch(
+                                option_fetch,
                             ),
-                            headers: with_anthropic_authorization_header(
-                                api_key.as_deref(),
-                                Some(&headers),
-                            )
-                            .map(|headers| to_header_list(&headers)),
-                            ..Default::default()
-                        },
-                    );
-                    return Ok(Arc::new(provider.language_model(model_id)));
-                }
-                Err(unsupported_provider_api_type(provider_config))
+                        ),
+                        headers: with_anthropic_authorization_header(
+                            api_key.as_deref(),
+                            Some(&headers),
+                        )
+                        .map(|headers| to_header_list(&headers)),
+                        ..Default::default()
+                    },
+                )?;
+                Ok(Arc::new(provider.language_model(model_id)))
             }
             AiSdkProviderKind::OpenAICompatible => {
                 let provider = create_openai_compatible(OpenAICompatibleProviderSettings {
@@ -716,16 +704,6 @@ fn to_header_list(headers: &HeaderRecord) -> zc_aisdk::types::HeaderList {
         .iter()
         .map(|(name, value)| (name.clone(), Some(value.clone())))
         .collect()
-}
-
-fn unsupported_provider_api_type(provider_config: &AiSdkProviderConfig) -> AiError {
-    let api_type = provider_config
-        .provider_options
-        .as_ref()
-        .and_then(|options| options.get("apiFormat"))
-        .and_then(Value::as_str)
-        .unwrap_or(provider_config.kind.as_str());
-    AiError::Message(format!("Unsupported Provider API type: {api_type}"))
 }
 
 #[derive(Debug, Clone)]
@@ -812,7 +790,6 @@ fn apply_model_request_auth(
 
 /// Anthropic-compatible gateways read both `x-api-key` and a Bearer `Authorization`; an
 /// explicitly configured `Authorization` keeps priority.
-#[allow(dead_code)] // used by the anthropic arm, WAITS ON crates/zc-aisdk/src/anthropic_provider.rs
 fn with_anthropic_authorization_header(
     api_key: Option<&str>,
     headers: Option<&HeaderRecord>,
@@ -831,7 +808,6 @@ fn with_anthropic_authorization_header(
     Some(merged)
 }
 
-#[allow(dead_code)] // used by the anthropic arm, WAITS ON crates/zc-aisdk/src/anthropic_provider.rs
 fn has_header(headers: Option<&HeaderRecord>, name: &str) -> bool {
     headers.is_some_and(|headers| {
         headers
@@ -840,7 +816,6 @@ fn has_header(headers: Option<&HeaderRecord>, name: &str) -> bool {
     })
 }
 
-#[allow(dead_code)] // used by the anthropic arm, WAITS ON crates/zc-aisdk/src/anthropic_provider.rs
 fn normalize_anthropic_base_url(base_url: Option<&str>) -> Option<String> {
     let trimmed = base_url.map(str::trim).filter(|s| !s.is_empty())?;
     match zc_net::url::Url::parse(trimmed) {
@@ -1746,5 +1721,276 @@ mod tests {
         let frame = read_sse_frame("event: error\r\ndata: {\"code\":1}");
         assert_eq!(frame.event.as_deref(), Some("error"));
         assert_eq!(frame.data.as_deref(), Some("{\"code\":1}"));
+    }
+
+    /// What the scripted server saw of one request.
+    #[derive(Debug, Clone, PartialEq)]
+    struct SeenRequest {
+        path: String,
+        headers: Vec<(String, Option<String>)>,
+        body: String,
+    }
+
+    /// Serves `body` (with `content_type`) to every request on 127.0.0.1, runs `run` against
+    /// the base URL, stops the server and returns what `run` returned and the requests seen.
+    fn with_scripted_provider<T: Send + 'static>(
+        content_type: &'static str,
+        body: &'static str,
+        header_names: &'static [&'static str],
+        run: impl FnOnce(String) -> T + Send + 'static,
+    ) -> (T, Vec<SeenRequest>) {
+        let server = zc_net::server::Server::bind("127.0.0.1:0").expect("a local port binds");
+        let base = format!("http://{}", server.local_addr());
+        let seen: Arc<std::sync::Mutex<Vec<SeenRequest>>> = Arc::default();
+        let server_seen = Arc::clone(&seen);
+        let stop = CancelToken::new();
+        let server_stop = stop.clone();
+        let server_thread = zc_rt::registry::spawn("m1-scripted-provider", move || {
+            let handler =
+                move |request: &mut zc_net::server::IncomingRequest<'_>,
+                      response: &mut zc_net::server::ResponseWriter<'_>| {
+                    let path = request.path().to_string();
+                    let headers = header_names
+                        .iter()
+                        .map(|name| (name.to_string(), request.header(name).map(str::to_string)))
+                        .collect();
+                    let bytes = request.read_body_all()?;
+                    server_seen
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .push(SeenRequest {
+                            path,
+                            headers,
+                            body: String::from_utf8_lossy(&bytes).into_owned(),
+                        });
+                    response
+                        .status(200)
+                        .header("content-type", content_type)
+                        .send(body.as_bytes())
+                };
+            server.serve(handler, &server_stop)
+        });
+        let (done, result) = zc_rt::mailbox::mailbox();
+        let client = zc_rt::registry::spawn("m1-scripted-client", move || {
+            let _ = done.send(run(base));
+        });
+        let value = result
+            .recv_timeout(Duration::from_secs(60), &CancelToken::new())
+            .ok()
+            .flatten();
+        stop.cancel(zc_rt::CancelReason::Shutdown);
+        let served = server_thread.join();
+        let _ = client.join();
+        assert!(served.is_ok(), "the server thread ends");
+        let value = value.expect("the client ends within 60 s");
+        let requests = seen.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        (value, requests)
+    }
+
+    fn scripted_execution() -> AiSdkModelExecution {
+        AiSdkModelExecution::new(
+            AiSdkModelExecutionConfig {
+                env: Some(Default::default()),
+                ..Default::default()
+            },
+            AiSdkModelExecutionOptions::default(),
+        )
+    }
+
+    fn provider_config(kind: AiSdkProviderKind, base_url: String) -> AiSdkProviderConfig {
+        AiSdkProviderConfig {
+            access: ProviderAccessConfig::ApiKey(
+                zc_provider::config::provider_config::ApiKeyAccessConfig::new(Default::default()),
+            ),
+            kind,
+            api_key: Some("test-key".into()),
+            base_url,
+            headers: Some(vec![("X-Custom".into(), "c1".into())]),
+            provider_options: None,
+            name: None,
+        }
+    }
+
+    /// The stream parts of one `do_stream` call as `type` / text pairs.
+    fn stream_summary(model: Arc<dyn LanguageModel>) -> Result<Vec<(String, String)>, AiError> {
+        use zc_aisdk::types::{CallOptions, Message, StreamPart, TextPart, UserPart};
+        let cancel = CancelToken::new();
+        let options = CallOptions {
+            prompt: vec![Message::User {
+                content: vec![UserPart::Text(TextPart {
+                    text: "Hi".into(),
+                    provider_options: None,
+                })],
+                provider_options: None,
+            }],
+            include_raw_chunks: Some(false),
+            ..CallOptions::default()
+        };
+        let mut result = model.do_stream(options, &cancel)?;
+        let mut parts = Vec::new();
+        while let Some(part) = result.stream.next(&cancel)? {
+            let text = match &part {
+                StreamPart::TextDelta { delta, .. } => delta.clone(),
+                StreamPart::Finish { finish_reason, .. } => {
+                    finish_reason.unified.as_str().to_string()
+                }
+                _ => String::new(),
+            };
+            let kind = part.to_json()["type"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
+            parts.push((kind, text));
+        }
+        Ok(parts)
+    }
+
+    const ANTHROPIC_SSE: &str = concat!(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",",
+        "\"model\":\"claude-test\",\"usage\":{\"input_tokens\":3,\"output_tokens\":1}}}\n\n",
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,",
+        "\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+        "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,",
+        "\"delta\":{\"type\":\"text_delta\",\"text\":\"hello\"}}\n\n",
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+        "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":",
+        "\"end_turn\"},\"usage\":{\"output_tokens\":2}}\n\n",
+        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+    );
+
+    #[test]
+    fn anthropic_kind_builds_the_messages_model_and_streams_from_a_scripted_server() {
+        let (parts, requests) = with_scripted_provider(
+            "text/event-stream",
+            ANTHROPIC_SSE,
+            &[
+                "x-api-key",
+                "authorization",
+                "anthropic-version",
+                "x-custom",
+            ],
+            |base| {
+                let execution = scripted_execution();
+                let config = provider_config(AiSdkProviderKind::Anthropic, base);
+                let model = execution.create_language_model(
+                    "anthropic-test",
+                    &config,
+                    None,
+                    None,
+                    &RawRequestBodyCapture::default(),
+                    false,
+                    None,
+                    "claude-test",
+                )?;
+                assert_eq!(model.provider(), "anthropic.messages");
+                stream_summary(model)
+            },
+        );
+        let parts = parts.expect("the stream runs");
+        let kinds: Vec<&str> = parts.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(
+            kinds,
+            [
+                "stream-start",
+                "response-metadata",
+                "text-start",
+                "text-delta",
+                "text-end",
+                "finish"
+            ]
+        );
+        assert_eq!(parts[3].1, "hello");
+        assert_eq!(parts[5].1, "stop");
+        assert_eq!(requests.len(), 1);
+        // normalizeAnthropicBaseUrl appends /v1; the SDK appends /messages.
+        assert_eq!(requests[0].path, "/v1/messages");
+        assert_eq!(
+            requests[0].headers,
+            vec![
+                ("x-api-key".to_string(), Some("test-key".to_string())),
+                (
+                    "authorization".to_string(),
+                    Some("Bearer test-key".to_string())
+                ),
+                (
+                    "anthropic-version".to_string(),
+                    Some("2023-06-01".to_string())
+                ),
+                ("x-custom".to_string(), Some("c1".to_string())),
+            ]
+        );
+        assert_eq!(
+            requests[0].body,
+            r#"{"model":"claude-test","max_tokens":4096,"messages":[{"role":"user","content":[{"type":"text","text":"Hi"}]}],"stream":true}"#
+        );
+    }
+
+    const OPENAI_RESPONSES_SSE: &str = concat!(
+        "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":",
+        "\"resp_1\",\"created_at\":1700000000,\"model\":\"gpt-test\"}}\n\n",
+        "event: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",",
+        "\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg_1\"}}\n\n",
+        "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",",
+        "\"item_id\":\"msg_1\",\"delta\":\"hello\"}\n\n",
+        "event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",",
+        "\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg_1\"}}\n\n",
+        "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":",
+        "{\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}}\n\n",
+    );
+
+    #[test]
+    fn openai_kind_builds_the_responses_model_and_streams_from_a_scripted_server() {
+        let (parts, requests) = with_scripted_provider(
+            "text/event-stream",
+            OPENAI_RESPONSES_SSE,
+            &["authorization", "x-custom"],
+            |base| {
+                let execution = scripted_execution();
+                let config = provider_config(AiSdkProviderKind::OpenAI, format!("{base}/v1"));
+                let model = execution.create_language_model(
+                    "openai-test",
+                    &config,
+                    None,
+                    None,
+                    &RawRequestBodyCapture::default(),
+                    false,
+                    None,
+                    "gpt-test",
+                )?;
+                assert_eq!(model.provider(), "openai.responses");
+                stream_summary(model)
+            },
+        );
+        let parts = parts.expect("the stream runs");
+        let kinds: Vec<&str> = parts.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(
+            kinds,
+            [
+                "stream-start",
+                "response-metadata",
+                "text-start",
+                "text-delta",
+                "text-end",
+                "finish"
+            ]
+        );
+        assert_eq!(parts[3].1, "hello");
+        assert_eq!(parts[5].1, "stop");
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].path, "/v1/responses");
+        assert_eq!(
+            requests[0].headers,
+            vec![
+                (
+                    "authorization".to_string(),
+                    Some("Bearer test-key".to_string())
+                ),
+                ("x-custom".to_string(), Some("c1".to_string())),
+            ]
+        );
+        assert_eq!(
+            requests[0].body,
+            r#"{"model":"gpt-test","input":[{"role":"user","content":[{"type":"input_text","text":"Hi"}]}],"stream":true}"#
+        );
     }
 }

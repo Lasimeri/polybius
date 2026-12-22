@@ -67,7 +67,7 @@ pub struct BuildExecutionEnvOptions<'a> {
 /// This process's environment as a record (variables that are not UTF-8 are skipped, as they
 /// cannot be represented in the record).
 pub fn current_process_env() -> EnvRecord {
-    std::env::vars().collect()
+    zc_shared::port_env::process_env()
 }
 
 /// The environment of a child: the inherited variables without the runtime's own (unless the

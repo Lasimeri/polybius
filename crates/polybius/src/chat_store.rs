@@ -225,7 +225,7 @@ pub const HOMEDIR_FAILURE: &str =
 /// `ScreenConfig::session_db_path` (`getSessionDbPath(createConfig({ env, workingDirectory }))`:
 /// `ZCODE_SESSION_DB_PATH` or `ZCODE_SESSION_DB`, the later in the environment winning and a
 /// variable set but empty giving the default, else `storage.sessionDbPath` of the project
-/// files, else of the user file, else `~/.zcodium/cli/db/db.sqlite`; `~/` is the home
+/// files, else of the user file, else `~/.polybius/cli/db/db.sqlite`; `~/` is the home
 /// directory, another relative path is resolved against the working directory), or the
 /// original's `os.homedir()` failure when the home directory is unknown (`home_known` false)
 /// and the configured path starts with `~/`. A configuration loaded with an empty home counts
@@ -895,7 +895,7 @@ impl ScreenStore {
             shared: Arc::new(Mutex::new(Shared::default())),
             artifact_root: Arc::from(artifact_root),
         };
-        let env: EnvRecord = std::env::vars().collect();
+        let env: EnvRecord = zc_shared::port_env::process_env();
         let resolution =
             resolve_effective_bash_shell_selection(&EffectiveBashShellResolveOptions {
                 env: &env,
@@ -906,6 +906,12 @@ impl ScreenStore {
         screen.set_shell_selection(Some(&resolution.selection));
         raise_runtime_command_sequence(screen.path());
         Ok(screen)
+    }
+
+    /// The opened database itself (read-only accessor): the runtime path saves its turns
+    /// through this same connection.
+    pub fn sqlite(&self) -> Arc<SqliteSessionStore> {
+        self.store.clone()
     }
 
     /// The database file.
@@ -1739,6 +1745,26 @@ fn meta_str<'a>(metadata: &'a Option<Map<String, Value>>, key: &str) -> Option<&
 /// separator goes between a prompt and its reply, as an automatic compaction before the first
 /// request writes it); a summary message and the reminders saved right after it become the
 /// compaction's summary, not items.
+/// (lane t18 run 6, R-T18-9) A prompt saved by the runtime path carries the memory's recall
+/// block in front of the typed text (`chat_runtime`: the facade takes one prompt text); the
+/// reopened transcript shows the typed text alone, as path A's row. Any other text is kept.
+/// The block is the one of XKS-Memory 1.0.0 (an `xks-memory-reference` element) or, in a
+/// session saved before polybius moved to it, the plain block of the earlier version.
+pub fn strip_recall_block(text: String) -> String {
+    const HEADS: [&str; 2] = [
+        "<system-reminder>\n<xks-memory-reference ",
+        "<system-reminder>\nXKS-Memory (local store) recalled",
+    ];
+    const TAIL: &str = "</system-reminder>\n";
+    if !HEADS.iter().any(|head| text.starts_with(head)) {
+        return text;
+    }
+    match text.find(TAIL) {
+        Some(end) => text[end + TAIL.len()..].to_string(),
+        None => text,
+    }
+}
+
 fn restore_items(messages: &[MessageWithParts]) -> RestoredMessages {
     let mut items = Vec::new();
     let mut reply: Option<RestoredReply> = None;
@@ -1852,7 +1878,7 @@ fn restore_items(messages: &[MessageWithParts]) -> RestoredMessages {
                         Some(open) if guide => open.parts.push(RestoredPart::FollowUp(text)),
                         _ => {
                             items.extend(reply.take().map(RestoredItem::Reply));
-                            items.push(RestoredItem::User(text));
+                            items.push(RestoredItem::User(strip_recall_block(text)));
                             reply = Some(RestoredReply::default());
                         }
                     }
@@ -4096,7 +4122,7 @@ impl ScreenStore {
 
 /// D9.1: where the checkpoint snapshots go, computed from the database path so that both move
 /// together: `<data root>/cli/artifacts` for a database at `<data root>/cli/db/db.sqlite` (the
-/// original's layout, create-app.ts: `~/.zcodium/cli/artifacts`), else `artifacts` beside the
+/// original's layout, create-app.ts: `<its data root>/cli/artifacts`), else `artifacts` beside the
 /// database file (the original keeps them under `storage.dir` whatever the database path is).
 pub fn session_artifact_root(db_path: &str) -> String {
     if let Some(root) = db_path.strip_suffix("/cli/db/db.sqlite") {
@@ -5590,7 +5616,10 @@ mod tests {
                 .collect()
         };
         let path = |pairs: &[(&str, &str)]| db_path(&vars(pairs), &h, true, &c);
-        assert_eq!(path(&[]).unwrap(), format!("{h}/.zcodium/cli/db/db.sqlite"));
+        assert_eq!(
+            path(&[]).unwrap(),
+            format!("{h}/.polybius/cli/db/db.sqlite")
+        );
         assert_eq!(
             path(&[("ZCODE_SESSION_DB_PATH", "~/alt/a.sqlite")]).unwrap(),
             format!("{h}/alt/a.sqlite")
@@ -5617,7 +5646,7 @@ mod tests {
         );
         assert_eq!(
             path(&[("ZCODE_SESSION_DB_PATH", ""), ("HOME", "/x")]).unwrap(),
-            format!("{h}/.zcodium/cli/db/db.sqlite")
+            format!("{h}/.polybius/cli/db/db.sqlite")
         );
         assert_eq!(
             db_path(&[], &h, false, &c).unwrap_err(),
@@ -6766,7 +6795,7 @@ mod tests {
         // executable: <root>/home (the user file), <root>/repo/.git + <root>/repo/work/sub.
         let root = std::path::PathBuf::from(scratch_db("dbpath").trim_end_matches(".sqlite"));
         let home = root.join("home");
-        let user_dir = home.join(".zcodium/cli");
+        let user_dir = home.join(".polybius/cli");
         let repo = root.join("repo");
         let work = repo.join("work/sub");
         for dir in [
@@ -6793,7 +6822,7 @@ mod tests {
             db_path(&vars, &home_s, true, &work_s).unwrap()
         };
         let user = |value: &str| format!(r#"{{"storage":{{"sessionDbPath":{value}}}}}"#);
-        let default = format!("{home_s}/.zcodium/cli/db/db.sqlite");
+        let default = format!("{home_s}/.polybius/cli/db/db.sqlite");
         /// Name, user file, project file, environment, expected path.
         type Case<'a> = (
             &'a str,
@@ -6972,7 +7001,7 @@ mod tests {
                 Some(r#"{"ui":{"theme":5},"storage":{"sessionDbPath":"/abs/u.sqlite"}}"#),
                 vec![],
                 vec![],
-                "<H>/.zcodium/cli/db/db.sqlite",
+                "<H>/.polybius/cli/db/db.sqlite",
             ),
             (
                 "s2-project-invalid-elsewhere",
@@ -7009,7 +7038,7 @@ mod tests {
                     ("repo/sub/zcode.json", r#"{"storage":{"dir":"/abs/dir"}}"#),
                 ],
                 vec![],
-                "<H>/.zcodium/cli/db/db.sqlite",
+                "<H>/.polybius/cli/db/db.sqlite",
             ),
             (
                 "s6-user-number-project-abs",
@@ -7028,14 +7057,14 @@ mod tests {
             let home = dir.join("home");
             let work = dir.join("repo/sub");
             for directory in [
-                home.join(".zcodium/cli"),
+                home.join(".polybius/cli"),
                 dir.join("repo/.git"),
                 work.clone(),
             ] {
                 std::fs::create_dir_all(directory).expect("scratch tree");
             }
             if let Some(user) = user {
-                std::fs::write(home.join(".zcodium/cli/config.json"), user).expect("user file");
+                std::fs::write(home.join(".polybius/cli/config.json"), user).expect("user file");
             }
             for (path, body) in &project {
                 std::fs::write(dir.join(path), body).expect("project file");

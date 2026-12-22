@@ -1084,3 +1084,87 @@ converts through the shared string. TRAP: `TaskNotificationRuntimeCommand.origin
 zc-shared's `workflow_row_meta::BackgroundResultOriginMeta`, not the contracts' type of the same
 name. Next: item 3 (`turn_model.rs` `persist_runtime_model_selection`, which also unblocks
 `steer_turn`), then items 4 to 7.
+
+### 2026-12-21, run 23 (R-T18-6, R-T18-7, R-T18-8, barrel)
+
+| item | state | test | probe |
+|---|---|---|---|
+| 1 R-T18-6 Bash entry | done | `tool::handlers::bash::tests::bash_entry_asks_as_the_original_per_mode_and_command` | `lanes/t5/bash_permission_probe.ts` |
+| 2 R-T18-7 switch | done but for the call runner | `runtime::methods::embedded_search_branch::tests::the_host_switch_offers_glob_and_grep_as_the_original_with_the_branch_off` | `lanes/t5/embedded_search_off_probe.ts` |
+| 3 R-T18-8 resume | no defect found in zc-core; pinned | `runtime::methods::resume::reopen_tests::the_request_after_a_reopen_carries_turn_ones_listing_as_the_original` | `lanes/t5/reopen_fixture_probe.ts`, `lanes/t5/resume_probe.ts` |
+| 4 barrel | 4 gates opened, 10 -> 6 | build | - |
+| 5 other gates | not done | - | - |
+
+- Item 1: `create_bash_tool_entry` sets `resolve_bash_permission_capability` and
+  `resolve_bash_permission_rule_policy` (bash.ts lines 509, 510). Probe rows (15): build and edit
+  ask 1 for `rm -f x.txt`, 0 for `echo hi`, `ls`, `cat notes.txt`, `git status`; guarded 0 for
+  all. Port equal. Deviation: the test runs `resolve_tool_permission` on the entry (executor
+  permission flow, PermissionService default, counting broker), not a whole runtime turn; the
+  working directory is a real directory under `lanes/t5/scratch/` (a missing directory makes
+  `git status` git-unsafe: asked 1, measured). `chat_runtime.rs` `complete_bash_entry` is now a
+  no-op.
+- Item 2: `AgentRuntimeConfig::embedded_search_branch_enabled: Option<bool>`; read in
+  `resolve_runtime_embedded_search_enabled`; a child runtime (subagent.rs) inherits the parent's
+  value; bootstrap passes it through unchanged by `..requested` in `resolve_app_runtime_config`
+  (`ZCodeAppOptions::runtime_config`), no bootstrap edit needed. The other literals named in the
+  brief already end in `..config` / `..Default::default()`. Probe and port equal: `None` 31 tools
+  without Glob/Grep, Explore `(Tools: Read, Bash, WebFetch, WebSearch, TodoWrite)`; `Some(false)`
+  33 tools with Glob, Grep, Explore `(Tools: Glob, Grep, Read, Bash, ...)`.
+- Item 3: on the shared fixture (recording store, `resumeFromStore` on a second runtime) the
+  original and the port send the same request 2: listing, `First prompt.`, `First answer.` x3
+  (recording store keeps every savePart), `Second prompt.`. resume.rs is unchanged. Lane t18's
+  scenario (run with --nocapture this run) prints B's request 2 without the listing, but its
+  `conversation_of` filter drops system messages and the screen's model rule declares
+  `supportsMidConversationSystem: true`, under which B sends the listing as `system:` (lane t18
+  STATUS, compaction notes). Unverified: whether B's request 2 holds a `system: Available agent
+  types` message. Request R-T5-REQ-23b below.
+- Item 4: opened `submit_result`, `workflow_drafts`, `workflow_script_analysis`,
+  `plugin_reference::index` (ported, names exist). Left: browser_client/index, repl/node_repl_session,
+  workflow/definition, workflow/expert/expert, workflow/lifecycle, workflow/scheduler/scheduler
+  (1-line skeletons).
+- Rule slip: one in-place `perl -0pi` edit of bash.rs's new test (shell, not the Edit tool).
+
+Requests
+- R-T5-REQ-23a (owners of `tool/executor/impl_.rs`, `permission_rules_persistence.rs`,
+  `runtime/helpers/runtime_tools.rs`, `runtime/helpers/project_memory_agent.rs`): a field
+  `embedded_search_branch_enabled: Option<bool>` on `ToolExecutorOptions` and `ToolExecutorDeps`
+  (types.rs is lane t5's; the literals are not), filled from `state.config` in runtime_tools.rs,
+  so the call runner (call_runner.rs, the `None` near line 904) reads the host switch.
+- R-T5-REQ-23b (lane t18): print the system messages of B's request 2 in
+  `a_reopened_session_continues_on_the_runtime_as_on_path_a`; if the listing is there as
+  `system:`, R-T18-8 is the model rule's mid-conversation system rendering, not resume.
+
+### 2026-12-21, run 24 (R-T5-REQ-23a, turn_loop header, gates, bash test directory)
+
+1. R-T5-REQ-23a: DONE. In the original, `nativeSearchEnhancementsEnabled` (a per-runtime value)
+   sits on both executor options and deps and impl.ts copies it; `embedded_search_branch_enabled:
+   Option<bool>` follows it (types.rs both structs; impl_.rs copies; runtime_tools.rs and
+   project_memory_agent.rs fill it from the config; test literals None). call_runner.rs reads
+   `deps.embedded_search_branch_enabled`. The decision only sets
+   `context.embedded_search.enabled`, read by Bash's find/grep prelude; Glob and Grep do not read
+   it. Probe `lanes/t5/embedded_search_off_probe.ts` (extended): capability with `false` =
+   disabled_by_global_flag/false; the original's executor takes no switch, so the same `false`
+   is reached by a registry without Bash (bash_unavailable), and a registry with Bash (true) is
+   run too: Glob `src/a.rs\nsrc/b.rs` (numFiles 2) and Grep `Found 2 files\nnotes.txt\nsrc/a.rs`
+   (numMatches 2) are identical in both. Test
+   `tool::executor::impl_::tests::glob_and_grep_with_the_embedded_search_switch_off_equal_the_original`
+   (Bash registered, `Some(false)`, fake port replaying the probe's searchFiles/searchText
+   results): equal outputs and model contents; a recording entry sees `enabled == Some(false)`.
+2. turn_loop.rs header: DONE (comment only; the four calls described as live).
+3. Gates (lines with `cfg(any())`, doc mentions included): before agent_runtime.rs 5,
+   off_peak/turn.rs 7, methods/config.rs 1, index.rs 6, helpers/runtime_tools.rs 1 (20); after
+   agent_runtime.rs 5, index.rs 6 (11). Opened: runtime_tools.rs enqueue callback (the
+   `originMeta` crosses zc-contracts -> zc-shared through its JSON form, same wire shape);
+   off_peak/turn.rs `refresh_off_peak_turn_after_takeover` (now `Result<bool, RuntimeError>`
+   because `create_turn_model` returns Result; no caller, R-T5-21); config.rs test
+   `get_tools_fills_the_cache_and_invalidate_clears_it` (now passes). Left:
+   agent_runtime.rs `close_browser_session` + 3 imports (WAITS ON dispose_node_repl_session,
+   itself gated in node_repl.rs on the skeleton repl/node_repl_session.rs); index.rs 6 re-exports
+   of 1-line skeletons (browser_client/index.rs, repl/node_repl_session.rs, workflow/{definition,
+   expert/expert,lifecycle,scheduler/scheduler}.rs).
+4. bash.rs test directory: DONE, `$CARGO_TARGET_DIR/zc-core-test-scratch/bash-permission/project`
+   (fallback `<workspace>/target`); 15 rows unchanged, test passes.
+
+Checks: zc-core 879 passed 0 failed; clippy-mine clean; fmt-mine clean; zc-bootstrap builds.
+polybius runtime_loop: 21 passed, 1 failed (`always_allow_grants_the_whole_bash_tool_on_both_paths`,
+path B asks twice); not investigated (lane t18's tree).

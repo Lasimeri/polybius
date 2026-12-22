@@ -8,7 +8,8 @@
 //!   two TS unions have the same members.
 //! - Content block structs do not hold their `type`; it is the tag of `ModelMessageContentBlock`.
 //! - Each network status event is one struct with the shared fields flattened in
-//!   (`ModelNetworkStatusBase`); `ModelNetworkStatusEvent` is tagged by `type`.
+//!   (`ModelNetworkStatusBase`); `ModelNetworkStatusEvent` is tagged by `type` and is written
+//!   with the keys in the order of the original's construction sites (reading accepts any).
 //! - Runtime-only request fields (status sink, admission port, abort signal, trace context) are
 //!   `#[serde(skip)]`, as the TS comments say they are never serialized.
 //! - `AbortSignal` fields are `zc_rt::CancelToken`.
@@ -17,7 +18,8 @@
 use std::fmt;
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value, json};
 use zc_json::number::is_js_whitespace;
 use zc_rt::CancelToken;
@@ -457,6 +459,10 @@ pub struct ModelNetworkStatusBase {
     pub provider_id: ModelProviderId,
     /// The model.
     pub model_id: ModelId,
+    /// The host session class of the request. The TS interface does not declare it, but the
+    /// adapter spreads its status context into every event, so it is on the wire.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_request_session_type: Option<ModelRequestSessionType>,
     /// The base URL.
     #[serde(rename = "baseURL", default, skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
@@ -702,10 +708,269 @@ pub struct ModelRequestObservationStatusEvent {
     pub base: ModelNetworkStatusBase,
     /// The observation.
     pub observation: ModelRequestObservation,
+    /// The other fields of the terminal event it was published for: the original spreads that
+    /// whole event and replaces only its `type`.
+    #[serde(flatten)]
+    pub terminal: Map<String, Value>,
+}
+
+impl ModelRequestObservationStatusEvent {
+    /// `{ ...event, observation, type: "model_request_observation" }`.
+    pub fn of(event: &ModelNetworkStatusEvent, observation: ModelRequestObservation) -> Self {
+        let object = |value: serde_json::Result<Value>| match value {
+            Ok(Value::Object(map)) => map,
+            _ => Map::new(),
+        };
+        let shared = object(serde_json::to_value(event.base()));
+        let mut terminal = object(serde_json::to_value(event));
+        terminal.retain(|key, _| key != "type" && !shared.contains_key(key));
+        Self {
+            base: event.base().clone(),
+            observation,
+            terminal,
+        }
+    }
+}
+
+/// The keys of the adapter's status context and the attempt, first in every event.
+const STATUS_CONTEXT_KEYS: [&str; 20] = [
+    "baseURL",
+    "maxAttempts",
+    "providerId",
+    "modelId",
+    "modelRequestSessionType",
+    "requestId",
+    "sessionId",
+    "spanId",
+    "parentSpanId",
+    "querySource",
+    "queryId",
+    "traceId",
+    "providerKind",
+    "streamRecovery",
+    "transport",
+    "turnId",
+    "parentSessionId",
+    "toolCallId",
+    "modelCall",
+    "attempt",
+];
+
+/// The message of the failure and of the retry that `scheduleEmptyCompletionRetry` publishes; no
+/// other site writes it.
+const EMPTY_COMPLETION_MESSAGE: &str =
+    "Model returned no text, no tool calls, and no usage before completing the turn.";
+
+/// The message of the failure published when the consumer of a stream stops reading; no other
+/// site writes it.
+const CONSUMER_CLOSED_MESSAGE: &str = "Model stream consumer closed before natural EOF.";
+
+/// The keys of a completed request after [`STATUS_CONTEXT_KEYS`]. Only the stream runner writes
+/// `streamOutputCommitted`, and it always does.
+fn completed_wire_keys(streamed: bool) -> &'static [&'static str] {
+    if streamed {
+        &[
+            "durationMs",
+            "requestHeaderCount",
+            "requestHeaders",
+            "responseHeaderCount",
+            "responseHeaders",
+            "providerRequestId",
+            "finishReason",
+            "usage",
+            "timeToFirstProviderEventMs",
+            "timeToFirstContentMs",
+            "timeToFirstTextMs",
+            "streamMaxIdleMs",
+            "streamStallCount",
+            "streamOutputCommitted",
+            "timestamp",
+            "type",
+        ]
+    } else {
+        &[
+            "durationMs",
+            "finishReason",
+            "requestHeaderCount",
+            "requestHeaders",
+            "responseHeaderCount",
+            "responseHeaders",
+            "providerRequestId",
+            "timestamp",
+            "type",
+            "usage",
+        ]
+    }
+}
+
+/// The keys of a failed request after [`STATUS_CONTEXT_KEYS`]; two sites are known by their
+/// message.
+fn failed_wire_keys(message: &str) -> &'static [&'static str] {
+    match message {
+        EMPTY_COMPLETION_MESSAGE => &[
+            "durationMs",
+            "errorCode",
+            "errorPhase",
+            "message",
+            "reason",
+            "requestHeaderCount",
+            "requestHeaders",
+            "responseHeaderCount",
+            "responseHeaders",
+            "retryable",
+            "streamOutputCommitted",
+            "timestamp",
+            "type",
+        ],
+        CONSUMER_CLOSED_MESSAGE => &[
+            "durationMs",
+            "message",
+            "reason",
+            "requestHeaderCount",
+            "requestHeaders",
+            "retryable",
+            "errorCode",
+            "errorPhase",
+            "exceptionType",
+            "streamOutputCommitted",
+            "timestamp",
+            "type",
+        ],
+        _ => &[
+            "durationMs",
+            "message",
+            "reason",
+            "requestHeaderCount",
+            "requestHeaders",
+            "responseHeaderCount",
+            "responseHeaders",
+            "retryable",
+            "statusCode",
+            "streamOutputCommitted",
+            "errorCode",
+            "errorPhase",
+            "exceptionType",
+            "retryAfterMs",
+            "providerErrorCode",
+            "providerErrorMessage",
+            "providerRequestId",
+            "timestamp",
+            "type",
+            "usage",
+        ],
+    }
+}
+
+impl ModelNetworkStatusEvent {
+    /// The keys after [`STATUS_CONTEXT_KEYS`], in the order of the original's construction site,
+    /// as recorded (lanes/t23/status_events_probe.out and wire_orders_probe.out).
+    fn wire_keys(&self) -> &'static [&'static str] {
+        match self {
+            Self::ModelRequestCompleted(event) => {
+                completed_wire_keys(event.stream_output_committed.is_some())
+            }
+            Self::ModelRequestFailed(event) => failed_wire_keys(&event.message),
+            // The copied terminal event's own order; `observation`, in no table, comes last.
+            Self::ModelRequestObservation(event) => {
+                match event.terminal.get("message").and_then(Value::as_str) {
+                    Some(message) => failed_wire_keys(message),
+                    None => {
+                        completed_wire_keys(event.terminal.contains_key("streamOutputCommitted"))
+                    }
+                }
+            }
+            Self::ModelRetryScheduled(event) if event.message == EMPTY_COMPLETION_MESSAGE => &[
+                "delayMs",
+                "errorCode",
+                "message",
+                "nextAttempt",
+                "reason",
+                "requestHeaderCount",
+                "requestHeaders",
+                "responseHeaderCount",
+                "responseHeaders",
+                "retryAfterMs",
+                "timestamp",
+                "type",
+            ],
+            Self::ModelRetryScheduled(_) => &[
+                "delayMs",
+                "message",
+                "nextAttempt",
+                "reason",
+                "requestHeaderCount",
+                "requestHeaders",
+                "responseHeaderCount",
+                "responseHeaders",
+                "statusCode",
+                "errorCode",
+                "retryAfterMs",
+                "timestamp",
+                "type",
+            ],
+            Self::ModelStreamStalled(_) => &[
+                "idleMs",
+                "message",
+                "requestHeaderCount",
+                "requestHeaders",
+                "timeoutMs",
+                "timestamp",
+                "type",
+            ],
+            Self::ModelRequestAdmitted(_) => &["queuedMs", "timestamp", "type"],
+            Self::ModelFirstProviderEvent(_)
+            | Self::ModelFirstContent(_)
+            | Self::ModelFirstText(_) => &["elapsedMs", "timestamp", "type"],
+            Self::ModelRequestQueued(_) | Self::ModelRequestStarted(_) => &[
+                "requestHeaderCount",
+                "requestHeaders",
+                "responseHeaderCount",
+                "responseHeaders",
+                "timestamp",
+                "type",
+            ],
+        }
+    }
+}
+
+impl Serialize for ModelNetworkStatusEvent {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let fields = match self {
+            Self::ModelRequestQueued(event) | Self::ModelRequestStarted(event) => {
+                serde_json::to_value(event)
+            }
+            Self::ModelRequestAdmitted(event) => serde_json::to_value(event),
+            Self::ModelRequestObservation(event) => serde_json::to_value(event),
+            Self::ModelRequestCompleted(event) => serde_json::to_value(event),
+            Self::ModelRequestFailed(event) => serde_json::to_value(event),
+            Self::ModelRetryScheduled(event) => serde_json::to_value(event),
+            Self::ModelStreamStalled(event) => serde_json::to_value(event),
+            Self::ModelFirstProviderEvent(event)
+            | Self::ModelFirstContent(event)
+            | Self::ModelFirstText(event) => serde_json::to_value(event),
+        }
+        .map_err(serde::ser::Error::custom)?;
+        let mut map = serializer.serialize_map(None)?;
+        let site_keys = self.wire_keys();
+        for key in STATUS_CONTEXT_KEYS.iter().chain(site_keys) {
+            if *key == "type" {
+                map.serialize_entry(key, self.type_str())?;
+            } else if let Some(value) = fields.get(key) {
+                map.serialize_entry(key, value)?;
+            }
+        }
+        // A field its site never writes in the original keeps its place at the end.
+        for (key, value) in fields.as_object().into_iter().flatten() {
+            if !STATUS_CONTEXT_KEYS.contains(&key.as_str()) && !site_keys.contains(&key.as_str()) {
+                map.serialize_entry(key, value)?;
+            }
+        }
+        map.end()
+    }
 }
 
 /// A network status event of a model request (`ModelNetworkStatusEvent`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "type")]
 pub enum ModelNetworkStatusEvent {
     /// The request waits for admission.
@@ -805,6 +1070,9 @@ pub struct ModelProtocolError {
     pub message: String,
     /// Extra context.
     pub context: Option<Map<String, Value>>,
+    /// `cause`: the JSON record of the underlying error. Boxed: a bare `Value` beside the map
+    /// makes the error larger than clippy accepts for an `Err`.
+    pub cause: Option<Box<Value>>,
 }
 
 impl ModelProtocolError {
@@ -821,6 +1089,7 @@ impl ModelProtocolError {
             code,
             message: message.into(),
             context,
+            cause: None,
         }
     }
 }
@@ -2334,6 +2603,69 @@ mod tests {
         for case in cases {
             let event: ModelStreamEvent = serde_json::from_value(case.clone()).unwrap();
             assert_eq!(serde_json::to_value(&event).unwrap(), case);
+        }
+    }
+
+    /// Every recorded status event of the original, read and written again, is the same text.
+    #[test]
+    fn network_status_events_keep_the_recorded_key_orders() {
+        let mut rows = 0;
+        for line in include_str!("../../../../lanes/t23/status_events_probe.out").lines() {
+            let mut row: Value = serde_json::from_str(line).unwrap();
+            if row[0] != "event" {
+                continue;
+            }
+            rows += 1;
+            // The transport stub's calls outside `call: ...` have no `operationId` from the
+            // caller: an agent step the runtime never sends (see `wire_keys` there).
+            let compare_call = row[1].as_str().unwrap().contains("call: ");
+            let recorded = row[2].take();
+            let event: ModelNetworkStatusEvent = serde_json::from_value(recorded.clone()).unwrap();
+            let mut written: Value =
+                serde_json::from_str(&serde_json::to_string(&event).unwrap()).unwrap();
+            assert_eq!(written, recorded, "{line}");
+            if !compare_call {
+                written["modelCall"] = recorded["modelCall"].clone();
+            }
+            assert_eq!(written.to_string(), recorded.to_string(), "{line}");
+        }
+        assert_eq!(rows, 76);
+    }
+
+    /// Failures with `providerRequestId` and `usage`, and the observations published for a
+    /// completed and a failed request (lanes/t23/wire_orders_probe.out).
+    #[test]
+    fn observations_and_failures_keep_the_recorded_key_orders() {
+        let rows: Vec<Value> = include_str!("../../../../lanes/t23/wire_orders_probe.out")
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .filter(|row: &Value| row[0] != "rules")
+            .collect();
+        assert_eq!(rows.len(), 10);
+        // `modelCall` is written in the runtime's order, as in the test above.
+        let text = |mut event: Value| {
+            event["modelCall"] = Value::Null;
+            event.to_string()
+        };
+        for row in &rows {
+            let event: ModelNetworkStatusEvent = serde_json::from_value(row[2].clone()).unwrap();
+            let written = serde_json::from_str(&serde_json::to_string(&event).unwrap()).unwrap();
+            assert_eq!(text(written), text(row[2].clone()));
+            let ModelNetworkStatusEvent::ModelRequestObservation(observed) = &event else {
+                continue;
+            };
+            // The same event built from its terminal event.
+            let mut terminal = row[2].clone();
+            terminal["type"] = row[1].clone();
+            terminal.as_object_mut().unwrap().remove("observation");
+            let terminal: ModelNetworkStatusEvent = serde_json::from_value(terminal).unwrap();
+            let built =
+                ModelRequestObservationStatusEvent::of(&terminal, observed.observation.clone());
+            let built = ModelNetworkStatusEvent::ModelRequestObservation(built);
+            assert_eq!(
+                text(serde_json::to_value(&built).unwrap()),
+                text(row[2].clone())
+            );
         }
     }
 

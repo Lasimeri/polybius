@@ -1469,7 +1469,9 @@ mod reference_tests {
     /// The database the reference build wrote; it lives beside the repository, not in it.
     const REFERENCE_DB: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../ref/home/.zcodium/cli/db/db.sqlite"
+        "/../../../ref/home/",
+        zc_shared::original_data_root_dir_name!(),
+        "/cli/db/db.sqlite"
     );
 
     /// A fresh scratch directory beside the test executable (never `/tmp`).

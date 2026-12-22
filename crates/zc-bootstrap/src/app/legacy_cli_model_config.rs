@@ -1,6 +1,6 @@
 //! Port of `apps/zcode-cli/packages/bootstrap/src/app/legacy-cli-model-config.ts` (124 lines):
 //! the smallest private parsing boundary of the published old CLI JSON (`provider`, `model`,
-//! `small_model` of `~/.zcodium/cli/config.json`); its result may only be imported into the
+//! `small_model` of `~/.polybius/cli/config.json`); its result may only be imported into the
 //! current configuration at once (`legacy_cli_personal_provider_config_importer`).
 //!
 //! Differences from the TypeScript:

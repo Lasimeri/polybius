@@ -96,10 +96,23 @@ pub enum StreamRecoveryFailureKind {
     Unknown,
 }
 
-/// One ledger update (`StreamingToolLedgerPayload`).
+/// One ledger update (`StreamingToolLedgerPayload`). The four tool properties come first: the
+/// only construction site (`emitStreamingToolLedgerUpdate`) spreads them before the other keys.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamingToolLedgerPayload {
+    /// Whether the call is read-only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_only: Option<bool>,
+    /// Whether the call is destructive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destructive: Option<bool>,
+    /// Whether the call may run concurrently.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub concurrent_safe: Option<bool>,
+    /// What the call may touch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_effect_scope: Option<ModelToolSideEffectScope>,
     /// The recovery attempt.
     pub attempt_id: String,
     /// The assistant message the call belongs to.
@@ -115,18 +128,6 @@ pub struct StreamingToolLedgerPayload {
     /// The parsed input, once known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<Map<String, Value>>,
-    /// Whether the call is read-only.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub read_only: Option<bool>,
-    /// Whether the call is destructive.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub destructive: Option<bool>,
-    /// Whether the call may run concurrently.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub concurrent_safe: Option<bool>,
-    /// What the call may touch.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub side_effect_scope: Option<ModelToolSideEffectScope>,
     /// When the call started.
     #[serde(
         default,
@@ -404,6 +405,20 @@ pub struct StreamRecoveryAnchorProjectionInfo {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// The payload the original wrote (lanes/t23/stream_compare.out, scenario write-refused,
+    /// line 19), with short ids; another key order is read back too.
+    #[test]
+    fn a_ledger_update_has_the_originals_key_order() {
+        let recorded = r#"{"readOnly":false,"destructive":false,"concurrentSafe":false,"sideEffectScope":"workspace","attemptId":"msg_1:end-of-stream","assistantMessageId":"msg_1","toolCallId":"call_1","toolName":"Write","status":"tool_started","executionTiming":"end_of_stream","input":{"file_path":"new.txt","content":"x"},"startedAt":"2026-01-02T03:04:05.006Z"}"#;
+        let payload: StreamingToolLedgerPayload = serde_json::from_str(recorded).unwrap();
+        assert_eq!(serde_json::to_string(&payload).unwrap(), recorded);
+        let older = r#"{"attemptId":"msg_1:end-of-stream","assistantMessageId":"msg_1","toolCallId":"call_1","toolName":"Write","status":"tool_started","executionTiming":"end_of_stream","input":{"file_path":"new.txt","content":"x"},"readOnly":false,"destructive":false,"concurrentSafe":false,"sideEffectScope":"workspace","startedAt":"2026-01-02T03:04:05.006Z"}"#;
+        assert_eq!(
+            serde_json::from_str::<StreamingToolLedgerPayload>(older).unwrap(),
+            payload
+        );
+    }
 
     #[test]
     fn anchor_payload_round_trips_with_iso_dates() {

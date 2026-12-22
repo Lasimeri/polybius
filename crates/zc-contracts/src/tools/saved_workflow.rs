@@ -29,19 +29,37 @@ use zc_schema::{Schema, boolean, enum_, object, record, string, unknown};
 /// lets a scan tell it apart from project sources without opening the file.
 pub const SAVED_WORKFLOW_FILE_EXTENSION: &str = ".dwf.ts";
 
-/// The directory of the project scope (relative to the session's working directory).
-pub const SAVED_WORKFLOW_PROJECT_DIR: &str = ".zcode/workflows";
+/// The directory name of saved workflows inside a project directory.
+pub const SAVED_WORKFLOW_DIR_NAME: &str = "workflows";
+
+/// The directory of the project scope (relative to the session's working directory), where a
+/// workflow is saved: `.polybius/workflows` (ruling R-ROOT-1; the original's is
+/// [`ORIGINAL_SAVED_WORKFLOW_PROJECT_DIR`], which is listed too, after this one).
+pub const SAVED_WORKFLOW_PROJECT_DIR: &str = concat!(zc_shared::project_dir_name!(), "/workflows");
+
+/// The original's directory of the project scope (`.zcode/workflows`): read, never written.
+pub const ORIGINAL_SAVED_WORKFLOW_PROJECT_DIR: &str =
+    concat!(zc_shared::original_project_dir_name!(), "/workflows");
+
+/// The directory name of workflow drafts inside a project directory.
+pub const WORKFLOW_DRAFTS_DIR_NAME: &str = "workflow-drafts";
 
 /// The drafts directory (relative to the session's working directory). The script files the
-/// model edits in place between two submissions live here; it is a sibling of
-/// `.zcode/workflows/` (the definitions the user saved), owned by the machine and carrying its
-/// own `.gitignore: *`.
-pub const WORKFLOW_DRAFTS_DIR: &str = ".zcode/workflow-drafts";
+/// model edits in place between two submissions live here; it is a sibling of the saved
+/// workflows directory (the definitions the user saved), owned by the machine and carrying its
+/// own `.gitignore: *`. Drafts are written under this program's name (`.polybius/
+/// workflow-drafts`, ruling R-ROOT-1); a draft path under the original's
+/// [`ORIGINAL_WORKFLOW_DRAFTS_DIR`] is still recognised as a draft.
+pub const WORKFLOW_DRAFTS_DIR: &str = concat!(zc_shared::project_dir_name!(), "/workflow-drafts");
+
+/// The original's drafts directory (`.zcode/workflow-drafts`).
+pub const ORIGINAL_WORKFLOW_DRAFTS_DIR: &str =
+    concat!(zc_shared::original_project_dir_name!(), "/workflow-drafts");
 
 /// The directory of the global scope (relative to the agent process's home directory). Files
-/// land at `~/.zcodium/workflows/<name>.dwf.ts`, the same place as the user root of the legacy
+/// land at `~/.polybius/workflows/<name>.dwf.ts`, the same place as the user root of the legacy
 /// Workflow tool, visible to every project.
-pub const SAVED_WORKFLOW_GLOBAL_DIR: &str = ".zcodium/workflows";
+pub const SAVED_WORKFLOW_GLOBAL_DIR: &str = concat!(zc_shared::data_root_dir_name!(), "/workflows");
 
 /// The valid shape of a name. The same pattern as the parser of the old `Workflow` tool
 /// (script-workflow-tool-port.ts): the name doubles as a file name, so slashes, `..` and
@@ -56,7 +74,7 @@ pub static SAVED_WORKFLOW_NAME_PATTERN: LazyLock<JsRegex> = LazyLock::new(|| {
 pub const SAVED_WORKFLOW_MAX_NAME_CHARS: usize = 64;
 
 /// The scopes. Two levels: `project` lives in the project's `.zcode/workflows/` and is visible
-/// only in that project; `global` lives in `~/.zcodium/workflows/` (the agent process's home
+/// only in that project; `global` lives in `~/.polybius/workflows/` (the agent process's home
 /// directory) and is visible to every project. A file's scope follows from its directory; the
 /// frontmatter does not store it.
 pub const SAVED_WORKFLOW_SCOPES: [&str; 2] = ["project", "global"];

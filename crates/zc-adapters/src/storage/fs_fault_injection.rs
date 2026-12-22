@@ -440,7 +440,7 @@ fn get_storage_fs_fault_injector() -> Result<Arc<StorageFsFaultInjector>, Storag
         return Ok(injector.clone());
     }
     let injector = Arc::new(create_storage_fs_fault_injector_from_env(
-        &std::env::vars().collect(),
+        &zc_shared::port_env::process_env(),
     )?);
     *env = Some(injector.clone());
     Ok(injector)

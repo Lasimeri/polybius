@@ -82,7 +82,7 @@ use zc_core::tool::types::ReadFileStateMap;
 use zc_net::client::Client;
 use zc_rt::CancelToken;
 
-use crate::chat_agent::normalize_reasoning_history;
+use crate::chat_agent::{merge_leading_system_messages, normalize_reasoning_history};
 use crate::chat_client::{Endpoint, Sampling, StallWatch};
 use crate::chat_session::PROVIDER_ID;
 use crate::chat_store::{
@@ -1387,6 +1387,11 @@ fn ai_request_error(error: &AiError, cancel: &CancelToken) -> CompactRequestErro
     }
 }
 
+/// The summary request's messages as they go to the endpoint, shaped as every turn request.
+fn wire_messages(request: &CompactSummaryModelRequest<ModelMessage>) -> Vec<ModelMessage> {
+    merge_leading_system_messages(normalize_reasoning_history(request.messages.clone()))
+}
+
 impl CompactSummaryModel<ModelMessage> for EndpointSummaryModel {
     fn stream_text(
         &mut self,
@@ -1418,8 +1423,7 @@ impl CompactSummaryModel<ModelMessage> for EndpointSummaryModel {
                 None => failure,
             }
         };
-        let mut options =
-            StreamTextOptions::new(model, normalize_reasoning_history(request.messages.clone()));
+        let mut options = StreamTextOptions::new(model, wire_messages(request));
         options.allow_system_in_messages = Some(true);
         if !self.tools.is_empty() {
             options.tools = Some(self.tools.clone());
@@ -1462,8 +1466,7 @@ impl CompactSummaryModel<ModelMessage> for EndpointSummaryModel {
         let model = self
             .language_model(request, None)
             .map_err(|message| setup_error(&message))?;
-        let mut options =
-            GenerateTextOptions::new(model, normalize_reasoning_history(request.messages.clone()));
+        let mut options = GenerateTextOptions::new(model, wire_messages(request));
         options.allow_system_in_messages = Some(true);
         if !self.tools.is_empty() {
             options.tools = Some(self.tools.clone());

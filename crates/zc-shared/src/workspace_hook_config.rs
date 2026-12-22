@@ -60,18 +60,77 @@ pub enum WorkspaceHookEventName {
     Stop,
 }
 
-/// Which file a hook source comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// Which file a hook source comes from. The serialized values are the file's name relative to
+/// its directory: the original's two (`"zcode.json"`, `".zcode/config.json"`) keep their values,
+/// and this program's names (ruling R-ROOT-1, `zc_shared::project_names`) add
+/// `"polybius.json"` and `".polybius/config.json"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WorkspaceHookConfigFileKind {
     /// `"zcode.json"`
-    #[serde(rename = "zcode.json")]
     ZcodeJson,
     /// `".zcode/config.json"`
-    #[serde(rename = ".zcode/config.json")]
     ZcodeConfigJson,
+    /// `"polybius.json"`
+    PolybiusJson,
+    /// `".polybius/config.json"`
+    PolybiusConfigJson,
     /// `"explicit"`
-    #[serde(rename = "explicit")]
     Explicit,
+}
+
+/// The serialized value of `.zcode/config.json`.
+const ZCODE_CONFIG_JSON_KIND: &str = concat!(crate::original_project_dir_name!(), "/config.json");
+/// The serialized value of `.polybius/config.json`.
+const POLYBIUS_CONFIG_JSON_KIND: &str = concat!(crate::project_dir_name!(), "/config.json");
+
+impl WorkspaceHookConfigFileKind {
+    /// Every kind, in declaration order.
+    pub const ALL: [Self; 5] = [
+        Self::ZcodeJson,
+        Self::ZcodeConfigJson,
+        Self::PolybiusJson,
+        Self::PolybiusConfigJson,
+        Self::Explicit,
+    ];
+
+    /// The serialized value.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ZcodeJson => crate::project_names::ORIGINAL_PROJECT_CONFIG_FILE_NAME,
+            Self::ZcodeConfigJson => ZCODE_CONFIG_JSON_KIND,
+            Self::PolybiusJson => crate::project_names::PROJECT_CONFIG_FILE_NAME,
+            Self::PolybiusConfigJson => POLYBIUS_CONFIG_JSON_KIND,
+            Self::Explicit => "explicit",
+        }
+    }
+
+    /// Whether the kind is a configuration file inside a project directory (`.polybius/` or
+    /// `.zcode/`), the kind whose hooks can be toggled from the review.
+    pub fn is_project_dir_config(self) -> bool {
+        matches!(self, Self::ZcodeConfigJson | Self::PolybiusConfigJson)
+    }
+}
+
+impl Serialize for WorkspaceHookConfigFileKind {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for WorkspaceHookConfigFileKind {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.as_str() == text)
+            .ok_or_else(|| {
+                let names: Vec<&str> = Self::ALL.iter().map(|kind| kind.as_str()).collect();
+                serde::de::Error::custom(format!(
+                    "unknown variant `{text}`, expected one of {}",
+                    names.join(", ")
+                ))
+            })
+    }
 }
 
 fn positive_number_schema() -> Schema {
@@ -453,15 +512,27 @@ pub fn resolve_workspace_hook_configured_gates(
 /// Builds the candidate files of workspace hooks from the discovered configuration directories.
 /// Pure and shared by every discovery path, so the candidate names and their order are kept in
 /// this one place.
+///
+/// Ruling R-ROOT-1 (project level): each of the original's two files per directory is one slot;
+/// a slot is filled by this program's name when that file exists, else by the original's
+/// (`polybius.json` before `zcode.json`, `.polybius/config.json` before `.zcode/config.json`;
+/// not the original's names in the home directory, ruling R-ROOT-2). Only existing files are
+/// returned.
 fn build_workspace_hook_candidate_paths(directories: &[String]) -> Vec<String> {
+    use crate::project_names::{
+        PROJECT_DIR_CONFIG_FILE, first_existing, first_existing_config_file,
+    };
     directories
         .iter()
         .flat_map(|directory| {
+            let project = Path::new(directory);
             [
-                join_path(&[directory, "zcode.json"]),
-                join_path(&[directory, ".zcode", "config.json"]),
+                first_existing_config_file(project),
+                first_existing(project, &[PROJECT_DIR_CONFIG_FILE]),
             ]
         })
+        .flatten()
+        .map(|path| path.display().to_string())
         .collect()
 }
 
@@ -550,20 +621,39 @@ pub fn create_workspace_hook_source_input(
     let canonical_path = resolve_path(&[&input.path]);
     let explicit_project_config = input.explicit_project_config == Some(true);
     let config_directory = dirname(&canonical_path);
-    let base_dir = if basename(&config_directory) == ".zcode" {
+    use crate::project_names::{
+        ORIGINAL_PROJECT_CONFIG_FILE_NAME, ORIGINAL_PROJECT_DIR_NAME, PROJECT_CONFIG_FILE_NAME,
+        PROJECT_DIR_CONFIG_FILE, PROJECT_DIR_NAME, is_project_dir_name,
+    };
+    let config_directory_name = basename(&config_directory);
+    let in_project_dir = is_project_dir_name(&config_directory_name);
+    let base_dir = if in_project_dir {
         dirname(&config_directory)
     } else {
         config_directory
     };
+    let file_name = basename(&canonical_path);
     let config_file_kind = if explicit_project_config {
         WorkspaceHookConfigFileKind::Explicit
-    } else if basename(&canonical_path) == "zcode.json" {
+    } else if file_name == ORIGINAL_PROJECT_CONFIG_FILE_NAME {
         WorkspaceHookConfigFileKind::ZcodeJson
+    } else if file_name == PROJECT_CONFIG_FILE_NAME {
+        WorkspaceHookConfigFileKind::PolybiusJson
+    } else if config_directory_name == PROJECT_DIR_NAME {
+        WorkspaceHookConfigFileKind::PolybiusConfigJson
     } else {
         WorkspaceHookConfigFileKind::ZcodeConfigJson
     };
+    // The project directory configuration of the working directory is editable under either
+    // name: a toggle of a hook in the original's file writes this program's file (ruling
+    // R-ROOT-3, see `workspace_hook_mutation`).
     let editable = !explicit_project_config
-        && canonical_path == resolve_path(&[&input.working_directory, ".zcode", "config.json"]);
+        && [PROJECT_DIR_NAME, ORIGINAL_PROJECT_DIR_NAME]
+            .iter()
+            .any(|name| {
+                canonical_path
+                    == resolve_path(&[&input.working_directory, name, PROJECT_DIR_CONFIG_FILE])
+            });
     WorkspaceHookSourceInput {
         canonical_path,
         base_dir,

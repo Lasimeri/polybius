@@ -2,6 +2,7 @@
 // the coordinator's. Leaf files in this directory belong to lanes.
 
 pub mod descriptor;
+pub mod http_transport;
 pub mod index;
 pub mod network;
 pub mod oauth;

@@ -158,6 +158,11 @@ pub struct ToolExecutorOptions {
     pub background_task_control_port: Option<Arc<dyn BackgroundTaskControlPort>>,
     /// Runs commands.
     pub execution_port: Option<Arc<dyn ExecutionPort>>,
+    /// R-T18-15: the Bash background lifecycle of the execution port, when it has one (the
+    /// original tests `executionPort` itself; see `AgentRuntimeConfig::bash_background_lifecycle`).
+    pub bash_background_lifecycle: Option<
+        Arc<dyn crate::tool::handlers::bash_background_lifecycle::BashBackgroundLifecycleExecutionPort>,
+    >,
     /// Controls the browser.
     pub browser_control_port: Option<Arc<dyn BrowserControlPort>>,
     /// The browser documentation directory.
@@ -176,6 +181,11 @@ pub struct ToolExecutorOptions {
     pub embedded_search_backend: Option<EmbeddedSearchBackend>,
     /// Whether the native search enhancements are on.
     pub native_search_enhancements_enabled: Option<bool>,
+    /// The host's embedded-search switch (R-T18-7, `AgentRuntimeConfig::
+    /// embedded_search_branch_enabled`); `None` keeps the original's constant. The original's
+    /// executor has no such field: it carries `nativeSearchEnhancementsEnabled` this way, on
+    /// both options and deps, and so does this value.
+    pub embedded_search_branch_enabled: Option<bool>,
     /// The skills.
     pub skill_port: Option<Arc<dyn SkillPort>>,
     /// The subagents.
@@ -394,6 +404,11 @@ pub struct ToolExecutorDeps {
     pub background_task_control_port: Option<Arc<dyn BackgroundTaskControlPort>>,
     /// Runs commands.
     pub execution_port: Option<Arc<dyn ExecutionPort>>,
+    /// R-T18-15: the Bash background lifecycle of the execution port, when it has one (the
+    /// original tests `executionPort` itself; see `AgentRuntimeConfig::bash_background_lifecycle`).
+    pub bash_background_lifecycle: Option<
+        Arc<dyn crate::tool::handlers::bash_background_lifecycle::BashBackgroundLifecycleExecutionPort>,
+    >,
     /// Controls the browser.
     pub browser_control_port: Option<Arc<dyn BrowserControlPort>>,
     /// The browser documentation directory.
@@ -412,6 +427,11 @@ pub struct ToolExecutorDeps {
     pub embedded_search_backend: Option<EmbeddedSearchBackend>,
     /// Whether the native search enhancements are on.
     pub native_search_enhancements_enabled: Option<bool>,
+    /// The host's embedded-search switch (R-T18-7, `AgentRuntimeConfig::
+    /// embedded_search_branch_enabled`); `None` keeps the original's constant. The original's
+    /// executor has no such field: it carries `nativeSearchEnhancementsEnabled` this way, on
+    /// both options and deps, and so does this value.
+    pub embedded_search_branch_enabled: Option<bool>,
     /// The skills.
     pub skill_port: Option<Arc<dyn SkillPort>>,
     /// The subagents.

@@ -17,6 +17,7 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
+use std::path::Path;
 use std::sync::Mutex;
 
 use serde_json::Value;
@@ -277,8 +278,16 @@ impl SkillPort for NodeSkillAdapter {
         let mut diagnostics = Vec::new();
         let mut selected: Vec<SkillMetadata> = Vec::new();
         let mut total_discovered = 0;
+        // (root path, skill name) of every selected skill, for the replacement rule below.
+        let mut selected_from: Vec<(String, String)> = Vec::new();
         for root in &roots {
             throw_if_aborted(cancel)?;
+            // Ruling R-ROOT-1 (project level): a skill under a project's `.zcode/skills` is
+            // replaced by a skill of the same name under the same project's `.polybius/skills`.
+            let ported_root = zc_shared::project_names::port_path(Path::new(&root.path))
+                .display()
+                .to_string();
+            let replaceable = ported_root != root.path;
             for path in self.skill_files_under_root(root, &mut diagnostics) {
                 throw_if_aborted(cancel)?;
                 let Some(parsed) = self.parse_skill(&path, root, &mut diagnostics) else {
@@ -292,6 +301,14 @@ impl SkillPort for NodeSkillAdapter {
                 if selected.iter().any(|skill| skill.path == parsed.path) {
                     continue;
                 }
+                if replaceable
+                    && selected_from
+                        .iter()
+                        .any(|(from, name)| *from == ported_root && *name == parsed.name)
+                {
+                    continue;
+                }
+                selected_from.push((root.path.clone(), parsed.name.clone()));
                 selected.push(parsed);
             }
         }
@@ -691,23 +708,23 @@ fn locale_compare(left: &str, right: &str) -> Ordering {
 #[cfg(test)]
 pub(crate) const SKILL_FIXTURE: [(&str, &str); 12] = [
     (
-        "home/.zcodium/skills/alpha/SKILL.md",
+        "home/.polybius/skills/alpha/SKILL.md",
         "---\nname: alpha\ndescription: Formats the build report\nwhen_to_use: \"When the user asks for a build report\"\n---\n\n# Alpha\n\nRun the script in ${ZCODE_SKILL_DIR}/run.sh, then read ${CLAUDE_SKILL_DIR}/notes.md.\nKeep ${OTHER_DIR} as it is.\n",
     ),
     (
-        "home/.zcodium/skills/broken/SKILL.md",
+        "home/.polybius/skills/broken/SKILL.md",
         "---\nname: broken\n---\n\nA skill without a description.\n",
     ),
     (
-        "home/.zcodium/skills/nofront/SKILL.md",
+        "home/.polybius/skills/nofront/SKILL.md",
         "A hand-written skill with no frontmatter.\n",
     ),
     (
-        "home/.zcodium/skills/category/deep/SKILL.md",
+        "home/.polybius/skills/category/deep/SKILL.md",
         "---\nname: deep\ndescription: Too deep to be found\n---\n",
     ),
     (
-        "home/.zcodium/skills/.hidden/SKILL.md",
+        "home/.polybius/skills/.hidden/SKILL.md",
         "---\nname: hidden\ndescription: A dot directory is not entered\n---\n",
     ),
     (
@@ -779,7 +796,7 @@ mod tests {
         let roots = resolve_default_skill_roots(&format!("{root}/project"), &roots_options);
         assert_eq!(
             relative(&root, &roots),
-            r#"[{"path":"<root>/home/.zcodium/skills","scope":"user","source":"zcode","priority":10},{"path":"<root>/home/.agents/skills","scope":"user","source":"agents","priority":20},{"path":"<root>/project/.zcode/skills","scope":"project","source":"zcode","priority":30},{"path":"<root>/project/.agents/skills","scope":"project","source":"agents","priority":40},{"path":"<root>/.zcode/skills","scope":"project","source":"zcode","priority":50},{"path":"<root>/.agents/skills","scope":"project","source":"agents","priority":60}]"#
+            r#"[{"path":"<root>/home/.polybius/skills","scope":"user","source":"zcode","priority":10},{"path":"<root>/home/.agents/skills","scope":"user","source":"agents","priority":20},{"path":"<root>/project/.zcode/skills","scope":"project","source":"zcode","priority":30},{"path":"<root>/project/.agents/skills","scope":"project","source":"agents","priority":40},{"path":"<root>/.zcode/skills","scope":"project","source":"zcode","priority":50},{"path":"<root>/.agents/skills","scope":"project","source":"agents","priority":60}]"#
         );
         let adapter = NodeSkillAdapter::new(NodeSkillAdapterOptions {
             roots: roots_options,
@@ -800,11 +817,11 @@ mod tests {
             .unwrap();
         assert_eq!(
             relative(&root, &outcome.skills),
-            r#"[{"name":"alpha","description":"Formats the build report","whenToUse":"When the user asks for a build report","path":"<root>/home/.zcodium/skills/alpha/SKILL.md","directory":"<root>/home/.zcodium/skills/alpha","rootPath":"<root>/home/.zcodium/skills","scope":"user","source":"zcode","safeToAutoLoad":true,"frontmatterKeys":["name","description","when_to_use"],"policy":{"allowImplicitInvocation":true}},{"name":"alpha","description":"The other alpha","path":"<root>/home/.agents/skills/alpha/SKILL.md","directory":"<root>/home/.agents/skills/alpha","rootPath":"<root>/home/.agents/skills","scope":"user","source":"agents","safeToAutoLoad":true,"frontmatterKeys":["name","description"],"policy":{"allowImplicitInvocation":true}},{"name":"beta","description":"Reviews the diff line by line.\nSecond paragraph.","path":"<root>/home/.agents/skills/beta/SKILL.md","directory":"<root>/home/.agents/skills/beta","rootPath":"<root>/home/.agents/skills","scope":"user","source":"agents","safeToAutoLoad":false,"frontmatterKeys":["name","description","version"],"policy":{"allowImplicitInvocation":true}},{"name":"gamma","description":"Line one\n  indented two","path":"<root>/project/.zcode/skills/gamma/SKILL.md","directory":"<root>/project/.zcode/skills/gamma","rootPath":"<root>/project/.zcode/skills","scope":"project","source":"zcode","safeToAutoLoad":true,"frontmatterKeys":["name","description","license"],"policy":{"allowImplicitInvocation":true}},{"name":"nofront","description":"","path":"<root>/home/.zcodium/skills/nofront/SKILL.md","directory":"<root>/home/.zcodium/skills/nofront","rootPath":"<root>/home/.zcodium/skills","scope":"user","source":"zcode","safeToAutoLoad":true,"frontmatterKeys":[],"policy":{"allowImplicitInvocation":true}},{"name":"rooty","description":"The root skill","path":"<root>/project/.agents/skills/SKILL.md","directory":"<root>/project/.agents/skills","rootPath":"<root>/project/.agents/skills","scope":"project","source":"agents","safeToAutoLoad":true,"frontmatterKeys":["name","description"],"policy":{"allowImplicitInvocation":true}}]"#
+            r#"[{"name":"alpha","description":"Formats the build report","whenToUse":"When the user asks for a build report","path":"<root>/home/.polybius/skills/alpha/SKILL.md","directory":"<root>/home/.polybius/skills/alpha","rootPath":"<root>/home/.polybius/skills","scope":"user","source":"zcode","safeToAutoLoad":true,"frontmatterKeys":["name","description","when_to_use"],"policy":{"allowImplicitInvocation":true}},{"name":"alpha","description":"The other alpha","path":"<root>/home/.agents/skills/alpha/SKILL.md","directory":"<root>/home/.agents/skills/alpha","rootPath":"<root>/home/.agents/skills","scope":"user","source":"agents","safeToAutoLoad":true,"frontmatterKeys":["name","description"],"policy":{"allowImplicitInvocation":true}},{"name":"beta","description":"Reviews the diff line by line.\nSecond paragraph.","path":"<root>/home/.agents/skills/beta/SKILL.md","directory":"<root>/home/.agents/skills/beta","rootPath":"<root>/home/.agents/skills","scope":"user","source":"agents","safeToAutoLoad":false,"frontmatterKeys":["name","description","version"],"policy":{"allowImplicitInvocation":true}},{"name":"gamma","description":"Line one\n  indented two","path":"<root>/project/.zcode/skills/gamma/SKILL.md","directory":"<root>/project/.zcode/skills/gamma","rootPath":"<root>/project/.zcode/skills","scope":"project","source":"zcode","safeToAutoLoad":true,"frontmatterKeys":["name","description","license"],"policy":{"allowImplicitInvocation":true}},{"name":"nofront","description":"","path":"<root>/home/.polybius/skills/nofront/SKILL.md","directory":"<root>/home/.polybius/skills/nofront","rootPath":"<root>/home/.polybius/skills","scope":"user","source":"zcode","safeToAutoLoad":true,"frontmatterKeys":[],"policy":{"allowImplicitInvocation":true}},{"name":"rooty","description":"The root skill","path":"<root>/project/.agents/skills/SKILL.md","directory":"<root>/project/.agents/skills","rootPath":"<root>/project/.agents/skills","scope":"project","source":"agents","safeToAutoLoad":true,"frontmatterKeys":["name","description"],"policy":{"allowImplicitInvocation":true}}]"#
         );
         assert_eq!(
             relative(&root, &outcome.diagnostics),
-            r#"[{"code":"skill_missing_description","severity":"error","message":"Skill frontmatter must include a description: <root>/home/.zcodium/skills/broken/SKILL.md","path":"<root>/home/.zcodium/skills/broken/SKILL.md","skillName":"broken"},{"code":"skill_invalid_frontmatter","severity":"warning","message":"Invalid frontmatter line 8 in SKILL.md","path":"<root>/home/.agents/skills/beta/SKILL.md"},{"code":"skill_missing_description","severity":"error","message":"Skill frontmatter must include a description: <root>/project/.zcode/skills/quoted/SKILL.md","path":"<root>/project/.zcode/skills/quoted/SKILL.md","skillName":"quoted"}]"#
+            r#"[{"code":"skill_missing_description","severity":"error","message":"Skill frontmatter must include a description: <root>/home/.polybius/skills/broken/SKILL.md","path":"<root>/home/.polybius/skills/broken/SKILL.md","skillName":"broken"},{"code":"skill_invalid_frontmatter","severity":"warning","message":"Invalid frontmatter line 8 in SKILL.md","path":"<root>/home/.agents/skills/beta/SKILL.md"},{"code":"skill_missing_description","severity":"error","message":"Skill frontmatter must include a description: <root>/project/.zcode/skills/quoted/SKILL.md","path":"<root>/project/.zcode/skills/quoted/SKILL.md","skillName":"quoted"}]"#
         );
         assert_eq!(outcome.total_discovered, 6);
         let load = |name: &str, max_bytes: Option<i64>| {
@@ -831,7 +848,7 @@ mod tests {
         );
         assert_eq!(
             relative(&root, &alpha.base_directory),
-            "\"<root>/home/.zcodium/skills/alpha\""
+            "\"<root>/home/.polybius/skills/alpha\""
         );
         let beta = load("beta", Some(20)).unwrap();
         assert_eq!(beta.content, "---\nname: beta\ndescr");
@@ -884,6 +901,72 @@ mod tests {
         .unwrap();
         assert_eq!(disabled.total_discovered, 5);
         assert!(!disabled.skills.iter().any(|skill| skill.name == "beta"));
+    }
+
+    /// Ruling R-ROOT-1 (project level, this program's own rule, no probe): a project's
+    /// `.polybius/skills` is listed before its `.zcode/skills` with the same priority, and a
+    /// skill there replaces the `.zcode` skill of the same name; the other `.zcode` skills stay.
+    #[test]
+    fn a_polybius_skill_replaces_the_same_named_zcode_skill() {
+        let root = build_skill_fixture("project-names");
+        let skill = |dir: &str, name: &str, description: &str| {
+            let file = Path::new(&root).join(format!("project/{dir}/skills/{name}/SKILL.md"));
+            fs::create_dir_all(file.parent().expect("a directory")).expect("writable");
+            fs::write(
+                &file,
+                format!("---\nname: {name}\ndescription: {description}\n---\n\nBody.\n"),
+            )
+            .expect("writable");
+        };
+        skill(".zcode", "same", "From zcode.");
+        skill(".zcode", "only-zcode", "Only zcode.");
+        skill(".polybius", "same", "From polybius.");
+        let roots_options = SkillRootResolutionOptions {
+            home_directory: Some(format!("{root}/home")),
+            ..SkillRootResolutionOptions::default()
+        };
+        let roots = resolve_default_skill_roots(&format!("{root}/project"), &roots_options);
+        let project: Vec<(String, i64)> = roots
+            .iter()
+            .filter(|item| item.path.contains("/project/."))
+            .map(|item| (item.path.replace(&root, "<root>"), item.priority))
+            .collect();
+        assert_eq!(
+            project,
+            [
+                ("<root>/project/.polybius/skills".to_string(), 30),
+                ("<root>/project/.zcode/skills".to_string(), 30),
+                ("<root>/project/.agents/skills".to_string(), 40),
+            ]
+        );
+        let adapter = NodeSkillAdapter::new(NodeSkillAdapterOptions {
+            roots: roots_options,
+            disabled_paths: Vec::new(),
+        });
+        let outcome = adapter
+            .discover_skills(
+                &SkillDiscoverRequest {
+                    working_directory: format!("{root}/project"),
+                    roots: None,
+                    trace: None,
+                },
+                &SkillOperationOptions::default(),
+                &CancelToken::new(),
+            )
+            .expect("discovers");
+        let found: Vec<(String, String)> = outcome
+            .skills
+            .iter()
+            .filter(|item| item.name == "same" || item.name == "only-zcode")
+            .map(|item| (item.name.clone(), item.description.clone()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("only-zcode".to_string(), "Only zcode.".to_string()),
+                ("same".to_string(), "From polybius.".to_string()),
+            ]
+        );
     }
 
     /// A plugin root: the manifest's trimmed name makes `plug:delta`, an empty plugin id is

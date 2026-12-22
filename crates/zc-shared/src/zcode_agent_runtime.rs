@@ -69,7 +69,7 @@ pub const ZCODE_AGENT_RUNTIME: ZCodeAgentRuntimeDescriptor = ZCodeAgentRuntimeDe
     bundled_resource_dir: "glm",
     version: "0.13.3",
     spawn_args: &["app-server", "--stdio"],
-    native_config_dir: ".zcode/cli",
+    native_config_dir: concat!(crate::legacy_data_root_dir_name!(), "/cli"),
     native_config_file_name: "config.json",
     missing_binary_message: "[ZCode Agent] glm binary 未找到，请设置 ZCODE_AGENT_WORKDIR、GLM_BINARY_PATH 或先准备 GLM 运行时资源",
     resolve_entry_segments,

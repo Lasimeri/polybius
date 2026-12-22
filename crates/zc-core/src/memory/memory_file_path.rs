@@ -19,8 +19,9 @@ use crate::tool::path_policy::{
 };
 use crate::tool::types::ToolError;
 
-/// `SENSITIVE_MEMORY_PATH_SEGMENTS`.
-const SENSITIVE_MEMORY_PATH_SEGMENTS: [&str; 20] = [
+/// `SENSITIVE_MEMORY_PATH_SEGMENTS`, with this program's project directory name beside the
+/// original's (ruling R-ROOT-1).
+const SENSITIVE_MEMORY_PATH_SEGMENTS: [&str; 21] = [
     ".git",
     "hooks",
     ".husky",
@@ -33,7 +34,8 @@ const SENSITIVE_MEMORY_PATH_SEGMENTS: [&str; 20] = [
     "objects",
     "refs",
     ".claude",
-    ".zcode",
+    zc_shared::project_names::ORIGINAL_PROJECT_DIR_NAME,
+    zc_shared::project_names::PROJECT_DIR_NAME,
     "skills",
     "commands",
     "agents",

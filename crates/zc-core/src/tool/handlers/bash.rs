@@ -731,8 +731,14 @@ pub fn create_bash_tool_entry(options: CreateBashToolEntryOptions) -> ToolEntry 
         resolve_input: None,
         apply_input_adjustments: None,
         format_persisted_model_content: None,
-        resolve_permission_capability: None,
-        resolve_permission_rule_policy: None,
+        // `bashToolEntry` sets both resolvers (bash.ts lines 509 and 510).
+        resolve_permission_capability: Some(Arc::new(resolve_bash_permission_capability)),
+        resolve_permission_rule_policy: Some(Arc::new(|input, context| {
+            super::bash_command_permission_policy::resolve_bash_permission_rule_policy(
+                input, context,
+            )
+            .map(|policy| Arc::new(policy) as Arc<dyn crate::tool::types::ToolPermissionRulePolicy>)
+        })),
         prepare_approval: None,
     }
 }
@@ -1062,5 +1068,106 @@ mod tests {
         };
         assert_eq!(rule("rm -rf x", &legacy), None);
         assert_eq!(rule("rm -rf \"x\"", &legacy), None);
+    }
+
+    /// Counts the broker's requests and answers each with `allow`.
+    struct CountingBroker(Arc<Mutex<usize>>);
+
+    impl zc_contracts::interfaces::permission_port::PermissionBrokerPort for CountingBroker {
+        fn request_permission(
+            &self,
+            _request: &zc_contracts::interfaces::permission_port::PermissionBrokerRequest,
+            _options: &zc_contracts::interfaces::permission_port::PermissionBrokerRequestOptions,
+        ) -> Result<zc_contracts::interfaces::permission_port::PermissionBrokerResult, PortError>
+        {
+            *self.0.lock().unwrap() += 1;
+            Ok(serde_json::from_value(json!({"decision": "allow"})).unwrap())
+        }
+    }
+
+    /// R-T18-6: the entry carries both resolvers of `bashToolEntry`. Expected rows printed by
+    /// the original (lanes/t5/bash_permission_probe.ts, the assembled app with a scripted model
+    /// calling Bash once): the number of permission requests per mode and command.
+    #[test]
+    fn bash_entry_asks_as_the_original_per_mode_and_command() {
+        use crate::hooks::types::HookRunResult;
+        use crate::tool::executor::permission_flow::{
+            ResolveToolPermissionInput, resolve_tool_permission,
+        };
+        use crate::tool::executor::permission_rules_persistence::tests::{bare_deps, probe_trace};
+        // A real directory as in the probe (`lanes/t5/scratch/bash-*/project`): the git safety
+        // check of a read-only `git` command reads the working directory. It lives under the
+        // build's target directory (`./x` sets CARGO_TARGET_DIR to target/<lane>; without it,
+        // the workspace's target/), never in the source tree.
+        let target = option_env!("CARGO_TARGET_DIR")
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("{}/../../target", env!("CARGO_MANIFEST_DIR")));
+        let dir = format!("{target}/zc-core-test-scratch/bash-permission/project");
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir: &'static str = Box::leak(dir.into_boxed_str());
+        let entry = bash_tool_entry();
+        assert!(entry.resolve_permission_capability.is_some());
+        assert!(entry.resolve_permission_rule_policy.is_some());
+        let mut rows = Vec::new();
+        for (name, mode) in [
+            ("build", CollaborationMode::Build),
+            ("edit", CollaborationMode::Edit),
+            ("guarded", CollaborationMode::Guarded),
+        ] {
+            for command in [
+                "echo hi",
+                "ls",
+                "cat notes.txt",
+                "rm -f x.txt",
+                "git status",
+            ] {
+                let asked = Arc::new(Mutex::new(0usize));
+                let mut deps = bare_deps();
+                deps.get_working_directory = Arc::new(move || dir.to_string());
+                deps.get_workspace_root = Arc::new(move || dir.to_string());
+                deps.permission_broker = Arc::new(CountingBroker(asked.clone()));
+                let call = crate::tool::types::ExecutableToolCall {
+                    model_call_wrapper: None,
+                    id: "call_b".to_string(),
+                    name: "Bash".to_string(),
+                    input: json!({"command": command, "description": "Run it"}),
+                };
+                let signal = CancelToken::new();
+                let _ = resolve_tool_permission(ResolveToolPermissionInput {
+                    deps: &deps,
+                    tool_call: &call,
+                    entry: &entry,
+                    execution_input: call.input.clone(),
+                    pre_tool_hook_result: &HookRunResult::default(),
+                    mode,
+                    trace_context: &probe_trace(),
+                    signal: Some(&signal),
+                    telemetry: None,
+                    prepared_context: None,
+                });
+                let asked = *asked.lock().unwrap();
+                rows.push(format!("mode {name} command {command:?} asked {asked}"));
+            }
+        }
+        assert_eq!(
+            rows,
+            [
+                r#"mode build command "echo hi" asked 0"#,
+                r#"mode build command "ls" asked 0"#,
+                r#"mode build command "cat notes.txt" asked 0"#,
+                r#"mode build command "rm -f x.txt" asked 1"#,
+                r#"mode build command "git status" asked 0"#,
+                r#"mode edit command "echo hi" asked 0"#,
+                r#"mode edit command "ls" asked 0"#,
+                r#"mode edit command "cat notes.txt" asked 0"#,
+                r#"mode edit command "rm -f x.txt" asked 1"#,
+                r#"mode edit command "git status" asked 0"#,
+                r#"mode guarded command "echo hi" asked 0"#,
+                r#"mode guarded command "ls" asked 0"#,
+                r#"mode guarded command "cat notes.txt" asked 0"#,
+                r#"mode guarded command "rm -f x.txt" asked 0"#,
+                r#"mode guarded command "git status" asked 0"#,
+            ]
+        );
     }
 }

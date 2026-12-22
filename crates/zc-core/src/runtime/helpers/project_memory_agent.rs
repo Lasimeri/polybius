@@ -241,6 +241,11 @@ pub fn create_project_memory_agent_tool_executor(
         logger: None,
         background_task_control_port: None,
         execution_port: state.execution_port.clone(),
+        // R-T18-15: the same configuration's lifecycle port.
+        bash_background_lifecycle: config
+            .bash_background_lifecycle
+            .as_ref()
+            .map(|port| port.0.clone()),
         browser_control_port: None,
         browser_documentation_root: None,
         file_system_port: state.file_system_port.clone(),
@@ -250,6 +255,8 @@ pub fn create_project_memory_agent_tool_executor(
         model: Some(Arc::clone(&context.model)),
         embedded_search_backend: None,
         native_search_enhancements_enabled: None,
+        // The host's switch (R-T18-7); the memory agent's executor reads the same config.
+        embedded_search_branch_enabled: config.embedded_search_branch_enabled,
         skill_port: state.skill_port.clone(),
         subagent_port: None,
         coordinator_response_port: None,

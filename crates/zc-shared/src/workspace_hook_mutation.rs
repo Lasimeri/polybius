@@ -15,8 +15,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use serde_json::{Map, Value};
 
 use crate::workspace_hook_config::{
-    WorkspaceHookConfigFileKind, WorkspaceHooksConfig, basename, resolve_path,
-    workspace_hooks_config_schema,
+    WorkspaceHooksConfig, basename, resolve_path, workspace_hooks_config_schema,
 };
 use crate::workspace_hook_digest::{
     CreateWorkspaceHookDeclarationDigestInput, WorkspaceHookBundleSnapshotData,
@@ -213,7 +212,7 @@ pub fn write_workspace_hook_configured_toggle(
     };
     if !entry.editable
         || !source.editable
-        || source.config_file_kind != WorkspaceHookConfigFileKind::ZcodeConfigJson
+        || !source.config_file_kind.is_project_dir_config()
         || resolve_path(&[&source.canonical_path]) != config_path
     {
         return Err(mismatch(TARGET_MISMATCH).into());
@@ -300,7 +299,13 @@ pub fn write_workspace_hook_configured_toggle(
     let Value::Object(raw_object) = raw else {
         return Err(mismatch("Workspace Hook config root is not an object").into());
     };
-    atomic_write_workspace_hook_config(&config_path, &raw_object, input.write_options)
+    // Ruling R-ROOT-1 / R-ROOT-3: the write goes to this program's name. A source under the
+    // original's `.zcode/config.json` is read as it is and written, with the change, to
+    // `.polybius/config.json` beside it; the original's file keeps its bytes.
+    let target = crate::project_names::port_path(std::path::Path::new(&config_path))
+        .display()
+        .to_string();
+    atomic_write_workspace_hook_config(&target, &raw_object, input.write_options)
         .map_err(WriteWorkspaceHookConfiguredToggleError::Write)
 }
 
@@ -318,6 +323,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::workspace_hook_config::WorkspaceHookConfigFileKind;
     use crate::workspace_hook_config::{WorkspaceHookRuntimeRoot, WorkspaceHookSourceInput};
     use crate::workspace_hook_digest::{
         BuildWorkspaceHookBundleSnapshotInput, build_workspace_hook_bundle_snapshot,
@@ -380,7 +386,15 @@ mod tests {
             write_options: AtomicWorkspaceHookConfigWriteOptions::default(),
         })
         .expect("toggles");
-        let written = fs::read_to_string(&config_path).expect("readable");
+        // Rulings R-ROOT-1 and R-ROOT-3: the source under the original's `.zcode/config.json`
+        // keeps its bytes; the change lands in `.polybius/config.json` beside it.
+        let original_bytes = fs::read_to_string(&config_path).expect("readable");
+        assert_eq!(
+            serde_json::from_str::<Value>(&original_bytes).expect("json"),
+            config
+        );
+        let ported_path = format!("{workspace_path}/.polybius/config.json");
+        let written = fs::read_to_string(&ported_path).expect("readable");
         assert!(written.ends_with("}\n"));
         let written: Value = serde_json::from_str(&written).expect("json");
         assert_eq!(

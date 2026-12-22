@@ -187,6 +187,11 @@ impl JsObject {
         }
     }
 
+    /// `delete object[key]`: the key and its position are gone (a later `set` appends it).
+    pub fn remove(&mut self, key: &str) {
+        self.entries.retain(|(k, _)| k != key);
+    }
+
     /// The value of a key, when defined.
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.entries

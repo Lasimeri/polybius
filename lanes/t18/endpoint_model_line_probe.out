@@ -1,0 +1,3 @@
+{"case":"NAMED","providerId":"polybius","line":"You are powered by the model named polybius/m."}
+{"case":"PATH-B-10","providerId":"personal:polybius","line":"You are powered by the model named personal:polybius/m."}
+{"case":"UNNAMED","providerId":"new-provider","line":"You are powered by the model named new-provider/m."}

@@ -1,0 +1,145 @@
+count	plain	ok	12
+call	plain	0	pdfinfo	/docs/a b.pdf	10000
+left	plain	-
+count	zero	ok	0
+call	zero	0	pdfinfo	/docs/a b.pdf	10000
+left	zero	-
+count	crlf	ok	7
+call	crlf	0	pdfinfo	/docs/a b.pdf	10000
+left	crlf	-
+count	lower	ok	3
+call	lower	0	pdfinfo	/docs/a b.pdf	10000
+left	lower	-
+count	no-space	ok	-
+call	no-space	0	pdfinfo	/docs/a b.pdf	10000
+left	no-space	-
+count	trailing	ok	-
+call	trailing	0	pdfinfo	/docs/a b.pdf	10000
+left	trailing	-
+count	newline-gap	ok	9
+call	newline-gap	0	pdfinfo	/docs/a b.pdf	10000
+left	newline-gap	-
+count	huge	ok	-
+call	huge	0	pdfinfo	/docs/a b.pdf	10000
+left	huge	-
+count	missing	ok	-
+call	missing	0	pdfinfo	/docs/a b.pdf	10000
+left	missing	-
+count	exit1	ok	-
+call	exit1	0	pdfinfo	/docs/a b.pdf	10000
+left	exit1	-
+count	failed	ok	-
+call	failed	0	pdfinfo	/docs/a b.pdf	10000
+left	failed	-
+count	cancelled	err	cancelled	PDF inspection was cancelled.
+call	cancelled	0	pdfinfo	/docs/a b.pdf	10000
+left	cancelled	-
+count	aborted	err	cancelled	PDF inspection was cancelled.
+call	aborted	0	pdfinfo	/docs/a b.pdf	10000
+left	aborted	-
+render	avail-cancelled	1	1	err	cancelled	PDF page extraction was cancelled.
+call	avail-cancelled	0	pdftoppm	-v	5000
+left	avail-cancelled	-
+render	avail-timeout	1	1	err	timeout	PDF page extraction availability check timed out after 5000ms.
+call	avail-timeout	0	pdftoppm	-v	5000
+left	avail-timeout	-
+render	avail-127	1	1	err	unavailable	pdftoppm is not installed. Install poppler-utils (e.g. `brew install poppler` or `apt-get install poppler-utils`) to enable PDF page rendering.
+call	avail-127	0	pdftoppm	-v	5000
+left	avail-127	-
+render	avail-spawn	1	1	err	unavailable	pdftoppm is not installed. Install poppler-utils (e.g. `brew install poppler` or `apt-get install poppler-utils`) to enable PDF page rendering.
+call	avail-spawn	0	pdftoppm	-v	5000
+left	avail-spawn	-
+render	avail-exit1-stderr	1	1	ok	1:image/jpeg:data:page-1.jpg
+call	avail-exit1-stderr	0	pdftoppm	-v	5000
+call	avail-exit1-stderr	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	avail-exit1-stderr	-
+render	avail-exit1-silent	1	1	err	unavailable	pdftoppm is not installed. Install poppler-utils (e.g. `brew install poppler` or `apt-get install poppler-utils`) to enable PDF page rendering.
+call	avail-exit1-silent	0	pdftoppm	-v	5000
+left	avail-exit1-silent	-
+render	pages	1	10	ok	1:image/jpeg:data:page-1.jpg,2:image/jpeg:data:page-02.jpg,3:image/jpeg:data:page-3.JPG,10:image/jpeg:data:page-10.jpg
+call	pages	0	pdftoppm	-v	5000
+call	pages	1	pdftoppm	-jpeg -r 100 -f 1 -l 10 /docs/a b.pdf DIR/page	120000
+left	pages	-
+render	no-pages	1	1	err	corrupted	pdftoppm produced no output pages. The PDF may be invalid.
+call	no-pages	0	pdftoppm	-v	5000
+call	no-pages	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	no-pages	-
+render	password	1	1	err	password_protected	PDF is password-protected. Please provide an unprotected version.
+call	password	0	pdftoppm	-v	5000
+call	password	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	password	-
+render	range-zero	1	1	err	corrupted	PDF reports 0 pages (empty page tree). The PDF may be invalid.
+call	range-zero	0	pdftoppm	-v	5000
+call	range-zero	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	range-zero	-
+render	range-one	4	4	err	page_out_of_range	Requested page 4 is outside the document (PDF has 1 page). Use a range within 1-1, maximum 20 pages per request (e.g. pages: "1-1").
+call	range-one	0	pdftoppm	-v	5000
+call	range-one	1	pdftoppm	-jpeg -r 100 -f 4 -l 4 /docs/a b.pdf DIR/page	120000
+left	range-one	-
+render	range-many	40	45	err	page_out_of_range	Requested pages 40-45 is outside the document (PDF has 35 pages). Use a range within 1-35, maximum 20 pages per request (e.g. pages: "1-20").
+call	range-many	0	pdftoppm	-v	5000
+call	range-many	1	pdftoppm	-jpeg -r 100 -f 40 -l 45 /docs/a b.pdf DIR/page	120000
+left	range-many	-
+render	range-small	9	12	err	page_out_of_range	Requested pages 9-12 is outside the document (PDF has 5 pages). Use a range within 1-5, maximum 20 pages per request (e.g. pages: "1-5").
+call	range-small	0	pdftoppm	-v	5000
+call	range-small	1	pdftoppm	-jpeg -r 100 -f 9 -l 12 /docs/a b.pdf DIR/page	120000
+left	range-small	-
+render	io-input	1	1	err	io_error	Could not render PDF: I/O Error: Couldn't open file '/docs/a b.pdf': No such file or directory.
+call	io-input	0	pdftoppm	-v	5000
+call	io-input	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	io-input	-
+render	io-other	1	1	err	process_failed	pdftoppm failed: I/O Error: Couldn't open file 'other.pdf'.
+call	io-other	0	pdftoppm	-v	5000
+call	io-other	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	io-other	-
+render	permission	1	1	err	permission_denied	Could not render PDF: Permission Error: Couldn't open file
+call	permission	0	pdftoppm	-v	5000
+call	permission	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	permission	-
+render	io-with-internal	1	1	err	process_failed	pdftoppm failed: I/O Error: Couldn't open file '/docs/a b.pdf'\nInternal Error (3): boom
+call	io-with-internal	0	pdftoppm	-v	5000
+call	io-with-internal	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	io-with-internal	-
+render	damaged	1	1	err	corrupted	PDF file is corrupted or invalid.
+call	damaged	0	pdftoppm	-v	5000
+call	damaged	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	damaged	-
+render	trailer	1	1	err	corrupted	PDF file is corrupted or invalid.
+call	trailer	0	pdftoppm	-v	5000
+call	trailer	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	trailer	-
+render	xref	1	1	err	corrupted	PDF file is corrupted or invalid.
+call	xref	0	pdftoppm	-v	5000
+call	xref	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	xref	-
+render	generic	1	1	err	process_failed	pdftoppm failed: weird  \n\nout\nexit 3
+call	generic	0	pdftoppm	-v	5000
+call	generic	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	generic	-
+render	generic-empty	1	1	err	process_failed	pdftoppm failed.
+call	generic-empty	0	pdftoppm	-v	5000
+call	generic-empty	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	generic-empty	-
+render	render-cancelled	1	1	err	cancelled	PDF page extraction was cancelled.
+call	render-cancelled	0	pdftoppm	-v	5000
+call	render-cancelled	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	render-cancelled	-
+render	render-timeout	1	1	err	timeout	PDF page extraction timed out after 120000ms.
+call	render-timeout	0	pdftoppm	-v	5000
+call	render-timeout	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	render-timeout	-
+render	render-timedout-flag	1	1	err	timeout	PDF page extraction timed out after 120000ms.
+call	render-timedout-flag	0	pdftoppm	-v	5000
+call	render-timedout-flag	1	pdftoppm	-jpeg -r 100 -f 1 -l 1 /docs/a b.pdf DIR/page	120000
+left	render-timedout-flag	-
+render	bad-temp-root	1	1	err	io_error	Unable to create a temporary directory for PDF page extraction.
+call	bad-temp-root	0	pdftoppm	-v	5000
+left	bad-temp-root	-
+render	cache-0	1	2	err	unavailable	pdftoppm is not installed. Install poppler-utils (e.g. `brew install poppler` or `apt-get install poppler-utils`) to enable PDF page rendering.
+render	cache-1	1	2	ok	1
+render	cache-2	1	2	ok	2
+call	cache	0	pdftoppm	-v	5000
+call	cache	1	pdftoppm	-v	5000
+call	cache	2	pdftoppm	-jpeg -r 100 -f 1 -l 2 /docs/a b.pdf DIR/page	120000
+call	cache	3	pdftoppm	-jpeg -r 100 -f 1 -l 2 /docs/a b.pdf DIR/page	120000
+left	cache	-

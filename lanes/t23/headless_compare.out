@@ -1,0 +1,22 @@
+EQUAL text
+EQUAL json
+DIFFERENT stream-json
+  lines: original 13 | polybius 13
+  line 3.payload.messageCount: original 7 | polybius 6
+  line 11.payload.contextUsageBreakdown: original [{"source":"system_prompt","chars":12816},{"source":"meta_user_context","chars":41},{"source":"skills","chars":4300},{"source":"system_tool_schemas","chars":67971},{"source":"messages","chars":40}] | polybius [{"source":"system_prompt","chars":12349},{"source":"meta_user_context","chars":41},{"source":"system_tool_schemas","chars":68000},{"source":"messages","chars":40}]
+  line 12.payload.cacheStats.totalMessages: original 8 | polybius 7
+  line 12.payload.cacheStats.cachedMessages: original 5 | polybius 4
+EQUAL json-flag
+EQUAL read-tool
+EQUAL write-build-mode
+EQUAL write-yolo
+EQUAL server-error
+EQUAL empty-prompt
+EQUAL stdin-dash
+EQUAL stdin-missing-value
+EQUAL bad-format
+EQUAL resume-first
+EQUAL resume-second
+EQUAL continue
+EQUAL resume-unknown
+15 equal, 1 different

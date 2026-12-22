@@ -1,11 +1,13 @@
 /* import.c: explicit import of text, Markdown, JSON, JSONL and CSV: source row (original
  * bytes) plus one memory per chunk or record, in one transaction. */
+#define _POSIX_C_SOURCE 200809L
 #include "internal.h"
 #include "sha256.h"
 #include "structured.h"
 
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 typedef struct span {
     size_t off, len;
@@ -76,9 +78,13 @@ static int emit(spans *out, const char *b, size_t s, size_t e, size_t max)
 
 /* Paragraphs (runs of non-blank lines) packed up to target bytes; a Markdown heading
  * always starts a new chunk; pieces never exceed 2 x target. */
-static int chunk(const char *b, size_t n, size_t target, int markdown, spans *out)
+static int chunk(const char *b, size_t n, size_t target, size_t max_chunk, int markdown, spans *out)
 {
     size_t max = 2 * target;
+    if (max > max_chunk)
+        max = max_chunk;
+    if (target > max)
+        target = max;
     size_t cs = 0, ce = 0;      /* current chunk */
     int have = 0;
     size_t ps = 0, pe = 0;      /* current paragraph */
@@ -150,8 +156,10 @@ xksm_status xksm_import_buffer(xksm *x, const char *uri, const void *data, size_
 {
     if (!x || !uri || (!data && len) || !opts || !res)
         return XKSM_EINVAL;
+    if (!data)
+        data = "";
     memset(res, 0, sizeof *res);
-    if (len > XKSM_MAX_SOURCE)
+    if (XKSM_MAX_SOURCE && len > XKSM_MAX_SOURCE)
         return xksm__fail(x, XKSM_EINVAL, "%s: %zu bytes; limit %zu", uri, len, XKSM_MAX_SOURCE);
     if (!xksm__utf8_valid(data, len))
         return xksm__fail(x, XKSM_EINVAL, "%s: not valid UTF-8 text", uri);
@@ -171,9 +179,8 @@ xksm_status xksm_import_buffer(xksm *x, const char *uri, const void *data, size_
     size_t hlen = opts->header ? strlen(opts->header) : 0;
     if (hlen > 1024 || (hlen && !xksm__utf8_valid((const unsigned char *)opts->header, hlen)))
         return xksm__fail(x, XKSM_EINVAL, "header longer than 1024 bytes or not UTF-8");
-    if (target < 64 || target > XKSM_MAX_SOURCE)
-        return xksm__fail(x, XKSM_EINVAL, "chunk_target %zu outside 64..%zu", target,
-                          XKSM_MAX_SOURCE);
+    if (target < 64 || (XKSM_MAX_SOURCE && target > XKSM_MAX_SOURCE))
+        return xksm__fail(x, XKSM_EINVAL, "chunk_target %zu below 64", target);
 
     static const char *const kind_name[] = {"text", "text", "markdown", "json", "jsonl", "csv"};
     uint8_t sum[32];
@@ -185,6 +192,7 @@ xksm_status xksm_import_buffer(xksm *x, const char *uri, const void *data, size_
     size_t *rec_of = NULL;   /* structured: record index of each span */
     char *hbuf = NULL;       /* header + chunk */
     size_t hcap = 0;
+    size_t max_chunk = (XKSM_MAX_TEXT ? XKSM_MAX_TEXT : ((size_t)16 << 20)) - hlen;
     if (structured) {
         int kind = fmt == XKSM_FMT_JSON ? XKSM_ST_JSON : fmt == XKSM_FMT_JSONL ? XKSM_ST_JSONL
                                                                          : XKSM_ST_CSV;
@@ -206,14 +214,22 @@ xksm_status xksm_import_buffer(xksm *x, const char *uri, const void *data, size_
         }
         int ok = pr == 1;
         size_t max = 2 * target;
+        if (max > max_chunk)
+            max = max_chunk;
+        size_t rec_cap = 0;
         for (size_t r = 0; ok && r < recs.n; ++r) {
             size_t before = sp.n;
             ok = emit(&sp, recs.arena, recs.v[r].txt_off, recs.v[r].txt_off + recs.v[r].txt_len, max);
             if (ok && sp.n > before) {
-                size_t *nr = realloc(rec_of, sizeof *nr * sp.cap);
-                ok = nr != NULL;
+                if (sp.cap > rec_cap) {
+                    size_t *nr = realloc(rec_of, sizeof *nr * sp.cap);
+                    ok = nr != NULL;
+                    if (ok) {
+                        rec_of = nr;
+                        rec_cap = sp.cap;
+                    }
+                }
                 if (ok) {
-                    rec_of = nr;
                     for (size_t k = before; k < sp.n; ++k)
                         rec_of[k] = r;
                 }
@@ -226,52 +242,36 @@ xksm_status xksm_import_buffer(xksm *x, const char *uri, const void *data, size_
             return XKSM_ENOMEM;
         }
         text = recs.arena;
-    } else if (!chunk(data, len, target, fmt == XKSM_FMT_MARKDOWN, &sp)) {
+    } else if (!chunk(data, len, target, max_chunk, fmt == XKSM_FMT_MARKDOWN, &sp)) {
         free(sp.v);
         return XKSM_ENOMEM;
     }
 
     xksm_status rc = XKSM_OK;
-    sqlite3_stmt *st = NULL;
     int64_t now = xksm__now_us();
-    if (sqlite3_exec(x->db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) {
-        rc = xksm__fail(x, XKSM_EIO, "begin: %s", sqlite3_errmsg(x->db));
+    if ((rc = art_begin(x->art)) != XKSM_OK) {
+        rc = xksm__fail(x, rc, "begin: %s", art_errmsg(x->art));
         goto out;
     }
     /* identical source already stored: report it, write nothing */
-    if (sqlite3_prepare_v2(x->db, "SELECT id FROM source WHERE sha256 = ?1", -1, &st, NULL) !=
-            SQLITE_OK ||
-        sqlite3_bind_blob(st, 1, sum, 32, SQLITE_STATIC) != SQLITE_OK)
-        goto sql_error;
-    int step = sqlite3_step(st);
-    if (step == SQLITE_ROW) {
-        res->source_id = sqlite3_column_int64(st, 0);
-        sqlite3_finalize(st);
-        st = NULL;
-        sqlite3_exec(x->db, "COMMIT", NULL, NULL, NULL);
-        rc = XKSM_EXISTS;
-        goto out;
+    {
+        int64_t existing_sid = 0;
+        if (art_source_find_sha256(x->art, sum, &existing_sid) == XKSM_EXISTS) {
+            res->source_id = existing_sid;
+            (void)art_commit(x->art);
+            rc = XKSM_EXISTS;
+            goto out;
+        }
     }
-    if (step != SQLITE_DONE)
-        goto sql_error;
-    sqlite3_finalize(st);
-    st = NULL;
 
-    if (sqlite3_prepare_v2(x->db,
-                           "INSERT INTO source(kind, uri, sha256, bytes, imported_us, body) "
-                           "VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                           -1, &st, NULL) != SQLITE_OK ||
-        sqlite3_bind_text(st, 1, kind_name[fmt], -1, SQLITE_STATIC) != SQLITE_OK ||
-        sqlite3_bind_text(st, 2, uri, -1, SQLITE_STATIC) != SQLITE_OK ||
-        sqlite3_bind_blob(st, 3, sum, 32, SQLITE_STATIC) != SQLITE_OK ||
-        sqlite3_bind_int64(st, 4, (sqlite3_int64)len) != SQLITE_OK ||
-        sqlite3_bind_int64(st, 5, now) != SQLITE_OK ||
-        sqlite3_bind_blob64(st, 6, len ? data : "", len, SQLITE_STATIC) != SQLITE_OK ||
-        sqlite3_step(st) != SQLITE_DONE)
-        goto sql_error;
-    sqlite3_finalize(st);
-    st = NULL;
-    res->source_id = sqlite3_last_insert_rowid(x->db);
+    {
+        int64_t sid = 0;
+        rc = art_source_put_ex(x->art, 0, kind_name[fmt], uri, len ? data : "", len, 1, sum, now,
+                               &sid);
+        if (rc != XKSM_OK)
+            goto art_error;
+        res->source_id = sid;
+    }
 
     for (size_t i = 0; i < sp.n; ++i) {
         xksm_memory_in in = {0};
@@ -294,7 +294,7 @@ xksm_status xksm_import_buffer(xksm *x, const char *uri, const void *data, size_
             if (need > hcap) {
                 char *nb = realloc(hbuf, need);
                 if (!nb) {
-                    sqlite3_exec(x->db, "ROLLBACK", NULL, NULL, NULL);
+                    art_rollback(x->art);
                     rc = XKSM_ENOMEM;
                     memset(res, 0, sizeof *res);
                     goto out;
@@ -313,26 +313,23 @@ xksm_status xksm_import_buffer(xksm *x, const char *uri, const void *data, size_
         else if (s == XKSM_EXISTS)
             ++res->duplicates;
         else { /* EINVAL here would be a chunker bug: refuse the whole import */
-            sqlite3_exec(x->db, "ROLLBACK", NULL, NULL, NULL);
+            art_rollback(x->art);
             rc = s;
             memset(res, 0, sizeof *res);
             goto out;
         }
     }
     res->chunks = sp.n;
-    if (sqlite3_exec(x->db, "COMMIT", NULL, NULL, NULL) != SQLITE_OK)
-        goto sql_error;
+    if ((rc = art_commit(x->art)) != XKSM_OK)
+        goto art_error;
     xksm__cache_records_delta(x, (int64_t)res->added);
     goto out;
 
-sql_error:
-    rc = xksm__fail(x, XKSM_EIO, "import %s: %s", uri, sqlite3_errmsg(x->db));
-    sqlite3_finalize(st);
-    st = NULL;
-    sqlite3_exec(x->db, "ROLLBACK", NULL, NULL, NULL);
+art_error:
+    rc = xksm__fail(x, rc == XKSM_OK ? XKSM_EIO : rc, "import %s: %s", uri, art_errmsg(x->art));
+    art_rollback(x->art);
     memset(res, 0, sizeof *res);
 out:
-    sqlite3_finalize(st);
     free(sp.v);
     free(rec_of);
     xksm__records_free(&recs);
@@ -349,12 +346,39 @@ xksm_status xksm_import_file(xksm *x, const char *path, const xksm_import_opts *
     FILE *f = fopen(path, "rb");
     if (!f)
         return xksm__fail(x, XKSM_EIO, "open %s failed", path);
+    struct stat sb;
+    if (fstat(fileno(f), &sb) == 0) {
+        if (S_ISDIR(sb.st_mode)) {
+            fclose(f);
+            return xksm__fail(x, XKSM_EIO, "read %s failed (directory)", path);
+        }
+        if (S_ISREG(sb.st_mode)) {
+            if (XKSM_MAX_SOURCE && (uint64_t)sb.st_size > XKSM_MAX_SOURCE) {
+                fclose(f);
+                return xksm__fail(x, XKSM_EINVAL, "%s: larger than %zu bytes", path,
+                                  XKSM_MAX_SOURCE);
+            }
+            size_t sz = (size_t)sb.st_size;
+            char *buf = malloc(sz ? sz : 1);
+            if (!buf) {
+                fclose(f);
+                return XKSM_ENOMEM;
+            }
+            size_t got = sz ? fread(buf, 1, sz, f) : 0;
+            int err = ferror(f);
+            fclose(f);
+            xksm_status rc = err ? xksm__fail(x, XKSM_EIO, "read %s failed", path)
+                                 : xksm_import_buffer(x, path, buf, got, opts, res);
+            free(buf);
+            return rc;
+        }
+    }
     size_t cap = 1 << 16, n = 0;
     char *buf = malloc(cap);
     xksm_status rc = XKSM_OK;
     while (buf) {
         if (n == cap) {
-            if (cap > XKSM_MAX_SOURCE) { /* read one byte past the limit: refuse */
+            if (XKSM_MAX_SOURCE && cap > XKSM_MAX_SOURCE) {
                 rc = xksm__fail(x, XKSM_EINVAL, "%s: larger than %zu bytes", path,
                                 XKSM_MAX_SOURCE);
                 break;

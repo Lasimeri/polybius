@@ -379,31 +379,40 @@ mod scheduling {
                 // registry-miss result to recover the model; it builds no product tool life cycle.
                 continue;
             }
+            // The MCP name comes from registry discovery, not the synthesised provider tool name.
+            // Carried from the scheduled stage so that the whole
+            // pending/permission/running/stop life cycle can be shown.
+            let display = create_mcp_tool_display(
+                registry
+                    .get_metadata(&tool_call.name)
+                    .and_then(|metadata| metadata.mcp_presentation)
+                    .as_ref(),
+            );
+            let mut payload = json!({
+                "toolCallId": item.tool_call_id,
+                "assistantMessageId": assistant_message_id,
+                "toolName": tool_call.name,
+                "input": tool_call.input,
+                "dependencies": item.dependencies,
+                "parallelGroupIndex": find_parallel_group_index(schedule, &item.tool_call_id),
+                "canRunParallel": item.can_run_parallel,
+                "display": display,
+                "schedule": {
+                    "parallelGroups": schedule.parallel_groups,
+                    "executionOrder": schedule.execution_order,
+                },
+            });
+            // `undefined` in the original, so the key is absent (recorded:
+            // lanes/t23/stream_compare.out, scenario read, line 14).
+            if display.is_none()
+                && let Some(payload) = payload.as_object_mut()
+            {
+                payload.shift_remove("display");
+            }
             let event = create_event(
                 runtime,
                 SessionEventType::ToolCallScheduled,
-                json!({
-                    "toolCallId": item.tool_call_id,
-                    "assistantMessageId": assistant_message_id,
-                    "toolName": tool_call.name,
-                    "input": tool_call.input,
-                    "dependencies": item.dependencies,
-                    "parallelGroupIndex": find_parallel_group_index(schedule, &item.tool_call_id),
-                    "canRunParallel": item.can_run_parallel,
-                    // The MCP name comes from registry discovery, not the synthesised provider
-                    // tool name. Carried from the scheduled stage so that the whole
-                    // pending/permission/running/stop life cycle can be shown.
-                    "display": create_mcp_tool_display(
-                        registry
-                            .get_metadata(&tool_call.name)
-                            .and_then(|metadata| metadata.mcp_presentation)
-                            .as_ref(),
-                    ),
-                    "schedule": {
-                        "parallelGroups": schedule.parallel_groups,
-                        "executionOrder": schedule.execution_order,
-                    },
-                }),
+                payload,
                 trace_context,
             );
             append_event(runtime, event.clone(), trace_context)?;

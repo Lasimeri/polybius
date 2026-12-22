@@ -1,6 +1,6 @@
 //! Port of `apps/zcode-cli/packages/bootstrap/src/app/legacy-cli-personal-provider-config-importer.ts`
 //! (224 lines): moves the explicit provider definitions of the old CLI user file
-//! (`~/.zcodium/cli/config.json`, keys `provider` and `model`) into the personal provider layer.
+//! (`~/.polybius/cli/config.json`, keys `provider` and `model`) into the personal provider layer.
 //!
 //! Every value is pinned by `lanes/t4/model_side_probe.ts` (part I: 40 inputs and 6 files).
 //!
@@ -279,7 +279,7 @@ pub fn import_legacy_cli_personal_provider_config(
 }
 
 /// `readLegacyCliPersonalProviderConfig({ filePath })`: the import of the old user file
-/// (`<home>/.zcodium/cli/config.json` when no path is given). `None` when the file does not
+/// (`<home>/.polybius/cli/config.json` when no path is given). `None` when the file does not
 /// exist or declares a provider the configuration cannot express yet (the migration is all or
 /// nothing).
 pub fn read_legacy_cli_personal_provider_config(
@@ -669,7 +669,7 @@ mod tests {
     #[test]
     fn without_a_path_the_reader_takes_the_user_file_of_the_home_directory() {
         let home = scratch("home");
-        let config_dir = home.join(".zcodium/cli");
+        let config_dir = home.join(".polybius/cli");
         std::fs::create_dir_all(&config_dir).expect("config directory");
         std::fs::write(config_dir.join("config.json"), llama().to_string()).expect("user file");
         let update = read_legacy_cli_personal_provider_config(None, &home.display().to_string())

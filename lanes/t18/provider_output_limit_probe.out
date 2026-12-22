@@ -1,0 +1,5 @@
+{"model":"m1","limits":{"max_completion_tokens":4096},"line":"You are powered by the model named local/m1."}
+{"model":"m2","limits":{"max_completion_tokens":2048},"line":"You are powered by the model named local/m2."}
+{"model":"m1","limits":{"max_completion_tokens":4096},"line":"You are powered by the model named local/m1."}
+{"note":"setModel m2 at disabled"}
+{"note":"setModel m1 at disabled"}

@@ -32,7 +32,16 @@ cmd=$1
 shift
 list=$STATE/lanes/$lane.files
 case $cmd in
-    build | check | test | clippy) exec cargo "$cmd" --offline --locked -j "$jobs" "$@" ;;
+    test)
+        # Tests never see the real home: every run gets a fresh, empty HOME under the lane's
+        # target directory. Code under test that derives a path from HOME (the command execution
+        # adapter's output and shell snapshot directories, a default session database, a default
+        # configuration file) writes there, not into the user's own data.
+        test_home="$CARGO_TARGET_DIR/test-home/$(date +%Y%m%d-%H%M%S)-$$"
+        mkdir -p "$test_home"
+        HOME="$test_home" exec cargo test --offline --locked -j "$jobs" "$@"
+        ;;
+    build | check | clippy) exec cargo "$cmd" --offline --locked -j "$jobs" "$@" ;;
     mine)
         [ -f "$list" ] || { echo "x mine: set ZC_LANE to your lane name" >&2; exit 64; }
         out=$(cargo check --offline --locked -j "$jobs" --all-targets --message-format short "$@" 2>&1) || true
@@ -42,8 +51,16 @@ case $cmd in
         ;;
     clippy-mine)
         [ -f "$list" ] || { echo "x clippy-mine: set ZC_LANE to your lane name" >&2; exit 64; }
-        out=$(cargo clippy --offline --locked -j "$jobs" --all-targets --message-format short "$@" 2>&1) || true
+        rc=0
+        out=$(cargo clippy --offline --locked -j "$jobs" --all-targets --message-format short "$@" 2>&1) || rc=$?
         printf '%s\n' "$out" | grep -F -f "$list" || echo "(no clippy findings in lane $lane's files)"
+        # A failed run proves nothing about the lane: cargo stops at the first crate that does
+        # not compile, and the crates after it (often the lane's own) are never checked.
+        if [ "$rc" -ne 0 ]; then
+            printf '%s\n' "$out" | awk -v rc="$rc" '/^crates\/.*: error/ { e++ }
+                END { printf "x clippy-mine: THE RUN FAILED (cargo exit %d, %d error lines in all files): files after the failing crate were NOT checked\n", rc, e }'
+            exit 1
+        fi
         ;;
     fmt-mine)
         [ -f "$list" ] || { echo "x fmt-mine: set ZC_LANE to your lane name" >&2; exit 64; }

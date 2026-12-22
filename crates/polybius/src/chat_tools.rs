@@ -35,11 +35,16 @@ use zc_contracts::interfaces::permission_port::{
     PermissionApprovalMode, PermissionBrokerReasonSource, PermissionOptionsPolicy,
 };
 use zc_contracts::interfaces::session_port::{CollaborationMode, RiskLevel};
+use zc_contracts::interfaces::shared::create_turn_id;
 use zc_contracts::interfaces::subagent_port::SubagentPort;
 use zc_contracts::model::index::{ModelMessageContent, model_message_content_to_text};
 use zc_contracts::tools::contract::ToolSideEffectScope;
 use zc_contracts::tools::respond_to_coordinator::RESPOND_TO_COORDINATOR_TOOL_NAME;
 use zc_contracts::tools::tool_result_metadata::ToolResultDisplayPayload;
+use zc_contracts::tracing::tracer::{
+    CreateChildTraceContextOptions, CreateRootTraceContextOptions, TraceContext,
+    create_child_trace_context, create_root_trace_context,
+};
 use zc_core::permission::service::{PermissionBehavior, PermissionContext};
 use zc_core::subagent::interaction_origin::SubagentInteractionOriginContext;
 use zc_core::tool::executor::permission_capability::resolve_runtime_permission_capability;
@@ -381,6 +386,8 @@ pub struct ChatTools {
     coordinator_response_port: Option<Arc<dyn CoordinatorResponsePort>>,
     user_instructions: Option<ResolvedUserInstructions>,
     prefix_len: usize,
+    turn_trace: Arc<std::sync::OnceLock<TraceContext>>,
+    request_trace: Arc<std::sync::Mutex<Option<TraceContext>>>,
 }
 
 impl ChatTools {
@@ -436,7 +443,42 @@ impl ChatTools {
             coordinator_response_port: None,
             user_instructions: None,
             prefix_len: 0,
+            turn_trace: Arc::default(),
+            request_trace: Arc::default(),
         }
+    }
+
+    /// (run 17) A model request of the turn begins: its trace is a child of the turn's (the
+    /// original's `modelTraceContext`, turn-model-step.ts), and the calls its answer asks for
+    /// are children of it: two calls of one answer share their parent, calls of two answers do
+    /// not (lanes/t18/mcp_call_meta_probe.out, SPANS).
+    pub fn begin_request(&self) {
+        let trace = create_child_trace_context(
+            self.trace_of(None),
+            CreateChildTraceContextOptions::default(),
+        );
+        *self
+            .request_trace
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(trace);
+    }
+
+    /// (run 16) The turn these tools belong to, by the id its saved rows carry (the first call
+    /// wins; without one the turn's id is made at its first tool call).
+    pub fn name_turn(&self, turn_id: &str) {
+        self.trace_of(Some(turn_id));
+    }
+
+    /// The turn's trace, as the original's `turnTraceContext`: the parent of its model requests'
+    /// traces ([`ChatTools::begin_request`]). An MCP call tells its server the ids of its own.
+    fn trace_of(&self, turn_id: Option<&str>) -> &TraceContext {
+        self.turn_trace.get_or_init(|| {
+            create_root_trace_context(CreateRootTraceContextOptions {
+                session_id: Some(self.session.session_id.clone()),
+                turn_id: Some(turn_id.map_or_else(|| create_turn_id(None), str::to_string)),
+                ..CreateRootTraceContextOptions::default()
+            })
+        })
     }
 
     /// Makes these a subagent's tools: RespondToCoordinator is offered and answers through
@@ -668,6 +710,22 @@ impl ChatTools {
             let message = "Tool execution cancelled".to_string();
             return failure_of(CoreErrorType::ToolCancelled, message.clone(), message);
         }
+        // (lane t18 run 18) The check, the question and the handler all see the prepared input
+        // (`prepareInitialToolExecutionInput` in call-runner.ts): the schema's keys in the
+        // schema's order, its defaults, and a JSON string parsed
+        // (lanes/t18/mode_permission_probe.ts, INPUT).
+        let prepared = zc_core::tool::input_normalization::prepare_initial_tool_execution_input(
+            zc_core::tool::input_normalization::PrepareInitialToolExecutionInputOptions {
+                entry,
+                input: call.input.clone(),
+                logger: None,
+            },
+        );
+        let prepared_call = ExecutableToolCall {
+            input: prepared.input.clone(),
+            ..call.clone()
+        };
+        let call = &prepared_call;
         if let Some(schema) = &entry.runtime_input_schema
             && let Err(error) = schema.parse(&call.input)
         {
@@ -679,10 +737,28 @@ impl ChatTools {
                 .filter(|issue| issue.code != IssueCode::Custom)
                 .collect();
             if !structural.is_empty() {
-                let content = format!(
-                    "<tool_use_error>InputValidationError: {}</tool_use_error>",
-                    format_tool_input_validation_error(&tool_name, &structural)
-                );
+                // Lane t18 run 13 item 2: the original checks the model's arguments against
+                // the JSON input schema first (`validateInitialModelToolInput`, after
+                // `prepareInitialToolExecutionInput`) and answers with that check's content
+                // when it fails (lanes/t18/todo_schema_probe.ts case SCENARIO: ``An unexpected
+                // parameter `activeForm` was provided``); the schema library's issue list only
+                // when it passes (case MISSING-ONLY).
+                let initial = zc_core::tool::executor::validation::validate_initial_model_tool_input(
+                    &prepared.input,
+                    entry,
+                    prepared.runtime_validation_issues.as_deref(),
+                )
+                .and_then(|error| {
+                    zc_core::tool::executor::validation::get_initial_input_validation_model_content(
+                        &*error,
+                    )
+                });
+                let content = initial.unwrap_or_else(|| {
+                    format!(
+                        "<tool_use_error>InputValidationError: {}</tool_use_error>",
+                        format_tool_input_validation_error(&tool_name, &structural)
+                    )
+                });
                 return failure(
                     content,
                     "Tool input failed inputSchema validation".to_string(),
@@ -773,6 +849,19 @@ impl ChatTools {
             self.session.workspace_root.clone(),
             cancel.clone(),
         );
+        let request = self
+            .request_trace
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        let trace = create_child_trace_context(
+            request.as_ref().unwrap_or_else(|| self.trace_of(None)),
+            CreateChildTraceContextOptions::default(),
+        );
+        context.trace_id = trace.trace_id;
+        context.span_id = trace.span_id;
+        context.parent_span_id = trace.parent_span_id;
+        context.turn_id = trace.turn_id;
         context.file_system_port = Some(self.session.file_system.clone());
         context.read_file_state = Some(self.session.read_file_state.clone());
         context.session_store = Some(self.session.todos.clone());
@@ -1212,7 +1301,27 @@ mod tests {
             .iter()
             .find(|tool| tool["function"]["name"] == name)
             .unwrap_or_else(|| panic!("{name} is in the golden request"));
-        Some(tool.clone())
+        // Ruling R-ROOT-4 (lane t18 run 11): a stated difference from the original's text: the
+        // Agent tool's definition line names this program's directory first.
+        let mut tool = tool.clone();
+        if let Some(description) = tool["function"]["description"].as_str() {
+            let changed = description.replace(
+                concat!(
+                    "(`",
+                    zc_shared::original_project_dir_name!(),
+                    "/agents/*.md` frontmatter)"
+                ),
+                concat!(
+                    "(`",
+                    zc_shared::project_dir_name!(),
+                    "/agents/*.md` (or `",
+                    zc_shared::original_project_dir_name!(),
+                    "/agents/*.md`) frontmatter)"
+                ),
+            );
+            tool["function"]["description"] = Value::String(changed);
+        }
+        Some(tool)
     }
 
     /// The offered definition of `name` equals the golden request's, description and schema.
@@ -1535,18 +1644,23 @@ mod tests {
         // provider schema first (`invalid_value` at `parts.0.type` for an unknown type; nothing
         // for a text part without text, whose handler then fails with the shortened union error);
         // the screen checks the runtime schema only and lists the union's issues.
-        for input in [
-            json!({"parts": [{"type": "bogus"}]}),
-            json!({"parts": [{"type": "text"}]}),
-        ] {
-            let text = run("ReplyToChannel", input.clone()).0;
-            assert!(
-                text.starts_with(
-                    "<tool_use_error>InputValidationError: [\n  {\n    \"code\": \"invalid_union\""
-                ),
-                "{input}: {text}"
-            );
-        }
+        // Lane t18 run 13: the screen now checks the provider schema first too, so an unknown
+        // type gives the original's `invalid_value` at `parts.0.type`; the text part without
+        // text keeps the deviation.
+        let bogus = run("ReplyToChannel", json!({"parts": [{"type": "bogus"}]})).0;
+        assert!(
+            bogus.starts_with(
+                "<tool_use_error>InputValidationError: [\n  {\n    \"code\": \"invalid_value\""
+            ) && bogus.contains("\"parts\",\n      0,\n      \"type\""),
+            "{bogus}"
+        );
+        let text = run("ReplyToChannel", json!({"parts": [{"type": "text"}]})).0;
+        assert!(
+            text.starts_with(
+                "<tool_use_error>InputValidationError: [\n  {\n    \"code\": \"invalid_union\""
+            ),
+            "{text}"
+        );
     }
 
     /// The rule the session's permission service names for a call of `name` now.

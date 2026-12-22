@@ -1,0 +1,7 @@
+job	linux	"undefined"	[]
+job	default platform	"undefined"	[]
+job	win32 bad pid	"undefined"	[]
+job	win32 assign fails	"undefined"	["create","assign 7","close"]
+job	win32 create fails	"undefined"	["create"]
+job	win32 assign throws	"undefined"	["create","assign 7","close"]
+job	win32 ok then terminate close close terminate	"object"	["create","assign 7","terminate","close"]

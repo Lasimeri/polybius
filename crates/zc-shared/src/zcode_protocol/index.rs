@@ -8891,7 +8891,7 @@ pub struct ZCodeSavedWorkflowMeta {
 }
 
 // Two scopes: the project scope lives in `<cwd>/.zcode/workflows/`, the global scope in
-// `~/.zcodium/workflows/` of the agent machine. The scope follows from the directory of the
+// `~/.polybius/workflows/` of the agent machine. The scope follows from the directory of the
 // file; the frontmatter stores no scope.
 /// The schema of the scope of a saved workflow.
 pub fn zcode_saved_workflow_scope_schema() -> Schema {

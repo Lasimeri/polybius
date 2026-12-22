@@ -43,8 +43,8 @@ pub struct IntranetEnv {
 fn read_process_env() -> IntranetEnv {
     IntranetEnv {
         intranet_machine_host: std::env::var("INTRANET_MACHINE_HOST").ok(),
-        zcode_deps_base_url: std::env::var("ZCODE_DEPS_BASE_URL").ok(),
-        zcodium_deps_base_url: std::env::var("ZCODIUM_DEPS_BASE_URL").ok(),
+        zcode_deps_base_url: crate::port_env::process_var("ZCODE_DEPS_BASE_URL"),
+        zcodium_deps_base_url: crate::port_env::process_var("ZCODIUM_DEPS_BASE_URL"),
     }
 }
 

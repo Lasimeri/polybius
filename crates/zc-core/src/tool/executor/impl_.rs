@@ -106,6 +106,7 @@ impl ToolExecutorImpl {
             logger: options.logger,
             background_task_control_port: options.background_task_control_port,
             execution_port: options.execution_port,
+            bash_background_lifecycle: options.bash_background_lifecycle,
             browser_control_port: options.browser_control_port,
             browser_documentation_root: options.browser_documentation_root,
             file_system_port: options.file_system_port,
@@ -115,6 +116,7 @@ impl ToolExecutorImpl {
             model: options.model,
             embedded_search_backend: options.embedded_search_backend,
             native_search_enhancements_enabled: options.native_search_enhancements_enabled,
+            embedded_search_branch_enabled: options.embedded_search_branch_enabled,
             skill_port: options.skill_port,
             subagent_port: options.subagent_port,
             coordinator_response_port: options.coordinator_response_port,
@@ -440,6 +442,7 @@ mod tests {
             logger: None,
             background_task_control_port: None,
             execution_port: None,
+            bash_background_lifecycle: None,
             browser_control_port: None,
             browser_documentation_root: None,
             file_system_port: None,
@@ -449,6 +452,7 @@ mod tests {
             model: None,
             embedded_search_backend: None,
             native_search_enhancements_enabled: None,
+            embedded_search_branch_enabled: None,
             skill_port: None,
             subagent_port: None,
             coordinator_response_port: None,
@@ -805,5 +809,184 @@ mod tests {
             serde_json::to_string(&result.error).unwrap(),
             r#"{"type":"Error","message":"port down"}"#
         );
+    }
+
+    /// A file system whose two searches replay what the original's NodeFileSystemAdapter
+    /// returned over lanes/t5/scratch/es_project (lanes/t5/embedded_search_off_probe.ts, rows
+    /// `OFF SEARCH_FILES` and `OFF SEARCH_TEXT`, the scratch root written as "/project").
+    struct ReplayedSearches;
+
+    macro_rules! replay_unused {
+        ($name:ident, $request:ty, $result:ty) => {
+            fn $name(
+                &self,
+                _request: &$request,
+                _options: &zc_contracts::interfaces::file_system_port::FileSystemOperationOptions,
+                _cancel: &zc_rt::CancelToken,
+            ) -> Result<$result, zc_contracts::interfaces::file_system_port::FileSystemPortError> {
+                use zc_contracts::interfaces::file_system_port::{
+                    FileSystemErrorCode, FileSystemErrorDetails, create_file_system_error,
+                };
+                Err(create_file_system_error(FileSystemErrorDetails {
+                    code: FileSystemErrorCode::NotFound,
+                    path: None,
+                    message: "not used by this test".to_string(),
+                    cause: None,
+                }))
+            }
+        };
+    }
+
+    impl zc_contracts::interfaces::file_system_port::FileSystemPort for ReplayedSearches {
+        replay_unused!(
+            create_directory,
+            zc_contracts::interfaces::file_system_port::FileSystemCreateDirectoryRequest,
+            zc_contracts::interfaces::file_system_port::FileSystemCreateDirectoryResult
+        );
+        replay_unused!(
+            stat,
+            zc_contracts::interfaces::file_system_port::FileSystemStatRequest,
+            zc_contracts::interfaces::file_system_port::FileSystemStatResult
+        );
+        replay_unused!(
+            read_text_file,
+            zc_contracts::interfaces::file_system_port::FileSystemReadTextRequest,
+            zc_contracts::interfaces::file_system_port::FileSystemReadTextResult
+        );
+        replay_unused!(
+            read_binary_file,
+            zc_contracts::interfaces::file_system_port::FileSystemReadBytesRequest,
+            zc_contracts::interfaces::file_system_port::FileSystemReadBytesResult
+        );
+        replay_unused!(
+            read_text_file_range,
+            zc_contracts::interfaces::file_system_port::FileSystemReadTextRangeRequest,
+            zc_contracts::interfaces::file_system_port::FileSystemReadTextRangeResult
+        );
+        replay_unused!(
+            write_text_file,
+            zc_contracts::interfaces::file_system_port::FileSystemWriteTextRequest,
+            zc_contracts::interfaces::file_system_port::FileSystemWriteTextResult
+        );
+        replay_unused!(
+            remove_file,
+            zc_contracts::interfaces::file_system_port::FileSystemRemoveFileRequest,
+            zc_contracts::interfaces::file_system_port::FileSystemRemoveFileResult
+        );
+        replay_unused!(
+            list_directory,
+            zc_contracts::interfaces::file_system_port::FileSystemListDirectoryRequest,
+            zc_contracts::interfaces::file_system_port::FileSystemListDirectoryResult
+        );
+
+        fn search_files(
+            &self,
+            _request: &zc_contracts::interfaces::file_system_port::FileSystemSearchFilesRequest,
+            _options: &zc_contracts::interfaces::file_system_port::FileSystemOperationOptions,
+            _cancel: &zc_rt::CancelToken,
+        ) -> Result<
+            zc_contracts::interfaces::file_system_port::FileSystemSearchFilesResult,
+            zc_contracts::interfaces::file_system_port::FileSystemPortError,
+        > {
+            Ok(serde_json::from_value(json!({"path":"/project","pattern":"**/*.rs","durationMs":1,"files":["/project/src/a.rs","/project/src/b.rs"],"numFiles":2,"truncated":false}))
+                .expect("the probe's searchFiles result parses"))
+        }
+
+        fn search_text(
+            &self,
+            _request: &zc_contracts::interfaces::file_system_port::FileSystemSearchTextRequest,
+            _options: &zc_contracts::interfaces::file_system_port::FileSystemOperationOptions,
+            _cancel: &zc_rt::CancelToken,
+        ) -> Result<
+            zc_contracts::interfaces::file_system_port::FileSystemSearchTextResult,
+            zc_contracts::interfaces::file_system_port::FileSystemPortError,
+        > {
+            Ok(serde_json::from_value(json!({"path":"/project","pattern":"needle","mode":"files_with_matches","durationMs":1,"files":["/project/notes.txt","/project/src/a.rs"],"entries":[],"numMatches":2,"truncated":false}))
+                .expect("the probe's searchText result parses"))
+        }
+    }
+
+    /// R-T5-REQ-23a, lanes/t5/embedded_search_off_probe.ts: the capability resolved with
+    /// `embeddedSearchBranchEnabled: false` is `{"reason":"disabled_by_global_flag",
+    /// "useEmbeddedSearchBranch":false}`; one Glob and one Grep call through the original's
+    /// executor with that decision (rows `OFF Glob`, `OFF Grep`) give the results below, the same
+    /// as with the decision true (rows `ON ...`). Here the executor gets
+    /// `embedded_search_branch_enabled: Some(false)` with Bash registered, so only the switch can
+    /// turn the decision off; a third entry records the call context's `embedded_search.enabled`.
+    #[test]
+    fn glob_and_grep_with_the_embedded_search_switch_off_equal_the_original() {
+        use crate::tool::registry::{ToolRegistryRegisterOptions, create_tool_registry};
+        let registry = create_tool_registry();
+        let seen: Arc<Mutex<Vec<Option<bool>>>> = Arc::new(Mutex::new(Vec::new()));
+        let mut recorder = echo_entry();
+        let seen_sink = Arc::clone(&seen);
+        recorder.handler = Arc::new(move |_input: &Value, context| {
+            seen_sink.lock().unwrap().push(
+                context
+                    .embedded_search
+                    .as_ref()
+                    .map(|embedded| embedded.enabled),
+            );
+            Ok(json!({}))
+        });
+        for entry in [
+            crate::tool::handlers::glob::glob_tool_entry(),
+            crate::tool::handlers::grep::grep_tool_entry(),
+            crate::tool::handlers::bash::bash_tool_entry(),
+            recorder,
+        ] {
+            registry.register(
+                entry,
+                ToolRegistryRegisterOptions {
+                    silent_duplicate_warning: Some(true),
+                },
+            );
+        }
+        let mut options = options();
+        options.registry = registry;
+        options.session_id = "s".to_string();
+        options.working_directory = Some("/project".to_string());
+        options.workspace_root = Some("/project".to_string());
+        options.mode = Some(CollaborationMode::Build);
+        options.file_system_port = Some(Arc::new(ReplayedSearches));
+        options.embedded_search_branch_enabled = Some(false);
+        let executor: Arc<dyn ToolExecutor> = create_tool_executor(options);
+
+        let call = |id: &str, name: &str, input: Value| ExecutableToolCall {
+            model_call_wrapper: None,
+            id: id.to_string(),
+            name: name.to_string(),
+            input,
+        };
+        let glob = executor
+            .execute(&call("g1", "Glob", json!({"pattern": "**/*.rs"})), None)
+            .unwrap();
+        assert!(glob.success);
+        assert!(glob.error.is_none());
+        assert_eq!(
+            glob.output,
+            json!({"durationMs":1,"numFiles":2,"filenames":["src/a.rs","src/b.rs"],"truncated":false})
+        );
+        assert_eq!(
+            serde_json::to_value(&glob.model_content).unwrap(),
+            json!("src/a.rs\nsrc/b.rs")
+        );
+        let grep = executor
+            .execute(&call("g2", "Grep", json!({"pattern": "needle"})), None)
+            .unwrap();
+        assert!(grep.success);
+        assert!(grep.error.is_none());
+        assert_eq!(
+            grep.output,
+            json!({"mode":"files_with_matches","durationMs":1,"numFiles":2,"filenames":["notes.txt","src/a.rs"],"truncated":false,"numMatches":2})
+        );
+        assert_eq!(
+            serde_json::to_value(&grep.model_content).unwrap(),
+            json!("Found 2 files\nnotes.txt\nsrc/a.rs")
+        );
+        executor
+            .execute(&call("e1", "Echo", json!({"text": "x"})), None)
+            .unwrap();
+        assert_eq!(*seen.lock().unwrap(), vec![Some(false)]);
     }
 }

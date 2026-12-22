@@ -6,7 +6,8 @@
 //! TypeScript: the discriminated `callCause` / `attemptCause` intersections are enums flattened
 //! into their structs; `crypto.randomUUID()` is `crate::events::session_events::random_uuid`.
 
-use serde::{Deserialize, Serialize};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Serialize, Serializer};
 
 pub use super::agent_execution::*;
 use crate::model::index::{
@@ -288,20 +289,22 @@ pub struct ModelReasoningCallHint {
 pub struct ModelReasoningObservation {
     /// The capability.
     pub capability: ModelReasoningCapabilityStatus,
-    /// The requested state.
-    pub requested_state: ModelReasoningState,
+    // The order of the fields is the one `initialReasoningObservation` (adapters
+    // runner-status.ts) writes, recorded in lanes/t23/stream_compare.out, not the interface's.
     /// The requested control.
     pub requested_control: ModelReasoningControlType,
+    /// The requested state.
+    pub requested_state: ModelReasoningState,
     /// The requested level.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requested_level: Option<String>,
     /// The requested budget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requested_budget_tokens: Option<i64>,
-    /// The effective state.
-    pub effective_state: ModelReasoningState,
     /// The effective control.
     pub effective_control: ModelReasoningControlType,
+    /// The effective state.
+    pub effective_state: ModelReasoningState,
     /// The effective level.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effective_level: Option<String>,
@@ -367,7 +370,10 @@ pub struct ModelApiCallObservation {
 
 /// The classification after the adapter resolved it (`ResolvedModelApiCallObservation`):
 /// operation, actor and logical call are required, and `reasoning` holds the observed facts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// The original spreads the caller's object into it, so its key order is the caller's, and the
+/// operation names the caller: see [`ResolvedModelApiCallObservation::wire_keys`].
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolvedModelApiCallObservation {
     /// The operation.
@@ -377,11 +383,16 @@ pub struct ResolvedModelApiCallObservation {
     /// The operation instance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation_id: Option<String>,
-    /// The logical call.
-    pub logical_call_id: String,
     /// Why the call happens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub call_cause: Option<ModelApiCallCause>,
+    /// Controlled extra facts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attributes: Option<ModelApiCustomAttributes>,
+    /// The observed reasoning facts.
+    pub reasoning: ModelReasoningObservation,
+    /// The logical call.
+    pub logical_call_id: String,
     /// The logical call this one follows.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_logical_call_id: Option<String>,
@@ -394,11 +405,89 @@ pub struct ResolvedModelApiCallObservation {
     /// The step index.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step_index: Option<i64>,
-    /// The observed reasoning facts.
-    pub reasoning: ModelReasoningObservation,
-    /// Controlled extra facts.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attributes: Option<ModelApiCustomAttributes>,
+}
+
+impl ResolvedModelApiCallObservation {
+    /// The keys in the original's order, recorded for every caller that writes more than the
+    /// operation (lanes/t23/status_events_probe.out, cases `call: ...`): an agent step gives
+    /// `operationId` before the reasoning is attached, a compaction gives `attributes` first and
+    /// its logical call id itself, every other caller gives the operation only (`operationId` is
+    /// then filled in last). An agent step without a caller's `operationId` has the third order
+    /// in the original; no caller of the runtime sends one.
+    fn wire_keys(&self) -> [&'static str; 11] {
+        match self.operation {
+            ModelApiOperation::AgentStep => [
+                "operation",
+                "actorKind",
+                "operationId",
+                "callCause",
+                "attributes",
+                "reasoning",
+                "logicalCallId",
+                "previousLogicalCallId",
+                "runtimeSurface",
+                "agentName",
+                "stepIndex",
+            ],
+            ModelApiOperation::ContextCompaction => [
+                "operation",
+                "actorKind",
+                "attributes",
+                "operationId",
+                "callCause",
+                "logicalCallId",
+                "previousLogicalCallId",
+                "runtimeSurface",
+                "reasoning",
+                "agentName",
+                "stepIndex",
+            ],
+            _ => [
+                "operation",
+                "actorKind",
+                "callCause",
+                "attributes",
+                "reasoning",
+                "logicalCallId",
+                "previousLogicalCallId",
+                "runtimeSurface",
+                "agentName",
+                "operationId",
+                "stepIndex",
+            ],
+        }
+    }
+}
+
+impl Serialize for ResolvedModelApiCallObservation {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        fn entry<M: SerializeMap, T: Serialize>(
+            map: &mut M,
+            key: &str,
+            value: Option<&T>,
+        ) -> Result<(), M::Error> {
+            value.map_or(Ok(()), |value| map.serialize_entry(key, value))
+        }
+        let mut map = serializer.serialize_map(None)?;
+        for key in self.wire_keys() {
+            match key {
+                "operation" => entry(&mut map, key, Some(&self.operation))?,
+                "actorKind" => entry(&mut map, key, Some(&self.actor_kind))?,
+                "operationId" => entry(&mut map, key, self.operation_id.as_ref())?,
+                "callCause" => entry(&mut map, key, self.call_cause.as_ref())?,
+                "attributes" => entry(&mut map, key, self.attributes.as_ref())?,
+                "reasoning" => entry(&mut map, key, Some(&self.reasoning))?,
+                "logicalCallId" => entry(&mut map, key, Some(&self.logical_call_id))?,
+                "previousLogicalCallId" => {
+                    entry(&mut map, key, self.previous_logical_call_id.as_ref())?;
+                }
+                "runtimeSurface" => entry(&mut map, key, self.runtime_surface.as_ref())?,
+                "agentName" => entry(&mut map, key, self.agent_name.as_ref())?,
+                _ => entry(&mut map, key, self.step_index.as_ref())?,
+            }
+        }
+        map.end()
+    }
 }
 
 /// Classifies a call from its query source and the caller's observation

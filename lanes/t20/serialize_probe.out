@@ -1,0 +1,28 @@
+redact	null	null
+redact	"text"	"text"
+redact	42	42
+redact	[1,{"password":"p"}]	[1,{"password":"[Redacted]"}]
+redact	{"apiKey":"k","api_key":"k","api-key":"k","APIKEY":"k","apikeys":1,"api__key":"kept"}	{"apiKey":"[Redacted]","api_key":"[Redacted]","api-key":"[Redacted]","APIKEY":"[Redacted]","apikeys":"[Redacted]","api__key":"kept"}
+redact	{"Authorization":"Bearer x","cookie":"c","myCredentials":"c","secretName":"s","accessToken":"t","tokenizer":"t"}	{"Authorization":"[Redacted]","cookie":"[Redacted]","myCredentials":"[Redacted]","secretName":"[Redacted]","accessToken":"[Redacted]","tokenizer":"[Redacted]"}
+redact	{"2":4,"10":3,"b":1,"a":2,"nested":{"password":{"deep":1},"ok":[{"token":1}]}}	{"2":4,"10":3,"b":1,"a":2,"nested":{"password":"[Redacted]","ok":[{"token":"[Redacted]"}]}}
+redact	{"level":10,"next":{"level":9,"next":{"level":8,"next":{"level":7,"next":{"level":6,"next":{"level":5,"next":{"level":4,"next":{"level":3,"next":{"level":2,"next":{"level":1,"next":{"level":0,"next":"leaf"}}}}}}}}}}}	{"level":10,"next":{"level":9,"next":{"level":8,"next":{"level":7,"next":{"level":6,"next":{"level":5,"next":{"level":4,"next":{"level":3,"next":{"level":"[Redacted:DepthLimit]","next":"[Redacted:DepthLimit]"}}}}}}}}}
+redact	[[[[[[[[[["ten"]]]]]]]]]]	[[[[[[[[["[Redacted:DepthLimit]"]]]]]]]]]
+redact	{"\u00e9token":"x","caf\u00e9":"ok"}	{"\u00e9token":"[Redacted]","caf\u00e9":"ok"}
+error	nostack null	{"name":"UnknownError","message":"null"}
+error	nostack "plain string"	{"name":"UnknownError","message":"plain string"}
+error	nostack 12.5	{"name":"UnknownError","message":"12.5"}
+error	nostack true	{"name":"UnknownError","message":"true"}
+error	nostack {}	{"name":"Error","message":"[object Object]"}
+error	nostack [1,null,"x"]	{"name":"Error","message":"1,,x"}
+error	nostack {"name":"TypeError","message":"bad","code":"E_X","type":"t","stack":"at a","context":{"k":1,"token":"s"}}	{"name":"TypeError","message":"bad","code":"E_X","type":"t","context":{"k":1,"token":"s"}}
+error	stack {"name":"TypeError","message":"bad","code":"","type":5,"stack":"at a","context":[1]}	{"name":"TypeError","message":"bad","stack":"at a"}
+error	stack {"name":7,"message":{"nested":true},"cause":"inner"}	{"name":"Error","message":"[object Object]","cause":{"name":"UnknownError","message":"inner"}}
+error	nostack {"message":"outer","cause":{"name":"Inner","message":"inner","cause":null}}	{"name":"Error","message":"outer","cause":{"name":"Inner","message":"inner","cause":{"name":"UnknownError","message":"null"}}}
+error	nostack {"name":"E9","message":"m9","cause":{"name":"E8","message":"m8","cause":{"name":"E7","message":"m7","cause":{"name":"E6","message":"m6","cause":{"name":"E5","message":"m5","cause":{"name":"E4","message":"m4","cause":{"name":"E3","message":"m3","cause":{"name":"E2","message":"m2","cause":{"name":"E1","message":"m1","cause":{"name":"E0","message":"m0","cause":{"message":"root"}}}}}}}}}}}	{"name":"E9","message":"m9","cause":{"name":"E8","message":"m8","cause":{"name":"E7","message":"m7","cause":{"name":"E6","message":"m6","cause":{"name":"E5","message":"m5","cause":{"name":"E4","message":"m4","cause":{"name":"E3","message":"m3","cause":{"name":"E2","message":"m2","cause":{"name":"E1","message":"m1","cause":{"name":"ErrorCauseDepthLimit","message":"Error cause chain exceeded the serialization depth limit."}}}}}}}}}}
+entry	{"timestamp":"2026-01-02T03:04:05.678Z","level":1,"levelName":"INFO","message":"hello"}	{"timestamp":"2026-01-02T03:04:05.678Z","level":"info","message":"hello"}	info [log] hello
+entry	{"timestamp":"2026-01-02T03:04:05.000Z","level":3,"levelName":"ERROR","event":"tool.failed","module":"core.tool","message":"boom","traceId":"abcdef0123456789","sessionId":"sess_1","turnId":"turn_1","spanId":"s1","parentSpanId":"p1","toolCallId":"call_1","durationMs":12,"status":"failed","context":{"b":1,"password":"x","list":[{"token":2}]},"error":{"name":"Error","message":"inner","code":"E1","context":{"secret":1}}}	{"timestamp":"2026-01-02T03:04:05.000Z","level":"error","event":"tool.failed","module":"core.tool","message":"boom","traceId":"abcdef0123456789","spanId":"s1","parentSpanId":"p1","sessionId":"sess_1","turnId":"turn_1","toolCallId":"call_1","durationMs":12,"status":"failed","context":{"b":1,"password":"[Redacted]","list":[{"token":"[Redacted]"}]},"error":{"name":"Error","message":"inner","code":"E1","context":{"secret":"[Redacted]"}}}	error [core.tool] trace=abcdef01 event=tool.failed boom
+entry	{"timestamp":"2026-01-02T03:04:05.000Z","level":0,"levelName":"DEBUG","module":"m","message":"t","traceId":"abc","event":""}	{"timestamp":"2026-01-02T03:04:05.000Z","level":"debug","event":"","module":"m","message":"t","traceId":"abc"}	debug [m] trace=abc t
+entry	{"timestamp":"2026-01-02T03:04:05.000Z","level":2,"levelName":"WARN","message":"w","traceId":"\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"}	{"timestamp":"2026-01-02T03:04:05.000Z","level":"warn","message":"w","traceId":"\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"}	warn [log] trace=\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9 w
+strip	{}	undefined
+strip	{"traceId":"t","sessionId":"s","turnId":"u","spanId":"x","parentSpanId":"p","toolCallId":"c","event":"e","module":"m","durationMs":1,"status":"started"}	undefined
+strip	{"event":"e","z":1,"a":{"b":2},"module":"m"}	{"z":1,"a":{"b":2}}

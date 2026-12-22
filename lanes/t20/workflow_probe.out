@@ -1,0 +1,37 @@
+list empty	[]
+write a	"undefined"
+write b	"undefined"
+write c	"undefined"
+rewrite a	"undefined"
+write invalid	error ZodError
+list all	[{"createdAt":"2026-05-06T00:00:00.000Z","cwd":"/repo","kind":"audit","runId":"wf_a","status":"completed","task":"task wf_a","updatedAt":"2026-05-06T00:00:04.000Z"},{"createdAt":"2026-05-06T00:00:00.000Z","cwd":"/other","kind":"audit","runId":"wf/b c","status":"completed","task":"task wf/b c","updatedAt":"2026-05-06T00:00:03.000Z"},{"createdAt":"2026-05-06T00:00:00.000Z","cwd":"/repo","kind":"audit","runId":"wf_c","status":"running","task":"task wf_c","updatedAt":"2026-05-06T00:00:02.000Z"}]
+list repo limit 1	[{"createdAt":"2026-05-06T00:00:00.000Z","cwd":"/repo","kind":"audit","runId":"wf_a","status":"completed","task":"task wf_a","updatedAt":"2026-05-06T00:00:04.000Z"}]
+list kind other	[]
+list limit -1	[{"createdAt":"2026-05-06T00:00:00.000Z","cwd":"/repo","kind":"audit","runId":"wf_a","status":"completed","task":"task wf_a","updatedAt":"2026-05-06T00:00:04.000Z"},{"createdAt":"2026-05-06T00:00:00.000Z","cwd":"/other","kind":"audit","runId":"wf/b c","status":"completed","task":"task wf/b c","updatedAt":"2026-05-06T00:00:03.000Z"}]
+latest other	"wf/b c"
+latest none	null
+read missing	null
+read b status	"completed"
+append event	"undefined"
+append event 2	"undefined"
+append bad event	error ZodError
+read events	["run_started","run_completed"]
+read no events	[]
+artifact	{"path":"<root>/store/runs/wf_a/notes/a/b.md","relativePath":"notes/a/b.md"}
+artifact dotdot	error Workflow artifact path must stay inside the run directory: x/../../y
+artifact absolute	error Workflow artifact path must stay inside the run directory: /etc/x
+artifact folded	error Error
+report	{"path":"<root>/store/runs/wf_a/report.md","relativePath":"report.md"}
+segment	{"path":"<root>/store/runs/________________________________________________________________________________________________________________________/r.md","relativePath":"r.md"}
+segment empty	{"path":"<root>/store/runs/unknown/r.md","relativePath":"r.md"}
+index	"{\n  \"runs\": [\n    {\n      \"createdAt\": \"2026-05-06T00:00:00.000Z\",\n      \"cwd\": \"/repo\",\n      \"kind\": \"audit\",\n      \"runId\": \"wf_a\",\n      \"status\": \"completed\",\n      \"task\": \"task wf_a\",\n      \"updatedAt\": \"2026-05-06T00:00:04.000Z\"\n    },\n    {\n      \"createdAt\": \"2026-05-06T00:00:00.000Z\",\n      \"cwd\": \"/other\",\n      \"kind\": \"audit\",\n      \"runId\": \"wf/b c\",\n      \"status\": \"completed\",\n      \"task\": \"task wf/b c\",\n      \"updatedAt\": \"2026-05-06T00:00:03.000Z\"\n    },\n    {\n      \"createdAt\": \"2026-05-06T00:00:00.000Z\",\n      \"cwd\": \"/repo\",\n      \"kind\": \"audit\",\n      \"runId\": \"wf_c\",\n      \"status\": \"running\",\n      \"task\": \"task wf_c\",\n      \"updatedAt\": \"2026-05-06T00:00:02.000Z\"\n    }\n  ]\n}\n"
+runs	["________________________________________________________________________________________________________________________","unknown","wf_a","wf_b_c","wf_c"]
+events file	"{\"kind\":\"audit\",\"message\":\"go\",\"runId\":\"wf_a\",\"timestamp\":\"2026-05-06T00:00:05.000Z\",\"type\":\"run_started\"}\n{\"kind\":\"audit\",\"runId\":\"wf_a\",\"timestamp\":\"2026-05-06T00:00:05.000Z\",\"type\":\"run_completed\"}\n"
+defs missing dir	[]
+defs list	["Workflow a_one","Workflow b-two"]
+defs mismatch	error Workflow definition id mismatch: requested c, file declares other
+def bad id	error Workflow definition id must be a file-safe name: a/b
+def dot id	error Workflow definition id must be a file-safe name: ..
+def space id	error Workflow definition id must be a file-safe name: a b
+def missing	null
+def broken	error SyntaxError

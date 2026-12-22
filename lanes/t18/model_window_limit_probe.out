@@ -1,0 +1,8 @@
+{"request":1,"model":"wide","window":60000,"maxOutputTokens":32000,"estimate":7069,"previousUsage":null}
+{"prompt":"One.","status":["response","turnId","traceId","usage","events","projection"]}
+{"setModel":"narrow","result":"{\"model\":\"zai/narrow\",\"previousModel\":\"zai/wide\",\"traceId\":\"154341ef-2978-47fd-98c5-20768c5edbf9\"}"}
+{"request":2,"model":"narrow","window":9000,"maxOutputTokens":7695,"estimate":7075,"previousUsage":303}
+{"prompt":"Two.","status":["response","turnId","traceId","usage","events","projection"]}
+{"setModel":"wide","result":"{\"model\":\"zai/wide\",\"previousModel\":\"zai/narrow\",\"traceId\":\"154341ef-2978-47fd-98c5-20768c5edbf9\"}"}
+{"request":3,"model":"wide","window":60000,"maxOutputTokens":32000,"estimate":7079,"previousUsage":403}
+{"prompt":"Three.","status":["response","turnId","traceId","usage","events","projection"]}

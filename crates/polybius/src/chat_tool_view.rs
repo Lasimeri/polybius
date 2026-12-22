@@ -44,7 +44,12 @@ pub fn reply_rows(
         );
         out.push(Line::empty());
     }
+    // The lines printed while the reply streamed stand after the step they came in.
+    let mut notices = reply.notices.iter().peekable();
     for part in &reply.parts.parts {
+        while let Some(line) = notices.next_if(|line| line.step < part.step) {
+            crate::chat_view::notice_rows(out, &line.text, line.error, width, theme);
+        }
         match &part.kind {
             PartKind::Thought(thought) => {
                 if thought.text.trim().is_empty() && thought.status == ThoughtStatus::Thought {
@@ -107,6 +112,9 @@ pub fn reply_rows(
             }
             PartKind::Continuation(_) | PartKind::Reminder(_) => {}
         }
+    }
+    for line in notices {
+        crate::chat_view::notice_rows(out, &line.text, line.error, width, theme);
     }
     match &reply.phase {
         Phase::Stopped => {

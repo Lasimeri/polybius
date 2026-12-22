@@ -877,8 +877,8 @@ pub mod on_runtime {
         // crates/zc-core/src/tool/handlers/{tool_search,websearch,create_workflow,
         // amend_workflow,save_workflow,eval_workflow_snippet,list_workflow_runs,get_workflow_run,
         // resume_workflow_run,resolve_workflow_question,fill_workflow_hole,list_saved_workflows,
-        // list_models}.rs. Expected value unchanged (pinned by the probe).
-        #[cfg(any())]
+        // list_models}.rs. Expected value unchanged (pinned by the probe). Run 24: those
+        // handler files are written and tool/handlers/index.rs has no gate left; opened.
         #[test]
         fn get_tools_fills_the_cache_and_invalidate_clears_it() {
             let runtime = test_runtime(AgentRuntimeConfig::default());

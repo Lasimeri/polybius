@@ -7,7 +7,7 @@
 //! port resolves with POSIX paths only, as the rest of its path handling does.
 
 use serde_json::Value;
-use zc_contracts::tools::saved_workflow::WORKFLOW_DRAFTS_DIR;
+use zc_contracts::tools::saved_workflow::{ORIGINAL_WORKFLOW_DRAFTS_DIR, WORKFLOW_DRAFTS_DIR};
 
 use crate::tool::path_normalization::{posix_is_absolute, posix_relative, posix_resolve};
 
@@ -42,12 +42,18 @@ pub fn is_workflow_draft_path(file_path: &str, working_directory: &str) -> bool 
     if working_directory.is_empty() || file_path.is_empty() {
         return false;
     }
-    let drafts_dir = posix_resolve(working_directory, WORKFLOW_DRAFTS_DIR);
     let resolved = posix_resolve(working_directory, file_path);
-    let relative_path = posix_relative(&drafts_dir, &resolved);
-    !relative_path.is_empty()
-        && !posix_is_absolute(&relative_path)
-        && !relative_path.starts_with("..")
+    // Ruling R-ROOT-1: drafts are written under `.polybius/workflow-drafts`; a draft under the
+    // original's `.zcode/workflow-drafts` is still a draft.
+    [WORKFLOW_DRAFTS_DIR, ORIGINAL_WORKFLOW_DRAFTS_DIR]
+        .iter()
+        .any(|drafts| {
+            let drafts_dir = posix_resolve(working_directory, drafts);
+            let relative_path = posix_relative(&drafts_dir, &resolved);
+            !relative_path.is_empty()
+                && !posix_is_absolute(&relative_path)
+                && !relative_path.starts_with("..")
+        })
 }
 
 #[cfg(test)]

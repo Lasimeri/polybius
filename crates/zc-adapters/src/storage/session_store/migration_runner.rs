@@ -743,10 +743,10 @@ mod tests {
     #[test]
     fn data_root_follows_the_cli_db_layout() {
         assert_eq!(
-            parent_dir("/h/.zcodium/cli/db/db.sqlite"),
-            "/h/.zcodium/cli/db"
+            parent_dir("/h/.polybius/cli/db/db.sqlite"),
+            "/h/.polybius/cli/db"
         );
-        assert_eq!(base_name("/h/.zcodium/cli/db"), "db");
+        assert_eq!(base_name("/h/.polybius/cli/db"), "db");
         assert_eq!(parent_dir("db.sqlite"), ".");
         assert_eq!(parent_dir(":memory:"), ".");
     }

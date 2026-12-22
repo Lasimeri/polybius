@@ -28,7 +28,12 @@ pub enum PlanFileError {
     FileSystem(String),
 }
 
-/// The path of the approved plan of `session_id` under `workspace_root`.
+/// The directory of plans inside a project directory.
+const PLANS_DIR: &str = "plans";
+
+/// The path the approved plan of `session_id` is WRITTEN to under `workspace_root`:
+/// `<workspace>/.polybius/plans/plan-<session>.md` (ruling R-ROOT-1; the original writes
+/// `.zcode/plans/`).
 pub fn resolve_approved_plan_file_path(
     session_id: &str,
     workspace_root: &str,
@@ -36,10 +41,40 @@ pub fn resolve_approved_plan_file_path(
     let name = sanitize_plan_file_session_id(session_id)?;
     Ok(join_path(&[
         workspace_root,
-        ".zcode",
-        "plans",
+        zc_shared::project_names::PROJECT_DIR_NAME,
+        PLANS_DIR,
         &format!("plan-{name}.md"),
     ]))
+}
+
+/// The path the approved plan of `session_id` is READ from: the plan under
+/// `.polybius/plans/` if it exists, else the original's under `.zcode/plans/` if that exists
+/// (not when the workspace is the home directory, ruling R-ROOT-2), else the write path.
+pub fn resolve_approved_plan_file_read_path(
+    session_id: &str,
+    workspace_root: &str,
+) -> Result<String, Box<CoreError>> {
+    use std::path::Path;
+    use zc_shared::project_names::{ORIGINAL_PROJECT_DIR_NAME, read_dir_names};
+    let written = resolve_approved_plan_file_path(session_id, workspace_root)?;
+    if Path::new(&written).exists() {
+        return Ok(written);
+    }
+    let original = join_path(&[
+        workspace_root,
+        ORIGINAL_PROJECT_DIR_NAME,
+        PLANS_DIR,
+        Path::new(&written)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default(),
+    ]);
+    let fallback = read_dir_names(Path::new(workspace_root)).len() > 1;
+    Ok(if fallback && Path::new(&original).exists() {
+        original
+    } else {
+        written
+    })
 }
 
 /// Writes `plan` to the approved plan file of the session (atomic, parents created). Returns
@@ -106,7 +141,7 @@ pub fn read_approved_plan_file_reference_entry(
     workspace_root: &str,
     cancel: &CancelToken,
 ) -> Result<Option<crate::agent::message_history::RuntimeMessageEntry>, PlanFileError> {
-    let path = resolve_approved_plan_file_path(session_id, workspace_root)
+    let path = resolve_approved_plan_file_read_path(session_id, workspace_root)
         .map_err(PlanFileError::Invalid)?;
     let content = match file_system_port.read_text_file(
         &zc_contracts::interfaces::file_system_port::FileSystemReadTextRequest {
@@ -210,15 +245,23 @@ mod tests {
 
     /// Paths and the reference text the original printed (lanes/t3/block_a_probe.ts,
     /// `plan file` lines).
+    /// A row of the original with its project directory name mapped to this program's (ruling
+    /// R-ROOT-1: the plan is written under `.polybius/plans/`).
+    fn ported(row: &str) -> String {
+        zc_shared::project_names::port_path(std::path::Path::new(row))
+            .display()
+            .to_string()
+    }
+
     #[test]
     fn plan_file_paths_and_reference_are_the_originals() {
         assert_eq!(
             resolve_approved_plan_file_path("sess_ab-1", "/w").unwrap(),
-            "/w/.zcode/plans/plan-sess_ab-1.md"
+            ported("/w/.zcode/plans/plan-sess_ab-1.md")
         );
         assert_eq!(
             resolve_approved_plan_file_path(" a/b c!! ", "/w/").unwrap(),
-            "/w/.zcode/plans/plan-a-b-c.md"
+            ported("/w/.zcode/plans/plan-a-b-c.md")
         );
         assert_eq!(
             resolve_approved_plan_file_path(" !! ", "/w")

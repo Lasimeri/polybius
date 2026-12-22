@@ -511,6 +511,31 @@ pub enum NetEvent {
         /// The event.
         event: Box<zc_contracts::events::session_events::SessionEvent>,
     },
+    /// What the runtime's admission did with a prompt sent while runtime turn `turn` ran
+    /// (`chat_runtime::ChatRuntime::send_input`; only while `--runtime` is on).
+    RuntimeInput {
+        /// The turn that ran.
+        turn: u64,
+        /// The prompt's text.
+        text: String,
+        /// The admission's answer.
+        outcome: crate::chat_runtime::RuntimeInputOutcome,
+    },
+    /// (run 13) A session event of a turn the runtime started by itself (a completion
+    /// notice), sent while no call of the screen runs (`ChatRuntime::forward_own_turns`).
+    RuntimeOwnTurn {
+        /// The event.
+        event: Box<zc_contracts::events::session_events::SessionEvent>,
+    },
+    /// (run 15) Every session event of the runtime and of its children, in order
+    /// (`ChatRuntime::forward_session_events`, the original's `subscribeSessionEvents`): what
+    /// the subagent directory and an open subagent's transcript follow.
+    RuntimeSessionEvent {
+        /// The event.
+        event: Box<zc_contracts::events::session_events::SessionEvent>,
+    },
+    /// (run 15) What a read of the subagents returned (`zc_tui::app_subagents`).
+    SubagentRead(Box<zc_tui::app_subagents::SubagentReadResult>),
 }
 
 /// The pieces of one `data:` payload of the stream. `Err` when the payload is not JSON.

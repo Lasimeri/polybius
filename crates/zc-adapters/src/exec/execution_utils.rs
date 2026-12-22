@@ -38,7 +38,7 @@ pub const DEFAULT_PROGRESS_INTERVAL_MS: u64 = 1_000;
 pub const DEFAULT_PROGRESS_TAIL_BYTES: u64 = 4 * 1024;
 
 /// `<storage root>/cli/exec`: the storage root is `ZCODE_STORAGE_DIR` (trimmed) or
-/// `~/.zcodium`.
+/// `~/.polybius`.
 pub fn resolve_default_output_root_dir(process_env: &EnvRecord) -> String {
     let storage_root = process_env
         .get("ZCODE_STORAGE_DIR")
@@ -47,7 +47,9 @@ pub fn resolve_default_output_root_dir(process_env: &EnvRecord) -> String {
         .map(str::to_string)
         .unwrap_or_else(|| {
             let home = zc_libs::fsx::home_dir().unwrap_or_default();
-            home.join(".zcodium").to_string_lossy().into_owned()
+            home.join(zc_shared::data_root::ZCODE_DATA_ROOT_DIR_NAME)
+                .to_string_lossy()
+                .into_owned()
         });
     Path::new(&storage_root)
         .join("cli")

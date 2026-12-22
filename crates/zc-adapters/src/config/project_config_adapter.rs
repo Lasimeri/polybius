@@ -193,7 +193,8 @@ pub fn summarize_project_configs(files: Vec<ProjectConfigFile>) -> ProjectConfig
 
 fn get_project_config_base_dir(path: &str) -> String {
     let config_directory = roots::dirname(path);
-    if roots::basename(&config_directory) == ".zcode" {
+    // `.polybius/config.json` or `.zcode/config.json` (ruling R-ROOT-1): the project directory.
+    if zc_shared::project_names::is_project_dir_name(&roots::basename(&config_directory)) {
         roots::dirname(&config_directory)
     } else {
         config_directory

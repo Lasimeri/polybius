@@ -1,5 +1,5 @@
 //! Port of `apps/zcode-cli/packages/adapters/src/skills/roots.ts`: where skills are looked for, in
-//! priority order: configured extra roots, the user's `~/.zcodium/skills` and `~/.agents/skills`,
+//! priority order: configured extra roots, the user's `~/.polybius/skills` and `~/.agents/skills`,
 //! then for the working directory and every directory up to its git worktree root (the working
 //! directory alone outside a worktree) `.zcode/skills` and `.agents/skills`, then additional
 //! directories (namespaced by their name), then roots resolved elsewhere.
@@ -15,8 +15,7 @@ const GIT_MARKER: &str = ".git";
 const HOME_PREFIX: &str = "~/";
 const PRIORITY_STEP: i64 = 10;
 const SKILLS_DIR: &str = "skills";
-const USER_ZCODE_DIR: &str = ".zcodium";
-const PROJECT_ZCODE_DIR: &str = ".zcode";
+const USER_ZCODE_DIR: &str = zc_shared::data_root::ZCODE_DATA_ROOT_DIR_NAME;
 const AGENTS_DIR: &str = ".agents";
 
 /// Where the roots come from besides the defaults.
@@ -30,7 +29,7 @@ pub struct SkillRootResolutionOptions {
     pub extra_roots: Option<Vec<String>>,
     /// Roots resolved elsewhere (last).
     pub extra_resolved_roots: Option<Vec<SkillRoot>>,
-    /// The `.zcodium`, `.zcode` and `.agents` roots (default on).
+    /// The `.polybius`, `.zcode` and `.agents` roots (default on).
     pub include_zcode_skills: Option<bool>,
 }
 
@@ -129,31 +128,39 @@ fn find_worktree_root(working_directory: &str) -> Option<String> {
     }
 }
 
-/// `.zcodium/skills` (user) or `.zcode/skills` (project), then `.agents/skills`, merged.
+/// `.polybius/skills` (user) or `.zcode/skills` (project), then `.agents/skills`, merged.
 fn skill_roots_for_base(
     base_directory: &str,
     scope: SkillScope,
     next_priority: &mut impl FnMut() -> i64,
 ) -> Vec<SkillRoot> {
-    let zcode_dir = if scope == SkillScope::User {
-        USER_ZCODE_DIR
+    // Ruling R-ROOT-1 (project level): a project's `.polybius/skills` comes before its
+    // `.zcode/skills`; a skill of the same name under the polybius name replaces the other (see
+    // `discover_skills`). Not the original's name in the home directory (ruling R-ROOT-2).
+    // The polybius root shares the priority of the original's root and stands before it (the
+    // sort is stable), and is listed only when it exists: a project with only the original's
+    // names gets the original's roots and priorities.
+    let priority = next_priority();
+    let dir_names: &[&str] = if scope == SkillScope::User {
+        &[USER_ZCODE_DIR]
     } else {
-        PROJECT_ZCODE_DIR
+        zc_shared::project_names::read_dir_names(Path::new(base_directory))
     };
-    vec![
-        root(
-            &join(&join(base_directory, zcode_dir), SKILLS_DIR),
-            scope,
-            SkillSource::Zcode,
-            next_priority(),
-        ),
-        root(
-            &join(&join(base_directory, AGENTS_DIR), SKILLS_DIR),
-            scope,
-            SkillSource::Agents,
-            next_priority(),
-        ),
-    ]
+    let last = dir_names.len().saturating_sub(1);
+    let mut roots: Vec<SkillRoot> = dir_names
+        .iter()
+        .map(|dir_name| join(&join(base_directory, dir_name), SKILLS_DIR))
+        .enumerate()
+        .filter(|(index, directory)| *index == last || Path::new(directory).is_dir())
+        .map(|(_, directory)| root(&directory, scope, SkillSource::Zcode, priority))
+        .collect();
+    roots.push(root(
+        &join(&join(base_directory, AGENTS_DIR), SKILLS_DIR),
+        scope,
+        SkillSource::Agents,
+        next_priority(),
+    ));
+    roots
 }
 
 fn root(path: &str, scope: SkillScope, source: SkillSource, priority: i64) -> SkillRoot {

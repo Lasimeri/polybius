@@ -23,7 +23,13 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use zc_adapters::context::index::{
+    NodeContextSourceAdapterOptions, create_node_context_source_adapter,
+};
 use zc_adapters::exec::NodeExecutionAdapterOptions;
+use zc_adapters::exec::bash_shell_provider::{
+    EffectiveBashShellResolveOptions, resolve_effective_bash_shell_selection,
+};
 use zc_adapters::fs::index::{NodeFileSystemAdapter, NodeFileSystemAdapterOptions};
 use zc_adapters::http::index::{
     NodeHttpClientAdapterOptions, create_node_web_fetch_http_client_adapter,
@@ -32,8 +38,11 @@ use zc_aisdk::prompt::{Content, ModelMessage, UserContentPart};
 use zc_aisdk::types::TextPart;
 use zc_contracts::config::NetworkRuntimeConfig;
 use zc_contracts::interfaces::context_source_port::{
+    ContextSourcePort, ContextSourceRequest, ContextSourceResolveOptions, ContextSourceSnapshot,
     ResolvedUserInstructionSource, ResolvedUserInstructions, UserInstructionSourceScope,
+    UserInstructionsOptions,
 };
+use zc_contracts::interfaces::execution_port::ExecutionShellSelection;
 use zc_contracts::interfaces::file_system_port::FileSystemPort;
 use zc_contracts::interfaces::http_client_port::HttpClientPort;
 use zc_contracts::interfaces::permission_port::PermissionRuleset;
@@ -182,13 +191,22 @@ pub struct ChatSession {
     pub file_system: Arc<dyn FileSystemPort>,
     /// What the tools have read in this session.
     pub read_file_state: Arc<Mutex<ReadFileStateMap>>,
-    /// The environment facts of the system prompt, taken once when the session starts in its
-    /// start directory, as ZCodium builds its context once per session: a Bash `cd` moves the
+    /// The environment facts of the system prompt, from the original's context source
+    /// ([`context_sources`]) in the session's start directory: read when the session starts (the
+    /// sidebar and the store show them) and once more before its first turn
+    /// ([`ChatSession::ensure_context`]), then kept for the whole session: a Bash `cd` moves the
     /// current directory but not the environment block's `Primary working directory`.
     pub env_info: EnvInfo,
-    /// The date of the context prefix, taken when the session starts (ZCodium keeps the
-    /// prefix it built for the whole session).
+    /// The date of the context prefix, from the same snapshot.
     pub current_date: String,
+    /// The environment the context source reads (`HOME` for the user's instruction file, the
+    /// shell variables).
+    context_env: EnvRecord,
+    /// Whether the context source reads the instruction files too (the screen's sessions,
+    /// [`ChatSession::with_context_source`]).
+    context_instructions: bool,
+    /// The runtime's `contextInitialized`: the snapshot of the first turn is taken.
+    context_initialized: bool,
     /// The built-in memory (XKS-Memory). Off unless the screen turns it on with
     /// [`ChatSession::with_memory`], so that no test can write into the user's store.
     pub memory: Memory,
@@ -235,9 +253,9 @@ pub struct ChatSession {
     /// The configuration's feature switches the session's tools follow (R-CFG-8); a child has
     /// its parent's.
     pub features: SessionFeatures,
-    /// The original's instruction files (`~/.zcodium/AGENTS.md`, the nearest project
-    /// `AGENTS.md`), read once when the screen starts (R-CFG-11); they follow the screen's home
-    /// file in the turn's instructions. A child has its parent's.
+    /// The original's kind of instruction files (`~/.polybius/AGENTS.md`, the nearest project
+    /// `AGENTS.md`), from the snapshot [`ChatSession::env_info`] is from; they follow the
+    /// screen's home file in the turn's instructions. A child has its parent's.
     pub instruction_files: Option<ResolvedUserInstructions>,
     /// The loaded configuration (R-CFG-12): an agent profile's `provider/model` runs on the
     /// registry's endpoint of that model when the configuration declares providers. `None`
@@ -286,7 +304,7 @@ pub struct ChatSession {
     pub subagent_messages: Arc<crate::chat_subagent::SubagentMessages>,
     /// Where background subagents' output files go (`<root>/<session id>/<agent id>/
     /// output.txt`): the CLI's `<storage>/cli/agents`, beside the command output root
-    /// (`ZCODE_STORAGE_DIR`, else `~/.zcodium`). Nothing is written there until a background
+    /// (`ZCODE_STORAGE_DIR`, else `~/.polybius`). Nothing is written there until a background
     /// subagent ends; a test sets a scratch root.
     pub agent_output_root: String,
     /// The adapter options of the session's command ports, from which a subagent's own ports
@@ -317,7 +335,7 @@ pub struct ChatSession {
 /// R26: what starts the MCP servers of the screen's sessions, and the user's answers to
 /// workspace servers in this run of the screen.
 pub struct McpLaunch {
-    /// The home whose `.zcodium/cli/config.json` declares the user's servers (the screen:
+    /// The home whose `.polybius/cli/config.json` declares the user's servers (the screen:
     /// `$HOME`; a test: a scratch directory).
     pub home: Option<String>,
     /// The environment the servers inherit.
@@ -587,18 +605,79 @@ pub type ExecOptions = Arc<dyn Fn() -> NodeExecutionAdapterOptions + Send + Sync
 impl ChatSession {
     /// A session rooted at `working_directory` with the local file system.
     pub fn new(working_directory: &str) -> ChatSession {
+        ChatSession::assemble(
+            working_directory,
+            crate::chat_tools_exec::ports(),
+            Arc::new(crate::chat_tools_exec::screen_adapter_options),
+            default_agent_output_root(),
+            zc_shared::port_env::process_env(),
+        )
+    }
+
+    /// R-T18-16: a session rooted at `working_directory` whose command ports are built from
+    /// `options` only (never first from the process environment, as [`ChatSession::new`] followed
+    /// by [`ChatSession::with_exec_options`] does: that builds the screen's default ports, whose
+    /// constructor starts the cleanup of old shell snapshots under
+    /// `$HOME/.polybius/cli/exec/shell-snapshots`). The subagent output root is `agents` beside
+    /// the options' command output root (`<storage>/cli/agents` beside `<storage>/cli/exec`, as
+    /// [`default_agent_output_root`]), and the web fetch client sees the options' environment
+    /// when they give one.
+    pub fn new_with_exec_options(
+        working_directory: &str,
+        options: impl Fn() -> NodeExecutionAdapterOptions + Send + Sync + 'static,
+    ) -> ChatSession {
+        let options: ExecOptions = Arc::new(options);
+        let given = options();
+        let env: EnvRecord = given
+            .process_env
+            .clone()
+            .unwrap_or_else(zc_shared::port_env::process_env);
+        let exec_root = given.output_root_dir.clone().unwrap_or_else(|| {
+            zc_adapters::exec::execution_utils::resolve_default_output_root_dir(&env)
+        });
+        let agent_output_root = Path::new(&exec_root)
+            .parent()
+            .unwrap_or_else(|| Path::new(&exec_root))
+            .join("agents")
+            .to_string_lossy()
+            .into_owned();
+        let made = options.clone();
+        let session = ChatSession::assemble(
+            working_directory,
+            crate::chat_tools_exec::ports_with(move || made()),
+            options,
+            agent_output_root,
+            env,
+        );
+        session.admit_notices();
+        session
+    }
+
+    /// The session of [`ChatSession::new`] with the given command ports, their options, the
+    /// subagent output root and the web fetch client's environment.
+    fn assemble(
+        working_directory: &str,
+        exec: crate::chat_tools_exec::ExecPorts,
+        exec_options: ExecOptions,
+        agent_output_root: String,
+        http_env: EnvRecord,
+    ) -> ChatSession {
+        let context = context_sources(working_directory, &http_env, false);
         ChatSession {
             session_id: format!("sess_{}", zc_libs::ids::uuid_v4()),
             working_directory: working_directory.to_string(),
             current_directory: Arc::new(Mutex::new(working_directory.to_string())),
-            exec: crate::chat_tools_exec::ports(),
+            exec,
             workspace_root: working_directory.to_string(),
             file_system: Arc::new(NodeFileSystemAdapter::new(
                 NodeFileSystemAdapterOptions::default(),
             )),
             read_file_state: Arc::new(Mutex::new(ReadFileStateMap::new())),
-            env_info: env_info(working_directory),
-            current_date: current_date(),
+            env_info: context.env_info,
+            current_date: context.current_date.unwrap_or_default(),
+            context_env: http_env.clone(),
+            context_instructions: false,
+            context_initialized: false,
             memory: Memory::off("not turned on for this session"),
             mode: Arc::new(Mutex::new(SessionMode::default())),
             plan_exit_reminder: Arc::new(AtomicBool::new(false)),
@@ -607,7 +686,7 @@ impl ChatSession {
             store: None,
             store_notice: Arc::new(Mutex::new(None)),
             http_client: create_node_web_fetch_http_client_adapter(NodeHttpClientAdapterOptions {
-                env: Some(std::env::vars().collect()),
+                env: Some(http_env),
                 ..NodeHttpClientAdapterOptions::default()
             }),
             reminder_history: Arc::new(Mutex::new(Vec::new())),
@@ -628,8 +707,8 @@ impl ChatSession {
             background_agents: Arc::default(),
             coordinator_inbox: Arc::default(),
             subagent_messages: Arc::default(),
-            agent_output_root: default_agent_output_root(),
-            exec_options: Arc::new(crate::chat_tools_exec::screen_adapter_options),
+            agent_output_root,
+            exec_options,
             prompt_ledger: Arc::default(),
             titles: Arc::default(),
             compaction: Arc::default(),
@@ -1165,6 +1244,9 @@ impl ChatSession {
             read_file_state: Arc::new(Mutex::new(ReadFileStateMap::new())),
             env_info,
             current_date: self.current_date.clone(),
+            context_env: self.context_env.clone(),
+            context_instructions: self.context_instructions,
+            context_initialized: true,
             memory: Memory::off("a subagent's turns are not recorded"),
             mode: Arc::new(Mutex::new(self.mode())),
             plan_exit_reminder: Arc::new(AtomicBool::new(false)),
@@ -1241,6 +1323,15 @@ impl ChatSession {
             .push(delta);
     }
 
+    /// (run 16) Takes back the listing deltas after the first `count`: they were announced in a
+    /// prompt that was not sent.
+    pub fn truncate_agent_listing(&self, count: usize) {
+        self.agent_listing
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .truncate(count);
+    }
+
     /// The session with the agent profiles under `storage_root` (`<storage_root>/agents`, the
     /// working directory's `.zcode/agents`; the screen's is [`default_agent_storage_root`], a
     /// test's a scratch directory), loaded now.
@@ -1303,7 +1394,7 @@ impl ChatSession {
     pub fn with_web_fetch_network(mut self, network: &NetworkRuntimeConfig) -> ChatSession {
         self.http_client =
             create_node_web_fetch_http_client_adapter(NodeHttpClientAdapterOptions {
-                env: Some(std::env::vars().collect()),
+                env: Some(zc_shared::port_env::process_env()),
                 timeout_ms: Some(network.timeout),
                 proxy_url: network.http_proxy.clone(),
                 no_proxy: network.no_proxy.clone(),
@@ -1319,14 +1410,36 @@ impl ChatSession {
         self
     }
 
-    /// The session with the original's instruction files (R-CFG-11), as
-    /// `zc_adapters::context::resolve_user_instructions` read them.
-    pub fn with_instruction_files(
-        mut self,
-        instructions: Option<ResolvedUserInstructions>,
-    ) -> ChatSession {
-        self.instruction_files = instructions;
+    /// The session whose context source reads `env` and the original's instruction files too
+    /// (R-CFG-11).
+    pub fn with_context_source(mut self, env: EnvRecord) -> ChatSession {
+        self.context_env = env;
+        self.context_instructions = true;
+        self.take_context();
         self
+    }
+
+    /// `ensureContextInitialized` of the screen's own loop: the facts, the date and the
+    /// instruction files are read before the session's first turn and kept from then on
+    /// (lanes/t18/context_source_request_probe.ts: a file changed after the start and before the
+    /// first prompt counts, one changed later does not).
+    pub fn ensure_context(&mut self) {
+        if !self.context_initialized {
+            self.take_context();
+            self.context_initialized = true;
+        }
+    }
+
+    /// The snapshot of the original's context source, now.
+    fn take_context(&mut self) {
+        let context = context_sources(
+            &self.working_directory,
+            &self.context_env,
+            self.context_instructions,
+        );
+        self.env_info = context.env_info;
+        self.current_date = context.current_date.unwrap_or_default();
+        self.instruction_files = context.user_instructions;
     }
 
     /// The session with the loaded configuration its agent profiles' models resolve through
@@ -1433,6 +1546,19 @@ impl ChatSession {
         *mode = next;
     }
 
+    /// (run 17) The mode a tool of the ported runtime switched to (EnterPlanMode, ExitPlanMode):
+    /// the runtime has stored it and keeps its own exit notice, so the session only follows.
+    pub fn follow_mode(&self, mode: CollaborationMode, plan_enabled: bool) {
+        *self
+            .mode
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = SessionMode {
+            mode,
+            plan_enabled: Some(plan_enabled),
+            pre_plan_mode: None,
+        };
+    }
+
     /// Whether the next request carries the plan mode exit notice; asking consumes it.
     pub fn take_plan_exit_reminder(&self) -> bool {
         self.plan_exit_reminder.swap(false, Ordering::SeqCst)
@@ -1493,8 +1619,8 @@ impl ChatSession {
         // A new session: a fresh compaction policy and no usage; the windows stay.
         let windows = self.compaction().windows_only();
         self.compaction = Arc::new(Mutex::new(windows));
-        self.env_info = env_info(&self.working_directory);
-        self.current_date = current_date();
+        self.take_context();
+        self.context_initialized = false;
         self.skill_outcome = self
             .skills
             .as_deref()
@@ -1689,48 +1815,51 @@ impl SessionModePort for ScreenModePort {
     }
 }
 
-/// The environment facts of `working_directory` on this machine.
-pub fn env_info(working_directory: &str) -> EnvInfo {
-    let git_dir = Path::new(working_directory)
-        .ancestors()
-        .map(|dir| dir.join(".git"))
-        .find(|dir| dir.exists());
-    let git_branch = git_dir.as_ref().and_then(|dir| {
-        std::fs::read_to_string(dir.join("HEAD"))
-            .ok()
-            .and_then(|head| {
-                head.trim()
-                    .strip_prefix("ref: refs/heads/")
-                    .map(str::to_string)
-            })
-    });
-    let shell = std::env::var("SHELL")
-        .ok()
-        .and_then(|shell| shell.rsplit('/').next().map(str::to_string))
-        .filter(|shell| !shell.is_empty())
-        .unwrap_or_else(|| "sh".to_string());
-    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease")
-        .map(|release| release.trim().to_string())
-        .unwrap_or_default();
-    let arch = match std::env::consts::ARCH {
-        "x86_64" => "x64",
-        "aarch64" => "arm64",
-        other => other,
+/// The context of a session started in `working_directory`, from the original's context source
+/// (`zc_adapters::context::index::NodeContextSourceAdapter`) asked as the original's runtime
+/// asks it in `ensureContextInitialized` (core/src/runtime/methods/context.ts): the environment
+/// facts with the name of the shell the Bash tool runs ([`bash_shell_selection`]), the date,
+/// the project context and, with `instructions`, the user's instruction files.
+pub fn context_sources(
+    working_directory: &str,
+    env: &EnvRecord,
+    instructions: bool,
+) -> ContextSourceSnapshot {
+    let request = ContextSourceRequest {
+        working_directory: working_directory.to_string(),
+        current_date: None,
+        effective_shell_display_name: Some(bash_shell_selection(env).display.name),
+        env_info: None,
+        user_instructions: instructions.then(|| UserInstructionsOptions {
+            working_directory: working_directory.to_string(),
+            project_root: None,
+            priority_files: None,
+            max_bytes: None,
+        }),
+        project_context: None,
+        trace: None,
     };
-    EnvInfo {
-        cwd: working_directory.to_string(),
-        platform: std::env::consts::OS.to_string(),
-        shell,
-        os_version: format!("{} {release} {arch}", std::env::consts::OS),
-        node_version: String::new(),
-        is_git_repository: Some(git_dir.is_some()),
-        git_branch,
-        git_main_branch: None,
-        git_user: None,
-        git_status: None,
-        git_status_lines: None,
-        recent_commits: None,
-    }
+    create_node_context_source_adapter(NodeContextSourceAdapterOptions {
+        env: Some(env.clone()),
+    })
+    .resolve_context_sources(
+        &request,
+        &ContextSourceResolveOptions::default(),
+        &zc_rt::CancelToken::new(),
+    )
+    .expect("the context source answers every request: a fact it cannot read is left out")
+}
+
+/// The shell the Bash tool runs in the environment `env` (create-app.ts
+/// `resolveDefaultShellSelection`).
+pub fn bash_shell_selection(env: &EnvRecord) -> ExecutionShellSelection {
+    resolve_effective_bash_shell_selection(&EffectiveBashShellResolveOptions {
+        env,
+        platform: std::env::consts::OS,
+        exists: None,
+        override_: None,
+    })
+    .selection
 }
 
 /// The instruction file of the screen as ZCodium's resolved user instructions (scope `user`:
@@ -1766,6 +1895,9 @@ pub fn home_instructions(path: &Path, text: &str) -> ResolvedUserInstructions {
 pub struct PrefixInput<'a> {
     /// The environment facts.
     pub env_info: &'a EnvInfo,
+    /// (run 11) The provider of the request's model line (a configured provider's own id);
+    /// `None`: the screen's own [`PROVIDER_ID`].
+    pub provider_id: Option<&'a str>,
     /// The model of the request.
     pub model: &'a str,
     /// Today's date (`YYYY-MM-DD`).
@@ -1813,12 +1945,12 @@ pub fn discover_skills_for_context(
     }
 }
 
-/// The messages before the conversation: one system message (the leading system blocks joined
-/// as the OpenAI-compatible adapter joins them, with no separator) and the context prefix.
+/// The messages before the conversation: the system messages and the context prefix
+/// ([`prefix_messages`]).
 pub fn request_prefix(input: PrefixInput<'_>) -> Vec<ModelMessage> {
     let mut config = ContextBuilderConfig::new(input.env_info.cwd.clone(), input.env_info.clone());
     config.model = Some(ContextModel {
-        provider_id: PROVIDER_ID.to_string(),
+        provider_id: input.provider_id.unwrap_or(PROVIDER_ID).to_string(),
         model_id: input.model.to_string(),
     });
     config.current_date = Some(input.current_date.to_string());
@@ -1832,22 +1964,22 @@ pub fn request_prefix(input: PrefixInput<'_>) -> Vec<ModelMessage> {
     prefix_messages(&built)
 }
 
-/// The messages of a built context (the main agent's or a subagent's): one system message (the
-/// leading system blocks joined as the OpenAI-compatible adapter joins them, with no
-/// separator), then each meta user body in `<system-reminder>` tags.
+/// The messages of a built context (the main agent's or a subagent's): the system messages as the
+/// builder made them (the original's runtime keeps them apart, and its token estimate rounds
+/// each one up by itself: lanes/t18/compact_count_probe.ts), then each meta user body in
+/// `<system-reminder>` tags. The request merges the leading system messages
+/// (`chat_agent::merge_leading_system_messages`).
 pub fn prefix_messages(built: &ContextBuildResult) -> Vec<ModelMessage> {
-    let mut out = Vec::new();
-    let system: String = built
+    let mut out: Vec<ModelMessage> = built
         .system_messages
         .iter()
         .map(|message| model_message_content_to_text(&message.content))
-        .collect();
-    if !system.is_empty() {
-        out.push(ModelMessage::System {
-            content: system,
+        .filter(|content| !content.is_empty())
+        .map(|content| ModelMessage::System {
+            content,
             provider_options: None,
-        });
-    }
+        })
+        .collect();
     for attachment in &built.meta_user_attachments {
         // Only the context prefix keeps a trailing newline after its closing tag.
         let trailing = if attachment.source == ContextMetaUserAttachmentSource::ContextPrefix {
@@ -1879,10 +2011,10 @@ pub fn user_message(text: &str) -> ModelMessage {
 
 /// The CLI's root of subagent output files: `<storage>/cli/agents` beside the command output
 /// root `<storage>/cli/exec` (the runner's `outputRootDir`; lanes/t3/background_agent_probe.ts
-/// printed `<HOME>/.zcodium/cli/agents/<session>/<agent>/output.txt`). Computing it touches no
+/// printed `<HOME>/.polybius/cli/agents/<session>/<agent>/output.txt`). Computing it touches no
 /// file.
 pub fn default_agent_output_root() -> String {
-    let process_env = std::env::vars().collect();
+    let process_env = zc_shared::port_env::process_env();
     let exec_root =
         zc_adapters::exec::execution_utils::resolve_default_output_root_dir(&process_env);
     Path::new(&exec_root)
@@ -1894,11 +2026,11 @@ pub fn default_agent_output_root() -> String {
 }
 
 /// The storage root the CLI reads agent profiles under (`config.storage.dir` resolved:
-/// `ZCODE_STORAGE_DIR` when set, else `~/.zcodium`), derived from the same rule as the command
+/// `ZCODE_STORAGE_DIR` when set, else `~/.polybius`), derived from the same rule as the command
 /// output root `<storage>/cli/exec`. A `storage.dir` of the user's configuration file is lane
 /// t4's (lanes/t3/REQUESTS.md). Computing it touches no file.
 pub fn default_agent_storage_root() -> std::path::PathBuf {
-    let process_env = std::env::vars().collect();
+    let process_env = zc_shared::port_env::process_env();
     let exec_root =
         zc_adapters::exec::execution_utils::resolve_default_output_root_dir(&process_env);
     let exec_root = Path::new(&exec_root);
@@ -1907,17 +2039,6 @@ pub fn default_agent_storage_root() -> std::path::PathBuf {
         .and_then(Path::parent)
         .unwrap_or(exec_root)
         .to_path_buf()
-}
-
-/// Today's local date as `YYYY-MM-DD`.
-pub fn current_date() -> String {
-    let now_ms = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|since| since.as_millis() as i64)
-        .unwrap_or(0);
-    let offset_s = i64::from(zc_libs::tz::Tz::local().offset_at(now_ms));
-    let local_ms = now_ms + offset_s * 1000;
-    zc_json::date::to_iso(local_ms)[..10].to_string()
 }
 
 #[cfg(test)]
@@ -1955,6 +2076,7 @@ mod tests {
         assert_eq!(session.env_info.cwd, "/nonexistent-polybius-start");
         let prefix = request_prefix(PrefixInput {
             env_info: &session.env_info,
+            provider_id: None,
             model: "m",
             current_date: &session.current_date,
             instructions: None,
@@ -1962,7 +2084,8 @@ mod tests {
             tool_names: vec!["Read".to_string()],
             skills: None,
         });
-        let ModelMessage::System { content, .. } = &prefix[0] else {
+        let merged = crate::chat_agent::merge_leading_system_messages(prefix);
+        let ModelMessage::System { content, .. } = &merged[0] else {
             panic!("the prefix starts with the system message");
         };
         assert!(content.contains("Primary working directory: /nonexistent-polybius-start\n"));
@@ -1971,9 +2094,10 @@ mod tests {
     }
 
     #[test]
-    fn the_prefix_is_one_system_message_and_the_context_reminder() {
+    fn the_prefix_is_the_builders_system_messages_and_the_context_reminder() {
         let prefix = request_prefix(PrefixInput {
             env_info: &env(),
+            provider_id: None,
             model: "m",
             current_date: "2026-11-26",
             instructions: Some(home_instructions(Path::new("/h/CLAUDE.md"), "be terse")),
@@ -1981,6 +2105,25 @@ mod tests {
             tool_names: vec!["Read".to_string()],
             skills: None,
         });
+        // Three system messages, as the original's runtime keeps them (`systemStarts` of
+        // lanes/t18/compact_count_probe.out), one on the wire.
+        let starts: Vec<&str> = prefix
+            .iter()
+            .filter_map(|message| match message {
+                ModelMessage::System { content, .. } => Some(&content[..24]),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            starts,
+            [
+                "You are ZCode, an intera",
+                "\nYou are an interactive ",
+                "\n\n# Communicating with t"
+            ]
+        );
+        assert_eq!(prefix.len(), 4);
+        let prefix = crate::chat_agent::merge_leading_system_messages(prefix);
         assert_eq!(prefix.len(), 2);
         let ModelMessage::System { content, .. } = &prefix[0] else {
             panic!("the first message is the system message");
@@ -2000,6 +2143,5 @@ mod tests {
             text,
             "<system-reminder>\nAs you answer the user's questions, you can use the following context:\n# agentsMd\nCodebase and user instructions are shown below. Be sure to adhere to these instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow them exactly as written.\n\nContents of /h/CLAUDE.md (user default instructions):\n\nbe terse\n\n# currentDate\nToday's date is 2026-11-26.\n\n      IMPORTANT: this context may or may not be relevant to your tasks. You should not respond to this context unless it is highly relevant to your task.\n</system-reminder>\n"
         );
-        assert_eq!(current_date().len(), 10);
     }
 }

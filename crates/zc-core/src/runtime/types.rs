@@ -366,6 +366,21 @@ impl From<SubagentContextBuilder> for RuntimeContextBuilder {
     }
 }
 
+/// The host's Bash background lifecycle port (R-T18-15), carried in the runtime's configuration;
+/// its debug form names the type only.
+#[derive(Clone)]
+pub struct HostBashBackgroundLifecycle(
+    pub  Arc<
+        dyn crate::tool::handlers::bash_background_lifecycle::BashBackgroundLifecycleExecutionPort,
+    >,
+);
+
+impl fmt::Debug for HostBashBackgroundLifecycle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("HostBashBackgroundLifecycle")
+    }
+}
+
 /// `AgentRuntimeConfig`.
 #[derive(Debug, Clone, Default)]
 pub struct AgentRuntimeConfig {
@@ -436,6 +451,19 @@ pub struct AgentRuntimeConfig {
     /// Fixed when the root session runtime is created; false only turns off Bash's bfs/ugrep
     /// prelude.
     pub native_search_enhancements_enabled: Option<bool>,
+    /// Not a field of the original (ruling R-T18-7): the embedded-search switch a host states.
+    /// `None` is the original's behaviour (the constant `ENABLE_EMBEDDED_SEARCH_BRANCH`
+    /// decides, the original passes `embeddedSearchBranchEnabled: undefined`); `Some(false)`
+    /// runs the branch off, so Glob and Grep are offered as dedicated tools.
+    pub embedded_search_branch_enabled: Option<bool>,
+    /// Not a field of the original (R-T18-15): the Bash background lifecycle of the host's
+    /// execution port. The original asks the execution port itself
+    /// (`supportsBashBackgroundLifecycle(executionPort)`, core/src/tool/handlers/bash.ts); a Rust
+    /// trait object cannot be asked that, so a host whose port supports the lifecycle states it
+    /// here, as it states `embedded_search_branch_enabled`. `None`: a background Bash call fails
+    /// with "ExecutionPort does not support the Bash background lifecycle", as the original's
+    /// does on a port without the method (lanes/t18/background_bash_probe.ts, row PLAIN).
+    pub bash_background_lifecycle: Option<HostBashBackgroundLifecycle>,
     /// `memory`.
     pub memory: Option<MemoryRuntimeConfig>,
     /// History restore may run unbound; only a complete selection can create this turn's
@@ -2225,7 +2253,7 @@ impl From<PortError> for RuntimeError {
 }
 
 /// A rejected model promise as the runtime sees it: the original rethrows the
-/// `ModelProtocolError` instance, so its name, message, code and context travel on.
+/// `ModelProtocolError` instance, so its name, message, code, context and cause travel on.
 impl From<zc_contracts::model::index::ModelProtocolError> for RuntimeError {
     fn from(error: zc_contracts::model::index::ModelProtocolError) -> RuntimeError {
         RuntimeError::Thrown(ThrownError {
@@ -2233,11 +2261,47 @@ impl From<zc_contracts::model::index::ModelProtocolError> for RuntimeError {
             message: error.message,
             code: Some(error.code.as_str().to_string()),
             core: None,
-            cause: None,
+            cause: error
+                .cause
+                .as_deref()
+                .and_then(|cause| thrown_cause(cause, 0)),
             turn_fault: false,
             context: error.context.map(Box::new),
         })
     }
+}
+
+/// How many links of a recorded cause chain are kept (`collectErrorPayloadFrames` reads 12
+/// records, the error itself included).
+const MAX_RECORDED_CAUSES: usize = 11;
+
+/// The JSON record of a cause as a thrown error, with its own causes. The next link is the one
+/// core/src/errors/error-payload.ts follows (`cause ?? lastError ?? error`), and `code` is the
+/// record's `providerCode` when it has one, as that file reads it. Other own properties of the
+/// record (`url`, `responseBody`, `detail`, ...) have no place in a [`ThrownError`].
+fn thrown_cause(record: &Value, depth: usize) -> Option<Box<RuntimeError>> {
+    let record = record.as_object().filter(|_| depth < MAX_RECORDED_CAUSES)?;
+    let text = |key: &str| record.get(key).and_then(Value::as_str).map(str::to_string);
+    let code = |key: &str| match record.get(key) {
+        Some(Value::String(code)) if !code.trim().is_empty() => Some(code.clone()),
+        Some(Value::Number(code)) => Some(code.to_string()),
+        _ => None,
+    };
+    let next = ["cause", "lastError", "error"]
+        .iter()
+        .filter_map(|key| record.get(*key))
+        .find(|value| !value.is_null());
+    Some(Box::new(RuntimeError::Thrown(ThrownError {
+        name: text("name").unwrap_or_else(|| "Error".to_string()),
+        message: text("message").unwrap_or_default(),
+        code: code("providerCode").or_else(|| code("code")),
+        cause: next.and_then(|next| thrown_cause(next, depth + 1)),
+        context: record
+            .get("context")
+            .and_then(Value::as_object)
+            .map(|context| Box::new(context.clone())),
+        ..ThrownError::default()
+    })))
 }
 
 impl From<CoreError> for RuntimeError {
@@ -2350,6 +2414,42 @@ impl<T: Clone> SharedPromise<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The cause of a model error survives the conversion, so the projected payload names the
+    /// provider's own text (recorded: lanes/t23/http_errors.out, the MESSAGE rows).
+    #[test]
+    fn a_model_errors_cause_names_the_providers_text() {
+        let mut rows = 0;
+        for line in include_str!("../../../../lanes/t23/http_errors.out").lines() {
+            let row: Value = serde_json::from_str(line).expect("a recorded row");
+            if row[1] != "MESSAGE" {
+                continue;
+            }
+            rows += 1;
+            let error = zc_contracts::model::index::ModelProtocolError {
+                cause: Some(Box::new(serde_json::json!({
+                    "name": "AI_RetryError",
+                    "message": "",
+                    "lastError": { "name": "AI_APICallError", "message": "scripted text" },
+                }))),
+                ..zc_contracts::model::index::ModelProtocolError::new(
+                    zc_contracts::model::index::ModelErrorCode::InvalidModelRequest,
+                    row[2]["message"].as_str().expect("a message"),
+                    None,
+                )
+            };
+            let record =
+                crate::runtime::helpers::turn_errors::error_record(&RuntimeError::from(error));
+            let payload =
+                crate::errors::error_payload::project_execution_error_payload(&record, None);
+            assert_eq!(payload.message, row[2]["message"]);
+            assert_eq!(
+                serde_json::json!(payload.underlying_error_message),
+                row[2]["underlyingErrorMessage"]
+            );
+        }
+        assert_eq!(rows, 6);
+    }
 
     /// A stored promise: the first resolve wins, every waiter (on any thread) gets the value,
     /// a cancelled wait on a pending promise reports the cancellation; the waiter thread is

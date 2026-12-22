@@ -48,7 +48,7 @@ pub struct SkillSummary {
     pub path: String,
     /// The raw SKILL.md path found during discovery (not resolved with realpath). For a skill
     /// imported through a symlink, `path` is the realpath target and `sourcePath` points at the
-    /// link itself under `~/.zcodium/skills/<name>`; deleting must use it, so only the link is
+    /// link itself under `~/.polybius/skills/<name>`; deleting must use it, so only the link is
     /// removed and the target stays. For ordinary skills it equals `path`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_path: Option<String>,

@@ -24,6 +24,7 @@ zc-libs = { path = "../zc-libs" }
 zc-net = { path = "../zc-net" }
 rusqlite.workspace = true
 libc.workspace = true
+ring.workspace = true
 
 [lints]
 workspace = true

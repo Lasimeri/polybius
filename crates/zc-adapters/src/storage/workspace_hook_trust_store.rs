@@ -207,7 +207,7 @@ fn js_trim(text: &str) -> &str {
     text.trim_matches(zc_json::number::is_js_whitespace)
 }
 
-/// The store file path: `<storage.dir of the user config, or ~/.zcodium>/security/...`.
+/// The store file path: `<storage.dir of the user config, or ~/.polybius>/security/...`.
 pub fn resolve_workspace_hook_trust_store_path(
     options: &WorkspaceHookTrustStorePathOptions,
 ) -> Result<String, StorageError> {
@@ -221,7 +221,13 @@ pub fn resolve_workspace_hook_trust_store_path(
     };
     let user_config_path = match &options.user_config_path {
         Some(path) => resolve_path(None, Path::new(path)),
-        None => resolve_path(None, &home.join(".zcodium").join("cli").join("config.json")),
+        None => resolve_path(
+            None,
+            &home
+                .join(zc_shared::data_root::ZCODE_DATA_ROOT_DIR_NAME)
+                .join("cli")
+                .join("config.json"),
+        ),
     };
     let config = read_user_config(&user_config_path)?;
     let configured = config
@@ -232,7 +238,7 @@ pub fn resolve_workspace_hook_trust_store_path(
         .map(|dir| js_trim(dir).to_string())
         .unwrap_or_default();
     let storage_root = if configured.is_empty() {
-        home.join(".zcodium")
+        home.join(zc_shared::data_root::ZCODE_DATA_ROOT_DIR_NAME)
     } else {
         resolve_trusted_user_path(&configured, &home)
     };
@@ -1071,6 +1077,6 @@ mod tests {
                 user_config_path: Some(config.to_string_lossy().into_owned()),
             })
             .expect("path");
-        assert!(default.ends_with("/.zcodium/security/workspace-hook-trust-v1.json"));
+        assert!(default.ends_with("/.polybius/security/workspace-hook-trust-v1.json"));
     }
 }

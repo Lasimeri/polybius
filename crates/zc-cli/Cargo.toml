@@ -25,6 +25,7 @@ zc-adapters = { path = "../zc-adapters" }
 zc-core = { path = "../zc-core" }
 zc-i18n = { path = "../zc-i18n" }
 zc-bootstrap = { path = "../zc-bootstrap" }
+zc-services = { path = "../zc-services" }
 zc-tui = { path = "../zc-tui" }
 zc-term = { path = "../zc-term" }
 zc-libs = { path = "../zc-libs" }

@@ -42,6 +42,28 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
+/// (lane t18 run 10) A session as `ChatSession::new` builds it, with its command output,
+/// temporary files and subagent output under this test binary's scratch directory instead of
+/// directories derived from HOME (`ChatSession::new_with_exec_options`).
+fn scratch_session(working_directory: &str) -> ChatSession {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("session-roots-file-tools-{}", std::process::id()));
+    let made = |leaf: &str| {
+        let path = root.join(leaf);
+        fs::create_dir_all(&path).unwrap();
+        path.display().to_string()
+    };
+    let (output, temp) = (made("cli/exec"), made("cli/tmp"));
+    ChatSession::new_with_exec_options(working_directory, move || {
+        zc_adapters::exec::NodeExecutionAdapterOptions {
+            output_root_dir: Some(output.clone()),
+            bash_output_temp_dir: Some(temp.clone()),
+            cwd_capture_dir: Some(temp.clone()),
+            ..zc_adapters::exec::NodeExecutionAdapterOptions::default()
+        }
+    })
+}
+
 struct AllowAll;
 
 impl ApprovalPrompter for AllowAll {
@@ -56,7 +78,7 @@ impl ApprovalPrompter for AllowAll {
 }
 
 fn tools(dir: &Path) -> ChatTools {
-    let mut tools = ChatTools::new(ChatSession::new(dir.to_str().unwrap()));
+    let mut tools = ChatTools::new(scratch_session(dir.to_str().unwrap()));
     tools.set_prompter(Arc::new(AllowAll));
     tools
 }

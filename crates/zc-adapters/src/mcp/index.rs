@@ -18,9 +18,23 @@
 //!   `clientInfo` from [`CreateMcpAdapterOptions`]); the SDK's throwaway sibling process that
 //!   asks `server/discover` first is not reproduced; every status says `protocolEra: legacy`.
 //! - O8: `clientInfo` is `{"name": "polybius", "version": <crate version>}` (the caller's).
-//! - Only stdio: an `http` or `sse` server is `failed` with [`UNSUPPORTED_TRANSPORT_TEXT`]
-//!   (failure kind `runtime_unavailable`); OAuth, official MCP auth, elicitation, resources and
-//!   their subscriptions, MCP Apps connections, telemetry and logging are not ported.
+//! - Remote servers (lane t22 run 2): an `http` server connects through the streamable HTTP
+//!   transport and an `sse` server through the SSE transport of `http_transport.rs`, with the
+//!   OAuth token provider of `oauth_provider.rs` when `resolveAuthorizationCodeOAuthConfig`
+//!   gives a configuration (official auth and `client_credentials` are not ported: no
+//!   provider). A connect that fails with an authentication error runs phase 2
+//!   (`oauth_interactive.rs`) once and connects again, as the original. Differences: phase 2
+//!   runs only when [`McpRemoteOptions`] has `open_authorization_url` or
+//!   `on_authorization_required` (without either nobody could show the URL; the server is
+//!   `failed` with the authentication error and `oauth_authorization_failed`); the connect
+//!   blocks the caller's thread for the transaction (300 s at most, or until the cancel
+//!   token fires): the caller wait budget `oauthAuthorizationTimeoutMs` is not ported; the
+//!   run-time OAuth recovery of a tool call (`recoverToolCallAuthorization`) is not ported;
+//!   the lease directory beside the credential file is created before phase 2. The SDK's
+//!   undici `fetch failed` is the text of an unreachable server (read, not probed).
+//!   [`UNSUPPORTED_TRANSPORT_TEXT`] is kept as a public item but no longer used.
+//!   Official MCP auth, elicitation, resources and their subscriptions, MCP Apps connections,
+//!   telemetry and logging are not ported.
 //! - A connect runs on the caller's thread; a call that finds its server `connecting` waits for
 //!   it within the call's deadline. The reconnect before a call takes the server's own connect
 //!   budget, not the remainder of the call's.
@@ -64,12 +78,26 @@ use zc_shared::runtime_env::{EnvRecord, sanitize_zcode_runtime_env};
 use zc_shared::zcode_protocol::index::McpServerFailureKind;
 
 use super::descriptor::normalize_mcp_tool_descriptor;
+use super::http_transport::{
+    HttpTransportError, HttpTransportOptions, SseClientTransport, StreamableHttpClientTransport,
+};
+use super::oauth::{create_credential_key_prefix, credential_store_or_default};
+use super::oauth_credentials::McpOAuthCredentialStore;
+use super::oauth_errors::{McpOAuthError, classify_interactive_authorization_trigger};
+use super::oauth_interactive::{
+    CreateMcpOAuthCallbackServer, MCP_OAUTH_AUTHORIZATION_TRANSACTION_TTL_MS,
+    McpAuthorizationCodeOAuthConfig, McpInteractiveAuthorizationInput,
+    McpInteractiveAuthorizationOutcome, McpOAuthAuthorizationCallback,
+    run_mcp_interactive_authorization,
+};
+use super::oauth_provider::{CreateMcpOAuthTokenProviderInput, create_mcp_oauth_token_provider};
 use super::stdio_transport::{
-    ProcessTreeStdioClientTransport, StdioServerParameters, TransportEvent,
+    ProcessTreeStdioClientTransport, StdioServerParameters, TransportEvent, TransportListener,
 };
 use super::timeout::{
     McpWaitError, create_mcp_deadline, remaining_mcp_deadline, remaining_mcp_deadline_ms,
 };
+use zc_contracts::interfaces::mcp_port::McpOAuthConfig;
 
 const DEFAULT_MCP_TIMEOUT_MS: i64 = 30_000;
 const MCP_STDIO_STDERR_LOG_MAX_CHARS: usize = 4_000;
@@ -118,7 +146,26 @@ pub fn create_mcp_adapter(options: CreateMcpAdapterOptions) -> Arc<McpAdapter> {
         this: this.clone(),
         inner: Mutex::new(Inner::default()),
         changed: Condvar::new(),
+        remote: Mutex::new(McpRemoteOptions::default()),
     })
+}
+
+/// The options of remote (`http`, `sse`) servers: `mcpOAuth` (`McpOAuthRuntimeOptions`) of the
+/// original's adapter options, and the HTTP client of the transports. Set with
+/// [`McpAdapter::set_remote_options`]; [`CreateMcpAdapterOptions`] keeps its fields.
+#[derive(Clone, Default)]
+pub struct McpRemoteOptions {
+    /// `credentialStore` (`None`: the shared store of `auth::shared_credentials` under the
+    /// process's `HOME`).
+    pub credential_store: Option<Arc<dyn McpOAuthCredentialStore>>,
+    /// The callback listener (`None`: the real one on 127.0.0.1).
+    pub create_callback_server: Option<CreateMcpOAuthCallbackServer>,
+    /// `openAuthorizationUrl` (the program passes the browser opener of `auth::browser`).
+    pub open_authorization_url: Option<McpOAuthAuthorizationCallback>,
+    /// `onAuthorizationRequired`.
+    pub on_authorization_required: Option<McpOAuthAuthorizationCallback>,
+    /// The HTTP client of the transports (`None`: zc-net's defaults).
+    pub http_client: Option<zc_net::client::Client>,
 }
 
 /// The adapter (`NodeMcpAdapter`).
@@ -127,6 +174,7 @@ pub struct McpAdapter {
     this: Weak<McpAdapter>,
     inner: Mutex<Inner>,
     changed: Condvar,
+    remote: Mutex<McpRemoteOptions>,
 }
 
 #[derive(Default)]
@@ -420,6 +468,311 @@ impl McpAdapter {
         status
     }
 
+    /// Sets the options of remote servers (`mcpOAuth` of the original's adapter options).
+    pub fn set_remote_options(&self, options: McpRemoteOptions) {
+        *relock(&self.remote) = options;
+    }
+
+    /// `openServerConnection` for an `http` or `sse` server: the transport with the OAuth
+    /// token provider, the handshake, the tool listing; an authentication failure runs phase 2
+    /// (the interactive authorization) once and connects again.
+    fn open_remote_connection(
+        &self,
+        name: &str,
+        config: &McpServerConfig,
+        generation: u64,
+        oauth_attempted: bool,
+        abort: &CancelToken,
+    ) -> McpServerStatus {
+        let (url, headers) = match config {
+            McpServerConfig::Http(http) => (http.url.clone(), http.headers.clone()),
+            McpServerConfig::Sse(sse) => (sse.url.clone(), sse.headers.clone()),
+            McpServerConfig::Stdio(_) => unreachable!("stdio servers connect through stdio"),
+        };
+        let timeout_ms = base_of(config).timeout_ms.unwrap_or(DEFAULT_MCP_TIMEOUT_MS);
+        let timeout = u64::try_from(timeout_ms).unwrap_or(0);
+        let no_stderr = Mutex::new(String::new());
+        let attempt = Attempt {
+            name,
+            config,
+            generation,
+            stderr: &no_stderr,
+        };
+        let remote = relock(&self.remote).clone();
+        let oauth_config = resolve_authorization_code_oauth_config(config);
+        let store = oauth_config
+            .as_ref()
+            .map(|_| credential_store_or_default(remote.credential_store.clone()));
+        let auth_provider = match (&oauth_config, &store) {
+            (Some(oauth), Some(store)) => Some(create_mcp_oauth_token_provider(
+                CreateMcpOAuthTokenProviderInput {
+                    static_client_id: oauth.client_id.clone(),
+                    credential_store: store.clone(),
+                    fetch_fn: None,
+                    key_prefix: create_credential_key_prefix(name, &url, oauth),
+                    logger: None,
+                    server_name: name.to_string(),
+                    server_url: url.clone(),
+                },
+            )),
+            _ => None,
+        };
+        let options = HttpTransportOptions {
+            headers: headers
+                .iter()
+                .flatten()
+                .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+                .collect(),
+            auth_provider,
+            client: remote.http_client.clone(),
+            reconnection: None,
+        };
+        let sse = matches!(config, McpServerConfig::Sse(_));
+        let connect_message =
+            format!("MCP server {name} connection timed out after {timeout_ms}ms");
+        let started = RpcClient::start_remote(&url, sse, options, Duration::from_millis(timeout));
+        let (client, auth_error, failure) = match started {
+            Ok(client) => {
+                let client = Arc::new(client);
+                self.with_record(|inner| {
+                    if inner.is_current(name, generation)
+                        && let Some(record) = inner.get_mut(name)
+                    {
+                        record.client = Some(client.clone());
+                    }
+                });
+                match self.handshake(&client, timeout, &connect_message, abort) {
+                    Ok(()) => (Some(client), None, None),
+                    Err(failure) => {
+                        let auth = client.transport.take_auth_error();
+                        (Some(client), auth, Some(failure))
+                    }
+                }
+            }
+            Err(HttpTransportError::Auth(error)) => {
+                let failure = ConnectFailure {
+                    message: error.message(),
+                    timeout: false,
+                };
+                (None, Some(error), Some(failure))
+            }
+            Err(error) => {
+                let failure = ConnectFailure {
+                    message: error.message(),
+                    timeout: false,
+                };
+                (None, None, Some(failure))
+            }
+        };
+        if let Some(failure) = failure {
+            let trigger = if oauth_attempted {
+                None
+            } else {
+                auth_error
+                    .as_ref()
+                    .and_then(classify_interactive_authorization_trigger)
+            };
+            if let (Some(trigger), Some(oauth), Some(store)) = (trigger, &oauth_config, &store) {
+                if let Some(client) = &client {
+                    client.close();
+                }
+                if remote.open_authorization_url.is_none()
+                    && remote.on_authorization_required.is_none()
+                {
+                    // Nobody can show the authorization URL: no phase 2 (see the header).
+                    return self.fail_connection(
+                        &attempt,
+                        failure,
+                        McpServerFailureKind::OauthAuthorizationFailed,
+                        None,
+                    );
+                }
+                let outcome = self.run_interactive_authorization(
+                    name, &url, oauth, store, &remote, &trigger, abort,
+                );
+                return match outcome {
+                    McpInteractiveAuthorizationOutcome::Authorized
+                    | McpInteractiveAuthorizationOutcome::AlreadyAuthorized => {
+                        self.open_remote_connection(name, config, generation, true, abort)
+                    }
+                    McpInteractiveAuthorizationOutcome::Pending { .. } => self.fail_connection(
+                        &attempt,
+                        ConnectFailure {
+                            message: format!(
+                                "MCP server {name} OAuth authorization is still in progress; complete it in the browser and reconnect"
+                            ),
+                            timeout: false,
+                        },
+                        McpServerFailureKind::OauthAuthorizationFailed,
+                        None,
+                    ),
+                    McpInteractiveAuthorizationOutcome::Failed { error } => self.fail_connection(
+                        &attempt,
+                        ConnectFailure {
+                            message: error.message(),
+                            timeout: false,
+                        },
+                        McpServerFailureKind::OauthAuthorizationFailed,
+                        None,
+                    ),
+                };
+            }
+            return self.fail_connection(
+                &attempt,
+                failure,
+                McpServerFailureKind::NetworkUnreachable,
+                client,
+            );
+        }
+        let Some(client) = client else {
+            unreachable!("a connect without a failure has a client")
+        };
+        let list_message = format!("MCP server {name} tool listing timed out after {timeout_ms}ms");
+        let listed = client
+            .request(
+                RpcCall::waiting("tools/list", None, timeout, &list_message),
+                abort,
+            )
+            .map_err(ConnectFailure::from)
+            .and_then(|result| {
+                validate_tools_list(&result).map_err(|message| ConnectFailure {
+                    message,
+                    timeout: false,
+                })
+            });
+        let tools_listed = match listed {
+            Ok(tools) => tools,
+            Err(failure) => {
+                return self.fail_connection(
+                    &attempt,
+                    failure,
+                    McpServerFailureKind::ToolListFailed,
+                    Some(client),
+                );
+            }
+        };
+        self.finish_connection(name, config, generation, client, &tools_listed)
+    }
+
+    /// The connected record: tools normalized, the status, the close and change handlers.
+    fn finish_connection(
+        &self,
+        name: &str,
+        config: &McpServerConfig,
+        generation: u64,
+        client: Arc<RpcClient>,
+        tools_listed: &[Value],
+    ) -> McpServerStatus {
+        let tools: Vec<McpToolDescriptor> = tools_listed
+            .iter()
+            .map(|tool| {
+                normalize_mcp_tool_descriptor(
+                    name,
+                    tool,
+                    base_of(config).timeout_ms,
+                    false,
+                    base_of(config).always_load,
+                )
+            })
+            .collect();
+        let status = create_status(
+            config,
+            McpServerStatusKind::Connected,
+            None,
+            None,
+            tools.len() as i64,
+        );
+        let stale = self.with_record(|inner| {
+            if !inner.is_current(name, generation) {
+                return Some(inner.get(name).map_or(status.clone(), |r| r.status.clone()));
+            }
+            inner.set(
+                name,
+                Record {
+                    client: Some(client.clone()),
+                    tools,
+                    ..Record::new(config, status.clone())
+                },
+            );
+            None
+        });
+        if let Some(current) = stale {
+            client.close();
+            return current;
+        }
+        self.watch_client(name, generation, &client);
+        status
+    }
+
+    /// `runInteractiveOAuthAuthorization`: phase 2 with the transaction lifetime of the
+    /// original (300 s) and the caller's cancel token.
+    #[allow(clippy::too_many_arguments)]
+    fn run_interactive_authorization(
+        &self,
+        name: &str,
+        url: &str,
+        oauth: &McpAuthorizationCodeOAuthConfig,
+        store: &Arc<dyn McpOAuthCredentialStore>,
+        remote: &McpRemoteOptions,
+        trigger: &super::oauth_errors::InteractiveAuthorizationTrigger,
+        abort: &CancelToken,
+    ) -> McpInteractiveAuthorizationOutcome {
+        let key_prefix = create_credential_key_prefix(name, url, oauth);
+        let mut requested_scope = oauth.scope.clone();
+        if let Some(required) = &trigger.required_scope {
+            let token_scope =
+                super::oauth_credentials::load_credential_pair(store.as_ref(), &key_prefix)
+                    .ok()
+                    .flatten()
+                    .and_then(|pair| pair.tokens)
+                    .and_then(|t| {
+                        super::oauth_credentials::oauth_str(&t, "scope").map(str::to_string)
+                    });
+            let mut union: Vec<String> = Vec::new();
+            for part in [
+                oauth.scope.as_deref(),
+                token_scope.as_deref(),
+                Some(required.as_str()),
+            ]
+            .into_iter()
+            .flatten()
+            .flat_map(str::split_whitespace)
+            {
+                if !union.iter().any(|s| s == part) {
+                    union.push(part.to_string());
+                }
+            }
+            requested_scope = (!union.is_empty()).then(|| union.join(" "));
+        }
+        let input = McpInteractiveAuthorizationInput {
+            adapter_instance_id: None,
+            config: oauth.clone(),
+            credential_store: store.clone(),
+            create_callback_server: remote.create_callback_server.clone(),
+            fetch_fn: None,
+            force_reauthorization: trigger.reason
+                == super::oauth_errors::McpOAuthInteractiveRequiredReason::InsufficientScope,
+            key_prefix,
+            logger: None,
+            on_authorization_required: remote.on_authorization_required.clone(),
+            open_authorization_url: remote.open_authorization_url.clone(),
+            requested_scope,
+            resource_metadata_url: trigger.resource_metadata_url.clone(),
+            server_name: name.to_string(),
+            server_url: url.to_string(),
+            transaction_ttl_ms: Some(MCP_OAUTH_AUTHORIZATION_TRANSACTION_TTL_MS),
+        };
+        // The lease is a non-recursive mkdir beside the credential file: its directory must
+        // exist (the original assumes the data root exists; polybius may not have created it).
+        if let Some(dir) = std::path::Path::new(&store.file_path()).parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        match run_mcp_interactive_authorization(&input, abort) {
+            Ok(outcome) => outcome,
+            Err(error) => McpInteractiveAuthorizationOutcome::Failed { error },
+        }
+    }
+
     /// `client.connect(transport)` under the connect budget: `initialize`, the version check,
     /// `notifications/initialized`.
     fn handshake(
@@ -463,6 +816,9 @@ impl McpAdapter {
             message: error.message,
             timeout: true,
         })?;
+        // The SDK's Client hands the negotiated version to an HTTP transport, which sends it as
+        // `mcp-protocol-version` from then on.
+        client.transport.set_protocol_version(version);
         client
             .notify("notifications/initialized", None)
             .map_err(|message| ConnectFailure {
@@ -716,6 +1072,48 @@ impl McpAdapter {
     }
 }
 
+/// `resolveAuthorizationCodeOAuthConfig`: the `authorization_code` configuration of a remote
+/// server; `None` for stdio, for `client_credentials`, and for a server whose configured
+/// headers carry an `Authorization` header; without an `oauth` field the default
+/// `{ type: "authorization_code" }` (the server's `WWW-Authenticate` / discovery decides).
+/// The official authentication branch is not ported (decision of the project).
+pub fn resolve_authorization_code_oauth_config(
+    config: &McpServerConfig,
+) -> Option<McpAuthorizationCodeOAuthConfig> {
+    let (headers, oauth) = match config {
+        McpServerConfig::Stdio(_) => return None,
+        McpServerConfig::Http(http) => (&http.headers, &http.oauth),
+        McpServerConfig::Sse(sse) => (&sse.headers, &sse.oauth),
+    };
+    match oauth {
+        Some(McpOAuthConfig::AuthorizationCode {
+            client_id,
+            client_secret,
+            client_name,
+            redirect_path,
+            scope,
+        }) => {
+            return Some(McpAuthorizationCodeOAuthConfig {
+                client_id: client_id.clone(),
+                client_secret: client_secret.clone(),
+                client_name: client_name.clone(),
+                redirect_path: redirect_path.clone(),
+                scope: scope.clone(),
+            });
+        }
+        Some(McpOAuthConfig::ClientCredentials { .. }) => return None,
+        None => {}
+    }
+    if headers
+        .iter()
+        .flatten()
+        .any(|(name, _)| name.eq_ignore_ascii_case("authorization"))
+    {
+        return None;
+    }
+    Some(McpAuthorizationCodeOAuthConfig::default())
+}
+
 /// The digest of what a stdio declaration would run (polybius, decision O2 of BRIEF-13; no
 /// counterpart in the original): SHA-256 in hex of `{"type","command","args","envKeys"
 /// (sorted),"cwd"}`; `None` for other transports. A workspace server is trusted per project by
@@ -863,18 +1261,20 @@ impl McpPort for McpAdapter {
             self.with_record(|inner| inner.set(name, Record::new(config, status.clone())));
             return Ok(status);
         }
-        let McpServerConfig::Stdio(stdio) = config else {
-            let status = create_status(
-                config,
-                McpServerStatusKind::Failed,
-                Some(UNSUPPORTED_TRANSPORT_TEXT.to_string()),
-                Some(McpServerFailureKind::RuntimeUnavailable),
-                0,
-            );
-            self.with_record(|inner| inner.set(name, Record::new(config, status.clone())));
-            return Ok(status);
-        };
         let abort = cancel.child();
+        let McpServerConfig::Stdio(stdio) = config else {
+            let connecting = create_status(config, McpServerStatusKind::Connecting, None, None, 0);
+            self.with_record(|inner| {
+                inner.set(
+                    name,
+                    Record {
+                        abort: Some(abort.clone()),
+                        ..Record::new(config, connecting)
+                    },
+                );
+            });
+            return Ok(self.open_remote_connection(name, config, generation, false, &abort));
+        };
         let connecting = create_status(config, McpServerStatusKind::Connecting, None, None, 0);
         self.with_record(|inner| {
             inner.set(
@@ -1129,12 +1529,84 @@ struct RpcState {
     progress: Mutex<HashMap<i64, McpToolCallProgressCallback>>,
     on_close: Mutex<Option<CloseHandler>>,
     on_tools_changed: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
-    transport: OnceLock<Weak<ProcessTreeStdioClientTransport>>,
+    transport: OnceLock<WeakTransport>,
+}
+
+/// The transport of a connection: a stdio process, streamable HTTP, or HTTP with SSE.
+#[derive(Clone)]
+enum AnyTransport {
+    Stdio(Arc<ProcessTreeStdioClientTransport>),
+    Http(Arc<StreamableHttpClientTransport>),
+    Sse(Arc<SseClientTransport>),
+}
+
+enum WeakTransport {
+    Stdio(Weak<ProcessTreeStdioClientTransport>),
+    Http(Weak<StreamableHttpClientTransport>),
+    Sse(Weak<SseClientTransport>),
+}
+
+impl WeakTransport {
+    fn upgrade(&self) -> Option<AnyTransport> {
+        Some(match self {
+            WeakTransport::Stdio(t) => AnyTransport::Stdio(t.upgrade()?),
+            WeakTransport::Http(t) => AnyTransport::Http(t.upgrade()?),
+            WeakTransport::Sse(t) => AnyTransport::Sse(t.upgrade()?),
+        })
+    }
+}
+
+impl AnyTransport {
+    fn send(&self, message: &Value) -> Result<(), String> {
+        match self {
+            AnyTransport::Stdio(t) => t.send(message),
+            AnyTransport::Http(t) => t.send(message).map_err(|e| e.message()),
+            AnyTransport::Sse(t) => t.send(message).map_err(|e| e.message()),
+        }
+    }
+
+    fn close(&self) -> Result<(), String> {
+        match self {
+            AnyTransport::Stdio(t) => t.close(),
+            AnyTransport::Http(t) => {
+                t.close();
+                Ok(())
+            }
+            AnyTransport::Sse(t) => {
+                t.close();
+                Ok(())
+            }
+        }
+    }
+
+    fn downgrade(&self) -> WeakTransport {
+        match self {
+            AnyTransport::Stdio(t) => WeakTransport::Stdio(Arc::downgrade(t)),
+            AnyTransport::Http(t) => WeakTransport::Http(Arc::downgrade(t)),
+            AnyTransport::Sse(t) => WeakTransport::Sse(Arc::downgrade(t)),
+        }
+    }
+
+    fn set_protocol_version(&self, version: &str) {
+        match self {
+            AnyTransport::Stdio(_) => {}
+            AnyTransport::Http(t) => t.set_protocol_version(version),
+            AnyTransport::Sse(t) => t.set_protocol_version(version),
+        }
+    }
+
+    fn take_auth_error(&self) -> Option<McpOAuthError> {
+        match self {
+            AnyTransport::Stdio(_) => None,
+            AnyTransport::Http(t) => t.take_auth_error(),
+            AnyTransport::Sse(t) => t.take_auth_error(),
+        }
+    }
 }
 
 /// One connection: a transport and the protocol state over it.
 struct RpcClient {
-    transport: Arc<ProcessTreeStdioClientTransport>,
+    transport: AnyTransport,
     state: Arc<RpcState>,
 }
 
@@ -1167,10 +1639,37 @@ impl RpcClient {
                 *buffer = zc_json::utf16::slice(&buffer, length - keep, length);
             }
         });
-        let transport = Arc::new(ProcessTreeStdioClientTransport::start(
+        let transport = AnyTransport::Stdio(Arc::new(ProcessTreeStdioClientTransport::start(
             server, listener, on_stderr,
-        )?);
-        let _ = state.transport.set(Arc::downgrade(&transport));
+        )?));
+        let _ = state.transport.set(transport.downgrade());
+        Ok(RpcClient { transport, state })
+    }
+
+    /// Starts a remote transport (`sse`: the SSE transport, which waits for its endpoint
+    /// within `timeout`; else streamable HTTP) and the protocol over it.
+    fn start_remote(
+        url: &str,
+        sse: bool,
+        options: HttpTransportOptions,
+        timeout: Duration,
+    ) -> Result<RpcClient, HttpTransportError> {
+        let state = Arc::new(RpcState::default());
+        let listener: TransportListener = {
+            let state = state.clone();
+            Arc::new(move |event: TransportEvent| state.handle(event))
+        };
+        let transport = if sse {
+            AnyTransport::Sse(Arc::new(SseClientTransport::start(
+                url, options, listener, timeout,
+            )?))
+        } else {
+            AnyTransport::Http(Arc::new(
+                StreamableHttpClientTransport::start(url, options, listener)
+                    .map_err(HttpTransportError::Other)?,
+            ))
+        };
+        let _ = state.transport.set(transport.downgrade());
         Ok(RpcClient { transport, state })
     }
 
@@ -1363,7 +1862,7 @@ impl RpcState {
 
     /// A request of the server: `ping` is answered, everything else is `Method not found`.
     fn answer_request(&self, method: &str, id: Option<Value>) {
-        let Some(transport) = self.transport.get().and_then(Weak::upgrade) else {
+        let Some(transport) = self.transport.get().and_then(WeakTransport::upgrade) else {
             return;
         };
         let mut reply = Map::new();
@@ -1701,8 +2200,8 @@ note stdin-end
             (
                 McpServerStatusKind::Failed,
                 0,
-                Some(UNSUPPORTED_TRANSPORT_TEXT.to_string()),
-                Some(McpServerFailureKind::RuntimeUnavailable),
+                Some("fetch failed".to_string()),
+                Some(McpServerFailureKind::NetworkUnreachable),
                 None
             )
         );
@@ -1954,5 +2453,326 @@ note stdin-end
         for (input, expected) in cases {
             assert_eq!(sanitize_mcp_stdio_stderr(input), expected, "{input}");
         }
+    }
+
+    // ---- remote servers: a server of the test on 127.0.0.1 (MCP over streamable HTTP and
+    // over SSE, and an OAuth authorization server), no browser (a fake opener calls the
+    // callback URL), the credential store in a scratch directory.
+
+    use zc_net::server::{IncomingRequest, ResponseWriter, Server};
+
+    type RemoteSeen = Arc<Mutex<Vec<String>>>;
+
+    struct RemoteServer {
+        base: String,
+        seen: RemoteSeen,
+        cancel: CancelToken,
+    }
+
+    impl Drop for RemoteServer {
+        fn drop(&mut self) {
+            self.cancel.cancel(CancelReason::Shutdown);
+        }
+    }
+
+    fn rpc_answer(msg: &Value) -> Option<Value> {
+        let id = msg.get("id")?.clone();
+        let result = match msg["method"].as_str() {
+            Some("initialize") => {
+                json!({"protocolVersion": "2025-11-25", "capabilities": {"tools": {}}, "serverInfo": {"name": "remote", "version": "1"}})
+            }
+            Some("tools/list") => {
+                json!({"tools": [{"name": "echo", "description": "Echo", "inputSchema": {"type": "object"}}]})
+            }
+            Some("tools/call") => {
+                json!({"content": [{"type": "text", "text": format!("echo {}", msg["params"]["arguments"]["text"].as_str().unwrap_or_default())}]})
+            }
+            _ => json!({}),
+        };
+        Some(json!({"jsonrpc": "2.0", "id": id, "result": result}))
+    }
+
+    /// An MCP server over streamable HTTP at `/mcp` that wants `Bearer granted` when `oauth`,
+    /// an authorization server, and an MCP server over SSE at `/sse` + `/messages`.
+    fn remote_server(oauth: bool) -> RemoteServer {
+        let server = Server::bind(("127.0.0.1", 0)).expect("bind");
+        let base = format!("http://127.0.0.1:{}", server.local_addr().port());
+        let seen: RemoteSeen = Arc::default();
+        let pushes: RemoteSeen = Arc::default();
+        let cancel = CancelToken::new();
+        let (s, b) = (seen.clone(), base.clone());
+        let handler = move |req: &mut IncomingRequest<'_>, w: &mut ResponseWriter<'_>| {
+            let body = String::from_utf8_lossy(&req.read_body_all()?).into_owned();
+            let auth = req.header("authorization").unwrap_or_default().to_string();
+            relock(&s).push(format!("{} {} auth={auth}", req.method, req.path()));
+            let msg: Value = serde_json::from_str(&body).unwrap_or_default();
+            match (req.method.as_str(), req.path()) {
+                ("POST", "/mcp") => {
+                    if oauth && auth != "Bearer granted" {
+                        w.status(401);
+                        w.header(
+                            "www-authenticate",
+                            &format!("Bearer resource_metadata=\"{b}/.well-known/oauth-protected-resource\""),
+                        );
+                        return w.send("unauthorized");
+                    }
+                    match rpc_answer(&msg) {
+                        None => {
+                            w.status(202);
+                            w.send(b"")
+                        }
+                        Some(answer) if msg["method"] == "tools/list" => {
+                            w.status(200);
+                            w.header("content-type", "text/event-stream");
+                            w.send(format!("id: 1\ndata: {answer}\n\n"))
+                        }
+                        Some(answer) => {
+                            w.status(200);
+                            w.header("mcp-session-id", "remote-session");
+                            w.send_json(&answer)
+                        }
+                    }
+                }
+                ("GET", "/mcp") => {
+                    w.status(405);
+                    w.send(b"")
+                }
+                ("GET", "/sse") => {
+                    w.status(200);
+                    w.header("content-type", "text/event-stream");
+                    w.start_stream()?;
+                    w.write_chunk(b"event: endpoint\ndata: /messages?sid=1\n\n")?;
+                    for _ in 0..500 {
+                        let lines: Vec<String> = std::mem::take(&mut *relock(&pushes));
+                        for line in lines {
+                            w.write_chunk(line.as_bytes())?;
+                        }
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    w.finish()
+                }
+                ("POST", "/messages") => {
+                    if let Some(answer) = rpc_answer(&msg) {
+                        relock(&pushes).push(format!("data: {answer}\n\n"));
+                    }
+                    w.status(202);
+                    w.send("Accepted")
+                }
+                ("GET", "/.well-known/oauth-protected-resource") => {
+                    w.status(200);
+                    w.send_json(
+                        &json!({"resource": format!("{b}/mcp"), "authorization_servers": [b]}),
+                    )
+                }
+                ("GET", "/.well-known/oauth-authorization-server") => {
+                    w.status(200);
+                    w.send_json(&json!({"issuer": b, "authorization_endpoint": format!("{b}/authorize"), "token_endpoint": format!("{b}/token"), "registration_endpoint": format!("{b}/register"), "response_types_supported": ["code"], "code_challenge_methods_supported": ["S256"]}))
+                }
+                ("POST", "/register") => {
+                    w.status(201);
+                    w.send_json(&json!({"client_id": "remote-client"}))
+                }
+                ("POST", "/token") => {
+                    w.status(200);
+                    w.send_json(&json!({"access_token": "granted", "token_type": "Bearer", "refresh_token": "r", "expires_in": 3600}))
+                }
+                _ => {
+                    w.status(404);
+                    w.send(b"")
+                }
+            }
+        };
+        let c = cancel.clone();
+        std::thread::spawn(move || {
+            let _ = server.serve(handler, &c);
+        });
+        RemoteServer { base, seen, cancel }
+    }
+
+    fn remote_config(kind: &str, url: &str) -> McpServerConfig {
+        serde_json::from_value(json!({"type": kind, "url": url, "timeoutMs": 5000}))
+            .expect("config")
+    }
+
+    fn scratch_store(tag: &str) -> Arc<dyn McpOAuthCredentialStore> {
+        use crate::auth::shared_credentials::{
+            SharedZCodeCredentialStoreOptions, create_shared_zcode_credential_store,
+        };
+        let dir = std::env::current_exe()
+            .expect("exe")
+            .with_file_name(format!("mcp-remote-{tag}-{}", std::process::id()));
+        Arc::new(create_shared_zcode_credential_store(
+            &SharedZCodeCredentialStoreOptions {
+                base_dir: Some(dir.to_string_lossy().into_owned()),
+                env: [("ZCODE_CREDENTIAL_SECRET".to_string(), "t".to_string())].into(),
+                home: dir.to_string_lossy().into_owned(),
+                ..Default::default()
+            },
+        ))
+    }
+
+    /// The fake browser: follows the authorization URL's redirect_uri with a code and the state.
+    fn fake_opener(opened: Arc<Mutex<Vec<String>>>) -> McpOAuthAuthorizationCallback {
+        Arc::new(move |context| {
+            relock(&opened).push(context.authorization_url.clone());
+            let url = zc_net::url::Url::parse(&context.authorization_url).expect("URL");
+            let pairs = url.query_pairs();
+            let get = |k: &str| {
+                pairs
+                    .iter()
+                    .find(|(n, _)| n == k)
+                    .map(|(_, v)| v.clone())
+                    .unwrap_or_default()
+            };
+            let target = format!(
+                "{}?code=c1&state={}",
+                get("redirect_uri"),
+                zc_net::url::encode_uri_component(&get("state"))
+            );
+            std::thread::spawn(move || {
+                let client = zc_net::client::Client::new(Default::default());
+                let _ = client.send(
+                    zc_net::client::Request::get(
+                        zc_net::url::Url::parse(&target).expect("callback"),
+                    ),
+                    &CancelToken::new(),
+                );
+            });
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn a_remote_http_server_connects_after_oauth_and_calls_a_tool() {
+        let server = remote_server(true);
+        let adapter = create_mcp_adapter(CreateMcpAdapterOptions::default());
+        let opened: Arc<Mutex<Vec<String>>> = Arc::default();
+        let store = scratch_store("oauth");
+        adapter.set_remote_options(McpRemoteOptions {
+            credential_store: Some(store.clone()),
+            open_authorization_url: Some(fake_opener(opened.clone())),
+            ..Default::default()
+        });
+        let config = remote_config("http", &format!("{}/mcp", server.base));
+        let status = adapter
+            .connect_server(
+                "remote",
+                &config,
+                &McpConnectOptions::default(),
+                &CancelToken::new(),
+            )
+            .expect("status");
+        assert_eq!(
+            (status.status, status.tool_count, status.error.clone()),
+            (McpServerStatusKind::Connected, 1, None),
+            "{:?}",
+            relock(&server.seen)
+        );
+        assert_eq!(status.transport, McpServerTransportType::Http);
+        assert_eq!(relock(&opened).len(), 1);
+        assert!(relock(&opened)[0].starts_with(&format!("{}/authorize?", server.base)));
+        let result = adapter
+            .call_tool(
+                &request("remote", "echo", json!({"text": "hi"})),
+                &McpCallToolOptions::default(),
+                &CancelToken::new(),
+            )
+            .expect("call");
+        assert_eq!(text_of(&result), "echo hi");
+        let seen = relock(&server.seen).clone();
+        assert!(seen.iter().any(|s| s == "POST /mcp auth="), "{seen:?}");
+        assert!(seen.iter().any(|s| s == "POST /token auth="), "{seen:?}");
+        assert!(
+            seen.iter()
+                .filter(|s| *s == "POST /mcp auth=Bearer granted")
+                .count()
+                >= 4,
+            "{seen:?}"
+        );
+        // A second adapter finds the published credentials: no browser.
+        let again = create_mcp_adapter(CreateMcpAdapterOptions::default());
+        let opened_again: Arc<Mutex<Vec<String>>> = Arc::default();
+        again.set_remote_options(McpRemoteOptions {
+            credential_store: Some(store),
+            open_authorization_url: Some(fake_opener(opened_again.clone())),
+            ..Default::default()
+        });
+        let status = again
+            .connect_server(
+                "remote",
+                &config,
+                &McpConnectOptions::default(),
+                &CancelToken::new(),
+            )
+            .expect("status");
+        assert_eq!(status.status, McpServerStatusKind::Connected);
+        assert!(relock(&opened_again).is_empty());
+        adapter.close().expect("close");
+        again.close().expect("close");
+    }
+
+    #[test]
+    fn a_remote_server_asking_for_oauth_without_an_opener_fails_as_authorization() {
+        let server = remote_server(true);
+        let adapter = create_mcp_adapter(CreateMcpAdapterOptions::default());
+        adapter.set_remote_options(McpRemoteOptions {
+            credential_store: Some(scratch_store("no-opener")),
+            ..Default::default()
+        });
+        let config = remote_config("http", &format!("{}/mcp", server.base));
+        let status = adapter
+            .connect_server(
+                "remote",
+                &config,
+                &McpConnectOptions::default(),
+                &CancelToken::new(),
+            )
+            .expect("status");
+        assert_eq!(
+            (status.status, status.failure_kind, status.error.as_deref()),
+            (
+                McpServerStatusKind::Failed,
+                Some(McpServerFailureKind::OauthAuthorizationFailed),
+                Some("MCP server remote requires interactive OAuth authorization (no_credentials)")
+            )
+        );
+        adapter.close().expect("close");
+    }
+
+    #[test]
+    fn a_remote_sse_server_connects_and_calls_a_tool() {
+        let server = remote_server(false);
+        let adapter = create_mcp_adapter(CreateMcpAdapterOptions::default());
+        adapter.set_remote_options(McpRemoteOptions {
+            credential_store: Some(scratch_store("sse")),
+            ..Default::default()
+        });
+        let config = remote_config("sse", &format!("{}/sse", server.base));
+        let status = adapter
+            .connect_server(
+                "legacy",
+                &config,
+                &McpConnectOptions::default(),
+                &CancelToken::new(),
+            )
+            .expect("status");
+        assert_eq!(
+            (status.status, status.tool_count, status.transport),
+            (
+                McpServerStatusKind::Connected,
+                1,
+                McpServerTransportType::Sse
+            ),
+            "{status:?}"
+        );
+        let result = adapter
+            .call_tool(
+                &request("legacy", "echo", json!({"text": "sse"})),
+                &McpCallToolOptions::default(),
+                &CancelToken::new(),
+            )
+            .expect("call");
+        assert_eq!(text_of(&result), "echo sse");
+        adapter.close().expect("close");
     }
 }

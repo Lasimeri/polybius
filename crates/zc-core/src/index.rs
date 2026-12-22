@@ -36,16 +36,10 @@ pub use super::tool::handlers::saved_workflows::index::{
     save_saved_workflow, saved_workflow_exists, saved_workflow_file_name, saved_workflow_path,
     saved_workflow_root, saved_workflow_roots, serialize_saved_workflow, validate_workflow_args,
 };
-// WAITS ON: crates/zc-core/src/tool/handlers/submit_result.rs (skeleton)
-#[cfg(any())]
 pub use super::tool::handlers::submit_result::{
     create_submit_result_tool_entry, submit_result_tool_entry,
 };
-// WAITS ON: crates/zc-core/src/tool/handlers/workflow_drafts.rs (skeleton)
-#[cfg(any())]
 pub use super::tool::handlers::workflow_drafts::{WriteWorkflowDraftInput, write_workflow_draft};
-// WAITS ON: crates/zc-core/src/tool/handlers/workflow_script_analysis.rs (skeleton)
-#[cfg(any())]
 pub use super::tool::handlers::workflow_script_analysis::analyze_script;
 pub use super::tool::registry::{ToolRegistry, ToolRegistryImpl, create_tool_registry};
 pub use super::tool::scheduler::{
@@ -64,8 +58,6 @@ pub use super::hooks::index::*;
 pub use super::mcp::index::*;
 
 // Plugin conversation references (@ Plugin capability hint)
-// WAITS ON: crates/zc-core/src/plugin_reference/index.rs (skeleton)
-#[cfg(any())]
 pub use super::plugin_reference::index::*;
 
 // Node REPL/browser-use plugin runtime primitives
@@ -86,17 +78,9 @@ pub use super::subagent::index::*;
 pub use super::runtime_task::index::*;
 
 // Workflow components
-// WAITS ON: crates/zc-core/src/workflow/definition.rs (skeleton)
-#[cfg(any())]
 pub use super::workflow::definition::*;
-// WAITS ON: crates/zc-core/src/workflow/expert/expert.rs (skeleton)
-#[cfg(any())]
 pub use super::workflow::expert::expert::*;
-// WAITS ON: crates/zc-core/src/workflow/lifecycle.rs (skeleton)
-#[cfg(any())]
 pub use super::workflow::lifecycle::*;
-// WAITS ON: crates/zc-core/src/workflow/scheduler/scheduler.rs (skeleton)
-#[cfg(any())]
 pub use super::workflow::scheduler::scheduler::*;
 
 // Permission components

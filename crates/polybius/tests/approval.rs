@@ -57,6 +57,28 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
+/// (lane t18 run 10) A session as `ChatSession::new` builds it, with its command output,
+/// temporary files and subagent output under this test binary's scratch directory instead of
+/// directories derived from HOME (`ChatSession::new_with_exec_options`).
+fn scratch_session(working_directory: &str) -> ChatSession {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("session-roots-approval-{}", std::process::id()));
+    let made = |leaf: &str| {
+        let path = root.join(leaf);
+        fs::create_dir_all(&path).unwrap();
+        path.display().to_string()
+    };
+    let (output, temp) = (made("cli/exec"), made("cli/tmp"));
+    ChatSession::new_with_exec_options(working_directory, move || {
+        zc_adapters::exec::NodeExecutionAdapterOptions {
+            output_root_dir: Some(output.clone()),
+            bash_output_temp_dir: Some(temp.clone()),
+            cwd_capture_dir: Some(temp.clone()),
+            ..zc_adapters::exec::NodeExecutionAdapterOptions::default()
+        }
+    })
+}
+
 fn choice(delta: Value, finish: Option<&str>) -> Value {
     json!({"id": "x", "object": "chat.completion.chunk", "created": 1, "model": "m", "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]})
 }
@@ -150,7 +172,7 @@ struct Driven {
 /// paints the screen and presses the next key sequence of `answers` (`None`: cancel the turn
 /// instead).
 fn drive(dir: &Path, steps: Vec<Canned>, answers: Vec<Option<Vec<&str>>>) -> Driven {
-    let session = ChatSession::new(dir.to_str().unwrap());
+    let session = scratch_session(dir.to_str().unwrap());
     drive_in(&session, steps, answers)
 }
 
@@ -403,7 +425,7 @@ fn always_allow_in_this_project_grants_the_whole_tool() {
     let dir = scratch("project");
     let path = dir.join("a.txt").display().to_string();
     let other = dir.join("b.txt").display().to_string();
-    let session = ChatSession::new(dir.to_str().unwrap());
+    let session = scratch_session(dir.to_str().unwrap());
     let driven = drive_in(
         &session,
         vec![
@@ -457,7 +479,7 @@ fn always_allow_in_this_project_grants_the_whole_tool() {
 #[test]
 fn always_allow_on_bash_covers_other_commands_but_not_dangerous_ones_or_writes() {
     let dir = scratch("bash-tool-rule");
-    let session = ChatSession::new(dir.to_str().unwrap());
+    let session = scratch_session(dir.to_str().unwrap());
     let path = dir.join("w.txt").display().to_string();
     let driven = drive_in(
         &session,
@@ -523,7 +545,7 @@ fn always_allow_in_this_project_survives_a_restart_and_can_be_taken_back() {
     fs::create_dir_all(&other).unwrap();
     let db = dir.join("sessions.sqlite").display().to_string();
     let session_in = |directory: &Path| {
-        ChatSession::new(directory.to_str().unwrap()).with_store(ScreenStore::open(&db).unwrap())
+        scratch_session(directory.to_str().unwrap()).with_store(ScreenStore::open(&db).unwrap())
     };
     let first = session_in(&project);
     assert_eq!(
@@ -606,7 +628,7 @@ fn always_allow_in_this_project_survives_a_restart_and_can_be_taken_back() {
     }
 
     // Saving off: the grant lasts for the run, nothing is stored.
-    let unsaved = ChatSession::new(project.to_str().unwrap());
+    let unsaved = scratch_session(project.to_str().unwrap());
     drive_in(
         &unsaved,
         vec![
@@ -636,7 +658,7 @@ fn always_allow_in_this_project_survives_a_restart_and_can_be_taken_back() {
 #[test]
 fn guarded_mode_asks_only_before_dangerous_commands_and_yolo_never_asks() {
     let dir = scratch("guarded");
-    let session = ChatSession::new(dir.to_str().unwrap());
+    let session = scratch_session(dir.to_str().unwrap());
     session.set_mode(zc_contracts::interfaces::session_port::CollaborationMode::Guarded);
     let path = dir.join("g.txt").display().to_string();
     let driven = drive_in(
@@ -781,7 +803,7 @@ fn input_title(session: &ChatSession) -> String {
 #[test]
 fn the_yolo_toggle_turns_questions_off_except_for_dangerous_commands() {
     let dir = scratch("yolo-toggle");
-    let session = ChatSession::new(dir.to_str().unwrap());
+    let session = scratch_session(dir.to_str().unwrap());
     assert!(input_title(&session).contains(" Build "));
     assert!(session.set_yolo(None).starts_with("yolo ON:"));
     assert!(
@@ -921,7 +943,7 @@ fn a_declined_question_tells_the_model_denied_in_tui() {
 #[test]
 fn plan_mode_is_entered_reminded_approved_and_left() {
     let dir = scratch("plan");
-    let session = ChatSession::new(dir.to_str().unwrap());
+    let session = scratch_session(dir.to_str().unwrap());
     let driven = drive_in(
         &session,
         vec![
@@ -987,8 +1009,11 @@ fn plan_mode_is_entered_reminded_approved_and_left() {
     // The plan reminder of the second step stays in the history after its tool result.
     assert!(message_text(&third[third.len() - 4]).starts_with("<system-reminder>\nPlan mode"));
     assert_eq!(session.tui_mode(), CollaborationMode::Build);
+    // Ruling R-ROOT-1: the approved plan is written under `.polybius/plans` (the original
+    // writes `.zcode/plans`), and nothing is created under `.zcode`.
+    assert!(!dir.join(".zcode").exists());
     let plan_file = dir
-        .join(".zcode/plans")
+        .join(".polybius/plans")
         .join(format!("plan-{}.md", session.session_id));
     assert_eq!(
         fs::read_to_string(plan_file).unwrap(),
@@ -1004,7 +1029,7 @@ fn plan_mode_is_entered_reminded_approved_and_left() {
 #[test]
 fn plan_feedback_reaches_the_model_as_a_user_message() {
     let dir = scratch("plan-feedback");
-    let session = ChatSession::new(dir.to_str().unwrap());
+    let session = scratch_session(dir.to_str().unwrap());
     let driven = drive_in(
         &session,
         vec![
@@ -1069,7 +1094,7 @@ fn a_declined_plan_stops_the_turn_and_cancels_the_calls_after_it() {
     let dir = scratch("plan-decline");
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("notes.txt"), "hello\n").unwrap();
-    let session = ChatSession::new(dir.to_str().unwrap());
+    let session = scratch_session(dir.to_str().unwrap());
     let read = json!({"file_path": dir.join("notes.txt").to_str().unwrap()}).to_string();
     let two_calls = sse(&[
         choice(
@@ -1155,7 +1180,7 @@ fn exit_plan_mode_outside_plan_mode_is_denied() {
 #[test]
 fn plan_mode_reminds_the_model_before_the_prompt() {
     let dir = scratch("plan-reminder");
-    let session = ChatSession::new(dir.to_str().unwrap());
+    let session = scratch_session(dir.to_str().unwrap());
     session.set_mode(CollaborationMode::Plan);
     assert!(input_title(&session).contains(" Plan "));
     let driven = drive_in(&session, vec![answer_step("Exploring first.")], Vec::new());
@@ -1282,7 +1307,7 @@ fn web_fetch_asks_fetches_a_local_page_and_answers_from_it() {
         b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: 49\r\nConnection: close\r\n\r\n<h1>Guide</h1><p>Install with make &amp; run.</p>",
         1,
     );
-    let mut session = ChatSession::new(dir.to_str().unwrap());
+    let mut session = scratch_session(dir.to_str().unwrap());
     session.http_client = Arc::new(Loopback {
         base,
         inner: session.http_client.clone(),
@@ -1374,7 +1399,7 @@ fn read_session_context_finds_no_saved_session_on_the_screen() {
 fn web_fetch_refuses_local_targets() {
     zc_core::tool::handlers::webfetch::clear_web_fetch_cache_for_tests();
     let dir = scratch("webfetch-local");
-    let session = ChatSession::new(dir.to_str().unwrap());
+    let session = scratch_session(dir.to_str().unwrap());
     session.set_yolo(Some(true));
     let driven = drive_in(
         &session,
@@ -1416,7 +1441,7 @@ fn skill_lists_and_loads_the_skills_of_a_scratch_home() {
     let root = dir.to_str().unwrap().to_string();
     for (path, content) in [
         (
-            "home/.zcodium/skills/alpha/SKILL.md",
+            "home/.polybius/skills/alpha/SKILL.md",
             "---\nname: alpha\ndescription: Formats the build report\nwhen_to_use: \"When the user asks for a build report\"\n---\n\n# Alpha\n\nRun the script in ${ZCODE_SKILL_DIR}/run.sh, then read ${CLAUDE_SKILL_DIR}/notes.md.\nKeep ${OTHER_DIR} as it is.\n",
         ),
         (
@@ -1437,10 +1462,11 @@ fn skill_lists_and_loads_the_skills_of_a_scratch_home() {
         },
         disabled_paths: Vec::new(),
     });
-    let session = ChatSession::new(&format!("{root}/project")).with_skills(Arc::new(skills));
+    let session = scratch_session(&format!("{root}/project")).with_skills(Arc::new(skills));
     let tools = ChatTools::new(session.clone());
     let prefix = request_prefix(PrefixInput {
         env_info: &session.env_info,
+        provider_id: None,
         model: "m",
         current_date: "2026-12-01",
         instructions: None,
@@ -1448,7 +1474,8 @@ fn skill_lists_and_loads_the_skills_of_a_scratch_home() {
         tool_names: tools.names(),
         skills: session.skill_outcome.as_ref(),
     });
-    let texts: Vec<String> = prefix
+    // As the request carries it: the builder's three system messages are one there.
+    let texts: Vec<String> = polybius::chat_agent::merge_leading_system_messages(prefix)
         .iter()
         .map(|message| match message {
             ModelMessage::System { content, .. } => format!("system {}", &content[..20]),
@@ -1463,7 +1490,7 @@ fn skill_lists_and_loads_the_skills_of_a_scratch_home() {
     assert_eq!(texts[0], "system You are ZCode, an in");
     assert_eq!(
         texts[1],
-        "<system-reminder>\nThe following skills are available for use with the Skill tool:\n\n- alpha: Formats the build report - When the user asks for a build report (file: <root>/home/.zcodium/skills/alpha/SKILL.md)\n- gamma: Line one\n  indented two (file: <root>/project/.zcode/skills/gamma/SKILL.md)\n</system-reminder>"
+        "<system-reminder>\nThe following skills are available for use with the Skill tool:\n\n- alpha: Formats the build report - When the user asks for a build report (file: <root>/home/.polybius/skills/alpha/SKILL.md)\n- gamma: Line one\n  indented two (file: <root>/project/.zcode/skills/gamma/SKILL.md)\n</system-reminder>"
     );
     assert!(texts[2].starts_with("<system-reminder>\nAs you answer the user's questions"));
     let driven = drive_in(
@@ -1485,7 +1512,7 @@ fn skill_lists_and_loads_the_skills_of_a_scratch_home() {
             .as_str()
             .unwrap()
             .replace(&root, "<root>"),
-        "<skill_content name=\"alpha\">\n# Skill: alpha\n# Alpha\n\nRun the script in <root>/home/.zcodium/skills/alpha/run.sh, then read <root>/home/.zcodium/skills/alpha/notes.md.\nKeep ${OTHER_DIR} as it is.\nBase directory for this skill: <root>/home/.zcodium/skills/alpha\nRelative paths in this skill are relative to this base directory.\n</skill_content>"
+        "<skill_content name=\"alpha\">\n# Skill: alpha\n# Alpha\n\nRun the script in <root>/home/.polybius/skills/alpha/run.sh, then read <root>/home/.polybius/skills/alpha/notes.md.\nKeep ${OTHER_DIR} as it is.\nBase directory for this skill: <root>/home/.polybius/skills/alpha\nRelative paths in this skill are relative to this base directory.\n</skill_content>"
     );
     assert_eq!(
         tool_result(&driven.fetch, 2)["content"],
@@ -1545,7 +1572,7 @@ fn escape_and_exit_end_the_process_groups_of_background_commands() {
             process_env: Some(env),
             ..NodeExecutionAdapterOptions::default()
         };
-        let mut session = ChatSession::new(workspace.to_str().unwrap());
+        let mut session = scratch_session(workspace.to_str().unwrap());
         session.exec = ports_with(move || options.clone());
         session.set_mode(CollaborationMode::Yolo);
         let driven = drive_in(
@@ -1614,7 +1641,7 @@ fn escape_and_exit_end_the_process_groups_of_background_commands() {
 #[test]
 fn skill_without_a_port_fails_as_the_original() {
     let dir = scratch("skill-off");
-    let session = ChatSession::new(dir.to_str().unwrap());
+    let session = scratch_session(dir.to_str().unwrap());
     assert!(session.skill_outcome.is_none());
     let driven = drive_in(
         &session,
@@ -1734,7 +1761,7 @@ fn a_project_profiles_bypass_is_stripped_and_its_child_asks() {
         process_env: Some(env),
         ..NodeExecutionAdapterOptions::default()
     };
-    let mut session = ChatSession::new(dir.to_str().unwrap())
+    let mut session = scratch_session(dir.to_str().unwrap())
         .with_exec_options(move || options.clone())
         .with_agent_profiles(dir.join("storage"));
     session.agent_output_root = dir.join("agents").display().to_string();
@@ -1795,7 +1822,7 @@ fn a_project_profiles_bypass_is_stripped_and_its_child_asks() {
 }
 
 /// R26: MCP on the screen against a stand-in stdio server (POSIX sh, written into the test's
-/// scratch directory) declared in a scratch HOME's `.zcodium/cli/config.json`; the servers
+/// scratch directory) declared in a scratch HOME's `.polybius/cli/config.json`; the servers
 /// inherit the scratch HOME and PATH only, the workspace has its own `.git` (no project file
 /// above it is read). Every test ends with no server process left: the process table, by the
 /// process group each stand-in logs (it is its group's leader).
@@ -1848,7 +1875,7 @@ done
         let root = scratch(&format!("mcp-{name}"));
         let home = root.join("home");
         let work = root.join("work");
-        fs::create_dir_all(home.join(".zcodium/cli")).unwrap();
+        fs::create_dir_all(home.join(".polybius/cli")).unwrap();
         fs::create_dir_all(work.join(".git")).unwrap();
         fs::write(root.join("server.sh"), STAND_IN).unwrap();
         let log = root.join("server.log");
@@ -1880,7 +1907,7 @@ done
         /// Writes the user file of the scratch HOME with `servers`.
         fn declare(&self, servers: Value) {
             fs::write(
-                self.home.join(".zcodium/cli/config.json"),
+                self.home.join(".polybius/cli/config.json"),
                 json!({"mcp": {"servers": servers}}).to_string(),
             )
             .unwrap();
@@ -1913,7 +1940,7 @@ done
         }
 
         fn session(&self) -> ChatSession {
-            self.start(ChatSession::new(self.work.to_str().unwrap()))
+            self.start(scratch_session(self.work.to_str().unwrap()))
         }
 
         fn log_text(&self) -> String {
@@ -2090,7 +2117,7 @@ done
         let db = s.root.join("sessions.sqlite").display().to_string();
         let session_in = || {
             s.start(
-                ChatSession::new(s.work.to_str().unwrap())
+                scratch_session(s.work.to_str().unwrap())
                     .with_store(ScreenStore::open(&db).unwrap()),
             )
         };
@@ -2418,7 +2445,7 @@ done
         let db = s.root.join("sessions.sqlite").display().to_string();
         let session_in = || {
             s.start(
-                ChatSession::new(s.work.to_str().unwrap())
+                scratch_session(s.work.to_str().unwrap())
                     .with_store(ScreenStore::open(&db).unwrap()),
             )
         };
@@ -2616,7 +2643,7 @@ done
         );
         assert!(session.mcp_questions().is_empty());
         assert_eq!(
-            mcp_command(&ChatSession::new(s.work.to_str().unwrap()), "list"),
+            mcp_command(&scratch_session(s.work.to_str().unwrap()), "list"),
             "MCP is not available in this client."
         );
         let listed = polybius::chat_view::COMMANDS
@@ -2661,7 +2688,7 @@ done
         let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
         let options = polybius::chat::parse_args(&args, |_| None).unwrap();
         let session =
-            ChatSession::new(s.work.to_str().unwrap()).with_store(ScreenStore::open(db).unwrap());
+            scratch_session(s.work.to_str().unwrap()).with_store(ScreenStore::open(db).unwrap());
         polybius::chat::apply_start_mode(&session, &options);
         let session = s.start(session);
         let notices = session.start_unasked_mcp();
@@ -2790,7 +2817,7 @@ done
 
         // A project whose stored mode is the original's yolo counts the same.
         let chooser =
-            ChatSession::new(s.work.to_str().unwrap()).with_store(ScreenStore::open(&db).unwrap());
+            scratch_session(s.work.to_str().unwrap()).with_store(ScreenStore::open(&db).unwrap());
         polybius::chat::mode_command(&chooser, "yolo");
         let (stored, notices) = screen_start(&s, &db, &[]);
         assert_eq!(stored.tui_mode(), CollaborationMode::Yolo);
@@ -2816,7 +2843,7 @@ done
         let s = stand("yolo-switch");
         s.declare(json!({}));
         declare_in_workspace(&s, json!({}));
-        let session = ChatSession::new(s.work.to_str().unwrap());
+        let session = scratch_session(s.work.to_str().unwrap());
         session.set_mode(CollaborationMode::Plan);
         let mut session = s.start(session);
         assert_eq!(session.mcp_questions().len(), 1);

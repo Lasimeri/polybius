@@ -1,0 +1,34 @@
+network	not node	{"PATH":"/usr/bin"}
+network	already there	{"PATH":"/usr/bin:/n/bin"}
+network	already there unnormalized	{"PATH":"/n/bin:/usr/bin:/n/bin/"}
+network	other node on path	{"PATH":"/x:/usr/bin"}
+network	prepend	{"PATH":"/n/bin:/usr/bin"}
+network	empty path	{"HOME":"/h","PATH":"/n/bin"}
+network	lowercase key	{"Path":"/n/bin:/usr/bin"}
+network	empty entries	{"PATH":"/n/bin:::/usr/bin:"}
+network	upper NODE	{"PATH":"/n/bin:/usr/bin"}
+network	node.exe on linux	{"PATH":"/n/bin:/usr/bin"}
+subs	add s1 u1 a	{"first":true}
+subs	add s1 u1 b	{"first":false}
+subs	add s1 u1 a again	{"first":false}
+subs	add s1 u2 a	{"first":true}
+subs	add s2 u1 b	{"first":true}
+subs	counts	{"s1":{"u1":2,"u2":1},"s2":{"u1":1}}
+subs	subscribers s1 u1	["sess-a:1","sess-b:1"]
+subs	all s1	["sess-a:1","sess-b:1","sess-a:2"]
+subs	uris s1	["u1","u2"]
+subs	remove unknown	null
+subs	remove s1 u1 b	{"last":false}
+subs	remove s1 u1 b again	null
+subs	removeByPrefix sess-a	[{"serverName":"s1","uri":"u1"},{"serverName":"s1","uri":"u2"}]
+subs	counts after	{"s1":{},"s2":{"u1":1}}
+subs	remove s2 u1 b	{"last":true}
+subs	counts end	{"s1":{},"s2":{}}
+subs	uris none	[]
+err	interactive	["MCP server srv requires interactive OAuth authorization (invalid_grant)","MCP_OAUTH_INTERACTIVE_REQUIRED","invalid_grant","a b","http://127.0.0.1/m"]
+err	temporary	["MCP server srv OAuth token refresh failed temporarily","MCP_OAUTH_TEMPORARY_REFRESH_FAILURE"]
+err	classify interactive	{"reason":"invalid_grant","requiredScope":"a b","resourceMetadataUrl":"http://127.0.0.1/m"}
+err	classify temporary	null
+err	classify wrapped	{"reason":"invalid_grant","requiredScope":"a b","resourceMetadataUrl":"http://127.0.0.1/m"}
+err	classify plain	null
+err	classify empty scope	{"reason":"no_credentials"}

@@ -56,7 +56,7 @@ pub fn default_runtime_config_json() -> Value {
             "autoApproveHighRisk": false,
             "allowMediumRiskInAuto": false
         },
-        "storage": { "dir": "~/.zcodium", "sessionDbPath": "~/.zcodium/cli/db/db.sqlite" },
+        "storage": { "dir": concat!("~/", zc_shared::data_root_dir_name!()), "sessionDbPath": concat!("~/", zc_shared::data_root_dir_name!(), "/cli/db/db.sqlite") },
         "network": { "timeout": 180000 },
         "features": {
             "compact": true,
@@ -716,7 +716,7 @@ mod tests {
         assert_eq!(all["permission"]["mode"], json!("yolo"));
         assert_eq!(
             to_string(&all["storage"]),
-            r#"{"dir":"~/.zcodium","sessionDbPath":"/x/db"}"#
+            r#"{"dir":"~/.polybius","sessionDbPath":"/x/db"}"#
         );
         assert_eq!(
             to_string(&all["network"]),

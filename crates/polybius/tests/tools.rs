@@ -19,6 +19,28 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
+/// (lane t18 run 10) A session as `ChatSession::new` builds it, with its command output,
+/// temporary files and subagent output under this test binary's scratch directory instead of
+/// directories derived from HOME (`ChatSession::new_with_exec_options`).
+fn scratch_session(working_directory: &str) -> ChatSession {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("session-roots-tools-{}", std::process::id()));
+    let made = |leaf: &str| {
+        let path = root.join(leaf);
+        fs::create_dir_all(&path).unwrap();
+        path.display().to_string()
+    };
+    let (output, temp) = (made("cli/exec"), made("cli/tmp"));
+    ChatSession::new_with_exec_options(working_directory, move || {
+        zc_adapters::exec::NodeExecutionAdapterOptions {
+            output_root_dir: Some(output.clone()),
+            bash_output_temp_dir: Some(temp.clone()),
+            cwd_capture_dir: Some(temp.clone()),
+            ..zc_adapters::exec::NodeExecutionAdapterOptions::default()
+        }
+    })
+}
+
 fn read(tools: &ChatTools, input: Value) -> (String, bool, Option<ToolPartStatus>) {
     let outcome = tools.execute(
         &ExecutableToolCall {
@@ -40,7 +62,7 @@ fn read(tools: &ChatTools, input: Value) -> (String, bool, Option<ToolPartStatus
 #[test]
 fn read_numbers_lines_reads_ranges_and_reports_an_unchanged_file() {
     let dir = scratch("read");
-    let tools = ChatTools::new(ChatSession::new(dir.to_str().unwrap()));
+    let tools = ChatTools::new(scratch_session(dir.to_str().unwrap()));
     fs::write(dir.join("a.txt"), "one\r\ntwo\nthree").unwrap();
     let (text, error, status) = read(&tools, json!({"file_path": "a.txt"}));
     assert_eq!(text, "1\tone\n2\ttwo\n3\tthree");
@@ -86,7 +108,7 @@ fn read_numbers_lines_reads_ranges_and_reports_an_unchanged_file() {
 fn a_directory_gets_the_original_answer() {
     let dir = scratch("directory");
     let d = dir.display().to_string();
-    let tools = ChatTools::new(ChatSession::new(&d));
+    let tools = ChatTools::new(scratch_session(&d));
     fs::create_dir_all(dir.join("sub/inner")).unwrap();
     fs::write(dir.join("sub/a.txt"), "a\n").unwrap();
     let cases = [
@@ -118,7 +140,7 @@ fn a_directory_gets_the_original_answer() {
 #[test]
 fn read_errors_reach_the_model_as_error_results() {
     let dir = scratch("errors");
-    let tools = ChatTools::new(ChatSession::new(dir.to_str().unwrap()));
+    let tools = ChatTools::new(scratch_session(dir.to_str().unwrap()));
     fs::create_dir(dir.join("sub")).unwrap();
     let (directory, error, status) = read(&tools, json!({"file_path": "sub"}));
     assert!(error);

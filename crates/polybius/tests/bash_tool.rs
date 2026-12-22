@@ -55,6 +55,28 @@ fn scratch(name: &str) -> PathBuf {
     fs::canonicalize(&dir).unwrap()
 }
 
+/// (lane t18 run 10) A session as `ChatSession::new` builds it, with its command output,
+/// temporary files and subagent output under this test binary's scratch directory instead of
+/// directories derived from HOME (`ChatSession::new_with_exec_options`).
+fn scratch_session(working_directory: &str) -> ChatSession {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("session-roots-bash-tool-{}", std::process::id()));
+    let made = |leaf: &str| {
+        let path = root.join(leaf);
+        fs::create_dir_all(&path).unwrap();
+        path.display().to_string()
+    };
+    let (output, temp) = (made("cli/exec"), made("cli/tmp"));
+    ChatSession::new_with_exec_options(working_directory, move || {
+        zc_adapters::exec::NodeExecutionAdapterOptions {
+            output_root_dir: Some(output.clone()),
+            bash_output_temp_dir: Some(temp.clone()),
+            cwd_capture_dir: Some(temp.clone()),
+            ..zc_adapters::exec::NodeExecutionAdapterOptions::default()
+        }
+    })
+}
+
 /// The children's environment: this process's `PATH`, a scratch `HOME`, `shell` as `SHELL`.
 fn child_env(dir: &Path, shell: &str) -> BTreeMap<String, String> {
     let mut env = BTreeMap::new();
@@ -77,7 +99,7 @@ fn tools_with_shell(dir: &Path, shell: &str) -> ChatTools {
 
 /// The screen's tools on the screen's ports (the shared adapter, with the background lifecycle).
 fn tools_and_ports(dir: &Path, shell: &str) -> (ChatTools, ExecPorts) {
-    let mut session = ChatSession::new(dir.join("ws").to_str().unwrap());
+    let mut session = scratch_session(dir.join("ws").to_str().unwrap());
     let options = NodeExecutionAdapterOptions {
         output_root_dir: Some(dir.join("out").display().to_string()),
         cwd_capture_dir: Some(dir.join("cwd").display().to_string()),
@@ -348,7 +370,7 @@ fn search_tools(
     root: &Path,
     engine: Option<zc_adapters::fs::index::TextSearchEngine>,
 ) -> ChatTools {
-    let mut session = ChatSession::new(root.to_str().unwrap());
+    let mut session = scratch_session(root.to_str().unwrap());
     if let Some(engine) = engine {
         session.file_system = Arc::new(zc_adapters::fs::index::NodeFileSystemAdapter::new(
             zc_adapters::fs::index::NodeFileSystemAdapterOptions {
@@ -1008,7 +1030,7 @@ fn tools_in_mode(
     mode: zc_contracts::interfaces::session_port::CollaborationMode,
     prompter: Arc<RecordAsks>,
 ) -> ChatTools {
-    let mut session = ChatSession::new(dir.join("ws").to_str().unwrap());
+    let mut session = scratch_session(dir.join("ws").to_str().unwrap());
     session.set_mode(mode);
     let options = NodeExecutionAdapterOptions {
         output_root_dir: Some(dir.join("out").display().to_string()),

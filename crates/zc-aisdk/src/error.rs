@@ -46,6 +46,10 @@ pub struct ApiCallError {
     pub data: Option<Value>,
     /// The underlying error.
     pub cause: Option<Box<AiError>>,
+    /// The response body as a parsed value, where the SDK passes the parsed object instead of
+    /// the text (the OpenAI responses model's `response.error` case); printed in place of
+    /// `response_body` when set.
+    pub response_body_value: Option<Value>,
 }
 
 impl ApiCallError {
@@ -65,6 +69,7 @@ impl ApiCallError {
             is_retryable: false,
             data: None,
             cause: None,
+            response_body_value: None,
         }
     }
 
@@ -365,7 +370,9 @@ impl AiError {
                 if let Some(headers) = error.response_headers_json() {
                     out.insert("responseHeaders".into(), headers);
                 }
-                if let Some(body) = &error.response_body {
+                if let Some(body) = &error.response_body_value {
+                    out.insert("responseBody".into(), body.clone());
+                } else if let Some(body) = &error.response_body {
                     out.insert("responseBody".into(), Value::String(body.clone()));
                 }
                 if let Some(data) = &error.data {

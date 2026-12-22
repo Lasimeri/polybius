@@ -1091,3 +1091,188 @@ mod runtime_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod reopen_tests {
+    use std::sync::{Arc, Mutex};
+
+    use serde_json::{Value, json};
+    use zc_contracts::model::index::{ModelId, ModelProtocolError, ModelProviderId};
+    use zc_contracts::model::invocation_context::ModelInvocationContext;
+    use zc_contracts::model::model::{
+        Model, ModelEvent, ModelEventStream, ModelOptionSpecs, ModelOptions, ModelProperties,
+        ModelRequest, ModelResult,
+    };
+    use zc_rt::CancelToken;
+
+    use super::*;
+    use crate::runtime::agent_runtime::test_session_store::RecordingSessionStore;
+    use crate::runtime::agent_runtime::test_support::{
+        TestRuntimeModel, test_deps, test_runtime_with,
+    };
+    use crate::runtime::methods::turn::execute_turn;
+    use crate::runtime::types::{ModelStreamingMode, TitleGenerationConfig};
+
+    /// Every request's non-system messages as `role: text` (text blocks joined by ` | `).
+    type Requests = Arc<Mutex<Vec<Vec<String>>>>;
+
+    /// The fixture's model whose stream answers `answer` and records each request.
+    struct AnsweringModel {
+        base: Box<dyn Model>,
+        answer: String,
+        requests: Requests,
+    }
+
+    struct Events(std::vec::IntoIter<ModelEvent>);
+
+    impl ModelEventStream for Events {
+        fn next(
+            &mut self,
+            _cancel: &CancelToken,
+        ) -> Result<Option<ModelEvent>, ModelProtocolError> {
+            Ok(self.0.next())
+        }
+    }
+
+    impl Model for AnsweringModel {
+        fn provider_id(&self) -> &ModelProviderId {
+            self.base.provider_id()
+        }
+        fn model_id(&self) -> &ModelId {
+            self.base.model_id()
+        }
+        fn properties(&self) -> &ModelProperties {
+            self.base.properties()
+        }
+        fn option_specs(&self) -> &ModelOptionSpecs {
+            self.base.option_specs()
+        }
+        fn options(&self) -> &ModelOptions {
+            self.base.options()
+        }
+        fn bind(&self, options: Option<ModelOptions>) -> Box<dyn Model> {
+            Box::new(AnsweringModel {
+                base: self.base.bind(options),
+                answer: self.answer.clone(),
+                requests: Arc::clone(&self.requests),
+            })
+        }
+        fn generate_text(
+            &self,
+            request: &ModelRequest,
+            invocation: &ModelInvocationContext,
+        ) -> Result<ModelResult, ModelProtocolError> {
+            self.base.generate_text(request, invocation)
+        }
+        fn stream_text(
+            &self,
+            request: &ModelRequest,
+            _invocation: &ModelInvocationContext,
+        ) -> Result<Box<dyn ModelEventStream>, ModelProtocolError> {
+            let rows = request
+                .messages
+                .iter()
+                .map(|message| serde_json::to_value(message).expect("serializes"))
+                .filter(|message| message["role"] != json!("system"))
+                .map(|message| {
+                    let text = match &message["content"] {
+                        Value::String(text) => text.clone(),
+                        Value::Array(blocks) => blocks
+                            .iter()
+                            .map(|block| block["text"].as_str().unwrap_or("").to_string())
+                            .collect::<Vec<_>>()
+                            .join(" | "),
+                        _ => String::new(),
+                    };
+                    format!("{}: {}", message["role"].as_str().unwrap_or(""), text)
+                })
+                .collect();
+            self.requests
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .push(rows);
+            let events: Vec<ModelEvent> = [
+                json!({ "type": "text_start", "id": "txt" }),
+                json!({ "type": "text_delta", "id": "txt", "text": self.answer }),
+                json!({ "type": "text_end", "id": "txt" }),
+                json!({ "type": "finish", "finishReason": "stop",
+                        "usage": { "inputTokens": 11, "outputTokens": 5 } }),
+            ]
+            .into_iter()
+            .map(|event| serde_json::from_value(event).expect("an event parses"))
+            .collect();
+            Ok(Box::new(Events(events.into_iter())))
+        }
+    }
+
+    fn runtime_on(
+        port: Arc<dyn zc_contracts::interfaces::session_store_port::SessionStorePort>,
+        answer: &str,
+        requests: &Requests,
+    ) -> Arc<AgentRuntime> {
+        let mut deps = test_deps();
+        deps.session_store = Some(port);
+        let answer = answer.to_string();
+        let requests = Arc::clone(requests);
+        deps.model_factory = Arc::new(move |input| {
+            Ok(Arc::new(AnsweringModel {
+                base: Box::new(TestRuntimeModel::new(&input.selection)),
+                answer: answer.clone(),
+                requests: Arc::clone(&requests),
+            }) as Arc<dyn Model>)
+        });
+        test_runtime_with(
+            AgentRuntimeConfig {
+                title_generation: Some(TitleGenerationConfig {
+                    enabled: Some(false),
+                    ..Default::default()
+                }),
+                model_streaming: Some(ModelStreamingMode::On),
+                ..Default::default()
+            },
+            deps,
+        )
+    }
+
+    /// The request after a reopen, first 60 characters per message.
+    fn reopened_request() -> (Vec<String>, Vec<String>) {
+        let (_store, port) = RecordingSessionStore::new_port();
+        let requests: Requests = Arc::new(Mutex::new(Vec::new()));
+        let one = runtime_on(port.clone(), "First answer.", &requests);
+        execute_turn(&one, "First prompt.", None, None).expect("turn 1");
+        drop(one);
+        let two = runtime_on(port, "Second answer.", &requests);
+        resume_from_store(&two, None).expect("resumes");
+        execute_turn(&two, "Second prompt.", None, None).expect("turn 2");
+        let requests = requests.lock().unwrap().clone();
+        let cut = |rows: &Vec<String>| -> Vec<String> {
+            rows.iter()
+                .map(|row| row.chars().take(60).collect())
+                .collect()
+        };
+        (cut(&requests[0]), cut(&requests[1]))
+    }
+
+    /// R-T18-8. Expected rows printed by the original's runtime on its own fixture
+    /// (lanes/t5/reopen_fixture_probe.ts: recording store, `resumeFromStore` on a second
+    /// runtime): turn 1's agent listing reminder comes back in front of the restored prompt.
+    /// The assistant row appears three times because the recording store keeps every
+    /// `savePart` call (both stores do the same).
+    #[test]
+    fn the_request_after_a_reopen_carries_turn_ones_listing_as_the_original() {
+        let listing = "user: <system-reminder>\nAvailable agent types for the Agent ";
+        let (one, two) = reopened_request();
+        assert_eq!(one, [listing, "user: First prompt."]);
+        assert_eq!(
+            two,
+            [
+                listing,
+                "user: First prompt.",
+                "assistant: First answer.",
+                "assistant: First answer.",
+                "assistant: First answer.",
+                "user: Second prompt.",
+            ]
+        );
+    }
+}

@@ -82,9 +82,7 @@ use zc_term::widgets::textarea::{Outcome, TextArea, TextAreaStyles};
 
 use zc_aisdk::prompt::ModelMessage;
 use zc_contracts::config::{UiLocale, UiThemePreference};
-use zc_contracts::interfaces::context_source_port::{
-    ResolvedUserInstructions, UserInstructionsOptions,
-};
+use zc_contracts::interfaces::context_source_port::ResolvedUserInstructions;
 use zc_contracts::interfaces::runtime_input_presentation::RuntimeInputPresentation;
 use zc_contracts::interfaces::session_port::CollaborationMode;
 use zc_core::system_reminder::incoming_message::format_incoming_message;
@@ -955,6 +953,17 @@ pub fn records_slash_command(line: &str) -> bool {
             .any(|word| word == "bigmodel-coding-plan-api-key" || word == "zai-coding-plan-api-key")
 }
 
+/// Whether a slash command entered while a turn runs acts at once: `/model` and `/effort`
+/// (`/variant`) only (cli/src/tui-prompt-handler.ts `sendInput`; both configure the next turn,
+/// the running one keeps its model). Every other one, known or not, is queued
+/// (lanes/t18/busy_command_probe.out, BUSY rows).
+pub fn runs_during_a_turn(line: &str) -> bool {
+    let name = line
+        .split_once(zc_json::number::is_js_whitespace)
+        .map_or(line, |(name, _)| name);
+    matches!(name, "/model" | "/effort" | "/variant")
+}
+
 /// What the screen does with its queue when a turn ends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum QueueStep {
@@ -1004,8 +1013,15 @@ pub fn turn_prefix(
         (Some(text), None) => Some(text.as_str()),
         _ => None,
     };
+    // Run 11 (item 3): the model line names the configured provider's own id (the original
+    // writes `local/m` for a user file's provider `local`, lanes/t18/model_line_probe.ts);
+    // the screen's own endpoint is `polybius`.
+    let provider = session
+        .selection()
+        .map(|selection| selection.provider_id.to_string());
     chat_session::request_prefix(PrefixInput {
         env_info: &session.env_info,
+        provider_id: provider.as_deref(),
         model,
         current_date: &session.current_date,
         instructions,
@@ -1015,23 +1031,42 @@ pub fn turn_prefix(
     })
 }
 
-/// The user's instructions of a turn: the home file's text with its path, when the instructions
-/// came from that file (a custom system prompt is no instruction file), then the original's
-/// instruction files the session read at its start (R-CFG-11: `~/.zcodium/AGENTS.md`, the
-/// nearest project `AGENTS.md`), a file the home file already is left out, merged as the
-/// original merges its sources (`mergeInstructionSources`). The original's files do not depend
-/// on the custom system prompt, as in the original (its request user context is built either
-/// way).
+/// The user's instructions of a turn: the home file's text ([`home_file_instructions`]), then
+/// the original's instruction files the session's context source read (R-CFG-11:
+/// `~/.polybius/AGENTS.md`, the nearest project `AGENTS.md`), [`with_home_file`]. The original's
+/// files do not depend on the custom system prompt, as in the original (its request user
+/// context is built either way).
 pub fn turn_instructions(
     chat: &Conversation,
     home_path: Option<&std::path::Path>,
     session: &ChatSession,
 ) -> Option<ResolvedUserInstructions> {
-    let home = match (&chat.system, home_path, &chat.system_label) {
+    with_home_file(
+        home_file_instructions(chat, home_path),
+        session.instruction_files.as_ref(),
+    )
+}
+
+/// This program's own home file with its path, when the instructions came from that file (a
+/// custom system prompt is no instruction file). The original has no such file.
+pub fn home_file_instructions(
+    chat: &Conversation,
+    home_path: Option<&std::path::Path>,
+) -> Option<ResolvedUserInstructions> {
+    match (&chat.system, home_path, &chat.system_label) {
         (Some(text), Some(path), Some(_)) => Some(chat_session::home_instructions(path, text)),
         _ => None,
-    };
-    let Some(files) = &session.instruction_files else {
+    }
+}
+
+/// The home file before the instruction `files` the original's context source found: a file the
+/// home file already is left out, merged as the original merges its sources
+/// (`mergeInstructionSources`).
+pub fn with_home_file(
+    home: Option<ResolvedUserInstructions>,
+    files: Option<&ResolvedUserInstructions>,
+) -> Option<ResolvedUserInstructions> {
+    let Some(files) = files else {
         return home;
     };
     let mut sources = home.and_then(|home| home.sources).unwrap_or_default();
@@ -1096,7 +1131,8 @@ pub fn sent_instruction_files(
 }
 
 /// The usage text of the subcommand.
-pub const USAGE: &str = "usage: polybius chat [--base-url URL] [--model ID] [--system TEXT] \
+pub const USAGE: &str = concat!(
+    "usage: polybius chat [--base-url URL] [--model ID] [--system TEXT] \
 [--temperature N] [--top-p N] [--max-tokens N] [--theme dark|light] [--thinking shown|folded] \
 [--mode build|edit|plan|yolo|guarded] [--yolo] [--no-memory] [--no-home-file] [--check] \
 [--resume [ID]] [--continue|-c] [--no-save] [--context-window N] [--auto-compact 75|80|90|95|off]\n\
@@ -1105,7 +1141,9 @@ POLYBIUS_MEMORY=off, POLYBIUS_SAVE=off, POLYBIUS_CONTEXT_WINDOW=N, POLYBIUS_AUTO
 --context-window N: the context window in tokens, instead of the one the server reports\n\
 --auto-compact: compact automatically at 75, 80, 90 or 95 (default) percent of the window, or off\n\
 (off: a full context stops the request; /compact still works; /autocompact changes it on the screen)\n\
-sessions are saved in ZCodium's database (~/.zcodium/cli/db/db.sqlite, ZCODE_ variables move it);\n\
+sessions are saved in ~/",
+    zc_shared::data_root_dir_name!(),
+    "/cli/db/db.sqlite (POLYBIUS_ or ZCODE_ variables move it);\n\
 --resume ID reopens one, --resume alone opens a menu of them (also /resume on the screen),\n\
 --continue the newest of this directory; --no-save: nothing is saved in this run\n\
 --yolo (also f5 and /yolo on the screen): tool calls run without asking, dangerous commands still ask\n\
@@ -1114,7 +1152,8 @@ yolo, shown as Unrestricted, asks for nothing); shift+tab cycles plan, build, gu
 --no-memory: no built-in memory (XKS-Memory) for this run\n\
 --runtime (also POLYBIUS_RUNTIME=1): EXPERIMENTAL: prompts run on the ported ZCodium runtime\n\
 the system prompt is ZCodium's; ~/CLAUDE.md or ~/AGENTS.md is sent with it as your default instructions;\n\
---system TEXT is ZCodium's custom system prompt: it replaces the prompt's body and the instruction file is not sent";
+--system TEXT is ZCodium's custom system prompt: it replaces the prompt's body and the instruction file is not sent"
+);
 
 /// Reads the arguments after `chat`. `env` looks up an environment variable.
 pub fn parse_args(
@@ -1530,7 +1569,9 @@ pub fn resume_selection(sessions: &[SessionInfo]) -> TuiSelection {
                 session.title.clone(),
                 session.parent_id.clone().unwrap_or_default(),
             ],
+            input: None,
             meta: Some(item.meta),
+            pending: None,
             primary: item.primary,
             secondary: Some(item.secondary),
         })
@@ -1617,7 +1658,8 @@ pub fn resume_menu_key(ui: &mut Ui, key: &KeyEvent) -> Option<ResumeMenuKey> {
         &chat_approval::tui_key(key),
         &mut open,
         &mut |text| status = Some(text),
-        &mut |line| command = Some(line),
+        &mut |line, _| command = Some(line),
+        None,
     );
     ui.resume_menu = open.map(|state| ResumeMenu { state, current });
     Some(ResumeMenuKey { status, command })
@@ -1774,6 +1816,8 @@ pub fn apply_click_target(
     match target {
         ClickTarget::Subagent(agent_id) => open_child_view(chat, session, ui, &agent_id),
         ClickTarget::EndedToggle => ui.subagents_ended_open = !ui.subagents_ended_open,
+        // The runtime path's own state (`App::runtime_subagent_click`).
+        ClickTarget::RuntimeSection(_) | ClickTarget::RuntimeView(_) => {}
         ClickTarget::Back | ClickTarget::PendingMain => ui.child_view = None,
         ClickTarget::Retry => {
             if let Some(agent_id) = ui.child_view.as_ref().map(|view| view.agent_id.clone()) {
@@ -2358,6 +2402,11 @@ pub struct ScreenInputs {
     /// The environment the MCP servers inherit; their declarations are the configuration's
     /// (`None`: MCP off).
     pub mcp: Option<EnvRecord>,
+    /// (lane t18 run 11) The root of the session's own files: the command output under
+    /// `<root>/exec`, the temporary files under `<root>/tmp` and the subagent output under
+    /// `<root>/agents` (`ChatSession::new_with_exec_options`). `None`: the screen's, derived
+    /// from HOME (`<HOME>/.polybius/cli`, [`ChatSession::new`]); a test gives a scratch one.
+    pub session_root: Option<PathBuf>,
 }
 
 /// The screen's state before its first draw ([`open_screen`]).
@@ -2398,6 +2447,7 @@ pub fn open_screen(
         skills,
         agent_storage_root,
         mcp,
+        session_root,
     } = inputs;
     let config = Arc::new(config);
     let mut options = options;
@@ -2446,18 +2496,36 @@ pub fn open_screen(
     } else {
         start_memory()
     };
+    // An older XKS-Memory store (SQLite, before 1.0.0) beside the one in use is left as it is;
+    // the user is told once, as a row.
+    start_notices.extend(memory.notice());
     // A saved session's first prompt gets a generated title from the screen's endpoint.
     // R-CFG-7: the configuration's permission object feeds the permission service.
     // R-CFG-8: the feature switches; R-CFG-9: WebFetch's timeout, proxy and trust roots;
     // R-CFG-11: the original's instruction files, read once as the original reads them.
     let features = session_features(&config);
-    let mut session = ChatSession::new(&working_directory)
+    let session = match session_root {
+        None => ChatSession::new(&working_directory),
+        Some(root) => {
+            let leaf = |name: &str| root.join(name).to_string_lossy().into_owned();
+            let (output, temp) = (leaf("exec"), leaf("tmp"));
+            ChatSession::new_with_exec_options(&working_directory, move || {
+                zc_adapters::exec::NodeExecutionAdapterOptions {
+                    output_root_dir: Some(output.clone()),
+                    bash_output_temp_dir: Some(temp.clone()),
+                    cwd_capture_dir: Some(temp.clone()),
+                    ..crate::chat_tools_exec::screen_adapter_options()
+                }
+            })
+        }
+    };
+    let mut session = session
         .with_memory(memory)
         .with_permission_config(permission_config(&config))
         .with_titles(TitleTransport::Turn)
         .with_features(features)
         .with_web_fetch_network(&config.config().network)
-        .with_instruction_files(instruction_files(&config, &working_directory))
+        .with_context_source(context_env(&config))
         .with_config(config.clone());
     // The skills of the user's home and the project (ZCodium's default skill roots), unless
     // the configuration turns skills off (no skill port: no Skill tool, no listing).
@@ -2551,7 +2619,7 @@ pub fn open_screen(
 
 /// R-CFG-12: the storage root of the agent profiles, the original's `resolvePath(config.storage.
 /// dir)` (`ScreenConfig::try_storage_dir`): `ZCODE_STORAGE_DIR`, a file's `storage.dir`, else
-/// `~/.zcodium`. `None` when that is a `~/` path and the process has no home (R-CFG-22): the
+/// `~/.polybius`. `None` when that is a `~/` path and the process has no home (R-CFG-22): the
 /// session then knows the built-in agents only.
 pub fn agent_storage_root(config: &ScreenConfig) -> Option<PathBuf> {
     config.try_storage_dir().ok().map(PathBuf::from)
@@ -2585,29 +2653,17 @@ pub fn session_features(config: &ScreenConfig) -> SessionFeatures {
     }
 }
 
-/// R-CFG-11: the original's instruction files for a session started in `working_directory`
-/// (`zc_adapters::context::resolve_user_instructions` with the configuration's home: its
-/// `.zcodium/AGENTS.md`, then the nearest `AGENTS.md` up to the project root). Read failures
-/// are left out, as the original only logs them.
-pub fn instruction_files(
-    config: &ScreenConfig,
-    working_directory: &str,
-) -> Option<ResolvedUserInstructions> {
-    let mut env = EnvRecord::new();
+/// R-CFG-11: the environment the session's context source reads: the process's with the
+/// configuration's home (none when the configuration was loaded without one), under which the
+/// source finds the user's `.polybius/AGENTS.md`.
+pub fn context_env(config: &ScreenConfig) -> EnvRecord {
+    let mut env: EnvRecord = zc_shared::port_env::process_env();
+    env.remove("HOME");
+    env.remove("USERPROFILE");
     if !config.home().is_empty() {
         env.insert("HOME".to_string(), config.home().to_string());
     }
-    let mut diagnostics = Vec::new();
-    zc_adapters::context::resolve_user_instructions(
-        &UserInstructionsOptions {
-            working_directory: working_directory.to_string(),
-            project_root: None,
-            priority_files: None,
-            max_bytes: None,
-        },
-        &mut diagnostics,
-        &env,
-    )
+    env
 }
 
 /// R-CFG-9: the model requests' network settings of the loaded configuration: the stream idle
@@ -2837,7 +2893,7 @@ pub fn run(options: ChatOptions) -> Result<String, String> {
         &options,
         home.as_deref(),
         &working_directory,
-        std::env::vars().collect(),
+        zc_shared::port_env::process_env(),
     );
     if options.check {
         let mut options = options;
@@ -2883,7 +2939,7 @@ pub fn run(options: ChatOptions) -> Result<String, String> {
     .map_err(|err| format!("cannot open the terminal: {err}"))?;
     // The machine's parts of the start: the user's memory, skill roots, agent profiles and MCP
     // servers (a test gives scratch ones to `open_screen`). R-CFG-12: the profiles' storage root
-    // is the configuration's `storage.dir` (`ZCODE_STORAGE_DIR`, the files, else `~/.zcodium`).
+    // is the configuration's `storage.dir` (`ZCODE_STORAGE_DIR`, the files, else `~/.polybius`).
     let agent_root = agent_storage_root(&config);
     let inputs = ScreenInputs {
         config,
@@ -2894,7 +2950,8 @@ pub fn run(options: ChatOptions) -> Result<String, String> {
             zc_adapters::skills::index::NodeSkillAdapterOptions::default(),
         ))),
         agent_storage_root: agent_root,
-        mcp: Some(std::env::vars().collect()),
+        mcp: Some(zc_shared::port_env::process_env()),
+        session_root: None,
     };
     let (tx, rx) = mailbox();
     let opened = open_screen(options, inputs, start, &tx);
@@ -2954,6 +3011,9 @@ struct App {
     /// A completion notice was queued or a turn ended: look for notices to deliver once no
     /// turn runs (R14).
     notice_due: bool,
+    /// (lane t18 run 13) The screen turn of a turn the runtime started by itself, and when it
+    /// opened ([`App::runtime_own_turn`]).
+    own_turn: Option<(u64, Instant)>,
     /// How the turn that just ended ended (the queue's next step, `queue_after_turn`).
     turn_end: Option<TurnEnd>,
     /// The input box shows the busy placeholder (`Type to queue input`).
@@ -2970,6 +3030,17 @@ struct App {
         crate::chat_runtime::ChatRuntime,
         crate::chat_runtime_events::RuntimeView,
     )>,
+    /// (run 17) The permission mode and plan flag the screen and the runtime last agreed on
+    /// ([`App::sync_runtime_mode`]).
+    runtime_mode: Option<(CollaborationMode, bool)>,
+    /// (lane t18 run 15) The subagents of the runtime's session: the port of the original's
+    /// `useSubagents`; `None` without a runtime or while saving is off.
+    subagents: Option<zc_tui::app_subagents::Subagents>,
+    /// (lane t18 run 3) Prompts the runtime's admission queued during a runtime turn. The
+    /// original's runtime clears its queue at the turn's end and runs none of them
+    /// (lanes/t18/queue_probe.ts); the screen keeps them as path A does and submits them as
+    /// the next turns ([`crate::chat_runtime::held_after_turn`]).
+    runtime_held: Vec<String>,
     dirty: bool,
 }
 
@@ -3028,12 +3099,16 @@ impl App {
             approvals: Vec::new(),
             approval_status: None,
             notice_due: false,
+            own_turn: None,
             turn_end: None,
             busy_placeholder: false,
             queue_tickets: Vec::new(),
             mcp_polled: None,
             mcp_choice: chat_approval::MCP_QUESTION_DEFAULT,
             runtime: None,
+            runtime_mode: None,
+            subagents: None,
+            runtime_held: Vec::new(),
             dirty: true,
         }
     }
@@ -3051,6 +3126,32 @@ impl App {
                     NetEvent::Session { turn, event } => {
                         if let Some((_, view)) = &mut self.runtime {
                             self.dirty |= view.apply(&mut self.chat, turn, &event);
+                            // The queue panel shows the runtime's pending inputs; after its
+                            // turn the prompts the screen holds (`runtime_held`).
+                            let mut queued = view.queued_texts();
+                            if queued.is_empty() {
+                                queued = self.runtime_held.clone();
+                            }
+                            if queued != self.ui.queued {
+                                self.ui.queued = queued;
+                                self.dirty = true;
+                            }
+                        }
+                    }
+                    NetEvent::RuntimeInput { text, outcome, .. } => {
+                        self.runtime_input(text, outcome);
+                    }
+                    NetEvent::RuntimeOwnTurn { event } => self.runtime_own_turn(*event),
+                    NetEvent::RuntimeSessionEvent { event } => {
+                        if let Some(subagents) = &mut self.subagents {
+                            subagents.on_event(&event);
+                            self.dirty |= subagents.selected().is_some();
+                        }
+                    }
+                    NetEvent::SubagentRead(result) => {
+                        if let Some(subagents) = &mut self.subagents {
+                            subagents.settle(*result);
+                            self.dirty = true;
                         }
                     }
                     other => {
@@ -3087,8 +3188,10 @@ impl App {
                     self.dirty = true;
                 }
                 // The user's queued input goes first, then the notices (after that turn).
-                if let Some(end) = self.turn_end.take() {
-                    self.after_turn(&end);
+                if let Some(end) = self.turn_end.take()
+                    && self.after_turn(&end)? == Flow::Quit
+                {
+                    break;
                 }
                 if self.notice_due && !self.chat.is_streaming() {
                     self.deliver_notices();
@@ -3114,7 +3217,9 @@ impl App {
                 self.draw()?;
                 self.dirty = false;
             }
-            let animated = self.chat.is_streaming() || self.flash_until.is_some();
+            // An opened subagent's transcript is shown as soon as it is read.
+            let loading = self.subagents.as_ref().is_some_and(|s| s.loading());
+            let animated = self.chat.is_streaming() || self.flash_until.is_some() || loading;
             let wait = Duration::from_millis(if animated { 33 } else { 200 });
             let Some(event) = self
                 .terminal
@@ -3234,6 +3339,18 @@ impl App {
             self.follow_tail();
             self.dirty = true;
         }
+        // (run 14 item 3) An MCP server's authorization address, also while a turn runs.
+        let addresses = self
+            .session
+            .mcp
+            .as_ref()
+            .map(|mcp| mcp.take_notices())
+            .unwrap_or_default();
+        for text in addresses {
+            self.chat.notice_before_turn(text);
+            self.follow_tail();
+            self.dirty = true;
+        }
         // R26 item 6: the MCP section follows the servers' states.
         if self.mcp_polled.is_none_or(|at| at.elapsed() >= MCP_POLL) {
             self.mcp_polled = Some(Instant::now());
@@ -3255,8 +3372,217 @@ impl App {
         self.flash_until = Some(Instant::now() + Duration::from_secs(3));
     }
 
+    /// (lane t18 run 15) The controller of the subagents of the runtime just built: it reads
+    /// through the port of the original's observation, each read on a thread of its own that
+    /// posts what it returned into the mailbox.
+    fn start_subagents(&mut self) {
+        use zc_tui::app_subagents::{SubagentRead, Subagents, SubagentsOptions};
+        self.subagents = None;
+        let Some((runtime, _)) = &self.runtime else {
+            return;
+        };
+        let Some(observation) = runtime.subagent_observation() else {
+            return;
+        };
+        runtime.forward_session_events(self.tx.clone());
+        let session_id = runtime.session_id().to_string();
+        let transcripts = observation.clone();
+        let tx = self.tx.clone();
+        let mut subagents = Subagents::new(
+            SubagentsOptions {
+                get_main_session_id: Arc::new(move || Some(session_id.clone())),
+                read_subagents: Some(Arc::new(move |input| {
+                    observation
+                        .read_subagents(input.ended_cursor.as_deref(), input.ended_limit)
+                        .map_err(|error| error.to_string())
+                })),
+                read_subagent_transcript: Some(Arc::new(move |child: &str| {
+                    let snapshot = transcripts
+                        .read_subagent_transcript(child)
+                        .map_err(|error| error.to_string())?;
+                    // The two packages declare the same shape.
+                    serde_json::to_value(snapshot)
+                        .and_then(serde_json::from_value)
+                        .map_err(|error| error.to_string())
+                })),
+                workspace_directory: Some(self.session.working_directory.clone()),
+            },
+            Arc::new(move |read: SubagentRead| {
+                let tx = tx.clone();
+                drop(zc_rt::registry::spawn(
+                    "polybius-subagent-read",
+                    move || {
+                        let _ = tx.send(NetEvent::SubagentRead(Box::new(read())));
+                    },
+                ));
+            }),
+        );
+        subagents.sync_main_session();
+        self.subagents = Some(subagents);
+    }
+
+    /// (lane t18 run 15) What this frame draws of the runtime's subagents: the port's section
+    /// and view, the view's body wrapped to the text width.
+    fn sync_subagents(&mut self, cols: u16, rows: u16) {
+        use crate::chat_view::{
+            RuntimeSubagentView, RuntimeSubagents, palette_role, subagent_transcript_lines,
+        };
+        use zc_term::wrap::{Line, Span, wrap};
+        use zc_tui::app_subagent_view::{SubagentViewBody, subagent_view};
+        let current = self
+            .runtime
+            .as_ref()
+            .is_some_and(|(runtime, _)| runtime.session_id() == self.session.session_id);
+        if !current {
+            self.subagents = None;
+        }
+        let Some(controller) = &self.subagents else {
+            if self.ui.runtime_subagents.take().is_some() {
+                self.ui.child_view = None;
+            }
+            return;
+        };
+        let copy = default_tui_copy();
+        let directory = controller.directory();
+        let section = (!directory.running.is_empty() || directory.ended.total > 0).then(|| {
+            zc_tui::app_sidebar_subagents::subagents_section(
+                controller,
+                copy,
+                true,
+                self.ui.subagents_ended_open,
+                usize::from(rows),
+            )
+        });
+        let sizes = metrics(cols, self.ui.sidebar);
+        let pending_main = self.ui.panel.is_some() || self.ui.resume_menu.is_some();
+        let view = subagent_view(controller, copy, sizes.inner, pending_main).map(|view| {
+            let mut body_click = None;
+            let body = match view.body {
+                SubagentViewBody::Rows(rows) => {
+                    let mut lines = Vec::new();
+                    for row in rows {
+                        if let Some(click) = row.click {
+                            body_click = Some((lines.len(), click));
+                        }
+                        let style = self.theme.style(palette_role(row.fg));
+                        lines.extend(wrap(&[Span::new(row.text, style)], sizes.text));
+                    }
+                    lines
+                }
+                SubagentViewBody::Transcript {
+                    messages,
+                    empty_text,
+                    ..
+                } if messages.is_empty() => vec![Line::plain(
+                    empty_text.to_string(),
+                    self.theme
+                        .style(palette_role(zc_tui::theme::PaletteColor::Muted)),
+                )],
+                SubagentViewBody::Transcript { messages, .. } => subagent_transcript_lines(
+                    &crate::chat_runtime_events::subagent_conversation(&messages),
+                    sizes.text,
+                    &self.theme,
+                    self.ui.show_reasoning,
+                ),
+            };
+            RuntimeSubagentView {
+                rows: view.rows,
+                body,
+                body_click,
+            }
+        });
+        // The view's scroll position lives as long as its subagent is selected.
+        self.ui.child_view = controller.selected().map(|selected| {
+            let id = selected.child_session_id();
+            self.ui
+                .child_view
+                .take()
+                .filter(|open| open.agent_id == id)
+                .unwrap_or_else(|| ChildView::new(id))
+        });
+        self.ui.runtime_subagents = Some(RuntimeSubagents { section, view });
+    }
+
+    /// (lane t18 run 15) `/agents` and `/agents N` on the runtime path ([`agents_command`]):
+    /// the directory in the sidebar's order, running then ended, or the view of number `N`.
+    fn runtime_agents_command(&mut self, argument: &str) -> Option<String> {
+        use zc_tui::app_subagent_view::subagent_status_label as label;
+        use zc_tui::app_subagents::SubagentItem;
+        let subagents = self.subagents.as_mut()?;
+        let labels = &default_tui_copy().sidebar.subagents;
+        let directory = subagents.directory();
+        let items: Vec<SubagentItem> = directory
+            .running
+            .iter()
+            .cloned()
+            .map(SubagentItem::Running)
+            .chain(
+                directory
+                    .ended
+                    .items
+                    .iter()
+                    .cloned()
+                    .map(SubagentItem::Ended),
+            )
+            .collect();
+        if argument.is_empty() {
+            if items.is_empty() {
+                return Some(labels.empty.to_string());
+            }
+            let mut text = AGENTS_LIST_HEADING.to_string();
+            for (index, item) in items.iter().enumerate() {
+                text.push_str(&format!(
+                    "\n  {}. {} ({}, {})",
+                    index + 1,
+                    item.title(),
+                    item.subagent_type(),
+                    label(item, labels)
+                ));
+            }
+            text.push('\n');
+            text.push_str(AGENTS_LIST_HINT);
+            return Some(text);
+        }
+        let chosen = argument
+            .parse::<usize>()
+            .ok()
+            .and_then(|number| number.checked_sub(1))
+            .and_then(|index| items.get(index));
+        match chosen {
+            Some(item) => {
+                subagents.open(item.clone());
+                None
+            }
+            None => Some(format!("No subagent {argument}: /agents lists them.")),
+        }
+    }
+
+    /// (lane t18 run 15) A click on a row of the ported section or view.
+    fn runtime_subagent_click(&mut self, target: &ClickTarget) {
+        use zc_tui::app_sidebar_subagents::SubagentsSectionClick as Section;
+        use zc_tui::app_subagent_view::SubagentViewClick as View;
+        let Some(subagents) = &mut self.subagents else {
+            return;
+        };
+        match target {
+            ClickTarget::RuntimeSection(Section::Open(item)) => subagents.open(item.clone()),
+            ClickTarget::RuntimeSection(Section::ToggleEnded) => {
+                self.ui.subagents_ended_open = !self.ui.subagents_ended_open;
+            }
+            ClickTarget::RuntimeSection(Section::LoadMore) => subagents.load_more(),
+            ClickTarget::RuntimeView(View::Back) => subagents.back(),
+            ClickTarget::RuntimeView(View::Retry) => {
+                if let Some(selected) = subagents.selected() {
+                    subagents.open(selected);
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn draw(&mut self) -> Result<(), String> {
         let (cols, rows) = self.terminal.size();
+        self.sync_runtime_mode();
         // The TUI's mode: `plan` while plan mode is on (EnterPlanMode and ExitPlanMode switch
         // it during a turn).
         self.ui.mode = self.session.tui_mode();
@@ -3299,14 +3625,17 @@ impl App {
                 )
             });
         }
+        self.sync_subagents(cols, rows);
         // A view whose subagent left the conversation (`/new`, `/resume`) closes.
-        if self.ui.child_view.as_ref().is_some_and(|view| {
-            !self
-                .chat
-                .subagents
-                .iter()
-                .any(|row| row.agent_id == view.agent_id)
-        }) {
+        if self.ui.runtime_subagents.is_none()
+            && self.ui.child_view.as_ref().is_some_and(|view| {
+                !self
+                    .chat
+                    .subagents
+                    .iter()
+                    .any(|row| row.agent_id == view.agent_id)
+            })
+        {
             self.ui.child_view = None;
         }
         let host = self.options.endpoint.host().to_string();
@@ -3443,6 +3772,11 @@ impl App {
             if outcome == ChildViewKey::MouseSwitch {
                 self.switch_mouse()?;
             }
+            if outcome == ChildViewKey::Closed
+                && let Some(subagents) = &mut self.subagents
+            {
+                subagents.back();
+            }
             return Ok(Flow::Continue);
         }
         if !self.approvals.is_empty() {
@@ -3459,6 +3793,9 @@ impl App {
                 self.flash(status);
             }
             if let Some(command) = outcome.command {
+                if self.queue_command(&command) {
+                    return Ok(Flow::Continue);
+                }
                 if records_slash_command(&command) {
                     let session_id = self.session.session_id.clone();
                     self.history
@@ -3582,6 +3919,7 @@ impl App {
             y,
         );
         if let Some(target) = target {
+            self.runtime_subagent_click(&target);
             apply_click_target(target, &mut self.chat, &self.session, &mut self.ui);
             return;
         }
@@ -3613,6 +3951,13 @@ impl App {
     /// Escape: cancels the running turn and stops every background task (their process groups
     /// end; the coordinator's order, lane t2's R10).
     fn interrupt(&mut self) {
+        // (run 14 item 3) No turn runs and an MCP server waits for its authorization: Escape
+        // ends that wait. A running turn is stopped first; it never waits for one.
+        if self.cancel.is_none()
+            && let Some(mcp) = &self.session.mcp
+        {
+            mcp.cancel_authorizations();
+        }
         if let Some(cancel) = &self.cancel {
             cancel.cancel(CancelReason::User);
         }
@@ -3643,6 +3988,9 @@ impl App {
             Some(SuggestAction::Run(name)) => {
                 self.composer.set_text("");
                 self.history.reset();
+                if self.queue_command(name) {
+                    return Ok(Some(Flow::Continue));
+                }
                 return self.command(name).map(Some);
             }
             Some(SuggestAction::Dismiss) => self.ui.command_dismissed = true,
@@ -3672,6 +4020,9 @@ impl App {
         }
         if trimmed.starts_with('/') {
             self.composer.set_text("");
+            if self.queue_command(&trimmed) {
+                return Ok(Flow::Continue);
+            }
             if records_slash_command(&trimmed) {
                 let session_id = self.session.session_id.clone();
                 self.history
@@ -3680,6 +4031,17 @@ impl App {
                 self.history.reset();
             }
             return self.command(&trimmed);
+        }
+        // A runtime turn runs (`--runtime`): the input goes to the runtime's admission as the
+        // original's interface sends it (`submitDuringActiveTurn`); its queue panel shows what
+        // the runtime's pending-input events report.
+        if self.options.runtime && self.chat.is_streaming() && self.runtime.is_some() {
+            let session_id = self.session.session_id.clone();
+            self.history
+                .record(&session_id, &trimmed, InputHistoryKind::SteeredInput);
+            self.composer.set_text("");
+            self.send_runtime_input(&trimmed);
+            return Ok(Flow::Continue);
         }
         // A turn runs: the input is queued (`queue_input`) and the box is emptied; the input
         // history keeps it (`recordAcceptedInputHistory(..., "steered_input")`).
@@ -3725,6 +4087,9 @@ impl App {
     }
 
     fn start_turn(&mut self, text: &str) {
+        // Both paths: the sidebar names the files the first request carries (on the runtime
+        // path the runtime's own source reads them for the request).
+        self.session.ensure_context();
         if self.options.runtime {
             self.start_runtime_turn(text);
             return;
@@ -3753,35 +4118,314 @@ impl App {
         let Some(model) = self.turn_model() else {
             return;
         };
+        if self.ensure_runtime(&model) && !self.runtime_context_is_full(text) {
+            self.sync_runtime_mode();
+            self.run_runtime_prompt(text);
+        }
+    }
+
+    /// (run 17) One permission mode for the screen and the runtime: a switch on the screen goes
+    /// to the runtime, a switch by one of the runtime's tools comes back. A switch the runtime
+    /// refuses (its text is shown) leaves both in the runtime's mode.
+    fn sync_runtime_mode(&mut self) {
+        let Some((runtime, _)) = &self.runtime else {
+            self.runtime_mode = None;
+            return;
+        };
+        let mode = self.session.mode();
+        let screen = (mode.mode, mode.plan_on());
+        if self.runtime_mode != Some(screen)
+            && let Err(text) = runtime.set_execution_state(screen.0, screen.1)
+        {
+            self.chat.notice(text, true);
+        }
+        let now = runtime.execution_state();
+        if now != screen {
+            self.session.follow_mode(now.0, now.1);
+        }
+        self.runtime_mode = Some(now);
+    }
+
+    /// (run 14 item 1b) The user's compaction setting on the runtime, as path A's check reads it
+    /// from the session at every request: before each turn and at `/autocompact`.
+    fn sync_runtime_compaction(&self) {
+        self.session
+            .set_server_context_window(self.chat.server_context_window());
+        if let Some((runtime, _)) = &self.runtime {
+            runtime.set_compaction_threshold(self.session.compaction().auto_threshold());
+        }
+    }
+
+    /// (run 14 item 1b) The screen's guard before a prompt goes to the runtime (README "Context
+    /// compaction"; the original has none: lanes/t18/full_context_probe.ts case FULL-OFF sends
+    /// the prompt). The same decision as path A's (`CompactPolicy::decide_with_setting`): the
+    /// newest answer's usage plus the estimate of the new prompt against the window, with
+    /// automatic compaction off or stopped by three failures. True: the prompt was not sent, the
+    /// screen says so, and the prompt is back in the input box in front of what was typed.
+    fn runtime_context_is_full(&mut self, text: &str) -> bool {
+        self.sync_runtime_compaction();
+        let Some((runtime, _)) = &self.runtime else {
+            return false;
+        };
+        let mut history = self.chat.history_messages();
+        history.push(crate::chat_session::user_message(text));
+        let state = self.session.compaction().clone();
+        let mut policy = state.policy.clone();
+        for _ in 0..runtime.auto_compact_failures() {
+            policy.record_failure();
+        }
+        // The newest answer's own counts; after a compaction the count of what it left (an
+        // output of 0 lets the count estimate the last answer again).
+        let counts = match self.chat.post_compact_tokens {
+            Some(tokens) => Some((tokens, 0)),
+            None => self.chat.items.iter().rev().find_map(|item| match item {
+                Item::Reply(reply) => {
+                    Some((reply.prompt_tokens?, reply.completion_tokens.unwrap_or(0)))
+                }
+                _ => None,
+            }),
+        };
+        let last_answer = counts.and_then(|(input, output)| {
+            let index = history
+                .iter()
+                .rposition(|message| matches!(message, ModelMessage::Assistant { .. }))?;
+            Some(
+                crate::chat_session::AnswerUsage {
+                    input,
+                    output,
+                    total: None,
+                }
+                .at(index),
+            )
+        });
+        let decision = policy.decide_with_setting(chat_compact::DecideInput {
+            history: &history,
+            window: state.window(),
+            max_output: self.options.sampling.max_tokens,
+            last_answer,
+        });
+        let chat_compact::ContextDecision::ContextFull { tokens, window } = decision else {
+            return false;
+        };
+        self.chat.notice(
+            chat_compact::context_full_text(tokens, window, policy.auto_compact()),
+            true,
+        );
+        let typed = self.composer.text();
+        let restored = if typed.is_empty() {
+            text.to_string()
+        } else {
+            format!("{text}\n{typed}")
+        };
+        self.composer.set_text(&restored);
+        self.composer.move_buffer_end(false);
+        self.history.reset();
+        self.follow_tail();
+        self.dirty = true;
+        true
+    }
+
+    /// The session's runtime for `model` (run 4: split out of `start_runtime_turn` so that
+    /// `/compact` builds it too): built at the first use, rebuilt for another session or a model
+    /// the provider does not list. False: it could not be built (an error row).
+    fn ensure_runtime(&mut self, model: &str) -> bool {
+        let model = model.to_string();
+        // A new or reopened session since the runtime was built (`/new`, `/resume`,
+        // `/continue`): a runtime for that session (lane t18 run 3).
+        if self
+            .runtime
+            .as_ref()
+            .is_some_and(|(runtime, _)| runtime.session_id() != self.session.session_id)
+            && let Some((runtime, _)) = self.runtime.take()
+        {
+            runtime.dispose();
+        }
+        // `/model` since the runtime was built: the session is bound to the new model and keeps
+        // its history (run 3, `ChatRuntime::set_model`); a model the provider does not list
+        // gets a new runtime, which resumes the session's saved history when there is one
+        // (run 3) and otherwise starts empty; the notice says which (run 4, after the build).
+        // Run 10 (item 5): a configured provider's model is registered under the provider's own
+        // id, so the session binds `PROVIDER/MODEL` (measured: `/model local/m2` handed the
+        // bare `m2`, which the screen's own provider does not list, and the runtime was
+        // rebuilt). A rebind shows no notice, as path A shows none.
+        let qualified = if self.options.endpoint.provider_id != crate::chat_session::PROVIDER_ID
+            && !self.options.endpoint.provider_id.is_empty()
+        {
+            format!("{}/{model}", self.options.endpoint.provider_id)
+        } else {
+            model.clone()
+        };
+        let bound = |runtime: &crate::chat_runtime::ChatRuntime| {
+            runtime.model() == model || runtime.model() == qualified
+        };
+        if let Some((runtime, _)) = &mut self.runtime
+            && !model.is_empty()
+            && !bound(runtime)
+        {
+            let _ = runtime
+                .set_model(&qualified)
+                .or_else(|_| runtime.set_model(&model));
+        }
+        let rebuild = self
+            .runtime
+            .as_ref()
+            .is_some_and(|(runtime, _)| !model.is_empty() && !bound(runtime));
+        let mut rebuilt_for = None;
+        if rebuild && let Some((runtime, _)) = self.runtime.take() {
+            runtime.dispose();
+            rebuilt_for = Some(model.clone());
+        }
         if self.runtime.is_none() {
-            let home = std::env::var("HOME").unwrap_or_default();
+            let home = self
+                .config
+                .home_dir()
+                .map(str::to_string)
+                .unwrap_or_else(|| std::env::var("HOME").unwrap_or_default());
             let input = crate::chat_runtime::ChatRuntimeInput {
                 session_id: self.session.session_id.clone(),
                 working_directory: self.session.working_directory.clone(),
-                storage_root: format!("{home}/.zcodium/cli"),
+                // create-app.ts: `getCliStorageRoot(resolvePath(config.storage.dir))` (before run
+                // 14 the home's data root, whatever the storage directory was set to).
+                storage_root: zc_bootstrap::app::paths::get_cli_storage_root(
+                    &self.config.try_storage_dir().unwrap_or_else(|_| {
+                        format!("{home}/{}", zc_shared::data_root::ZCODE_DATA_ROOT_DIR_NAME)
+                    }),
+                ),
                 home,
                 base_url: self.options.endpoint.base_url.clone(),
                 api_key: self.options.endpoint.api_key.clone(),
-                model,
+                model: model.clone(),
                 env: crate::chat_runtime::process_env(),
                 execution_port: self.session.exec.execution.clone(),
                 file_system_port: Some(self.session.file_system.clone()),
                 http_client_port: Some(self.session.http_client.clone()),
+                bash_background_lifecycle: self.session.exec.bash_background.clone(),
             };
-            match crate::chat_runtime::build_chat_runtime(&input) {
+            // The runtime saves its turns through the screen's own open database (one
+            // connection); without one (saving off) nothing is saved, as on path A.
+            let extras = crate::chat_runtime::ChatRuntimeExtras {
+                // Run 13: the runtime's checkpoints go where `/rewind` reads them.
+                artifact_root: self
+                    .session
+                    .store
+                    .as_ref()
+                    .map(|store| store.artifact_root().to_string()),
+                session_store: self.session.store.as_ref().map(|store| {
+                    let port: Arc<
+                        dyn zc_contracts::interfaces::session_store_port::SessionStorePort,
+                    > = store.sqlite();
+                    port
+                }),
+                sampling: self.options.sampling.clone(),
+                // The endpoint's listed models, so that `/model` keeps the session (run 3).
+                models: self
+                    .chat
+                    .models
+                    .iter()
+                    .map(|info| info.id.clone())
+                    .collect(),
+                // Run 16: each listed model's window, as path A would work against it after
+                // `/model` (`SessionCompaction::window`).
+                model_windows: self
+                    .chat
+                    .models
+                    .iter()
+                    .map(|info| {
+                        let window = crate::chat_compact::context_window(
+                            self.chat.context_window_option,
+                            info.context_window,
+                        );
+                        (info.id.clone(), window)
+                    })
+                    .collect(),
+                // A session with saved messages (reopened) is resumed into the runtime from the
+                // store (run 3; create-app.ts `prepareResume`).
+                resume: self.session.store.as_ref().is_some_and(|store| {
+                    serde_json::from_value(serde_json::json!(self.session.session_id))
+                        .ok()
+                        .and_then(|id| store.sqlite().messages(&id).ok())
+                        .is_some_and(|messages| !messages.is_empty())
+                }),
+                // Run 4: the session's built-in memory (off with `--no-memory` /
+                // `POLYBIUS_MEMORY=off`, as on path A).
+                memory: Some(self.session.memory.clone()),
+                // Run 4: the session's MCP servers (path A's client and trust rule).
+                mcp: self.session.mcp.clone(),
+                // Run 4: the session's skill port (path A's skill roots).
+                skill_port: self.session.skills.clone(),
+                // Run 7: titles as path A's are on (`TitleTransport::Turn` on the screen).
+                // Run 7: the configuration's providers under their own ids.
+                providers: self
+                    .session
+                    .config
+                    .as_ref()
+                    .map(|config| config.registry_providers())
+                    .unwrap_or_default(),
+                titles: !matches!(
+                    self.session.titles.transport(),
+                    crate::chat_session::TitleTransport::Off
+                ),
+                // Run 6: the broker holds the screen's grants (one rule for both paths).
+                grants: Some(self.session.clone()),
+                // Run 17: the runtime starts in the session's mode.
+                mode: Some((self.session.mode().mode, self.session.mode().plan_on())),
+                // Run 17: this program's home file; the original's files are the runtime's own.
+                home_file: home_file_instructions(&self.chat, self.home_path.as_deref()),
+                system_prompt: match (&self.chat.system, &self.chat.system_label) {
+                    (Some(text), None) => Some(text.clone()),
+                    _ => None,
+                },
+                // Run 11 (item 1): the profiles path A loaded.
+                agent_profiles: Some(self.session.agent_profiles.clone()),
+                ..crate::chat_runtime::ChatRuntimeExtras::default()
+            };
+            // Run 4: the configuration sources of path A and the configured provider's fields.
+            let mut extras = extras;
+            crate::chat_runtime::configure_extras(
+                &mut extras,
+                &self.config,
+                &self.options.endpoint,
+                &model,
+                zc_shared::port_env::process_env(),
+            );
+            // Run 13: `--context-window` (the window path A works against when the server
+            // reports none) is the runtime's window too, unless a configured provider gave one.
+            // Run 14: without the option the window the server reports (`meta.n_ctx`), else path
+            // A's 200,000 (`SessionCompaction::window`); before, the runtime assumed 128,000.
+            if extras.context_window.is_none() {
+                self.session
+                    .set_server_context_window(self.chat.server_context_window());
+                extras.context_window = Some(self.session.context_window());
+            }
+            if let Some(model) = rebuilt_for.take() {
+                self.chat.notice(
+                    crate::chat_runtime::rebuilt_runtime_notice(&model, extras.resume),
+                    false,
+                );
+            }
+            match crate::chat_runtime::build_chat_runtime_with(&input, &extras) {
                 Ok(runtime) => {
+                    runtime.forward_own_turns(self.tx.clone());
                     let view = crate::chat_runtime_events::RuntimeView::new(
                         &self.session.session_id,
                         &self.session.working_directory,
                     );
                     self.runtime = Some((runtime, view));
+                    self.runtime_mode = None;
+                    self.start_subagents();
                 }
                 Err(error) => {
                     self.chat.notice(format!("runtime: {error}"), true);
-                    return;
+                    return false;
                 }
             }
         }
+        true
+    }
+
+    /// A prompt turn on the built runtime: the prompt row and an empty reply, then the
+    /// runtime's thread.
+    fn run_runtime_prompt(&mut self, text: &str) {
         let Some((runtime, view)) = &mut self.runtime else {
             return;
         };
@@ -3794,31 +4438,180 @@ impl App {
         self.follow_tail();
     }
 
-    /// The queue's step after a turn (`queue_after_turn`): the next queued prompt starts, or a
-    /// held queue goes back into the input box.
-    fn after_turn(&mut self, end: &TurnEnd) {
-        let step = queue_step(
+    /// A prompt sent while a runtime turn runs (`--runtime`): the facade's `sendInput` on its
+    /// own thread (`ChatRuntime::send_input`); the answer comes back as
+    /// `NetEvent::RuntimeInput` ([`App::runtime_input`]).
+    fn send_runtime_input(&mut self, text: &str) {
+        self.flash("Queueing input...");
+        let Some((runtime, view)) = &self.runtime else {
+            return;
+        };
+        let turn = self.chat.active_reply().map_or(0, |reply| reply.turn);
+        // The thread ends with the admission (or with the turn it started); it is not joined.
+        drop(runtime.send_input(
+            turn,
+            text,
+            view.state.active_turn_id.clone(),
+            self.cancel.clone().unwrap_or_default(),
+            self.tx.clone(),
+        ));
+    }
+
+    /// The admission's answer to a prompt sent during a runtime turn (app-submit.ts): the
+    /// status line; a prompt that was not queued goes back into the input box; a prompt that
+    /// started a turn of its own opens that turn's rows.
+    fn runtime_input(&mut self, text: String, outcome: crate::chat_runtime::RuntimeInputOutcome) {
+        use crate::chat_runtime::RuntimeInputOutcome;
+        self.flash(outcome.status());
+        match outcome {
+            // The screen holds the prompt for the next turn (`runtime_held`).
+            RuntimeInputOutcome::Queued { .. } => self.runtime_held.push(text),
+            RuntimeInputOutcome::NotQueued(_) => {
+                let typed = self.composer.text();
+                let restored = if typed.is_empty() {
+                    text
+                } else {
+                    format!("{text}\n{typed}")
+                };
+                self.composer.set_text(&restored);
+                self.composer.move_buffer_end(false);
+            }
+            RuntimeInputOutcome::StartedTurn => {
+                if let Some((runtime, view)) = &mut self.runtime {
+                    let (turn, _) = self.chat.begin_turn(&text, &[]);
+                    view.begin_turn();
+                    runtime.set_screen_turn(turn);
+                    self.cancel = Some(CancelToken::new());
+                    self.turn_started = Some(Instant::now());
+                    self.follow_tail();
+                }
+            }
+        }
+        self.dirty = true;
+    }
+
+    /// (lane t18 run 13) An event of a turn the runtime started by itself (a background
+    /// command's completion notice, `ChatRuntime::forward_own_turns`): its `turn_started`
+    /// opens a notice turn on the screen (the hidden notice item and a streaming reply, as
+    /// path A's `begin_idle_notice_turn` opens it), its events fold into that turn, and its
+    /// `turn_complete` or `turn_error` ends it as a screen turn ends.
+    fn runtime_own_turn(&mut self, event: zc_contracts::events::session_events::SessionEvent) {
+        use zc_contracts::events::session_events::SessionEventType;
+        let Some((runtime, view)) = &mut self.runtime else {
+            return;
+        };
+        if event.type_ == SessionEventType::TurnStarted && self.own_turn.is_none() {
+            if self.chat.is_streaming() {
+                return;
+            }
+            let (turn, _) = self.chat.begin_notice_turn("", &[]);
+            view.begin_turn();
+            self.cancel = Some(runtime.open_own_turn(turn, self.tx.clone()));
+            self.own_turn = Some((turn, Instant::now()));
+            self.turn_started = Some(Instant::now());
+            self.follow_tail();
+        }
+        let Some((turn, started)) = self.own_turn else {
+            return;
+        };
+        let Some((runtime, view)) = &mut self.runtime else {
+            return;
+        };
+        self.dirty |= view.apply(&mut self.chat, turn, &event);
+        let end = match event.type_ {
+            SessionEventType::TurnComplete => TurnEnd::Complete,
+            SessionEventType::TurnError => TurnEnd::Failed(
+                event
+                    .payload
+                    .get("message")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("the turn failed")
+                    .to_string(),
+            ),
+            _ => return,
+        };
+        runtime.close_own_turn();
+        self.own_turn = None;
+        let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let _ = self.tx.send(NetEvent::Ended { turn, millis, end });
+    }
+
+    /// What is queued takes its steps after a turn (`queue_after_turn`), oldest first: queued
+    /// commands run until one starts a turn of its own (`/compact`) or a prompt starts the next
+    /// turn, and what is queued behind it follows that turn's end; a held queue goes back into
+    /// the input box. [`Flow::Quit`] when a queued `/exit` ran.
+    fn after_turn(&mut self, end: &TurnEnd) -> Result<Flow, String> {
+        loop {
+            match self.next_queued(end) {
+                QueueStep::Nothing => return Ok(Flow::Continue),
+                QueueStep::Start(text) if text.starts_with('/') => {
+                    if self.command(&text)? == Flow::Quit {
+                        return Ok(Flow::Quit);
+                    }
+                    self.dirty = true;
+                    if self.chat.is_streaming() {
+                        return Ok(Flow::Continue);
+                    }
+                }
+                QueueStep::Start(text) => {
+                    self.start_turn(&text);
+                    return Ok(Flow::Continue);
+                }
+                QueueStep::Restore(text) => {
+                    self.composer.set_text(&text);
+                    self.composer.move_buffer_end(false);
+                    self.history.reset();
+                    self.flash("the turn ended early: the queued input is back in the input box");
+                    return Ok(Flow::Continue);
+                }
+            }
+        }
+    }
+
+    /// One step of the queue after a turn that ended with `end`.
+    fn next_queued(&mut self, end: &TurnEnd) -> QueueStep {
+        // A runtime turn ended with inputs the screen holds (lane t18 run 3).
+        if self.options.runtime && !self.runtime_held.is_empty() {
+            let step = crate::chat_runtime::held_after_turn(
+                &mut self.runtime_held,
+                end,
+                &self.composer.text(),
+            );
+            self.ui.queued = self.runtime_held.clone();
+            return step;
+        }
+        queue_step(
             &self.session,
             &mut self.ui.queued,
             &mut self.queue_tickets,
             end,
             &self.composer.text(),
-        );
-        match step {
-            QueueStep::Nothing => {}
-            // A queued `/compact` runs as its command turn; what is queued behind it follows that
-            // turn's end.
-            QueueStep::Start(text) if chat_compact::parse_compact_command(&text).is_some() => {
-                self.run_compact(&text);
-            }
-            QueueStep::Start(text) => self.start_turn(&text),
-            QueueStep::Restore(text) => {
-                self.composer.set_text(&text);
-                self.composer.move_buffer_end(false);
-                self.history.reset();
-                self.flash("the turn ended early: the queued input is back in the input box");
-            }
+        )
+    }
+
+    /// (run 19) A slash command entered while a turn runs: every one but those of
+    /// [`runs_during_a_turn`] is queued as a prompt is, on both paths, and runs after the turn
+    /// ([`App::after_turn`]). Returns whether it was queued. Path A keeps no ledger row for it:
+    /// it is a command, not a prompt; on path B the runtime's admission writes its own.
+    fn queue_command(&mut self, line: &str) -> bool {
+        if !self.chat.is_streaming() || runs_during_a_turn(line) {
+            return false;
         }
+        if records_slash_command(line) {
+            let session_id = self.session.session_id.clone();
+            self.history
+                .record(&session_id, line, InputHistoryKind::SteeredInput);
+        } else {
+            self.history.reset();
+        }
+        if self.options.runtime && self.runtime.is_some() {
+            self.send_runtime_input(line);
+        } else {
+            let status = queue_input(&mut self.ui.queued, line);
+            self.queue_tickets.push(None);
+            self.flash(status);
+        }
+        true
     }
 
     /// Starts a notice turn when no turn runs and notices are queued (R14's idle delivery).
@@ -3828,6 +4621,7 @@ impl App {
             return;
         };
         self.notice_due = false;
+        self.session.ensure_context();
         let tools = ChatTools::new(self.session.clone());
         let names = tools.names();
         let home_path = self.home_path.clone();
@@ -3906,19 +4700,7 @@ impl App {
         self.follow_tail();
     }
 
-    /// `/compact` or `/compress` (R23b): queued like a prompt while a turn runs (no ledger row:
-    /// it is a command, not a prompt), else run at once.
-    fn submit_compact(&mut self, line: &str) {
-        if self.chat.is_streaming() {
-            let status = queue_input(&mut self.ui.queued, line);
-            self.queue_tickets.push(None);
-            self.flash(status);
-            return;
-        }
-        self.run_compact(line);
-    }
-
-    /// Starts a compact command turn now ([`begin_compact_command`], then
+    /// `/compact` or `/compress` (R23b): starts a compact command turn now ([`begin_compact_command`], then
     /// `chat_agent::spawn_compact_command` on its own thread; Escape stops it, its end comes
     /// back as [`CompactionEvent::Ended`]).
     fn run_compact(&mut self, line: &str) {
@@ -3930,6 +4712,30 @@ impl App {
             self.chat.notice(COMPACT_NEEDS_A_MODEL, true);
             return;
         };
+        self.session.ensure_context();
+        // Run 4: on the runtime path the runtime's own manual compaction runs (`/compact` is a
+        // command of its prompt admission, turn.rs `parse_compact_command`).
+        if self.options.runtime {
+            if !self.ensure_runtime(&model) {
+                return;
+            }
+            let Some((runtime, view)) = &mut self.runtime else {
+                return;
+            };
+            let Some(command) = crate::chat_compact::parse_compact_command(line)
+                .map(|_| compact_command_from_text(line).unwrap_or_else(|| "/compact".to_string()))
+            else {
+                return;
+            };
+            self.chat.begin_compaction(&command);
+            view.begin_turn();
+            let cancel = CancelToken::new();
+            runtime.spawn_compact(self.chat.turn, line, cancel.clone(), self.tx.clone());
+            self.cancel = Some(cancel);
+            self.turn_started = Some(Instant::now());
+            self.follow_tail();
+            return;
+        }
         let mut tools = ChatTools::new(self.session.clone());
         let prefix = turn_prefix(
             &self.chat,
@@ -3960,7 +4766,7 @@ impl App {
 
     fn command(&mut self, line: &str) -> Result<Flow, String> {
         if chat_compact::parse_compact_command(line).is_some() {
-            self.submit_compact(line);
+            self.run_compact(line);
             return Ok(Flow::Continue);
         }
         let (name, argument) = match line.split_once(char::is_whitespace) {
@@ -4005,6 +4811,7 @@ impl App {
                     Ok(text) => self.chat.notice(text, false),
                     Err(text) => self.chat.notice(text, true),
                 }
+                self.sync_runtime_compaction();
                 self.follow_tail();
             }
             "/rewind" | "/fork" => {
@@ -4019,9 +4826,12 @@ impl App {
                 self.follow_tail();
             }
             "/agents" => {
-                if let Some(text) =
+                let text = if self.subagents.is_some() {
+                    self.runtime_agents_command(argument)
+                } else {
                     agents_command(argument, &mut self.chat, &self.session, &mut self.ui)
-                {
+                };
+                if let Some(text) = text {
                     self.chat.notice(text, false);
                     self.follow_tail();
                 }
@@ -4214,6 +5024,13 @@ A click on a subagent in the sidebar (or /agents N) shows its transcript read-on
                             "custom system prompt set (it replaces the prompt's body); it applies from the next prompt",
                             false,
                         );
+                }
+                // Run 11 (item 4): a built runtime (path B) takes the change too.
+                if let Some((runtime, _)) = &self.runtime {
+                    runtime.set_system_prompt(match (&self.chat.system, &self.chat.system_label) {
+                        (Some(text), None) => Some(text.clone()),
+                        _ => None,
+                    });
                 }
                 self.follow_tail();
             }

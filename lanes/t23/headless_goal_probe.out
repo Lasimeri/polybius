@@ -1,0 +1,78 @@
+CASE goal-none
+  argv ["-p","/goal"]
+  exit 0
+  stdout "No goal is set. Use /goal <objective> to set one.\n"
+  stderr ""
+  requests []
+CASE goal-replace-usage
+  argv ["-p","/goal replace"]
+  exit 0
+  stdout "Usage: /goal replace <objective>\n"
+  stderr ""
+  requests []
+CASE goal-set
+  argv ["-p","/goal PLAIN please","--json"]
+  exit 0
+  stdout "{\n  \"sessionId\": \"sess_7bc0e6ad-612c-48b3-9d6d-bb7422a7cf61\",\n  \"traceId\": \"170d5d8e-5e1b-424a-a64d-e4c528cc7d52\",\n  \"response\": \"Plain answer.\"\n}\n"
+  stderr ""
+  requests ["main","aux"]
+CASE goal-show
+  argv ["-p","/goal","--resume","sess_7bc0e6ad-612c-48b3-9d6d-bb7422a7cf61"]
+  exit 0
+  stdout "Goal complete\nObjective: PLAIN please\nUsage: 12 tokens / none\nTime: 1 seconds\n"
+  stderr ""
+  requests []
+CASE goal-exists
+  argv ["-p","/goal another PLAIN","--resume","sess_7bc0e6ad-612c-48b3-9d6d-bb7422a7cf61"]
+  exit 1
+  stdout ""
+  stderr "Error: A goal already exists. Confirm replacement to overwrite it.\nHeadless goal commands cannot open an interactive replacement picker. Re-run with --target-replace or use /goal replace <objective>. (traceId: a8fb2b04-2d54-47b6-ac37-1b5c5d2fdbae)\n"
+  requests []
+CASE goal-pause
+  argv ["-p","/goal pause","--resume","sess_7bc0e6ad-612c-48b3-9d6d-bb7422a7cf61"]
+  exit 0
+  stdout "Goal paused\nObjective: PLAIN please\nUsage: 12 tokens / none\nTime: 1 seconds\n"
+  stderr ""
+  requests []
+CASE goal-resume
+  argv ["-p","/goal resume","--resume","sess_7bc0e6ad-612c-48b3-9d6d-bb7422a7cf61"]
+  exit 0
+  stdout "Plain answer.\n"
+  stderr ""
+  requests ["main","aux"]
+CASE goal-replace
+  argv ["-p","/goal replace PLAIN two","--resume","sess_7bc0e6ad-612c-48b3-9d6d-bb7422a7cf61"]
+  exit 0
+  stdout "Plain answer.\n"
+  stderr ""
+  requests ["main","aux"]
+CASE goal-show-json
+  argv ["-p","/goal","--json","--resume","sess_7bc0e6ad-612c-48b3-9d6d-bb7422a7cf61"]
+  exit 0
+  stdout "{\n  \"sessionId\": \"sess_7bc0e6ad-612c-48b3-9d6d-bb7422a7cf61\",\n  \"traceId\": \"6a10f607-b1ba-4ffc-8605-3c5a6384c315\",\n  \"response\": \"Goal complete\\nObjective: PLAIN two\\nUsage: 12 tokens / none\\nTime: 1 seconds\"\n}\n"
+  stderr ""
+  requests []
+CASE goal-clear
+  argv ["-p","/goal clear","--resume","sess_7bc0e6ad-612c-48b3-9d6d-bb7422a7cf61"]
+  exit 0
+  stdout "Goal cleared.\n"
+  stderr ""
+  requests []
+CASE goal-clear-again
+  argv ["-p","/goal clear","--resume","sess_7bc0e6ad-612c-48b3-9d6d-bb7422a7cf61"]
+  exit 0
+  stdout "No goal to clear.\n"
+  stderr ""
+  requests []
+CASE goal-pause-none
+  argv ["-p","/goal pause","--resume","sess_7bc0e6ad-612c-48b3-9d6d-bb7422a7cf61"]
+  exit 0
+  stdout "No goal to pause.\n"
+  stderr ""
+  requests []
+CASE goal-stream
+  argv ["-p","/goal","--output-format","stream-json","--resume","sess_7bc0e6ad-612c-48b3-9d6d-bb7422a7cf61"]
+  exit 0
+  stdout "{\n  \"sessionId\": \"sess_7bc0e6ad-612c-48b3-9d6d-bb7422a7cf61\",\n  \"traceId\": \"ef6247a8-d417-4425-8c54-2bb76cf2d256\",\n  \"response\": \"No goal is set. Use /goal <objective> to set one.\"\n}\n"
+  stderr ""
+  requests []

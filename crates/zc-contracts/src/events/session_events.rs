@@ -1671,35 +1671,38 @@ pub enum ModelStreamingKind {
     Error,
 }
 
-/// `ModelStreamingPayload`.
+/// `ModelStreamingPayload`. The fields are in the order the original's runtime writes them (every
+/// object literal of core/src/runtime/methods/model.ts, recorded for each kind in
+/// lanes/t23/turn_payload_probe.out), not in the order of its interface; nothing there writes
+/// `partId`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelStreamingPayload {
+    /// The assistant message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assistant_message_id: Option<MessageId>,
     /// The delta.
     pub delta: String,
     /// Whether the stream is done.
     pub done: bool,
+    /// The parsed input.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<Value>,
     /// The delta kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ModelStreamingKind>,
-    /// The assistant message.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub assistant_message_id: Option<MessageId>,
     /// The part.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part_id: Option<PartId>,
+    /// Whether the provider executed the tool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_executed: Option<bool>,
     /// The tool call.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<ToolCallId>,
     /// The tool.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_name: Option<String>,
-    /// The parsed input.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub input: Option<Value>,
-    /// Whether the provider executed the tool.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub provider_executed: Option<bool>,
 }
 
 /// `ModelNetworkStatusPayload`.
@@ -3251,6 +3254,22 @@ mod tests {
     use super::*;
     use serde_json::json;
     use zc_rt::FakeClock;
+
+    /// Every `model_streaming` row of the original, read and written again, is the same text.
+    #[test]
+    fn model_streaming_payloads_keep_the_recorded_key_order() {
+        let mut rows = 0;
+        for line in include_str!("../../../../lanes/t23/turn_payload_probe.out").lines() {
+            let row: Value = serde_json::from_str(line).unwrap();
+            if row[1] != "model_streaming" {
+                continue;
+            }
+            rows += 1;
+            let payload: ModelStreamingPayload = serde_json::from_value(row[2].clone()).unwrap();
+            assert_eq!(serde_json::to_string(&payload).unwrap(), row[2].to_string());
+        }
+        assert_eq!(rows, 16);
+    }
 
     #[test]
     fn event_types_round_trip_their_wire_strings() {

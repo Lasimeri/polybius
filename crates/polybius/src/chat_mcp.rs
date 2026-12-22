@@ -31,9 +31,10 @@
 //!   (cli command-center handlers/mcp.ts), the sidebar section's lines (tui
 //!   app-sidebar-mcp.tsx with the en-US copy), shutdown.
 //! - O7: a call's `_meta` carries what the original sends (session id, turn id, workspace path).
-//!   Stage 1 has stdio servers the user declared or confirmed only; this MUST be decided again
-//!   before an HTTP or SSE server is supported.
-//! - Not in stage 1: HTTP, SSE, OAuth, images on the wire (an image reaches the model as its
+//!   It was decided for stdio servers only; since run 14 of lane t18 HTTP and SSE servers get
+//!   the same. OPEN for the owner of the project (lanes/t18/STATUS.md, run 14).
+//! - HTTP, SSE and OAuth servers (lane t22's adapter, run 14 of lane t18): [`McpRemote`].
+//! - Not in stage 1: images on the wire (an image reaches the model as its
 //!   stored text, O4), MCP Apps, elicitation, resources and prompts, plugin servers, tool search.
 
 use std::collections::HashSet;
@@ -44,7 +45,8 @@ use serde_json::{Value, json};
 use zc_adapters::config::config_factory::McpServerConfigSource;
 use zc_adapters::config::schema::ConfigDiagnosticCode;
 use zc_adapters::mcp::index::{
-    CreateMcpAdapterOptions, McpAdapter, create_mcp_adapter, stdio_declaration_digest,
+    CreateMcpAdapterOptions, McpAdapter, McpRemoteOptions, create_mcp_adapter,
+    stdio_declaration_digest,
 };
 use zc_contracts::interfaces::mcp_port::{
     McpConnectOptions, McpPort, McpServerConfig, McpServerStatus, McpServerStatusKind,
@@ -69,7 +71,7 @@ pub const MCP_NOT_AVAILABLE: &str = "MCP is not available in this client.";
 /// The help line of `/mcp` (the original's command center).
 pub const MCP_HELP_LINE: &str = "/mcp [list|status|connect|disconnect]  Show or manage MCP servers";
 /// The user file under the home directory.
-pub const USER_CONFIG_FILE: &str = ".zcodium/cli/config.json";
+pub const USER_CONFIG_FILE: &str = concat!(zc_shared::data_root_dir_name!(), "/cli/config.json");
 
 // =============================================================================================
 // Declarations (O1)
@@ -329,6 +331,39 @@ struct SessionState {
     revision: u64,
     threads: Vec<Handle<()>>,
     presentations: Vec<(String, Value)>,
+    /// (run 14) The remote servers whose authorization waits for the user's browser.
+    authorizing: HashSet<String>,
+    /// (run 14) Lines for the transcript ([`McpSession::take_notices`]).
+    notices: Vec<String>,
+}
+
+/// (run 14) Opens an address in the user's browser; `Err` says why it did not.
+pub type AddressOpener = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+
+/// (run 14) What [`McpSession::start`] gives its adapter for remote servers.
+#[derive(Clone)]
+pub struct McpRemote {
+    /// Opens the authorization address (the screen: [`system_opener`]; a test: its own).
+    pub opener: AddressOpener,
+    /// Where the credentials are kept (`None`: the shared store under the data root).
+    pub credential_store:
+        Option<Arc<dyn zc_adapters::mcp::oauth_credentials::McpOAuthCredentialStore>>,
+}
+
+/// (run 14) The system's browser (`zc_adapters::auth::browser::open_url_in_browser`).
+pub fn system_opener() -> AddressOpener {
+    Arc::new(|url| {
+        let result = zc_adapters::auth::browser::open_url_in_browser(
+            url,
+            zc_adapters::auth::credential_cipher::node_platform(),
+            &zc_adapters::auth::browser::SystemBrowserSpawner,
+        );
+        if result.opened {
+            return Ok(());
+        }
+        let reason = result.reason.unwrap_or_else(|| "no reason given".into());
+        Err(format!("{}: {reason}", result.command))
+    })
 }
 
 /// The MCP servers of one chat session.
@@ -355,6 +390,26 @@ impl McpSession {
         env: EnvRecord,
         directory: &str,
         client_version: &str,
+    ) -> Arc<McpSession> {
+        let remote = McpRemote {
+            opener: system_opener(),
+            credential_store: None,
+        };
+        McpSession::start_with(servers, trusted, env, directory, client_version, remote)
+    }
+
+    /// (run 14) [`McpSession::start`] with the opener and the credential store of remote
+    /// servers. A server that asks for an authorization gets its address opened and a line with
+    /// the address for the transcript; the connect thread waits for the answer (300 s at most,
+    /// the adapter's limit), turns do not ([`McpSession::wait_ready`]), and
+    /// [`McpSession::cancel_authorizations`] ends the wait.
+    pub fn start_with(
+        servers: McpServers,
+        trusted: &[(String, String)],
+        env: EnvRecord,
+        directory: &str,
+        client_version: &str,
+        remote: McpRemote,
     ) -> Arc<McpSession> {
         let adapter = create_mcp_adapter(CreateMcpAdapterOptions {
             client_name: "polybius".to_string(),
@@ -383,6 +438,27 @@ impl McpSession {
             changed: Condvar::new(),
             declared,
         });
+        let waiting = Arc::downgrade(&session);
+        let opener = remote.opener;
+        session.adapter.set_remote_options(McpRemoteOptions {
+            credential_store: remote.credential_store,
+            open_authorization_url: Some(Arc::new(move |context| {
+                // The line first: the address must be there when no browser opens.
+                if let Some(session) = waiting.upgrade() {
+                    session.authorization_asked(&context.server_name, &context.authorization_url);
+                }
+                if let Err(reason) = opener(&context.authorization_url)
+                    && let Some(session) = waiting.upgrade()
+                {
+                    session
+                        .lock()
+                        .notices
+                        .push(format!("The browser did not open ({reason})."));
+                }
+                Ok(())
+            })),
+            ..McpRemoteOptions::default()
+        });
         let start: Vec<(String, McpServerConfig)> = {
             let state = session.lock();
             session
@@ -402,6 +478,54 @@ impl McpSession {
         self.state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// A remote server's connect waits for the user's authorization at `url`.
+    fn authorization_asked(&self, name: &str, url: &str) {
+        let mut state = self.lock();
+        state.authorizing.insert(name.to_string());
+        state.notices.push(format!(
+            "MCP server {name} asks for your authorization. If no browser opens, open this address yourself (Esc cancels):\n{url}"
+        ));
+        drop(state);
+        self.changed.notify_all();
+    }
+
+    /// (run 14) The lines for the transcript since the last call.
+    pub fn take_notices(&self) -> Vec<String> {
+        std::mem::take(&mut self.lock().notices)
+    }
+
+    /// (run 14) Ends every wait for an authorization (the screen's Escape): each such server is
+    /// disconnected, which aborts its connect; the other servers are untouched. Returns whether
+    /// one waited.
+    pub fn cancel_authorizations(self: &Arc<Self>) -> bool {
+        let names: Vec<String> = self.lock().authorizing.drain().collect();
+        for name in &names {
+            let _ = self.adapter.disconnect_server(name);
+            self.lock().notices.push(format!(
+                "Authorization of MCP server {name} cancelled. /mcp connect {name} asks again."
+            ));
+        }
+        if !names.is_empty() {
+            self.bump();
+        }
+        !names.is_empty()
+    }
+
+    /// Whether every server still connecting waits for the user's authorization only.
+    fn only_authorizations_wait(&self) -> bool {
+        let authorizing = self.lock().authorizing.clone();
+        if authorizing.is_empty() {
+            return false;
+        }
+        let statuses = self.adapter.status().unwrap_or_default();
+        self.declared.iter().all(|server| {
+            authorizing.contains(&server.name)
+                || statuses
+                    .get(&server.name)
+                    .is_none_or(|status| status.status != McpServerStatusKind::Connecting)
+        })
     }
 
     /// Connects `servers` on a registered thread; [`McpSession::wait_ready`] waits for it. The
@@ -428,6 +552,9 @@ impl McpSession {
                 }
             }
             let mut state = session.lock();
+            for (name, _) in &servers {
+                state.authorizing.remove(name);
+            }
             state.pending -= 1;
             state.revision += 1;
             drop(state);
@@ -437,12 +564,20 @@ impl McpSession {
     }
 
     /// Blocks until no server is connecting any more (the first request of a turn waits, as
-    /// `initializeMcp` does), or until `cancel` fires.
+    /// `initializeMcp` does), or until `cancel` fires. (run 14) A server that waits for the
+    /// user's authorization is not waited for: its tools come with a later request.
     pub fn wait_ready(&self, cancel: &CancelToken) -> Result<(), CancelReason> {
         let mut state = self.lock();
         while state.pending > 0 {
             if let Some(reason) = cancel.reason() {
                 return Err(reason);
+            }
+            if !state.authorizing.is_empty() {
+                drop(state);
+                if self.only_authorizations_wait() {
+                    return Ok(());
+                }
+                state = self.lock();
             }
             state = self
                 .changed
@@ -451,6 +586,12 @@ impl McpSession {
                 .0;
         }
         Ok(())
+    }
+
+    /// Run 8 (R-T18-14): the session's MCP client, read-only (the runtime path serves its
+    /// `McpPort` over the same client the screen connected).
+    pub fn adapter(&self) -> Arc<McpAdapter> {
+        self.adapter.clone()
     }
 
     /// Changes whenever the offered tools may have changed (a connect finished, a server was
@@ -647,6 +788,7 @@ impl McpSession {
         let connected =
             self.adapter
                 .connect_server(name, &server.config, &options, &CancelToken::new());
+        self.lock().authorizing.remove(name);
         self.bump();
         match connected {
             Ok(status) => format!("MCP server {}.", format_status_line(name, &status)),
@@ -905,7 +1047,7 @@ done
             .parent()
             .expect("a directory")
             .join(format!("chat-mcp-{tag}-{}", std::process::id()));
-        std::fs::create_dir_all(root.join("home/.zcodium/cli")).expect("home");
+        std::fs::create_dir_all(root.join("home/.polybius/cli")).expect("home");
         std::fs::create_dir_all(root.join("repo/.git")).expect("repo");
         std::fs::create_dir_all(root.join("repo/sub/.zcode")).expect("sub");
         std::fs::write(root.join("server.sh"), STAND_IN).expect("stand-in");
@@ -1461,7 +1603,7 @@ done
     /// servers, sources and flags are the original's).
     #[test]
     fn the_configuration_decides_as_the_original() {
-        let user_file = "@<R>/home/.zcodium/cli/config.json";
+        let user_file = "@<R>/home/.polybius/cli/config.json";
         let invalid =
             |message: &str, file: &str| format!("config_file_invalid None {message} {file}");
         let in_repo = "@<R>/repo/zcode.json";
@@ -1825,7 +1967,7 @@ done
                     message: "A system error occurred: uv_os_homedir returned ENOENT (no such file or directory)"
                         .to_string(),
                     path: None,
-                    file_path: "~/.zcodium/cli/config.json".to_string(),
+                    file_path: "~/.polybius/cli/config.json".to_string(),
                 }],
                 enabled: true,
             }

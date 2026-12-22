@@ -236,7 +236,7 @@ fn trimmed_non_empty(env: &EnvRecord, key: &str) -> Option<String> {
 // The sanitising above removes the CUA broker socket from child envs (confused-deputy
 // protection: no other MCP server, Bash or tool child may drive the authorised helper directly).
 // But the CLI entry sanitises process.env during bootstrap before it resolves the `zcode-cua`
-// server of the global ~/.zcodium/cli/config.json, so the targeted injection could no longer
+// server of the global ~/.polybius/cli/config.json, so the targeted injection could no longer
 // read the credentials, and the global zcode-cua fell back to `--backend auto`, making
 // Python/uvx the TCC subject (fail open, violating "Python/uvx must never become the implicit
 // permission owner"). The credentials are therefore captured into private storage of this

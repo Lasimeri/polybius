@@ -1,0 +1,9 @@
+file	zcode-2026-03-10.jsonl	{"timestamp":"2026-03-10T05:30:00.250Z","level":"info","event":"e.one","module":"core","message":"hello","context":{"attempt":2,"apiKey":"[Redacted]"}}
+file	zcode-2026-03-10.jsonl	{"timestamp":"2026-03-10T05:30:00.250Z","level":"warn","module":"child.mod","message":"careful","traceId":"0123456789abcdef","sessionId":"sess_1","durationMs":5,"status":"waiting","context":{"a":2,"b":3}}
+file	zcode-2026-03-10.jsonl	{"timestamp":"2026-03-10T05:30:00.250Z","level":"error","module":"child.mod","message":"failed","traceId":"0123456789abcdef","sessionId":"sess_1","context":{"a":1},"error":{"name":"Error","message":"outer","cause":{"name":"Error","message":"inner"}}}
+file	zcode-2026-03-10.jsonl	{"timestamp":"2026-03-10T06:30:00.250Z","level":"debug","module":"root","message":"late","turnId":"turn_1","context":{"x":[1]}}
+console	info [core] event=e.one hello
+console	warn [child.mod] trace=01234567 careful
+console	error [child.mod] trace=01234567 failed
+console	debug [root] late
+logDir	true

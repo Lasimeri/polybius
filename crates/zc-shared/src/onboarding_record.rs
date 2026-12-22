@@ -2,7 +2,7 @@
 //! three-step wizard: occupation / mode / preferences).
 //!
 //! Design constraints:
-//! - A separate local JSON file (`~/.zcodium/v2/onboarding-record.json`), not mixed into
+//! - A separate local JSON file (`~/.polybius/v2/onboarding-record.json`), not mixed into
 //!   AppSettings.
 //! - Anchored on `deviceMid`; entries support several user ids (several logins) and `null`
 //!   (API key / not signed in).

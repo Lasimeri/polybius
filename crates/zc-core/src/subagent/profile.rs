@@ -62,6 +62,9 @@ use crate::subagent::tool_policy::filter_subagent_child_tool_names;
 /// `DEFAULT_SUBAGENT_TYPE`.
 pub const DEFAULT_SUBAGENT_TYPE: &str = GENERAL_PURPOSE_AGENT_TYPE;
 
+/// The directory of agent profiles in the user data root and in a project directory.
+const AGENTS_DIR: &str = "agents";
+
 /// `BuiltInSubagentModelSelectionOverrides`: a model selection per built-in type.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BuiltInSubagentModelSelectionOverrides {
@@ -213,7 +216,7 @@ pub fn agent_profile_display_name(profile: &AgentProfile) -> String {
 /// Where [`load_zcode_agent_profiles`] looks (`LoadZCodeAgentProfilesInput`).
 #[derive(Debug, Clone, Copy)]
 pub struct LoadZCodeAgentProfilesInput<'a> {
-    /// The storage root (`config.storage.dir` resolved: `~/.zcodium` by default).
+    /// The storage root (`config.storage.dir` resolved: `~/.polybius` by default).
     pub storage_root: &'a Path,
     /// The session's working directory.
     pub working_directory: &'a Path,
@@ -238,18 +241,23 @@ pub struct LoadZCodeAgentProfilesResult {
 pub fn load_zcode_agent_profiles(
     input: LoadZCodeAgentProfilesInput<'_>,
 ) -> LoadZCodeAgentProfilesResult {
-    let mut roots: Vec<(PathBuf, AgentProfileSource, Option<String>)> = vec![
-        (
-            input.storage_root.join("agents"),
-            AgentProfileSource::User,
-            None,
-        ),
-        (
-            input.working_directory.join(".zcode").join("agents"),
-            AgentProfileSource::Project,
-            None,
-        ),
-    ];
+    // Ruling R-ROOT-1 (project level): a project's agents are read from `.polybius/agents` and
+    // then `.zcode/agents` (not the latter in the home directory, ruling R-ROOT-2); a profile
+    // under the original's name whose name a profile under the polybius name already has is
+    // replaced by it (dropped below).
+    let project_roots = |directory: &Path| -> Vec<PathBuf> {
+        zc_shared::project_names::listed_directories(directory, &[AGENTS_DIR])
+    };
+    let mut roots: Vec<(PathBuf, AgentProfileSource, Option<String>)> = vec![(
+        input.storage_root.join(AGENTS_DIR),
+        AgentProfileSource::User,
+        None,
+    )];
+    roots.extend(
+        project_roots(input.working_directory)
+            .into_iter()
+            .map(|root| (root, AgentProfileSource::Project, None)),
+    );
     let working = resolve_path(input.working_directory);
     let mut added: Vec<PathBuf> = Vec::new();
     for directory in input
@@ -268,12 +276,14 @@ pub fn load_zcode_agent_profiles(
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        roots.push((
-            directory.join(".zcode").join("agents"),
-            AgentProfileSource::Project,
-            Some(namespace),
-        ));
+        roots.extend(
+            project_roots(&directory)
+                .into_iter()
+                .map(|root| (root, AgentProfileSource::Project, Some(namespace.clone()))),
+        );
     }
+    // (root, profile name) of every profile loaded, for the replacement rule.
+    let mut loaded: Vec<(PathBuf, String)> = Vec::new();
     let state = read_agent_state(input.storage_root);
     let mut diagnostics = Vec::new();
     let mut profiles = Vec::new();
@@ -310,6 +320,15 @@ pub fn load_zcode_agent_profiles(
                 if let Some(namespace) = &namespace {
                     profile.name = format!("{namespace}/{}", profile.name);
                 }
+                let ported_root = zc_shared::project_names::port_path(&root);
+                if ported_root != root
+                    && loaded
+                        .iter()
+                        .any(|(from, name)| *from == ported_root && *name == profile.name)
+                {
+                    continue;
+                }
+                loaded.push((root.clone(), profile.name.clone()));
                 profiles.push(profile);
             }
         }
@@ -485,10 +504,10 @@ mod tests {
     }
 
     /// The files of lanes/t3/profile_probe.ts under `base` (a scratch directory): `home` holds
-    /// the storage root `.zcodium`, `project` the working directory, `extra-dir` an added one.
+    /// the storage root `.polybius`, `project` the working directory, `extra-dir` an added one.
     fn write_probe_files(base: &Path) {
         let md = |front: &str, body: &str| format!("---\n{front}\n---\n{body}");
-        let user = base.join("home/.zcodium/agents");
+        let user = base.join("home/.polybius/agents");
         let project = base.join("project/.zcode/agents");
         let files: Vec<(PathBuf, String)> = vec![
             (user.join("u-reviewer.md"), md("name: reviewer\ndescription: Reviews code.\\nSecond line.\ntools: Read, Grep(*.rs) Glob, Bash, ExitPlanMode, Agent, Write\ndisallowedTools: Grep\nmodel: zai/glm-alt\nthoughtLevel: high\ncolor: green\nmaxTurns: 3\ninjectAgentsMd: false", "\nYou review code. MARK:reviewer\n\nSecond paragraph.\n\n")),
@@ -507,7 +526,7 @@ mod tests {
             (user.join("UPPER.MD"), md("name: upper\ndescription: Upper-case extension.", "MARK:upper")),
             (user.join("notes.txt"), md("name: txt\ndescription: Not markdown.", "x")),
             (user.join("sub/inner.md"), md("name: inner\ndescription: In a subdirectory.", "x")),
-            (base.join("home/.zcodium/cli/agents/clidir.md"), md("name: clidir\ndescription: Under cli/agents.", "x")),
+            (base.join("home/.polybius/cli/agents/clidir.md"), md("name: clidir\ndescription: Under cli/agents.", "x")),
             (base.join("home/.zcode/agents/homezcode.md"), md("name: homezcode\ndescription: Under ~/.zcode/agents.", "x")),
             (project.join("p-dup.md"), md("name: shared\ndescription: From the project.\npermissionMode: bypassPermissions\ntools: Bash", "MARK:sharedproject")),
             (project.join("p-gp.md"), md("name: general-purpose\ndescription: Project GP.", "MARK:projectgp")),
@@ -517,7 +536,7 @@ mod tests {
             (project.join("a-first.md"), md("name: twin\ndescription: Twin a.", "MARK:twina")),
             (project.join("b-second.md"), md("name: twin\ndescription: Twin b.", "MARK:twinb")),
             (base.join("extra-dir/.zcode/agents/x.md"), md("name: extra\ndescription: From an added directory.", "MARK:extra")),
-            (base.join("home/.zcodium/v2/agents-state.json"), r#"{"disabledAgentIds":["user:user:off-agent"],"builtInModelSelectionOverrides":{"Explore":{"providerId":"zai","modelId":"glm-alt"}}}"#.to_string()),
+            (base.join("home/.polybius/v2/agents-state.json"), r#"{"disabledAgentIds":["user:user:off-agent"],"builtInModelSelectionOverrides":{"Explore":{"providerId":"zai","modelId":"glm-alt"}}}"#.to_string()),
         ];
         for (path, content) in files {
             std::fs::create_dir_all(path.parent().expect("parent")).expect("scratch directory");
@@ -534,7 +553,7 @@ mod tests {
             .join("t3-profile-loader-scratch");
         write_probe_files(&base);
         let loaded = load_zcode_agent_profiles(LoadZCodeAgentProfilesInput {
-            storage_root: &base.join("home/.zcodium"),
+            storage_root: &base.join("home/.polybius"),
             working_directory: &base.join("project"),
             additional_directories: &[base.join("extra-dir"), base.join("project/./")],
         });
@@ -586,7 +605,7 @@ mod tests {
         };
         assert_eq!(
             profile("reviewer", "user"),
-            serde_json::json!({"name":"reviewer","description":"Reviews code.\nSecond line.","source":"user","systemPrompt":"You review code. MARK:reviewer\n\nSecond paragraph.","path":at("home/.zcodium/agents/u-reviewer.md"),"modelSelection":{"providerId":"zai","modelId":"glm-alt","options":{"reasoningLevel":"high"}},"color":"green","maxTurns":3,"tools":["Read","Grep","Glob","Bash","ExitPlanMode","Agent","Write"],"disallowedTools":["Grep"],"injectAgentsMd":false})
+            serde_json::json!({"name":"reviewer","description":"Reviews code.\nSecond line.","source":"user","systemPrompt":"You review code. MARK:reviewer\n\nSecond paragraph.","path":at("home/.polybius/agents/u-reviewer.md"),"modelSelection":{"providerId":"zai","modelId":"glm-alt","options":{"reasoningLevel":"high"}},"color":"green","maxTurns":3,"tools":["Read","Grep","Glob","Bash","ExitPlanMode","Agent","Write"],"disallowedTools":["Grep"],"injectAgentsMd":false})
         );
         assert_eq!(
             profile("shared", "project"),
@@ -594,7 +613,7 @@ mod tests {
         );
         assert_eq!(
             profile("planner", "user"),
-            serde_json::json!({"name":"planner","description":"Plans.","source":"user","systemPrompt":"MARK:planner","path":at("home/.zcodium/agents/u-planner.md"),"permissionMode":"plan","tools":["Bash","Read"]})
+            serde_json::json!({"name":"planner","description":"Plans.","source":"user","systemPrompt":"MARK:planner","path":at("home/.polybius/agents/u-planner.md"),"permissionMode":"plan","tools":["Bash","Read"]})
         );
         assert_eq!(
             profile("empty-tools", "project"),
@@ -614,7 +633,7 @@ mod tests {
         );
         assert_eq!(
             profile("memo", "user"),
-            serde_json::json!({"name":"memo","description":"Bad memory scope.","source":"user","systemPrompt":"MARK:memo","path":at("home/.zcodium/agents/u-badmem.md")})
+            serde_json::json!({"name":"memo","description":"Bad memory scope.","source":"user","systemPrompt":"MARK:memo","path":at("home/.polybius/agents/u-badmem.md")})
         );
         // `L.diagnostics`, in file order.
         let diagnostic = |code: &str, message: &str, file: &str| AgentProfileParseDiagnostic {
@@ -628,27 +647,27 @@ mod tests {
                 diagnostic(
                     "agent_invalid_mcp_servers",
                     "Agent frontmatter mcpServers must be a list of parent server names",
-                    "home/.zcodium/agents/u-badmcp.md"
+                    "home/.polybius/agents/u-badmcp.md"
                 ),
                 diagnostic(
                     "agent_invalid_memory_scope",
                     "Agent frontmatter memory must be user, project, or local",
-                    "home/.zcodium/agents/u-badmem.md"
+                    "home/.polybius/agents/u-badmem.md"
                 ),
                 diagnostic(
                     "agent_missing_frontmatter",
                     "Agent Markdown must include frontmatter",
-                    "home/.zcodium/agents/u-broken.md"
+                    "home/.polybius/agents/u-broken.md"
                 ),
                 diagnostic(
                     "agent_missing_required_frontmatter",
                     "Agent frontmatter must include description",
-                    "home/.zcodium/agents/u-nodesc.md"
+                    "home/.polybius/agents/u-nodesc.md"
                 ),
                 diagnostic(
                     "agent_missing_required_frontmatter",
                     "Agent frontmatter must include name",
-                    "home/.zcodium/agents/u-noname.md"
+                    "home/.polybius/agents/u-noname.md"
                 ),
             ]
         );

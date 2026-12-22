@@ -34,6 +34,28 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
+/// (lane t18 run 10) A session as `ChatSession::new` builds it, with its command output,
+/// temporary files and subagent output under this test binary's scratch directory instead of
+/// directories derived from HOME (`ChatSession::new_with_exec_options`).
+fn scratch_session(working_directory: &str) -> ChatSession {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("session-roots-agent-loop-{}", std::process::id()));
+    let made = |leaf: &str| {
+        let path = root.join(leaf);
+        fs::create_dir_all(&path).unwrap();
+        path.display().to_string()
+    };
+    let (output, temp) = (made("cli/exec"), made("cli/tmp"));
+    ChatSession::new_with_exec_options(working_directory, move || {
+        zc_adapters::exec::NodeExecutionAdapterOptions {
+            output_root_dir: Some(output.clone()),
+            bash_output_temp_dir: Some(temp.clone()),
+            cwd_capture_dir: Some(temp.clone()),
+            ..zc_adapters::exec::NodeExecutionAdapterOptions::default()
+        }
+    })
+}
+
 fn chunk(choice: Value, extra: Option<(&str, Value)>) -> String {
     let mut body = json!({
         "id": "chatcmpl-mock",
@@ -98,7 +120,7 @@ fn spec(
     tx: zc_rt::Sender<NetEvent>,
     cancel: CancelToken,
 ) -> TurnSpec {
-    let session = ChatSession::new(dir.to_str().unwrap());
+    let session = scratch_session(dir.to_str().unwrap());
     TurnSpec {
         turn: 1,
         endpoint: Endpoint::new("http://127.0.0.1:9/v1", None),
@@ -531,12 +553,12 @@ fn memory_turn(
 #[test]
 fn the_memory_recalls_an_earlier_session_and_keeps_its_trace() {
     let root = memory_root("recall");
-    let memory = Memory::start_at(&root, &root.join(".index").join("agents.xksm"));
+    let memory = Memory::start_at(&root, &root.join(".index").join(xksm::harness::STORE));
     assert!(memory.is_on(), "{:?}", memory.state());
     let dir = scratch("memory");
     fs::write(dir.join("notes.txt"), "the lattice rotation table\n").unwrap();
     let file = dir.join("notes.txt").display().to_string();
-    let session = ChatSession::new(dir.to_str().unwrap()).with_memory(memory.clone());
+    let session = scratch_session(dir.to_str().unwrap()).with_memory(memory.clone());
     let names = ChatTools::new(session.clone()).names();
     let memory_names = [
         "MemoryRecall",
@@ -569,7 +591,7 @@ fn the_memory_recalls_an_earlier_session_and_keeps_its_trace() {
     assert!(
         !first_requests[0]
             .to_string()
-            .contains("XKS-Memory (local store)")
+            .contains("xks-memory-reference")
     );
     memory.flush();
 
@@ -585,7 +607,11 @@ fn the_memory_recalls_an_earlier_session_and_keeps_its_trace() {
         .concat())],
     );
     let messages = requests[0]["messages"].as_array().unwrap();
-    let heading = &xksm::harness::RECALL_HEADER[..40];
+    // The title line of the block (the opening tag holds quotes, which a JSON body escapes).
+    let heading = &xksm::harness::RECALL_HEADER
+        .lines()
+        .nth(1)
+        .expect("a title line")[..40];
     let reminder = messages
         .iter()
         .find(|message| message.to_string().contains(heading))
@@ -756,7 +782,7 @@ mod notices {
             process_env: Some(env),
             ..NodeExecutionAdapterOptions::default()
         };
-        let mut session = ChatSession::new(workspace.to_str().unwrap());
+        let mut session = scratch_session(workspace.to_str().unwrap());
         session.exec = ports_with(move || options.clone());
         session.set_mode(CollaborationMode::Yolo);
         (dir, workspace, session)
@@ -1391,7 +1417,7 @@ mod notices {
             let workspace = dir.join("ws");
             fs::create_dir_all(&workspace).unwrap();
             let store = ScreenStore::open(dir.join("sessions.sqlite").to_str().unwrap()).unwrap();
-            let session = ChatSession::new(workspace.to_str().unwrap())
+            let session = scratch_session(workspace.to_str().unwrap())
                 .with_exec_options(exec_options(&dir))
                 .with_store(store.clone());
             session.set_mode(CollaborationMode::Yolo);
@@ -1755,7 +1781,7 @@ mod notices {
 
             // Reopened from the store: the same rows.
             let loaded = store.load(&session.session_id).unwrap();
-            let mut reopened = ChatSession::new(workspace.to_str().unwrap())
+            let mut reopened = scratch_session(workspace.to_str().unwrap())
                 .with_exec_options(exec_options(&dir))
                 .with_store(store.clone());
             let mut again = Conversation::new(Some("m".to_string()), None);
@@ -2201,7 +2227,7 @@ mod subagents {
                 process_env: Some(env),
                 ..NodeExecutionAdapterOptions::default()
             };
-            let mut session = ChatSession::new(dir.to_str().unwrap())
+            let mut session = scratch_session(dir.to_str().unwrap())
                 .with_exec_options(move || options.clone())
                 .with_agent_profiles(dir.join("storage"));
             session.agent_output_root = dir.join("agents").display().to_string();
@@ -2811,7 +2837,7 @@ mod subagents {
                 process_env: Some(env),
                 ..NodeExecutionAdapterOptions::default()
             };
-            let mut session = ChatSession::new(workspace.to_str().unwrap())
+            let mut session = scratch_session(workspace.to_str().unwrap())
                 .with_exec_options(move || options.clone());
             session.agent_output_root = dir.join("agents").display().to_string();
             session.set_mode(mode);
@@ -5496,7 +5522,7 @@ mod sessions {
     }
 
     fn saved_session(dir: &Path, store: &ScreenStore) -> ChatSession {
-        ChatSession::new(dir.to_str().unwrap()).with_store(store.clone())
+        scratch_session(dir.to_str().unwrap()).with_store(store.clone())
     }
 
     fn answer_step(text: &str) -> Canned {
@@ -5741,7 +5767,7 @@ mod sessions {
             SAVED_SESSION_NOT_READABLE
         );
         // An unsaved session is not found by the same call.
-        let unsaved = ChatSession::new(dir.to_str().unwrap());
+        let unsaved = scratch_session(dir.to_str().unwrap());
         let mut chat = Conversation::new(Some("m".to_string()), None);
         let (_, fetch) = turn(&mut chat, &unsaved, "What did we plan?", steps(&unsaved));
         assert_ne!(
@@ -6099,7 +6125,7 @@ mod sessions {
         assert_eq!(chat.items[0], Item::User(PROMPT.to_string()));
         assert_eq!(chat.todos.len(), 1);
         // A run that saves nothing has nothing to resume.
-        let mut unsaved = ChatSession::new(dir.to_str().unwrap());
+        let mut unsaved = scratch_session(dir.to_str().unwrap());
         let mut other = Conversation::new(Some("m".to_string()), None);
         assert!(session_command(
             "/resume",
@@ -6288,7 +6314,7 @@ mod sessions {
         use polybius::chat_store::ToolPermissionStep;
         use zc_core::tool::types::ExecutableToolCall;
         let dir = scratch("session-permission");
-        let session = ChatSession::new(dir.to_str().unwrap());
+        let session = scratch_session(dir.to_str().unwrap());
         session.set_mode(CollaborationMode::Build);
         let tools = ChatTools::new(session.clone());
         let write = ExecutableToolCall {
@@ -6592,7 +6618,7 @@ mod sessions {
             ]
         );
         // Saving off: nothing is admitted, the queue works as before.
-        let unsaved = ChatSession::new(dir.to_str().unwrap());
+        let unsaved = scratch_session(dir.to_str().unwrap());
         let (mut texts, mut tickets) = (Vec::new(), Vec::new());
         queue_prompt(&unsaved, &mut texts, &mut tickets, "x");
         assert_eq!(tickets, [None]);
@@ -6656,7 +6682,7 @@ mod sessions {
         yolo.remember_project_mode();
         assert_eq!(stored(), [json!({"mode": "guarded"})]);
         // Saving off: build.
-        let unsaved = ChatSession::new(dir.to_str().unwrap());
+        let unsaved = scratch_session(dir.to_str().unwrap());
         apply_start_mode(&unsaved, &parse_args(&[], none).unwrap());
         assert_eq!(unsaved.tui_mode(), CollaborationMode::Build);
         let _ = fs::remove_dir_all(&dir);
@@ -6994,7 +7020,7 @@ mod sessions {
         #[test]
         fn without_saving_there_is_no_rewind_and_no_fork_and_message_rewinds_are_named() {
             let dir = workspace("unsaved");
-            let mut session = ChatSession::new(dir.to_str().unwrap());
+            let mut session = scratch_session(dir.to_str().unwrap());
             let mut chat = Conversation::new(Some("m".to_string()), None);
             for line in ["/rewind", "/rewind latest", "/fork", "/fork latest"] {
                 assert_eq!(
@@ -7748,7 +7774,7 @@ mod sessions {
                 ("Session not found: sess_none".to_string(), true)
             );
             // A run that saves nothing opens no menu: the screen's text, as before.
-            let mut unsaved = ChatSession::new(dir.to_str().unwrap());
+            let mut unsaved = scratch_session(dir.to_str().unwrap());
             let mut other = Conversation::new(Some("m".to_string()), None);
             assert!(resume_menu_command("/resume", "", &mut other, &unsaved).is_none());
             assert!(session_command(
@@ -7789,6 +7815,7 @@ mod sessions {
                 skills: None,
                 agent_storage_root: None,
                 mcp: None,
+                session_root: Some(work.with_file_name("session-root")),
             };
             let (tx, _rx) = mailbox();
             let start = StartStore {
@@ -7956,7 +7983,7 @@ mod compaction {
 
     /// A session on a 204,800 server with the `--context-window` option `window`.
     fn session_in(dir: &Path, window: Option<u64>) -> ChatSession {
-        let session = ChatSession::new(dir.to_str().unwrap());
+        let session = scratch_session(dir.to_str().unwrap());
         session.set_server_context_window(Some(204_800));
         session.set_context_window_option(window);
         session
@@ -8584,7 +8611,7 @@ mod compaction {
     #[test]
     fn a_failed_compact_command_draws_its_separator_row_and_ctrl_r_sends_it_again() {
         let dir = scratch("compact-command");
-        let session = ChatSession::new(dir.to_str().unwrap());
+        let session = scratch_session(dir.to_str().unwrap());
         let mut chat = Conversation::new(Some("m".to_string()), None);
         assert_eq!(begin_compact_command("/compactx", &mut chat, &[]), None);
         assert_eq!(begin_compact_command("hello", &mut chat, &[]), None);
@@ -8727,9 +8754,8 @@ mod compaction {
     }
 
     /// R27, off: a full context before a prompt's first request sends nothing; the prompt
-    /// leaves the conversation for the input box, the guard's line is an error row, the saved
-    /// session records the turn as failed with that line; `/compact` works as always and the
-    /// user goes on after it.
+    /// leaves the conversation for the input box, the guard's line is an error row, nothing of
+    /// it is saved; `/compact` works as always and the user goes on after it.
     #[test]
     fn the_guard_hands_the_prompt_back_and_compact_still_works() {
         let dir = scratch("guard-first-request");
@@ -8777,11 +8803,13 @@ mod compaction {
             chat.items.last()
         );
         assert!(!chat.is_streaming());
+        // Run 16: nothing of the refused prompt is stored, as the original stores nothing of a
+        // prompt a hook refuses (lanes/t18/refused_prompt_probe.out, `HOOK REFUSED`).
         let loaded = store.load(&session.session_id).unwrap();
-        let last_error = loaded.items.iter().rev().find_map(|item| match item {
-            RestoredItem::Reply(reply) => Some(reply.error.clone()),
-            _ => None,
-        });
+        assert!(loaded.items.iter().all(|item| match item {
+            RestoredItem::Reply(reply) => reply.error.is_none(),
+            _ => true,
+        }));
         let prompts: Vec<&str> = loaded
             .items
             .iter()
@@ -8790,8 +8818,7 @@ mod compaction {
                 _ => None,
             })
             .collect();
-        assert_eq!(prompts, ["one", "Read a.txt", "next"]);
-        assert_eq!(last_error, Some(Some(text.clone())));
+        assert_eq!(prompts, ["one", "Read a.txt"]);
 
         // `/compact` compacts as always; the prompt sent again is answered from the summary.
         let (end, _) = command(&mut chat, &session, fetch.clone(), "/compact");
@@ -8875,7 +8902,7 @@ mod compaction {
             llama_cpp: true,
             context_window: Some(204_800),
         }])));
-        let session = ChatSession::new(dir.to_str().unwrap());
+        let session = scratch_session(dir.to_str().unwrap());
         apply_start_auto_compact(&mut chat, &session, &parse_args(&[], none).unwrap());
         assert_eq!(session.auto_compact(), AUTO_COMPACT_DEFAULT);
         apply_start_auto_compact(&mut chat, &session, &options);
@@ -9032,7 +9059,7 @@ mod compaction {
         let plain = parse_args(&[], none).unwrap();
         let start = |dir: &Path, options: &polybius::chat::ChatOptions| {
             let store = ScreenStore::open(&db).unwrap();
-            let session = ChatSession::new(dir.to_str().unwrap()).with_store(store);
+            let session = scratch_session(dir.to_str().unwrap()).with_store(store);
             let mut chat = on_204800();
             apply_start_auto_compact(&mut chat, &session, options);
             (session, chat)
@@ -9066,7 +9093,7 @@ mod compaction {
         assert_eq!(elsewhere.auto_compact(), AUTO_COMPACT_DEFAULT);
 
         // Saving off: the command's setting lasts for the run, nothing is stored.
-        let session = ChatSession::new(unsaved.to_str().unwrap());
+        let session = scratch_session(unsaved.to_str().unwrap());
         let mut chat = on_204800();
         apply_start_auto_compact(&mut chat, &session, &plain);
         assert_eq!(
@@ -9142,8 +9169,11 @@ mod configured_start {
             working_directory: work.to_str().unwrap().to_string(),
             start_memory: Box::new(|| Memory::off("test")),
             skills: None,
-            agent_storage_root: Some(home.join(".zcodium")),
+            agent_storage_root: Some(home.join(".polybius")),
             mcp: Some(env.into_iter().collect()),
+            // Lane t18 run 11 item 5: the session's command, temporary and subagent output
+            // under the scratch machine, not the test's HOME.
+            session_root: Some(work.with_file_name("session-root")),
         };
         let (tx, rx) = mailbox();
         let opened = open_screen(options, inputs, StartStore::default(), &tx);
@@ -9325,7 +9355,9 @@ mod configured_start {
                         Endpoint::new(DEFAULT_BASE_URL, None).base_url
                     ),
                     false,
-                    (44_590, 0x5060_4e9b_e0eb_7ae5_u64),
+                    // Lane t18 run 11 (R-ROOT-4): +29 bytes, the Agent tool's definition line
+                    // names `.polybius/agents/*.md` first.
+                    (44_619, 0xdc2a_168e_60ee_1967_u64),
                     0xe13e_7af1_a36e_2091_u64,
                     "m1",
                     true,
@@ -9333,7 +9365,7 @@ mod configured_start {
                 "override" => (
                     "http://127.0.0.1:9/v1/chat/completions".to_string(),
                     false,
-                    (44_542, 0x3df9_007a_5f4c_baae),
+                    (44_571, 0x4607_fab1_fcfa_1856),
                     0xf2ef_29c5_0bad_da02,
                     "m2",
                     false,
@@ -9341,7 +9373,7 @@ mod configured_start {
                 _ => (
                     "http://127.0.0.1:7/v1/chat/completions".to_string(),
                     true,
-                    (48_143, 0x3d0b_fbeb_d8ba_a7c0),
+                    (48_172, 0x4609_6ec2_9732_1b60),
                     0xb0eb_743e_5a08_f02b,
                     "m1",
                     true,
@@ -9385,7 +9417,7 @@ mod configured_start {
         }
     }
 
-    const USER_FILE: &str = ".zcodium/cli/config.json";
+    const USER_FILE: &str = ".polybius/cli/config.json";
 
     /// The scratch machine with the user file `text`.
     fn configured(name: &str, text: &str) -> (PathBuf, PathBuf) {
@@ -9637,6 +9669,7 @@ mod configured_start {
                 skills: None,
                 agent_storage_root: None,
                 mcp: None,
+                session_root: Some(work.with_file_name("session-root")),
             };
             let start = StartStore {
                 store: Some(polybius::chat_store::ScreenStore::open(db.to_str().unwrap()).unwrap()),
@@ -9684,6 +9717,7 @@ mod configured_start {
                 skills: None,
                 agent_storage_root: None,
                 mcp: None,
+                session_root: Some(work.with_file_name("session-root")),
             };
             let (tx, _rx) = mailbox();
             open_screen(options, inputs, StartStore::default(), &tx)
@@ -9722,7 +9756,7 @@ mod configured_start {
     // ---- BRIEF-21 part 2: R-CFG-8 to R-CFG-11 ----
 
     use polybius::chat::{
-        detect_locale, endpoint_network, instruction_files, locale_command, session_features,
+        context_env, detect_locale, endpoint_network, locale_command, session_features,
     };
     use polybius::chat_client::EndpointNetwork;
     use polybius::chat_session::SessionFeatures;
@@ -9757,8 +9791,9 @@ mod configured_start {
             working_directory: work.to_str().unwrap().to_string(),
             start_memory: Box::new(|| Memory::off("test")),
             skills: Some(Arc::new(skills)),
-            agent_storage_root: Some(home.join(".zcodium")),
+            agent_storage_root: Some(home.join(".polybius")),
             mcp: None,
+            session_root: Some(work.with_file_name("session-root")),
         };
         let (tx, rx) = mailbox();
         let opened = open_screen(options, inputs, StartStore::default(), &tx);
@@ -9888,22 +9923,22 @@ mod configured_start {
     }
 
     /// R-CFG-11, pinned by `lanes/t3/config_screen_probe.ts` part I (the original's context
-    /// source adapter): after the screen's home file, `~/.zcodium/AGENTS.md` (user default
+    /// source adapter): after the screen's home file, `~/.polybius/AGENTS.md` (user default
     /// instructions) and the nearest `AGENTS.md` up to the project root (workspace
     /// instructions), in the turn's instruction message; a blank file is left out of the text.
     #[test]
     fn the_original_instruction_files_follow_the_home_file() {
         let (home, work) = machine("instructions-both");
         fs::write(home.join("CLAUDE.md"), "Home file.\n").unwrap();
-        fs::create_dir_all(home.join(".zcodium")).unwrap();
-        fs::write(home.join(".zcodium/AGENTS.md"), "User default.\n").unwrap();
+        fs::create_dir_all(home.join(".polybius")).unwrap();
+        fs::write(home.join(".polybius/AGENTS.md"), "User default.\n").unwrap();
         fs::write(work.join("AGENTS.md"), "Project rules.\n").unwrap();
         let (mut opened, _rx, tx) = open(&home, &work, &["--model", "m1"], &[]);
         let request = first_request(&mut opened, &tx, None);
         let (_, texts) = request_shape(&request);
         let (home_dir, work_dir) = (home.display(), work.display());
         let expected = format!(
-            "{AGENTS_MD_HEAD}Contents of {home_dir}/CLAUDE.md (user default instructions):\n\nHome file.\n\nContents of {home_dir}/.zcodium/AGENTS.md (user default instructions):\n\nUser default.\n\nContents of {work_dir}/AGENTS.md (workspace instructions):\n\nProject rules."
+            "{AGENTS_MD_HEAD}Contents of {home_dir}/CLAUDE.md (user default instructions):\n\nHome file.\n\nContents of {home_dir}/.polybius/AGENTS.md (user default instructions):\n\nUser default.\n\nContents of {work_dir}/AGENTS.md (workspace instructions):\n\nProject rules."
         );
         assert!(
             texts.iter().any(|text| text.contains(&expected)),
@@ -9913,8 +9948,8 @@ mod configured_start {
 
         // `blank`: a blank user file is read but not shown.
         let (home, work) = machine("instructions-blank");
-        fs::create_dir_all(home.join(".zcodium")).unwrap();
-        fs::write(home.join(".zcodium/AGENTS.md"), " \n\t\n").unwrap();
+        fs::create_dir_all(home.join(".polybius")).unwrap();
+        fs::write(home.join(".polybius/AGENTS.md"), " \n\t\n").unwrap();
         fs::write(work.join("AGENTS.md"), "Kept.\n").unwrap();
         let (mut opened, _rx, tx) = open(&home, &work, &["--model", "m1"], &[]);
         let request = first_request(&mut opened, &tx, None);
@@ -9927,7 +9962,11 @@ mod configured_start {
             texts.iter().any(|text| text.contains(&expected)),
             "{texts:#?}"
         );
-        assert!(!texts.iter().any(|text| text.contains(".zcodium/AGENTS.md")));
+        assert!(
+            !texts
+                .iter()
+                .any(|text| text.contains(".polybius/AGENTS.md"))
+        );
         opened.session.shut_down();
     }
 
@@ -9955,8 +9994,8 @@ mod configured_start {
         // 15 characters, as read).
         let (home, work) = machine("sidebar-three");
         fs::write(home.join("CLAUDE.md"), "Home file.\n").unwrap();
-        fs::create_dir_all(home.join(".zcodium")).unwrap();
-        fs::write(home.join(".zcodium/AGENTS.md"), "User default.\n").unwrap();
+        fs::create_dir_all(home.join(".polybius")).unwrap();
+        fs::write(home.join(".polybius/AGENTS.md"), "User default.\n").unwrap();
         fs::write(work.join("AGENTS.md"), "Project rules.\n").unwrap();
         let (mut opened, _rx, _tx) = open(&home, &work, &["--model", "m1"], &[]);
         assert_eq!(
@@ -9966,7 +10005,7 @@ mod configured_start {
                 .iter()
                 .map(|file| (file.label.as_str(), file.chars))
                 .collect::<Vec<_>>(),
-            vec![("~/.zcodium/AGENTS.md", 14), ("AGENTS.md", 15)]
+            vec![("~/.polybius/AGENTS.md", 14), ("AGENTS.md", 15)]
         );
         assert_eq!(
             sidebar_value(&mut opened, "instructions"),
@@ -9987,8 +10026,8 @@ mod configured_start {
 
         // A blank user file is not sent and not named; no home file.
         let (home, work) = machine("sidebar-blank");
-        fs::create_dir_all(home.join(".zcodium")).unwrap();
-        fs::write(home.join(".zcodium/AGENTS.md"), " \n\t\n").unwrap();
+        fs::create_dir_all(home.join(".polybius")).unwrap();
+        fs::write(home.join(".polybius/AGENTS.md"), " \n\t\n").unwrap();
         fs::write(work.join("AGENTS.md"), "Kept.\n").unwrap();
         let (mut opened, _rx, _tx) = open(&home, &work, &["--model", "m1"], &[]);
         assert_eq!(
@@ -10098,9 +10137,9 @@ mod configured_start {
             .to_string()
     }
 
-    /// The profiles of `lanes/t3/subagent_provider_probe.ts` under `home/.zcodium/agents`.
+    /// The profiles of `lanes/t3/subagent_provider_probe.ts` under `home/.polybius/agents`.
     fn provider_profiles(home: &Path) {
-        let dir = home.join(".zcodium/agents");
+        let dir = home.join(".polybius/agents");
         fs::create_dir_all(&dir).unwrap();
         for (name, front) in [
             ("on-local", "\nmodel: local/m1\nthoughtLevel: disabled"),
@@ -10277,7 +10316,7 @@ mod configured_start {
     }
 
     /// R-CFG-12: the agent profiles' storage root is the configuration's `storage.dir`
-    /// (`resolvePath(config.storage.dir)`, R-PROF-1 d): `~/.zcodium` without files and
+    /// (`resolvePath(config.storage.dir)`, R-PROF-1 d): `~/.polybius` without files and
     /// variables, a user file's `storage.dir`, `ZCODE_STORAGE_DIR` (lane t4's pinned layers).
     #[test]
     fn the_profiles_storage_root_is_the_configurations_storage_dir() {
@@ -10293,7 +10332,7 @@ mod configured_start {
         let (home, work) = machine("storage-root");
         assert_eq!(
             polybius::chat::agent_storage_root(&load(&home, &work, Vec::new())),
-            Some(home.join(".zcodium"))
+            Some(home.join(".polybius"))
         );
         let store = home.parent().unwrap().join("store");
         let (home, work) = configured(
@@ -10337,7 +10376,7 @@ mod configured_start {
         let (mut opened, _rx, tx) = open(&home, &work, &[], &[]);
         assert_eq!(files_under(&home), [USER_FILE], "nothing written at start");
         assert_eq!(opened.ui.selection.as_deref(), Some("local/m1 (enabled)"));
-        let personal = home.join(".zcodium/v2/provider_config.json");
+        let personal = home.join(".polybius/v2/provider_config.json");
         let list = "Current model: local/m1.\nAvailable models:\n- local/m1 (m1; local)\nUse /model <provider/model> to select a model, then /effort <level> to change reasoning effort.";
         let efforts = "Current reasoning effort: enabled.\nAvailable reasoning efforts:\n- disabled\n- enabled (current)\nUse /effort <level>, /variant <level>, or /effort list.";
         // (command, argument, answer, saved level and file bytes after it)
@@ -10481,7 +10520,7 @@ mod configured_start {
         );
         assert_eq!(opened.chat.server_context_window(), Some(65536));
         let saved: Value = serde_json::from_str(
-            &fs::read_to_string(home.join(".zcodium/v2/provider_config.json")).unwrap(),
+            &fs::read_to_string(home.join(".polybius/v2/provider_config.json")).unwrap(),
         )
         .unwrap();
         assert_eq!(
@@ -10495,7 +10534,7 @@ mod configured_start {
         // A personal file that does not parse: the switch stands, the save warns, the file stays.
         let (home, work) = configured("model-command-broken", LLAMA);
         let (mut opened, _rx, _tx) = open(&home, &work, &[], &[]);
-        let personal = home.join(".zcodium/v2/provider_config.json");
+        let personal = home.join(".polybius/v2/provider_config.json");
         fs::create_dir_all(personal.parent().unwrap()).unwrap();
         fs::write(&personal, "{bad json\n").unwrap();
         let warning = "\nWarning: The current selection is active, but could not be saved as the default for new sessions: JSON Parse error: Expected '}'";
@@ -10954,6 +10993,7 @@ mod configured_start {
             skills: None,
             agent_storage_root: None,
             mcp: None,
+            session_root: Some(work.with_file_name("session-root")),
         };
         let (tx, _rx) = mailbox();
         let opened = open_screen(options, inputs, StartStore::default(), &tx);
@@ -10984,7 +11024,7 @@ mod configured_start {
             (
                 "both",
                 &[
-                    ("home/.zcodium/AGENTS.md", "User default.\n"),
+                    ("home/.polybius/AGENTS.md", "User default.\n"),
                     ("work/AGENTS.md", "Project rules.\n"),
                 ],
                 "work/sub",
@@ -10999,7 +11039,7 @@ mod configured_start {
             ),
             (
                 "user-only",
-                &[("home/.zcodium/AGENTS.md", "  Only the user.  \n")],
+                &[("home/.polybius/AGENTS.md", "  Only the user.  \n")],
                 "work",
             ),
             (
@@ -11010,7 +11050,7 @@ mod configured_start {
             (
                 "blank",
                 &[
-                    ("home/.zcodium/AGENTS.md", " \n\t\n"),
+                    ("home/.polybius/AGENTS.md", " \n\t\n"),
                     ("work/AGENTS.md", "Kept.\n"),
                 ],
                 "work",
@@ -11018,7 +11058,7 @@ mod configured_start {
             (
                 "claude-md",
                 &[
-                    ("home/.zcodium/CLAUDE.md", "No.\n"),
+                    ("home/.polybius/CLAUDE.md", "No.\n"),
                     ("work/CLAUDE.md", "No.\n"),
                 ],
                 "work",
@@ -11041,7 +11081,12 @@ mod configured_start {
             }
             fs::create_dir_all(dir.join(cwd)).unwrap();
             let config = config_at(&home, &work);
-            let found = instruction_files(&config, dir.join(cwd).to_str().unwrap());
+            let found = polybius::chat_session::context_sources(
+                dir.join(cwd).to_str().unwrap(),
+                &context_env(&config),
+                true,
+            )
+            .user_instructions;
             let d = dir.display().to_string();
             let line = match found {
                 None => format!("{case} null"),
@@ -11074,11 +11119,11 @@ mod configured_start {
         assert_eq!(
             printed,
             [
-                "both <D>/work/AGENTS.md 29 29 false 31 [User <D>/home/.zcodium/AGENTS.md 14 14 false, Workspace <D>/work/AGENTS.md 15 15 false]",
+                "both <D>/work/AGENTS.md 29 29 false 31 [User <D>/home/.polybius/AGENTS.md 14 14 false, Workspace <D>/work/AGENTS.md 15 15 false]",
                 "nearest <D>/work/sub/AGENTS.md 7 7 false 7 [Workspace <D>/work/sub/AGENTS.md 7 7 false]",
-                "user-only <D>/home/.zcodium/AGENTS.md 19 19 false 19 [User <D>/home/.zcodium/AGENTS.md 19 19 false]",
+                "user-only <D>/home/.polybius/AGENTS.md 19 19 false 19 [User <D>/home/.polybius/AGENTS.md 19 19 false]",
                 "above-root null",
-                "blank <D>/work/AGENTS.md 10 10 false 12 [User <D>/home/.zcodium/AGENTS.md 4 4 false, Workspace <D>/work/AGENTS.md 6 6 false]",
+                "blank <D>/work/AGENTS.md 10 10 false 12 [User <D>/home/.polybius/AGENTS.md 4 4 false, Workspace <D>/work/AGENTS.md 6 6 false]",
                 "claude-md null",
                 "truncated <D>/work/AGENTS.md 102400 102404 true 102400 [Workspace <D>/work/AGENTS.md 102400 102404 true]",
                 "dir-named-agents null",

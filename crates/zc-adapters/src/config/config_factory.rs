@@ -1,7 +1,7 @@
 //! Port of `apps/zcode-cli/packages/adapters/src/config/config-factory.ts`: loads and merges every
 //! configuration source.
 //!
-//! Priority, lowest to highest: the defaults, the user file (`~/.zcodium/cli/config.json`), the
+//! Priority, lowest to highest: the defaults, the user file (`~/.polybius/cli/config.json`), the
 //! project files (from the nearest `.git` down to the working directory, then an explicit
 //! file), the `ZCODE_*` environment, the command line overrides. The merge keeps the original's
 //! object-replacement quirk (see `config_merger.rs`); MCP servers merge by name with the user
@@ -12,7 +12,7 @@
 //!   original reads `process.env` and `homedir()` when they are not given), so that nothing of
 //!   the process leaks into a test.
 //! - Diagnostics are logged only through a logger factory the caller passes. The original's
-//!   default is its JSONL file logger under `~/.zcodium/cli/log`; this port never writes one of
+//!   default is its JSONL file logger under `~/.polybius/cli/log`; this port never writes one of
 //!   the original's files at load, so without a factory nothing is logged (the screen shows the
 //!   diagnostics as notices instead, the coordinator's answer 8).
 //! - The result also carries [`ConfigResult::config_json`], the effective configuration as the
@@ -57,7 +57,7 @@ use crate::skills::roots;
 /// The options of [`create_config`].
 #[derive(Clone, Default)]
 pub struct ConfigFactoryOptions {
-    /// The user configuration file (default: `<home>/.zcodium/cli/config.json`).
+    /// The user configuration file (default: `<home>/.polybius/cli/config.json`).
     pub user_config_path: Option<String>,
     /// An explicit project configuration file.
     pub project_config_path: Option<String>,
@@ -1557,7 +1557,7 @@ mod tests {
     }
 
     /// One case of section K of `lanes/t4/config_sources_probe.ts`: the files of a case
-    /// directory (`home/.zcodium/cli/config.json` is the user file), the variables, the command
+    /// directory (`home/.polybius/cli/config.json` is the user file), the variables, the command
     /// line patch, the working directory and the key paths asked.
     struct SourceCase {
         name: &'static str,
@@ -1707,7 +1707,7 @@ mod tests {
         for case in source_cases() {
             let dir = format!("{root}/K/{}", case.name);
             std::fs::create_dir_all(format!("{dir}/repo/.git")).expect("the case .git");
-            let user_path = format!("{dir}/home/.zcodium/cli/config.json");
+            let user_path = format!("{dir}/home/.polybius/cli/config.json");
             if let Some(user) = &case.user {
                 write_json(&user_path, user);
             }
@@ -1792,7 +1792,7 @@ K.user-invalid.modelStream.idleTimeoutMs	{"value":600000,"sources":["default"]}
 K.ui-object-replaced.ui.locale	{"value":"en-US","sources":["default"]}
 K.ui-object-replaced.ui.theme	{"value":"light","sources":["project:repo/zcode.json"]}
 K.env-storage.storage.dir	{"value":"/x","sources":["env"]}
-K.env-storage.storage.sessionDbPath	{"value":"~/.zcodium/cli/db/db.sqlite","sources":["default"]}
+K.env-storage.storage.sessionDbPath	{"value":"~/.polybius/cli/db/db.sqlite","sources":["default"]}
 K.cli-permission.permission.mode	{"value":"plan","sources":["cli"]}
 K.cli-permission.permission.allowedTools	{"value":[],"sources":["default"]}
 K.features.features.mcp	{"value":true,"sources":["project:repo/zcode.json"]}
@@ -1807,7 +1807,7 @@ K.env-concurrency.toolConcurrency.maxConcurrency	{"value":4,"sources":["env"]}
 "##;
 
     /// The probe's printout (`<BOM>` stands for U+FEFF).
-    const EXPECTED: &str = r##"defaults	{"modelStream":{"idleTimeoutMs":600000},"permission":{"mode":"build","allowedTools":[],"disallowedTools":[],"autoApproveHighRisk":false,"allowMediumRiskInAuto":false},"storage":{"dir":"~/.zcodium","sessionDbPath":"~/.zcodium/cli/db/db.sqlite"},"network":{"timeout":180000},"features":{"compact":true,"rewind":true,"subagent":true,"memory":true,"skill":true,"mcp":true},"memory":{"use":true},"mcp":{"servers":{}},"plugins":{"dirs":[],"enabled":true,"enabledPlugins":{},"extraKnownMarketplaces":{},"options":{},"suppressedBuiltins":[]},"skills":{"enabled":true,"includeInstructions":true,"metadataBudget":20000,"roots":[]},"skillOverrides":{},"commandOverrides":{},"logging":{"level":"info","format":"text"},"toolConcurrency":{"maxConcurrency":10},"modelAnomalyGuard":{"maxBudgetWarningsPerTurn":3,"repeatedToolCallWarningThreshold":3},"hooks":{"enabled":false,"events":{},"maxOutputBytes":32768,"timeoutMs":60000},"ui":{"locale":"en-US","theme":"auto"}}
+    const EXPECTED: &str = r##"defaults	{"modelStream":{"idleTimeoutMs":600000},"permission":{"mode":"build","allowedTools":[],"disallowedTools":[],"autoApproveHighRisk":false,"allowMediumRiskInAuto":false},"storage":{"dir":"~/.polybius","sessionDbPath":"~/.polybius/cli/db/db.sqlite"},"network":{"timeout":180000},"features":{"compact":true,"rewind":true,"subagent":true,"memory":true,"skill":true,"mcp":true},"memory":{"use":true},"mcp":{"servers":{}},"plugins":{"dirs":[],"enabled":true,"enabledPlugins":{},"extraKnownMarketplaces":{},"options":{},"suppressedBuiltins":[]},"skills":{"enabled":true,"includeInstructions":true,"metadataBudget":20000,"roots":[]},"skillOverrides":{},"commandOverrides":{},"logging":{"level":"info","format":"text"},"toolConcurrency":{"maxConcurrency":10},"modelAnomalyGuard":{"maxBudgetWarningsPerTurn":3,"repeatedToolCallWarningThreshold":3},"hooks":{"enabled":false,"events":{},"maxOutputBytes":32768,"timeoutMs":60000},"ui":{"locale":"en-US","theme":"auto"}}
 everykey-user.config	["modelStream.idleTimeoutMs=1234","permission.mode=\"plan\"","permission.allowedTools=[\"Read\"]","permission.disallowedTools=[\"Bash\"]","permission.autoApproveHighRisk=true","permission.allowMediumRiskInAuto=true","storage.dir=\"/s/dir\"","storage.sessionDbPath=\"/s/db.sqlite\"","network.httpProxy=\"http://127.0.0.1:3128\"","network.noProxy=\"localhost\"","network.caCertFile=\"/s/ca.pem\"","network.timeout=5000","features.compact=false","features.rewind=false","features.subagent=false","features.memory=false","features.skill=false","features.mcp=false","memory.use=false","mcp.servers.one={\"type\":\"stdio\",\"command\":\"echo\",\"args\":[\"x\"]}","plugins.dirs=[\"/p1\"]","plugins.enabled=false","plugins.enabledPlugins.a@m=true","plugins.extraKnownMarketplaces.m={\"source\":{\"source\":\"directory\",\"path\":\"/m\"}}","plugins.options.a@m={\"k\":1}","plugins.suppressedBuiltins=[\"b@m\"]","skills.enabled=false","skills.includeInstructions=false","skills.metadataBudget=999","skills.roots=[\"/r\"]","skillOverrides./abs/SKILL.md={\"enable\":false}","commandOverrides./abs/cmd.md={\"enable\":false}","logging.level=\"debug\"","logging.format=\"json\"","toolConcurrency.maxConcurrency=3","modelAnomalyGuard.maxBudgetWarningsPerTurn=0","modelAnomalyGuard.repeatedToolCallWarningThreshold=2","modelAnomalyGuard.toolCallWarningThreshold=7","hooks.enabled=true","hooks.events.Stop=[{\"hooks\":[{\"type\":\"command\",\"command\":\"true\",\"source\":{\"kind\":\"user\",\"path\":\"<ROOT>/everykey...(1623)
 everykey-user.sources	{"userLoaded":true,"projectPaths":[],"env":false,"cli":false,"mcpSources":{"one":"user"}}
 everykey-project.config	["modelStream.idleTimeoutMs=1234","permission.mode=\"plan\"","permission.allowedTools=[\"Read\"]","permission.disallowedTools=[\"Bash\"]","permission.autoApproveHighRisk=true","permission.allowMediumRiskInAuto=true","storage.dir=\"/s/dir\"","storage.sessionDbPath=\"/s/db.sqlite\"","network.httpProxy=\"http://127.0.0.1:3128\"","network.noProxy=\"localhost\"","network.caCertFile=\"/s/ca.pem\"","network.timeout=5000","features.compact=false","features.rewind=false","features.subagent=false","features.memory=false","features.skill=false","features.mcp=false","memory.use=false","mcp.servers.one={\"type\":\"stdio\",\"command\":\"echo\",\"args\":[\"x\"],\"cwd\":\"<ROOT>/everykey-project/repo\"}","plugins.dirs=[\"/p1\"]","plugins.enabled=false","plugins.enabledPlugins.a@m=true","plugins.options.a@m={\"k\":1}","plugins.suppressedBuiltins=[\"b@m\"]","skills.enabled=false","skills.includeInstructions=false","skills.metadataBudget=999","skills.roots=[\"/r\"]","skillOverrides./abs/SKILL.md={\"enable\":false}","commandOverrides./abs/cmd.md={\"enable\":false}","logging.level=\"debug\"","logging.format=\"json\"","toolConcurrency.maxConcurrency=3","modelAnomalyGuard.maxBudgetWarningsPerTurn=0","modelAnomalyGuard.repeatedToolCallWarningThreshold=2","modelAnomalyGuard.toolCallWarningThreshold=7","ui.locale=\"zh-CN\"","ui.theme=\"dark\""]
@@ -1981,6 +1981,6 @@ user-mcp-cwd.config	["mcp.servers.rel={\"type\":\"stdio\",\"command\":\"c\",\"cw
 user-mcp-cwd.sources	{"userLoaded":true,"projectPaths":[],"env":false,"cli":false,"mcpSources":{"rel":"user"}}
 resolveWorkspaceStorageDir.project	/p/storage
 resolveWorkspaceStorageDir.env	/e/storage
-resolveWorkspaceStorageDir.none	~/.zcodium
+resolveWorkspaceStorageDir.none	~/.polybius
 "##;
 }

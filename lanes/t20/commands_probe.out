@@ -1,0 +1,31 @@
+root	{"path":"<root>/home/extra","scope":"project","source":"zcode","priority":10}
+root	{"path":"<root>/proj/pkg/rel/extra","scope":"project","source":"zcode","priority":20}
+root	{"path":"<root>/home/.zcodium/commands","scope":"user","source":"zcode","priority":30}
+root	{"path":"<root>/home/.agents/commands","scope":"user","source":"agents","priority":40}
+root	{"path":"<root>/proj/pkg/.zcode/commands","scope":"project","source":"zcode","priority":50}
+root	{"path":"<root>/proj/pkg/.agents/commands","scope":"project","source":"agents","priority":60}
+root	{"path":"<root>/proj/.zcode/commands","scope":"project","source":"zcode","priority":70}
+root	{"path":"<root>/proj/.agents/commands","scope":"project","source":"agents","priority":80}
+root	{"path":"<root>/other/.zcode/commands","scope":"project","source":"zcode","priority":90,"namespace":"other"}
+root	{"path":"<root>/other/.agents/commands","scope":"project","source":"agents","priority":100,"namespace":"other"}
+command	{"allowedTools":[],"description":"Agent only heading","disableNonInteractive":false,"frontmatterKeys":[],"name":"agent-only","path":"<root>/home/.agents/commands/agent-only.md","rootPath":"<root>/home/.agents/commands","scope":"user","skills":[],"source":"agents"}
+command	{"allowedTools":[],"description":"Deep command","disableNonInteractive":false,"frontmatterKeys":[],"name":"deep","path":"<root>/proj/pkg/.zcode/commands/deep.md","rootPath":"<root>/proj/pkg/.zcode/commands","scope":"project","skills":[],"source":"zcode"}
+command	{"allowedTools":[],"description":"Commit the work","disableNonInteractive":false,"frontmatterKeys":[],"name":"git:commit","path":"<root>/proj/.zcode/commands/git/commit.md","rootPath":"<root>/proj/.zcode/commands","scope":"project","skills":[],"source":"zcode"}
+command	{"allowedTools":["Read","Bash"],"argumentHint":"<name>","description":"Say hello","disableNonInteractive":true,"frontmatterKeys":["description","allowed-tools","model","argument-hint","disable-noninteractive","skills","color"],"model":"fast","name":"hello","path":"<root>/home/.zcodium/commands/hello.md","rootPath":"<root>/home/.zcodium/commands","scope":"user","skills":["a","b"],"source":"zcode"}
+command	{"allowedTools":[],"description":"x*1024","disableNonInteractive":false,"frontmatterKeys":[],"name":"long","path":"<root>/proj/pkg/.zcode/commands/long.md","rootPath":"<root>/proj/pkg/.zcode/commands","scope":"project","skills":[],"source":"zcode"}
+command	{"allowedTools":[],"description":"Other tool","disableNonInteractive":false,"frontmatterKeys":["description"],"name":"other/tool","path":"<root>/other/.zcode/commands/tool.md","rootPath":"<root>/other/.zcode/commands","scope":"project","skills":[],"source":"zcode"}
+command	{"allowedTools":[],"description":"quoted","disableNonInteractive":false,"frontmatterKeys":["description"],"name":"quoted","path":"<root>/proj/.agents/commands/quoted.md","rootPath":"<root>/proj/.agents/commands","scope":"project","skills":[],"source":"agents"}
+command	{"allowedTools":[],"description":"Linked through a directory link","disableNonInteractive":false,"frontmatterKeys":[],"name":"shared:linked","path":"<root>/proj/.agents/commands/shared/linked.md","rootPath":"<root>/proj/.agents/commands","scope":"project","skills":[],"source":"agents"}
+command	{"allowedTools":[],"description":"Upper case extension","disableNonInteractive":false,"frontmatterKeys":[],"name":"upper","path":"<root>/proj/.zcode/commands/UPPER.MD","rootPath":"<root>/proj/.zcode/commands","scope":"project","skills":[],"source":"zcode"}
+diagnostic	{"code":"custom_command_duplicate_name","severity":"warning","message":"Duplicate custom command ignored: hello","path":"<root>/home/.agents/commands/hello.md","commandName":"hello"}
+diagnostic	{"code":"custom_command_invalid_frontmatter","severity":"error","message":"Custom command must include a description or non-empty body: <root>/proj/.zcode/commands/blank.md","path":"<root>/proj/.zcode/commands/blank.md","commandName":"blank"}
+diagnostic	{"code":"custom_command_invalid_frontmatter","severity":"error","message":"Custom command must include a description or non-empty body: <root>/proj/.zcode/commands/empty.md","path":"<root>/proj/.zcode/commands/empty.md","commandName":"empty"}
+diagnostic	{"code":"custom_command_invalid_frontmatter","severity":"warning","message":"Invalid frontmatter line 10 in hello.md","path":"<root>/home/.zcodium/commands/hello.md"}
+diagnostic	{"code":"custom_command_invalid_name","severity":"error","message":"Invalid custom command name: bad name","path":"<root>/proj/.zcode/commands/Bad Name.md","commandName":"bad name"}
+diagnostic	{"code":"custom_command_unknown_frontmatter","severity":"warning","message":"Unknown custom command frontmatter key: color","path":"<root>/home/.zcodium/commands/hello.md","commandName":"hello"}
+total	10
+load	hello	{"name":"hello","bytesRead":207,"content":"Hello $ARGUMENTS","sizeBytes":207,"truncated":false}
+load	/GIT:COMMIT	{"name":"git:commit","bytesRead":10,"content":"## - Commi","sizeBytes":32,"truncated":true}
+load	agent-only	{"name":"agent-only","bytesRead":29,"content":"# Agent only heading\nbody","sizeBytes":29,"truncated":false}
+load	nope	error Custom command not found: nope
+load	other/tool	{"name":"other/tool","bytesRead":0,"content":"","sizeBytes":67,"truncated":true}
