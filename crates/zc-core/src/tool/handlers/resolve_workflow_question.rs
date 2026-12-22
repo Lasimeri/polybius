@@ -101,7 +101,10 @@ fn port_failure(error: PortError) -> ToolError {
             None::<CreateCoreErrorOptions>,
         )),
         PortError::Unsupported { method } => failed(&format!("{method} is not supported")),
-        PortError::Failed { message, .. } => failed(&message),
+        // The thrown Error itself (a foreign thrown value: type = its name; no stack).
+        PortError::Failed { name, message } => crate::tool::types::foreign_thrown_tool_error(
+            crate::runtime::types::RuntimeError::named(name, message),
+        ),
     }
 }
 
@@ -114,8 +117,7 @@ fn resolve_workflow_question_handler(
     input: &Value,
     context: &ToolExecutionContext,
 ) -> Result<Value, ToolError> {
-    let parsed = resolve_workflow_question_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&resolve_workflow_question_input_schema(), input)
         .map_err(|error| failed(&error.to_string()))?;
     let parsed: ResolveWorkflowQuestionInput =
         serde_json::from_value(parsed).map_err(|error| failed(&error.to_string()))?;
@@ -147,8 +149,7 @@ fn resolve_workflow_question_handler(
 
 /// `formatResolveWorkflowQuestionModelContent(output)`.
 pub fn format_resolve_workflow_question_model_content(output: &Value) -> String {
-    resolve_workflow_question_output_schema()
-        .parse(output)
+    zc_schema::zod3::parse(&resolve_workflow_question_output_schema(), output)
         .ok()
         .and_then(|parsed| serde_json::from_value::<ResolveWorkflowQuestionOutput>(parsed).ok())
         .map(|parsed| parsed.response)

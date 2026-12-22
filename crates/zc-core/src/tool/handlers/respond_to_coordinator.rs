@@ -76,8 +76,7 @@ pub fn respond_to_coordinator_handler(
     input: &Value,
     context: &ToolExecutionContext,
 ) -> Result<Value, ToolError> {
-    let parsed = respond_to_coordinator_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&respond_to_coordinator_input_schema(), input)
         .map_err(|error| failed(CoreErrorType::InvalidInput, &error.to_string()))?;
     let RespondToCoordinatorInput { summary, message } = serde_json::from_value(parsed)
         .map_err(|error| failed(CoreErrorType::InvalidInput, &error.to_string()))?;
@@ -132,8 +131,7 @@ fn resolve_tool_trace_context(context: &ToolExecutionContext) -> TraceContext {
 /// `formatRespondToCoordinatorModelContent`: the delivery status with the continuation guidance
 /// (before the failure's details, which have no length limit and could be cut by the budget).
 pub fn format_respond_to_coordinator_model_content(output: &Value) -> ModelMessageContent {
-    let parsed = respond_to_coordinator_output_schema()
-        .parse(output)
+    let parsed = zc_schema::zod3::parse(&respond_to_coordinator_output_schema(), output)
         .ok()
         .and_then(|value| serde_json::from_value::<RespondToCoordinatorOutput>(value).ok());
     let Some(result) = parsed else {

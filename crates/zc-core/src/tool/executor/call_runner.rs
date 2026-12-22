@@ -127,6 +127,7 @@ mod runner {
         ToolExecutionResult, ToolInputResolutionResult, ToolInputValidationContext,
         ToolInputValidationResult, ToolModelPort, ToolRetainedExecution,
         ToolRuntimePermissionCapabilityContext, ToolSessionStore, WorkingDirectorySetter,
+        foreign_thrown_of,
     };
 
     /// What a `throw` inside the handler's `try` block carries to its `catch`.
@@ -194,6 +195,10 @@ mod runner {
     struct ToolModelAdapter(Arc<dyn Model>);
 
     impl ToolModelPort for ToolModelAdapter {
+        fn model(&self) -> Option<Arc<dyn Model>> {
+            Some(Arc::clone(&self.0))
+        }
+
         fn max_output_tokens(&self) -> i64 {
             i64::try_from(self.0.option_specs().max_output_tokens.max).unwrap_or(i64::MAX)
         }
@@ -685,6 +690,10 @@ mod runner {
                     return Ok(result);
                 }
                 ToolInputResolutionResult::Resolved { input } => execution_input = input,
+                // The original awaits resolveInput outside every catch of executeToolCallImpl
+                // (only its finally runs), so execute rejects with the thrown value: no result,
+                // no ToolCallError (probe lanes/t7/fill_resolve_execute_probe.ts).
+                ToolInputResolutionResult::Rejected(thrown) => return Err(thrown),
             }
         }
 
@@ -1016,7 +1025,12 @@ mod runner {
                 &execution_abort_controller,
                 &entry,
             )
-            .map_err(|error| error as Thrown)?;
+            .map_err(|error| match foreign_thrown_of(&error) {
+                // A foreign thrown value (a port's plain Error) is rethrown as itself, so the
+                // hooks and createErrorResult see the original's Error, not a CoreError.
+                Some(thrown) => Box::new(thrown.clone()) as Thrown,
+                None => error as Thrown,
+            })?;
             let duration_ms = now_ms() - start_time;
             if let Ok(failure) =
                 serde_json::from_value::<crate::tool::types::ToolHandlerFailure>(output.clone())

@@ -264,6 +264,10 @@ pub struct AgentRuntimeInternal {
     pub pending_input_drains: Option<i64>,
     /// `lastPermissionGrantId`.
     pub last_permission_grant_id: Option<String>,
+    /// `appliedGrants.get(runtime)` of permission-full-access.ts (a `WeakMap` keyed by this
+    /// runtime): the interaction ids whose full access grant this runtime has applied. It lives
+    /// and dies with the runtime.
+    pub applied_permission_grants: std::collections::HashSet<String>,
     /// `queueAutoDrain`.
     pub queue_auto_drain: bool,
     /// `queueExternalDrainActive`.

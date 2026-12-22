@@ -68,8 +68,7 @@ fn skill_max_bytes(skill: &str) -> i64 {
 
 /// The handler.
 pub fn skill_handler(input: &Value, context: &ToolExecutionContext) -> Result<Value, ToolError> {
-    let parsed = skill_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&skill_input_schema(), input)
         .map_err(|error| failed(&format!("Skill input is invalid: {error}")))?;
     let SkillRuntimeInput { skill, .. } = serde_json::from_value(parsed)
         .map_err(|error| failed(&format!("Skill input is invalid: {error}")))?;

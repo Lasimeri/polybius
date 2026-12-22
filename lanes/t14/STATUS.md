@@ -1,5 +1,138 @@
 # Lane t14 status
 
+## Run 4 (2026-12-21): reduceOrdering, hole splice, script walker host surface, key order, probes
+
+### zc-dwf (crates/zc-dwf/src/index.rs), new sections
+- R-T14-2 `reduceOrdering` (causality-reduce.ts): `enum OrderKind { Data, Control, Fifo, Seq,
+  Carry }` with `rank()` (KIND_RANK), `as_str()`, `parse()`; `trait ReducibleEdge { from, to,
+  kind, carry_of }`; `pub fn reduce_ordering<E: ReducibleEdge + Clone>(&[E]) -> Vec<E>` (edges
+  identified by input index). Probe lanes/t14/reduce_probe.ts: 9 edge lists (3 recorded, 6 with
+  implied edges incl. a residual cycle and carries); every kept-index list equal to the original.
+- R-T14-1 script walker host surface: `trait WorkflowScriptWalker { hole_splice_sites(script)
+  -> Result<Option<Vec<HoleSpliceSite>>, WorkflowHostUnavailable>; snippet_world_run_scan(code)
+  -> Result<SnippetWorldRunScan, WorkflowHostUnavailable> }`, `install_workflow_script_walker`,
+  free fns `hole_splice_sites`, `snippet_world_run_scan`, `splice_hole_body_text(script, hole,
+  body) -> Result<Option<String>, _>`; TEST SUPPORT `install_scripted_workflow_script_walker(
+  Option<(&[(&str,&str)], &[(&str,&str)])>)` (lock for the guard's life), consts
+  `WALKER_PROBE_HOLE_SITES` (5) and `WALKER_PROBE_WORLD_RUN` (4) from lanes/t14/walker_probe.ts.
+  Vocabulary: `HoleSpliceSite { id, has_body, last_argument_end, call_start }` (UTF-16 offsets of
+  the wrapped program), `SnippetWorldRunScan { compile_diagnostic_count, world_run }`,
+  `WorldRunCommands`, `WORLD_RUN_LITERAL_CODE` 9003, `SCRIPT_PRELUDE_LENGTH` 38 (measured).
+- R-T14-2 `spliceHoleBody` (hole-splice.ts): `pub fn splice_hole_body(script, &[HoleSpliceSite],
+  hole, body) -> Option<SplicedHoleBody>`; 9 splices + misses equal to the original (UTF-16 case
+  included). DISCREPANCY with the brief: hole-splice.ts has no parser import, but its SiteTable
+  holds TypeScript nodes (`call.getStart()`, `lastArg.getEnd()`), so the positions come through
+  the walker host (R-T14-1) and only the text splice is Rust. `checkSiteStability` not ported
+  (no core caller).
+
+### Gates removed
+- create_workflow_graph_fold.rs: reduction runs (probe fold_implied/fold_component equal).
+- fill_workflow_hole_splice.rs and fill_workflow_hole_resolve.rs `remember_fill_preview`: the
+  preview is recorded when a walker is installed (no walker: no preview, approval asks without
+  a display).
+- eval_workflow_snippet.rs `prepare_eval_workflow_snippet_approval` registered; no walker = ask.
+  Test: recorded snippets give proceed, ask, proceed, proceed as the original.
+
+### Item 3 (getTask throws in FillWorkflowHole resolve)
+- Measured (lanes/t14/fill_resolve_probe.ts): the original rejects with `Error: port down`.
+  `try_resolve_fill_workflow_hole_input -> Result<ToolInputResolutionResult, PortError>` returns
+  that error (test). REMAINING GATE (WAITS ON, fill_workflow_hole_resolve.rs): the entry resolver
+  `resolve_fill_workflow_hole_input` still maps `Err` to run_not_found because
+  `ToolInputResolutionResult` (crates/zc-core/src/tool/types.rs) has no thrown form. REQUEST: add
+  a thrown variant there and make crates/zc-core/src/tool/executor/call_runner.rs return it as
+  `Err` (the original's rejection propagates out of executeToolCall).
+
+### Items 4 and 5 (probes, key order)
+- lanes/t14/create_handler_probe.ts runs the original CreateWorkflow handler (path source, no
+  port and a scripted submit port): 6 outputs + 3 approvals now pinned byte for byte.
+  DIFFERENCES FOUND AND CLOSED: (a) backgrounded output put `causalityGraph` before `status`/
+  `backgroundTaskId`; (b) an unresolved-model diagnostic (9011) is `{code,line,column,message}`
+  in the original, the port wrote `{code,column,line,message}`. Both fixed by
+  `create_workflow::to_create_workflow_output_value` (key order CREATE_WORKFLOW_OUTPUT_KEY_ORDER,
+  also used by AmendWorkflow incl. the retune output, `retuned` after `response`).
+- lanes/t14/amend_probe.ts: amend type-error output, approval, retune failures (27/28/29),
+  retune response, concurrency limit sentences, amend source validation and max concurrency:
+  all equal, now pinned. Out-of-contract `null` arguments print "null" in the original; Rust
+  types cannot carry them (not a difference within the contract).
+- NOT probe-pinned yet: amend_workflow_resolve tests (structural: provider prefix, model choice
+  states, forged predecessor dropped), create_workflow_description test, the two
+  analyzer-absent tests (Rust-only `WorkflowHostUnavailable` mapping, no original counterpart).
+
+### Not done
+- Item 6 (positions of the optional graph keys `labelPattern`, `lanes`, `source`, `fill`):
+  not started this run.
+
+## Run 3 (2026-12-09): graph decoders, create family, amend family; ALL 26 FILES WRITTEN
+
+ENTRY READY (both compile, 0 diagnostics; un-gate them in crates/zc-core/src/tool/handlers/index.rs, lane t7's file):
+- `crate::tool::handlers::create_workflow::create_workflow_tool_entry() -> ToolEntry`
+  (file crates/zc-core/src/tool/handlers/create_workflow.rs)
+- `crate::tool::handlers::amend_workflow::amend_workflow_tool_entry() -> ToolEntry`
+  (file crates/zc-core/src/tool/handlers/amend_workflow.rs)
+
+### zc-dwf (crates/zc-dwf/src/index.rs)
+- Typed graph vocabulary: `ScriptLoc`, `NamePattern`, `CausalityStep`, `CausalityRegion`, `OrderEdge`,
+  `CausalityLane`, `CausalityPhase`, `CausalitySink`, `CausalityGraph`, `FlowNode`, `FlowEdge`, `FlowPhase`,
+  `FlowHole`, `ControlFlowGraph`, `HandoffMember`, `HandoffParticipant`, `Handoff`, `HandoffGraph`,
+  consts `FLOW_ENTRY`/`FLOW_SINK`/`FLOW_ABORT`/`UNPHASED`.
+- Decoders `AnalyzeResult::{causality_graph, control_flow_graph, handoff_graph}() -> Option<..>`.
+- Field order MEASURED: required keys sorted, optional keys after them in construction order (not
+  fully sorted). Optional keys never seen in a probe answer (`labelPattern`, `lanes`, `source`,
+  `fill` of a step; `namePattern` of a lane; `bound` of a region; `alongside`, `detached`, `member`,
+  `back`, `tail`) are placed by reading, not measured.
+- TEST SUPPORT `ANALYZE_PROBE_GRAPHS: [(script, causality, flow, handoff); 2]` (probe
+  lanes/t14/analyze_probe.ts phases|fanout), round-trip test byte for byte.
+
+### Files (all 26 done; tests in each new file)
+- create_workflow_graph_bounds.rs: whole; 2 tests byte-identical to the original
+  `boundCausalityGraph` (probe lanes/t14/graph_bounds_probe.ts) + 1 UTF-16 bound test.
+- create_workflow_graph_fold.rs: whole. ONE GATE: `WAITS ON: reduceOrdering`
+  (dynamic-workflow analysis/causality-reduce.ts, kept in JavaScript by R-T14-1); while absent every
+  condensed phase edge is kept (a transitively implied phase edge stays drawn). REQUEST below.
+- workflow_analysis_display.rs: gates removed, compiles.
+- create_workflow_description.rs, create_workflow.rs, amend_workflow_description.rs,
+  amend_workflow_source.rs, amend_workflow_retune.rs, amend_workflow_resolve.rs, amend_workflow.rs: whole.
+- `WorkflowHostUnavailable` mapping: CreateWorkflow answers its `EXECUTION_UNAVAILABLE_NOTE` output
+  (`ok: false`); AmendWorkflow answers `workflow_amend_unavailable` (code 21); both approval
+  preparers proceed without a window.
+
+### Not one to one (documented in each file head)
+- Outputs are the contract struct `CreateWorkflowOutput`: `causalityGraph` serializes before
+  `status`/`backgroundTaskId` (the original's literal puts it last on the backgrounded path).
+- Absent optional port members are `implements(..) == false`; a failing `getTask`/`getScript`/
+  `defaultConcurrency` reads as absent; parse/port errors become `CoreError`s.
+- `resolveRetuneFallbackAmend`'s schema `parse` throw becomes a failure with code 21.
+- Step `kind`/`repeat` outside the contract enums (never emitted) read as `ask` / absent.
+- Expected strings of the create/amend/retune tests come from the original's source literals, not
+  from a probe run (only graph bounds and the analyzer answers are probe-pinned).
+
+### REQUEST
+- R-T14-2: `reduceOrdering` (pure, ~100 lines, analysis/causality-reduce.ts) is needed by the
+  display fold; under R-T14-1 it cannot be ported. Decide: allow porting it into zc-dwf, or expose
+  it through the JS host like the analyzer.
+PROBE OUTPUT IN THE REPO ROOT (could not be moved: the guard denies `mv`): `create-1796818614656/`,
+`create-1796818625188/` (create_probe.ts, now fixed to write under lanes/t14/scratch), `saved-home/`,
+`saved-proj/` (saved_probe.ts first run, now fixed). The coordinator must move them.
+
+## Run 2 (2026-12-09): analyzer host surface (ruling R-T14-1), R2, R3 un-gated
+
+### Analyzer host surface (crate `zc_dwf`, file crates/zc-dwf/src/index.rs; COMPILES)
+- `pub struct AnalyzeResult { causality: Option<Value>, core: Option<Value>, declared_artifacts: Vec<DeclaredArtifact>, diagnostics: Vec<CompileDiagnostic>, flow: Option<Value>, graph: Option<Value>, handoff: Option<Value>, model_references: Vec<ModelReference>, ok: bool }` (Clone, PartialEq, serde camelCase; fields in the analyzer's emitted key order, which is sorted)
+- `pub struct CompileDiagnostic { code, column, line: i64, message: String }`, `pub struct DeclaredArtifact { id, kind: String }`, `pub struct ModelReference { column, line: i64, name: String }`, `pub const MODEL_UNRESOLVED_CODE: i64 = 9011`
+- `pub struct WorkflowHostUnavailable;` (Copy, Eq, Display, Error)
+- `pub trait WorkflowScriptAnalyzer: Send + Sync { fn analyze_workflow_script(&self, script_text: &str) -> Result<AnalyzeResult, WorkflowHostUnavailable>; }`
+- `pub fn install_workflow_script_analyzer(Arc<dyn WorkflowScriptAnalyzer>)`
+- `pub fn analyze_workflow_script(script_text: &str) -> Result<AnalyzeResult, WorkflowHostUnavailable>`
+- TEST SUPPORT (public): `pub fn install_scripted_workflow_script_analyzer(answers: Option<&[(&str, &str)]>) -> WorkflowScriptAnalyzerTestGuard` (holds a process lock for the guard's life; `None` installs no analyzer; the guard empties the slot on drop), `pub struct ScriptedWorkflowScriptAnalyzer`, `pub const ANALYZE_PROBE_ANSWERS: [(&str, &str); 2]` (script, original analyzer JSON; probe lanes/t14/analyze_probe.ts)
+- `crate::tool::handlers::workflow_script_analysis::analyze_script(script: &str) -> Result<AnalyzeResult, WorkflowHostUnavailable>` (one-slot memo; COMPILES; for lanes t7 and t5)
+
+### Un-gated in run 2
+- workflow_script_models: all six analysis functions (with_script_model_bindings treats an unavailable analyzer as a script that does not compile).
+- workflow_draft_read_state::record_authored_workflow_draft.
+- saved_workflows/{frontmatter,args,store,index}.rs written whole (store option objects are named structs: `ResolveSavedWorkflowOptions`, `ListSavedWorkflowsOptions`, `SaveSavedWorkflowOptions` -> `Result<SavedWorkflowSaveResult, String>`, `SavedWorkflowLookupOptions`, `FindSavedWorkflowShadowingOptions`, `MoveSavedWorkflowOptions`; `SavedWorkflowResolveResult::{Ok(Box<ResolvedSavedWorkflow>), Failed(SavedWorkflowResolveFailure)}`).
+- workflow_path_source::read_workflow_script_file, create_workflow_source::resolve_create_workflow_input.
+- For the coordinator: crates/zc-core/src/index.rs line 30 gate (`saved_workflows::index` re-export) can open, except that list names `SavedWorkflowRootsOptions` etc. as they exist now (all 26 names exist).
+
 ## Shared workflow files: public paths and signatures (for lane t7)
 
 All under `crate::tool::handlers::`. "gated" = inside `#[cfg(any())] mod unverified` with a

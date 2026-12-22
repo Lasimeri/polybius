@@ -1,5 +1,38 @@
 # Lane t13 status: the rewind and session fork family of the runtime
 
+## THIRD RUN (2026-12-09)
+
+- Item 1 DONE: the statement gate in `rewind_message::rebuild_conversation_derived_state` is
+  gone; it calls `resume::inject_target_state_into_message_history(runtime, target.as_ref())`
+  as rewind-message.ts line 707 does. rewind_message.rs has no gate left.
+- Item 2 DONE: session_fork.rs is the whole of session-fork.ts, compiling, no gate:
+  `resolve_fork_model_selection`, `build_model_selection_entry` (private
+  `is_highspeed_provider_id` over `zc_shared::highspeed::HIGHSPEED_PROVIDER_IDS`: the shared
+  helper is not ported in zc-shared), `ForkIdentityMap` + `create_fork_identity_map`,
+  `collect_fork_goal_snapshots`, `collect_verifier_entry_ids`, `remap_goal_for_fork`,
+  `clone_verifier_entry_for_atomic_fork`, `build_atomic_fork_notice`,
+  `build_selection_side_chat_boundary`, `commit_atomic_conversation_fork`,
+  `create_selection_side_conversation`, `selection_side_chat_history_messages`,
+  `fork_stable_conversation_at_message`, `fork_conversation_before_message`,
+  `stable_fork_history_messages`. The three entries match the trait signatures of
+  internal_turn_methods.rs (options by value, `Result<WorkspaceForkResult, RuntimeError>`).
+  Message literals go through JSON into `MessageWithParts` (`message_from_json`).
+- Item 3 DONE: file_rewind.rs is the whole of file-rewind.ts (preview, apply with journal and
+  compensation, plan). Private SHA-256 (no hash crate) and an ICU-root path order table for
+  `localeCompare`, both pinned against node. FOUND in the original: the plan never passes
+  `targetTurnId` to `resolveTargetCheckpoints` (file-rewind.ts lines 311 to 315), so a turn
+  target alone falls to the latest checkpoint; the port does the same (probe `previewByTurn`).
+- Item 4 DONE: probe `lanes/t13/fork_rewind_probe.ts` (run from lanes/t13/scratch). Tests: 2 in
+  stable_fork_boundary.rs (constructed runtime + RecordingSessionStore), 3 in session_fork.rs,
+  5 in file_rewind.rs (constructed runtime + FS/artifact doubles + in-memory event store).
+- R-T13-1 request (coordinator, lane t5 file): add to `RewindConversationToMessageOptions`
+  in crates/zc-core/src/runtime/internal_turn_methods.rs (struct at line 185):
+  `pub scope: Option<RewindScope>,` and, in the same step, in
+  crates/zc-core/src/runtime/methods/rewind_message.rs: the three literals at lines 553, 567
+  and 653 gain `scope: Some(scope),` and drop the trailing `Some(scope)` argument; the
+  destructuring at line 694 gains `scope,`, and the third parameter `scope:
+  Option<RewindScope>` of `rewind_conversation_to_message` (line 692) goes.
+
 ## SECOND RUN (BRIEF-2, 2026-12-09)
 
 - Item 1: `./x mine` 0 diagnostics in t13 files, clippy-mine 0; lib-test build blocked by other

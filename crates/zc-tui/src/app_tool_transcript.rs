@@ -2,10 +2,10 @@
 //! transcript part (its title and input summary rows) and how tool parts are inserted into and
 //! updated in the message list.
 //!
-//! Difference: `applyToolTranscriptEvent` (the session event dispatcher that drives these
-//! functions from `ToolCall*` session events) is not carried: the chat screen of the port feeds
-//! the same transitions from its own agent loop through [`upsert_tool_part`] and
-//! [`update_or_append_tool_part`]. File diffs (`formatFileDiffDisplay`) arrive with the Edit tool.
+//! `applyToolTranscriptEvent` (the session event dispatcher) is [`apply_tool_transcript_event`]
+//! over [`crate::app_events::SessionEventHandlers`]; the chat screen of the port also feeds the
+//! same transitions from its own agent loop through [`upsert_tool_part`] and
+//! [`update_or_append_tool_part`]. `formatFileDiffDisplay` is in `app_tool_diff_display`.
 
 use serde_json::{Map, Value};
 use zc_json::number::to_js_string;
@@ -131,6 +131,35 @@ pub fn upsert_tool_part(
         streaming: None,
         timeline: None,
     });
+}
+
+/// `upsertToolPart` with the original's semantics for a scheduled part: an existing part with the
+/// same call id takes the new part's keys (`{ ...item, ...part }`: detail lines, status, title,
+/// even when absent, call id and tool name) and keeps its own `error`, `output` and
+/// `resultDisplay`, which a scheduled part does not carry. Without such a part it inserts like
+/// [`upsert_tool_part`].
+pub fn upsert_scheduled_tool_part(
+    messages: &mut Vec<Message>,
+    part: ToolTranscriptPart,
+    assistant_message_id: Option<&str>,
+) {
+    for message in messages.iter_mut() {
+        let Some(parts) = message.parts.as_mut() else {
+            continue;
+        };
+        if let Some(existing) = parts.iter_mut().find_map(|item| match item {
+            TranscriptPart::Tool(tool) if tool.tool_call_id == part.tool_call_id => Some(tool),
+            _ => None,
+        }) {
+            existing.detail_lines = part.detail_lines;
+            existing.status = part.status;
+            existing.title = part.title;
+            existing.tool_call_id = part.tool_call_id;
+            existing.tool_name = part.tool_name;
+            return;
+        }
+    }
+    upsert_tool_part(messages, part, assistant_message_id);
 }
 
 /// What an update changes on a tool part.
@@ -419,6 +448,123 @@ fn string_array_field(record: &Map<String, Value>, key: &str) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// `applyToolTranscriptEvent`: a `ToolCall*` session event as a tool part of the transcript
+/// (scheduled: the part with its title and summary rows; started or progress: running; result:
+/// completed with its file diff; error: failed with its message). The tool's name is remembered
+/// by call id; the part goes into the assistant message the stream announced for the call.
+///
+/// A scheduled part whose call id already has a part is spread over that part
+/// ([`upsert_scheduled_tool_part`]), keeping its `error`, `output` and `resultDisplay`, as the
+/// original does (pinned by the recorded stream `rescheduled`).
+pub fn apply_tool_transcript_event(
+    event: &zc_contracts::events::session_events::SessionEvent,
+    handlers: &mut dyn crate::app_events::SessionEventHandlers,
+) {
+    use crate::app_events::SetStateAction;
+    use zc_contracts::events::session_events::SessionEventType;
+
+    let payload = crate::state::as_record(&event.payload);
+    let Some(tool_call_id) = crate::state::string_field(payload, "toolCallId") else {
+        return;
+    };
+    let tool_call_id = tool_call_id.to_string();
+
+    let tool_name = tool_name_from_payload(payload, handlers.tool_names_by_id());
+    handlers
+        .tool_names_by_id()
+        .insert(tool_call_id.clone(), tool_name.clone());
+    let assistant_message_id = handlers
+        .assistant_message_ids_by_tool_call_id()
+        .get(&tool_call_id)
+        .cloned();
+
+    let patch = match event.type_ {
+        SessionEventType::ToolCallScheduled => {
+            let input = payload.get("input").cloned().unwrap_or(Value::Null);
+            let workspace_directory = handlers.workspace_directory();
+            let projection = build_tool_transcript_projection(
+                &tool_name,
+                &input,
+                workspace_directory.as_deref(),
+            );
+            let part = ToolTranscriptPart {
+                detail_lines: projection.detail_lines,
+                error: None,
+                output: None,
+                result_display: None,
+                status: ToolPartStatus::Pending,
+                title: projection.title,
+                tool_call_id,
+                tool_name,
+            };
+            handlers.set_messages(SetStateAction::Update(Box::new(move |mut current| {
+                upsert_scheduled_tool_part(&mut current, part, assistant_message_id.as_deref());
+                current
+            })));
+            return;
+        }
+        SessionEventType::ToolCallStarted | SessionEventType::ToolCallProgress => ToolPartPatch {
+            status: Some(ToolPartStatus::Running),
+            ..ToolPartPatch::default()
+        },
+        SessionEventType::ToolCallResult => ToolPartPatch {
+            result_display: result_display_from_payload(payload),
+            status: Some(ToolPartStatus::Completed),
+            ..ToolPartPatch::default()
+        },
+        SessionEventType::ToolCallError => ToolPartPatch {
+            error: Some(event_error_message(payload)),
+            status: Some(ToolPartStatus::Failed),
+            ..ToolPartPatch::default()
+        },
+        _ => return,
+    };
+    handlers.set_messages(SetStateAction::Update(Box::new(move |mut current| {
+        update_or_append_tool_part(
+            &mut current,
+            &tool_call_id,
+            &tool_name,
+            patch,
+            assistant_message_id.as_deref(),
+        );
+        current
+    })));
+}
+
+fn result_display_from_payload(
+    payload: &Map<String, Value>,
+) -> Option<crate::app_model::ToolResultDisplay> {
+    let result = crate::state::record_field(payload, "result");
+    let display = crate::state::record_field(result, "display");
+    if string_field(display, "kind") != Some("file_diff") {
+        return None;
+    }
+    Some(crate::app_tool_diff_display::format_file_diff_display(
+        display,
+    ))
+}
+
+fn tool_name_from_payload(
+    payload: &Map<String, Value>,
+    tool_names_by_id: &std::collections::HashMap<String, String>,
+) -> String {
+    string_field(payload, "toolName")
+        .or_else(|| {
+            string_field(payload, "toolCallId")
+                .and_then(|id| tool_names_by_id.get(id).map(String::as_str))
+        })
+        .unwrap_or("tool")
+        .to_string()
+}
+
+fn event_error_message(payload: &Map<String, Value>) -> String {
+    let error = crate::state::record_field(payload, "error");
+    string_field(error, "message")
+        .or_else(|| string_field(payload, "reason"))
+        .unwrap_or("Tool failed")
+        .to_string()
 }
 
 #[cfg(test)]

@@ -1,1 +1,1 @@
-//! Port of `apps/zcode-cli/packages/adapters/src/model/account-request-retry.ts` (122 lines). Not yet ported.
+//! Port of `apps/zcode-cli/packages/adapters/src/model/account-request-retry.ts` (122 lines): not ported (docs/PORTING.md section 7, the account project-token rejection refresh and retry); in its absence a rejected request fails through the ordinary failure classification, with the configured headers.

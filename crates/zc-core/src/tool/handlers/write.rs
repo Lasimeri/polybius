@@ -321,8 +321,7 @@ pub fn write_tool_entry() -> ToolEntry {
 }
 
 fn parse_write_input(input: &Value) -> Result<WriteInput, ToolError> {
-    let parsed = write_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&write_input_schema(), input)
         .map_err(|error| tool_failed(format!("Write input is invalid: {error}"), Map::new()))?;
     serde_json::from_value(parsed)
         .map_err(|error| tool_failed(format!("Write input is invalid: {error}"), Map::new()))

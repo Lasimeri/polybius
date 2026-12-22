@@ -5,12 +5,8 @@
 //! Differences:
 //! - The model description is built when the entry is built (`built_in_tools` builds the list
 //!   on demand), not by a getter on every read; the month is the local month (`localtime_r`).
-//! - The streamed inner request is written whole in `stream_web_search` and gated in place:
-//!   the handler's model port (`ToolModelPort`, crates/zc-core/src/tool/types.rs) exposes
-//!   neither `properties` nor `streamText`, and `ModelProperties` of zc-contracts carries no
-//!   `supportsNativeWebSearch`. Until both exist the handler cannot see that a model supports
-//!   native web search and every model takes the original's own "does not support" branch
-//!   (request R-T7-12 in lanes/t7/STATUS.md).
+//! - The session `Model` is reached through `ToolModelPort::model`; a model port that wraps no
+//!   session model (a test double) takes the original's "does not support" branch.
 //! - Thrown errors are `CoreError`s with the original's type, message, context and
 //!   `recoverable`.
 
@@ -30,12 +26,8 @@ use super::websearch_results::format_web_search_model_content;
 use crate::tool::types::{ToolEntry, ToolError, ToolExecutionContext, ToolMetadata};
 
 const WEBSEARCH_TOOL_NAME: &str = "WebSearch";
-// WAITS ON: crates/zc-core/src/tool/types.rs (used only by the gated inner request).
-#[cfg(any())]
 const PROVIDER_WEBSEARCH_TOOL_NAME: &str = "web_search";
 const DEFAULT_TIMEOUT_MS: i64 = 60_000;
-// WAITS ON: crates/zc-core/src/tool/types.rs (used only by the gated inner request).
-#[cfg(any())]
 const DEFAULT_MAX_USES: i64 = 8;
 
 const WEBSEARCH_MONTH_NAMES: [&str; 12] = [
@@ -115,7 +107,7 @@ fn error_context(context: &ToolExecutionContext) -> Map<String, Value> {
 
 /// The handler (`webSearchHandler`).
 fn web_search_handler(input: &Value, context: &ToolExecutionContext) -> Result<Value, ToolError> {
-    let parsed = web_search_input_schema().parse(input).map_err(|error| {
+    let parsed = zc_schema::zod3::parse(&web_search_input_schema(), input).map_err(|error| {
         Box::new(create_core_error(
             CoreErrorType::ToolExecutionFailed,
             &error.to_string(),
@@ -141,31 +133,25 @@ fn web_search_handler(input: &Value, context: &ToolExecutionContext) -> Result<V
             }),
         )));
     };
-    let _ = (&input, started_at, model);
-
-    // WAITS ON: crates/zc-core/src/tool/types.rs (`ToolModelPort` exposing the session's
-    // `Model`) and crates/zc-contracts/src/model/model.rs (`ModelProperties
-    // .supports_native_web_search`). Written as the original's `if (!supports) throw;` with
-    // the supported branch first.
-    #[cfg(any())]
+    // The original's `if (!supports) throw;` with the supported branch first. A model port that
+    // wraps no session model reads as a model without native web search.
+    if let Some(model) = model.model()
+        && model.properties().supports_native_web_search
     {
-        let model = model.model();
-        if model.properties().supports_native_web_search {
-            let result = stream_web_search(&model, &input, context)?;
-            let output = super::websearch_results::build_web_search_output(
-                &input,
-                &result,
-                started_at,
-                now_ms(),
-            );
-            return serde_json::to_value(output).map_err(|error| {
-                Box::new(create_core_error(
-                    CoreErrorType::ToolExecutionFailed,
-                    &error.to_string(),
-                    None::<CreateCoreErrorOptions>,
-                ))
-            });
-        }
+        let result = stream_web_search(&model, &input, context)?;
+        let output = super::websearch_results::build_web_search_output(
+            &input,
+            &result,
+            started_at,
+            now_ms(),
+        );
+        return serde_json::to_value(output).map_err(|error| {
+            Box::new(create_core_error(
+                CoreErrorType::ToolExecutionFailed,
+                &error.to_string(),
+                None::<CreateCoreErrorOptions>,
+            ))
+        });
     }
 
     Err(Box::new(create_core_error(
@@ -180,8 +166,6 @@ fn web_search_handler(input: &Value, context: &ToolExecutionContext) -> Result<V
 }
 
 /// The inner streamed request of the handler and `collectWebSearchStreamResult`.
-// WAITS ON: crates/zc-core/src/tool/types.rs (`ToolModelPort` exposing the session's `Model`).
-#[cfg(any())]
 fn stream_web_search(
     model: &Arc<dyn zc_contracts::model::model::Model>,
     input: &WebSearchInput,
@@ -190,34 +174,37 @@ fn stream_web_search(
     use zc_contracts::model::index::{
         ModelInputMessage, ModelMessageRole, ModelStreamEvent, ModelTextResult, ModelUsage,
     };
-    use zc_contracts::model::invocation_context::{
-        ModelApiCallObservation, ModelInvocationContext,
-    };
+    use zc_contracts::model::invocation_context::ModelInvocationContext;
     use zc_contracts::model::model::{ModelOptions, ModelRequest};
+    use zc_contracts::telemetry::index::{ModelApiCallObservation, ModelApiOperation};
 
     use serde_json::json;
 
     use super::websearch_support::web_search_trace_from_context;
     use crate::model::auxiliary_model_options::auxiliary_model_options;
 
+    let message = |role: ModelMessageRole, text: String| ModelInputMessage {
+        role,
+        content: ModelMessageContent::Text(text),
+        cache_control: None,
+        tool_calls: None,
+        tool_call_id: None,
+        tool_name: None,
+        is_error: None,
+        provider_id: None,
+        model_id: None,
+    };
     let auxiliary = auxiliary_model_options(&**model);
     let request = ModelRequest {
         messages: vec![
-            ModelInputMessage {
-                role: ModelMessageRole::System,
-                content: ModelMessageContent::Text(
-                    "You are an assistant for performing a web search tool use.".to_string(),
-                ),
-                ..Default::default()
-            },
-            ModelInputMessage {
-                role: ModelMessageRole::User,
-                content: ModelMessageContent::Text(format!(
-                    "Perform a web search for the query: {}",
-                    input.query
-                )),
-                ..Default::default()
-            },
+            message(
+                ModelMessageRole::System,
+                "You are an assistant for performing a web search tool use.".to_string(),
+            ),
+            message(
+                ModelMessageRole::User,
+                format!("Perform a web search for the query: {}", input.query),
+            ),
         ],
         tools: Some(vec![create_provider_native_web_search_contract(input)]),
         // BigModel's Anthropic-compatible endpoint rejects a named forced web_search
@@ -235,16 +222,19 @@ fn stream_web_search(
     // provider's inner web_search result as a bare assistant-side tool_result, which fails
     // the SDK's schema validation; the streamed path reuses the SSE compat.
     let mut metadata = Map::new();
+    // An undefined `turnId` of the original is an absent key here.
     metadata.insert("traceId".to_string(), json!(context.trace_id));
     metadata.insert("sessionId".to_string(), json!(context.session_id));
-    metadata.insert("turnId".to_string(), json!(context.turn_id));
+    if let Some(turn_id) = &context.turn_id {
+        metadata.insert("turnId".to_string(), json!(turn_id));
+    }
     metadata.insert("toolCallId".to_string(), json!(context.tool_call_id));
     metadata.insert("toolName".to_string(), json!(WEBSEARCH_TOOL_NAME));
     metadata.insert("querySource".to_string(), json!("web_search_tool"));
     let invocation = ModelInvocationContext {
         metadata: Some(metadata),
         model_call: Some(ModelApiCallObservation {
-            operation: "web_search".to_string(),
+            operation: Some(ModelApiOperation::WebSearch),
             ..Default::default()
         }),
         // No statusSink here: the executor's context.model already carries the default
@@ -299,8 +289,6 @@ fn stream_web_search(
 }
 
 /// `createProviderNativeWebSearchContract(input)`.
-// WAITS ON: crates/zc-core/src/tool/types.rs (only `stream_web_search` calls it).
-#[cfg(any())]
 fn create_provider_native_web_search_contract(
     input: &WebSearchInput,
 ) -> zc_contracts::model::index::ModelToolContract {
@@ -316,15 +304,20 @@ fn create_provider_native_web_search_contract(
             max_uses: DEFAULT_MAX_USES,
         },
     );
+    use serde_json::json;
+
     zc_contracts::model::index::ModelToolContract {
+        defer_loading: None,
         name: PROVIDER_WEBSEARCH_TOOL_NAME.to_string(),
-        capability: Some("web_search".to_string()),
         description: Some(
             "Provider-native web search used internally by the WebSearch tool".to_string(),
         ),
+        capability: Some("web_search".to_string()),
         execution_mode: Some(ToolExecutionMode::ProviderNative),
         provider_native: Some(zc_contracts::tools::contract::ProviderNativeToolSpec {
-            args: serde_json::to_value(args).ok(),
+            args: serde_json::to_value(args)
+                .ok()
+                .and_then(|args| args.as_object().cloned()),
             ..websearch_provider_native_spec()
         }),
         input_schema: json!({
@@ -336,14 +329,23 @@ fn create_provider_native_web_search_contract(
         .cloned()
         .unwrap_or_default(),
         output_schema: json!({ "type": "object" }).as_object().cloned(),
-        ..Default::default()
+        strict: None,
+        read_only: None,
+        destructive: None,
+        concurrent_safe: None,
+        requires_user_interaction: None,
+        max_output_bytes: None,
+        timeout_ms: None,
+        needs_approval: None,
+        side_effect_scope: None,
+        permission: None,
+        result_budget: None,
+        execute: None,
     }
 }
 
 /// `normalizeStreamError(error)`: an error event's payload is not a JavaScript `Error` in the
 /// port, so every one becomes the original's `model_error`.
-// WAITS ON: crates/zc-core/src/tool/types.rs (used only by the gated inner request).
-#[cfg(any())]
 fn normalize_stream_error(error: &Value) -> zc_contracts::errors::index::CoreError {
     let mut context = Map::new();
     context.insert("error".to_string(), error.clone());
@@ -437,6 +439,36 @@ mod tests {
         assert_eq!(
             lines[4],
             "- After answering from results, end with a \"Sources:\" list of the URLs you used as markdown links."
+        );
+    }
+
+    /// lanes/t7/websearch_probe.ts, lines `noModel` and `noNative`: a session model without
+    /// native web search takes the "does not support" branch.
+    #[test]
+    fn a_model_without_native_search_is_refused() {
+        use zc_rt::CancelToken;
+
+        use crate::tool::types::test_model::SessionModelPort;
+        let shown = |context: &ToolExecutionContext| {
+            // The probe's query "q" fails this handler's own input parse (min 2 characters; the
+            // original's handler does not parse), so the test asks "qq".
+            let error = web_search_handler(&json!({ "query": "qq" }), context).unwrap_err();
+            format!(
+                "{}|{}|{}",
+                error.type_.as_str(),
+                error.message,
+                error.recoverable
+            )
+        };
+        let mut context = ToolExecutionContext::new("c1", "s", "w", "w", CancelToken::new());
+        assert_eq!(
+            shown(&context),
+            "configuration_error|Model is required for WebSearch|false"
+        );
+        context.model = Some(Arc::new(SessionModelPort::new("p", "m")));
+        assert_eq!(
+            shown(&context),
+            "configuration_error|Current model does not support native WebSearch|true"
         );
     }
 

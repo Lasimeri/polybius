@@ -1,7 +1,7 @@
 //! Port of `apps/zcode-cli/packages/tui/src/app-locale.ts`: the TUI's default copy (English).
 
 use zc_i18n::index::get_zcode_copy;
-use zc_i18n::types::TuiCopy;
+pub use zc_i18n::types::TuiCopy;
 
 /// `DEFAULT_TUI_COPY`: the `en-US` texts of the TUI.
 pub fn default_tui_copy() -> &'static TuiCopy {

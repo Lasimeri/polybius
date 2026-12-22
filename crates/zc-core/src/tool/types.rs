@@ -65,6 +65,7 @@ use zc_contracts::interfaces::workflow_submit_port::WorkflowSubmitPort;
 use zc_contracts::model::index::{
     JsonSchema, ModelInputMessage, ModelMessageContent, ModelToolSideEffectScope,
 };
+use zc_contracts::model::model::Model;
 use zc_contracts::skills::index::{SkillPort, SkillTelemetryMetadata};
 use zc_contracts::telemetry::agent_execution::ToolExecutionSpanWriter;
 use zc_contracts::tools::contract::{ToolContractDeclaration, ToolResultBudgetStrategy};
@@ -77,6 +78,7 @@ use zc_contracts::tools::tool_search::ToolSearchExecutionContext;
 use zc_contracts::tracing::tracer::TraceContext;
 use zc_shared::mcp_apps::contract::McpToolUiDescriptor;
 
+use crate::runtime::types::RuntimeError;
 use crate::runtime_task::registry::{RuntimeTaskRegistry, RuntimeTaskStopInitiator};
 use crate::tool::handlers::bash_background_lifecycle::BashBackgroundLifecycleExecutionPort;
 use crate::tool::read_file_state_metadata::PersistedReadFileStateMetadata;
@@ -301,7 +303,17 @@ pub type ToolEventEmitter = Arc<dyn Fn(SessionEvent) + Send + Sync>;
 /// What a tool asks of the session's model (`context.model`: `optionSpecs.maxOutputTokens.max`
 /// and `generateText` without tools at the lowest reasoning level, as `auxiliaryModelOptions`
 /// sets it). WebFetch answers its prompt from a page with it.
+///
+/// The original's `context.model` is the session's `Model` itself; [`ToolModelPort::model`]
+/// hands it out (`properties`, `providerId`/`modelId`, `streamText`: CronCreate, WebSearch,
+/// the Read PDF image check). A port that wraps no session model (a test double, a host without
+/// one) keeps the default `None`, and those readers take the original's branch for a context
+/// without that property.
 pub trait ToolModelPort: Send + Sync {
+    /// The session's model (`context.model` as a `Model`), when the port wraps one.
+    fn model(&self) -> Option<Arc<dyn Model>> {
+        None
+    }
     /// The largest output the model allows.
     fn max_output_tokens(&self) -> i64;
     /// The text of one completion of `messages`, or the error's message.
@@ -729,8 +741,9 @@ pub struct ToolInputResolutionContext {
 /// `hasLoadedSkill(skillName)` of [`ToolInputResolutionContext`].
 pub type LoadedSkillProbe = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
-/// `{ result: true; input } | ToolHandlerFailure` (`ToolInputResolutionResult`).
-#[derive(Debug, Clone, PartialEq)]
+/// `{ result: true; input } | ToolHandlerFailure` (`ToolInputResolutionResult`), plus the
+/// rejected promise of an async `resolveInput` as [`ToolInputResolutionResult::Rejected`].
+#[derive(Debug, Clone)]
 pub enum ToolInputResolutionResult {
     /// The input as it will run.
     Resolved {
@@ -739,6 +752,74 @@ pub enum ToolInputResolutionResult {
     },
     /// A business failure, answered before the hooks.
     Failed(ToolHandlerFailure),
+    /// `resolveInput` threw (its promise rejected, for instance a port's `getTask` failing):
+    /// the executor does not catch it, so `execute` rejects with this value (no result, no
+    /// event; probe lanes/t7/fill_resolve_execute_probe.ts).
+    Rejected(RuntimeError),
+}
+
+/// Two rejections are equal when the thrown values have the same `name` and `message`
+/// (`RuntimeError` has no equality of its own).
+impl PartialEq for ToolInputResolutionResult {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Resolved { input: left }, Self::Resolved { input: right }) => left == right,
+            (Self::Failed(left), Self::Failed(right)) => left == right,
+            (Self::Rejected(left), Self::Rejected(right)) => {
+                left.name() == right.name() && left.message() == right.message()
+            }
+            _ => false,
+        }
+    }
+}
+
+/// A thrown value that is not one of the runtime's own errors (a port's plain `Error`), carried
+/// through a [`ToolError`]: the error is a `CoreError` whose `cause` is this marker, and the call
+/// runner rethrows the inner [`RuntimeError`] so that the result's `error.type` is the thrown
+/// value's `name` and `error.message` its message, as the original's `createErrorResult` gives
+/// for a non-`CoreError` (probe lanes/t7/port_error_probe.ts). The original's `error.stack` is a
+/// JavaScript stack, which cannot exist in Rust: the key is left out.
+#[derive(Debug, Clone)]
+pub struct ForeignThrownError(pub RuntimeError);
+
+impl std::fmt::Display for ForeignThrownError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.0, f)
+    }
+}
+
+impl std::error::Error for ForeignThrownError {}
+
+/// The [`ToolError`] of a thrown foreign value (see [`ForeignThrownError`]).
+pub fn foreign_thrown_tool_error(thrown: RuntimeError) -> ToolError {
+    let message = thrown.message();
+    Box::new(zc_contracts::errors::index::create_core_error(
+        zc_contracts::errors::index::CoreErrorType::ToolExecutionFailed,
+        &message,
+        Some(zc_contracts::errors::index::CreateCoreErrorOptions {
+            cause: Some(Arc::new(ForeignThrownError(thrown))),
+            ..Default::default()
+        }),
+    ))
+}
+
+/// The thrown value a [`foreign_thrown_tool_error`] carries, if `error` is one.
+pub fn foreign_thrown_of(error: &CoreError) -> Option<&RuntimeError> {
+    error
+        .cause
+        .as_deref()
+        .and_then(|cause| cause.downcast_ref::<ForeignThrownError>())
+        .map(|foreign| &foreign.0)
+}
+
+/// A failed port call (`PortError::Failed`: the original's port promise rejected with an
+/// `Error`) as the value that port throws, with its class name and message. `None` for a
+/// cancellation and an absent method, which each caller maps as before.
+pub fn port_error_thrown(error: &PortError) -> Option<RuntimeError> {
+    match error {
+        PortError::Failed { name, message } => Some(RuntimeError::named(name, message)),
+        PortError::Cancelled(_) | PortError::Unsupported { .. } => None,
+    }
 }
 
 /// The result of `applyInputAdjustments` (`ToolInputAdjustmentResult`): the adjusted input and
@@ -1155,4 +1236,105 @@ pub enum ToolBatchEvent {
         /// The call, when the error belongs to one.
         tool_call_id: Option<String>,
     },
+}
+
+/// A [`ToolModelPort`] over a session model, for the tests of the tools that read
+/// `context.model` as a `Model`.
+#[cfg(test)]
+pub(crate) mod test_model {
+    use std::sync::Arc;
+
+    use zc_contracts::model::index::{
+        ModelId, ModelInputMessage, ModelProtocolError, ModelProviderId,
+    };
+    use zc_contracts::model::invocation_context::ModelInvocationContext;
+    use zc_contracts::model::model::{
+        Model, ModelEventStream, ModelOptionSpecs, ModelOptions, ModelProperties, ModelRequest,
+        ModelResult,
+    };
+    use zc_rt::CancelToken;
+    use zc_shared::model_selection::ModelSelection;
+
+    use super::ToolModelPort;
+    use crate::runtime::agent_runtime::test_support::TestRuntimeModel;
+
+    /// The port of a test model `provider_id`/`model_id` (image and PDF input, no native web
+    /// search).
+    pub(crate) struct SessionModelPort(pub Arc<dyn Model>);
+
+    impl SessionModelPort {
+        pub(crate) fn new(provider_id: &str, model_id: &str) -> SessionModelPort {
+            SessionModelPort(Arc::new(TestRuntimeModel::new(&ModelSelection {
+                provider_id: provider_id.to_string(),
+                model_id: model_id.to_string(),
+                options: None,
+            })))
+        }
+
+        /// The test model `p`/`m` with its properties changed by `change`.
+        pub(crate) fn with_properties(change: impl FnOnce(&mut ModelProperties)) -> Self {
+            let base = SessionModelPort::new("p", "m").0;
+            let mut properties = *base.properties();
+            change(&mut properties);
+            SessionModelPort(Arc::new(PropertiesModel { base, properties }))
+        }
+    }
+
+    /// A model that answers its own properties and delegates everything else.
+    struct PropertiesModel {
+        base: Arc<dyn Model>,
+        properties: ModelProperties,
+    }
+
+    impl Model for PropertiesModel {
+        fn provider_id(&self) -> &ModelProviderId {
+            self.base.provider_id()
+        }
+        fn model_id(&self) -> &ModelId {
+            self.base.model_id()
+        }
+        fn properties(&self) -> &ModelProperties {
+            &self.properties
+        }
+        fn option_specs(&self) -> &ModelOptionSpecs {
+            self.base.option_specs()
+        }
+        fn options(&self) -> &ModelOptions {
+            self.base.options()
+        }
+        fn bind(&self, options: Option<ModelOptions>) -> Box<dyn Model> {
+            self.base.bind(options)
+        }
+        fn generate_text(
+            &self,
+            request: &ModelRequest,
+            invocation: &ModelInvocationContext,
+        ) -> Result<ModelResult, ModelProtocolError> {
+            self.base.generate_text(request, invocation)
+        }
+        fn stream_text(
+            &self,
+            request: &ModelRequest,
+            invocation: &ModelInvocationContext,
+        ) -> Result<Box<dyn ModelEventStream>, ModelProtocolError> {
+            self.base.stream_text(request, invocation)
+        }
+    }
+
+    impl ToolModelPort for SessionModelPort {
+        fn model(&self) -> Option<Arc<dyn Model>> {
+            Some(Arc::clone(&self.0))
+        }
+        fn max_output_tokens(&self) -> i64 {
+            i64::try_from(self.0.option_specs().max_output_tokens.max).unwrap_or(i64::MAX)
+        }
+        fn generate_text(
+            &self,
+            _messages: &[ModelInputMessage],
+            _max_output_tokens: i64,
+            _cancel: &CancelToken,
+        ) -> Result<String, String> {
+            Err("the test model generates nothing".to_string())
+        }
+    }
 }

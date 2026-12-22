@@ -51,8 +51,7 @@ fn tool_search_handler(input: &Value, context: &ToolExecutionContext) -> Result<
     let Some(tool_search) = context.tool_search.as_ref().filter(|search| search.enabled) else {
         return Err(failed("ToolSearch is not enabled for this request."));
     };
-    let parsed = tool_search_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&tool_search_input_schema(), input)
         .map_err(|error| failed(&error.to_string()))?;
     let query = parsed
         .get("query")
@@ -73,8 +72,7 @@ fn tool_search_handler(input: &Value, context: &ToolExecutionContext) -> Result<
 
 /// `formatModelContent`.
 pub fn format_tool_search_model_content(output: &Value) -> ModelMessageContent {
-    let matches: Vec<String> = tool_search_output_schema()
-        .parse(output)
+    let matches: Vec<String> = zc_schema::zod3::parse(&tool_search_output_schema(), output)
         .ok()
         .and_then(|parsed| parsed.get("matches").cloned())
         .and_then(|matches| serde_json::from_value(matches).ok())

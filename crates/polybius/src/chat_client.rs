@@ -502,6 +502,15 @@ pub enum NetEvent {
         /// The change.
         change: crate::chat_subagent::SubagentChange,
     },
+    /// A session event of a turn that runs on the ported runtime (the `--runtime` switch,
+    /// `chat_runtime`); `chat_runtime_events::RuntimeView` folds it into the conversation. The
+    /// screen's own loop never sends it.
+    Session {
+        /// The turn the event belongs to.
+        turn: u64,
+        /// The event.
+        event: Box<zc_contracts::events::session_events::SessionEvent>,
+    },
 }
 
 /// The pieces of one `data:` payload of the stream. `Err` when the payload is not JSON.

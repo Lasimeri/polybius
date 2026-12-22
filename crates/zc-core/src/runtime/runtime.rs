@@ -1,24 +1,18 @@
 //! Port of `apps/zcode-cli/packages/core/src/runtime.ts` (40 lines): the public face of the
 //! runtime: `AgentRuntime`, the types callers name, and `RuntimeFactory`.
 //!
-//! Kept in place inside `#[cfg(any())]`: the re-exports of the method files of parts 9 and 10,
-//! WAITS ON `WorkspaceGenerateTextInput`, `WorkspaceGenerateTextResult`,
-//! `StartSavedWorkflowRunResult`, `AmendWorkflowRunSettingsInput`,
-//! `AmendWorkflowRunSettingsResult` (methods/workspace_generate_text.rs,
-//! dynamic_workflow_run_start.rs, dynamic_workflow_run_settings.rs, lane t5, skeletons).
+//! No gate: the re-exports of the method files (dynamic_workflow_run_start.rs,
+//! dynamic_workflow_run_settings.rs, workspace_generate_text.rs) name types that exist.
 //!
 //! Mapping: `create(config): Promise<AgentRuntime>` is a blocking constructor that may fail.
 
 use std::sync::Arc;
 
 pub use super::agent_runtime::AgentRuntime;
-#[cfg(any())]
 pub use super::methods::dynamic_workflow_run_settings::{
     AmendWorkflowRunSettingsInput, AmendWorkflowRunSettingsResult,
 };
-#[cfg(any())]
 pub use super::methods::dynamic_workflow_run_start::StartSavedWorkflowRunResult;
-#[cfg(any())]
 pub use super::methods::workspace_generate_text::{
     WorkspaceGenerateTextInput, WorkspaceGenerateTextResult,
 };

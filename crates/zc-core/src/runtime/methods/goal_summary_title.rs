@@ -172,7 +172,7 @@ pub fn persist_generated_goal_summary_title(
     record_target_changed(
         runtime,
         RecordTargetChangedInput {
-            payload: TargetChangedPayload {
+            base: TargetChangedPayload {
                 action: TargetChangedAction::SummaryUpdated,
                 source: TargetChangedSource::Runtime,
                 target: Some(updated_target),
@@ -293,7 +293,7 @@ pub fn persist_fallback_goal_summary_title(
     record_target_changed(
         runtime,
         RecordTargetChangedInput {
-            payload: TargetChangedPayload {
+            base: TargetChangedPayload {
                 action: TargetChangedAction::SummaryUpdated,
                 source: TargetChangedSource::Runtime,
                 target: Some(updated_target),

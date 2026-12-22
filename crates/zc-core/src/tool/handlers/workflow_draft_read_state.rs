@@ -4,8 +4,7 @@
 //!
 //! Differences: the port call is synchronous; `new Date()` is epoch milliseconds;
 //! `Buffer.byteLength(source, "utf8")` is the UTF-8 length. The entry's `sourceTool` is the
-//! authoring tool, which `ReadFileStateTool` (crate::tool::types) does not name yet: the
-//! function is gated (lanes/t14/REQUESTS.md R3).
+//! authoring tool, named by `ReadFileStateTool` (crate::tool::types).
 
 /// `WorkflowDraftAuthoringTool`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,10 +15,8 @@ pub enum WorkflowDraftAuthoringTool {
 }
 
 /// `CRLF_PATTERN`.
-#[cfg_attr(not(any()), allow(dead_code))]
 const CRLF_PATTERN: &str = r"\r\n";
 /// `LF`.
-#[cfg_attr(not(any()), allow(dead_code))]
 const LF: &str = "\n";
 
 /// The draft argument of `recordAuthoredWorkflowDraft`.
@@ -29,10 +26,7 @@ pub struct AuthoredWorkflowDraft<'a> {
     pub tool_name: WorkflowDraftAuthoringTool,
 }
 
-// WAITS ON: crates/zc-core/src/tool/types.rs (`ReadFileStateTool::CreateWorkflow`,
-// `::AmendWorkflow`, `::FillWorkflowHole`).
-#[cfg(any())]
-mod unverified {
+mod record {
     use std::sync::OnceLock;
 
     use zc_contracts::interfaces::file_system_port::{
@@ -130,5 +124,4 @@ mod unverified {
         }
     }
 }
-#[cfg(any())]
-pub use unverified::*;
+pub use record::*;

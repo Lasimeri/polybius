@@ -86,8 +86,7 @@ pub fn send_message_handler(
     input: &Value,
     context: &ToolExecutionContext,
 ) -> Result<Value, ToolError> {
-    let parsed = send_message_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&send_message_input_schema(), input)
         .map_err(|error| failed(CoreErrorType::InvalidInput, &error.to_string()))?;
     let SendMessageInput {
         to,
@@ -162,8 +161,7 @@ fn resolve_tool_trace_context(context: &ToolExecutionContext) -> TraceContext {
 /// `formatSendMessageModelContent`: the output's message when it has one, else the delivery
 /// status in a sentence.
 pub fn format_send_message_model_content(output: &Value) -> ModelMessageContent {
-    let parsed = send_message_output_schema()
-        .parse(output)
+    let parsed = zc_schema::zod3::parse(&send_message_output_schema(), output)
         .ok()
         .and_then(|value| serde_json::from_value::<SendMessageOutput>(value).ok());
     let Some(result) = parsed else {

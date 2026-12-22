@@ -66,8 +66,7 @@ pub fn web_fetch_handler(
     input: &Value,
     context: &ToolExecutionContext,
 ) -> Result<Value, ToolError> {
-    let parsed = web_fetch_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&web_fetch_input_schema(), input)
         .map_err(|error| invalid_input(&error.to_string()))?;
     let parsed: WebFetchInput =
         serde_json::from_value(parsed).map_err(|error| invalid_input(&error.to_string()))?;

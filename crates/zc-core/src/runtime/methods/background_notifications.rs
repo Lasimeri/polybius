@@ -42,20 +42,9 @@ fn js_trim(text: &str) -> &str {
     text.trim_matches(is_js_whitespace)
 }
 
-/// The inline `notification` parameter of `enqueueBackgroundTaskNotification`.
-#[derive(Debug, Clone)]
-pub struct BackgroundTaskNotificationInput {
-    /// `originMeta`.
-    pub origin_meta: Option<BackgroundResultOriginMeta>,
-    /// `taskId`.
-    pub task_id: Option<String>,
-    /// `text`.
-    pub text: String,
-    /// `toolName`.
-    pub tool_name: Option<String>,
-    /// `traceContext`.
-    pub trace_context: zc_contracts::tracing::tracer::TraceContext,
-}
+/// The inline `notification` parameter of `enqueueBackgroundTaskNotification`: the method
+/// table's type (internal_methods.rs).
+pub use crate::runtime::internal_methods::BackgroundTaskNotificationInput;
 
 /// `enqueueBackgroundTaskNotification(notification)`.
 pub fn enqueue_background_task_notification(

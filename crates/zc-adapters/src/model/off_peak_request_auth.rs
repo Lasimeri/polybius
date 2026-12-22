@@ -1,1 +1,1 @@
-//! Port of `apps/zcode-cli/packages/adapters/src/model/off-peak-request-auth.ts` (39 lines). Not yet ported.
+//! Port of `apps/zcode-cli/packages/adapters/src/model/off-peak-request-auth.ts` (39 lines): not ported (docs/PORTING.md section 7, the off-peak account request auth refresh); in its absence the request goes on with the configured headers and key.

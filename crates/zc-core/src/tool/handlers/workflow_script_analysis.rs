@@ -5,36 +5,52 @@
 //! keyed by the script text folds that pair into one compilation. It is deliberately not a
 //! general cache.
 //!
-//! Differences: the module-level `let lastAnalysis` is a process-wide `Mutex` slot.
-//! `analyzeWorkflowScript` and `AnalyzeResult` belong to `@zcode/dynamic-workflow`, whose
-//! analyzer stays JavaScript (docs/PORTING.md section 7) and has no Rust host surface yet, so
-//! the memo is gated until one exists.
+//! Differences: the module-level `let lastAnalysis` is a process-wide `Mutex` slot. The
+//! analyzer stays JavaScript and is reached through `zc_dwf::analyze_workflow_script` (ruling
+//! R-T14-1), so `analyze_script` returns its `Result`: `Err(WorkflowHostUnavailable)` when no
+//! analyzer is installed (nothing is memoised then). Each caller turns that into the failure its
+//! own tool gives when workflow execution is not available in the session.
 
-// WAITS ON: zc_dwf (`AnalyzeResult` and a host surface for `analyzeWorkflowScript`; see
-// lanes/t14/REQUESTS.md).
-#[cfg(any())]
-mod unverified {
-    use std::sync::Mutex;
+use std::sync::Mutex;
 
-    use zc_dwf::{AnalyzeResult, analyze_workflow_script};
+use zc_dwf::{AnalyzeResult, WorkflowHostUnavailable, analyze_workflow_script};
 
-    static LAST_ANALYSIS: Mutex<Option<(String, AnalyzeResult)>> = Mutex::new(None);
+static LAST_ANALYSIS: Mutex<Option<(String, AnalyzeResult)>> = Mutex::new(None);
 
-    /// `analyzeScript(script)`: compile and analyse a workflow script; an immediately repeated
-    /// call hits the memo slot.
-    pub fn analyze_script(script: &str) -> AnalyzeResult {
-        let mut slot = LAST_ANALYSIS
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some((last_script, result)) = slot.as_ref()
-            && last_script == script
+/// `analyzeScript(script)`: compile and analyse a workflow script; an immediately repeated call
+/// hits the memo slot.
+pub fn analyze_script(script: &str) -> Result<AnalyzeResult, WorkflowHostUnavailable> {
+    let mut slot = LAST_ANALYSIS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((last_script, result)) = slot.as_ref()
+        && last_script == script
+    {
+        return Ok(result.clone());
+    }
+    let result = analyze_workflow_script(script)?;
+    *slot = Some((script.to_string(), result.clone()));
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zc_dwf::{ANALYZE_PROBE_ANSWERS, install_scripted_workflow_script_analyzer};
+
+    #[test]
+    fn analyze_script_answers_the_analyzer_and_memoises_one_slot() {
+        let (script, _) = ANALYZE_PROBE_ANSWERS[1];
         {
-            return result.clone();
+            let _guard = install_scripted_workflow_script_analyzer(None);
+            assert_eq!(
+                analyze_script("no analyzer here"),
+                Err(WorkflowHostUnavailable)
+            );
         }
-        let result = analyze_workflow_script(script);
-        *slot = Some((script.to_string(), result.clone()));
-        result
+        let _guard = install_scripted_workflow_script_analyzer(Some(&ANALYZE_PROBE_ANSWERS));
+        let first = analyze_script(script).expect("installed");
+        assert!(first.ok);
+        assert_eq!(analyze_script(script).expect("memo"), first);
     }
 }
-#[cfg(any())]
-pub use unverified::*;

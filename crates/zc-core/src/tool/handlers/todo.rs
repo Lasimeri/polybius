@@ -37,8 +37,7 @@ pub fn todo_read_handler(
     input: &Value,
     context: &ToolExecutionContext,
 ) -> Result<Value, ToolError> {
-    todo_read_input_schema()
-        .parse(input)
+    zc_schema::zod3::parse(&todo_read_input_schema(), input)
         .map_err(|error| invalid_input("TodoRead", &error.to_string()))?;
     let store = session_store(context, "TodoRead")?;
     let todos = store
@@ -53,8 +52,7 @@ pub fn todo_write_handler(
     input: &Value,
     context: &ToolExecutionContext,
 ) -> Result<Value, ToolError> {
-    let parsed = todo_write_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&todo_write_input_schema(), input)
         .map_err(|error| invalid_input("TodoWrite", &error.to_string()))?;
     let TodoWriteInput { todos } = serde_json::from_value(parsed)
         .map_err(|error| invalid_input("TodoWrite", &error.to_string()))?;

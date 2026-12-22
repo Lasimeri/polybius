@@ -25,6 +25,7 @@ zc-dwf = { path = "../zc-dwf" }
 zc-cua = { path = "../zc-cua" }
 zc-libs = { path = "../zc-libs" }
 zc-net = { path = "../zc-net" }
+zc-aisdk = { path = "../zc-aisdk" }
 rusqlite.workspace = true
 ring.workspace = true
 libc.workspace = true

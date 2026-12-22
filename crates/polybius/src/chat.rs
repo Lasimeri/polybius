@@ -193,6 +193,9 @@ pub struct ChatOptions {
     pub auto_compact: Option<AutoCompact>,
     /// What was typed, apart from what it resolved to (the configuration's layers, R-CFG-5).
     pub typed: TypedOptions,
+    /// `--runtime` / `POLYBIUS_RUNTIME=1` (EXPERIMENTAL, lane t18): prompt turns run on the
+    /// ported runtime (`chat_runtime`) instead of the screen's own loop. Off by default.
+    pub runtime: bool,
 }
 
 /// The options the configuration's layers need as typed (R-CFG-5): `parse_args` folds
@@ -1109,6 +1112,7 @@ sessions are saved in ZCodium's database (~/.zcodium/cli/db/db.sqlite, ZCODE_ va
 (the original's guarded mode); --mode: the permission mode (build asks before changes; plan only reads;\n\
 yolo, shown as Unrestricted, asks for nothing); shift+tab cycles plan, build, guarded, yolo; /mode switches\n\
 --no-memory: no built-in memory (XKS-Memory) for this run\n\
+--runtime (also POLYBIUS_RUNTIME=1): EXPERIMENTAL: prompts run on the ported ZCodium runtime\n\
 the system prompt is ZCodium's; ~/CLAUDE.md or ~/AGENTS.md is sent with it as your default instructions;\n\
 --system TEXT is ZCodium's custom system prompt: it replaces the prompt's body and the instruction file is not sent";
 
@@ -1137,6 +1141,7 @@ pub fn parse_args(
         None => CollaborationMode::Build,
     };
     let mut yolo = false;
+    let mut runtime = crate::chat_runtime::runtime_switch_from_env(&env);
     let mut memory = set("POLYBIUS_MEMORY").is_none_or(|value| value.trim() != "off");
     let mut save = set("POLYBIUS_SAVE").is_none_or(|value| value.trim() != "off");
     let mut resume: Option<String> = None;
@@ -1214,6 +1219,7 @@ pub fn parse_args(
                 mode_given = true;
             }
             "--yolo" => yolo = true,
+            "--runtime" => runtime = true,
             "--no-memory" => memory = false,
             "--no-home-file" => home_file = false,
             "--check" => check = true,
@@ -1261,6 +1267,7 @@ pub fn parse_args(
         context_window,
         auto_compact,
         typed,
+        runtime,
     })
 }
 
@@ -2957,6 +2964,12 @@ struct App {
     mcp_polled: Option<Instant>,
     /// The selected answer of the open MCP server question (R26 item 4).
     mcp_choice: usize,
+    /// The ported runtime of the session and the reducer's view of it, built at the first
+    /// prompt turn while `--runtime` is on (lane t18); `None` otherwise.
+    runtime: Option<(
+        crate::chat_runtime::ChatRuntime,
+        crate::chat_runtime_events::RuntimeView,
+    )>,
     dirty: bool,
 }
 
@@ -3020,6 +3033,7 @@ impl App {
             queue_tickets: Vec::new(),
             mcp_polled: None,
             mcp_choice: chat_approval::MCP_QUESTION_DEFAULT,
+            runtime: None,
             dirty: true,
         }
     }
@@ -3033,6 +3047,12 @@ impl App {
                         self.dirty = true;
                     }
                     NetEvent::TaskNotice => self.notice_due = true,
+                    // A runtime turn's session event (only sent while `--runtime` is on).
+                    NetEvent::Session { turn, event } => {
+                        if let Some((_, view)) = &mut self.runtime {
+                            self.dirty |= view.apply(&mut self.chat, turn, &event);
+                        }
+                    }
                     other => {
                         // Notices queued while the turn ran and not taken by its requests are
                         // delivered after its end; the queue takes its next step.
@@ -3705,6 +3725,10 @@ impl App {
     }
 
     fn start_turn(&mut self, text: &str) {
+        if self.options.runtime {
+            self.start_runtime_turn(text);
+            return;
+        }
         let Some(model) = self.turn_model() else {
             return;
         };
@@ -3719,6 +3743,55 @@ impl App {
         let (turn, messages) = self.chat.begin_turn(text, &prefix);
         let opened = (turn, messages, prefix.len());
         self.launch(TurnInput::Prompt, opened, model, tools);
+    }
+
+    /// A prompt turn on the ported runtime (`--runtime`, lane t18): the runtime is built at the
+    /// first one (a failure is an error row and no turn), the prompt row and an empty reply
+    /// open as for the screen's own turns, and the runtime's thread reports through the same
+    /// mailbox; Escape cancels the turn's token (`interrupt`).
+    fn start_runtime_turn(&mut self, text: &str) {
+        let Some(model) = self.turn_model() else {
+            return;
+        };
+        if self.runtime.is_none() {
+            let home = std::env::var("HOME").unwrap_or_default();
+            let input = crate::chat_runtime::ChatRuntimeInput {
+                session_id: self.session.session_id.clone(),
+                working_directory: self.session.working_directory.clone(),
+                storage_root: format!("{home}/.zcodium/cli"),
+                home,
+                base_url: self.options.endpoint.base_url.clone(),
+                api_key: self.options.endpoint.api_key.clone(),
+                model,
+                env: crate::chat_runtime::process_env(),
+                execution_port: self.session.exec.execution.clone(),
+                file_system_port: Some(self.session.file_system.clone()),
+                http_client_port: Some(self.session.http_client.clone()),
+            };
+            match crate::chat_runtime::build_chat_runtime(&input) {
+                Ok(runtime) => {
+                    let view = crate::chat_runtime_events::RuntimeView::new(
+                        &self.session.session_id,
+                        &self.session.working_directory,
+                    );
+                    self.runtime = Some((runtime, view));
+                }
+                Err(error) => {
+                    self.chat.notice(format!("runtime: {error}"), true);
+                    return;
+                }
+            }
+        }
+        let Some((runtime, view)) = &mut self.runtime else {
+            return;
+        };
+        let (turn, _) = self.chat.begin_turn(text, &[]);
+        view.begin_turn();
+        let cancel = CancelToken::new();
+        runtime.spawn_prompt(turn, text, cancel.clone(), self.tx.clone());
+        self.cancel = Some(cancel);
+        self.turn_started = Some(Instant::now());
+        self.follow_tail();
     }
 
     /// The queue's step after a turn (`queue_after_turn`): the next queued prompt starts, or a

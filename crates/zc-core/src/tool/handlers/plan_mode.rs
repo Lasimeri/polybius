@@ -48,8 +48,7 @@ pub fn enter_plan_mode_handler(
     input: &Value,
     context: &ToolExecutionContext,
 ) -> Result<Value, ToolError> {
-    enter_plan_mode_input_schema()
-        .parse(input)
+    zc_schema::zod3::parse(&enter_plan_mode_input_schema(), input)
         .map_err(|error| failed(&format!("EnterPlanMode input is invalid: {error}")))?;
     let port = session_mode_port(context, ENTER_PLAN_MODE_TOOL_NAME)?;
     let transition = port
@@ -80,8 +79,7 @@ pub fn exit_plan_mode_handler(
     input: &Value,
     context: &ToolExecutionContext,
 ) -> Result<Value, ToolError> {
-    let parsed = exit_plan_mode_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&exit_plan_mode_input_schema(), input)
         .map_err(|error| failed(&format!("ExitPlanMode input is invalid: {error}")))?;
     let port = session_mode_port(context, EXIT_PLAN_MODE_TOOL_NAME)?;
     let plan_enabled = port

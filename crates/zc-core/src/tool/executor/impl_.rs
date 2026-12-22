@@ -712,4 +712,98 @@ mod tests {
             json!("Tool not found: Nope")
         );
     }
+
+    /// An executor over `entry` whose session events are counted.
+    fn counting_executor(
+        entry: ToolEntry,
+        configure: impl FnOnce(&mut ToolExecutorOptions),
+    ) -> (Arc<dyn ToolExecutor>, Arc<Mutex<Vec<String>>>) {
+        use crate::tool::registry::{ToolRegistryRegisterOptions, create_tool_registry};
+        let registry = create_tool_registry();
+        registry.register(
+            entry,
+            ToolRegistryRegisterOptions {
+                silent_duplicate_warning: Some(true),
+            },
+        );
+        let events: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&events);
+        let mut options = options();
+        options.registry = registry;
+        options.session_id = "s".to_string();
+        options.turn_id = Some("t".to_string());
+        options.working_directory = Some("work".to_string());
+        options.mode = Some(CollaborationMode::Build);
+        options.emit_event = Arc::new(move |event| {
+            sink.lock().unwrap().push(event.type_.as_str().to_string());
+            Ok(())
+        });
+        configure(&mut options);
+        (create_tool_executor(options), events)
+    }
+
+    /// lanes/t7/fill_resolve_execute_probe.ts: FillWorkflowHole whose run port's getTask throws
+    /// `new Error("port down")` while resolveInput runs: the original's execute rejects with
+    /// `{"isError":true,"name":"Error","message":"port down"}` and emits no event (`[]`).
+    #[test]
+    fn a_rejected_input_resolution_rejects_execute() {
+        use crate::tool::handlers::fill_workflow_hole::fill_workflow_hole_tool_entry;
+        use crate::tool::handlers::list_workflow_runs::test_port::ScriptedPort;
+        let entry = fill_workflow_hole_tool_entry();
+        let name = entry.metadata.name.clone();
+        let (executor, events) = counting_executor(entry, |options| {
+            options.dynamic_workflow_run_port = Some(Arc::new(ScriptedPort {
+                throws: Some("port down".to_string()),
+                ..Default::default()
+            }));
+        });
+        let call = ExecutableToolCall {
+            model_call_wrapper: None,
+            id: "c1".to_string(),
+            name,
+            input: json!({ "run_id": "r1", "hole_id": "h1", "script": "return 1;" }),
+        };
+        let Err(error) = executor.execute(&call, None) else {
+            panic!("execute rejects");
+        };
+        assert_eq!(error.name(), "Error");
+        assert_eq!(error.message(), "port down");
+        assert!(events.lock().unwrap().is_empty());
+    }
+
+    /// lanes/t7/port_error_probe.ts, line `executor`: a WorkflowSubmitPort whose respond throws
+    /// `new Error("port down")` gives `success:false` and the error
+    /// `{"type":"Error","message":"port down","stack":...}`. A JavaScript stack cannot exist in
+    /// Rust: the key is left out, the other keys are equal.
+    #[test]
+    fn a_foreign_thrown_port_error_keeps_its_name() {
+        use zc_contracts::interfaces::session_port::PortError;
+        use zc_contracts::interfaces::workflow_submit_port::{
+            SubmitResultRequest, SubmitVerdict, WorkflowSubmitPort,
+        };
+
+        use crate::tool::handlers::submit_result::submit_result_tool_entry;
+
+        struct DownPort;
+        impl WorkflowSubmitPort for DownPort {
+            fn respond(&self, _request: SubmitResultRequest) -> Result<SubmitVerdict, PortError> {
+                Err(PortError::failed("port down"))
+            }
+        }
+        let (executor, _events) = counting_executor(submit_result_tool_entry(), |options| {
+            options.workflow_submit_port = Some(Arc::new(DownPort));
+        });
+        let call = ExecutableToolCall {
+            model_call_wrapper: None,
+            id: "c1".to_string(),
+            name: "submit_result".to_string(),
+            input: json!({ "result": 1 }),
+        };
+        let result = executor.execute(&call, None).unwrap();
+        assert!(!result.success);
+        assert_eq!(
+            serde_json::to_string(&result.error).unwrap(),
+            r#"{"type":"Error","message":"port down"}"#
+        );
+    }
 }

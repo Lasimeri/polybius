@@ -109,8 +109,7 @@ pub fn task_stop_handler(
     input: &Value,
     context: &ToolExecutionContext,
 ) -> Result<Value, ToolError> {
-    let parsed = task_stop_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&task_stop_input_schema(), input)
         .map_err(|error| task_stop_error(&error.to_string(), 1, Vec::new(), context))?;
     let parsed: TaskStopInput = serde_json::from_value(parsed)
         .map_err(|error| task_stop_error(&error.to_string(), 1, Vec::new(), context))?;
@@ -319,8 +318,7 @@ pub fn task_stop_tool_entry() -> ToolEntry {
 
 /// `formatTaskStopModelContent`: the output as JSON, in the schema's key order.
 pub fn format_task_stop_model_content(output: &Value) -> ModelMessageContent {
-    let parsed = task_stop_output_schema()
-        .parse(output)
+    let parsed = zc_schema::zod3::parse(&task_stop_output_schema(), output)
         .unwrap_or_else(|_| output.clone());
     ModelMessageContent::Text(zc_json::stringify::to_string(&parsed))
 }

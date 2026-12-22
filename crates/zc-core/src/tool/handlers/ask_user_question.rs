@@ -68,7 +68,7 @@ fn ask_user_question_handler(
     input: &Value,
     context: &ToolExecutionContext,
 ) -> Result<Value, ToolError> {
-    let parsed = match ask_user_question_answered_input_schema().parse(input) {
+    let parsed = match zc_schema::zod3::parse(&ask_user_question_answered_input_schema(), input) {
         Ok(parsed) => parsed,
         Err(error) => {
             let issues: Vec<Value> = error

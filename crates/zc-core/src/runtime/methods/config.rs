@@ -428,12 +428,33 @@ pub mod on_runtime {
     use zc_contracts::interfaces::shared::{ProjectId, SessionId};
     use zc_shared::model_selection::ModelSelection;
 
+    use zc_contracts::interfaces::permission_port::PermissionBrokerRequest;
+    use zc_contracts::tracing::tracer::TraceContext;
+    use zc_shared::execution_state::{ExecutionStateInput, resolve_execution_state};
+
     use super::RuntimeConfigFields;
     use crate::runtime::agent_runtime::AgentRuntime;
+    use crate::runtime::execution_state::{
+        ExecutionStateChangeCause, ExecutionStateChangeInput, ExecutionStateChangeSource,
+        apply_runtime_execution_state,
+    };
+    use crate::runtime::helpers::permission_broker::is_inspectable_permission_broker;
     use crate::runtime::helpers::project::project_id_from_directory;
     use crate::runtime::internal_methods::Unsubscribe;
+    use crate::runtime::internal_methods::{
+        AgentRuntimeConfigUpdate, ContextBuilderFromSnapshotOptions, EnsureSessionPersistedOptions,
+        SetExecutionStateInput,
+    };
+    use crate::runtime::methods::context::{
+        create_config_only_context_snapshot, create_context_builder_from_snapshot,
+    };
+    use crate::runtime::methods::context_refresh::{
+        RebuildContextPrefixOptions, rebuild_context_prefix,
+    };
+    use crate::runtime::methods::events::ensure_session_persisted;
     use crate::runtime::methods::message_persistence::rebuild_projection;
     use crate::runtime::model_selection::clone_model_selection;
+    use crate::runtime::types::RuntimeContextBuilder;
     use crate::runtime::types::{ActiveTurnInfo, RuntimeError};
     use crate::tool::executor::types::ToolExecutor;
     use crate::tool::registry::ToolRegistry;
@@ -567,8 +588,7 @@ pub mod on_runtime {
     }
 
     /// `getTools(model?)`. The original throws what `resolveToolSearchMode` throws; the error
-    /// is that `Error`'s message (the trait method of internal_methods.rs answers a plain list:
-    /// listed in lanes/t5/STATUS.md as a signature mismatch for methods/index.rs).
+    /// is that `Error`'s message (the trait method returns the same `Result`).
     pub fn get_tools(
         runtime: &AgentRuntime,
         model: Option<&Arc<dyn zc_contracts::model::model::Model>>,
@@ -645,6 +665,137 @@ pub mod on_runtime {
     /// `getSessionId()`.
     pub fn get_session_id(runtime: &AgentRuntime) -> SessionId {
         runtime.lock().session_id.clone()
+    }
+
+    /// `updateConfig(patch)`: a mode or plan change resolves the execution state against the
+    /// current one (and sets `needsPlanModeExitReminder` when planning changed); a language
+    /// change, then an output style change, each rebuilds the context prefix unless a turn is
+    /// active. One lock per stretch; none is held across `rebuildContextPrefix`.
+    pub fn update_config(
+        runtime: &AgentRuntime,
+        patch: AgentRuntimeConfigUpdate,
+    ) -> Result<(), RuntimeError> {
+        if patch.mode.is_some() || patch.plan_enabled.is_some() {
+            let mut internal = runtime.lock();
+            let previous = resolve_execution_state(
+                &ExecutionStateInput {
+                    mode: internal.config.mode.map(|mode| mode.as_str().to_string()),
+                    plan_enabled: internal.config.plan_enabled,
+                },
+                None,
+            );
+            let next = resolve_execution_state(
+                &ExecutionStateInput {
+                    mode: patch.mode.map(|mode| mode.as_str().to_string()),
+                    plan_enabled: patch.plan_enabled,
+                },
+                Some(previous),
+            );
+            // `Object.assign(this.config, next)`: every resolved mode is a collaboration mode.
+            internal.config.mode =
+                serde_json::from_value::<CollaborationMode>(serde_json::json!(next.mode.as_str()))
+                    .ok();
+            internal.config.plan_enabled = Some(next.plan_enabled);
+            if previous.plan_enabled != next.plan_enabled {
+                internal.needs_plan_mode_exit_reminder = !next.plan_enabled;
+            }
+        }
+        if let Some(language) = patch.language {
+            let idle = {
+                let mut internal = runtime.lock();
+                internal.config.language = Some(language);
+                internal.active_turn.is_none()
+            };
+            if idle {
+                rebuild_context_prefix(runtime, RebuildContextPrefixOptions::default())?;
+            }
+        }
+        if let Some(output_style) = patch.output_style {
+            let idle = {
+                let mut internal = runtime.lock();
+                internal.config.output_style = output_style;
+                internal.active_turn.is_none()
+            };
+            if idle {
+                rebuild_context_prefix(runtime, RebuildContextPrefixOptions::default())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `setExecutionState(input, traceContext?)`: `applyRuntimeExecutionState` with the cause
+    /// `{ source: "command", traceContext }`.
+    pub fn set_execution_state(
+        runtime: &AgentRuntime,
+        input: SetExecutionStateInput,
+        trace_context: Option<&TraceContext>,
+    ) -> Result<(), RuntimeError> {
+        apply_runtime_execution_state(
+            runtime,
+            ExecutionStateChangeInput {
+                mode: input.mode,
+                plan_enabled: input.plan_enabled,
+            },
+            ExecutionStateChangeCause {
+                source: ExecutionStateChangeSource::Command,
+                tool_call_id: None,
+                trace_context: trace_context.cloned(),
+            },
+        )?;
+        Ok(())
+    }
+
+    /// `ensureSessionPersistedForExternalActivity(input, options?)`: `ensureSessionPersisted`
+    /// with the given trace, else the root trace.
+    pub fn ensure_session_persisted_for_external_activity(
+        runtime: &AgentRuntime,
+        input: &str,
+        options: Option<EnsureSessionPersistedOptions>,
+    ) -> Result<(), RuntimeError> {
+        let trace_context = match options.and_then(|options| options.trace_context) {
+            Some(trace_context) => trace_context,
+            None => runtime.lock().root_trace_context.clone(),
+        };
+        ensure_session_persisted(runtime, input, &trace_context)
+    }
+
+    /// `getContextBuilder()`: the runtime's builder, created once from the config-only
+    /// snapshot of the working directory (no memory root, `persistEnvInfo: false`) when there
+    /// is none. A synchronous preview builder: it never initializes the message history. The
+    /// original hands out the stored object; this is a clone of it.
+    pub fn get_context_builder(
+        runtime: &AgentRuntime,
+    ) -> Result<RuntimeContextBuilder, RuntimeError> {
+        let working_directory = {
+            let internal = runtime.lock();
+            if let Some(builder) = internal.context_builder.as_ref() {
+                return Ok(builder.clone());
+            }
+            internal.working_directory.clone()
+        };
+        let snapshot = create_config_only_context_snapshot(runtime, &working_directory);
+        let builder = create_context_builder_from_snapshot(
+            runtime,
+            &snapshot,
+            None,
+            Some(ContextBuilderFromSnapshotOptions {
+                persist_env_info: Some(false),
+                ..ContextBuilderFromSnapshotOptions::default()
+            }),
+        )?;
+        runtime.lock().context_builder = Some(builder.clone());
+        Ok(builder)
+    }
+
+    /// `getPendingPermissionRequests()`: the pending requests of an inspectable broker, else
+    /// none. The runtime always holds a broker here, so the original's `TypeError` of a
+    /// missing broker cannot arise.
+    pub fn get_pending_permission_requests(runtime: &AgentRuntime) -> Vec<PermissionBrokerRequest> {
+        let broker = runtime.lock().permission_broker.clone();
+        if !is_inspectable_permission_broker(broker.as_ref()) {
+            return Vec::new();
+        }
+        broker.list_pending_requests()
     }
 
     /// Tests over the runtime; values pinned by `lanes/t5/runtime_tests_probe.ts` (2026-12-08,

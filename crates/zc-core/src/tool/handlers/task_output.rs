@@ -61,8 +61,7 @@ pub fn task_output_handler(
     input: &Value,
     context: &ToolExecutionContext,
 ) -> Result<Value, ToolError> {
-    let parsed = task_output_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&task_output_input_schema(), input)
         .map_err(|error| tool_failed(&error.to_string()))?;
     let parsed: TaskOutputInput =
         serde_json::from_value(parsed).map_err(|error| tool_failed(&error.to_string()))?;
@@ -236,8 +235,7 @@ fn validate_task_output_input(
     input: &Value,
     _context: &ToolInputValidationContext,
 ) -> ToolInputValidationResult {
-    let parsed = task_output_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&task_output_input_schema(), input)
         .ok()
         .and_then(|parsed| serde_json::from_value::<TaskOutputInput>(parsed).ok());
     match parsed.and_then(|parsed| task_output_input_failure(&parsed, None)) {
@@ -277,8 +275,7 @@ pub fn format_task_output_model_content(output: &Value) -> String {
 /// `formatTaskOutputModelContent`: the retrieval status, then the task's id, type, status, exit
 /// code, output (cut to its tail when a file holds the whole) and error, as blocks.
 pub fn format_task_output_model_content_with(output: &Value, configured: Option<&str>) -> String {
-    let parsed = task_output_result_schema()
-        .parse(output)
+    let parsed = zc_schema::zod3::parse(&task_output_result_schema(), output)
         .ok()
         .and_then(|parsed| serde_json::from_value::<TaskOutputResult>(parsed).ok());
     let Some(parsed) = parsed else {
@@ -638,8 +635,7 @@ mod tests {
         // parse.defaults {"task_id":"a","block":true,"timeout":30000} (R13, fixed by the
         // coordinator in zc-schema).
         assert_eq!(
-            task_output_input_schema()
-                .parse(&json!({"task_id": "a"}))
+            zc_schema::zod3::parse(&task_output_input_schema(), &json!({"task_id": "a"}))
                 .map_err(|error| error.to_string()),
             Ok(json!({"task_id": "a", "block": true, "timeout": 30000}))
         );

@@ -119,3 +119,55 @@ two runtime methods), none of which passes a port. The Rust side keeps that call
   analyzer run one after another and never see each other's answers.
 - The program-side implementation (the call into the JavaScript child) belongs to the bridge
   crate of a later wave; until then no analyzer is installed outside tests.
+
+## Ruling R-T7-13 (2026-12-09): the two off-peak tools are not ported
+
+- `off-peak.ts` (279 lines; the entries OffPeakCreate and OffPeakList) belongs to the account
+  features that section 7 of `docs/PORTING.md` leaves out (no behaviour, no network code). The
+  same rule decided R-T5-21. `tool/handlers/off_peak.rs` is not written.
+- `built_in_tools` holds 42 of the original's 44 entries when the port is complete. In
+  `handlers/index.rs` the two `WAITS ON` comments for the off-peak entries become one comment
+  that says the entries are absent on purpose and names this ruling; the index test keeps the
+  two names in its list of entries that never register.
+- `RegisterBuiltInToolsOptions.include_off_peak` stays (the original's option shape); with
+  `Some(true)` nothing is added, which the option's comment states.
+
+## Ruling R-SCHEMA-1 (2026-12-09): a schema is validated by the zod that built it
+
+- Measured on the original (`lanes/t7/zod_interpreter_probe.ts`): the package `contracts`
+  resolves its own zod 3.25.76, every other package zod 4.6.5. A schema object carries its
+  interpreter with it: `SubmitResultInputSchema` (built in `contracts`) is a zod 3 object even
+  when a file of `core` calls its `parse`. Probe lines: `safeParse({})` on it succeeds (zod 3
+  accepts an absent `unknown()` key, zod 4.6.5 answers "expected nonoptional");
+  `ReadInputSchema.safeParse({})` answers with zod 3's issue (`"received":"undefined"`,
+  message `Required`).
+- In Rust: a schema function of `zc-contracts` is parsed with `zc_schema::zod3::parse` or
+  `zc_schema::zod3::safe_parse`, never with the methods `Schema::parse` / `Schema::safe_parse`
+  (those mirror zod 4.6.5 and are right for schemas built in any other crate).
+- Applied by a generated sweep on 2026-12-09: 64 call sites in 36 files of zc-core and
+  zc-adapters. Left as they were, on purpose: calls on schemas built outside zc-contracts.
+  Still to read by hand: schemas held in a variable before the call, and the one name that
+  zc-shared and zc-contracts both define (`workspace_hook_event_name_schema`).
+- Lane t7's request R-T7-14 is answered by this ruling: neither the schema nor the schema
+  crate was wrong, the handler used the wrong interpreter.
+
+## Ruling R-T14-2 (2026-12-09): the ordering reduction of the display fold is ported
+
+- `reduceOrdering` (`dynamic-workflow/src/analysis/causality-reduce.ts`) is a pure function
+  over an already decoded causality graph; the core handler `create-workflow-graph-fold.ts`
+  imports it directly. It needs no script parsing and no engine state, so it is ported one to
+  one into `crates/zc-dwf/src/index.rs` (a section of its own) and pinned by a probe that runs
+  the original on the recorded graphs. Ruling R-T14-1 is unchanged: the parser, the analyzer
+  and the engine stay JavaScript.
+- Reason: gated, the display keeps every phase edge, which shows edges the original removes,
+  and it would do so on every machine without an installed analyzer host.
+
+## Ruling R-T13-4 (2026-12-09): the fork's filter on stored highspeed selections stays
+
+- `session-fork.ts` skips a stored model selection whose provider is one of the two highspeed
+  provider ids when it chooses the model of a forked session. Section 7 of `docs/PORTING.md`
+  leaves the highspeed feature out (no behaviour, no network code) and keeps what stored data
+  needs. This filter reads stored data and removes a selection that this program can never
+  serve (a session written by the original may hold one), so it is kept, with the two ids as
+  plain data in `session_fork.rs`. It differs from R-T5-21 and R-T7-13, which left out code
+  that would have performed an account feature.

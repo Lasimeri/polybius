@@ -135,8 +135,7 @@ pub(crate) fn to_display_path(file_path: &str, working_directory: &str) -> Strin
 
 /// The Glob handler.
 pub fn glob_handler(input: &Value, context: &ToolExecutionContext) -> Result<Value, ToolError> {
-    let parsed = glob_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&glob_input_schema(), input)
         .map_err(|error| tool_failed(error.to_string()))?;
     let GlobInput { pattern, path } = serde_json::from_value(parsed)
         .map_err(|error| tool_failed(format!("Glob input is invalid: {error}")))?;

@@ -862,6 +862,9 @@ impl Conversation {
                 }
             }
             NetEvent::Subagent { change, .. } => self.subagent(change),
+            // A runtime turn's event is folded by `chat_runtime_events::RuntimeView`, which
+            // holds the reducer's state; the conversation alone does nothing with it.
+            NetEvent::Session { .. } => false,
         }
     }
 
@@ -1174,6 +1177,7 @@ fn renumbered(event: NetEvent, turn: u64) -> NetEvent {
         NetEvent::Recalled { block, .. } => NetEvent::Recalled { turn, block },
         NetEvent::Approval { event, .. } => NetEvent::Approval { turn, event },
         NetEvent::Subagent { change, .. } => NetEvent::Subagent { turn, change },
+        NetEvent::Session { event, .. } => NetEvent::Session { turn, event },
         other @ (NetEvent::Models(_)
         | NetEvent::Compaction(_)
         | NetEvent::Notice { .. }

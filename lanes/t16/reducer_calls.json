@@ -1,0 +1,4412 @@
+{
+ "plain": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Hello there.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Hello there.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 10,
+    "modelRequestCount": 1,
+    "outputTokens": 5,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 15,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 6
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Hello there.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "reasoning": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setStatus",
+   "Streaming model reasoning..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "contentCharCount": 17,
+       "status": "thinking",
+       "streamProjected": true,
+       "text": "Thinking it over.",
+       "type": "thought"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model reasoning..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "contentCharCount": 17,
+       "status": "thought",
+       "streamProjected": true,
+       "text": "Thinking it over.",
+       "type": "thought"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model reasoning received."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "contentCharCount": 17,
+       "status": "thought",
+       "streamProjected": true,
+       "text": "Thinking it over.",
+       "type": "thought"
+      },
+      {
+       "streamProjected": true,
+       "text": "Hi.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "contentCharCount": 17,
+       "status": "thought",
+       "streamProjected": true,
+       "text": "Thinking it over.",
+       "type": "thought"
+      },
+      {
+       "streamProjected": true,
+       "text": "Hi.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 10,
+    "modelRequestCount": 1,
+    "outputTokens": 5,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 15,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 6
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "contentCharCount": 17,
+       "status": "thought",
+       "streamProjected": true,
+       "text": "Thinking it over.",
+       "type": "thought"
+      },
+      {
+       "streamProjected": true,
+       "text": "Hi.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "tool": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite pending."
+  ],
+  [
+   "setMessages",
+   []
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 1",
+        "in_progress: Greet"
+       ],
+       "status": "pending",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite pending."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 1",
+        "in_progress: Greet"
+       ],
+       "status": "running",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite running."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 1",
+        "in_progress: Greet"
+       ],
+       "status": "completed",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite completed."
+  ],
+  [
+   "setTodos",
+   [
+    {
+     "content": "Greet",
+     "priority": "high",
+     "status": "in_progress"
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 1",
+        "in_progress: Greet"
+       ],
+       "status": "completed",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Done.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 1",
+        "in_progress: Greet"
+       ],
+       "status": "completed",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Done.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 20,
+    "modelRequestCount": 2,
+    "outputTokens": 10,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 30,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 8
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 1",
+        "in_progress: Greet"
+       ],
+       "status": "completed",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Done.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "cancel": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "partial",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "two": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 10,
+    "modelRequestCount": 1,
+    "outputTokens": 5,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 15,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 6
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ],
+  [
+   "setActiveTurnId",
+   "turnId-2"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Second answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Second answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 10,
+    "modelRequestCount": 1,
+    "outputTokens": 5,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 15,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 8
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Second answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "badtool": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite pending."
+  ],
+  [
+   "setMessages",
+   []
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 0"
+       ],
+       "status": "pending",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite pending."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 0"
+       ],
+       "status": "failed",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool",
+       "error": "Tool input failed inputSchema validation"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite failed."
+  ],
+  [
+   "setLastError",
+   "Tool input failed inputSchema validation"
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 0"
+       ],
+       "status": "failed",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool",
+       "error": "Tool input failed inputSchema validation"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Sorry.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 0"
+       ],
+       "status": "failed",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool",
+       "error": "Tool input failed inputSchema validation"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Sorry.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 20,
+    "modelRequestCount": 2,
+    "outputTokens": 10,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 30,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 8
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 0"
+       ],
+       "status": "failed",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool",
+       "error": "Tool input failed inputSchema validation"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Sorry.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "ratelimit": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setLastError",
+   "rate limited"
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "Error: rate limited",
+     "role": "system"
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Turn failed."
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "badrequest": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setLastError",
+   "bad request"
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "Error: bad request",
+     "role": "system"
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Turn failed."
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "rescheduled": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite pending."
+  ],
+  [
+   "setMessages",
+   []
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 0"
+       ],
+       "status": "pending",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite pending."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 0"
+       ],
+       "status": "failed",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool",
+       "error": "Tool input failed inputSchema validation"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite failed."
+  ],
+  [
+   "setLastError",
+   "Tool input failed inputSchema validation"
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 0"
+       ],
+       "status": "pending",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool",
+       "error": "Tool input failed inputSchema validation"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite pending."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 0"
+       ],
+       "status": "pending",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool",
+       "error": "Tool input failed inputSchema validation"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Sorry.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 0"
+       ],
+       "status": "pending",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool",
+       "error": "Tool input failed inputSchema validation"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Sorry.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 20,
+    "modelRequestCount": 2,
+    "outputTokens": 10,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 30,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 8
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 0"
+       ],
+       "status": "pending",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool",
+       "error": "Tool input failed inputSchema validation"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Sorry.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "permission_allow": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setStatus",
+   "Tool ExitPlanMode pending."
+  ],
+  [
+   "setMessages",
+   []
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "plan: 1. Greet 2. Stop"
+       ],
+       "status": "pending",
+       "toolCallId": "call-1",
+       "toolName": "ExitPlanMode",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool ExitPlanMode pending."
+  ],
+  [
+   "setStatus",
+   "Permission requested for ExitPlanMode."
+  ],
+  [
+   "setStatus",
+   "Permission resolved for tool."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "plan: 1. Greet 2. Stop"
+       ],
+       "status": "running",
+       "toolCallId": "call-1",
+       "toolName": "ExitPlanMode",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool ExitPlanMode running."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "plan: 1. Greet 2. Stop"
+       ],
+       "status": "completed",
+       "toolCallId": "call-1",
+       "toolName": "ExitPlanMode",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool ExitPlanMode completed."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "plan: 1. Greet 2. Stop"
+       ],
+       "status": "completed",
+       "toolCallId": "call-1",
+       "toolName": "ExitPlanMode",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Planned.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "plan: 1. Greet 2. Stop"
+       ],
+       "status": "completed",
+       "toolCallId": "call-1",
+       "toolName": "ExitPlanMode",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Planned.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 20,
+    "modelRequestCount": 2,
+    "outputTokens": 10,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 30,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 10
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "plan: 1. Greet 2. Stop"
+       ],
+       "status": "completed",
+       "toolCallId": "call-1",
+       "toolName": "ExitPlanMode",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Planned.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "permission_deny": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setStatus",
+   "Tool ExitPlanMode pending."
+  ],
+  [
+   "setMessages",
+   []
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "plan: 1. Greet 2. Stop"
+       ],
+       "status": "pending",
+       "toolCallId": "call-1",
+       "toolName": "ExitPlanMode",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool ExitPlanMode pending."
+  ],
+  [
+   "setStatus",
+   "Permission requested for ExitPlanMode."
+  ],
+  [
+   "setStatus",
+   "Permission resolved for tool."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 10,
+    "modelRequestCount": 1,
+    "outputTokens": 5,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 15,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 8
+   }
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "steer": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setQueuedInputs",
+   [
+    {
+     "id": "pendingInputId-1",
+     "text": "Also say bye."
+    }
+   ]
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Hello.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Hello.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 10,
+    "modelRequestCount": 1,
+    "outputTokens": 5,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 15,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 6
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Hello.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "steer_tool": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setQueuedInputs",
+   [
+    {
+     "id": "pendingInputId-1",
+     "text": "Also say bye."
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite pending."
+  ],
+  [
+   "setMessages",
+   []
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 1"
+       ],
+       "status": "pending",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite pending."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 1"
+       ],
+       "status": "running",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite running."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 1"
+       ],
+       "status": "completed",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool TodoWrite completed."
+  ],
+  [
+   "setTodos",
+   [
+    {
+     "content": "Greet",
+     "priority": "high",
+     "status": "pending"
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 1"
+       ],
+       "status": "completed",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Bye.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 1"
+       ],
+       "status": "completed",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Bye.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 20,
+    "modelRequestCount": 2,
+    "outputTokens": 10,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 30,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 8
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "todos: 1"
+       ],
+       "status": "completed",
+       "toolCallId": "call-1",
+       "toolName": "TodoWrite",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Bye.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "steer_cancel": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setQueuedInputs",
+   [
+    {
+     "id": "pendingInputId-1",
+     "text": "Also say bye."
+    }
+   ]
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "partial",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "queue": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "One.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "One.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 10,
+    "modelRequestCount": 1,
+    "outputTokens": 5,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 15,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 6
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "One.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ],
+  [
+   "setActiveTurnId",
+   "turnId-2"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "One.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Two.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "One.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Two.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 10,
+    "modelRequestCount": 1,
+    "outputTokens": 5,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 15,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 8
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "One.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Two.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "compact": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 10,
+    "modelRequestCount": 1,
+    "outputTokens": 5,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 15,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 6
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ],
+  [
+   "setActiveTurnId",
+   "turnId-2"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    },
+    {
+     "content": "",
+     "id": "messageId-2",
+     "role": "timeline",
+     "timeline": {
+      "messageId": "messageId-2",
+      "operationId": "operationId-1",
+      "status": "started",
+      "trigger": "manual",
+      "type": "context_compaction"
+     }
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Compressing context..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 40,
+    "outputTokens": 20,
+    "totalTokens": 60,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 40
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 60 tokens."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    },
+    {
+     "content": "",
+     "id": "messageId-2",
+     "role": "timeline",
+     "timeline": {
+      "messageId": "messageId-2",
+      "operationId": "operationId-1",
+      "status": "completed",
+      "trigger": "manual",
+      "type": "context_compaction"
+     }
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Conversation compacted."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 40,
+    "modelRequestCount": 1,
+    "outputTokens": 20,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 60,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 5
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    },
+    {
+     "content": "",
+     "id": "messageId-2",
+     "role": "timeline",
+     "timeline": {
+      "messageId": "messageId-2",
+      "operationId": "operationId-1",
+      "status": "completed",
+      "trigger": "manual",
+      "type": "context_compaction"
+     }
+    },
+    {
+     "content": "Compacted",
+     "role": "agent",
+     "streamProjected": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ],
+  [
+   "setActiveTurnId",
+   "turnId-3"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    },
+    {
+     "content": "",
+     "id": "messageId-2",
+     "role": "timeline",
+     "timeline": {
+      "messageId": "messageId-2",
+      "operationId": "operationId-1",
+      "status": "completed",
+      "trigger": "manual",
+      "type": "context_compaction"
+     }
+    },
+    {
+     "content": "Compacted",
+     "role": "agent",
+     "streamProjected": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "After compact.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    },
+    {
+     "content": "",
+     "id": "messageId-2",
+     "role": "timeline",
+     "timeline": {
+      "messageId": "messageId-2",
+      "operationId": "operationId-1",
+      "status": "completed",
+      "trigger": "manual",
+      "type": "context_compaction"
+     }
+    },
+    {
+     "content": "Compacted",
+     "role": "agent",
+     "streamProjected": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "After compact.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 10,
+    "modelRequestCount": 1,
+    "outputTokens": 5,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 15,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 7
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "First answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    },
+    {
+     "content": "",
+     "id": "messageId-2",
+     "role": "timeline",
+     "timeline": {
+      "messageId": "messageId-2",
+      "operationId": "operationId-1",
+      "status": "completed",
+      "trigger": "manual",
+      "type": "context_compaction"
+     }
+    },
+    {
+     "content": "Compacted",
+     "role": "agent",
+     "streamProjected": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "After compact.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "model_selected": [
+  [
+   "setModel",
+   "providerId-1/modelId-1"
+  ],
+  [
+   "setThoughtLevel",
+   "high"
+  ],
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Switched.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Switched.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 10,
+    "modelRequestCount": 1,
+    "outputTokens": 5,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 15,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 6
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Switched.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "network_recovery": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setNetworkRequests",
+   [
+    {
+     "attempt": 1,
+     "id": "requestId-1",
+     "method": "POST",
+     "model": "modelId-1",
+     "provider": "providerId-1",
+     "requestId": "requestId-1",
+     "source": "model",
+     "startedAt": "1970-01-01T00:00:00.000Z",
+     "status": "pending",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "url": "providerId-1/modelId-1"
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model reasoning..."
+  ],
+  [
+   "setNetworkRequests",
+   [
+    {
+     "attempt": 1,
+     "completedAt": "1970-01-01T00:00:00.000Z",
+     "error": "Provider stream failed with ECONNRESET.",
+     "id": "requestId-1",
+     "method": "POST",
+     "model": "modelId-1",
+     "provider": "providerId-1",
+     "requestId": "requestId-1",
+     "source": "model",
+     "startedAt": "1970-01-01T00:00:00.000Z",
+     "status": "error",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "url": "providerId-1/modelId-1"
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model request failed: Provider stream failed with ECONNRESET."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "contentCharCount": 20,
+       "status": "thinking",
+       "streamProjected": true,
+       "text": "unfinished reasoning",
+       "type": "thought"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model reasoning..."
+  ],
+  [
+   "setStatus",
+   "Recovering interrupted model stream..."
+  ],
+  [
+   "setLiveModelText",
+   ""
+  ],
+  [
+   "setStatus",
+   "Interrupted model stream discarded."
+  ],
+  [
+   "setStatus",
+   "Retrying model stream..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setNetworkRequests",
+   [
+    {
+     "attempt": 1,
+     "id": "requestId-2",
+     "method": "POST",
+     "model": "modelId-1",
+     "provider": "providerId-1",
+     "requestId": "requestId-2",
+     "source": "model",
+     "startedAt": "1970-01-01T00:00:00.000Z",
+     "status": "pending",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "url": "providerId-1/modelId-1"
+    },
+    {
+     "attempt": 1,
+     "completedAt": "1970-01-01T00:00:00.000Z",
+     "error": "Provider stream failed with ECONNRESET.",
+     "id": "requestId-1",
+     "method": "POST",
+     "model": "modelId-1",
+     "provider": "providerId-1",
+     "requestId": "requestId-1",
+     "source": "model",
+     "startedAt": "1970-01-01T00:00:00.000Z",
+     "status": "error",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "url": "providerId-1/modelId-1"
+    }
+   ]
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "contentCharCount": 20,
+       "status": "thinking",
+       "streamProjected": true,
+       "text": "unfinished reasoning",
+       "type": "thought"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Recovered answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "contentCharCount": 20,
+       "status": "thinking",
+       "streamProjected": true,
+       "text": "unfinished reasoning",
+       "type": "thought"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Recovered answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 10,
+    "modelRequestCount": 1,
+    "outputTokens": 5,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 15,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 6
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "contentCharCount": 20,
+       "status": "thinking",
+       "streamProjected": true,
+       "text": "unfinished reasoning",
+       "type": "thought"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Recovered answer.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ],
+ "webfetch": [
+  [
+   "setActiveTurnId",
+   "turnId-1"
+  ],
+  [
+   "setStatus",
+   "Thinking..."
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setStatus",
+   "Tool WebFetch pending."
+  ],
+  [
+   "setMessages",
+   []
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "url: https://example.com/probe",
+        "prompt: Summarize."
+       ],
+       "status": "pending",
+       "toolCallId": "call-1",
+       "toolName": "WebFetch",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool WebFetch pending."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "url: https://example.com/probe",
+        "prompt: Summarize."
+       ],
+       "status": "running",
+       "toolCallId": "call-1",
+       "toolName": "WebFetch",
+       "type": "tool"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool WebFetch running."
+  ],
+  [
+   "setNetworkRequests",
+   [
+    {
+     "id": "requestId-1",
+     "method": "GET",
+     "requestId": "requestId-1",
+     "source": "http_client",
+     "startedAt": "1970-01-01T00:00:00.000Z",
+     "status": "pending",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "url": "https://example.com/probe"
+    }
+   ]
+  ],
+  [
+   "setNetworkRequests",
+   [
+    {
+     "completedAt": "1970-01-01T00:00:00.000Z",
+     "durationMs": 0,
+     "id": "requestId-1",
+     "method": "GET",
+     "requestId": "requestId-1",
+     "source": "http_client",
+     "startedAt": "1970-01-01T00:00:00.000Z",
+     "status": "complete",
+     "statusCode": 200,
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "url": "https://example.com/probe"
+    }
+   ]
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "url: https://example.com/probe",
+        "prompt: Summarize."
+       ],
+       "status": "failed",
+       "toolCallId": "call-1",
+       "toolName": "WebFetch",
+       "type": "tool",
+       "error": "测试 Model 未实现 generateText"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Tool WebFetch failed."
+  ],
+  [
+   "setLastError",
+   "测试 Model 未实现 generateText"
+  ],
+  [
+   "setStatus",
+   "Calling model..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "url: https://example.com/probe",
+        "prompt: Summarize."
+       ],
+       "status": "failed",
+       "toolCallId": "call-1",
+       "toolName": "WebFetch",
+       "type": "tool",
+       "error": "测试 Model 未实现 generateText"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Fetched.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Streaming model response..."
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "url: https://example.com/probe",
+        "prompt: Summarize."
+       ],
+       "status": "failed",
+       "toolCallId": "call-1",
+       "toolName": "WebFetch",
+       "type": "tool",
+       "error": "测试 Model 未实现 generateText"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Fetched.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Model response received."
+  ],
+  [
+   "setUsage",
+   {
+    "source": "provider",
+    "modelRequestCount": 1,
+    "inputTokens": 10,
+    "outputTokens": 5,
+    "totalTokens": 15,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "reasoningTokens": 0,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setContextUsage",
+   {
+    "contextUsed": 10
+   }
+  ],
+  [
+   "setStatus",
+   "Model response received. 15 tokens."
+  ],
+  [
+   "setUsage",
+   {
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "inputTokens": 20,
+    "modelRequestCount": 2,
+    "outputTokens": 10,
+    "reasoningTokens": 0,
+    "source": "provider",
+    "totalTokens": 30,
+    "webFetchRequests": 0,
+    "webSearchRequests": 0
+   }
+  ],
+  [
+   "setCacheStats",
+   {
+    "cachedMessages": 3,
+    "lastCacheHit": false,
+    "totalMessages": 8
+   }
+  ],
+  [
+   "setMessages",
+   [
+    {
+     "content": "",
+     "id": "assistantMessageId-1",
+     "parts": [
+      {
+       "detailLines": [
+        "url: https://example.com/probe",
+        "prompt: Summarize."
+       ],
+       "status": "failed",
+       "toolCallId": "call-1",
+       "toolName": "WebFetch",
+       "type": "tool",
+       "error": "测试 Model 未实现 generateText"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": true
+    },
+    {
+     "content": "",
+     "id": "assistantMessageId-2",
+     "parts": [
+      {
+       "streamProjected": true,
+       "text": "Fetched.",
+       "type": "text"
+      }
+     ],
+     "role": "agent",
+     "streamProjected": true,
+     "streaming": false
+    }
+   ]
+  ],
+  [
+   "setStatus",
+   "Ready."
+  ],
+  [
+   "setActiveTurnId",
+   null
+  ],
+  [
+   "setQueuedInputs",
+   []
+  ]
+ ]
+}

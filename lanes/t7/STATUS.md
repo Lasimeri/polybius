@@ -10,6 +10,165 @@ Arc<ToolExecutorImpl>` coerces to `Arc<dyn ToolExecutor>`
 (`crate::tool::executor::types::ToolExecutor`). `execute`, `execute_batch`, `execute_schedule`,
 `authorize_app_tool` are un-gated.
 
+## 00000000000. Run 16 (2026-12-21): four type-level differences closed in tool/types.rs
+
+- 1 CLOSED (thrown input resolution): `ToolInputResolutionResult::Rejected(RuntimeError)` (new
+  variant, additive: every other lane's use is a `let ... else`; `PartialEq` now by hand,
+  rejections equal by name and message). call_runner.rs returns it as `Err` from `execute`
+  before any event, as the original (its `resolveInput` await sits in a try with only a
+  finally). `resolve_fill_workflow_hole_input` maps the port error to `Rejected` (Failed ->
+  `RuntimeError::named(name, message)`, Cancelled -> `RuntimeError::Cancelled`). Probe
+  lanes/t7/fill_resolve_execute_probe.ts: `execute rejected {"isError":true,"name":"Error",
+  "message":"port down","keys":[]}`, `events []`. Test impl_.rs
+  `a_rejected_input_resolution_rejects_execute`. Rust before: a success:false run_not_found.
+- 2 CLOSED (R-T7-17, foreign thrown value): types.rs `ForeignThrownError`,
+  `foreign_thrown_tool_error(RuntimeError) -> ToolError` (a CoreError whose cause is the marker),
+  `foreign_thrown_of(&CoreError)`, `port_error_thrown(&PortError)`. call_runner.rs rethrows the
+  inner RuntimeError from a handler error, so createErrorResult gives `type` = the name. Used by
+  `port_failure` (Failed arm) in cron.rs, escalate.rs, submit_result.rs, resolve_workflow_question.rs
+  and list_workflow_runs.rs (shared: get/resume_workflow_run, and the t14 files that call it).
+  Probe lanes/t7/port_error_probe.ts: `{"type":"Error","message":"port down","stack":"Error: port
+  down\n at ..."}`; Rust now `{"type":"Error","message":"port down"}` (test impl_.rs
+  `a_foreign_thrown_port_error_keeps_its_name`). DEVIATION: no `stack` (a JavaScript stack cannot
+  exist in Rust).
+- 3 CLOSED (R-T7-12): `ToolModelPort::model(&self) -> Option<Arc<dyn Model>>`, default `None`
+  (additive: polybius chat_agent.rs and the webfetch test doubles compile unchanged);
+  `ToolModelAdapter` returns its model. Gates removed (6): cron.rs `session_model_reference`;
+  websearch.rs `PROVIDER_WEBSEARCH_TOOL_NAME`, `DEFAULT_MAX_USES`, the supported branch of
+  `web_search_handler`, `stream_web_search`, `create_provider_native_web_search_contract`,
+  `normalize_stream_error` (the gated bodies never compiled; fixed: ModelApiCallObservation from
+  zc_contracts::telemetry, `operation: Some(ModelApiOperation::WebSearch)`, full struct literals
+  for ModelInputMessage and ModelToolContract, args as a Map). `supports_native_web_search`
+  EXISTS on zc_shared ModelPropertiesData (line 301): no WAITS ON, no request. Probes:
+  cron_probe.ts `seen` (`{"model":"p/m","sessionId":"s"}`), websearch_probe.ts `noModel`/`noNative`;
+  tests cron.rs `the_handlers_match_the_original`, websearch.rs
+  `a_model_without_native_search_is_refused`. The streamed native path itself has no test (needs
+  a scripted streaming model with native search; not probed).
+- 4 CLOSED: read_pdf.rs `supports_images_for_execution` reads
+  `context.model?.model()?.properties().input_format.supports_image` (the original's
+  `context.model?.properties...`); gate removed. Probe lanes/t7/read_pdf_model_probe.ts
+  (imageFalse code 10, imageTrue and noModel code 11); test `pages_follow_the_session_model_image_input`.
+- Test helper: types.rs `#[cfg(test)] test_model::SessionModelPort` (TestRuntimeModel `p`/`m`,
+  `with_properties`). list_workflow_runs.rs `ScriptedPort.get_task` now honours `throws`.
+- Also: cron.rs `parse_as` uses `zc_schema::zod3::parse` (R-SCHEMA-1).
+- GATES LEFT in lane t7 files: 9, all node_repl.rs. WAITS ON crates/zc-core/src/repl/node_repl_session.rs
+  (`NodeReplSession`, `new`, `run`, `dispose`, `NodeReplRunResult`): the session map (line 38),
+  `is_browser_surface_side_effect`, `is_auto_screenshot_trigger_command`, `get_session`,
+  `dispose_node_repl_session`, `persist_browser_screenshot_paths`,
+  `extension_for_image_mime_type`, `js_handler`; WAITS ON crates/zc-core/src/browser_client/index.rs
+  (`setup_browser_runtime`): `build_injected_globals`.
+- REQUESTS: owners of plan_mode.rs and skill.rs: their local `port_failure` Failed arm should use
+  `crate::tool::types::foreign_thrown_tool_error(RuntimeError::named(name, message))` (same
+  probe) if the original lets the port error through there.
+- DIFFERENCE FOUND (not fixed): websearch.rs `web_search_handler` parses its input itself (min
+  2 characters), the original's handler does not; the probe's query "q" therefore fails the
+  Rust handler with tool_execution_failed. The test asks "qq".
+- NOT DONE: the `formatStaleReadFileStateHint` probe (bash_read_file_state.rs).
+
+## 0000000000. Run 15 (2026-12-21): all 19 skeletons written, 42 of 44 entries registered
+
+- REGISTERED: 42 of the original's 44 built-in entries (the complete set; OffPeakCreate and
+  OffPeakList stay out, R-T7-13). Un-gated in `handlers/index.rs`: ListWorkflowRuns,
+  ResumeWorkflowRun, GetWorkflowRun, ListSavedWorkflows, SaveWorkflow, EvalWorkflowSnippet,
+  FillWorkflowHole. Index test: count 42, `GATED` now empty.
+- FILES (19 of 19 written whole and compiling): list_workflow_runs, resume_workflow_run,
+  get_workflow_run (+ _format, _format_roster, _summary, _roster_output), list_saved_workflows,
+  save_workflow (+ _description), eval_workflow_snippet (+ _description), fill_workflow_hole
+  (+ _resolve, _splice, _description), bash_read_file_sources, bash_read_file_state, read_pdf.
+- SHARED HELPERS in list_workflow_runs.rs (pub(crate)): `failed`, `port_failure` (bare port
+  message, as cron.rs), `to_value`, `to_ordered_value` (serializes a contract struct with the
+  original's object-literal key order), `convert` (serde re-read into a sibling type),
+  `wire`, `RunToolSpec` + `run_tool_entry` (the shared entry shape of the four read/resume
+  tools), and `#[cfg(test)] test_port::ScriptedPort` (a scripted DynamicWorkflowRunPort).
+- PROBES (run on the original, every expected value of the new tests comes from them):
+  lanes/t7/workflow_runs_probe.ts (lwr*, rwr*, gwr* with Date.now pinned to 100000),
+  lanes/t7/saved_workflows_probe.ts (lsw*, swValidate*, ews* with durationMs pinned to 0,
+  fwh*), lanes/t7/bash_read_probe.ts (src*, sel*, pdfSize*, pdfB64). Not probed (private in
+  the original): `formatStaleReadFileStateHint` (test written from the source).
+- WAITS ON gates (3):
+  1. eval_workflow_snippet.rs `prepare_eval_workflow_snippet_approval`: needs a zc-dwf surface
+     for `collectWorldRunCommands(createWorkflowProgram(code, SNIPPET_FACADE_DTS))` (lane t14).
+     While absent the entry has no prepareApproval, so every call asks (never fewer asks).
+  2. fill_workflow_hole_splice.rs `splice_hole_body_preview` and the body of
+     fill_workflow_hole_resolve.rs `remember_fill_preview`: need a zc-dwf surface for
+     `spliceHoleBody(script, collectSites(createWorkflowProgram(script)), holeId, body)?.text`
+     (lane t14). While absent no preview is recorded and the approval asks without a display.
+  3. read_pdf.rs `supports_images_for_execution`: needs the model's input-format properties
+     on ToolExecutionContext (types.rs, lanes t1/t8). While absent it answers None (the
+     original's answer without a model).
+- REQUESTS: lane t14: the two zc-dwf compiler surfaces above. Owner of handlers/bash.rs: call
+  `bash_read_file_state::apply_bash_read_file_state_effects` after the output is built (the
+  original's bash.ts line 252); bash.rs is not a t7 file. Lane t1 (read.rs): route the PDF
+  path through `read_pdf::read_pdf_file` and the format functions; read.rs carries its own
+  PDF description line, which differs from the original's read-pdf.ts line.
+- DEVIATIONS (each in its file's header): analyzer absent in SaveWorkflow is a CoreError
+  "workflow execution is not available here" (the original has no such case); port
+  stats/renders run sequentially instead of Promise.all; FillWorkflowHole resolve maps a
+  throwing getTask to run_not_found; GetWorkflowRun/SaveWorkflow/EvalWorkflowSnippet/
+  FillWorkflowHole outputs reordered to the original key order with `to_ordered_value`.
+
+## 000000000. Run 14 (2026-12-21): R-T7-16 done, port-error deviation pinned
+
+- R-T7-16 DONE (zc-contracts `interfaces/workflow_submit_port.rs`, now this lane's):
+  `SubmitResultRequest.result` is `zc_json::Maybe<Value>` with `default` and
+  `skip_serializing_if = "Maybe::is_absent"`. `submit_result.rs` reads the key from the parsed
+  object (`SubmitResultInput.result` is an `Option`, which folds `null` into `None`): absent stays
+  absent, `null` stays `null`. Probe lines `srSeen[2]` (no key) and new `srNullResult` /
+  `srSeen[3]` (`"result":null`) are compared byte for byte in the test.
+- Port errors pinned (lanes/t7/port_error_probe.ts): the original's handler rethrows the plain
+  `Error` ("port down", no `type`); `execute` returns `success:false`,
+  `error:{type:"Error",message:"port down",stack:"..."}`, no modelContent. Rust before: message
+  "Error: port down" (PortError Display). Now `cron.rs`, `escalate.rs`, `submit_result.rs` map
+  `PortError::Failed` to its bare message (`port_failure`, same as resolve_workflow_question.rs).
+  Bytes that still differ: `type` is "tool_execution_failed" (ToolError = Box<CoreError>, tool/types.rs,
+  lane t1/t8, has no plain-Error form) and there is no `stack`. Test
+  `a_failed_port_call_keeps_the_port_message`.
+- NOT STARTED: the 3 readers and the 15 workflow files (19 skeletons left, unchanged).
+
+## 00000000. Run 13 (2026-12-09): stopped early by the coordinator (usage limit)
+
+- `handlers/index.rs`: CreateWorkflow and AmendWorkflow un-gated (lane t14's entries);
+  35 of 44 built-in entries registered; GATED list 7 names; index test expects 35.
+- `submit_result.rs`: the test now passes the probe's own input `{}` (`srRejectEmpty`) and gets
+  the probe's bytes. R-T7-14 is answered (R-SCHEMA-1, commit e3e8300). One deviation stays:
+  `srSeen[2]` has no `result` key, but `SubmitResultRequest.result` (zc-contracts
+  `interfaces/workflow_submit_port.rs`, not this lane) is a required `Value`, so the port sees
+  JSON null. REQUEST R-T7-16 (owner of that file): make it `Option<Value>` with
+  `skip_serializing_if = "Option::is_none"` to keep one to one.
+- NOT DONE: item 3 (port-error probe), the 3 readers, all 15 workflow files (19 skeletons left).
+
+## 0000000. Run 12 (2026-12-09): off_peak ruling, cron, submit_result, escalate, js, two readers
+
+- `handlers/index.rs`: 33 of 44 built-in entries registered (was 26); the complete set is 42
+  (OffPeakCreate and OffPeakList absent on purpose, ruling R-T7-13; test list `NEVER`;
+  `include_off_peak: Some(true)` adds nothing). GATED list: 9 names, all workflow tools.
+- DONE: `cron.rs` (CronCreate, CronList, CronUpdate, CronDelete; 2 tests, cron_probe.ts),
+  `submit_result.rs` (1 test; `create_submit_result_tool_entry(Option<JsonSchema>)` is un-gated
+  in the index branch), `escalate.rs` (1 test; both submit_escalate_probe.ts),
+  `node_repl_model_content.rs` (1 test, node_repl_probe.ts), `read_video.rs`, `read_image.rs`
+  (1 test each, readers_probe.ts).
+- DONE EXCEPT GATED: `node_repl.rs` (2 tests). WAITS ON crates/zc-core/src/repl/node_repl_session.rs
+  (`NodeReplSession` new/run/merge_response_meta/record_browser_screenshot/dispose,
+  `NodeReplRunResult`, `NodeReplRunOptions`) and crates/zc-core/src/browser_client/index.rs
+  (`setup_browser_runtime`, `BrowserRuntimeTransport`): the session maps, `get_session`,
+  `build_injected_globals`, `dispose_node_repl_session`, `persist_browser_screenshot_paths`,
+  `js_handler` and their three callees are written whole and gated in place. While absent the js
+  entry is registered (off by default) and `js_handler_unavailable` checks the input, then fails
+  with `configuration_error`.
+- GATED in `cron.rs`: `session_model_reference` WAITS ON crates/zc-core/src/tool/types.rs
+  (R-T7-12: `ToolModelPort` has no provider id / model id). While absent `create` gets no `model`.
+- REQUEST R-T7-14 (owner of zc-contracts `tools/submit_result.rs` / zc_schema `unknown()`):
+  `submit_result_input_schema().parse({})` fails "expected nonoptional" where zod's `unknown()`
+  key accepts an absent `result` (probe line `srRejectEmpty`). The test passes `result: null`.
+- REQUEST R-T7-15 (owner of `tool/handlers/read.rs`, lane t1): `read_image::read_image_file`,
+  `read_image::infer_image_mime_from_path` and `read_video::read_video_file` now compile; Read's
+  image and video branches can call them (read.rs still says "not ported yet").
+- Port-error passthrough: every handler of this run maps a failed port call to
+  `tool_execution_failed` with the port error's message (the original rethrows the value).
+- NOT STARTED this run: read_pdf, bash_read_file_sources, bash_read_file_state and all 15
+  workflow files (stopped at a finished file for context size).
+- `./x test -p zc-core --lib tool::handlers::`: 132 passed 0 failed.
+
 ## 000000. Run 11 (2026-12-09, BRIEF-7 lean prompt): item 1 DONE
 
 - `handlers/index.rs`: 25 of 44 built-in entries registered (was 22): ToolSearch, WebSearch,

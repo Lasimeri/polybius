@@ -392,8 +392,7 @@ fn edit_failure(error_code: EditErrorCode, message: &str) -> Result<Value, ToolE
 }
 
 fn parse_edit_input(input: &Value) -> Result<EditInput, ToolError> {
-    let parsed = edit_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&edit_input_schema(), input)
         .map_err(|error| tool_failed(format!("Edit input is invalid: {error}")))?;
     serde_json::from_value(parsed)
         .map_err(|error| tool_failed(format!("Edit input is invalid: {error}")))

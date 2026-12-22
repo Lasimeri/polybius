@@ -1,0 +1,6396 @@
+{
+ "plain": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "Hello there.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "content": "Hello there.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 38
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "response": "Hello there.",
+    "tokenCount": 15,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 1,
+     "inputTokens": 10,
+     "outputTokens": 5,
+     "totalTokens": 15,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 0,
+    "historyRoundCount": 1,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 6,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ],
+ "reasoning": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "reasoning_start"
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "Thinking it over.",
+    "done": false,
+    "kind": "reasoning_delta"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "reasoning_end"
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "Hi.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-10",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 10,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-11",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 11,
+   "payload": {
+    "content": "Hi.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 38
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-12",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 12,
+   "payload": {
+    "response": "Hi.",
+    "tokenCount": 15,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 1,
+     "inputTokens": 10,
+     "outputTokens": 5,
+     "totalTokens": 15,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 0,
+    "historyRoundCount": 1,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 6,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ],
+ "tool": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "input": {
+     "todos": [
+      {
+       "content": "Greet",
+       "status": "in_progress",
+       "priority": "high"
+      }
+     ]
+    },
+    "kind": "tool_call",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite"
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "content": "",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "tool-calls",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 38
+     }
+    ],
+    "toolCallCount": 1
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_call_closed",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": [
+      {
+       "content": "Greet",
+       "status": "in_progress",
+       "priority": "high"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_scheduled",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "toolCallId": "call-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolName": "TodoWrite",
+    "input": {
+     "todos": [
+      {
+       "content": "Greet",
+       "status": "in_progress",
+       "priority": "high"
+      }
+     ]
+    },
+    "dependencies": [],
+    "parallelGroupIndex": 0,
+    "canRunParallel": false,
+    "schedule": {
+     "parallelGroups": [
+      [
+       "call-1"
+      ]
+     ],
+     "executionOrder": [
+      "call-1"
+     ]
+    }
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_queued",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": [
+      {
+       "content": "Greet",
+       "status": "in_progress",
+       "priority": "high"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "id-10",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 10,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_started",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": [
+      {
+       "content": "Greet",
+       "status": "in_progress",
+       "priority": "high"
+      }
+     ]
+    },
+    "startedAt": "1970-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "id-11",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 11,
+   "payload": {
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "startedAt": "1970-01-01T00:00:00.000Z",
+    "readOnly": true,
+    "sideEffectScope": "session"
+   }
+  },
+  {
+   "id": "id-12",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_result",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 12,
+   "payload": {
+    "toolCallId": "call-1",
+    "result": {
+     "success": true,
+     "content": "{\"oldTodos\":[],\"todos\":[{\"content\":\"Greet\",\"status\":\"in_progress\",\"priority\":\"high\"}],\"summary\":{\"total\":1,\"pending\":0,\"inProgress\":1,\"completed\":0}}",
+     "perf": {
+      "totalMs": 0,
+      "permissionWaitMs": 0
+     },
+     "truncated": false,
+     "originalBytes": 149,
+     "returnedBytes": 149,
+     "budgetStrategy": "truncate"
+    },
+    "duration": 0
+   }
+  },
+  {
+   "id": "id-13",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_batch_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 13,
+   "payload": {
+    "toolCallIds": [
+     "call-1"
+    ],
+    "successCount": 1,
+    "errorCount": 0
+   }
+  },
+  {
+   "id": "id-14",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "stream_recovery_anchor_created",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 14,
+   "payload": {
+    "anchorId": "anchorId-1",
+    "attemptId": "attemptId-1",
+    "kind": "tool_result",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "resultPartId": "resultPartId-1",
+    "committedToolCallIds": [
+     "call-1"
+    ],
+    "committedAt": "1970-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "id-15",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 15,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_result_committed",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": [
+      {
+       "content": "Greet",
+       "status": "in_progress",
+       "priority": "high"
+      }
+     ]
+    },
+    "startedAt": "1970-01-01T00:00:00.000Z",
+    "committedAt": "1970-01-01T00:00:00.000Z",
+    "resultPartId": "resultPartId-1",
+    "recoveryAnchorId": "anchorId-1"
+   }
+  },
+  {
+   "id": "id-16",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 16,
+   "payload": {
+    "messages": 7,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 1,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-17",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 17,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-18",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 18,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "Done.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-19",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 19,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-20",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 20,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-21",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 21,
+   "payload": {
+    "content": "Done.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 2,
+     "totalInputTokens": 20,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 449
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-22",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 22,
+   "payload": {
+    "response": "Done.",
+    "tokenCount": 30,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 2,
+     "inputTokens": 20,
+     "outputTokens": 10,
+     "totalTokens": 30,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 1,
+    "historyRoundCount": 2,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 8,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ],
+ "cancel": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "partial",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "response": "",
+    "tokenCount": 0,
+    "toolCallCount": 0,
+    "historyRoundCount": 1,
+    "duration": 0,
+    "resultType": "cancelled"
+   }
+  }
+ ],
+ "two": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "First answer.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "content": "First answer.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 38
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "response": "First answer.",
+    "tokenCount": 15,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 1,
+     "inputTokens": 10,
+     "outputTokens": 5,
+     "totalTokens": 15,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 0,
+    "historyRoundCount": 1,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 6,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  },
+  {
+   "id": "id-10",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 10,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 1,
+    "input": "Say it again.",
+    "messageId": "messageId-2",
+    "foregroundExecutionId": "foregroundExecutionId-2",
+    "queryId": "queryId-2"
+   }
+  },
+  {
+   "id": "id-11",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 11,
+   "payload": {
+    "messages": 7,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-12",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 12,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-13",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 13,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "Second answer.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-14",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 14,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-15",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 15,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-16",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 16,
+   "payload": {
+    "content": "Second answer.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 2,
+     "totalInputTokens": 20,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 125
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-17",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 17,
+   "payload": {
+    "response": "Second answer.",
+    "tokenCount": 15,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 1,
+     "inputTokens": 10,
+     "outputTokens": 5,
+     "totalTokens": 15,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 0,
+    "historyRoundCount": 1,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 8,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ],
+ "badtool": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "input": {
+     "todos": "not a list"
+    },
+    "kind": "tool_call",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite"
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "content": "",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "tool-calls",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 38
+     }
+    ],
+    "toolCallCount": 1
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_call_closed",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": "not a list"
+    }
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_scheduled",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "toolCallId": "call-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolName": "TodoWrite",
+    "input": {
+     "todos": "not a list"
+    },
+    "dependencies": [],
+    "parallelGroupIndex": 0,
+    "canRunParallel": false,
+    "schedule": {
+     "parallelGroups": [
+      [
+       "call-1"
+      ]
+     ],
+     "executionOrder": [
+      "call-1"
+     ]
+    }
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_queued",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": "not a list"
+    }
+   }
+  },
+  {
+   "id": "id-10",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 10,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_started",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": "not a list"
+    },
+    "startedAt": "1970-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "id-11",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_error",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 11,
+   "payload": {
+    "toolCallId": "call-1",
+    "error": {
+     "type": "tool_execution_failed",
+     "message": "Tool input failed inputSchema validation",
+     "code": "TOOL_EXECUTION_FAILED",
+     "stack": "Error: Tool input failed inputSchema validation\n    at createCoreError (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/contracts/dist/errors/index.js:47:23)\n    at executeToolCallImpl (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/tool/executor/call-runner.ts:236:36)\n    at <anonymous> (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/tool/executor/telemetry.ts:18:20)\n    at runToolCallWithTelemetry (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/tool/executor/telemetry.ts:16:16)\n    at map (native:1:11)\n    at executeToolBatch (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/tool/executor/batch-runner.ts:33:34)\n    at executeToolSchedule (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/tool/executor/batch-runner.ts:81:32)\n    at executeSchedule (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/tool/executor/impl.ts:179:19)\n    at next (unknown)\n    at executeTools (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/runtime/methods/tools.ts:95:34)\n    at async executeToolCallsForModelStep (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/runtime/methods/turn-tools.ts:161:34)\n    at async runModelBackedTurnStepImpl (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/runtime/methods/turn-model-step.ts:802:61)\n    at async <anonymous> (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/runtime/methods/turn-model-step.ts:117:55)"
+    }
+   }
+  },
+  {
+   "id": "id-12",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_batch_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 12,
+   "payload": {
+    "toolCallIds": [
+     "call-1"
+    ],
+    "successCount": 0,
+    "errorCount": 1
+   }
+  },
+  {
+   "id": "id-13",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "stream_recovery_anchor_created",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 13,
+   "payload": {
+    "anchorId": "anchorId-1",
+    "attemptId": "attemptId-1",
+    "kind": "tool_error",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "resultPartId": "resultPartId-1",
+    "committedToolCallIds": [
+     "call-1"
+    ],
+    "committedAt": "1970-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "id-14",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 14,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_result_committed",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": "not a list"
+    },
+    "startedAt": "1970-01-01T00:00:00.000Z",
+    "committedAt": "1970-01-01T00:00:00.000Z",
+    "resultPartId": "resultPartId-1",
+    "recoveryAnchorId": "anchorId-1"
+   }
+  },
+  {
+   "id": "id-15",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 15,
+   "payload": {
+    "messages": 7,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 1,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-16",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 16,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-17",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 17,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "Sorry.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-18",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 18,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-19",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 19,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-20",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 20,
+   "payload": {
+    "content": "Sorry.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 2,
+     "totalInputTokens": 20,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 399
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-21",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 21,
+   "payload": {
+    "response": "Sorry.",
+    "tokenCount": 30,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 2,
+     "inputTokens": 20,
+     "outputTokens": 10,
+     "totalTokens": 30,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 1,
+    "historyRoundCount": 2,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 8,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ],
+ "ratelimit": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_error",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "error": {
+     "type": "unknown_error",
+     "code": "model_rate_limited",
+     "message": "rate limited",
+     "detail": "Turn execution failed",
+     "underlyingErrorMessage": "rate limited",
+     "attribution": {
+      "highspeedCardId": null
+     },
+     "stack": "Error: Turn execution failed\n    at createCoreError (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/contracts/dist/errors/index.js:47:23)\n    at <anonymous> (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/runtime/methods/turn.ts:985:27)"
+    },
+    "turnPhase": "processing_input"
+   }
+  }
+ ],
+ "badrequest": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_error",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "error": {
+     "type": "unknown_error",
+     "code": "invalid_model_request",
+     "message": "bad request",
+     "detail": "Turn execution failed",
+     "underlyingErrorMessage": "bad request",
+     "attribution": {
+      "highspeedCardId": null
+     },
+     "stack": "Error: Turn execution failed\n    at createCoreError (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/contracts/dist/errors/index.js:47:23)\n    at <anonymous> (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/runtime/methods/turn.ts:985:27)"
+    },
+    "turnPhase": "processing_input"
+   }
+  }
+ ],
+ "rescheduled": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "input": {
+     "todos": "not a list"
+    },
+    "kind": "tool_call",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite"
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "content": "",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "tool-calls",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 38
+     }
+    ],
+    "toolCallCount": 1
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_call_closed",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": "not a list"
+    }
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_scheduled",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "toolCallId": "call-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolName": "TodoWrite",
+    "input": {
+     "todos": "not a list"
+    },
+    "dependencies": [],
+    "parallelGroupIndex": 0,
+    "canRunParallel": false,
+    "schedule": {
+     "parallelGroups": [
+      [
+       "call-1"
+      ]
+     ],
+     "executionOrder": [
+      "call-1"
+     ]
+    }
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_queued",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": "not a list"
+    }
+   }
+  },
+  {
+   "id": "id-10",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 10,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_started",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": "not a list"
+    },
+    "startedAt": "1970-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "id-11",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_error",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 11,
+   "payload": {
+    "toolCallId": "call-1",
+    "error": {
+     "type": "tool_execution_failed",
+     "message": "Tool input failed inputSchema validation",
+     "code": "TOOL_EXECUTION_FAILED",
+     "stack": "Error: Tool input failed inputSchema validation\n    at createCoreError (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/contracts/dist/errors/index.js:47:23)\n    at executeToolCallImpl (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/tool/executor/call-runner.ts:236:36)\n    at <anonymous> (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/tool/executor/telemetry.ts:18:20)\n    at runToolCallWithTelemetry (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/tool/executor/telemetry.ts:16:16)\n    at map (native:1:11)\n    at executeToolBatch (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/tool/executor/batch-runner.ts:33:34)\n    at executeToolSchedule (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/tool/executor/batch-runner.ts:81:32)\n    at executeSchedule (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/tool/executor/impl.ts:179:19)\n    at next (unknown)\n    at executeTools (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/runtime/methods/tools.ts:95:34)\n    at async executeToolCallsForModelStep (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/runtime/methods/turn-tools.ts:161:34)\n    at async runModelBackedTurnStepImpl (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/runtime/methods/turn-model-step.ts:802:61)\n    at async <anonymous> (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/runtime/methods/turn-model-step.ts:117:55)"
+    }
+   }
+  },
+  {
+   "id": "id-rescheduled",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_scheduled",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 11,
+   "payload": {
+    "toolCallId": "call-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolName": "TodoWrite",
+    "input": {
+     "todos": "not a list"
+    },
+    "dependencies": [],
+    "parallelGroupIndex": 0,
+    "canRunParallel": false,
+    "schedule": {
+     "parallelGroups": [
+      [
+       "call-1"
+      ]
+     ],
+     "executionOrder": [
+      "call-1"
+     ]
+    }
+   }
+  },
+  {
+   "id": "id-12",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_batch_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 12,
+   "payload": {
+    "toolCallIds": [
+     "call-1"
+    ],
+    "successCount": 0,
+    "errorCount": 1
+   }
+  },
+  {
+   "id": "id-13",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "stream_recovery_anchor_created",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 13,
+   "payload": {
+    "anchorId": "anchorId-1",
+    "attemptId": "attemptId-1",
+    "kind": "tool_error",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "resultPartId": "resultPartId-1",
+    "committedToolCallIds": [
+     "call-1"
+    ],
+    "committedAt": "1970-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "id-14",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 14,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_result_committed",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": "not a list"
+    },
+    "startedAt": "1970-01-01T00:00:00.000Z",
+    "committedAt": "1970-01-01T00:00:00.000Z",
+    "resultPartId": "resultPartId-1",
+    "recoveryAnchorId": "anchorId-1"
+   }
+  },
+  {
+   "id": "id-15",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 15,
+   "payload": {
+    "messages": 7,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 1,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-16",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 16,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-17",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 17,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "Sorry.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-18",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 18,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-19",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 19,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-20",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 20,
+   "payload": {
+    "content": "Sorry.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 2,
+     "totalInputTokens": 20,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 399
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-21",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 21,
+   "payload": {
+    "response": "Sorry.",
+    "tokenCount": 30,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 2,
+     "inputTokens": 20,
+     "outputTokens": 10,
+     "totalTokens": 30,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 1,
+    "historyRoundCount": 2,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 8,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ],
+ "permission_allow": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 6,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "input": {
+     "plan": "1. Greet\n2. Stop"
+    },
+    "kind": "tool_call",
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode"
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "content": "",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "tool-calls",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 38
+     }
+    ],
+    "toolCallCount": 1
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode",
+    "status": "tool_call_closed",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "plan": "1. Greet\n2. Stop"
+    }
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_scheduled",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "toolCallId": "call-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolName": "ExitPlanMode",
+    "input": {
+     "plan": "1. Greet\n2. Stop"
+    },
+    "dependencies": [],
+    "parallelGroupIndex": 0,
+    "canRunParallel": false,
+    "schedule": {
+     "parallelGroups": [
+      [
+       "call-1"
+      ]
+     ],
+     "executionOrder": [
+      "call-1"
+     ]
+    }
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode",
+    "status": "tool_queued",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "plan": "1. Greet\n2. Stop"
+    }
+   }
+  },
+  {
+   "id": "id-10",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 10,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode",
+    "status": "tool_started",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "plan": "1. Greet\n2. Stop"
+    },
+    "startedAt": "1970-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "id-11",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "permission_requested",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 11,
+   "payload": {
+    "requestId": "requestId-1",
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode",
+    "riskLevel": "low",
+    "reason": "Tool ExitPlanMode requires user interaction",
+    "input": {
+     "plan": "1. Greet\n2. Stop"
+    },
+    "suggestedPermissionUpdates": [
+     {
+      "behavior": "allow",
+      "rules": [
+       {
+        "toolName": "ExitPlanMode"
+       }
+      ],
+      "type": "addRules"
+     }
+    ]
+   }
+  },
+  {
+   "id": "id-12",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "permission_resolved",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 12,
+   "payload": {
+    "requestId": "requestId-1",
+    "toolCallId": "call-1",
+    "decision": "allow",
+    "reason": "scripted"
+   }
+  },
+  {
+   "id": "id-13",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 13,
+   "payload": {
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode",
+    "startedAt": "1970-01-01T00:00:00.000Z",
+    "readOnly": false,
+    "sideEffectScope": "session"
+   }
+  },
+  {
+   "id": "id-14",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_mode_changed",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 14,
+   "payload": {
+    "mode": "build",
+    "planEnabled": false,
+    "previousMode": "build",
+    "previousPlanEnabled": true,
+    "source": "tool",
+    "toolCallId": "call-1"
+   }
+  },
+  {
+   "id": "id-15",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_result",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 15,
+   "payload": {
+    "toolCallId": "call-1",
+    "result": {
+     "success": true,
+     "content": "User has approved your plan. You can now start coding. Start with updating your todo list if applicable.\n\n## Approved Plan:\n1. Greet\n2. Stop",
+     "perf": {
+      "totalMs": 0,
+      "permissionWaitMs": 0
+     },
+     "truncated": false,
+     "originalBytes": 140,
+     "returnedBytes": 140,
+     "budgetStrategy": "truncate"
+    },
+    "duration": 0
+   }
+  },
+  {
+   "id": "id-16",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_batch_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 16,
+   "payload": {
+    "toolCallIds": [
+     "call-1"
+    ],
+    "successCount": 1,
+    "errorCount": 0
+   }
+  },
+  {
+   "id": "id-17",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "stream_recovery_anchor_created",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 17,
+   "payload": {
+    "anchorId": "anchorId-1",
+    "attemptId": "attemptId-1",
+    "kind": "tool_result",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode",
+    "resultPartId": "resultPartId-1",
+    "committedToolCallIds": [
+     "call-1"
+    ],
+    "committedAt": "1970-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "id-18",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 18,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode",
+    "status": "tool_result_committed",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "plan": "1. Greet\n2. Stop"
+    },
+    "startedAt": "1970-01-01T00:00:00.000Z",
+    "committedAt": "1970-01-01T00:00:00.000Z",
+    "resultPartId": "resultPartId-1",
+    "recoveryAnchorId": "anchorId-1"
+   }
+  },
+  {
+   "id": "id-19",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 19,
+   "payload": {
+    "messages": 9,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 1,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-20",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 20,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-21",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 21,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "Planned.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-22",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 22,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-23",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 23,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-24",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 24,
+   "payload": {
+    "content": "Planned.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 2,
+     "totalInputTokens": 20,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 380
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-25",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 25,
+   "payload": {
+    "response": "Planned.",
+    "tokenCount": 30,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 2,
+     "inputTokens": 20,
+     "outputTokens": 10,
+     "totalTokens": 30,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 1,
+    "historyRoundCount": 2,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 10,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ],
+ "permission_deny": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 6,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "input": {
+     "plan": "1. Greet\n2. Stop"
+    },
+    "kind": "tool_call",
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode"
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "content": "",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "tool-calls",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 38
+     }
+    ],
+    "toolCallCount": 1
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode",
+    "status": "tool_call_closed",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "plan": "1. Greet\n2. Stop"
+    }
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_scheduled",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "toolCallId": "call-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolName": "ExitPlanMode",
+    "input": {
+     "plan": "1. Greet\n2. Stop"
+    },
+    "dependencies": [],
+    "parallelGroupIndex": 0,
+    "canRunParallel": false,
+    "schedule": {
+     "parallelGroups": [
+      [
+       "call-1"
+      ]
+     ],
+     "executionOrder": [
+      "call-1"
+     ]
+    }
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode",
+    "status": "tool_queued",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "plan": "1. Greet\n2. Stop"
+    }
+   }
+  },
+  {
+   "id": "id-10",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 10,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode",
+    "status": "tool_started",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "plan": "1. Greet\n2. Stop"
+    },
+    "startedAt": "1970-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "id-11",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "permission_requested",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 11,
+   "payload": {
+    "requestId": "requestId-1",
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode",
+    "riskLevel": "low",
+    "reason": "Tool ExitPlanMode requires user interaction",
+    "input": {
+     "plan": "1. Greet\n2. Stop"
+    },
+    "suggestedPermissionUpdates": [
+     {
+      "behavior": "allow",
+      "rules": [
+       {
+        "toolName": "ExitPlanMode"
+       }
+      ],
+      "type": "addRules"
+     }
+    ]
+   }
+  },
+  {
+   "id": "id-12",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "permission_resolved",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 12,
+   "payload": {
+    "requestId": "requestId-1",
+    "toolCallId": "call-1",
+    "decision": "deny",
+    "reason": "scripted"
+   }
+  },
+  {
+   "id": "id-13",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_batch_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 13,
+   "payload": {
+    "toolCallIds": [
+     "call-1"
+    ],
+    "successCount": 0,
+    "errorCount": 1
+   }
+  },
+  {
+   "id": "id-14",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "stream_recovery_anchor_created",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 14,
+   "payload": {
+    "anchorId": "anchorId-1",
+    "attemptId": "attemptId-1",
+    "kind": "tool_error",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode",
+    "resultPartId": "resultPartId-1",
+    "committedToolCallIds": [
+     "call-1"
+    ],
+    "committedAt": "1970-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "id-15",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 15,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "ExitPlanMode",
+    "status": "tool_result_committed",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "plan": "1. Greet\n2. Stop"
+    },
+    "startedAt": "1970-01-01T00:00:00.000Z",
+    "committedAt": "1970-01-01T00:00:00.000Z",
+    "resultPartId": "resultPartId-1",
+    "recoveryAnchorId": "anchorId-1"
+   }
+  },
+  {
+   "id": "id-16",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 16,
+   "payload": {
+    "response": "",
+    "tokenCount": 15,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 1,
+     "inputTokens": 10,
+     "outputTokens": 5,
+     "totalTokens": 15,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 1,
+    "historyRoundCount": 1,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 8,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ],
+ "steer": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_steer_queued",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "queryId": "queryId-2",
+    "pendingInputId": "pendingInputId-1",
+    "input": "Also say bye.",
+    "inputPreview": "Also say bye.",
+    "inputSize": 13,
+    "targetTurnId": "turnId-1",
+    "queueLength": 1
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "Hello.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "content": "Hello.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 38
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-10",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 10,
+   "payload": {
+    "response": "Hello.",
+    "tokenCount": 15,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 1,
+     "inputTokens": 10,
+     "outputTokens": 5,
+     "totalTokens": 15,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 0,
+    "historyRoundCount": 1,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 6,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ],
+ "steer_tool": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_steer_queued",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "queryId": "queryId-2",
+    "pendingInputId": "pendingInputId-1",
+    "input": "Also say bye.",
+    "inputPreview": "Also say bye.",
+    "inputSize": 13,
+    "targetTurnId": "turnId-1",
+    "queueLength": 1
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "input": {
+     "todos": [
+      {
+       "content": "Greet",
+       "status": "pending",
+       "priority": "high"
+      }
+     ]
+    },
+    "kind": "tool_call",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "content": "",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "tool-calls",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 38
+     }
+    ],
+    "toolCallCount": 1
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_call_closed",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": [
+      {
+       "content": "Greet",
+       "status": "pending",
+       "priority": "high"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_scheduled",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "toolCallId": "call-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolName": "TodoWrite",
+    "input": {
+     "todos": [
+      {
+       "content": "Greet",
+       "status": "pending",
+       "priority": "high"
+      }
+     ]
+    },
+    "dependencies": [],
+    "parallelGroupIndex": 0,
+    "canRunParallel": false,
+    "schedule": {
+     "parallelGroups": [
+      [
+       "call-1"
+      ]
+     ],
+     "executionOrder": [
+      "call-1"
+     ]
+    }
+   }
+  },
+  {
+   "id": "id-10",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 10,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_queued",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": [
+      {
+       "content": "Greet",
+       "status": "pending",
+       "priority": "high"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "id-11",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 11,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_started",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": [
+      {
+       "content": "Greet",
+       "status": "pending",
+       "priority": "high"
+      }
+     ]
+    },
+    "startedAt": "1970-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "id-12",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 12,
+   "payload": {
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "startedAt": "1970-01-01T00:00:00.000Z",
+    "readOnly": true,
+    "sideEffectScope": "session"
+   }
+  },
+  {
+   "id": "id-13",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_result",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 13,
+   "payload": {
+    "toolCallId": "call-1",
+    "result": {
+     "success": true,
+     "content": "{\"oldTodos\":[],\"todos\":[{\"content\":\"Greet\",\"status\":\"pending\",\"priority\":\"high\"}],\"summary\":{\"total\":1,\"pending\":1,\"inProgress\":0,\"completed\":0}}",
+     "perf": {
+      "totalMs": 0,
+      "permissionWaitMs": 0
+     },
+     "truncated": false,
+     "originalBytes": 145,
+     "returnedBytes": 145,
+     "budgetStrategy": "truncate"
+    },
+    "duration": 0
+   }
+  },
+  {
+   "id": "id-14",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_batch_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 14,
+   "payload": {
+    "toolCallIds": [
+     "call-1"
+    ],
+    "successCount": 1,
+    "errorCount": 0
+   }
+  },
+  {
+   "id": "id-15",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "stream_recovery_anchor_created",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 15,
+   "payload": {
+    "anchorId": "anchorId-1",
+    "attemptId": "attemptId-1",
+    "kind": "tool_result",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "resultPartId": "resultPartId-1",
+    "committedToolCallIds": [
+     "call-1"
+    ],
+    "committedAt": "1970-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "id-16",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 16,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": false,
+    "sideEffectScope": "session",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "TodoWrite",
+    "status": "tool_result_committed",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "todos": [
+      {
+       "content": "Greet",
+       "status": "pending",
+       "priority": "high"
+      }
+     ]
+    },
+    "startedAt": "1970-01-01T00:00:00.000Z",
+    "committedAt": "1970-01-01T00:00:00.000Z",
+    "resultPartId": "resultPartId-1",
+    "recoveryAnchorId": "anchorId-1"
+   }
+  },
+  {
+   "id": "id-17",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 17,
+   "payload": {
+    "messages": 7,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 1,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-18",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 18,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-19",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 19,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "Bye.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-20",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 20,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-21",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 21,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-22",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 22,
+   "payload": {
+    "content": "Bye.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 2,
+     "totalInputTokens": 20,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 441
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-23",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 23,
+   "payload": {
+    "response": "Bye.",
+    "tokenCount": 30,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 2,
+     "inputTokens": 20,
+     "outputTokens": 10,
+     "totalTokens": 30,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 1,
+    "historyRoundCount": 2,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 8,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ],
+ "steer_cancel": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_steer_queued",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "queryId": "queryId-2",
+    "pendingInputId": "pendingInputId-1",
+    "input": "Also say bye.",
+    "inputPreview": "Also say bye.",
+    "inputSize": 13,
+    "targetTurnId": "turnId-1",
+    "queueLength": 1
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "partial",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "response": "",
+    "tokenCount": 0,
+    "toolCallCount": 0,
+    "historyRoundCount": 1,
+    "duration": 0,
+    "resultType": "cancelled"
+   }
+  }
+ ],
+ "queue": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "First."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "First.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "One.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "content": "One.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 34
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "response": "One.",
+    "tokenCount": 15,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 1,
+     "inputTokens": 10,
+     "outputTokens": 5,
+     "totalTokens": 15,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 0,
+    "historyRoundCount": 1,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 6,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  },
+  {
+   "id": "id-10",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 10,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 1,
+    "input": "Second.",
+    "messageId": "messageId-2",
+    "foregroundExecutionId": "foregroundExecutionId-2",
+    "queryId": "queryId-2"
+   }
+  },
+  {
+   "id": "id-11",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 11,
+   "payload": {
+    "messages": 7,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-12",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 12,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-13",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 13,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "Two.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-14",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 14,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-15",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 15,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-16",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 16,
+   "payload": {
+    "content": "Two.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 2,
+     "totalInputTokens": 20,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 106
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-17",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 17,
+   "payload": {
+    "response": "Two.",
+    "tokenCount": 15,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 1,
+     "inputTokens": 10,
+     "outputTokens": 5,
+     "totalTokens": 15,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 0,
+    "historyRoundCount": 1,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 8,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ],
+ "compact": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "First answer.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "content": "First answer.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 38
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "response": "First answer.",
+    "tokenCount": 15,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 1,
+     "inputTokens": 10,
+     "outputTokens": 5,
+     "totalTokens": 15,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 0,
+    "historyRoundCount": 1,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 6,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  },
+  {
+   "id": "id-10",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 10,
+   "payload": {
+    "turnNumber": 1,
+    "input": "/compact",
+    "inputVisibility": "model-only"
+   }
+  },
+  {
+   "id": "id-11",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "compact_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 11,
+   "payload": {
+    "operationId": "operationId-1",
+    "messageId": "messageId-2",
+    "partId": "partId-1",
+    "status": "started",
+    "trigger": "manual",
+    "phase": "standalone_turn",
+    "compactReason": "user_requested",
+    "display": "separator",
+    "preCompactTokenCount": 2504,
+    "startedAt": 0
+   }
+  },
+  {
+   "id": "id-12",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 12,
+   "payload": {
+    "messages": 7,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "compact",
+    "toolCount": 27,
+    "compactPromptTooLongRetry": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-13",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 13,
+   "payload": {
+    "content": "Summary:\nThe user said hello.",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 40,
+     "outputTokens": 20
+    },
+    "querySource": "compact",
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-14",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "compact_boundary",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 14,
+   "payload": {
+    "boundaryId": "boundaryId-1",
+    "preCompactDiscoveredTools": [],
+    "trigger": "manual",
+    "phase": "standalone_turn",
+    "compactReason": "user_requested",
+    "summarySource": "model",
+    "preCompactTokenCount": 2504,
+    "postCompactTokenCount": 60,
+    "truePostCompactTokenCount": 2650,
+    "summarizedMessageCount": 3,
+    "keptMessageCount": 0,
+    "lastSummarizedMessageId": "assistantMessageId-1",
+    "summaryMessageIds": [
+     "summaryMessageId-1"
+    ],
+    "customInstructions": false,
+    "traceId": "traceId-1",
+    "turnId": "turnId-2"
+   }
+  },
+  {
+   "id": "id-15",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "compact_completed",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 15,
+   "payload": {
+    "operationId": "operationId-1",
+    "messageId": "messageId-2",
+    "partId": "partId-1",
+    "status": "completed",
+    "trigger": "manual",
+    "phase": "standalone_turn",
+    "compactReason": "user_requested",
+    "display": "separator",
+    "preCompactTokenCount": 2504,
+    "startedAt": 0,
+    "replace": true,
+    "boundaryId": "boundaryId-1",
+    "summaryMessageId": "summaryMessageId-1",
+    "tailStartMessageId": "assistantMessageId-1",
+    "postCompactTokenCount": 60,
+    "truePostCompactTokenCount": 2650,
+    "endedAt": 0
+   }
+  },
+  {
+   "id": "id-16",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-2",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 16,
+   "payload": {
+    "response": "Compacted",
+    "tokenCount": 60,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 1,
+     "inputTokens": 40,
+     "outputTokens": 20,
+     "totalTokens": 60,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 0,
+    "historyRoundCount": 1,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 5,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  },
+  {
+   "id": "id-17",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-3",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 17,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 2,
+    "input": "Go on.",
+    "messageId": "messageId-3",
+    "foregroundExecutionId": "foregroundExecutionId-2",
+    "queryId": "queryId-2"
+   }
+  },
+  {
+   "id": "id-18",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-3",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 18,
+   "payload": {
+    "messages": 6,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-19",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-3",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 19,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-20",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-3",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 20,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "After compact.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-21",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-3",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 21,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-22",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-3",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 22,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-23",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-3",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 23,
+   "payload": {
+    "content": "After compact.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 2,
+     "totalInputTokens": 20,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 531
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-24",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-3",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 24,
+   "payload": {
+    "response": "After compact.",
+    "tokenCount": 15,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 1,
+     "inputTokens": 10,
+     "outputTokens": 5,
+     "totalTokens": 15,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 0,
+    "historyRoundCount": 1,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 7,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ],
+ "model_selected": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "type": "model_selected",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "contextWindow": 200000,
+    "modelSelection": {
+     "providerId": "providerId-1",
+     "modelId": "modelId-1",
+     "options": {
+      "reasoningLevel": "high"
+     }
+    },
+    "effectiveReasoningLevel": "high",
+    "previousModelSelection": {
+     "providerId": "providerId-1",
+     "modelId": "modelId-2"
+    },
+    "supportedThoughtLevels": [
+     "low",
+     "high"
+    ]
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1",
+    "intent": {
+     "modelSelection": {
+      "providerId": "providerId-1",
+      "modelId": "modelId-1",
+      "options": {
+       "reasoningLevel": "high"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "Switched.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "content": "Switched.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6482
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 38
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-10",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 10,
+   "payload": {
+    "response": "Switched.",
+    "tokenCount": 15,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 1,
+     "inputTokens": 10,
+     "outputTokens": 5,
+     "totalTokens": 15,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 0,
+    "historyRoundCount": 1,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 6,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ],
+ "network_recovery": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_network_status",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "attempt": 1,
+    "maxAttempts": 1,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "timestamp": "1970-01-01T00:00:00.000Z",
+    "traceId": "traceId-1",
+    "transport": "sse",
+    "requestId": "requestId-1",
+    "type": "model_request_started"
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "kind": "reasoning_start"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_network_status",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "attempt": 1,
+    "maxAttempts": 1,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "timestamp": "1970-01-01T00:00:00.000Z",
+    "traceId": "traceId-1",
+    "transport": "sse",
+    "message": "Provider stream failed with ECONNRESET.",
+    "reason": "network_error",
+    "requestId": "requestId-1",
+    "retryable": true,
+    "type": "model_request_failed"
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "unfinished reasoning",
+    "done": false,
+    "kind": "reasoning_delta"
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "stream_recovery_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "failureKind": "provider_network_error",
+    "message": "Provider stream failed with ECONNRESET.",
+    "retryNumber": 1,
+    "maxRetries": 10,
+    "failedRequestId": "requestId-1"
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "stream_recovery_anchor_selected",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "attemptId": "attemptId-1",
+    "anchorId": "anchorId-1",
+    "reason": "no_tool_committed",
+    "committedToolCallIds": []
+   }
+  },
+  {
+   "id": "id-10",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "stream_recovery_tail_discarded",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 10,
+   "payload": {
+    "attemptId": "attemptId-1",
+    "anchorId": "anchorId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "discardedReasoningBytes": 20,
+    "discardedTextBytes": 0,
+    "discardedToolCallIds": []
+   }
+  },
+  {
+   "id": "id-11",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "stream_recovery_retry_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 11,
+   "payload": {
+    "attemptId": "attemptId-1",
+    "anchorId": "anchorId-1",
+    "retryNumber": 1,
+    "maxRetries": 10,
+    "streamMode": "sse",
+    "failedRequestId": "requestId-1"
+   }
+  },
+  {
+   "id": "id-12",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 12,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-13",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_network_status",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 13,
+   "payload": {
+    "attempt": 1,
+    "maxAttempts": 1,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "timestamp": "1970-01-01T00:00:00.000Z",
+    "traceId": "traceId-1",
+    "transport": "sse",
+    "requestId": "requestId-2",
+    "type": "model_request_started",
+    "streamRecovery": {
+     "attemptId": "attemptId-1",
+     "anchorId": "anchorId-1",
+     "maxRetries": 10,
+     "retryNumber": 1,
+     "recoveredFromRequestId": "requestId-1"
+    }
+   }
+  },
+  {
+   "id": "id-14",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 14,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-15",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 15,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "Recovered answer.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-16",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 16,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-17",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 17,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-18",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 18,
+   "payload": {
+    "content": "Recovered answer.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 38
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-19",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 19,
+   "payload": {
+    "response": "Recovered answer.",
+    "tokenCount": 15,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 1,
+     "inputTokens": 10,
+     "outputTokens": 5,
+     "totalTokens": 15,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 0,
+    "historyRoundCount": 2,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 6,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ],
+ "webfetch": [
+  {
+   "id": "id-1",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "session_title_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 1,
+   "payload": {
+    "previousTitle": "",
+    "source": "first_input",
+    "title": "Say hello."
+   }
+  },
+  {
+   "id": "id-2",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 2,
+   "payload": {
+    "executionStartedAt": 0,
+    "turnNumber": 0,
+    "input": "Say hello.",
+    "messageId": "messageId-1",
+    "foregroundExecutionId": "foregroundExecutionId-1",
+    "queryId": "queryId-1"
+   }
+  },
+  {
+   "id": "id-3",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 3,
+   "payload": {
+    "messages": 5,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 0,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-4",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 4,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": false,
+    "input": {
+     "url": "https://example.com/probe",
+     "prompt": "Summarize."
+    },
+    "kind": "tool_call",
+    "toolCallId": "call-1",
+    "toolName": "WebFetch"
+   }
+  },
+  {
+   "id": "id-5",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 5,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-1",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-6",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 6,
+   "payload": {
+    "content": "",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "tool-calls",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 1,
+     "totalInputTokens": 10,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 38
+     }
+    ],
+    "toolCallCount": 1
+   }
+  },
+  {
+   "id": "id-7",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 7,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": true,
+    "sideEffectScope": "network",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "WebFetch",
+    "status": "tool_call_closed",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "url": "https://example.com/probe",
+     "prompt": "Summarize."
+    }
+   }
+  },
+  {
+   "id": "id-8",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_scheduled",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 8,
+   "payload": {
+    "toolCallId": "call-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolName": "WebFetch",
+    "input": {
+     "url": "https://example.com/probe",
+     "prompt": "Summarize."
+    },
+    "dependencies": [],
+    "parallelGroupIndex": 0,
+    "canRunParallel": true,
+    "schedule": {
+     "parallelGroups": [
+      [
+       "call-1"
+      ]
+     ],
+     "executionOrder": [
+      "call-1"
+     ]
+    }
+   }
+  },
+  {
+   "id": "id-9",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 9,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": true,
+    "sideEffectScope": "network",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "WebFetch",
+    "status": "tool_queued",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "url": "https://example.com/probe",
+     "prompt": "Summarize."
+    }
+   }
+  },
+  {
+   "id": "id-10",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 10,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": true,
+    "sideEffectScope": "network",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "WebFetch",
+    "status": "tool_started",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "url": "https://example.com/probe",
+     "prompt": "Summarize."
+    },
+    "startedAt": "1970-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "id-11",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_started",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 11,
+   "payload": {
+    "toolCallId": "call-1",
+    "toolName": "WebFetch",
+    "startedAt": "1970-01-01T00:00:00.000Z",
+    "readOnly": true,
+    "sideEffectScope": "network"
+   }
+  },
+  {
+   "id": "id-12",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "network_request_status",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 12,
+   "payload": {
+    "method": "GET",
+    "requestId": "requestId-1",
+    "source": "http_client",
+    "startedAt": "1970-01-01T00:00:00.000Z",
+    "status": "pending",
+    "toolCallId": "call-1",
+    "toolName": "WebFetch",
+    "url": "https://example.com/probe"
+   }
+  },
+  {
+   "id": "id-13",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "network_request_status",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 13,
+   "payload": {
+    "completedAt": "1970-01-01T00:00:00.000Z",
+    "durationMs": 0,
+    "method": "GET",
+    "requestId": "requestId-1",
+    "source": "http_client",
+    "startedAt": "1970-01-01T00:00:00.000Z",
+    "status": "complete",
+    "statusCode": 200,
+    "toolCallId": "call-1",
+    "toolName": "WebFetch",
+    "url": "https://example.com/probe"
+   }
+  },
+  {
+   "id": "id-14",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_call_error",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 14,
+   "payload": {
+    "toolCallId": "call-1",
+    "error": {
+     "type": "tool_execution_failed",
+     "message": "测试 Model 未实现 generateText",
+     "code": "TOOL_EXECUTION_FAILED",
+     "stack": "Error: 测试 Model 未实现 generateText\n    at createCoreError (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/contracts/dist/errors/index.js:47:23)\n    at processFetchedContent (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/tool/handlers/webfetch-processing.ts:83:11)\n    at async <anonymous> (/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/core/src/tool/handlers/webfetch.ts:79:28)"
+    }
+   }
+  },
+  {
+   "id": "id-15",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "tool_batch_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 15,
+   "payload": {
+    "toolCallIds": [
+     "call-1"
+    ],
+    "successCount": 0,
+    "errorCount": 1
+   }
+  },
+  {
+   "id": "id-16",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "stream_recovery_anchor_created",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 16,
+   "payload": {
+    "anchorId": "anchorId-1",
+    "attemptId": "attemptId-1",
+    "kind": "tool_error",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "WebFetch",
+    "resultPartId": "resultPartId-1",
+    "committedToolCallIds": [
+     "call-1"
+    ],
+    "committedAt": "1970-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "id-17",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "streaming_tool_ledger_updated",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 17,
+   "payload": {
+    "readOnly": false,
+    "destructive": false,
+    "concurrentSafe": true,
+    "sideEffectScope": "network",
+    "attemptId": "attemptId-1",
+    "assistantMessageId": "assistantMessageId-1",
+    "toolCallId": "call-1",
+    "toolName": "WebFetch",
+    "status": "tool_result_committed",
+    "executionTiming": "end_of_stream",
+    "input": {
+     "url": "https://example.com/probe",
+     "prompt": "Summarize."
+    },
+    "startedAt": "1970-01-01T00:00:00.000Z",
+    "committedAt": "1970-01-01T00:00:00.000Z",
+    "resultPartId": "resultPartId-1",
+    "recoveryAnchorId": "anchorId-1"
+   }
+  },
+  {
+   "id": "id-18",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_request",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 18,
+   "payload": {
+    "messages": 7,
+    "providerId": "providerId-1",
+    "modelId": "modelId-1",
+    "querySource": "main_turn",
+    "toolCount": 27,
+    "iteration": 1,
+    "tools": 0
+   }
+  },
+  {
+   "id": "id-19",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 19,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_start"
+   }
+  },
+  {
+   "id": "id-20",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 20,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "Fetched.",
+    "done": false,
+    "kind": "text_delta"
+   }
+  },
+  {
+   "id": "id-21",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 21,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": false,
+    "kind": "text_end"
+   }
+  },
+  {
+   "id": "id-22",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_streaming",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 22,
+   "payload": {
+    "assistantMessageId": "assistantMessageId-2",
+    "delta": "",
+    "done": true,
+    "kind": "finish"
+   }
+  },
+  {
+   "id": "id-23",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "model_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 23,
+   "payload": {
+    "content": "Fetched.",
+    "contextWindow": 200000,
+    "querySource": "main_turn",
+    "stopReason": "stop",
+    "usage": {
+     "inputTokens": 10,
+     "outputTokens": 5
+    },
+    "cacheHit": {
+     "inputTokens": 10,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "latestHitRate": 0,
+     "hitRate": 0,
+     "hitRateRequestCount": 2,
+     "totalInputTokens": 20,
+     "totalCacheReadTokens": 0,
+     "totalCacheWriteTokens": 0
+    },
+    "contextUsageBreakdown": [
+     {
+      "source": "system_prompt",
+      "chars": 6489
+     },
+     {
+      "source": "system_tool_schemas",
+      "chars": 125117
+     },
+     {
+      "source": "messages",
+      "chars": 282
+     }
+    ],
+    "toolCallCount": 0
+   }
+  },
+  {
+   "id": "id-24",
+   "sessionId": "sessionId-1",
+   "turnId": "turnId-1",
+   "type": "turn_complete",
+   "timestamp": "1970-01-01T00:00:00.000Z",
+   "traceId": "traceId-1",
+   "sequenceNumber": 24,
+   "payload": {
+    "response": "Fetched.",
+    "tokenCount": 30,
+    "usage": {
+     "source": "provider",
+     "modelRequestCount": 2,
+     "inputTokens": 20,
+     "outputTokens": 10,
+     "totalTokens": 30,
+     "cacheReadTokens": 0,
+     "cacheWriteTokens": 0,
+     "reasoningTokens": 0,
+     "webFetchRequests": 0,
+     "webSearchRequests": 0
+    },
+    "toolCallCount": 1,
+    "historyRoundCount": 2,
+    "duration": 0,
+    "resultType": "success",
+    "cacheStats": {
+     "totalMessages": 8,
+     "cachedMessages": 3,
+     "lastCacheHit": false
+    }
+   }
+  }
+ ]
+}

@@ -1087,6 +1087,1314 @@ mod present_value {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// The analyzer's host surface (analysis/analyze.ts, analysis/actor-models.ts,
+// analysis/artifacts.ts, compiler/compile.ts; ruling R-T14-1)
+// ---------------------------------------------------------------------------------------------
+//
+// `analyzeWorkflowScript` stays JavaScript under an external child. The Rust side keeps the
+// original's call shape (a plain function of the script text) through a process-wide slot that
+// the program owning the child fills once. The one deviation the process boundary forces: the
+// original function cannot fail, this one answers `Err(WorkflowHostUnavailable)` when no
+// analyzer is installed. Keys are declared in the order the analyzer emits them (its JSON
+// carries its keys sorted).
+
+/// `compiler/compile.ts` `CompileDiagnostic`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompileDiagnostic {
+    pub code: i64,
+    pub column: i64,
+    pub line: i64,
+    pub message: String,
+}
+
+/// `analysis/artifacts.ts` `DeclaredArtifact`. `kind` is an `ArtifactOp` (`file`, `markdown`,
+/// `chart`, `table`, `metrics`, `board`), kept as the analyzer's text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeclaredArtifact {
+    pub id: String,
+    pub kind: String,
+}
+
+/// `analysis/actor-models.ts` `MODEL_UNRESOLVED_CODE`: a model name of the script that the
+/// host's model catalog cannot resolve (reported by the launch tools, not by the analyzer).
+pub const MODEL_UNRESOLVED_CODE: i64 = 9011;
+
+/// `analysis/actor-models.ts` `ModelReference`: one model name the script can hand a subagent,
+/// verbatim as written, and one place it occurs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelReference {
+    pub column: i64,
+    pub line: i64,
+    pub name: String,
+}
+
+/// `analysis/analyze.ts` `AnalyzeResult`. `ok` means submittable. The core and the four
+/// projected graphs are present whenever the script was analyzable; no Rust handler reads into
+/// them field by field through this type, so each stays the analyzer's JSON value with its key
+/// order (the handlers that bound the graphs read those values).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalyzeResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub causality: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core: Option<Value>,
+    pub declared_artifacts: Vec<DeclaredArtifact>,
+    pub diagnostics: Vec<CompileDiagnostic>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graph: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<Value>,
+    pub model_references: Vec<ModelReference>,
+    pub ok: bool,
+}
+
+impl AnalyzeResult {
+    /// `result.causality` decoded; `None` when absent or not a causality graph.
+    pub fn causality_graph(&self) -> Option<CausalityGraph> {
+        self.causality
+            .clone()
+            .and_then(|value| serde_json::from_value(value).ok())
+    }
+
+    /// `result.flow` decoded; `None` when absent or not a control-flow graph.
+    pub fn control_flow_graph(&self) -> Option<ControlFlowGraph> {
+        self.flow
+            .clone()
+            .and_then(|value| serde_json::from_value(value).ok())
+    }
+
+    /// `result.handoff` decoded; `None` when absent or not a hand-off graph.
+    pub fn handoff_graph(&self) -> Option<HandoffGraph> {
+        self.handoff
+            .clone()
+            .and_then(|value| serde_json::from_value(value).ok())
+    }
+}
+
+// The analyzer's graph vocabulary (dynamic-workflow analysis/causality-graph-types.ts,
+// flow-graph.ts, handoff-graph.ts, types.ts, compiler/compile.ts). Field order is the order the
+// analyzer emits (measured by lanes/t14/analyze_probe.ts: required keys sorted, optional keys
+// after them in construction order); enum-like string unions stay `String`.
+
+/// `ScriptLoc` / `SiteLoc`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScriptLoc {
+    pub column: i64,
+    pub line: i64,
+}
+
+/// `NamePattern`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct NamePattern {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail: Option<String>,
+}
+
+/// Causality `Step`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CausalityStep {
+    pub certainty: String,
+    pub id: String,
+    pub kind: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_pattern: Option<NamePattern>,
+    pub lane: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lanes: Option<Vec<String>>,
+    pub loc: ScriptLoc,
+    pub region: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+}
+
+/// Causality `Region`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CausalityRegion {
+    pub id: String,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loc: Option<ScriptLoc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bound: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+/// Causality `OrderEdge`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OrderEdge {
+    pub certainty: String,
+    pub from: String,
+    pub kind: String,
+    pub to: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exact: Option<bool>,
+}
+
+/// Causality `Lane`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CausalityLane {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loc: Option<ScriptLoc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_pattern: Option<NamePattern>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub families: Option<Vec<String>>,
+}
+
+/// Causality `Phase`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CausalityPhase {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loc: Option<ScriptLoc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+}
+
+/// Causality `sink`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CausalitySink {
+    pub fed_by: Vec<String>,
+}
+
+/// `CausalityGraph`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CausalityGraph {
+    pub edges: Vec<OrderEdge>,
+    pub lanes: Vec<CausalityLane>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_edges: Option<Vec<OrderEdge>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phases: Option<Vec<CausalityPhase>>,
+    pub regions: Vec<CausalityRegion>,
+    pub steps: Vec<CausalityStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sink: Option<CausalitySink>,
+}
+
+/// `FlowNode`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FlowNode {
+    pub id: String,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
+    pub phase: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alongside: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detached: Option<bool>,
+}
+
+/// `FlowEdge`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FlowEdge {
+    pub from: String,
+    pub kind: String,
+    pub to: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
+}
+
+/// `FlowPhase`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FlowPhase {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loc: Option<ScriptLoc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alongside: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+}
+
+/// `FlowHole`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowHole {
+    pub site_id: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub type_: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tail: Option<bool>,
+}
+
+/// `FLOW_ENTRY`, `FLOW_SINK`, `FLOW_ABORT`.
+pub const FLOW_ENTRY: &str = "entry";
+pub const FLOW_SINK: &str = "sink";
+pub const FLOW_ABORT: &str = "abort";
+
+/// `ControlFlowGraph`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlFlowGraph {
+    pub edges: Vec<FlowEdge>,
+    pub nodes: Vec<FlowNode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_edges: Option<Vec<FlowEdge>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phases: Option<Vec<FlowPhase>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holes: Option<Vec<FlowHole>>,
+}
+
+/// `HandoffParticipant.member`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct HandoffMember {
+    pub index: i64,
+    pub of: i64,
+}
+
+/// `HandoffParticipant`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HandoffParticipant {
+    pub id: String,
+    pub lane: String,
+    pub phase: String,
+    pub steps: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<HandoffMember>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub many: Option<bool>,
+}
+
+/// `Handoff`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Handoff {
+    pub from: String,
+    pub to: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub types: Option<Vec<String>>,
+}
+
+/// `HandoffGraph`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HandoffGraph {
+    pub handoffs: Vec<Handoff>,
+    pub participants: Vec<HandoffParticipant>,
+}
+
+/// `UNPHASED` (the synthetic phase id).
+pub const UNPHASED: &str = "unphased";
+
+/// No workflow script analyzer is installed in this process (the JavaScript host that runs
+/// `analyzeWorkflowScript` is not available).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkflowHostUnavailable;
+
+impl std::fmt::Display for WorkflowHostUnavailable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the workflow script analyzer is not available")
+    }
+}
+
+impl std::error::Error for WorkflowHostUnavailable {}
+
+/// The host side of `analyzeWorkflowScript`: implemented by the program that owns the
+/// JavaScript child, and by test fakes.
+pub trait WorkflowScriptAnalyzer: Send + Sync {
+    fn analyze_workflow_script(
+        &self,
+        script_text: &str,
+    ) -> Result<AnalyzeResult, WorkflowHostUnavailable>;
+}
+
+type InstalledWorkflowScriptAnalyzer =
+    std::sync::RwLock<Option<std::sync::Arc<dyn WorkflowScriptAnalyzer>>>;
+
+static WORKFLOW_SCRIPT_ANALYZER: InstalledWorkflowScriptAnalyzer = std::sync::RwLock::new(None);
+
+/// Installs the process-wide analyzer (replacing an earlier one).
+pub fn install_workflow_script_analyzer(analyzer: std::sync::Arc<dyn WorkflowScriptAnalyzer>) {
+    let mut slot = WORKFLOW_SCRIPT_ANALYZER
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    *slot = Some(analyzer);
+}
+
+/// `analyzeWorkflowScript(scriptText)`: calls the installed analyzer, or answers
+/// `Err(WorkflowHostUnavailable)` when none is installed.
+pub fn analyze_workflow_script(
+    script_text: &str,
+) -> Result<AnalyzeResult, WorkflowHostUnavailable> {
+    let analyzer = WORKFLOW_SCRIPT_ANALYZER
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    match analyzer {
+        Some(analyzer) => analyzer.analyze_workflow_script(script_text),
+        None => Err(WorkflowHostUnavailable),
+    }
+}
+
+/// TEST SUPPORT (public so the tests of other crates can use it; no program calls it): an
+/// analyzer that answers each scripted script text with a recorded `AnalyzeResult` JSON (the
+/// original analyzer's output, captured by a probe). A script it was not given panics.
+pub struct ScriptedWorkflowScriptAnalyzer {
+    answers: Vec<(String, AnalyzeResult)>,
+}
+
+impl WorkflowScriptAnalyzer for ScriptedWorkflowScriptAnalyzer {
+    fn analyze_workflow_script(
+        &self,
+        script_text: &str,
+    ) -> Result<AnalyzeResult, WorkflowHostUnavailable> {
+        match self
+            .answers
+            .iter()
+            .find(|(script, _)| script == script_text)
+        {
+            Some((_, result)) => Ok(result.clone()),
+            None => panic!("scripted workflow script analyzer: no answer for {script_text:?}"),
+        }
+    }
+}
+
+static WORKFLOW_SCRIPT_ANALYZER_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// TEST SUPPORT: holds the analyzer test lock; on drop it empties the process-wide slot, then
+/// releases the lock.
+pub struct WorkflowScriptAnalyzerTestGuard {
+    _lock: std::sync::MutexGuard<'static, ()>,
+}
+
+impl Drop for WorkflowScriptAnalyzerTestGuard {
+    fn drop(&mut self) {
+        let mut slot = WORKFLOW_SCRIPT_ANALYZER
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *slot = None;
+    }
+}
+
+/// TEST SUPPORT: takes the analyzer test lock for the life of the returned guard (tests that
+/// use the analyzer run one after another) and installs a [`ScriptedWorkflowScriptAnalyzer`]
+/// built from `(script text, AnalyzeResult JSON)` pairs, or no analyzer when `answers` is
+/// `None`. Panics when an answer is not an `AnalyzeResult`.
+pub fn install_scripted_workflow_script_analyzer(
+    answers: Option<&[(&str, &str)]>,
+) -> WorkflowScriptAnalyzerTestGuard {
+    let lock = WORKFLOW_SCRIPT_ANALYZER_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let guard = WorkflowScriptAnalyzerTestGuard { _lock: lock };
+    let analyzer: Option<std::sync::Arc<dyn WorkflowScriptAnalyzer>> = answers.map(|answers| {
+        let answers = answers
+            .iter()
+            .map(|(script, json)| {
+                let result: AnalyzeResult =
+                    serde_json::from_str(json).expect("scripted answer is an AnalyzeResult");
+                ((*script).to_owned(), result)
+            })
+            .collect();
+        std::sync::Arc::new(ScriptedWorkflowScriptAnalyzer { answers }) as _
+    });
+    *WORKFLOW_SCRIPT_ANALYZER
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = analyzer;
+    guard
+}
+
+/// TEST SUPPORT: the original analyzer's answers for two scripts, printed by
+/// `lanes/t14/analyze_probe.ts` (2026-12-09): `(script text, AnalyzeResult JSON)`.
+pub const ANALYZE_PROBE_ANSWERS: [(&str, &str); 2] = [
+    (
+        "const x: number = \"s\";\n",
+        r#"{"declaredArtifacts":[],"diagnostics":[{"code":2322,"column":7,"line":1,"message":"Type 'string' is not assignable to type 'number'."}],"modelReferences":[],"ok":false}"#,
+    ),
+    (
+        "const fast = model(\"fast\");\nawait agent(\"hello\", { model: fast });\n",
+        r#"{"causality":{"edges":[],"lanes":[],"regions":[],"steps":[]},"core":{"facts":{"askActor":{},"askData":{},"fanoutIn":{},"holeData":{},"joinIn":{},"returnData":[],"worldReadData":{}},"sites":{"actors":[{"id":"actor#1","loc":{"column":7,"line":2},"name":"hello","order":0}],"asks":[],"fanouts":[],"holes":[],"joins":[],"worldReads":[]},"trace":{"controls":[],"events":[{"actor":"actor#1","at":"actor","phase":"unphased","regions":["seq#1"]}],"phases":[],"regions":[{"id":"seq#1","kind":"seq","entered":true}],"root":"seq#1"},"types":{"joinPortTypes":{},"siteType":{}}},"declaredArtifacts":[],"diagnostics":[],"flow":{"edges":[{"from":"entry","kind":"next","to":"sink"}],"nodes":[]},"graph":{"actors":[{"id":"actor#1","loc":{"column":7,"line":2},"name":"hello"}],"edges":[],"nodes":[{"id":"source","kind":"source","label":"source"},{"id":"sink","kind":"sink","label":"sink"}]},"handoff":{"handoffs":[],"participants":[]},"modelReferences":[{"column":20,"line":1,"name":"fast"}],"ok":true}"#,
+    ),
+];
+
+/// TEST SUPPORT: the `causality`, `flow` and `handoff` members of the original analyzer's
+/// answer for two scripts with phases, a hole and a fan-out, printed by
+/// `lanes/t14/analyze_probe.ts phases|fanout` (2026-12-09): `(script text, causality JSON,
+/// flow JSON, handoff JSON)`, each member copied byte for byte from the answer.
+pub const ANALYZE_PROBE_GRAPHS: [(&str, &str, &str, &str); 2] = [
+    (
+        "phase(\"plan\");\nconst a = agent(\"planner\");\nconst p = await a.ask(\"make a plan\");\nphase(\"build\");\nconst b = agent(\"builder\");\nconst r = await b.ask(`build ${p}`);\nconst d = await hole<string>(\"decide\", `pick ${r}`);\nreturn d;\n",
+        r#"{"edges":[{"certainty":"always","from":"ask#1","kind":"data","to":"ask#2","exact":true},{"certainty":"always","from":"ask#2","kind":"data","to":"hole#ee171321","exact":true}],"lanes":[{"id":"main"},{"id":"actor#1","loc":{"column":11,"line":2},"name":"planner"},{"id":"actor#2","loc":{"column":11,"line":5},"name":"builder"}],"phaseEdges":[{"certainty":"always","from":"phase#1","kind":"data","to":"phase#2"}],"phases":[{"id":"phase#1","loc":{"column":1,"line":1},"name":"plan"},{"id":"phase#2","loc":{"column":1,"line":4},"name":"build"}],"regions":[{"id":"seq#1","kind":"seq"}],"steps":[{"certainty":"always","id":"ask#1","kind":"ask","label":"a","lane":"actor#1","loc":{"column":19,"line":3},"region":"seq#1","phase":"phase#1"},{"certainty":"always","id":"ask#2","kind":"ask","label":"b","lane":"actor#2","loc":{"column":19,"line":6},"region":"seq#1","phase":"phase#2"},{"certainty":"always","id":"hole#ee171321","kind":"hole","label":"decide","lane":"main","loc":{"column":17,"line":7},"region":"seq#1","phase":"phase#2"}],"sink":{"fedBy":["hole#ee171321"]}}"#,
+        r#"{"edges":[{"from":"entry","kind":"next","to":"phase#1@1"},{"from":"phase#1@1","kind":"next","to":"ask#1@1"},{"from":"ask#1@1","kind":"next","to":"phase#2@1"},{"from":"phase#2@1","kind":"next","to":"ask#2@1"},{"from":"ask#2@1","kind":"next","to":"hole#ee171321@1"},{"from":"hole#ee171321@1","kind":"next","to":"hole#ee171321@2"},{"from":"hole#ee171321@2","kind":"jump","to":"sink","via":"return"}],"nodes":[{"id":"phase#1@1","kind":"mark","phase":"phase#1"},{"id":"ask#1@1","kind":"issue","site":"ask#1","phase":"phase#1"},{"id":"phase#2@1","kind":"mark","phase":"phase#2"},{"id":"ask#2@1","kind":"issue","site":"ask#2","phase":"phase#2"},{"id":"hole#ee171321@1","kind":"issue","site":"hole#ee171321","phase":"phase#2"},{"id":"hole#ee171321@2","kind":"mark","phase":"hole#ee171321"}],"phaseEdges":[{"from":"entry","kind":"next","to":"phase#1"},{"from":"phase#1","kind":"next","to":"phase#2"},{"from":"phase#2","kind":"next","to":"hole#ee171321"},{"from":"hole#ee171321","kind":"jump","to":"sink","via":"return"}],"phases":[{"id":"phase#1","loc":{"column":1,"line":1},"name":"plan"},{"id":"phase#2","loc":{"column":1,"line":4},"name":"build"},{"id":"hole#ee171321","loc":{"column":17,"line":7},"name":"decide"}],"holes":[{"siteId":"hole#ee171321","name":"decide","type":"string","phase":"phase#2"}]}"#,
+        r#"{"handoffs":[{"from":"phase#2:actor#2","to":"phase#2:main","types":["string"]}],"participants":[{"id":"phase#1:actor#1","lane":"actor#1","phase":"phase#1","steps":["ask#1"]},{"id":"phase#2:actor#2","lane":"actor#2","phase":"phase#2","steps":["ask#2"]},{"id":"phase#2:main","lane":"main","phase":"phase#2","steps":["hole#ee171321"]}]}"#,
+    ),
+    (
+        "phase(\"split\");\nconst parts = await files.glob(\"*.ts\");\nphase(\"work\");\nconst outs = await Promise.all(parts.map((f) => agent().ask(`review ${f}`)));\nreturn outs.join(\"\\n\");\n",
+        r#"{"edges":[{"certainty":"maybe","from":"world-read#1","kind":"data","to":"ask#1","exact":true}],"lanes":[{"id":"workspace"},{"id":"actor#1","loc":{"column":49,"line":4},"families":["fanout#1"]}],"phaseEdges":[{"certainty":"maybe","from":"phase#1","kind":"data","to":"phase#2"}],"phases":[{"id":"phase#1","loc":{"column":1,"line":1},"name":"split"},{"id":"phase#2","loc":{"column":1,"line":3},"name":"work"}],"regions":[{"id":"seq#1","kind":"seq"},{"id":"fanout#1","kind":"fanout","parent":"seq#1","loc":{"column":32,"line":4},"label":"map"}],"steps":[{"certainty":"always","id":"world-read#1","kind":"world-read","label":"glob *.ts","lane":"workspace","loc":{"column":27,"line":2},"region":"seq#1","phase":"phase#1"},{"certainty":"maybe","id":"ask#1","kind":"ask","label":"ask","lane":"actor#1","loc":{"column":57,"line":4},"region":"fanout#1","repeat":"stack","phase":"phase#2"}],"sink":{"fedBy":["ask#1"]}}"#,
+        r#"{"edges":[{"from":"entry","kind":"next","to":"phase#1@1"},{"from":"phase#1@1","kind":"next","to":"world-read#1@1"},{"from":"world-read#1@1","kind":"next","to":"phase#2@1"},{"from":"phase#2@1","kind":"fork","to":"ask#1@1"},{"from":"ask#1@1","kind":"join","to":"sink"}],"nodes":[{"id":"phase#1@1","kind":"mark","phase":"phase#1"},{"id":"world-read#1@1","kind":"issue","site":"world-read#1","phase":"phase#1"},{"id":"phase#2@1","kind":"mark","phase":"phase#2"},{"id":"ask#1@1","kind":"issue","site":"ask#1","phase":"phase#2"}],"phaseEdges":[{"from":"entry","kind":"next","to":"phase#1"},{"from":"phase#1","kind":"next","to":"phase#2"},{"from":"phase#2","kind":"join","to":"sink"}],"phases":[{"id":"phase#1","loc":{"column":1,"line":1},"name":"split"},{"id":"phase#2","loc":{"column":1,"line":3},"name":"work"}]}"#,
+        r#"{"handoffs":[],"participants":[{"id":"phase#1:workspace","lane":"workspace","phase":"phase#1","steps":["world-read#1"]},{"id":"phase#2:actor#1","lane":"actor#1","phase":"phase#2","steps":["ask#1"],"many":true}]}"#,
+    ),
+];
+
+// ---------------------------------------------------------------------------------------------
+// Port of dynamic-workflow `analysis/causality-reduce.ts` (206 lines), ruling R-T14-2: a pure
+// function a core handler imports directly. Type-aware transitive reduction over the
+// happens-before relation. Precedence: `data` = `control` > `fifo` > `seq`.
+//
+// Notes of the original (translated): (1) forward edges are dropped one at a time against the
+// SURVIVING set, which needs no restore step and stays irredundant on residual cycles; on a DAG
+// it equals the unique typed transitive reduction. (2) `carry` edges are minimized too: a carry
+// `A@k -> B@k+1` is redundant when "forward path within round k, exactly one carry hop, forward
+// path within round k+1" asserts the same fact, every hop at least as strong as the candidate's
+// underlying kind. Two carries that witness each other never both vanish.
+// ---------------------------------------------------------------------------------------------
+
+/// `OrderKind`: `"data" | "control" | "fifo" | "seq" | "carry"`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OrderKind {
+    Data,
+    Control,
+    Fifo,
+    Seq,
+    Carry,
+}
+
+impl OrderKind {
+    /// `KIND_RANK[kind]`: dedup precedence when several facts hold for one ordered pair.
+    pub fn rank(self) -> i64 {
+        match self {
+            OrderKind::Carry => 0,
+            OrderKind::Control => 4,
+            OrderKind::Data => 3,
+            OrderKind::Fifo => 2,
+            OrderKind::Seq => 1,
+        }
+    }
+
+    /// The wire name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OrderKind::Data => "data",
+            OrderKind::Control => "control",
+            OrderKind::Fifo => "fifo",
+            OrderKind::Seq => "seq",
+            OrderKind::Carry => "carry",
+        }
+    }
+
+    /// Reads a wire name.
+    pub fn parse(text: &str) -> Option<OrderKind> {
+        match text {
+            "data" => Some(OrderKind::Data),
+            "control" => Some(OrderKind::Control),
+            "fifo" => Some(OrderKind::Fifo),
+            "seq" => Some(OrderKind::Seq),
+            "carry" => Some(OrderKind::Carry),
+            _ => None,
+        }
+    }
+}
+
+/// `JUSTIFIED_BY`: kinds a justifying path may consist of, per the kind of the edge under test.
+/// A hard dependency (`data`, `control`) yields only to a path of hard dependencies; `fifo`
+/// yields to a hard dependency or another FIFO hop; `seq` yields to any ordering. `carry` has
+/// no entry.
+fn order_kind_justified_by(kind: OrderKind) -> Option<&'static [OrderKind]> {
+    match kind {
+        OrderKind::Control | OrderKind::Data => Some(&[OrderKind::Data, OrderKind::Control]),
+        OrderKind::Fifo => Some(&[OrderKind::Data, OrderKind::Control, OrderKind::Fifo]),
+        OrderKind::Seq => Some(&[
+            OrderKind::Data,
+            OrderKind::Control,
+            OrderKind::Fifo,
+            OrderKind::Seq,
+        ]),
+        OrderKind::Carry => None,
+    }
+}
+
+/// `ReducibleEdge`: `from`, `to`, `kind`, and `carryOf` (the forward kind a back edge had
+/// before it was retyped to `carry`; absent reads as hard, `data`).
+pub trait ReducibleEdge {
+    fn from(&self) -> &str;
+    fn to(&self) -> &str;
+    fn kind(&self) -> OrderKind;
+    fn carry_of(&self) -> Option<OrderKind>;
+}
+
+/// `underlyingOf(edge)`: `edge.carryOf ?? "data"`.
+fn order_edge_underlying_of<E: ReducibleEdge>(edge: &E) -> OrderKind {
+    edge.carry_of().unwrap_or(OrderKind::Data)
+}
+
+/// `reduceOrdering(edges)`: drops edges a strong-enough path of surviving edges already
+/// implies, forward edges first (each decided against the surviving set, in input order), then
+/// `carry` edges against the surviving result. The original identifies an edge by object
+/// identity; the port identifies it by its input index (the same thing for an array of distinct
+/// objects). Output keeps input order.
+pub fn reduce_ordering<E: ReducibleEdge + Clone>(edges: &[E]) -> Vec<E> {
+    use std::collections::{HashMap, HashSet};
+    let mut dropped = vec![false; edges.len()];
+    let forward: Vec<usize> = (0..edges.len())
+        .filter(|&i| edges[i].kind() != OrderKind::Carry)
+        .collect();
+    let carries: Vec<usize> = (0..edges.len())
+        .filter(|&i| edges[i].kind() == OrderKind::Carry)
+        .collect();
+
+    let mut outgoing: HashMap<&str, Vec<usize>> = HashMap::new();
+    for &i in &forward {
+        outgoing.entry(edges[i].from()).or_default().push(i);
+    }
+
+    // Is `to` reachable from `from` over surviving `allowed`-kind forward edges without using a
+    // direct `from -> to` hop? Certainty-blind on purpose (see the original).
+    let reaches = |from: &str, to: &str, allowed: &[OrderKind], dropped: &[bool]| -> bool {
+        let mut seen: HashSet<&str> = HashSet::from([from]);
+        let mut stack: Vec<&str> = Vec::new();
+        for &i in outgoing.get(from).map(Vec::as_slice).unwrap_or(&[]) {
+            let edge = &edges[i];
+            if edge.to() == to || !allowed.contains(&edge.kind()) || dropped[i] {
+                continue;
+            }
+            if seen.insert(edge.to()) {
+                stack.push(edge.to());
+            }
+        }
+        while let Some(node) = stack.pop() {
+            for &i in outgoing.get(node).map(Vec::as_slice).unwrap_or(&[]) {
+                let edge = &edges[i];
+                if !allowed.contains(&edge.kind()) || dropped[i] {
+                    continue;
+                }
+                if edge.to() == to {
+                    return true;
+                }
+                if seen.insert(edge.to()) {
+                    stack.push(edge.to());
+                }
+            }
+        }
+        false
+    };
+
+    for &i in &forward {
+        let edge = &edges[i];
+        let Some(allowed) = order_kind_justified_by(edge.kind()) else {
+            continue;
+        };
+        if edge.from() == edge.to() {
+            continue;
+        }
+        if reaches(edge.from(), edge.to(), allowed, &dropped) {
+            dropped[i] = true;
+        }
+    }
+
+    let mut carry_outgoing: HashMap<&str, Vec<usize>> = HashMap::new();
+    for &i in &carries {
+        carry_outgoing.entry(edges[i].from()).or_default().push(i);
+    }
+
+    // Does a surviving composition `forward* -> one carry hop -> forward*` connect the
+    // candidate's ends without using the candidate? State 1 = the carry hop is spent.
+    let carry_witness = |candidate: usize, allowed: &[OrderKind], dropped: &[bool]| -> bool {
+        let target = edges[candidate].to();
+        let mut seen: HashSet<(&str, u8)> = HashSet::from([(edges[candidate].from(), 0)]);
+        let mut stack: Vec<(&str, u8)> = vec![(edges[candidate].from(), 0)];
+        while let Some((node, spent)) = stack.pop() {
+            let mut next_states: Vec<(&str, u8)> = Vec::new();
+            for &i in outgoing.get(node).map(Vec::as_slice).unwrap_or(&[]) {
+                if !allowed.contains(&edges[i].kind()) || dropped[i] {
+                    continue;
+                }
+                next_states.push((edges[i].to(), spent));
+            }
+            if spent == 0 {
+                for &i in carry_outgoing.get(node).map(Vec::as_slice).unwrap_or(&[]) {
+                    if i == candidate
+                        || dropped[i]
+                        || !allowed.contains(&order_edge_underlying_of(&edges[i]))
+                    {
+                        continue;
+                    }
+                    next_states.push((edges[i].to(), 1));
+                }
+            }
+            // `push` of the original, applied in the same order (forward hops, then carry hops).
+            for (next, state) in next_states {
+                if state == 1 && next == target {
+                    return true;
+                }
+                if seen.insert((next, state)) {
+                    stack.push((next, state));
+                }
+            }
+        }
+        false
+    };
+
+    for &i in &carries {
+        let Some(allowed) = order_kind_justified_by(order_edge_underlying_of(&edges[i])) else {
+            continue;
+        };
+        if carry_witness(i, allowed, &dropped) {
+            dropped[i] = true;
+        }
+    }
+
+    (0..edges.len())
+        .filter(|&i| !dropped[i])
+        .map(|i| edges[i].clone())
+        .collect()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Script walker host surface (ruling R-T14-1): the two answers a core handler needs from a walk
+// of a script's syntax tree, `collectSites(createWorkflowProgram(text)).holes` (the positions
+// `spliceHoleBody` reads) and `collectWorldRunCommands` of a snippet. The walk stays JavaScript;
+// Rust holds the vocabulary and reaches it through an installed walker, in the same shape as
+// the analyzer above.
+// ---------------------------------------------------------------------------------------------
+
+/// `SCRIPT_PRELUDE_LENGTH` of dynamic-workflow `compiler/compile.ts` (UTF-16 code units the
+/// compiler prepends to a script), printed by `lanes/t14/walker_probe.ts` (2026-12-21): 38.
+pub const SCRIPT_PRELUDE_LENGTH: i64 = 38;
+
+/// What `spliceHoleBody` reads of one `HoleSite` of a `SiteTable`: its id, whether it has a
+/// body, the end of the call's last argument (`lastArg.getEnd()`, absent with no argument) and
+/// the call's start (`call.getStart()`), both UTF-16 offsets of the wrapped program.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HoleSpliceSite {
+    pub id: String,
+    pub has_body: bool,
+    pub last_argument_end: Option<i64>,
+    pub call_start: i64,
+}
+
+/// `WorldRunCommands`: the declared command set (deduplicated, sorted) and the diagnostics of
+/// `world.run` calls whose command is not a literal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldRunCommands {
+    pub commands: Vec<String>,
+    pub diagnostics: Vec<CompileDiagnostic>,
+}
+
+/// `WORLD_RUN_LITERAL_CODE`.
+pub const WORLD_RUN_LITERAL_CODE: i64 = 9003;
+
+/// A snippet's walk as `prepareEvalWorkflowSnippetApproval` performs it:
+/// `createWorkflowProgram(code, { facadeDts: SNIPPET_FACADE_DTS })`, the count of
+/// `collectDiagnostics(workflow.program)`, and, only when that count is 0,
+/// `collectWorldRunCommands(workflow, collectSites(workflow))`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnippetWorldRunScan {
+    pub compile_diagnostic_count: i64,
+    pub world_run: Option<WorldRunCommands>,
+}
+
+/// The host side of the script walks: implemented by the program that owns the JavaScript
+/// child, and by test fakes.
+pub trait WorkflowScriptWalker: Send + Sync {
+    /// `collectSites(createWorkflowProgram(scriptText)).holes`; `Ok(None)` when either throws.
+    fn hole_splice_sites(
+        &self,
+        script_text: &str,
+    ) -> Result<Option<Vec<HoleSpliceSite>>, WorkflowHostUnavailable>;
+
+    /// The snippet walk of [`SnippetWorldRunScan`].
+    fn snippet_world_run_scan(
+        &self,
+        code: &str,
+    ) -> Result<SnippetWorldRunScan, WorkflowHostUnavailable>;
+}
+
+static WORKFLOW_SCRIPT_WALKER: std::sync::RwLock<Option<std::sync::Arc<dyn WorkflowScriptWalker>>> =
+    std::sync::RwLock::new(None);
+
+/// Installs the process-wide script walker (replacing an earlier one).
+pub fn install_workflow_script_walker(walker: std::sync::Arc<dyn WorkflowScriptWalker>) {
+    *WORKFLOW_SCRIPT_WALKER
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(walker);
+}
+
+fn installed_workflow_script_walker()
+-> Result<std::sync::Arc<dyn WorkflowScriptWalker>, WorkflowHostUnavailable> {
+    WORKFLOW_SCRIPT_WALKER
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+        .ok_or(WorkflowHostUnavailable)
+}
+
+/// The hole sites of a script through the installed walker (see the trait).
+pub fn hole_splice_sites(
+    script_text: &str,
+) -> Result<Option<Vec<HoleSpliceSite>>, WorkflowHostUnavailable> {
+    installed_workflow_script_walker()?.hole_splice_sites(script_text)
+}
+
+/// The snippet walk through the installed walker (see [`SnippetWorldRunScan`]).
+pub fn snippet_world_run_scan(code: &str) -> Result<SnippetWorldRunScan, WorkflowHostUnavailable> {
+    installed_workflow_script_walker()?.snippet_world_run_scan(code)
+}
+
+/// `SplicedHoleBody`: the new text, the script line (1-based) of the first inserted line, and
+/// the number of inserted lines.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SplicedHoleBody {
+    pub inserted_at_line: i64,
+    pub inserted_lines: i64,
+    pub text: String,
+}
+
+/// `BODY_EXTRA_INDENT`.
+const BODY_EXTRA_INDENT: usize = 2;
+
+/// Port of `spliceHoleBody(scriptText, table, holeSiteId, body)` of dynamic-workflow
+/// `analysis/hole-splice.ts` (ruling R-T14-2; the table is the hole list of the site table):
+/// splices `body` in as the hole call's last argument, right after the end of the current last
+/// argument (`, async () => {\n<body>\n}`), body lines indented two spaces past the call line's
+/// indent. `None` when the hole is unknown, already has a body, or has no argument. Offsets are
+/// UTF-16 code units, as in the original.
+pub fn splice_hole_body(
+    script_text: &str,
+    holes: &[HoleSpliceSite],
+    hole_site_id: &str,
+    body: &str,
+) -> Option<SplicedHoleBody> {
+    use std::sync::OnceLock;
+    static INDENT: OnceLock<zc_regex::JsRegex> = OnceLock::new();
+    static TRAILING_NEWLINE: OnceLock<zc_regex::JsRegex> = OnceLock::new();
+    static NEWLINE: OnceLock<zc_regex::JsRegex> = OnceLock::new();
+    let regex = |slot: &'static OnceLock<zc_regex::JsRegex>, pattern: &str| {
+        slot.get_or_init(|| zc_regex::JsRegex::new(pattern, "").expect("valid pattern"))
+    };
+    let site = holes.iter().find(|hole| hole.id == hole_site_id)?;
+    if site.has_body {
+        return None;
+    }
+    let last_argument_end = site.last_argument_end?;
+    let units: Vec<u16> = script_text.encode_utf16().collect();
+    let length = units.len() as i64;
+    // `String.prototype.slice` clamps its bounds into [0, length].
+    let clamp = |at: i64| at.clamp(0, length) as usize;
+    let insert_at = clamp(last_argument_end - SCRIPT_PRELUDE_LENGTH);
+    // `lastIndexOf("\n", from)`: the last "\n" at or before `from` (clamped into [0, length]).
+    let from = (site.call_start - SCRIPT_PRELUDE_LENGTH).clamp(0, length) as usize;
+    let line_start = units[..units.len().min(from + 1)]
+        .iter()
+        .rposition(|&unit| unit == u16::from(b'\n'))
+        .map_or(0, |at| at + 1);
+    let rest = String::from_utf16_lossy(&units[line_start..]);
+    let indent = regex(&INDENT, "^[ \\t]*")
+        .find(&rest)
+        .map(|found| found.as_str().to_owned())
+        .unwrap_or_default();
+    let body_indent = format!("{indent}{}", " ".repeat(BODY_EXTRA_INDENT));
+    let trimmed = regex(&TRAILING_NEWLINE, "\\r?\\n$").replace(body, "");
+    let mut inserted: Vec<String> = vec![", async () => {".to_owned()];
+    for line in regex(&NEWLINE, "\\r?\\n").split(&trimmed) {
+        inserted.push(
+            if line
+                .trim_matches(zc_json::number::is_js_whitespace)
+                .is_empty()
+            {
+                String::new()
+            } else {
+                format!("{body_indent}{line}")
+            },
+        );
+    }
+    inserted.push(format!("{indent}}}"));
+    let before = String::from_utf16_lossy(&units[..insert_at]);
+    let after = String::from_utf16_lossy(&units[insert_at..]);
+    let text = format!("{before}{}{after}", inserted.join("\n"));
+    let call_line = before.split('\n').count() as i64;
+    Some(SplicedHoleBody {
+        inserted_at_line: call_line + 1,
+        inserted_lines: inserted.len() as i64 - 1,
+        text,
+    })
+}
+
+/// `spliceHoleBody(scriptText, collectSites(createWorkflowProgram(scriptText)), holeSiteId,
+/// body)?.text` with a thrown walk read as `None` (the composition of core's
+/// `spliceHoleBodyPreview`); `Err` when no walker is installed.
+pub fn splice_hole_body_text(
+    script_text: &str,
+    hole_site_id: &str,
+    body: &str,
+) -> Result<Option<String>, WorkflowHostUnavailable> {
+    Ok(hole_splice_sites(script_text)?.and_then(|holes| {
+        splice_hole_body(script_text, &holes, hole_site_id, body).map(|spliced| spliced.text)
+    }))
+}
+
+/// TEST SUPPORT: a walker that answers scripted texts with recorded answers (the original's,
+/// captured by `lanes/t14/walker_probe.ts`). A text it was not given panics.
+pub struct ScriptedWorkflowScriptWalker {
+    holes: Vec<(String, Option<Vec<HoleSpliceSite>>)>,
+    scans: Vec<(String, SnippetWorldRunScan)>,
+}
+
+impl WorkflowScriptWalker for ScriptedWorkflowScriptWalker {
+    fn hole_splice_sites(
+        &self,
+        script_text: &str,
+    ) -> Result<Option<Vec<HoleSpliceSite>>, WorkflowHostUnavailable> {
+        match self.holes.iter().find(|(script, _)| script == script_text) {
+            Some((_, holes)) => Ok(holes.clone()),
+            None => panic!("scripted workflow script walker: no hole sites for {script_text:?}"),
+        }
+    }
+
+    fn snippet_world_run_scan(
+        &self,
+        code: &str,
+    ) -> Result<SnippetWorldRunScan, WorkflowHostUnavailable> {
+        match self.scans.iter().find(|(script, _)| script == code) {
+            Some((_, scan)) => Ok(scan.clone()),
+            None => panic!("scripted workflow script walker: no world-run scan for {code:?}"),
+        }
+    }
+}
+
+static WORKFLOW_SCRIPT_WALKER_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// TEST SUPPORT: holds the walker test lock; on drop it empties the process-wide slot, then
+/// releases the lock.
+pub struct WorkflowScriptWalkerTestGuard {
+    _lock: std::sync::MutexGuard<'static, ()>,
+}
+
+impl Drop for WorkflowScriptWalkerTestGuard {
+    fn drop(&mut self) {
+        *WORKFLOW_SCRIPT_WALKER
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    }
+}
+
+/// TEST SUPPORT: `(hole sites answers, world-run scan answers)`, each `(text, JSON)` pairs.
+pub type ScriptedWalkerAnswers<'a> = (&'a [(&'a str, &'a str)], &'a [(&'a str, &'a str)]);
+
+/// TEST SUPPORT: takes the walker test lock for the life of the returned guard and installs a
+/// [`ScriptedWorkflowScriptWalker`] built from `(script, hole sites JSON or "null")` and
+/// `(snippet, SnippetWorldRunScan JSON)` pairs, or no walker when `answers` is `None`.
+pub fn install_scripted_workflow_script_walker(
+    answers: Option<ScriptedWalkerAnswers<'_>>,
+) -> WorkflowScriptWalkerTestGuard {
+    let lock = WORKFLOW_SCRIPT_WALKER_TEST_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let guard = WorkflowScriptWalkerTestGuard { _lock: lock };
+    let walker: Option<std::sync::Arc<dyn WorkflowScriptWalker>> = answers.map(|(holes, scans)| {
+        let holes = holes
+            .iter()
+            .map(|(script, json)| {
+                let sites: Option<Vec<HoleSpliceSite>> =
+                    serde_json::from_str(json).expect("scripted hole sites");
+                ((*script).to_owned(), sites)
+            })
+            .collect();
+        let scans = scans
+            .iter()
+            .map(|(code, json)| {
+                let scan: SnippetWorldRunScan =
+                    serde_json::from_str(json).expect("scripted world-run scan");
+                ((*code).to_owned(), scan)
+            })
+            .collect();
+        std::sync::Arc::new(ScriptedWorkflowScriptWalker { holes, scans }) as _
+    });
+    *WORKFLOW_SCRIPT_WALKER
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = walker;
+    guard
+}
+
+/// TEST SUPPORT: hole sites the original printed (`lanes/t14/walker_probe.ts`, 2026-12-21,
+/// lines "sites"): `(script text, hole sites JSON)`.
+pub const WALKER_PROBE_HOLE_SITES: [(&str, &str); 5] = [
+    (
+        "const d = await hole<string>(\"decide\", \"pick one\");\nreturn d;\n",
+        r#"[{"id":"hole#ee171321","hasBody":false,"lastArgumentEnd":87,"callStart":54}]"#,
+    ),
+    (
+        "phase(\"a\");\nif (true) {\n    const v = await hole<number>(\n      \"count\",\n      `how many`,\n    );\n    return v;\n}\n",
+        r#"[{"id":"hole#39b1ddf4","hasBody":false,"lastArgumentEnd":127,"callStart":82}]"#,
+    ),
+    (
+        "const d = await hole<string>(\"done\", \"x\", async () => {\n  return \"y\";\n});\nreturn d;\n",
+        r#"[{"id":"hole#26f38071","hasBody":true,"lastArgumentEnd":109,"callStart":54}]"#,
+    ),
+    (
+        "const s = \"\u{e9}\u{1F600}\";\nconst d = await hole<string>(\"w\", `p ${s}`);\nreturn d;\n",
+        r#"[{"id":"hole#f20c3f36","hasBody":false,"lastArgumentEnd":97,"callStart":71}]"#,
+    ),
+    ("const = ;\n", "[]"),
+];
+
+/// TEST SUPPORT: snippet walks the original printed (`lanes/t14/walker_probe.ts`, 2026-12-21,
+/// lines "worldrun"): `(snippet, SnippetWorldRunScan JSON)`. The original's approval answers
+/// `proceed`, `ask`, `proceed`, `proceed` for them.
+pub const WALKER_PROBE_WORLD_RUN: [(&str, &str); 4] = [
+    (
+        "const t = await files.read(\"a.txt\");\nreturn t;\n",
+        r#"{"compileDiagnosticCount":0,"worldRun":{"commands":[],"diagnostics":[]}}"#,
+    ),
+    (
+        "const a = await world.run(\"lean\", [\"--version\"]);\nconst b = await world.run(`git`, [\"status\"]);\nconst c = await world.run(\"lean\", []);\nreturn [a, b, c];\n",
+        r#"{"compileDiagnosticCount":0,"worldRun":{"commands":["git","lean"],"diagnostics":[]}}"#,
+    ),
+    (
+        "const cmd = \"ls\";\nconst a = await world.run(cmd, []);\nreturn a;\n",
+        r#"{"compileDiagnosticCount":0,"worldRun":{"commands":[],"diagnostics":[{"code":9003,"column":27,"line":2,"message":"world.run's first argument must be a compile-time string literal (\"lean\" or a no-substitution template): the script's command set is shown to the user at confirmation and only those commands are executable. Move the command name out of the variable/template, and put runtime values in the args array instead."}]}}"#,
+    ),
+    (
+        "const x: number = \"s\";\nreturn x;\n",
+        r#"{"compileDiagnosticCount":1,"worldRun":null}"#,
+    ),
+];
+
+#[cfg(test)]
+mod script_walker_tests {
+    use super::*;
+
+    /// Expected values printed by `lanes/t14/walker_probe.ts` (lines "splice" and "preview"),
+    /// which runs the original `spliceHoleBody` and `spliceHoleBodyPreview`.
+    #[test]
+    fn splices_equal_the_original() {
+        let holes = |index: usize| -> Vec<HoleSpliceSite> {
+            serde_json::from_str(WALKER_PROBE_HOLE_SITES[index].1).expect("sites")
+        };
+        let script = |index: usize| WALKER_PROBE_HOLE_SITES[index].0;
+        let bodies = [
+            "return \"ok\";",
+            "const a = 1;\r\n\r\nreturn String(a);\n",
+            "",
+        ];
+        let expected: [(usize, &str, [&str; 3]); 3] = [
+            (
+                0,
+                "hole#ee171321",
+                [
+                    r#"{"insertedAtLine":2,"insertedLines":2,"text":"const d = await hole<string>(\"decide\", \"pick one\", async () => {\n  return \"ok\";\n});\nreturn d;\n"}"#,
+                    r#"{"insertedAtLine":2,"insertedLines":4,"text":"const d = await hole<string>(\"decide\", \"pick one\", async () => {\n  const a = 1;\n\n  return String(a);\n});\nreturn d;\n"}"#,
+                    r#"{"insertedAtLine":2,"insertedLines":2,"text":"const d = await hole<string>(\"decide\", \"pick one\", async () => {\n\n});\nreturn d;\n"}"#,
+                ],
+            ),
+            (
+                1,
+                "hole#39b1ddf4",
+                [
+                    r#"{"insertedAtLine":6,"insertedLines":2,"text":"phase(\"a\");\nif (true) {\n    const v = await hole<number>(\n      \"count\",\n      `how many`, async () => {\n      return \"ok\";\n    },\n    );\n    return v;\n}\n"}"#,
+                    r#"{"insertedAtLine":6,"insertedLines":4,"text":"phase(\"a\");\nif (true) {\n    const v = await hole<number>(\n      \"count\",\n      `how many`, async () => {\n      const a = 1;\n\n      return String(a);\n    },\n    );\n    return v;\n}\n"}"#,
+                    r#"{"insertedAtLine":6,"insertedLines":2,"text":"phase(\"a\");\nif (true) {\n    const v = await hole<number>(\n      \"count\",\n      `how many`, async () => {\n\n    },\n    );\n    return v;\n}\n"}"#,
+                ],
+            ),
+            (
+                3,
+                "hole#f20c3f36",
+                [
+                    "{\"insertedAtLine\":3,\"insertedLines\":2,\"text\":\"const s = \\\"\u{e9}\u{1F600}\\\";\\nconst d = await hole<string>(\\\"w\\\", `p ${s}`, async () => {\\n  return \\\"ok\\\";\\n});\\nreturn d;\\n\"}",
+                    "{\"insertedAtLine\":3,\"insertedLines\":4,\"text\":\"const s = \\\"\u{e9}\u{1F600}\\\";\\nconst d = await hole<string>(\\\"w\\\", `p ${s}`, async () => {\\n  const a = 1;\\n\\n  return String(a);\\n});\\nreturn d;\\n\"}",
+                    "{\"insertedAtLine\":3,\"insertedLines\":2,\"text\":\"const s = \\\"\u{e9}\u{1F600}\\\";\\nconst d = await hole<string>(\\\"w\\\", `p ${s}`, async () => {\\n\\n});\\nreturn d;\\n\"}",
+                ],
+            ),
+        ];
+        for (index, id, answers) in expected {
+            for (body, answer) in bodies.iter().zip(answers) {
+                let spliced =
+                    splice_hole_body(script(index), &holes(index), id, body).expect("spliced");
+                assert_eq!(serde_json::to_string(&spliced).expect("encodes"), answer);
+            }
+            assert_eq!(
+                splice_hole_body(script(index), &holes(index), "hole#missing", bodies[0]),
+                None
+            );
+        }
+        // An already filled hole and a script without holes splice nothing.
+        assert_eq!(
+            splice_hole_body(script(2), &holes(2), "hole#26f38071", bodies[0]),
+            None
+        );
+        assert_eq!(
+            splice_hole_body(script(4), &holes(4), "hole#missing", bodies[0]),
+            None
+        );
+    }
+
+    #[test]
+    fn the_walker_answers_when_installed_and_is_unavailable_otherwise() {
+        {
+            let _guard = install_scripted_workflow_script_walker(None);
+            assert_eq!(
+                splice_hole_body_text("x", "hole#1", "b"),
+                Err(WorkflowHostUnavailable)
+            );
+            assert_eq!(snippet_world_run_scan("x"), Err(WorkflowHostUnavailable));
+        }
+        let _guard = install_scripted_workflow_script_walker(Some((
+            &WALKER_PROBE_HOLE_SITES,
+            &WALKER_PROBE_WORLD_RUN,
+        )));
+        let preview = splice_hole_body_text(
+            WALKER_PROBE_HOLE_SITES[0].0,
+            "hole#ee171321",
+            "return \"ok\";",
+        )
+        .expect("installed");
+        assert_eq!(
+            preview.as_deref(),
+            Some(
+                "const d = await hole<string>(\"decide\", \"pick one\", async () => {\n  return \"ok\";\n});\nreturn d;\n"
+            )
+        );
+        let scan = snippet_world_run_scan(WALKER_PROBE_WORLD_RUN[1].0).expect("installed");
+        assert_eq!(scan.world_run.expect("walked").commands, ["git", "lean"]);
+        for (_, json) in WALKER_PROBE_WORLD_RUN {
+            let scan: SnippetWorldRunScan = serde_json::from_str(json).expect("decodes");
+            assert_eq!(serde_json::to_string(&scan).expect("encodes"), json);
+        }
+    }
+}
+
+#[cfg(test)]
+mod reduce_ordering_tests {
+    use super::*;
+
+    #[derive(Debug, Clone)]
+    struct Edge(
+        &'static str,
+        &'static str,
+        &'static str,
+        Option<&'static str>,
+    );
+
+    impl ReducibleEdge for Edge {
+        fn from(&self) -> &str {
+            self.0
+        }
+        fn to(&self) -> &str {
+            self.1
+        }
+        fn kind(&self) -> OrderKind {
+            OrderKind::parse(self.2).expect("kind")
+        }
+        fn carry_of(&self) -> Option<OrderKind> {
+            self.3.map(|kind| OrderKind::parse(kind).expect("carryOf"))
+        }
+    }
+
+    fn e(from: &'static str, to: &'static str, kind: &'static str) -> Edge {
+        Edge(from, to, kind, None)
+    }
+
+    fn c(from: &'static str, to: &'static str, carry_of: Option<&'static str>) -> Edge {
+        Edge(from, to, "carry", carry_of)
+    }
+
+    fn kept(edges: &[Edge]) -> Vec<usize> {
+        let kept = reduce_ordering(edges);
+        let mut indexes = Vec::new();
+        let mut next = 0;
+        for edge in &kept {
+            while !(edges[next].0 == edge.0
+                && edges[next].1 == edge.1
+                && edges[next].2 == edge.2
+                && edges[next].3 == edge.3)
+            {
+                next += 1;
+            }
+            indexes.push(next);
+            next += 1;
+        }
+        indexes
+    }
+
+    /// Every expected index list printed by `lanes/t14/reduce_probe.ts` (2026-12-21), which runs
+    /// the original `reduceOrdering` on the same edge lists.
+    #[test]
+    fn kept_edges_equal_the_original() {
+        let cases: Vec<(Vec<Edge>, Vec<usize>)> = vec![
+            (
+                vec![
+                    e("ask#1", "ask#2", "data"),
+                    e("ask#2", "hole#ee171321", "data"),
+                ],
+                vec![0, 1],
+            ),
+            (vec![e("world-read#1", "ask#1", "data")], vec![0]),
+            (vec![e("phase#1", "phase#2", "data")], vec![0]),
+            (
+                vec![e("a", "b", "data"), e("b", "c", "data"), e("a", "c", "seq")],
+                vec![0, 1],
+            ),
+            (
+                vec![
+                    e("scan", "plan", "seq"),
+                    e("plan", "review", "seq"),
+                    e("review", "judge", "seq"),
+                    e("scan", "judge", "data"),
+                    e("scan", "review", "seq"),
+                ],
+                vec![0, 1, 2, 3],
+            ),
+            (
+                vec![
+                    e("p", "r", "data"),
+                    e("p", "q", "control"),
+                    e("q", "r", "data"),
+                    e("x", "y", "fifo"),
+                    e("y", "z", "fifo"),
+                    e("x", "z", "fifo"),
+                    e("x", "w", "seq"),
+                    e("w", "z", "seq"),
+                ],
+                vec![1, 2, 3, 4, 6, 7],
+            ),
+            (
+                vec![
+                    e("a", "b", "seq"),
+                    e("b", "a", "seq"),
+                    e("a", "c", "seq"),
+                    e("b", "c", "seq"),
+                    e("c", "a", "seq"),
+                ],
+                vec![0, 3, 4],
+            ),
+            (
+                vec![
+                    e("s1", "s2", "seq"),
+                    e("s2", "s3", "seq"),
+                    c("s3", "s1", Some("seq")),
+                    c("s3", "s2", Some("seq")),
+                    c("s2", "s1", Some("seq")),
+                    c("s3", "s3", None),
+                    c("s1", "s1", Some("seq")),
+                ],
+                vec![0, 1, 2, 5],
+            ),
+            (
+                vec![
+                    e("A", "B", "seq"),
+                    e("B", "C", "seq"),
+                    e("A", "C", "seq"),
+                    c("C", "A", Some("seq")),
+                    c("C", "B", Some("seq")),
+                ],
+                vec![0, 1, 3],
+            ),
+        ];
+        for (edges, expected) in cases {
+            assert_eq!(kept(&edges), expected, "{edges:?}");
+        }
+        assert_eq!(OrderKind::Control.rank(), 4);
+        assert_eq!(OrderKind::Carry.rank(), 0);
+    }
+}
+
+#[cfg(test)]
+mod analyzer_host_tests {
+    use super::*;
+
+    #[test]
+    fn recorded_graphs_decode_and_re_encode_to_the_same_bytes() {
+        for (_, causality, flow, handoff) in ANALYZE_PROBE_GRAPHS {
+            let graph: CausalityGraph = serde_json::from_str(causality).expect("causality");
+            assert_eq!(serde_json::to_string(&graph).expect("encodes"), causality);
+            let graph: ControlFlowGraph = serde_json::from_str(flow).expect("flow");
+            assert_eq!(serde_json::to_string(&graph).expect("encodes"), flow);
+            let graph: HandoffGraph = serde_json::from_str(handoff).expect("handoff");
+            assert_eq!(serde_json::to_string(&graph).expect("encodes"), handoff);
+        }
+    }
+
+    #[test]
+    fn the_typed_decoders_read_the_members_of_a_result() {
+        let (_, causality, flow, handoff) = ANALYZE_PROBE_GRAPHS[0];
+        let result = AnalyzeResult {
+            causality: serde_json::from_str(causality).ok(),
+            core: None,
+            declared_artifacts: Vec::new(),
+            diagnostics: Vec::new(),
+            flow: serde_json::from_str(flow).ok(),
+            graph: None,
+            handoff: serde_json::from_str(handoff).ok(),
+            model_references: Vec::new(),
+            ok: true,
+        };
+        assert_eq!(result.causality_graph().expect("causality").steps.len(), 3);
+        assert_eq!(
+            result
+                .control_flow_graph()
+                .expect("flow")
+                .holes
+                .expect("holes")
+                .len(),
+            1
+        );
+        assert_eq!(
+            result.handoff_graph().expect("handoff").participants.len(),
+            3
+        );
+    }
+
+    #[test]
+    fn probe_answers_round_trip_byte_for_byte() {
+        for (_, json) in ANALYZE_PROBE_ANSWERS {
+            let result: AnalyzeResult = serde_json::from_str(json).expect("decodes");
+            assert_eq!(serde_json::to_string(&result).expect("encodes"), json);
+        }
+    }
+
+    #[test]
+    fn installed_analyzer_answers_and_absent_one_is_unavailable() {
+        {
+            let _guard = install_scripted_workflow_script_analyzer(None);
+            assert_eq!(analyze_workflow_script("x"), Err(WorkflowHostUnavailable));
+        }
+        let _guard = install_scripted_workflow_script_analyzer(Some(&ANALYZE_PROBE_ANSWERS));
+        let result = analyze_workflow_script(ANALYZE_PROBE_ANSWERS[1].0).expect("installed");
+        assert!(result.ok);
+        assert_eq!(result.model_references[0].name, "fast");
+        assert_eq!(result.model_references[0].column, 20);
+        let bad = analyze_workflow_script(ANALYZE_PROBE_ANSWERS[0].0).expect("installed");
+        assert!(!bad.ok);
+        assert_eq!(bad.diagnostics[0].code, 2322);
+        assert!(bad.graph.is_none());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

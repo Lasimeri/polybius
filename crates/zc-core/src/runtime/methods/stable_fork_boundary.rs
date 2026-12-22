@@ -202,3 +202,124 @@ fn verification_entry_payload(entry: &SessionEntryInfo) -> Option<VerificationEn
             .map(str::to_string),
     })
 }
+
+#[cfg(test)]
+pub(crate) mod tests {
+    //! Expected values from `lanes/t13/fork_rewind_probe.ts` (`boundaryOk`,
+    //! `boundaryIncomplete`, `boundaryNoStart`), which runs the original over a store double.
+
+    use serde_json::{Value, json};
+    use zc_contracts::interfaces::session_store_port::{MessageInfo, SessionStorePort};
+
+    use super::*;
+    use crate::runtime::agent_runtime::test_session_store::RecordingSessionStore;
+    use crate::runtime::agent_runtime::test_support::{
+        test_deps, test_runtime_with, test_session_id, test_trace,
+    };
+    use crate::runtime::helpers::tool_result::empty_token_usage_info;
+    use crate::runtime::types::AgentRuntimeConfig;
+
+    /// A user message info of the probe's shape.
+    pub(crate) fn user_info(id: &str, anchor: Option<Value>) -> MessageInfo {
+        let mut info = json!({
+            "id": id, "sessionID": test_session_id(), "role": "user",
+            "time": { "created": 1 }, "agent": "a",
+        });
+        if let Some(anchor) = anchor {
+            info["anchor"] = anchor;
+        }
+        serde_json::from_value(info).expect("user info parses")
+    }
+
+    /// An assistant message info of the probe's shape.
+    pub(crate) fn assistant_info(
+        id: &str,
+        completed: bool,
+        anchor: Option<Value>,
+        error: Option<Value>,
+    ) -> MessageInfo {
+        let mut info = json!({
+            "id": id, "sessionID": test_session_id(), "role": "assistant",
+            "time": if completed { json!({ "created": 2, "completed": 3 }) } else { json!({ "created": 2 }) },
+            "parentID": "u", "mode": "build", "agent": "a", "path": { "cwd": "/w", "root": "/w" },
+            "cost": 0, "tokens": serde_json::to_value(empty_token_usage_info()).expect("serializes"),
+        });
+        if let Some(anchor) = anchor {
+            info["anchor"] = anchor;
+        }
+        if let Some(error) = error {
+            info["error"] = error;
+        }
+        serde_json::from_value(info).expect("assistant info parses")
+    }
+
+    fn run(
+        messages: Vec<MessageInfo>,
+        boundary: &str,
+        start: &str,
+        rounds: i64,
+    ) -> (usize, Option<Value>) {
+        let (store, port) = RecordingSessionStore::new_port();
+        for message in &messages {
+            port.save_message(message, None).expect("saved");
+        }
+        let mut deps = test_deps();
+        deps.session_store = Some(port);
+        let runtime = test_runtime_with(AgentRuntimeConfig::default(), deps);
+        persist_stable_fork_completion_boundary(
+            &runtime,
+            PersistStableForkCompletionBoundaryInput {
+                boundary_message_id: boundary.to_string(),
+                start_message_id: start.to_string(),
+                history_round_count: rounds,
+                trace_context: test_trace(),
+            },
+        )
+        .expect("the boundary is persisted");
+        let stored = store.messages(&test_session_id()).expect("messages");
+        let added = stored.len() - messages.len();
+        let anchor = (added > 0)
+            .then(|| match &stored[stored.len() - 1].info {
+                MessageInfo::Assistant(info) => serde_json::to_value(&info.anchor).ok(),
+                MessageInfo::User(_) => None,
+            })
+            .flatten();
+        (added, anchor)
+    }
+
+    fn transcript() -> Vec<MessageInfo> {
+        vec![
+            user_info("u1", None),
+            assistant_info("a1", true, None, None),
+            user_info("u2", None),
+            assistant_info("a2", true, Some(json!({ "sourceCommandId": "c1" })), None),
+        ]
+    }
+
+    #[test]
+    fn the_boundary_anchor_matches_the_original() {
+        let (added, anchor) = run(transcript(), "a2", "u2", 2);
+        assert_eq!(added, 1);
+        assert_eq!(
+            anchor,
+            Some(json!({
+                "sourceCommandId": "c1",
+                "turnId": "turn-1",
+                "historyRoundCount": 2,
+                "orderedMessageIds": ["u2", "a2"],
+                "boundaryMessageId": "a2",
+                "goalBoundary": { "kind": "none" },
+            }))
+        );
+    }
+
+    #[test]
+    fn no_anchor_without_a_completed_boundary_or_its_start() {
+        let incomplete = vec![
+            user_info("u1", None),
+            assistant_info("a1", false, None, None),
+        ];
+        assert_eq!(run(incomplete, "a1", "u1", 1).0, 0);
+        assert_eq!(run(transcript(), "a2", "zz", 1).0, 0);
+    }
+}

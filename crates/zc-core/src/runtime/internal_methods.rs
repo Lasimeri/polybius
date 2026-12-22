@@ -74,8 +74,9 @@ pub struct AgentRuntimeConfigUpdate {
     pub plan_enabled: Option<bool>,
     /// `language`.
     pub language: Option<String>,
-    /// `outputStyle`.
-    pub output_style: Option<OutputStylePromptConfig>,
+    /// `outputStyle`. The original tests `"outputStyle" in patch`: `None` is a patch without
+    /// the key, `Some(None)` the key written as `undefined` (clears the style).
+    pub output_style: Option<Option<OutputStylePromptConfig>>,
 }
 
 /// `ExecutionShellSelection | (() => ExecutionShellSelection)`.
@@ -570,10 +571,15 @@ pub type Unsubscribe = Box<dyn FnOnce() + Send>;
 
 /// `AgentRuntimeCoreMethods`.
 pub trait AgentRuntimeCoreMethods {
-    /// `updateConfig(patch)`.
-    fn update_config(&self, patch: AgentRuntimeConfigUpdate);
-    /// `initializeSessionShellEnvironmentIfNeeded(selection)`.
-    fn initialize_session_shell_environment_if_needed(&self, selection: ShellSelectionArg) -> bool;
+    /// `updateConfig(patch)`. `Result`: the original is synchronous but a throw of its
+    /// `rebuildContextPrefix` (context builder) leaves it.
+    fn update_config(&self, patch: AgentRuntimeConfigUpdate) -> Result<(), RuntimeError>;
+    /// `initializeSessionShellEnvironmentIfNeeded(selection)`. `Result`: the original is
+    /// synchronous but a throw of its `rebuildContextPrefix` (context builder) leaves it.
+    fn initialize_session_shell_environment_if_needed(
+        &self,
+        selection: ShellSelectionArg,
+    ) -> Result<bool, RuntimeError>;
     /// `getSessionShellSelection()`.
     fn get_session_shell_selection(&self) -> Option<ExecutionShellSelection>;
     /// `getMode()`.
@@ -793,8 +799,11 @@ pub trait AgentRuntimeCoreMethods {
         &self,
         deps: &AgentRuntimeDeps,
     ) -> Option<Arc<dyn SubagentPort>>;
-    /// `getTools(model?)`.
-    fn get_tools(&self, model: Option<&Arc<dyn Model>>) -> Vec<ModelToolContract>;
+    /// `getTools(model?)`. `Result`: the original throws what `resolveToolSearchMode` throws.
+    fn get_tools(
+        &self,
+        model: Option<&Arc<dyn Model>>,
+    ) -> Result<Vec<ModelToolContract>, RuntimeError>;
     /// `invalidateToolCache()`.
     fn invalidate_tool_cache(&self);
     /// `getToolRegistry()`.
@@ -803,8 +812,9 @@ pub trait AgentRuntimeCoreMethods {
     fn get_tool_executor(&self) -> Arc<dyn ToolExecutor>;
     /// `subscribeEvents(sink)`.
     fn subscribe_events(&self, sink: Arc<dyn SessionEventSink>) -> Unsubscribe;
-    /// `getContextBuilder()`.
-    fn get_context_builder(&self) -> RuntimeContextBuilder;
+    /// `getContextBuilder()`. `Result`: the original throws what
+    /// `createContextBuilderFromSnapshot` throws (its `getTools`).
+    fn get_context_builder(&self) -> Result<RuntimeContextBuilder, RuntimeError>;
     /// `ensureContextInitialized(traceContext, model?)`.
     fn ensure_context_initialized(
         &self,
@@ -947,9 +957,9 @@ pub trait AgentRuntimeCoreMethods {
     ) -> Result<(), RuntimeError>;
     /// `isProjectMemoryEnabled()`.
     fn is_project_memory_enabled(&self) -> bool;
-    /// `drainMemoryExtractions(timeoutMs?)` (absent, `null`, or a timeout).
-    fn drain_memory_extractions(&self, timeout_ms: Option<Option<i64>>)
-    -> Result<(), RuntimeError>;
+    /// `drainMemoryExtractions(timeoutMs?)` (absent, `null`, or a timeout). No `Result`: the
+    /// scheduler's `drain()` awaits its running extraction, whose failures it settles itself.
+    fn drain_memory_extractions(&self, timeout_ms: Option<Option<i64>>);
     /// `toScheduleState(schedule)`.
     fn to_schedule_state(&self, schedule: &ToolSchedule) -> ToolScheduleState;
     /// `resumeFromStore(options?)`.
@@ -991,26 +1001,21 @@ pub trait AgentRuntimeCoreMethods {
         &self,
         trace_context: &TraceContext,
     ) -> Result<Option<SessionGoal>, RuntimeError>;
-    /// `accountTargetTurnCompletion(input)`.
-    fn account_target_turn_completion(
-        &self,
-        input: AccountTargetTurnCompletionInput,
-    ) -> Result<(), RuntimeError>;
-    /// `startTargetTurnAccounting(input)`.
+    /// `accountTargetTurnCompletion(input)`. No `Result`: the original's body after its two
+    /// guards stands in one try/catch that logs and swallows, so its promise never rejects.
+    fn account_target_turn_completion(&self, input: AccountTargetTurnCompletionInput);
+    /// `startTargetTurnAccounting(input)`. No `Result` (try/catch logs, returns the given goal).
     fn start_target_turn_accounting(
         &self,
         input: StartTargetTurnAccountingInput,
-    ) -> Result<Option<SessionGoal>, RuntimeError>;
-    /// `heartbeatTargetTurnAccounting(input)`.
-    fn heartbeat_target_turn_accounting(
-        &self,
-        input: HeartbeatTargetTurnAccountingInput,
-    ) -> Result<(), RuntimeError>;
-    /// `finishTargetTurnAccounting(input)`.
+    ) -> Option<SessionGoal>;
+    /// `heartbeatTargetTurnAccounting(input)`. No `Result` (try/catch logs at debug).
+    fn heartbeat_target_turn_accounting(&self, input: HeartbeatTargetTurnAccountingInput);
+    /// `finishTargetTurnAccounting(input)`. No `Result` (try/catch logs, returns the given goal).
     fn finish_target_turn_accounting(
         &self,
         input: FinishTargetTurnAccountingInput,
-    ) -> Result<Option<SessionGoal>, RuntimeError>;
+    ) -> Option<SessionGoal>;
     /// `pauseActiveTargetForCancellation(traceContext)`.
     fn pause_active_target_for_cancellation(
         &self,

@@ -213,9 +213,15 @@ pub fn schedule_project_memory_extraction(
     Ok(())
 }
 
-/// `drainMemoryExtractions`; `None` waits without a timeout (the original's `null`), the
-/// original's default is [`EXTRACTION_DRAIN_TIMEOUT_MS`].
-pub fn drain_memory_extractions(runtime: &AgentRuntime, timeout_ms: Option<u64>) {
+/// `drainMemoryExtractions(timeoutMs = EXTRACTION_DRAIN_TIMEOUT_MS)`: `None` is the absent
+/// argument (the default [`EXTRACTION_DRAIN_TIMEOUT_MS`]), `Some(None)` the original's `null`
+/// (waits without a timeout), `Some(Some(ms))` a timeout (a negative one fires at once, as
+/// `setTimeout` does).
+pub fn drain_memory_extractions(runtime: &AgentRuntime, timeout_ms: Option<Option<i64>>) {
+    let timeout_ms = match timeout_ms {
+        None => Some(EXTRACTION_DRAIN_TIMEOUT_MS),
+        Some(timeout_ms) => timeout_ms.map(|ms| u64::try_from(ms).unwrap_or(0)),
+    };
     let Some(scheduler) = runtime.lock().memory_extraction_scheduler.clone() else {
         return;
     };

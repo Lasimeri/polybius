@@ -9,6 +9,9 @@ crates/polybius/src/chat_home.rs
 crates/polybius/src/chat_mcp.rs
 crates/polybius/src/chat_memory.rs
 crates/polybius/src/chat_parts.rs
+crates/polybius/src/chat_runtime.rs
+crates/polybius/src/chat_runtime_broker.rs
+crates/polybius/src/chat_runtime_events.rs
 crates/polybius/src/chat_session.rs
 crates/polybius/src/chat_state.rs
 crates/polybius/src/chat_store.rs
@@ -25,6 +28,7 @@ crates/polybius/tests/approval.rs
 crates/polybius/tests/bash_tool.rs
 crates/polybius/tests/file_tools.rs
 crates/polybius/tests/home_file.rs
+crates/polybius/tests/runtime_loop.rs
 crates/polybius/tests/tools.rs
 crates/xksm/build.rs
 crates/xksm/src/ffi.rs

@@ -422,6 +422,7 @@ impl AgentRuntime {
                 permission_full_access_pending: None,
                 pending_input_drains: None,
                 last_permission_grant_id: None,
+                applied_permission_grants: std::collections::HashSet::new(),
                 queue_auto_drain: true,
                 queue_external_drain_active: false,
                 shutting_down: false,

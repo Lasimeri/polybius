@@ -39,7 +39,7 @@ fn failure(message: &str) -> ToolHandlerFailure {
 /// `validateCreateWorkflowSource(input)`: exactly one source, and `args` only with `path`; only
 /// for the input the model sent. `Ok(())` is `{ result: true }`.
 pub fn validate_create_workflow_source(input: &Value) -> Result<(), ToolHandlerFailure> {
-    let Ok(parsed) = create_workflow_input_schema().parse(input) else {
+    let Ok(parsed) = zc_schema::zod3::parse(&create_workflow_input_schema(), input) else {
         return Ok(());
     };
     let present = |key: &str| parsed.get(key).is_some_and(|value| !value.is_null());
@@ -124,11 +124,7 @@ pub fn describe_args_declaration(
     lines.join("\n")
 }
 
-// WAITS ON: crates/zc-core/src/tool/handlers/saved_workflows/index.rs (`resolve_saved_workflow`,
-// `validate_workflow_args`, `list_saved_workflows`) and
-// crate::tool::handlers::workflow_path_source::read_workflow_script_file (gated on the same).
-#[cfg(any())]
-mod unverified {
+mod resolve {
     use serde_json::{Map, Value};
     use zc_contracts::interfaces::model_catalog_port::ModelCatalogPort;
     use zc_contracts::tools::create_workflow::{CreateWorkflowInput, create_workflow_input_schema};
@@ -156,7 +152,7 @@ mod unverified {
         cwd: &str,
         catalog: Option<&dyn ModelCatalogPort>,
     ) -> ToolInputResolutionResult {
-        let Ok(parsed) = create_workflow_input_schema().parse(input) else {
+        let Ok(parsed) = zc_schema::zod3::parse(&create_workflow_input_schema(), input) else {
             return resolved(input.clone());
         };
         let Ok(model) = serde_json::from_value::<CreateWorkflowInput>(parsed) else {
@@ -195,6 +191,7 @@ mod unverified {
             cwd,
             name: &saved.name,
             scope: saved.scope,
+            home_dir: None,
         }) {
             SavedWorkflowResolveResult::Failed(found) => {
                 return ToolInputResolutionResult::Failed(describe_resolve_failure(
@@ -354,7 +351,13 @@ mod unverified {
             SavedWorkflowResolveFailure::NotFound => {
                 let headline = match scope {
                     None => format!("No saved workflow named '{name}' in this project or globally."),
-                    Some(scope) => format!("No {} workflow named '{name}'.", scope.as_str()),
+                    Some(scope) => format!(
+                        "No {} workflow named '{name}'.",
+                        match scope {
+                            SavedWorkflowScope::Project => "project",
+                            SavedWorkflowScope::Global => "global",
+                        }
+                    ),
                 };
                 failure(&format!("{headline}\n\n{}", describe_available_workflows(cwd)))
             }
@@ -365,12 +368,14 @@ mod unverified {
     fn describe_available_workflows(cwd: &str) -> String {
         let project = list_saved_workflows(&ListSavedWorkflowsOptions {
             cwd,
-            scope: SavedWorkflowScope::Project,
+            scope: Some(SavedWorkflowScope::Project),
+            home_dir: None,
         })
         .entries;
         let global = list_saved_workflows(&ListSavedWorkflowsOptions {
             cwd,
-            scope: SavedWorkflowScope::Global,
+            scope: Some(SavedWorkflowScope::Global),
+            home_dir: None,
         })
         .entries;
         let mut tagged: Vec<String> = project
@@ -391,8 +396,7 @@ mod unverified {
         )
     }
 }
-#[cfg(any())]
-pub use unverified::*;
+pub use resolve::*;
 
 #[cfg(test)]
 mod tests {

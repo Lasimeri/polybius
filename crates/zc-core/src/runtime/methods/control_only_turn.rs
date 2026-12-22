@@ -11,7 +11,7 @@
 //! - The event payloads are built as JSON objects with the original's keys (spread-conditional
 //!   keys inserted only when present), the shape `create_event` takes.
 //! - `Object.fromEntries(getTools().map(t => [t.name, true]))` is a map built from
-//!   `config::on_runtime::get_tools` (gated in lane t5).
+//!   `config::on_runtime::get_tools`.
 
 pub use unverified::*;
 
@@ -37,21 +37,19 @@ mod unverified {
     use crate::agent::message_history::real_user_runtime_metadata;
     use crate::runtime::command_queue::ControlOnlyTurnRuntimeCommand;
     use crate::runtime::helpers::conversation::build_user_content_from_turn;
+    use crate::runtime::internal_methods::{
+        GoalSummaryTitleOptions, RecordExternalUserPromptOptions,
+    };
+    use crate::runtime::internal_turn_methods::PersistUserPromptOptions;
     use crate::runtime::methods::context::ensure_context_initialized;
     use crate::runtime::methods::events::{append_event, create_event, ensure_session_persisted};
-    use zc_contracts::events::session_events::SessionEventType;
-    use zc_contracts::interfaces::shared::{create_message_id, create_turn_id};
-    // The imports of record_external_user_prompt (gated, see there).
-    #[cfg(any())]
-    use crate::runtime::internal_turn_methods::PersistUserPromptOptions;
-    #[cfg(any())]
     use crate::runtime::methods::goal_summary_title::maybe_start_goal_summary_title_generation;
-    #[cfg(any())]
     use crate::runtime::methods::message_persistence::persist_user_prompt;
-    #[cfg(any())]
+    use crate::runtime::methods::session_title::MaybeStartSessionTitleGenerationOptions;
     use crate::runtime::methods::session_title::maybe_start_session_title_generation;
-    #[cfg(any())]
-    use crate::runtime::types::TurnExecutionKind;
+    use zc_contracts::events::session_events::SessionEventType;
+    use zc_contracts::events::session_events::TurnExecutionKind;
+    use zc_contracts::interfaces::shared::{create_message_id, create_turn_id};
     use zc_contracts::tracing::tracer::{
         CreateChildTraceContextOptions, create_child_trace_context,
     };
@@ -328,22 +326,7 @@ mod unverified {
         )
     }
 
-    /// The options of [`record_external_user_prompt`].
-    #[derive(Default)]
-    pub struct RecordExternalUserPromptOptions {
-        /// `goalSummaryTargetID?`.
-        pub goal_summary_target_id: Option<String>,
-        /// `traceContext?`.
-        pub trace_context: Option<TraceContext>,
-        /// `intent?`.
-        pub intent: Option<TurnInputIntentMetadata>,
-    }
-
     /// `recordExternalUserPrompt(input, options?)`.
-    // WAITS ON: crate::runtime::methods::session_title::maybe_start_session_title_generation and
-    // crate::runtime::methods::goal_summary_title::maybe_start_goal_summary_title_generation
-    // (both files are skeletons, lane t5).
-    #[cfg(any())]
     pub fn record_external_user_prompt(
         runtime: &AgentRuntime,
         input: &str,
@@ -382,7 +365,7 @@ mod unverified {
                 input_id: options
                     .intent
                     .as_ref()
-                    .and_then(|intent| intent.source_command_id.clone()),
+                    .map(|intent| intent.source_command_id.clone()),
                 input_source: None,
                 workflow_launch: None,
                 intent: options.intent.clone(),
@@ -391,7 +374,7 @@ mod unverified {
                 persist_message: Box::new(move || {
                     let session_input_id = persist_intent
                         .as_ref()
-                        .and_then(|intent| intent.queue_item_id.clone());
+                        .map(|intent| intent.queue_item_id.clone());
                     persist_user_prompt(
                         runtime,
                         &persist_id,
@@ -414,16 +397,24 @@ mod unverified {
                         &title_input,
                         &title_id,
                         &title_trace,
-                        goal_summary_target_id.clone(),
+                        Some(MaybeStartSessionTitleGenerationOptions {
+                            goal_summary_target_id: goal_summary_target_id.clone(),
+                            ..MaybeStartSessionTitleGenerationOptions::default()
+                        }),
                     );
+                    // `options?.goalSummaryTargetID` is tested for truthiness: `""` skips.
                     if !title_generation_started
-                        && let Some(target_id) = goal_summary_target_id.as_ref()
+                        && let Some(target_id) = goal_summary_target_id
+                            .as_ref()
+                            .filter(|target_id| !target_id.is_empty())
                     {
                         maybe_start_goal_summary_title_generation(
                             runtime,
                             &title_input,
                             target_id,
-                            Some(&title_trace),
+                            Some(GoalSummaryTitleOptions {
+                                trace_context: Some(title_trace.clone()),
+                            }),
                         );
                     }
                 })),

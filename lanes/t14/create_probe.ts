@@ -11,7 +11,7 @@ show("vArgs", s.validateCreateWorkflowSource({ script: "s", args: {} }));
 show("n37", s.normalizeWorkflowMaxConcurrency(3.7));
 show("n0", s.normalizeWorkflowMaxConcurrency(0));
 // describeArgsDeclaration is module-private: observed through a path source with a bad argument.
-const dir = `${process.cwd()}/create-${Date.now()}`;
+const dir = `/path/to/polybius-dev/Rust-Port/lanes/t14/scratch/create-${Date.now()}`;
 await (await import("node:fs/promises")).mkdir(dir, { recursive: true });
 await Bun.write(`${dir}/w.dwf.ts`, "/* zcode-workflow\n{\"description\":\"d\",\"args\":{\"repo\":{\"type\":\"string\",\"required\":true,\"description\":\"the repo\"},\"n\":{\"type\":\"number\",\"default\":3}}}\n*/\nexport default 1;\n");
 show("pathBadArgs", await s.resolveCreateWorkflowInput({ path: "w.dwf.ts", args: { n: "x" } }, dir));

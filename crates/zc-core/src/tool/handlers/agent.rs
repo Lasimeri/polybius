@@ -142,8 +142,7 @@ pub fn build_agent_provider_description(dynamic_workflow_enabled: Option<bool>) 
 /// `formatAgentOutputForModel`: a completed agent's text, its id line and its usage; a launched
 /// background agent's notice.
 pub fn format_agent_output_for_model(output: &Value) -> ModelMessageContent {
-    let parsed = agent_output_schema()
-        .parse(output)
+    let parsed = zc_schema::zod3::parse(&agent_output_schema(), output)
         .ok()
         .and_then(|value| serde_json::from_value::<AgentOutput>(value).ok());
     let Some(data) = parsed else {
@@ -223,8 +222,7 @@ fn failed(type_: CoreErrorType, message: &str) -> ToolError {
 /// The Agent handler: the parsed input goes to the port's `launch` with the call's session,
 /// turn, directories and trace; the port's output is the result.
 pub fn agent_handler(input: &Value, context: &ToolExecutionContext) -> Result<Value, ToolError> {
-    let parsed = agent_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&agent_input_schema(), input)
         .map_err(|error| failed(CoreErrorType::InvalidInput, &error.to_string()))?;
     let AgentInput {
         description,

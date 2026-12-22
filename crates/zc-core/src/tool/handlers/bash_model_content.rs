@@ -65,7 +65,7 @@ pub fn is_bash_output_provider_error(output: &Value) -> bool {
 }
 
 fn parse_bash_output(output: &Value) -> Option<BashOutput> {
-    let parsed = bash_output_schema().parse(output).ok()?;
+    let parsed = zc_schema::zod3::parse(&bash_output_schema(), output).ok()?;
     serde_json::from_value(parsed).ok()
 }
 

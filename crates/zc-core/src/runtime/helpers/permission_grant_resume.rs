@@ -42,7 +42,8 @@ pub fn restore_permission_grant_marker(
     let Some(last_grant) = entries.as_ref().and_then(|entries| entries.last()) else {
         return Ok(());
     };
-    let receipt = permission_full_access_receipt_schema().safe_parse(&last_grant.data);
+    let receipt =
+        zc_schema::zod3::safe_parse(&permission_full_access_receipt_schema(), &last_grant.data);
     let parsed = if receipt.success {
         receipt
             .data

@@ -141,7 +141,7 @@ pub fn verify_active_target_completion_for_continuation(
     record_target_changed(
         runtime,
         RecordTargetChangedInput {
-            payload: TargetChangedPayload {
+            base: TargetChangedPayload {
                 action: TargetChangedAction::StatusUpdated,
                 source: TargetChangedSource::Runtime,
                 target: Some(completed_target.clone()),

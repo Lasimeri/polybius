@@ -29,7 +29,6 @@ use zc_contracts::events::session_events::{
 use zc_contracts::interfaces::session_store_port::{
     AccountTargetUsageInput, FinishTargetRunInput, SessionStoreOptionalMethod, TargetRunRef,
 };
-use zc_contracts::model::index::ModelUsageSummary;
 use zc_contracts::tools::target::{GoalStatus, SessionGoal};
 use zc_contracts::tracing::tracer::TraceContext;
 use zc_json::maybe::Maybe;
@@ -43,14 +42,12 @@ use crate::runtime::methods::runtime_command_queue::has_active_or_queued_turn_wo
 use crate::runtime::types::RuntimeError;
 use crate::runtime_task::registry::has_running_background_runtime_task;
 
-/// `recordTargetChanged`'s input: the payload and its trace.
-#[derive(Debug, Clone)]
-pub struct RecordTargetChangedInput {
-    /// The event payload.
-    pub payload: TargetChangedPayload,
-    /// `traceContext`.
-    pub trace_context: TraceContext,
-}
+/// The input types are the method table's own (internal_methods.rs), one type per original
+/// parameter shape.
+pub use crate::runtime::internal_methods::{
+    AccountTargetTurnCompletionInput, ContinueActiveTargetIfIdleOptions,
+    HeartbeatTargetTurnAccountingInput, RecordTargetChangedInput, StartTargetTurnAccountingInput,
+};
 
 /// `recordTargetChanged(input)`.
 pub fn record_target_changed(
@@ -58,7 +55,7 @@ pub fn record_target_changed(
     input: RecordTargetChangedInput,
 ) -> Result<(), RuntimeError> {
     let RecordTargetChangedInput {
-        payload,
+        base: payload,
         trace_context,
     } = input;
     let payload =
@@ -111,21 +108,6 @@ fn target_continuation_candidate_for_command(
 pub fn has_running_background_task_for_goal_continuation(runtime: &AgentRuntime) -> bool {
     let registry = runtime.lock().runtime_task_registry.clone();
     has_running_background_runtime_task(registry.as_ref())
-}
-
-/// `accountTargetTurnCompletion`'s input.
-#[derive(Debug, Clone)]
-pub struct AccountTargetTurnCompletionInput {
-    /// `inputID`.
-    pub input_id: String,
-    /// `startedAtMs`.
-    pub started_at_ms: i64,
-    /// `startedTarget`.
-    pub started_target: Option<SessionGoal>,
-    /// `traceContext`.
-    pub trace_context: TraceContext,
-    /// `usage?`.
-    pub usage: Option<ModelUsageSummary>,
 }
 
 /// The fields every accounting log line shares.
@@ -205,7 +187,7 @@ pub fn account_target_turn_completion(
             record_target_changed(
                 runtime,
                 RecordTargetChangedInput {
-                    payload: TargetChangedPayload {
+                    base: TargetChangedPayload {
                         action: if finishes {
                             TargetChangedAction::RunFinished
                         } else {
@@ -246,19 +228,6 @@ pub(crate) fn maybe_target(target: Option<SessionGoal>) -> Maybe<SessionGoal> {
     }
 }
 
-/// `startTargetTurnAccounting`'s input.
-#[derive(Debug, Clone)]
-pub struct StartTargetTurnAccountingInput {
-    /// `inputID`.
-    pub input_id: String,
-    /// `startedAtMs`.
-    pub started_at_ms: i64,
-    /// `startedTarget`.
-    pub started_target: Option<SessionGoal>,
-    /// `traceContext`.
-    pub trace_context: TraceContext,
-}
-
 /// `startTargetTurnAccounting(input)`: the started goal, or the given one when nothing changed
 /// or the store failed (logged).
 pub fn start_target_turn_accounting(
@@ -294,7 +263,7 @@ pub fn start_target_turn_accounting(
             record_target_changed(
                 runtime,
                 RecordTargetChangedInput {
-                    payload: TargetChangedPayload {
+                    base: TargetChangedPayload {
                         action: TargetChangedAction::RunStarted,
                         source: TargetChangedSource::Runtime,
                         target: Some(started_target.clone()),
@@ -326,19 +295,6 @@ pub fn start_target_turn_accounting(
             Some(target)
         }
     }
-}
-
-/// `heartbeatTargetTurnAccounting`'s input.
-#[derive(Debug, Clone)]
-pub struct HeartbeatTargetTurnAccountingInput {
-    /// `inputID`.
-    pub input_id: String,
-    /// `seenAtMs`.
-    pub seen_at_ms: i64,
-    /// `startedTarget`.
-    pub started_target: Option<SessionGoal>,
-    /// `traceContext`.
-    pub trace_context: TraceContext,
 }
 
 /// `heartbeatTargetTurnAccounting(input)`: a failure is logged at debug and swallowed.
@@ -400,6 +356,29 @@ pub struct FinishTargetTurnAccountingInput {
     pub trace_context: TraceContext,
 }
 
+/// `finishTargetTurnAccounting(input)` with the method table's input type (`status?:
+/// "paused"`, internal_methods.rs). The function below keeps its own input type because
+/// methods/turn.rs (another lane) builds it with a `GoalStatus`; both are the one original
+/// method: `"paused"` is the store's `GoalStatus::Paused`.
+pub fn finish_target_turn_accounting_for_method(
+    runtime: &AgentRuntime,
+    input: crate::runtime::internal_methods::FinishTargetTurnAccountingInput,
+) -> Option<SessionGoal> {
+    use crate::runtime::internal_methods::TargetTurnAccountingStatus;
+    finish_target_turn_accounting(
+        runtime,
+        FinishTargetTurnAccountingInput {
+            input_id: input.input_id,
+            ended_at_ms: input.ended_at_ms,
+            started_target: input.started_target,
+            status: input.status.map(|status| match status {
+                TargetTurnAccountingStatus::Paused => GoalStatus::Paused,
+            }),
+            trace_context: input.trace_context,
+        },
+    )
+}
+
 /// `finishTargetTurnAccounting(input)`: the finished goal, or the given one when nothing
 /// changed or the store failed (logged).
 pub fn finish_target_turn_accounting(
@@ -438,7 +417,7 @@ pub fn finish_target_turn_accounting(
             record_target_changed(
                 runtime,
                 RecordTargetChangedInput {
-                    payload: TargetChangedPayload {
+                    base: TargetChangedPayload {
                         action: TargetChangedAction::RunFinished,
                         source: TargetChangedSource::Runtime,
                         target: Some(finished_target.clone()),
@@ -498,7 +477,7 @@ pub fn pause_active_target_for_cancellation(
             record_target_changed(
                 runtime,
                 RecordTargetChangedInput {
-                    payload: TargetChangedPayload {
+                    base: TargetChangedPayload {
                         action: TargetChangedAction::StatusUpdated,
                         source: TargetChangedSource::Runtime,
                         target: Some(paused_target),
@@ -555,23 +534,7 @@ mod waiting {
         EnqueueCancellableRuntimeCommandInput, enqueue_cancellable_runtime_command,
     };
     use crate::runtime::types::TurnResult;
-    use zc_contracts::interfaces::session_port::TurnInputIntentMetadata;
     use zc_rt::CancelToken;
-
-    /// `continueActiveTargetIfIdle(options?)`'s options.
-    #[derive(Clone, Default)]
-    pub struct ContinueActiveTargetIfIdleOptions {
-        /// `traceContext?`.
-        pub trace_context: Option<TraceContext>,
-        /// `abortSignal?`.
-        pub abort_signal: Option<CancelToken>,
-        /// `inputId?`.
-        pub input_id: Option<String>,
-        /// `intent?`.
-        pub intent: Option<TurnInputIntentMetadata>,
-        /// `verifyBeforeContinue?`.
-        pub verify_before_continue: Option<bool>,
-    }
 
     /// `continueActiveTargetIfIdle(options?)`: queues a `target-continuation` command (priority
     /// `next`) and waits for its turn result.

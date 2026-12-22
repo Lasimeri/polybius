@@ -7,9 +7,6 @@
 //! invalid sequences as Node's `"utf8"` decoder does). `describeError` of a Node `readFile`
 //! error is [`describe_read_error`], which writes Node's `CODE: text, open 'path'` message for the
 //! errors a read meets (`ENOENT`, `EACCES`, `EISDIR`) and the system's text otherwise.
-//! `readWorkflowScriptFile` and `startsWithSentinel` call `parseSavedWorkflow` /
-//! `SAVED_WORKFLOW_SENTINEL` of `saved-workflows/index.ts`, which is not ported yet: both are
-//! gated (lanes/t14/REQUESTS.md R2).
 
 use std::io::ErrorKind;
 
@@ -72,10 +69,7 @@ pub fn read_workflow_script_source(absolute: &str, described: &str) -> Result<St
     }
 }
 
-// WAITS ON: crates/zc-core/src/tool/handlers/saved_workflows/index.rs (`parse_saved_workflow`,
-// `SAVED_WORKFLOW_SENTINEL`, `SavedWorkflowParseResult`; skeleton today).
-#[cfg(any())]
-mod unverified {
+mod reader {
     use super::*;
     use crate::tool::handlers::saved_workflows::index::{
         SAVED_WORKFLOW_SENTINEL, SavedWorkflowParseResult, parse_saved_workflow,
@@ -153,8 +147,7 @@ mod unverified {
         false
     }
 }
-#[cfg(any())]
-pub use unverified::*;
+pub use reader::*;
 
 #[cfg(test)]
 mod tests {

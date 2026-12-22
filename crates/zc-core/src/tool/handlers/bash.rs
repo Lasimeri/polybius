@@ -231,8 +231,7 @@ fn parse_bash_input(input: &Value) -> Result<BashInput, ToolError> {
             }),
         ))
     };
-    let parsed = bash_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&bash_input_schema(), input)
         .map_err(|error| failed(error.to_string()))?;
     serde_json::from_value(parsed)
         .map_err(|error| failed(format!("Bash input is invalid: {error}")))
@@ -745,8 +744,7 @@ fn create_bash_timeout_budget_resolver(timeout_policy: BashTimeoutPolicy) -> Tim
     Arc::new(move |input, _context| {
         // The old watchdog read the raw timeout (0 became 1 ms, numeric strings bypassed the
         // policy); the budget shares `timeout || default` capped at the maximum with the handler.
-        let timeout = bash_input_schema()
-            .parse(input)
+        let timeout = zc_schema::zod3::parse(&bash_input_schema(), input)
             .ok()
             .and_then(|parsed| serde_json::from_value::<BashInput>(parsed).ok())
             .and_then(|parsed| parsed.timeout);

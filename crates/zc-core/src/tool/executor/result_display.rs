@@ -404,7 +404,7 @@ pub mod on_executor {
             return create_mcp_tool_display_for(Some(mcp), Some(output));
         }
         if tool_name == SEND_MESSAGE_TOOL_NAME {
-            let parsed = send_message_output_schema().parse(output).ok()?;
+            let parsed = zc_schema::zod3::parse(&send_message_output_schema(), output).ok()?;
             let bounded = |key: &str| {
                 parsed.get(key).and_then(Value::as_str).map(|text| {
                     bound_display_text(text, MAX_SEND_MESSAGE_DISPLAY_FIELD_BYTES).value
@@ -425,7 +425,7 @@ pub mod on_executor {
             return decode(Value::Object(payload));
         }
         if tool_name == TASK_STOP_TOOL_NAME {
-            let parsed = task_stop_output_schema().parse(output).ok()?;
+            let parsed = zc_schema::zod3::parse(&task_stop_output_schema(), output).ok()?;
             let text = |key: &str| parsed.get(key).and_then(Value::as_str).map(str::to_string);
             let task_id = text("task_id").unwrap_or_default();
             let raw_command = text("command");
@@ -459,7 +459,7 @@ pub mod on_executor {
             return decode(Value::Object(payload));
         }
         if tool_name == TASK_OUTPUT_TOOL_NAME {
-            let parsed = task_output_result_schema().parse(output).ok()?;
+            let parsed = zc_schema::zod3::parse(&task_output_result_schema(), output).ok()?;
             let task = parsed.get("task").filter(|task| task.is_object());
             let task_status = task
                 .and_then(|task| task.get("status"))
@@ -503,7 +503,8 @@ pub mod on_executor {
             return decode(Value::Object(payload));
         }
         if tool_name == RESPOND_TO_COORDINATOR_TOOL_NAME {
-            let parsed = respond_to_coordinator_output_schema().parse(output).ok()?;
+            let parsed =
+                zc_schema::zod3::parse(&respond_to_coordinator_output_schema(), output).ok()?;
             return decode(json!({
                 "kind": "respond_to_coordinator",
                 "status": parsed.get("status").cloned().unwrap_or(Value::Null),
@@ -600,7 +601,9 @@ pub mod on_executor {
         let meta = result.get("_meta").and_then(Value::as_object);
         let target_app = if official_cua {
             meta.and_then(|meta| meta.get(CUA_TARGET_APP_DISPLAY_META_KEY))
-                .and_then(|value| cua_target_app_display_schema().parse(value).ok())
+                .and_then(|value| {
+                    zc_schema::zod3::parse(&cua_target_app_display_schema(), value).ok()
+                })
         } else {
             None
         };
@@ -725,7 +728,9 @@ pub mod on_executor {
             .get("_meta")
             .and_then(Value::as_object)
             .and_then(|meta| meta.get(ZCODE_MCP_NODE_REPL_CUA_APP_META_KEY))
-            .and_then(|value| node_repl_cua_app_display_schema().parse(value).ok());
+            .and_then(|value| {
+                zc_schema::zod3::parse(&node_repl_cua_app_display_schema(), value).ok()
+            });
         if images.is_empty() && app.is_none() {
             return None;
         }

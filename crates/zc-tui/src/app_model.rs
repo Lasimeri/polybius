@@ -469,6 +469,174 @@ pub struct ContextUsage {
     pub context_window: Option<u64>,
 }
 
+pub use crate::app_modified_files::ModifiedFileStat;
+
+/// `"pending" | "complete" | "error"` of a network request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NetworkRequestStatus {
+    /// In flight.
+    #[serde(rename = "pending")]
+    Pending,
+    /// Finished.
+    #[serde(rename = "complete")]
+    Complete,
+    /// Failed.
+    #[serde(rename = "error")]
+    Error,
+}
+
+/// One row of the sidebar's request list.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkRequest {
+    /// The attempt.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "zc_shared::zcode_task_types_core::js_number_opt"
+    )]
+    pub attempt: Option<f64>,
+    /// When it finished (ISO).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<String>,
+    /// How long it took.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "zc_shared::zcode_task_types_core::js_number_opt"
+    )]
+    pub duration_ms: Option<f64>,
+    /// The error text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// The row id.
+    pub id: String,
+    /// The HTTP method.
+    pub method: String,
+    /// The model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The provider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    /// The request id.
+    pub request_id: String,
+    /// Who made it (`model`, a tool, `unknown`).
+    pub source: String,
+    /// When it started (ISO).
+    pub started_at: String,
+    /// The status.
+    pub status: NetworkRequestStatus,
+    /// The HTTP status code.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "zc_shared::zcode_task_types_core::js_number_opt"
+    )]
+    pub status_code: Option<f64>,
+    /// When the row last changed (ISO).
+    pub updated_at: String,
+    /// The target.
+    pub url: String,
+}
+
+/// The prompt cache figures of the sidebar.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheStats {
+    /// Messages served from the cache.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "zc_shared::zcode_task_types_core::js_number_opt"
+    )]
+    pub cached_messages: Option<f64>,
+    /// Tokens read from the cache.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "zc_shared::zcode_task_types_core::js_number_opt"
+    )]
+    pub cache_read_tokens: Option<f64>,
+    /// Whether the last request hit the cache.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_cache_hit: Option<bool>,
+    /// Messages of the last request.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "zc_shared::zcode_task_types_core::js_number_opt"
+    )]
+    pub total_messages: Option<f64>,
+}
+
+/// `DraftImageAttachment`: an image pasted into the input box.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftImageAttachment {
+    /// The `data:` URL.
+    pub data_url: String,
+    /// The id.
+    pub id: u64,
+    /// The media type.
+    pub media_type: crate::types::TuiImageMediaType,
+    /// The text standing for it in the draft (`[image #n]`).
+    pub placeholder: String,
+    /// The size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<u64>,
+}
+
+/// `DraftFileAttachment`: a file named in the input box.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftFileAttachment {
+    /// The id.
+    pub id: u64,
+    /// The path.
+    pub path: String,
+    /// The text standing for it in the draft (`@path`).
+    pub placeholder: String,
+}
+
+/// `DraftAttachment`, tagged by `type`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum DraftAttachment {
+    /// `type: "file"`.
+    #[serde(rename = "file")]
+    File(DraftFileAttachment),
+    /// `type: "image"`.
+    #[serde(rename = "image")]
+    Image(DraftImageAttachment),
+}
+
+impl DraftAttachment {
+    /// The placeholder of either kind.
+    pub fn placeholder(&self) -> &str {
+        match self {
+            Self::File(file) => &file.placeholder,
+            Self::Image(image) => &image.placeholder,
+        }
+    }
+}
+
+/// `SlashCommand` (= `TuiSlashCommandSuggestion`).
+pub type SlashCommand = crate::types::TuiSlashCommandSuggestion;
+
+/// `SlashSelectionState`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SlashSelectionState {
+    /// The selected row.
+    pub selected_index: i64,
+}
+
+/// `EffortCommandSelectionState`.
+pub type EffortCommandSelectionState = SlashSelectionState;
+/// `ModelCommandSelectionState`.
+pub type ModelCommandSelectionState = SlashSelectionState;
+/// `ModeCommandSelectionState`.
+pub type ModeCommandSelectionState = SlashSelectionState;
+
 #[cfg(test)]
 mod tests {
     use super::*;

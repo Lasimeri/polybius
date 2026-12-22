@@ -4,6 +4,7 @@
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
+use zc_json::Maybe;
 
 use super::session_port::PortError;
 use super::shared::ToolCallId;
@@ -32,7 +33,10 @@ pub struct SubmitResultRequest {
     /// The tool call id inside the actor child session that made the `submit_result` call.
     pub tool_call_id: ToolCallId,
     /// The raw structured result the model submitted (any JSON, not validated by this port).
-    pub result: Value,
+    /// `unknown` in the original: an input without `result` leaves the key out of the request
+    /// (`Absent`), a present `null` stays `null`.
+    #[serde(default, skip_serializing_if = "Maybe::is_absent")]
+    pub result: Maybe<Value>,
     pub trace: TraceContext,
 }
 

@@ -555,8 +555,8 @@ mod conversation {
                     events,
                     target_message_id,
                     trace_context,
+                    scope: Some(scope),
                 },
-                Some(scope),
             )?;
             return Ok(joined(&workspace, conversation));
         }
@@ -569,8 +569,8 @@ mod conversation {
                     events,
                     target_message_id,
                     trace_context,
+                    scope: Some(scope),
                 },
-                Some(scope),
             )?,
         )))
     }
@@ -655,8 +655,8 @@ mod conversation {
                     events,
                     target_message_id,
                     trace_context,
+                    scope: Some(scope),
                 },
-                Some(scope),
             )?,
         )))
     }
@@ -684,18 +684,17 @@ mod conversation {
         },
     }
 
-    /// `rewindConversationToMessage(options)`; `scope` is the optional `options.scope` of the
-    /// original (the trait's options type has no field for it; `None` from outside).
+    /// `rewindConversationToMessage(options)`.
     pub fn rewind_conversation_to_message(
         runtime: &AgentRuntime,
         options: RewindConversationToMessageOptions<'_>,
-        scope: Option<RewindScope>,
     ) -> Result<ConversationRewindResult, RuntimeError> {
         let RewindConversationToMessageOptions {
             abort_signal,
             events,
             target_message_id,
             trace_context,
+            scope,
         } = options;
         // Only the pure conversation scope remaps an assistant anchor (the v4 edit/retry path);
         // the explicit both/cascade flows keep the strict target check.
@@ -1150,16 +1149,10 @@ mod conversation {
         );
         rebuild_context_prefix(runtime, RebuildContextPrefixOptions::default())?;
         let target = read_session_target_for_context(runtime, trace_context)?;
-        // WAITS ON: a free function
-        // `crate::runtime::methods::resume::inject_target_state_into_message_history(runtime,
-        // Option<&SessionGoal>)` (lane t5, R-T13-3). While absent the rebuilt history carries no
-        // injected target-state reminder; the target is still read (and its read failure logged).
-        #[cfg(any())]
         crate::runtime::methods::resume::inject_target_state_into_message_history(
             runtime,
             target.as_ref(),
         );
-        let _ = &target;
 
         let active_messages = active_session_messages(persisted_messages, &branch_options);
         let timeline_active_messages = active_session_messages(

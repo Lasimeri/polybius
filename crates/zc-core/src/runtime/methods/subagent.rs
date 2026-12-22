@@ -292,6 +292,7 @@ pub mod on_runtime {
     };
     use crate::runtime::methods::events::append_event;
     use crate::runtime::methods::mcp::compute_official_cua_server_names;
+    use crate::runtime::methods::resume::resume_from_store;
     use crate::runtime::methods::runtime_command_generation::is_stale_branch_runtime_task_event;
     use crate::runtime::methods::session_shell_environment::get_session_shell_environment;
     use crate::runtime::types::{
@@ -319,9 +320,6 @@ pub mod on_runtime {
         build_subagent_child_disallow_rules, filter_subagent_child_tool_names,
     };
     use crate::tool::compat::is_subagent_dispatch_tool_name;
-    // WAITS ON: crate::runtime::methods::resume::resume_from_store (lane t5).
-    #[cfg(any())]
-    use crate::runtime::methods::resume::resume_from_store;
     use {
         crate::runtime::methods::background::cancel_running_runtime_background_tasks,
         crate::runtime::methods::background_notifications::seal_background_task_notifications,
@@ -1194,12 +1192,7 @@ pub mod on_runtime {
                     trace_context: Some(request.trace_context.clone()),
                     mode_override: None,
                 };
-                // WAITS ON: crate::runtime::methods::resume::resume_from_store (lane t5; the file
-                // holds no resumeFromStore yet). While absent the history is not imported.
-                #[cfg(any())]
                 resume_from_store(&child_runtime, Some(resume_options))?;
-                #[cfg(not(any()))]
-                drop(resume_options);
                 // The resume imports history only; this run's profile selection stays the
                 // execution authority and updates the record a cold resume reads.
                 persist_runtime_model_selection(&child_runtime, &child_selection)?;

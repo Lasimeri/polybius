@@ -13,20 +13,17 @@
 //!   (`PendingTurnAttachment[]`): the original relies on TypeScript's structural typing (the
 //!   two interfaces have the same eight fields); the port copies field by field in
 //!   `to_pending_turn_attachments`.
-//! - Everything is kept in place inside `#[cfg(any())]`: `admit_prompt` WAITS ON
-//!   `crate::runtime::methods::runtime_command_submit::enqueue_cancellable_runtime_command`
-//!   (gated on `runtime_command_queue::enqueue_runtime_command`); `admission_intent` waits on
-//!   its only caller. (Checked 2026-12-08, fourth run: the steering functions and lane t10's
-//!   `accept_submission_model_selection` / `capture_highspeed_fallback_selection` compile.)
 
-#[cfg(any())]
 mod waiting {
     use std::sync::{Arc, Mutex};
 
+    use zc_contracts::interfaces::runtime_input_presentation::RuntimeInputPresentation;
     use zc_contracts::interfaces::session_port::{
         AdmittedDelivery, AttachmentSourceKind, PendingTurnAttachment, PendingTurnAttachmentType,
-        TurnInputIntentMetadata, TurnSteerDeliveryMode, TurnSteerInput,
+        TurnInputIntentMetadata, TurnSteerCommandKind, TurnSteerDeliveryMode, TurnSteerInput,
+        TurnSteerModelSelectionScope, TurnSteerRejectReason, TurnSteerResult,
     };
+    use zc_contracts::tracing::tracer::CreateChildTraceContextOptions;
 
     use crate::agent::turn_state::{TurnAttachment, TurnAttachmentSourceKind, TurnAttachmentType};
     use crate::runtime::agent_runtime::AgentRuntime;
@@ -34,9 +31,7 @@ mod waiting {
         PromptRuntimeCommand, RuntimeCommand, RuntimeCommandBase, RuntimeCommandPriority,
         create_runtime_command_id,
     };
-    use crate::runtime::deps::{
-        CreateChildTraceContextOptions, create_child_trace_context, create_query_id, create_turn_id,
-    };
+    use crate::runtime::deps::{create_child_trace_context, create_query_id, create_turn_id};
     use crate::runtime::internal_methods::SteerInputArg;
     use crate::runtime::methods::runtime_command_submit::{
         EnqueueCancellableRuntimeCommandInput, enqueue_cancellable_runtime_command,
@@ -45,12 +40,51 @@ mod waiting {
         enqueue_deferred_input, release_turn_start, reserve_turn_start, steer_turn,
     };
     use crate::runtime::methods::turn_model::{
-        accept_submission_model_selection, capture_highspeed_fallback_selection,
+        AcceptSubmissionModelExecution, accept_submission_model_selection,
+        capture_highspeed_fallback_selection,
     };
     use crate::runtime::types::{
-        ActiveTurnKind, ActiveTurnStartReservation, PromptAdmissionDelivery,
-        PromptAdmissionOptions, PromptAdmissionQueueDelivery, PromptAdmissionReceipt, RuntimeError,
+        ActiveTurnKind, ActiveTurnStartReservation, ModelExecutionSelectionScope,
+        PromptAdmissionCommandKind, PromptAdmissionDelivery, PromptAdmissionOptions,
+        PromptAdmissionQueueDelivery, PromptAdmissionReceipt, RuntimeError,
     };
+
+    /// `options.commandKind` handed to `TurnSteerInput.commandKind` (the same three literals).
+    fn steer_command_kind(kind: PromptAdmissionCommandKind) -> TurnSteerCommandKind {
+        match kind {
+            PromptAdmissionCommandKind::SendText => TurnSteerCommandKind::SendText,
+            PromptAdmissionCommandKind::SendGoalCommand => TurnSteerCommandKind::SendGoalCommand,
+            PromptAdmissionCommandKind::Compact => TurnSteerCommandKind::Compact,
+        }
+    }
+
+    /// `modelExecution.selectionScope` handed to `TurnSteerInput.modelSelectionScope`.
+    fn steer_selection_scope(scope: ModelExecutionSelectionScope) -> TurnSteerModelSelectionScope {
+        match scope {
+            ModelExecutionSelectionScope::Execution => TurnSteerModelSelectionScope::Execution,
+        }
+    }
+
+    /// A `TurnSteerInput` object literal: every key the literal does not write is absent.
+    fn steer_input(input: &str) -> TurnSteerInput {
+        TurnSteerInput {
+            model_selection_scope: None,
+            highspeed_fallback_selection: None,
+            input: input.to_owned(),
+            input_id: None,
+            query_id: None,
+            expected_turn_id: None,
+            command_kind: None,
+            source: None,
+            input_presentation: None,
+            delivery: None,
+            intent: None,
+            attachments: None,
+            pending_input_id: None,
+            trace_context: None,
+            tool_disallowlist: None,
+        }
+    }
 
     /// The structural assignment `TurnAttachment[]` to `PendingTurnAttachment[]` of the
     /// original (same eight fields), field by field.
@@ -98,24 +132,24 @@ mod waiting {
             return enqueue_deferred_input(
                 runtime,
                 SteerInputArg::Input(Box::new(TurnSteerInput {
-                    command_kind: admission.command_kind.map(Into::into),
+                    command_kind: admission.command_kind.map(steer_command_kind),
                     delivery: Some(TurnSteerDeliveryMode::Queue),
-                    input: input.to_owned(),
                     input_id: admission.base.base.input_id.clone(),
                     intent: admission_intent(
                         admission.base.base.intent.as_ref(),
                         AdmittedDelivery::Queue,
                     ),
                     model_selection_scope: model_execution
-                        .and_then(|execution| execution.selection_scope),
+                        .and_then(|execution| execution.selection_scope)
+                        .map(steer_selection_scope),
                     highspeed_fallback_selection: model_execution
                         .and_then(|execution| execution.selection_fallback.as_ref())
-                        .map(|fallback| fallback.target.clone()),
+                        .and_then(|fallback| fallback.target.clone()),
                     query_id: admission.base.base.query_id.clone(),
                     trace_context: admission.base.base.trace_context.clone(),
                     attachments: attachments.as_deref().map(to_pending_turn_attachments),
                     tool_disallowlist: admission.base.base.tool_disallowlist.clone(),
-                    ..TurnSteerInput::new(input)
+                    ..steer_input(input)
                 })),
             )
             .map(PromptAdmissionReceipt::Steer);
@@ -153,16 +187,15 @@ mod waiting {
             };
             if admission.require_idle == Some(true) || admission.base.base.model_execution.is_some()
             {
-                return Ok(PromptAdmissionReceipt::Steer(
-                    crate::runtime::types::TurnSteerResult::rejected(
-                        active_turn_id.clone(),
-                        if active_turn_id.is_some() {
-                            "turn_not_steerable"
-                        } else {
-                            "no_active_turn"
-                        },
-                    ),
-                ));
+                let reason = if active_turn_id.is_some() {
+                    TurnSteerRejectReason::TurnNotSteerable
+                } else {
+                    TurnSteerRejectReason::NoActiveTurn
+                };
+                return Ok(PromptAdmissionReceipt::Steer(TurnSteerResult::Rejected {
+                    active_turn_id,
+                    reason,
+                }));
             }
 
             let can_steer = attachments.is_none()
@@ -171,23 +204,22 @@ mod waiting {
                     || admission.delivery == Some(PromptAdmissionDelivery::Auto)
                     || admission.delivery == Some(PromptAdmissionDelivery::SteerActiveTurn))
                 && admission.queue_delivery != Some(PromptAdmissionQueueDelivery::Queue);
-            let input_presentation = admission.base.base.input_presentation.clone().or_else(|| {
+            let input_presentation = admission.base.base.input_presentation.or_else(|| {
                 admission
                     .base
                     .base
                     .input_source
                     .is_none()
-                    .then_some(crate::runtime::types::RuntimeInputPresentation::UserSteer)
+                    .then_some(RuntimeInputPresentation::UserSteer)
             });
             if can_steer {
                 let guide = admission.queue_delivery == Some(PromptAdmissionQueueDelivery::Guide);
                 return steer_turn(
                     runtime,
                     SteerInputArg::Input(Box::new(TurnSteerInput {
-                        command_kind: admission.command_kind.map(Into::into),
+                        command_kind: admission.command_kind.map(steer_command_kind),
                         delivery: guide.then_some(TurnSteerDeliveryMode::Guide),
                         expected_turn_id: admission.expected_turn_id.clone(),
-                        input: input.to_owned(),
                         input_presentation,
                         input_id: admission.base.base.input_id.clone(),
                         intent: admission_intent(
@@ -201,7 +233,7 @@ mod waiting {
                         query_id: admission.base.base.query_id.clone(),
                         tool_disallowlist: admission.base.base.tool_disallowlist.clone(),
                         trace_context: admission.base.base.trace_context.clone(),
-                        ..TurnSteerInput::new(input)
+                        ..steer_input(input)
                     })),
                 )
                 .map(PromptAdmissionReceipt::Steer);
@@ -214,13 +246,12 @@ mod waiting {
                 SteerInputArg::Input(Box::new(TurnSteerInput {
                     attachments: attachments.as_deref().map(to_pending_turn_attachments),
                     tool_disallowlist: admission.base.base.tool_disallowlist.clone(),
-                    command_kind: admission.command_kind.map(Into::into),
+                    command_kind: admission.command_kind.map(steer_command_kind),
                     delivery: Some(if guide {
                         TurnSteerDeliveryMode::Guide
                     } else {
                         TurnSteerDeliveryMode::Queue
                     }),
-                    input: input.to_owned(),
                     input_presentation,
                     input_id: admission.base.base.input_id.clone(),
                     intent: admission_intent(
@@ -233,7 +264,7 @@ mod waiting {
                     ),
                     query_id: admission.base.base.query_id.clone(),
                     trace_context: admission.base.base.trace_context.clone(),
-                    ..TurnSteerInput::new(input)
+                    ..steer_input(input)
                 })),
             )
             .map(PromptAdmissionReceipt::Steer);
@@ -258,7 +289,7 @@ mod waiting {
                     .or_else(|| options.base.base.input_id.clone())
             })
             .unwrap_or_else(create_query_id);
-        let turn_id = create_turn_id();
+        let turn_id = create_turn_id(None);
         let parent_trace_context = options
             .as_ref()
             .and_then(|options| options.base.base.trace_context.clone())
@@ -269,8 +300,10 @@ mod waiting {
                 query_id: Some(query_id.clone()),
                 session_id: Some(session_id),
                 turn_id: Some(turn_id.clone()),
-                attributes: Some(serde_json::json!({ "turnNumber": turn_number })),
-                ..CreateChildTraceContextOptions::default()
+                attributes: Some(serde_json::Map::from_iter([(
+                    "turnNumber".to_string(),
+                    serde_json::json!(turn_number),
+                )])),
             },
         );
         let reservation = ActiveTurnStartReservation {
@@ -283,16 +316,15 @@ mod waiting {
             &turn_id,
             &turn_trace_context,
             ActiveTurnKind::Regular,
-        );
+        )?;
         let selection_accepted: Arc<Mutex<Result<(), RuntimeError>>> = Arc::new(Mutex::new(Ok(())));
 
         if let Some(admission) = options.as_mut()
-            && let Some(model_execution) = admission.base.base.model_execution.take()
+            && admission.base.base.model_execution.is_some()
         {
-            admission.base.base.model_execution = Some(capture_highspeed_fallback_selection(
-                runtime,
-                model_execution,
-            ));
+            let model_execution = admission.base.base.model_execution.take();
+            admission.base.base.model_execution =
+                capture_highspeed_fallback_selection(runtime, model_execution);
         }
         let execute_options = options.as_ref().map(|options| options.base.clone());
         let abort_signal = options
@@ -308,9 +340,16 @@ mod waiting {
         let accept_trace = turn_trace_context.clone();
         let accept_execution = options
             .as_ref()
-            .and_then(|options| options.base.base.model_execution.clone());
+            .and_then(|options| options.base.base.model_execution.as_ref())
+            .map(|execution| AcceptSubmissionModelExecution {
+                selection_scope: execution.selection_scope,
+                selection_fallback: execution.selection_fallback.clone(),
+                highspeed_fallback_selection: execution.highspeed_fallback_selection.clone(),
+            });
         let input_text = input.to_owned();
-        let created_at = runtime.lock().clock.wall_ms();
+        // `createdAt: new Date()`: the runtime's clock.
+        let now = runtime.lock().now.clone();
+        let created_at = now();
         let completion = enqueue_cancellable_runtime_command(
             runtime,
             EnqueueCancellableRuntimeCommandInput {
@@ -392,23 +431,37 @@ mod waiting {
         /// same with `"queue"`, and `undefined` for no intent.
         #[test]
         fn admission_intent_overrides_only_the_admitted_delivery() {
-            let intent: TurnInputIntentMetadata = serde_json::from_str(
-                r#"{"requestedDelivery":"auto","admittedDelivery":"startNow","queuePosition":2}"#,
-            )
-            .expect("a valid intent");
-            let guide = admission_intent(Some(&intent), AdmittedDelivery::Guide);
-            assert_eq!(
-                serde_json::to_string(&guide).expect("serializable"),
-                r#"{"requestedDelivery":"auto","admittedDelivery":"guide","queuePosition":2}"#
-            );
-            let queue = admission_intent(Some(&intent), AdmittedDelivery::Queue);
-            assert_eq!(
-                serde_json::to_string(&queue).expect("serializable"),
-                r#"{"requestedDelivery":"auto","admittedDelivery":"queue","queuePosition":2}"#
-            );
+            // `{ ...intent, admittedDelivery }`: the same object with one key replaced. The
+            // fixture carries every field the contract requires (sourceCommandId, queueItemId,
+            // clientId, kind, admissionSeq, admittedAt); compared as JSON values.
+            let source = serde_json::json!({
+                "sourceCommandId": "cmd-1",
+                "queueItemId": "item-1",
+                "clientId": "client-1",
+                "kind": "sendText",
+                "admissionSeq": 1,
+                "admittedAt": 0,
+                "requestedDelivery": "auto",
+                "admittedDelivery": "startNow",
+                "queuePosition": 2,
+            });
+            let intent: TurnInputIntentMetadata =
+                serde_json::from_value(source.clone()).expect("a valid intent");
+            for (delivery, literal) in [
+                (AdmittedDelivery::Guide, "guide"),
+                (AdmittedDelivery::Queue, "queue"),
+            ] {
+                let mut expected = source.clone();
+                expected["admittedDelivery"] = serde_json::json!(literal);
+                assert_eq!(
+                    serde_json::to_value(admission_intent(Some(&intent), delivery))
+                        .expect("serializable"),
+                    expected
+                );
+            }
             assert_eq!(admission_intent(None, AdmittedDelivery::Queue), None);
         }
     }
 }
-#[cfg(any())]
+
 pub use waiting::admit_prompt;

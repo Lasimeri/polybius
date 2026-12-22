@@ -322,7 +322,7 @@ fn map_file_system_error(
 }
 
 fn parse_read_input(input: &Value) -> Result<ReadInput, ToolError> {
-    match read_input_schema().parse(input) {
+    match zc_schema::zod3::parse(&read_input_schema(), input) {
         Ok(parsed) => serde_json::from_value(parsed)
             .map_err(|error| tool_failed(format!("Read input is invalid: {error}"), Map::new())),
         Err(error) => {
@@ -331,7 +331,7 @@ fn parse_read_input(input: &Value) -> Result<ReadInput, ToolError> {
             let message = error.issues.iter().find_map(|issue| {
                 let path_ok = issue.path.len() == 1
                     && matches!(&issue.path[0], zc_schema::issue::PathSegment::Key(key) if key == "file_path");
-                (issue.code == zc_schema::issue::IssueCode::Custom && path_ok)
+                (issue.code == zc_schema::zod3::Code::Custom && path_ok)
                     .then(|| issue.message.clone())
             });
             match message {

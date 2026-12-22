@@ -1,1 +1,1 @@
-//! Port of `apps/zcode-cli/packages/adapters/src/model/offpeak-retry.ts` (61 lines). Not yet ported.
+//! Port of `apps/zcode-cli/packages/adapters/src/model/offpeak-retry.ts` (61 lines): not ported (docs/PORTING.md section 7, the off-peak ticket queue and expiry retry); in its absence a failure takes the ordinary retry policy, with no off-peak queue wait.

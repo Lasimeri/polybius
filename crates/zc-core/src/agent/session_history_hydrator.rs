@@ -873,7 +873,7 @@ fn assistant_reasoning_from_parts(parts: &[MessagePart]) -> Vec<ModelReasoningCo
 /// `modelCallWrapperFromPart(part)`.
 fn model_call_wrapper_from_part(part: &ToolPart) -> Option<ModelCallWrapper> {
     let value = part.metadata.as_ref()?.get("modelCallWrapper")?;
-    let parsed = model_call_wrapper_schema().parse(value).ok()?;
+    let parsed = zc_schema::zod3::parse(&model_call_wrapper_schema(), value).ok()?;
     zc_schema::typed::from_value(parsed).ok()
 }
 

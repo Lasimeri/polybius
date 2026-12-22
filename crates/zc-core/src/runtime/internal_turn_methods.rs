@@ -191,6 +191,8 @@ pub struct RewindConversationToMessageOptions<'a> {
     pub target_message_id: MessageId,
     /// `traceContext`.
     pub trace_context: TraceContext,
+    /// `scope`.
+    pub scope: Option<RewindScope>,
 }
 
 /// `ConversationRewindResult | WorkspaceRewindResult`.
@@ -787,13 +789,16 @@ pub trait AgentRuntimeTurnMethods {
         status_event: &ModelNetworkStatusEvent,
         trace_context: &TraceContext,
     );
-    /// `buildBackgroundTaskPayload(taskId, existing, snapshot, overrides?)`.
+    /// `buildBackgroundTaskPayload(taskId, existing, snapshot, overrides)`. The interface
+    /// writes `overrides?`, but the function (methods/background.ts) declares it required and
+    /// reads `overrides.status` unguarded (a call without it throws a `TypeError`); every call
+    /// of the original passes it. The function's declaration decides: required here.
     fn build_background_task_payload(
         &self,
         task_id: &str,
         existing: Option<&BackgroundTaskInfo>,
         snapshot: Option<&BackgroundExecutionSnapshot>,
-        overrides: Option<BackgroundTaskPayloadOverrides>,
+        overrides: BackgroundTaskPayloadOverrides,
     ) -> BackgroundTaskInfo;
     /// `createEvent(type, payload, traceContext)`.
     fn create_event(

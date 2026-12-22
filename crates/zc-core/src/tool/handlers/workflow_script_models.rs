@@ -8,16 +8,20 @@
 //! `(name, canonical)` pairs (insertion order, as `Object.entries`), read with
 //! [`script_model_binding`]; `Record<string, ModelSelection>` is likewise an ordered list. The
 //! `throw new Error(.., { cause })` of `scriptModelSelections` is an `Err` with the same message.
-//! The functions that take the analyzer's `AnalyzeResult` / `ModelReference` (or call
-//! `analyzeScript`) are gated: those types have no Rust surface yet (lanes/t14/REQUESTS.md).
+//! `analyzeScript` returns a `Result` here (ruling R-T14-1): `withScriptModelBindings` treats an
+//! unavailable analyzer as a script that does not compile (the key stays absent); the handler
+//! that runs next analyses again and gives its own unavailable failure.
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use zc_contracts::errors::index::{CoreErrorType, CreateCoreErrorOptions, create_core_error};
 use zc_contracts::interfaces::model_catalog_port::ModelCatalogPort;
+use zc_contracts::tools::create_workflow::CreateWorkflowDiagnostic;
+use zc_dwf::{AnalyzeResult, MODEL_UNRESOLVED_CODE, ModelReference};
 use zc_shared::model_selection::{ModelSelection, parse_model_picker_value};
 
 use crate::tool::handlers::model_reference::{ModelReferenceResolution, resolve_model_reference};
-use crate::tool::types::ToolError;
+use crate::tool::handlers::workflow_script_analysis::analyze_script;
+use crate::tool::types::{ToolError, ToolInputResolutionResult};
 
 /// Name to canonical `providerId/modelId[$level]` (`ScriptModelBindings`), in insertion order.
 pub type ScriptModelBindings = Vec<(String, String)>;
@@ -157,110 +161,95 @@ pub fn describe_script_model_bindings(bindings: &ScriptModelBindings) -> String 
     format!(" Models named in the script: {}.", pairs.join("; "))
 }
 
-// WAITS ON: zc_dwf (`AnalyzeResult`, `ModelReference`, `MODEL_UNRESOLVED_CODE`) and
-// crate::tool::handlers::workflow_script_analysis::analyze_script.
-#[cfg(any())]
-mod unverified {
-    use serde_json::{Map, Value};
-    use zc_contracts::interfaces::model_catalog_port::ModelCatalogPort;
-    use zc_contracts::tools::create_workflow::CreateWorkflowDiagnostic;
-    use zc_dwf::{AnalyzeResult, MODEL_UNRESOLVED_CODE, ModelReference};
-    use zc_shared::model_selection::ModelSelection;
-
-    use super::*;
-    use crate::tool::handlers::workflow_script_analysis::analyze_script;
-    use crate::tool::types::{ToolError, ToolInputResolutionResult};
-
-    /// `distinctModelNames(references)`: first-occurrence order.
-    pub fn distinct_model_names(references: &[ModelReference]) -> Vec<String> {
-        let mut names: Vec<String> = Vec::new();
-        for reference in references {
-            if !names.contains(&reference.name) {
-                names.push(reference.name.clone());
-            }
-        }
-        names
-    }
-
-    /// `withScriptModelBindings(input, catalog, inherited)`: overwrites the model's value
-    /// unconditionally; the key is absent when the script does not compile or names no model.
-    pub fn with_script_model_bindings(
-        input: &Map<String, Value>,
-        catalog: Option<&dyn ModelCatalogPort>,
-        inherited: Option<&ScriptModelBindings>,
-    ) -> Map<String, Value> {
-        let mut rest = input.clone();
-        rest.shift_remove("model_bindings");
-        let Some(script) = rest.get("script").and_then(Value::as_str) else {
-            return rest;
-        };
-        let analysis = analyze_script(script);
-        if !analysis.ok {
-            return rest;
-        }
-        let names = distinct_model_names(&analysis.model_references);
-        if names.is_empty() {
-            return rest;
-        }
-        let bindings = resolve_script_model_bindings(&names, catalog, inherited);
-        if bindings.is_empty() {
-            return rest;
-        }
-        let table: Map<String, Value> = bindings
-            .into_iter()
-            .map(|(name, canonical)| (name, Value::String(canonical)))
-            .collect();
-        rest.insert("model_bindings".to_string(), Value::Object(table));
-        rest
-    }
-
-    /// `withScriptModelBindingsResolved(resolution, catalog, inherited)`.
-    pub fn with_script_model_bindings_resolved(
-        resolution: ToolInputResolutionResult,
-        catalog: Option<&dyn ModelCatalogPort>,
-        inherited: Option<&ScriptModelBindings>,
-    ) -> ToolInputResolutionResult {
-        let ToolInputResolutionResult::Resolved { input } = &resolution else {
-            return resolution;
-        };
-        let Some(object) = input.as_object() else {
-            return resolution;
-        };
-        ToolInputResolutionResult::Resolved {
-            input: Value::Object(with_script_model_bindings(object, catalog, inherited)),
+/// `distinctModelNames(references)`: first-occurrence order.
+pub fn distinct_model_names(references: &[ModelReference]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for reference in references {
+        if !names.contains(&reference.name) {
+            names.push(reference.name.clone());
         }
     }
+    names
+}
 
-    /// `allScriptModelsBound(analysis, bindings)`.
-    pub fn all_script_models_bound(
-        analysis: &AnalyzeResult,
-        bindings: &ScriptModelBindings,
-    ) -> bool {
-        analysis
-            .model_references
-            .iter()
-            .all(|reference| script_model_binding(bindings, &reference.name).is_some())
+/// `withScriptModelBindings(input, catalog, inherited)`: overwrites the model's value
+/// unconditionally; the key is absent when the script does not compile or names no model.
+pub fn with_script_model_bindings(
+    input: &Map<String, Value>,
+    catalog: Option<&dyn ModelCatalogPort>,
+    inherited: Option<&ScriptModelBindings>,
+) -> Map<String, Value> {
+    let mut rest = input.clone();
+    rest.shift_remove("model_bindings");
+    let Some(script) = rest.get("script").and_then(Value::as_str) else {
+        return rest;
+    };
+    let Ok(analysis) = analyze_script(script) else {
+        return rest;
+    };
+    if !analysis.ok {
+        return rest;
     }
+    let names = distinct_model_names(&analysis.model_references);
+    if names.is_empty() {
+        return rest;
+    }
+    let bindings = resolve_script_model_bindings(&names, catalog, inherited);
+    if bindings.is_empty() {
+        return rest;
+    }
+    let table: Map<String, Value> = bindings
+        .into_iter()
+        .map(|(name, canonical)| (name, Value::String(canonical)))
+        .collect();
+    rest.insert("model_bindings".to_string(), Value::Object(table));
+    rest
+}
 
-    /// `unresolvedScriptModelDiagnostics(analysis, bindings, catalog, inherited)`: one 9011 per
-    /// unbound name, at its first occurrence.
-    pub fn unresolved_script_model_diagnostics(
-        analysis: &AnalyzeResult,
-        bindings: &ScriptModelBindings,
-        catalog: Option<&dyn ModelCatalogPort>,
-        inherited: Option<&ScriptModelBindings>,
-    ) -> Vec<CreateWorkflowDiagnostic> {
-        let mut diagnostics: Vec<CreateWorkflowDiagnostic> = Vec::new();
-        let mut reported: Vec<&str> = Vec::new();
-        for reference in &analysis.model_references {
-            if script_model_binding(bindings, &reference.name).is_some()
-                || reported.contains(&reference.name.as_str())
-            {
-                continue;
-            }
-            reported.push(&reference.name);
-            let resolution = resolve_name(&reference.name, catalog, inherited);
-            diagnostics.push(CreateWorkflowDiagnostic {
+/// `withScriptModelBindingsResolved(resolution, catalog, inherited)`.
+pub fn with_script_model_bindings_resolved(
+    resolution: ToolInputResolutionResult,
+    catalog: Option<&dyn ModelCatalogPort>,
+    inherited: Option<&ScriptModelBindings>,
+) -> ToolInputResolutionResult {
+    let ToolInputResolutionResult::Resolved { input } = &resolution else {
+        return resolution;
+    };
+    let Some(object) = input.as_object() else {
+        return resolution;
+    };
+    ToolInputResolutionResult::Resolved {
+        input: Value::Object(with_script_model_bindings(object, catalog, inherited)),
+    }
+}
+
+/// `allScriptModelsBound(analysis, bindings)`.
+pub fn all_script_models_bound(analysis: &AnalyzeResult, bindings: &ScriptModelBindings) -> bool {
+    analysis
+        .model_references
+        .iter()
+        .all(|reference| script_model_binding(bindings, &reference.name).is_some())
+}
+
+/// `unresolvedScriptModelDiagnostics(analysis, bindings, catalog, inherited)`: one 9011 per
+/// unbound name, at its first occurrence.
+pub fn unresolved_script_model_diagnostics(
+    analysis: &AnalyzeResult,
+    bindings: &ScriptModelBindings,
+    catalog: Option<&dyn ModelCatalogPort>,
+    inherited: Option<&ScriptModelBindings>,
+) -> Vec<CreateWorkflowDiagnostic> {
+    let mut diagnostics: Vec<CreateWorkflowDiagnostic> = Vec::new();
+    let mut reported: Vec<&str> = Vec::new();
+    for reference in &analysis.model_references {
+        if script_model_binding(bindings, &reference.name).is_some()
+            || reported.contains(&reference.name.as_str())
+        {
+            continue;
+        }
+        reported.push(&reference.name);
+        let resolution = resolve_name(&reference.name, catalog, inherited);
+        diagnostics.push(CreateWorkflowDiagnostic {
                 code: MODEL_UNRESOLVED_CODE,
                 line: reference.line,
                 column: reference.column,
@@ -272,41 +261,38 @@ mod unverified {
                     NameResolution::Failed { message } => message,
                 },
             });
-        }
-        diagnostics
     }
-
-    /// The result of `bindScriptModels`.
-    pub struct BoundScriptModels {
-        pub selections: Option<Vec<(String, ModelSelection)>>,
-        pub unbound: Vec<CreateWorkflowDiagnostic>,
-    }
-
-    /// `bindScriptModels(analysis, catalog, inherited)`.
-    pub fn bind_script_models(
-        analysis: &AnalyzeResult,
-        catalog: Option<&dyn ModelCatalogPort>,
-        inherited: Option<&ScriptModelBindings>,
-    ) -> Result<BoundScriptModels, ToolError> {
-        let bindings = resolve_script_model_bindings(
-            &distinct_model_names(&analysis.model_references),
-            catalog,
-            inherited,
-        );
-        let unbound = unresolved_script_model_diagnostics(analysis, &bindings, catalog, inherited);
-        let selections = if !unbound.is_empty() {
-            None
-        } else {
-            script_model_selections(&bindings)?
-        };
-        Ok(BoundScriptModels {
-            selections,
-            unbound,
-        })
-    }
+    diagnostics
 }
-#[cfg(any())]
-pub use unverified::*;
+
+/// The result of `bindScriptModels`.
+pub struct BoundScriptModels {
+    pub selections: Option<Vec<(String, ModelSelection)>>,
+    pub unbound: Vec<CreateWorkflowDiagnostic>,
+}
+
+/// `bindScriptModels(analysis, catalog, inherited)`.
+pub fn bind_script_models(
+    analysis: &AnalyzeResult,
+    catalog: Option<&dyn ModelCatalogPort>,
+    inherited: Option<&ScriptModelBindings>,
+) -> Result<BoundScriptModels, ToolError> {
+    let bindings = resolve_script_model_bindings(
+        &distinct_model_names(&analysis.model_references),
+        catalog,
+        inherited,
+    );
+    let unbound = unresolved_script_model_diagnostics(analysis, &bindings, catalog, inherited);
+    let selections = if !unbound.is_empty() {
+        None
+    } else {
+        script_model_selections(&bindings)?
+    };
+    Ok(BoundScriptModels {
+        selections,
+        unbound,
+    })
+}
 
 #[cfg(test)]
 mod tests {

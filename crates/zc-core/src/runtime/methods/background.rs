@@ -72,8 +72,9 @@ pub fn has_running_background_tasks(runtime: &AgentRuntime) -> bool {
 pub fn cancel_background_task(
     runtime: &AgentRuntime,
     task_id: &str,
-    options: CancelBackgroundTaskOptions,
+    options: Option<CancelBackgroundTaskOptions>,
 ) -> Result<BackgroundTaskCancelResult, RuntimeError> {
+    let options = options.unwrap_or_default();
     // cancelBackgroundTask is called only by the GUI and the background panel (v4
     // cancelBackgroundWork): this is the user's hand.
     let result = stop_background_task(

@@ -71,36 +71,23 @@ pub fn built_in_tools() -> Vec<ToolEntry> {
     tools.push(crate::tool::handlers::websearch::web_search_tool_entry());
     tools.push(todo_read_tool_entry());
     tools.push(todo_write_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/cron.rs (`cron_create_tool_entry`).
-    #[cfg(any())]
-    tools.push(crate::tool::handlers::cron::cron_create_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/cron.rs (`cron_list_tool_entry`).
-    #[cfg(any())]
-    tools.push(crate::tool::handlers::cron::cron_list_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/cron.rs (`cron_update_tool_entry`).
-    #[cfg(any())]
-    tools.push(crate::tool::handlers::cron::cron_update_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/cron.rs (`cron_delete_tool_entry`).
-    #[cfg(any())]
-    tools.push(crate::tool::handlers::cron::cron_delete_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/off_peak.rs (`off_peak_create_tool_entry`).
-    #[cfg(any())]
-    tools.push(crate::tool::handlers::off_peak::off_peak_create_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/off_peak.rs (`off_peak_list_tool_entry`).
-    #[cfg(any())]
-    tools.push(crate::tool::handlers::off_peak::off_peak_list_tool_entry());
+    tools.extend([
+        crate::tool::handlers::cron::cron_create_tool_entry(),
+        crate::tool::handlers::cron::cron_list_tool_entry(),
+        crate::tool::handlers::cron::cron_update_tool_entry(),
+        crate::tool::handlers::cron::cron_delete_tool_entry(),
+    ]);
+    // offPeakCreateToolEntry and offPeakListToolEntry are absent on purpose (ruling R-T7-13:
+    // an account feature that docs/PORTING.md section 7 leaves out); the complete set is 42
+    // of the original's 44 entries.
     tools.push(enter_plan_mode_tool_entry());
     tools.push(exit_plan_mode_tool_entry());
     tools.push(ask_user_question_tool_entry());
     tools.push(send_message_tool_entry());
     tools.push(respond_to_coordinator_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/submit_result.rs (`submit_result_tool_entry`).
-    #[cfg(any())]
     tools.push(crate::tool::handlers::submit_result::submit_result_tool_entry());
     // The actor's escalation channel, the same shape as submit_result: registered when its
     // port is present (includeEscalate).
-    // WAITS ON: crates/zc-core/src/tool/handlers/escalate.rs (`escalate_tool_entry`).
-    #[cfg(any())]
     tools.push(crate::tool::handlers::escalate::escalate_tool_entry());
     tools.push(task_output_tool_entry());
     tools.push(task_stop_tool_entry());
@@ -109,44 +96,21 @@ pub fn built_in_tools() -> Vec<ToolEntry> {
     tools.push(agent_tool_entry());
     tools.push(task_tool_entry());
     tools.push(skill_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/node_repl.rs (`js_tool_entry`).
-    #[cfg(any())]
+    // Its handler fails every call until crates/zc-core/src/repl/node_repl_session.rs exists
+    // (see node_repl.rs); the entry is off by default (includeNodeRepl).
     tools.push(crate::tool::handlers::node_repl::js_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/create_workflow.rs (`create_workflow_tool_entry`).
-    #[cfg(any())]
     tools.push(crate::tool::handlers::create_workflow::create_workflow_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/amend_workflow.rs (`amend_workflow_tool_entry`).
-    #[cfg(any())]
     tools.push(crate::tool::handlers::amend_workflow::amend_workflow_tool_entry());
     // Saved definitions: the write side is gated like CreateWorkflow (alwaysAsk).
-    // WAITS ON: crates/zc-core/src/tool/handlers/save_workflow.rs (`save_workflow_tool_entry`).
-    #[cfg(any())]
     tools.push(crate::tool::handlers::save_workflow::save_workflow_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/eval_workflow_snippet.rs
-    // (`eval_workflow_snippet_tool_entry`).
-    #[cfg(any())]
     tools.push(crate::tool::handlers::eval_workflow_snippet::eval_workflow_snippet_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/list_workflow_runs.rs
-    // (`list_workflow_runs_tool_entry`).
-    #[cfg(any())]
     tools.push(crate::tool::handlers::list_workflow_runs::list_workflow_runs_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/get_workflow_run.rs (`get_workflow_run_tool_entry`).
-    #[cfg(any())]
     tools.push(crate::tool::handlers::get_workflow_run::get_workflow_run_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/resume_workflow_run.rs
-    // (`resume_workflow_run_tool_entry`).
-    #[cfg(any())]
     tools.push(crate::tool::handlers::resume_workflow_run::resume_workflow_run_tool_entry());
     tools.push(
         crate::tool::handlers::resolve_workflow_question::resolve_workflow_question_tool_entry(),
     );
-    // WAITS ON: crates/zc-core/src/tool/handlers/fill_workflow_hole.rs
-    // (`fill_workflow_hole_tool_entry`).
-    #[cfg(any())]
     tools.push(crate::tool::handlers::fill_workflow_hole::fill_workflow_hole_tool_entry());
-    // WAITS ON: crates/zc-core/src/tool/handlers/list_saved_workflows.rs
-    // (`list_saved_workflows_tool_entry`).
-    #[cfg(any())]
     tools.push(crate::tool::handlers::list_saved_workflows::list_saved_workflows_tool_entry());
     tools.push(crate::tool::handlers::list_models::list_models_tool_entry());
     // workflowToolEntry is commented out in the original.
@@ -199,7 +163,8 @@ pub struct RegisterBuiltInToolsOptions {
     pub include_workflow: Option<bool>,
     /// `includeAutomation`.
     pub include_automation: Option<bool>,
-    /// `includeOffPeak`.
+    /// `includeOffPeak`. `Some(true)` adds nothing: the two off-peak entries are not ported
+    /// (ruling R-T7-13).
     pub include_off_peak: Option<bool>,
     /// `includeDynamicWorkflow`: only an explicit `false` drops the dynamic-workflow tools.
     pub include_dynamic_workflow: Option<bool>,
@@ -303,12 +268,8 @@ fn resolve_built_in_tool_entry_for_branch(
         });
     }
     if entry.metadata.name == SUBMIT_RESULT_TOOL_NAME && options.submit_result_schema.is_some() {
-        // WAITS ON: crates/zc-core/src/tool/handlers/submit_result.rs
-        // (`create_submit_result_tool_entry`). No submit_result entry is in the list until that
-        // file exists, so this branch is not reached before then.
-        #[cfg(any())]
         return crate::tool::handlers::submit_result::create_submit_result_tool_entry(
-            options.submit_result_schema.clone().unwrap_or_default(),
+            options.submit_result_schema.clone(),
         );
     }
     // The rollout gate also governs the descriptions of Agent and Task (their text points
@@ -325,9 +286,6 @@ fn resolve_built_in_tool_entry_for_branch(
         });
     }
     if entry.metadata.name == "js" {
-        // WAITS ON: crates/zc-core/src/tool/handlers/node_repl.rs (`create_js_tool_entry`).
-        // No js entry is in the list until that file exists.
-        #[cfg(any())]
         return crate::tool::handlers::node_repl::create_js_tool_entry(
             crate::tool::handlers::node_repl::CreateJsToolEntryOptions {
                 browser_use_enabled: options.include_browser_use == Some(true),
@@ -379,32 +337,17 @@ mod tests {
 
     /// The entries of the original's list that are gated in `built_in_tools` (their handler
     /// files have no entry function yet). The expected lists below are the probe's output with
-    /// these names removed.
-    const GATED: [&str; 18] = [
-        "CronCreate",
-        "CronList",
-        "CronUpdate",
-        "CronDelete",
-        "OffPeakCreate",
-        "OffPeakList",
-        "submit_result",
-        "escalate",
-        "js",
-        "CreateWorkflow",
-        "AmendWorkflow",
-        "SaveWorkflow",
-        "EvalWorkflowSnippet",
-        "ListWorkflowRuns",
-        "GetWorkflowRun",
-        "ResumeWorkflowRun",
-        "FillWorkflowHole",
-        "ListSavedWorkflows",
-    ];
+    /// these names and the `NEVER` names removed.
+    const GATED: [&str; 0] = [];
+
+    /// The entries of the original's list that never register: the off-peak pair is not
+    /// ported (ruling R-T7-13), so 42 of 44 is the complete set.
+    const NEVER: [&str; 2] = ["OffPeakCreate", "OffPeakList"];
 
     fn present(probe_line: &str) -> Vec<String> {
         probe_line
             .split(',')
-            .filter(|name| !name.is_empty() && !GATED.contains(name))
+            .filter(|name| !name.is_empty() && !GATED.contains(name) && !NEVER.contains(name))
             .map(str::to_string)
             .collect()
     }
@@ -437,7 +380,7 @@ ResumeWorkflowRun,ResolveWorkflowQuestion,FillWorkflowHole,ListSavedWorkflows,Li
             .map(|entry| entry.metadata.name)
             .collect();
         assert_eq!(got, present(all));
-        assert_eq!(got.len(), 26);
+        assert_eq!(got.len(), 42);
     }
 
     /// lanes/t7/index_probe.ts, lines `default` to `silent`: the names the registry receives.

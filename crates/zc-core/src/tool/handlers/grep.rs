@@ -117,8 +117,7 @@ fn output_mode(mode: FileSystemTextSearchOutputMode) -> GrepOutputMode {
 
 /// The Grep handler.
 pub fn grep_handler(input: &Value, context: &ToolExecutionContext) -> Result<Value, ToolError> {
-    let parsed = grep_input_schema()
-        .parse(input)
+    let parsed = zc_schema::zod3::parse(&grep_input_schema(), input)
         .map_err(|error| tool_failed(error.to_string()))?;
     let parsed: GrepInput = serde_json::from_value(parsed)
         .map_err(|error| tool_failed(format!("Grep input is invalid: {error}")))?;

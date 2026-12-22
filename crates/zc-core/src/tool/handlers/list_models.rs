@@ -64,8 +64,7 @@ fn failed(message: &str) -> ToolError {
 
 /// The handler (`listModelsHandler`).
 fn list_models_handler(input: &Value, context: &ToolExecutionContext) -> Result<Value, ToolError> {
-    list_models_input_schema()
-        .parse(input)
+    zc_schema::zod3::parse(&list_models_input_schema(), input)
         .map_err(|error| failed(&error.to_string()))?;
 
     let Some(port) = context.model_catalog_port.as_ref() else {
@@ -100,8 +99,7 @@ fn list_models_handler(input: &Value, context: &ToolExecutionContext) -> Result<
 
 /// `formatListModelsModelContent(output)`: one line per model.
 pub fn format_list_models_model_content(output: &Value) -> String {
-    let parsed = list_models_output_schema()
-        .parse(output)
+    let parsed = zc_schema::zod3::parse(&list_models_output_schema(), output)
         .ok()
         .and_then(|parsed| serde_json::from_value::<ListModelsOutput>(parsed).ok());
     let Some(ListModelsOutput { current, models }) = parsed else {

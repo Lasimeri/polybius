@@ -27,8 +27,6 @@ pub use super::tool::bash_timeout_policy::{
 };
 pub use super::tool::executor::executor::{ToolExecutor, ToolExecutorImpl, create_tool_executor};
 pub use super::tool::handlers::index::{built_in_tools, register_built_in_tools};
-// WAITS ON: crates/zc-core/src/tool/handlers/saved_workflows/index.rs (skeleton)
-#[cfg(any())]
 pub use super::tool::handlers::saved_workflows::index::{
     ResolvedSavedWorkflow, SAVED_WORKFLOW_SENTINEL, SavedWorkflowListResult,
     SavedWorkflowMoveResult, SavedWorkflowParseErrorReason, SavedWorkflowParseResult,
@@ -124,10 +122,6 @@ pub use super::runtime::runtime::{
     WorkspaceFileRewindPreview, WorkspaceForkResult, WorkspaceRewindRestoredFile,
     WorkspaceRewindResult,
 };
-// WAITS ON: crates/zc-core/src/runtime/methods/dynamic_workflow_run_settings.rs,
-// dynamic_workflow_run_start.rs and workspace_generate_text.rs (their re-exports in
-// runtime/runtime.rs stand gated)
-#[cfg(any())]
 pub use super::runtime::runtime::{
     AmendWorkflowRunSettingsInput, AmendWorkflowRunSettingsResult, StartSavedWorkflowRunResult,
     WorkspaceGenerateTextInput, WorkspaceGenerateTextResult,

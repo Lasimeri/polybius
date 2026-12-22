@@ -83,8 +83,7 @@ fn to_web_search_model_usage(usage: &ModelUsage) -> WebSearchModelUsage {
 
 /// `formatWebSearchModelContent(output)`.
 pub fn format_web_search_model_content(output: &Value) -> String {
-    let parsed = web_search_output_schema()
-        .parse(output)
+    let parsed = zc_schema::zod3::parse(&web_search_output_schema(), output)
         .ok()
         .and_then(|parsed| serde_json::from_value::<WebSearchOutput>(parsed).ok());
     let Some(data) = parsed else {

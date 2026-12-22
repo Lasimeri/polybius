@@ -26,8 +26,7 @@ pub fn hydrate_tool_search_content(
     logger: Option<&Arc<dyn Logger>>,
 ) -> Option<Vec<PersistedToolSearchContentItem>> {
     let value = value?;
-    let parsed = persisted_tool_search_content_schema()
-        .parse(value)
+    let parsed = zc_schema::zod3::parse(&persisted_tool_search_content_schema(), value)
         .ok()
         .and_then(|parsed| zc_schema::typed::from_value(parsed).ok());
     if parsed.is_some() {
@@ -48,10 +47,10 @@ pub fn hydrate_tool_search_content(
 
 /// `hydrateCompactDiscovery(value)`.
 pub fn hydrate_compact_discovery(value: &Value) -> Option<RuntimeMessageCompactBoundary> {
-    let parsed: CompactBoundaryPayload = compact_boundary_payload_schema()
-        .parse(value)
-        .ok()
-        .and_then(|parsed| zc_schema::typed::from_value(parsed).ok())?;
+    let parsed: CompactBoundaryPayload =
+        zc_schema::zod3::parse(&compact_boundary_payload_schema(), value)
+            .ok()
+            .and_then(|parsed| zc_schema::typed::from_value(parsed).ok())?;
     Some(compact_discovery_metadata(&parsed))
 }
 
@@ -60,8 +59,7 @@ pub fn hydrate_tool_search_announcement(
     value: Option<&Value>,
 ) -> Option<RuntimeToolSearchAnnouncement> {
     let value = value?;
-    tool_search_announcement_schema()
-        .parse(value)
+    zc_schema::zod3::parse(&tool_search_announcement_schema(), value)
         .ok()
         .and_then(|parsed| zc_schema::typed::from_value(parsed).ok())
 }

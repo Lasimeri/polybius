@@ -1,1 +1,1 @@
-//! Port of `apps/zcode-cli/packages/adapters/src/model/official-coding-plan-gateway.ts` (38 lines). Not yet ported.
+//! Port of `apps/zcode-cli/packages/adapters/src/model/official-coding-plan-gateway.ts` (38 lines): not ported (docs/PORTING.md section 7, a vendor coding-plan endpoint rewrite); in its absence no request is rerouted and every request goes to the configured base URL.

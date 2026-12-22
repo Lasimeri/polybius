@@ -34,6 +34,7 @@ use crate::runtime::helpers::steering::{
 };
 use crate::runtime::internal_turn_methods::{
     CopiedSessionMessages, CopySessionMessagesForForkOptions, ForkWorkspaceFromCheckpointOptions,
+    ListWorkspaceCheckpointsOptions,
 };
 use crate::runtime::methods::events::{append_event, create_event};
 use crate::runtime::methods::message_persistence::{persist_message, persist_part};
@@ -154,8 +155,9 @@ pub fn copy_session_messages_for_fork(
 /// `listWorkspaceCheckpoints({ limit? } = {})`.
 pub fn list_workspace_checkpoints(
     runtime: &AgentRuntime,
-    limit: Option<i64>,
+    options: Option<ListWorkspaceCheckpointsOptions>,
 ) -> Result<Vec<WorkspaceCheckpointSummary>, RuntimeError> {
+    let limit = options.unwrap_or_default().limit;
     let (event_store, session_id) = {
         let internal = runtime.lock();
         (internal.event_store.clone(), internal.session_id.clone())
@@ -188,15 +190,19 @@ pub fn list_workspace_checkpoints(
             message_id: checkpoint.message_id.clone(),
             target_message_id: checkpoint.target_message_id.clone(),
             tool_message_id: checkpoint.tool_message_id.clone(),
-            preview: previews.get(&preview_key).cloned(),
+            preview: previews
+                .iter()
+                .find(|(id, _)| *id == preview_key)
+                .map(|(_, preview)| preview.clone()),
             scope: checkpoint.scope,
             snapshot_ref: checkpoint.snapshot_ref.clone(),
         });
     }
     summaries.reverse();
 
+    // `options.limit && options.limit > 0 ? summaries.slice(0, limit) : summaries`.
     Ok(match limit {
-        Some(limit) if limit > 0 => summaries.into_iter().take(limit as usize).collect(),
+        Some(limit) if limit > 0 => summaries.into_iter().take(limit).collect(),
         _ => summaries,
     })
 }
@@ -412,20 +418,21 @@ pub fn fork_workspace_from_checkpoint(
     })
 }
 
-/// `loadCheckpointMessagePreviews()`.
+/// `loadCheckpointMessagePreviews()`: the original's `Map` as its entries in insertion order
+/// (a `set` of a key already present replaces the value in place, as `Map.set` does).
 pub fn load_checkpoint_message_previews(
     runtime: &AgentRuntime,
-) -> Result<HashMap<MessageId, String>, RuntimeError> {
+) -> Result<Vec<(MessageId, String)>, RuntimeError> {
     let (session_store, session_id) = {
         let internal = runtime.lock();
         (internal.session_store.clone(), internal.session_id.clone())
     };
     let Some(session_store) = session_store else {
-        return Ok(HashMap::new());
+        return Ok(Vec::new());
     };
 
     let messages = session_store.messages(&session_id)?;
-    let mut previews = HashMap::new();
+    let mut previews: Vec<(MessageId, String)> = Vec::new();
     for message in &messages {
         let source = match &message.info {
             MessageInfo::Assistant(info) => messages
@@ -437,7 +444,11 @@ pub fn load_checkpoint_message_previews(
         if let Some(preview) = source.and_then(preview_text_from_message)
             && !preview.is_empty()
         {
-            previews.insert(message.info.id().clone(), preview);
+            let id = message.info.id().clone();
+            match previews.iter_mut().find(|(existing, _)| *existing == id) {
+                Some(entry) => entry.1 = preview,
+                None => previews.push((id, preview)),
+            }
         }
     }
 
