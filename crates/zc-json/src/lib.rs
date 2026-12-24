@@ -3,6 +3,7 @@
 //! Written for the ZCodium Rust port; the public contract is in docs/FOUNDATIONS.md.
 
 pub mod date;
+pub mod js_parse;
 pub mod maybe;
 pub mod merge;
 pub mod number;

@@ -11,7 +11,8 @@
 // Each case has ONE home under target/t23/probe-scratch/headless/, reused by every run.
 // Printed: one line. Run: ./x js lanes/t23/headless_probe.ts [case]
 //   (all cases: writes lanes/t23/headless_probe.out; one case: one.out in the scratch directory)
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 const ROOT = "/path/to/polybius-dev/ref/ZCodium-build";
 // The bundle (dist/zcode.cjs) stops under bun with "Failed to fetch builtin module"; the
@@ -43,6 +44,7 @@ let seen: string[] = [];
 let projectDir = "";
 // The homes are reused, so the file of the write cases has a new name in every run.
 const newFile = `new-${Date.now()}.txt`;
+let refused = false;
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -61,6 +63,24 @@ const server = Bun.serve({
       const plain = lastText.replaceAll(newFile, "new.txt").replaceAll(projectDir, "PROJECT");
       return text(`Tool said: ${plain.slice(0, 60).replace(/\s+/g, " ")}`);
     }
+    // A prompt of the expert workflow: `seen` gets its phase and node, and the phase that is asked
+    // for a graph answers with one of two nodes in a row.
+    const phase = /^You are running (?:the ZCode workflow phase|a ZCode workflow node inside phase): (\w+)\./.exec(lastText)?.[1];
+    // FAILTASK: the scheduled phase (its first node) gets one refusal that is not tried again.
+    if (phase && /GRAPHTASK|FAILTASK/.test(lastText)) {
+      const node = /^Node id: (\S+)$/m.exec(lastText)?.[1];
+      if (node && lastText.includes("FAILTASK") && !refused) {
+        refused = true;
+        seen.push(`expert-refused:${phase}:${node}`);
+        return new Response(JSON.stringify({ error: { message: "scripted refusal" } }), { status: 400, headers: { "content-type": "application/json" } });
+      }
+      seen.push(`expert:${phase}${node ? `:${node}` : ""}`);
+      if (!lastText.includes("Architecture graph contract:")) return text(`Artifact of ${phase}.`);
+      return text(JSON.stringify({ nodes: [
+        { id: "one", title: "First node", description: "the first unit", prompt: "Do the first." },
+        { id: "two", title: "Second node", description: "the second unit", dependsOn: ["one"] },
+      ], edges: [] }));
+    }
     // The start of the prompt as the model gets it: what a slash command became.
     if (lastText.includes("ECHO")) { seen.push("main"); return text(`Prompt: ${lastText.replaceAll(projectDir, "PROJECT").slice(0, 220).replace(/\s+/g, " ")}`); }
     if (all.includes("PLAIN")) { seen.push("main"); return text("Plain answer."); }
@@ -76,8 +96,12 @@ const server = Bun.serve({
 const base = `http://127.0.0.1:${server.port}/v1`;
 const LOG: string[] = [];
 let exits = "";
+// The recorded request headers that describe this machine: placeholders in their place.
+const noMachineFacts = (text: string) => text.replace(/"(x-client-language|x-client-timezone|x-os-category|x-os-version|x-platform)":"[^"]*"/gi,
+  (_, name: string) => `"${name}":"${name.toUpperCase().replaceAll("-", "_")}"`);
 const say = (line: string) => {
-  LOG.push(line.replaceAll(scratch, "SCRATCH").replaceAll(ROOT, "ORIGINAL").replaceAll(REPO, "REPO"));
+  LOG.push(line.replaceAll(scratch, "SCRATCH").replaceAll(ROOT, "ORIGINAL").replaceAll(REPO, "REPO").replace(/\/project-\d{13}/g, "/project")
+    .replace(/[\u007f-\uffff]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`));
 };
 
 const setup = (name: string) => {
@@ -114,6 +138,28 @@ const setup = (name: string) => {
   return { dir, home };
 };
 
+// A list of skills without those the original brings along, in its plugins and in its package of
+// bundled skills (nothing of them is copied).
+const OFFICIAL = /\/zcode-plugins-official\/|\/bundled-skills\//;
+const withoutOfficialSkills = (out: string) => {
+  if (out.startsWith("{")) {
+    const answer = JSON.parse(out) as { skills: { directory: string }[]; totalDiscovered: number };
+    const skills = answer.skills.filter((skill) => !OFFICIAL.test(skill.directory));
+    const totalDiscovered = answer.totalDiscovered - (answer.skills.length - skills.length);
+    return `${JSON.stringify({ ...answer, skills, totalDiscovered }, null, 2)}\n`;
+  }
+  // One skill is three lines: its name, its description, its path.
+  const [head = "", ...lines] = out.split("\n");
+  const kept: string[] = [];
+  let dropped = 0;
+  for (let at = 0; at < lines.length; at += 3) {
+    const skill = lines.slice(at, at + 3);
+    if (skill.length === 3 && OFFICIAL.test(skill[2]!)) dropped += 1;
+    else kept.push(...skill);
+  }
+  return [head.replace(/\d+/, (count) => String(Number(count) - dropped)), ...kept].join("\n");
+};
+
 const run = async (name: string, home: string, argv: string[], stdin?: string) => {
   seen = [];
   const env: Record<string, string> = {
@@ -137,8 +183,9 @@ const run = async (name: string, home: string, argv: string[], stdin?: string) =
   say(`CASE ${name}`);
   say(`  argv ${JSON.stringify(argv)}${stdin === undefined ? "" : ` stdin ${JSON.stringify(stdin)}`}`);
   say(`  exit ${code}`);
-  say(`  stdout ${JSON.stringify(out)}`);
-  say(`  stderr ${JSON.stringify(err)}`);
+  say(`  stdout ${JSON.stringify(noMachineFacts(name.startsWith("custom-skill") && name !== "custom-skilled" ? withoutOfficialSkills(out) : out))}`);
+  // A refused activity: bun dumps the error object there, of which its first line is recorded.
+  say(`  stderr ${JSON.stringify(name.startsWith("expert-fails") ? (/^AI_APICallError: .*$/m.exec(err)?.[0] ?? err) : err)}`);
   say(`  requests ${JSON.stringify(seen)}`);
   exits += code;
   return out;
@@ -196,8 +243,49 @@ if (only === "goal") {
     ["goal-show-json", "/goal", "--json"], ["goal-clear", "/goal clear"], ["goal-clear-again", "/goal clear"], ["goal-pause-none", "/goal pause"], ["goal-stream", "/goal", "--output-format", "stream-json"],
   ]) await run(name, home, ["-p", command, ...rest, "--resume", id]);
 }
+// Run 15: the custom commands (`headless_probe.ts custom`), a record of its own; the files are in
+// headless_custom_files.json, which the test reads too.
+if (only === "custom") {
+  const { dir, home } = setup("custom");
+  const given = JSON.parse(readFileSync(`${REPO}/lanes/t23/headless_custom_files.json`, "utf8")) as { files: Record<string, string>; locked: string };
+  const place = (path: string) => `${dir}/${path.replace("DATAROOT", DATA_ROOT).replace("PROJECTDIR", ".zcode")}`;
+  for (const [path, content] of Object.entries(given.files)) {
+    const full = place(path);
+    mkdirSync(dirname(full), { recursive: true });
+    if (existsSync(full)) chmodSync(full, 0o644);
+    writeFileSync(full, content);
+  }
+  chmodSync(place(given.locked), 0);
+  for (const [name, command, ...rest] of [
+    ["custom-greet", "/greet Ann  and Bob"], ["custom-case", " /GREET Ann"], ["custom-bare", "/greet"], ["custom-json", "/greet Ann", "--json"], ["custom-plain", "/plain with words"],
+    ["custom-nested", "/deep:er one two"], ["custom-shell", "/shell"], ["custom-skilled", "/skilled x"], ["custom-user", "/mine too"], ["custom-attachment", "/greet Ann", "--attach", "note.txt"],
+    ["custom-unknown", "/nothing ECHO here"], ["custom-unknown-json", "/nothing", "--json"], ["custom-unknown-stream", "/nothing", "--output-format", "stream-json"], ["custom-reserved", "/compress ECHO"], ["custom-reserved-json", "/compress ECHO", "--json"],["custom-locked", "/locked"], ["custom-slash", "/"],
+    ["custom-path", "/usr/bin ECHO is a path"],
+    ["custom-help", "/help"], ["custom-help-one", "/help greet"], ["custom-help-none", "/help nothing"], ["custom-skill", "/skill"], ["custom-skill-json", "/skill", "--json"],
+  ]) await run(name!, home, ["-p", command!, ...rest]);
+}
+// Run 15: `/expert` (`headless_probe.ts expert`), a record of its own. RUN stands for the id of the
+// run that the case `from` answered. The homes are reused and the storage of an earlier run cannot
+// be deleted, so each recording takes a project directory of its own (the runs are listed by it).
+if (only === "expert") {
+  const { home } = setup("expert");
+  projectDir = `${projectDir}-${Date.now()}`;
+  mkdirSync(`${projectDir}/.git`, { recursive: true });
+  const ids: Record<string, string> = {};
+  for (const [name, from, command, ...rest] of [
+    ["expert-none", "", "/expert"], ["expert-status-unknown", "", "/expert status run_none"], ["expert-resume-none", "", "/expert resume"], ["expert-stop-none", "", "/expert stop"],
+    ["expert-run", "", "/expert GRAPHTASK please"], ["expert-status", "", "/expert"], ["expert-status-id", "expert-run", "/expert status RUN"], ["expert-resume-done", "expert-run", "/expert resume RUN"], ["expert-stop-done", "expert-run", "/expert stop RUN"],
+    ["expert-plain", "", "/expert PLAIN task"], ["expert-echo", "", "/expert ECHO task"], ["expert-fails", "", "/expert FAILTASK first"], ["expert-status-failed", "expert-fails", "/expert status RUN"], ["expert-resume", "expert-fails", "/expert resume RUN"], ["expert-status-resumed", "expert-fails", "/expert status RUN"],
+    ["expert-fails-again", "", "/expert FAILTASK second"], ["expert-stop", "expert-fails-again", "/expert cancel RUN"], ["expert-status-stopped", "expert-fails-again", "/expert status RUN"], ["expert-resume-stopped", "expert-fails-again", "/expert resume RUN"],
+    ["expert-json", "", "/expert GRAPHTASK again", "--json"], ["expert-build-mode", "", "/expert GRAPHTASK third", "--mode", "build"], ["expert-stream", "", "/expert status", "--output-format", "stream-json"],
+  ]) {
+    if (command!.includes("FAILTASK")) refused = false;
+    const out = await run(name!, home, ["-p", command!.replace("RUN", ids[from!] ?? ""), ...rest]);
+    ids[name!] = /\b(?:expert|run|workflow)_[A-Za-z0-9_-]{6,}/.exec(out)?.[0] ?? "";
+  }
+}
 server.stop(true);
-const record = only === "goal" ? `${REPO}/lanes/t23/headless_goal_probe.out` : only ? `${scratch}/one.out` : `${REPO}/lanes/t23/headless_probe.out`;
+const record = only === "expert" ? `${REPO}/lanes/t23/headless_expert_probe.out` : only === "custom" ? `${REPO}/lanes/t23/headless_custom_probe.out` : only === "goal" ? `${REPO}/lanes/t23/headless_goal_probe.out` : only ? `${scratch}/one.out` : `${REPO}/lanes/t23/headless_probe.out`;
 writeFileSync(record, LOG.join("\n") + "\n");
 console.log(`${exits.length} runs, exit statuses ${exits}, record ${record}`);
 process.exit(0);

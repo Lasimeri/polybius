@@ -21,7 +21,7 @@ use zc_contracts::interfaces::permission_port::PermissionBrokerResult;
 use zc_contracts::interfaces::shared::JsRecord;
 use zc_contracts::tools::ask_user_question::{AskUserQuestionAnnotation, AskUserQuestionInput};
 
-use crate::app_model::{ApprovalPrompt, QuestionPromptState};
+use crate::app_model::{ApprovalAnswer, ApprovalPrompt, QuestionPromptState};
 use crate::app_selection_keyboard::{TuiKeyEvent, clamp_index, printable_key};
 
 /// The state of a new question panel: the first question, its first option highlighted.
@@ -41,35 +41,41 @@ pub fn create_question_prompt_state(input: AskUserQuestionInput) -> QuestionProm
 }
 
 /// A key while the first prompt of `approval_queue` shows its questions. An answered or
-/// declined request leaves the queue; `set_status` receives the status texts.
+/// declined request leaves the queue; `set_status` receives the status texts; the waiting requester
+/// gets its answer after both.
 pub fn handle_question_key(
     key: &TuiKeyEvent,
     approval_queue: &mut Vec<ApprovalPrompt>,
     set_status: &mut dyn FnMut(String),
     now_ms: i64,
 ) {
-    let Some(state) = approval_queue
-        .first()
-        .and_then(|approval| approval.question_state.clone())
-    else {
-        return;
-    };
-    if state.reviewing {
-        handle_question_review_key(key, approval_queue, &state, set_status, now_ms);
-        return;
+    if let Some(answer) = answer_question_key(key, approval_queue, set_status, now_ms) {
+        answer.deliver();
     }
-    let Some(question) = state.input.questions.get(state.current_question_index) else {
-        return;
-    };
+}
+
+/// [`handle_question_key`] for a caller with setters of its own to call: the answer of a request
+/// that is done is handed back, to be delivered after them.
+pub fn answer_question_key(
+    key: &TuiKeyEvent,
+    approval_queue: &mut Vec<ApprovalPrompt>,
+    set_status: &mut dyn FnMut(String),
+    now_ms: i64,
+) -> Option<ApprovalAnswer> {
+    let state = approval_queue.first()?.question_state.clone()?;
+    if state.reviewing {
+        return handle_question_review_key(key, approval_queue, &state, set_status, now_ms);
+    }
+    let question = state.input.questions.get(state.current_question_index)?;
     let other_index = question.options.len();
     let multi_select = question.multi_select;
     if state.editing_other {
         handle_other_answer_key(key, approval_queue, &state, set_status);
-        return;
+        return None;
     }
     let lower = printable_key(key).map(|character| character.to_lowercase());
     match key.name.as_str() {
-        "escape" => deny_question(approval_queue, set_status, now_ms),
+        "escape" => return Some(deny_question(approval_queue, set_status, now_ms)),
         "up" => update(approval_queue, |draft| {
             draft.selected_option_index =
                 clamp_index(draft.selected_option_index as i64 - 1, other_index + 1);
@@ -113,6 +119,7 @@ pub fn handle_question_key(
         "return" => submit_question_answer(approval_queue, &state, set_status),
         _ => {}
     }
+    None
 }
 
 /// `/^[1-9]$/`.
@@ -136,7 +143,7 @@ fn handle_question_review_key(
     state: &QuestionPromptState,
     set_status: &mut dyn FnMut(String),
     now_ms: i64,
-) {
+) -> Option<ApprovalAnswer> {
     match key.name.as_str() {
         "return" => {
             let approval = approval_queue.remove(0);
@@ -153,7 +160,7 @@ fn handle_question_review_key(
                 "questions".to_string(),
                 serde_json::to_value(&state.input.questions).unwrap_or(Value::Null),
             );
-            approval.resolve.resolve(PermissionBrokerResult {
+            let result = PermissionBrokerResult {
                 decision: PermissionDecision::Modify,
                 reason: Some("Answered in TUI".to_string()),
                 preserve_reason_formatting: None,
@@ -163,13 +170,14 @@ fn handle_question_review_key(
                 session_permission_updates: None,
                 input_adjustments: None,
                 resolved_at: Some(now_ms),
-            });
+            };
             set_status(format!(
                 "Answered {} clarification questions.",
                 state.answers.len()
             ));
+            return Some(ApprovalAnswer::new(approval, result));
         }
-        "escape" => deny_question(approval_queue, set_status, now_ms),
+        "escape" => return Some(deny_question(approval_queue, set_status, now_ms)),
         "tab" | "pageup" => {
             let last = key.name == "pageup";
             update(approval_queue, |draft| {
@@ -184,6 +192,7 @@ fn handle_question_review_key(
         }
         _ => {}
     }
+    None
 }
 
 fn handle_other_answer_key(
@@ -358,9 +367,9 @@ fn deny_question(
     approval_queue: &mut Vec<ApprovalPrompt>,
     set_status: &mut dyn FnMut(String),
     now_ms: i64,
-) {
+) -> ApprovalAnswer {
     let approval = approval_queue.remove(0);
-    approval.resolve.resolve(PermissionBrokerResult {
+    let result = PermissionBrokerResult {
         decision: PermissionDecision::Deny,
         reason: Some("Denied in TUI".to_string()),
         preserve_reason_formatting: None,
@@ -370,8 +379,9 @@ fn deny_question(
         session_permission_updates: None,
         input_adjustments: None,
         resolved_at: Some(now_ms),
-    });
+    };
     set_status("Clarification declined.".to_string());
+    ApprovalAnswer::new(approval, result)
 }
 
 /// Toggles the highlighted label of a multiple-choice question ("Other" for the last row).
@@ -545,7 +555,11 @@ mod tests {
             if queue.is_empty() {
                 break;
             }
-            handle_question_key(key, &mut queue, &mut |status| statuses.push(status), 5);
+            let mut set_status = |status| {
+                assert!(!deferred.is_resolved(), "the answer comes after the status");
+                statuses.push(status);
+            };
+            handle_question_key(key, &mut queue, &mut set_status, 5);
         }
         let answer = if queue.is_empty() {
             let mut value =

@@ -7,14 +7,17 @@
 // of the record). SCRATCH stands for the directory that holds the plugin roots; the plugin root is
 // SCRATCH/<case>. Lists that depend on the order of a directory are sorted by name.
 // Run: ./x js lanes/t23/plugin_parts_probe.ts  (writes lanes/t23/plugin_parts_probe.out)
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 const SRC = "/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/adapters/src/plugins";
 const { listPluginHookSources, listPluginHookEventNames } = await import(`${SRC}/hook-sources.ts`);
 const { parsePluginUiSurfaces } = await import(`${SRC}/ui-surfaces.ts`);
 const { loadPluginMcpServerDefinitions, resolvePluginMcpServers } = await import(`${SRC}/mcp.ts`);
 const { enumeratePluginComponents } = await import(`${SRC}/plugin-components.ts`);
-const SCRATCH = "/path/to/polybius-dev/target/t23/probe-scratch/plugin-parts";
+// The probe deletes nothing: raise RUN to record again.
+const RUN = 1;
+const SCRATCH = `/path/to/polybius-dev/target/t23/probe-scratch/plugin-parts-${RUN}`;
+if (existsSync(SCRATCH)) throw new Error(`${SCRATCH} exists: raise RUN`);
 type Json = any;
 const LOG: string[] = [];
 const say = (value: unknown) => LOG.push(JSON.stringify(value).replaceAll(SCRATCH, "SCRATCH"));
@@ -140,7 +143,6 @@ const cases: Record<string, { files?: Record<string, string>; dirs?: string[]; l
 const sorted = (groups: Json) => groups.map((group: Json) => ({ ...group, items: [...group.items].sort((a: Json, b: Json) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) }));
 for (const [name, spec] of Object.entries(cases)) {
   const root = join(SCRATCH, name);
-  if (existsSync(root)) rmSync(root, { recursive: true });
   mkdirSync(root, { recursive: true });
   for (const [path, text] of Object.entries(spec.files ?? {})) { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); }
   for (const path of spec.dirs ?? []) mkdirSync(join(root, path), { recursive: true });

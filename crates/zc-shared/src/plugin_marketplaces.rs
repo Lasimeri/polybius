@@ -1,8 +1,14 @@
 //! Port of `packages/shared/src/plugin-marketplaces.ts`: the default plugin marketplaces.
+//!
+//! Deviation (the owner bans every connection to the original's vendor): the original's list
+//! also holds the vendor's own marketplace, [`ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID`] with a
+//! manifest address on the vendor's CDN, and `resolveDefaultPluginMarketplaces` keeps it while
+//! the official marketplace switch is on. Here neither list ever holds it, whatever the switch
+//! says, so nothing seeds, stores or refreshes that address. The id keeps its meaning for the
+//! local built-in plugins. `lanes/t23/plugin_marketplaces_probe.ts` records the original with
+//! the switch off and on; `tests/vendor_hosts.rs` tests both states here.
 
 use serde::{Deserialize, Serialize};
-
-use crate::official_platform_policy::{OfficialServiceKey, is_official_service_enabled};
 
 /// A marketplace seeded by default.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,49 +64,26 @@ pub const DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS: [&str; 11] = [
     "visualize@zcode-plugins-official",
 ];
 
-/// The official marketplace sources. Whether one joins the default set is decided by the
-/// marketplace switch (see [`resolve_default_plugin_marketplaces`]); while off it is not seeded,
-/// keeping the audited build disconnected by default.
+/// The marketplace sources built in to this program (without the vendor's, see the file
+/// comment).
 pub fn default_plugin_marketplaces() -> Vec<DefaultPluginMarketplace> {
-    vec![
-        // The single official ZCode marketplace: the local seed shard and the CDN shard are
-        // merged in the agent storage. The name of the CDN manifest must equal this canonical
-        // id.
-        DefaultPluginMarketplace {
-            id: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID.to_owned(),
-            source: "https://cdn-zcode.z.ai/zcode/official-plugin/marketplace.json".to_owned(),
-            name: ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID.to_owned(),
-            description:
-                "Official ZCode plugins marketplace: built-in and community plugins for ZCode."
-                    .to_owned(),
-            plugin_count: 0,
-            last_updated: None,
-        },
-        DefaultPluginMarketplace {
-            id: CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID.to_owned(),
-            source: "anthropics/claude-plugins-official".to_owned(),
-            name: CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID.to_owned(),
-            description: "Directory of popular Claude Code extensions including development tools, productivity plugins, and MCP integrations".to_owned(),
-            // Only the official catalog source is built in, no remote manifest snapshot is
-            // packaged; the count is unknown before the first refresh.
-            plugin_count: 0,
-            last_updated: None,
-        },
-    ]
+    vec![DefaultPluginMarketplace {
+        id: CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID.to_owned(),
+        source: "anthropics/claude-plugins-official".to_owned(),
+        name: CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID.to_owned(),
+        description: "Directory of popular Claude Code extensions including development tools, productivity plugins, and MCP integrations".to_owned(),
+        // Only the official catalog source is built in, no remote manifest snapshot is
+        // packaged; the count is unknown before the first refresh.
+        plugin_count: 0,
+        last_updated: None,
+    }]
 }
 
-/// The default marketplaces filtered by the official service switches: official sources only
-/// join while the marketplace switch is on; local built-in plugins and personal sources are not
-/// affected. The agent process gets the switches from the desktop's environment projection or
-/// the CLI's manual `ZCODIUM_ENABLE_OFFICIAL_*`.
+/// The marketplaces to seed. The original drops the vendor's entry here while the official
+/// marketplace switch is off; that entry does not exist in this program, so the switch has
+/// nothing left to decide.
 pub fn resolve_default_plugin_marketplaces() -> Vec<DefaultPluginMarketplace> {
     default_plugin_marketplaces()
-        .into_iter()
-        .filter(|marketplace| {
-            marketplace.id != ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID
-                || is_official_service_enabled(OfficialServiceKey::Marketplace)
-        })
-        .collect()
 }
 
 /// The "public" section of the store has one ZCode official marketplace id; built-in and CDN
@@ -116,17 +99,38 @@ pub fn is_public_store_marketplace_id(id: &str) -> bool {
 mod tests {
     use super::*;
 
+    /// `lanes/t23/plugin_marketplaces_probe.out`, the line of the switch off; that no list holds
+    /// the vendor's entry with the switch on is tested in `tests/vendor_hosts.rs`.
     #[test]
-    fn official_marketplace_needs_the_switch() {
-        // The process switches are off by default in tests.
-        let ids: Vec<String> = resolve_default_plugin_marketplaces()
-            .into_iter()
-            .map(|marketplace| marketplace.id)
-            .collect();
-        assert!(ids.contains(&CLAUDE_OFFICIAL_PLUGIN_MARKETPLACE_ID.to_owned()));
-        assert_eq!(default_plugin_marketplaces().len(), 2);
-        assert!(is_public_store_marketplace_id("zcode-plugins-official"));
-        assert!(!is_public_store_marketplace_id("claude-plugins-official"));
-        assert!(DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS.contains(&"visualize@zcode-plugins-official"));
+    fn the_resolved_list_and_the_ids_equal_the_original_with_the_switch_off() {
+        assert_eq!(
+            serde_json::to_string(&resolve_default_plugin_marketplaces()).expect("json"),
+            r#"[{"id":"claude-plugins-official","source":"anthropics/claude-plugins-official","name":"claude-plugins-official","description":"Directory of popular Claude Code extensions including development tools, productivity plugins, and MCP integrations","pluginCount":0}]"#
+        );
+        for (id, public) in [
+            ("zcode-plugins-official", true),
+            ("claude-plugins-official", false),
+            ("", false),
+            ("mine", false),
+        ] {
+            assert_eq!(is_public_store_marketplace_id(id), public, "{id}");
+        }
+        assert_eq!(
+            DEFAULT_ENABLED_OFFICIAL_PLUGIN_IDS
+                .map(|id| id.trim_end_matches("@zcode-plugins-official")),
+            [
+                "browser-use",
+                "image-search",
+                "documents",
+                "pdf",
+                "presentations",
+                "spreadsheets",
+                "node-repl-host",
+                "skill-creator",
+                "plugin-creator",
+                "zcode-guide",
+                "visualize",
+            ]
+        );
     }
 }

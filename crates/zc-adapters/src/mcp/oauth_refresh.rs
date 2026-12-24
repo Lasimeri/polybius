@@ -32,6 +32,8 @@ use zc_libs::fsx::{FileLock, FileLockOptions, FsxError};
 use zc_net::fetch::{FetchBody, FetchRequest};
 use zc_net::url::{Url, form_urlencode};
 use zc_rt::CancelToken;
+use zc_schema::object::object;
+use zc_schema::schema::{Schema, string};
 
 use super::oauth_credentials::{
     CanonicalInvalidationScope, CredentialPairSnapshot, McpOAuthCredentialStore,
@@ -660,6 +662,15 @@ pub(crate) fn base64_encode(bytes: &[u8]) -> String {
     out
 }
 
+/// `OAuthErrorResponseSchema` of the SDK (@modelcontextprotocol/core 2.0.0).
+fn oauth_error_response_schema() -> Schema {
+    object([
+        ("error", string()),
+        ("error_description", string().optional()),
+        ("error_uri", string().optional()),
+    ])
+}
+
 /// Posts a token request with the client authentication of the SDK and parses the tokens.
 pub(crate) fn token_request(
     fetch: &FetchLike,
@@ -701,24 +712,23 @@ pub(crate) fn token_request(
     let ok = response.ok();
     let text = response.text().map_err(net_error)?;
     if !ok {
-        return Err(match serde_json::from_str::<Value>(&text) {
-            Ok(body) if body.get("error").and_then(Value::as_str).is_some() => {
-                let code = body["error"].as_str().unwrap_or_default().to_string();
-                let message = body
-                    .get("error_description")
-                    .and_then(Value::as_str)
-                    .unwrap_or(&code)
-                    .to_string();
+        let body = zc_json::js_parse::js_json_parse(&text)
+            .map_err(|error| format!("SyntaxError: {error}"))
+            .and_then(|body| {
+                let parsed = oauth_error_response_schema().parse(&body);
+                parsed.map_err(|error| error.message())
+            });
+        return Err(match body {
+            Ok(body) => {
+                let member = |name: &str| body.get(name).and_then(Value::as_str);
+                let code = member("error").unwrap_or_default().to_string();
+                let message = member("error_description").unwrap_or(&code).to_string();
                 McpOAuthError::OAuth { code, message }
             }
-            Ok(_) => McpOAuthError::OAuth {
-                code: "server_error".into(),
-                message: format!("HTTP {status}: Invalid OAuth error response. Raw body: {text}"),
-            },
             Err(error) => McpOAuthError::OAuth {
                 code: "server_error".into(),
                 message: format!(
-                    "HTTP {status}: Invalid OAuth error response: SyntaxError: {error}. Raw body: {text}"
+                    "HTTP {status}: Invalid OAuth error response: {error}. Raw body: {text}"
                 ),
             },
         });
@@ -1077,16 +1087,34 @@ mod tests {
                 row("refresh", name)
             );
         }
-        server.clear();
-        server.reply("POST /as/token", 502, "<html>bad</html>");
-        let e =
-            refresh(serde_json::json!({"client_id": "cid"}), Some(meta), None).expect_err("502");
-        assert!(matches!(&e, McpOAuthError::OAuth { code, .. } if code == "server_error"));
+        // The body of a refused request: `parseErrorResponse` of @modelcontextprotocol/client 2.0.0
+        // under node v26.15.0 (24.14.0 is not measured). Eight bodies parse and are no OAuth error:
+        // their text is the schema's.
+        let (mut wrong, mut asked) = (Vec::new(), 0);
+        for line in include_str!("../../../../lanes/t23/engine_errors_oauth_probe.out").lines() {
+            let recorded: Value = serde_json::from_str(line).expect("a JSON row");
+            let text = |key: &str| recorded[key].as_str().expect("a text").to_string();
+            asked += 1;
+            let status = recorded["status"].as_u64().expect("a status") as u16;
+            server.clear();
+            server.reply("POST /as/token", status, &text("input"));
+            let client = serde_json::json!({"client_id": "cid"});
+            let e = refresh(client, Some(meta.clone()), None).expect_err("refused");
+            let McpOAuthError::OAuth { code, message } = e else {
+                panic!("{:?}: an OAuth error", text("input"));
+            };
+            if (&code, &message) != (&text("code"), &text("message")) {
+                wrong.push(format!("{:?}: {code}, {message:?}", text("input")));
+            }
+        }
+        assert_eq!(asked, 23);
+        let shown = wrong.iter().take(5).cloned().collect::<Vec<_>>();
         assert!(
-            e.message()
-                .starts_with("HTTP 502: Invalid OAuth error response: ")
+            wrong.is_empty(),
+            "{} of 23 wrong:\n{}",
+            wrong.len(),
+            shown.join("\n")
         );
-        assert!(e.message().ends_with(". Raw body: <html>bad</html>"));
     }
 
     #[test]

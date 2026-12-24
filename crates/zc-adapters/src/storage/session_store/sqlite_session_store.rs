@@ -894,6 +894,10 @@ impl SqliteSessionStore {
 }
 
 impl SessionStorePort for SqliteSessionStore {
+    fn local_setting_store(self: Arc<Self>) -> Option<Arc<dyn LocalSettingStorePort>> {
+        Some(self)
+    }
+
     fn as_usage_store(&self) -> Option<&dyn UsageStorePort> {
         Some(self)
     }

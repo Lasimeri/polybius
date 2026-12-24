@@ -1801,3 +1801,13 @@ id	class	flags	crate	lines	scc	scc_size	layer	wave	lane	status	ts_path	rust_path
 1799	PORT		zc-core	118	1202	1	35			todo	apps/zcode-cli/packages/core/src/runtime/helpers/tool-result-media-persistence.ts	crates/zc-core/src/runtime/helpers/tool_result_media_persistence.rs
 1800	PORT		zc-core	60	1204	1	35			todo	apps/zcode-cli/packages/core/src/runtime/methods/turn-nested-model-usage.ts	crates/zc-core/src/runtime/methods/turn_nested_model_usage.rs
 1801	PORT		zc-core	82	1205	1	35			todo	apps/zcode-cli/packages/core/src/runtime/methods/turn-tool-usage.ts	crates/zc-core/src/runtime/methods/turn_tool_usage.rs
+1802	PORT		zc-node-repl-host	248	1668	1	81			todo	apps/zcode-cli/packages/node-repl-host/src/browser-bridge.ts	crates/zc-node-repl-host/src/browser_bridge.rs
+1803	PORT		zc-node-repl-host	204	1669	1	81			todo	apps/zcode-cli/packages/node-repl-host/src/cua-bridge.ts	crates/zc-node-repl-host/src/cua_bridge.rs
+1804	PORT		zc-node-repl-host	181	1670	1	81			todo	apps/zcode-cli/packages/node-repl-host/src/cua-broker.ts	crates/zc-node-repl-host/src/cua_broker.rs
+1805	PORT		zc-node-repl-host	100	1671	1	81			todo	apps/zcode-cli/packages/node-repl-host/src/process-lifecycle.ts	crates/zc-node-repl-host/src/process_lifecycle.rs
+1806	PORT		zc-node-repl-host	183	1672	1	81			todo	apps/zcode-cli/packages/node-repl-host/src/result.ts	crates/zc-node-repl-host/src/result.rs
+1807	PORT		zc-node-repl-host	20	1673	1	81			todo	apps/zcode-cli/packages/node-repl-host/src/runtime-bridge.ts	crates/zc-node-repl-host/src/runtime_bridge.rs
+1808	PORT		zc-node-repl-host	395	1674	1	81			todo	apps/zcode-cli/packages/node-repl-host/src/server.ts	crates/zc-node-repl-host/src/server.rs
+1809	PORT		zc-node-repl-host	57	1675	1	81			todo	apps/zcode-cli/packages/node-repl-host/src/tool-contract.ts	crates/zc-node-repl-host/src/tool_contract.rs
+1810	PORT		zc-cua	3	1676	1	0			todo	packages/zcode-cua/host-display-contract.js	crates/zc-cua/src/host_display_contract.rs
+1811	PORT		zc-cua	14	1677	1	0			todo	packages/zcode-cua/index.js	crates/zc-cua/src/index.rs

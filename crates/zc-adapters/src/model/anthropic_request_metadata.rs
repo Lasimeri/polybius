@@ -1,17 +1,20 @@
 //! Port of `apps/zcode-cli/packages/adapters/src/model/anthropic-request-metadata.ts` (88
 //! lines): the Anthropic `metadata.user_id` of a request and its redaction in records.
 //!
-//! The device id comes from `device::cli_device_mid::ensure_cli_device_mid` with the request's
-//! environment. `redactAnthropicRequestMetadata` returns the value unchanged when nothing is
-//! redacted (the TypeScript returns the same object).
-
-use std::collections::HashMap;
+//! RECORDED DEVIATION: a model request carries nothing that identifies this program or lets a
+//! session be followed. The original sends `metadata.user_id` with every request to a provider of
+//! the kind `anthropic`: a persistent device id, which it creates in a file of the data root, and
+//! the session id. This program sends no such member and creates no device id. The text of the
+//! member is still built as in the original for whoever has the ids, and a `metadata` that the
+//! user's own provider configuration declares is still redacted in the records.
+//!
+//! `redactAnthropicRequestMetadata` returns the value unchanged when nothing is redacted (the
+//! TypeScript returns the same object).
 
 use serde_json::{Map, Value, json};
 
 use super::model_execution::EnvRecord;
 use super::runner_status::normalize_model_session_id_for_attribution;
-use crate::device::cli_device_mid::{EnsureCliDeviceMidOptions, ensure_cli_device_mid};
 
 const REDACTED_METADATA_USER_ID: &str = "[REDACTED]";
 
@@ -30,27 +33,13 @@ pub fn create_anthropic_request_metadata_user_id(
     zc_json::stringify::to_string(&Value::Object(record))
 }
 
-/// `resolveAnthropicRequestMetadataUserId`: only for the anthropic kind.
+/// `resolveAnthropicRequestMetadataUserId`: none for every kind (see the file header).
 pub fn resolve_anthropic_request_metadata_user_id(
-    env: &EnvRecord,
-    provider_kind: Option<&str>,
-    session_id: Option<&str>,
+    _env: &EnvRecord,
+    _provider_kind: Option<&str>,
+    _session_id: Option<&str>,
 ) -> Option<String> {
-    if provider_kind != Some("anthropic") {
-        return None;
-    }
-    let device_mid = ensure_cli_device_mid(&EnsureCliDeviceMidOptions {
-        env: Some(
-            env.iter()
-                .map(|(k, v)| (k.clone(), v.clone()))
-                .collect::<HashMap<_, _>>(),
-        ),
-        ..EnsureCliDeviceMidOptions::default()
-    });
-    Some(create_anthropic_request_metadata_user_id(
-        &device_mid,
-        session_id,
-    ))
+    None
 }
 
 /// `redactAnthropicRequestMetadata`.
@@ -110,5 +99,19 @@ mod tests {
             redact_anthropic_request_metadata(&body),
             json!({"metadata": {"user_id": "[REDACTED]"}, "model": "m"})
         );
+    }
+
+    #[test]
+    fn no_request_gets_a_user_id_and_no_device_id_is_created() {
+        let root = crate::plugins::helpers::probe::scratch("anthropic-metadata");
+        let path = root.display().to_string();
+        let env: EnvRecord = ["ZCODE_DATA_BASE_DIR", "HOME"]
+            .map(|name| (name.to_string(), path.clone()))
+            .into();
+        for kind in [Some("anthropic"), Some("openai-compatible"), None] {
+            let user_id = resolve_anthropic_request_metadata_user_id(&env, kind, Some("sess_abc"));
+            assert_eq!(user_id, None, "{kind:?}");
+        }
+        assert_eq!(std::fs::read_dir(&root).expect("the data root").count(), 0);
     }
 }

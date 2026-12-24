@@ -16,11 +16,10 @@
 //!   [`ZCodeVisibleSessionTitleInput`]. The returned `Map<string, number>` is a `Vec` of
 //!   (assistant message id, iteration) pairs in insertion order.
 //! - `String.prototype.slice(0, 80)` counts UTF-16 units (`zc_json::utf16`).
-//! - The tie break of messages created at the same millisecond compares message ids by code
-//!   point instead of `localeCompare` (ids are ASCII).
 
 use serde::Serialize;
 use serde_json::Value;
+use zc_libs::locale_compare::{CompareOptions, locale_compare};
 
 use crate::conversation_message_projection_policy::{
     ConversationMessageProjectionPolicy, ConversationProjectionMessage,
@@ -383,7 +382,8 @@ fn compare_zcode_messages_by_created_time(left: &Value, right: &Value) -> std::c
             std::cmp::Ordering::Greater
         };
     }
-    message_id(left).cmp(message_id(right))
+    let options = CompareOptions::default();
+    locale_compare(message_id(left), message_id(right), options)
 }
 
 fn is_visible_real_goal_user_message(message: &Value, target_created_at: f64) -> bool {
@@ -446,6 +446,20 @@ pub fn resolve_zcode_visible_session_title(input: ZCodeVisibleSessionTitleInput<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plugin_store_ordering::node_rows;
+
+    /// A message id holds the id of its session, which a client can hand in: every character.
+    #[test]
+    fn messages_of_one_time_stand_in_the_order_of_node() {
+        let message =
+            |id: &str| serde_json::json!({"info": {"messageId": id, "time": {"created": 1}}});
+        let asked = node_rows::judge(
+            node_rows::DEFAULT,
+            |_| true,
+            |left, right| compare_zcode_messages_by_created_time(&message(left), &message(right)),
+        );
+        assert_eq!(asked, 2103);
+    }
 
     #[test]
     fn reminder_texts_are_recognised() {

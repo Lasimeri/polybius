@@ -11,6 +11,7 @@
 //! registered (off by default, `includeNodeRepl`) and its handler fails every call with a
 //! `configuration_error` that names the missing session; descriptions, schemas, permission,
 //! budget and model content are those of the original.
+//! `is_browser_surface_side_effect` here counts `evaluate`; the host's copy (`browser_bridge.rs`) does not.
 
 use std::sync::Arc;
 

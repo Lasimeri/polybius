@@ -4,17 +4,21 @@
 //! The React component becomes its content: [`approval_panel`] returns the title, the border
 //! colour, the box height (border and one cell of padding all round: four rows, plus the rows)
 //! and the rows, each with its colour and the screen rows it takes when word-wrapped to the
-//! content width; the screen paints them. A prompt with a question state (AskUserQuestion) is
+//! content width; [`approval_panel_node`] is its element tree. A prompt with a question state (AskUserQuestion) is
 //! drawn by the question panel (`app_question_panel::question_panel`) instead: the TypeScript
 //! component returns that panel, here the caller picks it, as the two views differ in shape.
+
+use zc_term::node::Node;
 
 use crate::app_approval::{
     ApprovalPermissionScopeKind, approval_decision_label, approval_permission_scopes,
     approval_request_description, decisions_for_approval, is_official_cua_project_approval,
     preview_permission_input,
 };
+use crate::app_components::{cells, panel_node, text_node};
 use crate::app_model::ApprovalPrompt;
 use crate::app_terminal_width::{truncate_display, word_wrapped_line_count};
+use crate::theme::PaletteColor;
 
 /// Rows of the box around the content: the border and one cell of padding, above and below.
 pub const APPROVAL_PANEL_CHROME_ROWS: usize = 4;
@@ -33,6 +37,18 @@ pub enum ApprovalRowTone {
     Accent,
     /// `palette.text` (the other decisions).
     Text,
+}
+
+impl ApprovalRowTone {
+    /// The key of the palette.
+    pub fn color(self) -> PaletteColor {
+        match self {
+            ApprovalRowTone::Warning => PaletteColor::Warning,
+            ApprovalRowTone::Muted => PaletteColor::Muted,
+            ApprovalRowTone::Accent => PaletteColor::Accent,
+            ApprovalRowTone::Text => PaletteColor::Text,
+        }
+    }
 }
 
 /// One row of the panel (`ApprovalTextRow`).
@@ -74,6 +90,19 @@ pub fn approval_panel(approval: &ApprovalPrompt, content_width: Option<f64>) -> 
         height: panel_height,
         rows,
     }
+}
+
+/// The element tree of the panel, with the free row under it.
+pub fn approval_panel_node(view: &ApprovalPanelView) -> Node {
+    let rows = view.rows.iter();
+    let rows = rows.map(|row| text_node(&row.text, row.fg.color()).h(cells(row.height)));
+    panel_node(
+        &view.title,
+        view.border.color(),
+        view.height,
+        1,
+        rows.collect(),
+    )
 }
 
 fn approval_rows(approval: &ApprovalPrompt, content_width: usize) -> Vec<ApprovalTextRow> {
@@ -167,7 +196,8 @@ fn normalize_approval_content_width(content_width: Option<f64>) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_model::ApprovalDecision;
+    use crate::app_components::tests::{panel_frames, unequal_panel_rows};
+    use crate::app_model::{APPROVAL_DECISIONS, ApprovalDecision};
     use serde_json::{Value, json};
     use zc_contracts::interfaces::permission_port::{
         PermissionApprovalMode, PermissionBrokerRequest, PermissionRuleBehavior,
@@ -240,6 +270,32 @@ mod tests {
             "border": tone(panel.border),
             "rows": panel.rows.iter().map(|row| json!([row.key, tone(row.fg), row.height, row.text])).collect::<Vec<_>>(),
         })
+    }
+
+    /// The `approval` panels of lanes/t18/panel_frames_probe.out, every row.
+    #[test]
+    fn the_panel_is_drawn_as_recorded() {
+        let frames = panel_frames("panel", "approval");
+        assert_eq!(frames.len(), 9);
+        for frame in &frames {
+            let given = &frame["props"]["approval"];
+            let request: PermissionBrokerRequest =
+                serde_json::from_value(given["request"].clone()).unwrap();
+            let selected = APPROVAL_DECISIONS
+                .into_iter()
+                .find(|one| given["selectedDecision"] == one.as_str())
+                .unwrap();
+            let approval = ApprovalPrompt {
+                question_state: None,
+                plan_review: None,
+                request,
+                resolve: zc_rt::deferred().0,
+                selected_decision: selected,
+            };
+            let view = approval_panel(&approval, frame["contentWidth"].as_f64());
+            let unequal = unequal_panel_rows(approval_panel_node(&view), frame);
+            assert!(unequal.is_empty(), "{} {unequal:#?}", frame["width"]);
+        }
     }
 
     /// The titles, heights, colours and rows the original component produced

@@ -262,17 +262,19 @@ impl NodeToolArtifactStore {
         let (artifact_id, session_id) = parse_artifact_uri(uri)?;
         let session_dir = Path::new(&self.root_dir).join(sanitize_path_segment(&session_id));
         let entries = std::fs::read_dir(&session_dir)
+            .and_then(|entries| entries.collect::<Result<Vec<_>, _>>())
             .map_err(|error| fs_error(&error, "scandir", &session_dir))?;
-        for entry in entries {
-            let entry = entry.map_err(|error| fs_error(&error, "scandir", &session_dir))?;
-            let file_name = entry.file_name().to_string_lossy().into_owned();
-            if file_name.contains(&artifact_id) {
-                return Ok((session_dir.join(&file_name), file_name));
-            }
-        }
-        Err(StorageError::error(format!(
-            "Tool artifact not found: {uri}"
-        )))
+        let mut names: Vec<String> = entries
+            .iter()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        // node's readdir gives the names sorted by their bytes.
+        names.sort();
+        let file_name = names
+            .into_iter()
+            .find(|name| name.contains(&artifact_id))
+            .ok_or_else(|| StorageError::error(format!("Tool artifact not found: {uri}")))?;
+        Ok((session_dir.join(&file_name), file_name))
     }
 
     fn read_artifact_file(&self, uri: &str) -> Result<(PathBuf, String, Vec<u8>), StorageError> {
@@ -869,6 +871,59 @@ fn parse_artifact_uri(uri: &str) -> Result<(String, String), StorageError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The rows of site `artifact` of lanes/t23/listing_order_probe.out: of two files that hold the
+    /// id, the first of node's sorted listing is the artifact.
+    #[test]
+    fn the_order_of_a_listing_equals_the_original() {
+        let base = std::env::current_exe()
+            .expect("the test executable has a path")
+            .with_file_name(format!("artifact-order-{}", std::process::id()));
+        let mut rows = 0;
+        for line in include_str!("../../../../lanes/t23/listing_order_probe.out").lines() {
+            let row: serde_json::Value = serde_json::from_str(line).expect("a row");
+            if row["site"] != "artifact" {
+                continue;
+            }
+            rows += 1;
+            let root = base.join(row["case"].as_str().expect("a case"));
+            for file in row["files"].as_array().expect("files") {
+                let path = root.join(file[0].as_str().expect("a path"));
+                std::fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
+                std::fs::write(path, file[1].as_str().expect("a text")).expect("write");
+            }
+            let root = root.display().to_string();
+            let store = NodeToolArtifactStore::new(&NodeToolArtifactStoreOptions {
+                image_cache_root_dir: format!("{root}/i"),
+                pdf_cache_root_dir: None,
+                root_dir: format!("{root}/artifacts"),
+                video_cache_root_dir: format!("{root}/v"),
+            });
+            let id = row["input"].as_str().expect("an id");
+            let uri = format!("zcode-artifact://ses_1/{id}");
+            let cancel = CancelToken::new();
+            let request = ToolArtifactStatRequest {
+                uri: uri.clone(),
+                trace: None,
+            };
+            let stat = store
+                .stat_tool_result_artifact(&request, &cancel)
+                .expect("stat");
+            let request = ToolArtifactReadRequest { uri, trace: None };
+            let read = store
+                .read_tool_result_artifact(&request, &cancel)
+                .expect("read");
+            let answer = serde_json::json!({ "stat": stat.path, "read": read.path });
+            assert_eq!(
+                answer.to_string().replace(&root, "SCRATCH"),
+                row["out"].to_string(),
+                "{}",
+                row["case"]
+            );
+        }
+        assert_eq!(rows, 2);
+        std::fs::remove_dir_all(&base).expect("the scratch directory is removed");
+    }
 
     #[test]
     fn segments_extensions_and_content_types() {

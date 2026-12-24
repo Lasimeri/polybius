@@ -1,8 +1,6 @@
 //! Port of `apps/zcode-cli/packages/cli/src/command-center/handlers/mcp.ts` (101 lines): `/mcp`.
-//!
-//! `localeCompare` is the comparison of tool names (zc-core tool/search/exposure.rs).
 
-use zc_core::tool::search::exposure::locale_compare;
+use zc_libs::locale_compare::{CompareOptions, locale_compare};
 use zc_tui::types::TuiSubmitPromptResult;
 
 use crate::command_center::types::{CommandCenterDeps, CommandCenterMcpStatus};
@@ -48,7 +46,7 @@ fn format_mcp_status_list(mut statuses: Vec<(String, CommandCenterMcpStatus)>) -
     if statuses.is_empty() {
         return "No MCP servers configured.".to_string();
     }
-    statuses.sort_by(|(a, _), (b, _)| locale_compare(a, b));
+    statuses.sort_by(|(a, _), (b, _)| locale_compare(a, b, CompareOptions::default()));
     let mut lines = vec!["MCP servers:".to_string()];
     lines.extend(
         statuses

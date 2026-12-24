@@ -1,0 +1,25 @@
+{"name":"linux-first","platform":"linux","text":"some text","stdout":"ok","exits":[0],"answer":"ok","written":["\u001b]52;c;c29tZSB0ZXh0\u0007"],"ran":[["wl-copy",[],"some text"]]}
+{"name":"linux-second","platform":"linux","text":"some text","stdout":"ok","exits":[-1,0],"answer":"ok","written":["\u001b]52;c;c29tZSB0ZXh0\u0007"],"ran":[["wl-copy",[],"some text"],["xclip",["-selection","clipboard"],"some text"]]}
+{"name":"linux-third","platform":"linux","text":"some text","stdout":"none","exits":[1,null,0],"answer":"ok","written":[],"ran":[["wl-copy",[],"some text"],["xclip",["-selection","clipboard"],"some text"],["xsel",["--clipboard","--input"],"some text"]]}
+{"name":"linux-only-terminal","platform":"linux","text":"some text","stdout":"ok","exits":[],"answer":"ok","written":["\u001b]52;c;c29tZSB0ZXh0\u0007"],"ran":[["wl-copy",[],"some text"],["xclip",["-selection","clipboard"],"some text"],["xsel",["--clipboard","--input"],"some text"]]}
+{"name":"linux-nothing","platform":"linux","text":"some text","stdout":"none","exits":[],"answer":{"error":"No text clipboard target accepted the selected text."},"written":[],"ran":[["wl-copy",[],"some text"],["xclip",["-selection","clipboard"],"some text"],["xsel",["--clipboard","--input"],"some text"]]}
+{"name":"linux-write-false","platform":"linux","text":"some text","stdout":"false","exits":[],"answer":"ok","written":["\u001b]52;c;c29tZSB0ZXh0\u0007"],"ran":[["wl-copy",[],"some text"],["xclip",["-selection","clipboard"],"some text"],["xsel",["--clipboard","--input"],"some text"]]}
+{"name":"linux-write-throws","platform":"linux","text":"some text","stdout":"throws","exits":[],"answer":{"error":"No text clipboard target accepted the selected text."},"written":[],"ran":[["wl-copy",[],"some text"],["xclip",["-selection","clipboard"],"some text"],["xsel",["--clipboard","--input"],"some text"]]}
+{"name":"linux-write-throws-native","platform":"linux","text":"some text","stdout":"throws","exits":[0],"answer":"ok","written":[],"ran":[["wl-copy",[],"some text"]]}
+{"name":"runner-throws","platform":"linux","text":"some text","stdout":"ok","exits":["throws",0],"answer":{"error":"the runner failed"},"written":["\u001b]52;c;c29tZSB0ZXh0\u0007"],"ran":[["wl-copy",[],"some text"]]}
+{"name":"runner-throws-second","platform":"linux","text":"some text","stdout":"none","exits":[1,"throws"],"answer":{"error":"the runner failed"},"written":[],"ran":[["wl-copy",[],"some text"],["xclip",["-selection","clipboard"],"some text"]]}
+{"name":"darwin","platform":"darwin","text":"some text","stdout":"none","exits":[0],"answer":"ok","written":[],"ran":[["pbcopy",[],"some text"]]}
+{"name":"darwin-fails","platform":"darwin","text":"some text","stdout":"none","exits":[1,0],"answer":{"error":"No text clipboard target accepted the selected text."},"written":[],"ran":[["pbcopy",[],"some text"]]}
+{"name":"win32","platform":"win32","text":"some text","stdout":"none","exits":[0],"answer":"ok","written":[],"ran":[["powershell.exe",["-NoProfile","-NonInteractive","-Command","Set-Clipboard -Value ([Console]::In.ReadToEnd())"],"some text"]]}
+{"name":"other-none","platform":"freebsd","text":"some text","stdout":"none","exits":[0],"answer":{"error":"No text clipboard target accepted the selected text."},"written":[],"ran":[]}
+{"name":"other-terminal","platform":"freebsd","text":"some text","stdout":"ok","exits":[0],"answer":"ok","written":["\u001b]52;c;c29tZSB0ZXh0\u0007"],"ran":[]}
+{"name":"empty","platform":"linux","text":"","stdout":"ok","exits":[0],"answer":"ok","written":[],"ran":[]}
+{"name":"empty-no-target","platform":"freebsd","text":"","stdout":"none","exits":[],"answer":"ok","written":[],"ran":[]}
+{"name":"empty-max-zero","platform":"linux","text":"","maxBytes":0,"stdout":"ok","exits":[0],"answer":"ok","written":[],"ran":[]}
+{"name":"lines","platform":"linux","text":" a\r\n\tb\u0007\u001b[0m\n","stdout":"ok","exits":[0],"answer":"ok","written":["\u001b]52;c;IGENCgliBxtbMG0K\u0007"],"ran":[["wl-copy",[]," a\r\n\tb\u0007\u001b[0m\n"]]}
+{"name":"wide","platform":"linux","text":"\u00e9 \u4e2d \ud834\udd1e","stdout":"ok","exits":[0],"answer":"ok","written":["\u001b]52;c;w6kg5LitIPCdhJ4=\u0007"],"ran":[["wl-copy",[],"\u00e9 \u4e2d \ud834\udd1e"]]}
+{"name":"at-limit","platform":"linux","text":"\u00e9\u00e9","maxBytes":4,"stdout":"ok","exits":[0],"answer":"ok","written":["\u001b]52;c;w6nDqQ==\u0007"],"ran":[["wl-copy",[],"\u00e9\u00e9"]]}
+{"name":"over-limit","platform":"linux","text":"\u00e9\u00e9","maxBytes":3,"stdout":"ok","exits":[0],"answer":{"error":"Clipboard text exceeds 3 bytes."},"written":[],"ran":[]}
+{"name":"limit-zero","platform":"linux","text":"a","maxBytes":0,"stdout":"ok","exits":[0],"answer":{"error":"Clipboard text exceeds 0 bytes."},"written":[],"ran":[]}
+{"name":"default-limit","repeat":1048576,"answer":"ok","writtenLength":1398112,"runs":1}
+{"name":"default-limit","repeat":1048577,"answer":{"error":"Clipboard text exceeds 1048576 bytes."},"writtenLength":0,"runs":0}

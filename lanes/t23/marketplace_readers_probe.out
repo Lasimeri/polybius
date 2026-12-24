@@ -1,0 +1,174 @@
+{"fn":"parseMarketplaceSourceInput","args":[""],"error":"Marketplace source is empty"}
+{"fn":"parseMarketplaceSourceInput","args":["   "],"error":"Marketplace source is empty"}
+{"fn":"parseMarketplaceSourceInput","args":["https://example.com/marketplace.json"],"value":{"source":"url","url":"https://example.com/marketplace.json"}}
+{"fn":"parseMarketplaceSourceInput","args":["  https://example.com/m.json  "],"value":{"source":"url","url":"https://example.com/m.json"}}
+{"fn":"parseMarketplaceSourceInput","args":["http://example.com/m.json#main"],"value":{"source":"url","url":"http://example.com/m.json"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://example.com/repo.git"],"value":{"source":"git","url":"https://example.com/repo.git"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://example.com/repo.git#v1"],"value":{"source":"git","url":"https://example.com/repo.git","ref":"v1"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://example.com/repo.git#"],"value":{"source":"git","url":"https://example.com/repo.git"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://dev.azure.com/o/p/_git/r"],"value":{"source":"git","url":"https://dev.azure.com/o/p/_git/r"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://dev.azure.com/o/p/_git/r#main"],"value":{"source":"git","url":"https://dev.azure.com/o/p/_git/r","ref":"main"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://github.com/owner/repo"],"value":{"source":"git","url":"https://github.com/owner/repo.git"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://github.com/owner/repo#dev"],"value":{"source":"git","url":"https://github.com/owner/repo.git","ref":"dev"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://www.github.com/owner/repo"],"value":{"source":"git","url":"https://www.github.com/owner/repo.git"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://github.com/owner/repo/"],"value":{"source":"git","url":"https://github.com/owner/repo/.git"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://github.com/owner/repo/tree/main"],"value":{"source":"git","url":"https://github.com/owner/repo/tree/main.git"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://github.com/owner"],"value":{"source":"url","url":"https://github.com/owner"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://github.com/"],"value":{"source":"url","url":"https://github.com/"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://GitHub.com/owner/repo"],"value":{"source":"git","url":"https://GitHub.com/owner/repo.git"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://github.com/owner/repo.git"],"value":{"source":"git","url":"https://github.com/owner/repo.git"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://github.com/owner/repo.gitx"],"value":{"source":"git","url":"https://github.com/owner/repo.gitx.git"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://github.com/owner/repo?x=1"],"value":{"source":"git","url":"https://github.com/owner/repo?x=1.git"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://"],"value":{"source":"url","url":"https://"}}
+{"fn":"parseMarketplaceSourceInput","args":["https://[bad/x"],"value":{"source":"url","url":"https://[bad/x"}}
+{"fn":"parseMarketplaceSourceInput","args":["HTTPS://example.com/x"],"error":"Unsupported marketplace source: HTTPS://example.com/x"}
+{"fn":"parseMarketplaceSourceInput","args":["https://github.com:8443/owner/repo"],"value":{"source":"git","url":"https://github.com:8443/owner/repo.git"}}
+{"fn":"parseMarketplaceSourceInput","args":["git@github.com:owner/repo.git"],"value":{"source":"git","url":"git@github.com:owner/repo.git"}}
+{"fn":"parseMarketplaceSourceInput","args":["git@github.com:owner/repo.git#v2"],"value":{"source":"git","url":"git@github.com:owner/repo.git","ref":"v2"}}
+{"fn":"parseMarketplaceSourceInput","args":["user.name@host:path"],"value":{"source":"git","url":"user.name@host:path"}}
+{"fn":"parseMarketplaceSourceInput","args":["git@host:"],"error":"Unsupported marketplace source: git@host:"}
+{"fn":"parseMarketplaceSourceInput","args":["a b@host:path"],"error":"Unsupported marketplace source: a b@host:path"}
+{"fn":"parseMarketplaceSourceInput","args":["x@y:z#"],"value":{"source":"git","url":"x@y:z"}}
+{"fn":"parseMarketplaceSourceInput","args":["./market.json"],"value":{"source":"file","path":"SCRATCH/cwd/market.json"}}
+{"fn":"parseMarketplaceSourceInput","args":["./market.txt"],"error":"Marketplace file must be a .json file: SCRATCH/cwd/market.txt"}
+{"fn":"parseMarketplaceSourceInput","args":["./dir"],"value":{"source":"directory","path":"SCRATCH/cwd/dir"}}
+{"fn":"parseMarketplaceSourceInput","args":["dir"],"error":"Unsupported marketplace source: dir"}
+{"fn":"parseMarketplaceSourceInput","args":["../cwd/dir"],"value":{"source":"directory","path":"SCRATCH/cwd/dir"}}
+{"fn":"parseMarketplaceSourceInput","args":["./missing"],"error":"Marketplace source path does not exist: SCRATCH/cwd/missing"}
+{"fn":"parseMarketplaceSourceInput","args":["../missing.json"],"error":"Marketplace source path does not exist: SCRATCH/missing.json"}
+{"fn":"parseMarketplaceSourceInput","args":["~/market.json"],"value":{"source":"file","path":"SCRATCH/home/market.json"}}
+{"fn":"parseMarketplaceSourceInput","args":["~/dir"],"value":{"source":"directory","path":"SCRATCH/home/dir"}}
+{"fn":"parseMarketplaceSourceInput","args":["~"],"value":{"source":"directory","path":"SCRATCH/home"}}
+{"fn":"parseMarketplaceSourceInput","args":["~missing"],"error":"Marketplace source path does not exist: SCRATCH/home/missing"}
+{"fn":"parseMarketplaceSourceInput","args":["~market.json"],"value":{"source":"file","path":"SCRATCH/home/market.json"}}
+{"fn":"parseMarketplaceSourceInput","args":["SCRATCH/cwd/market.json"],"value":{"source":"file","path":"SCRATCH/cwd/market.json"}}
+{"fn":"parseMarketplaceSourceInput","args":["SCRATCH/cwd/dir/"],"value":{"source":"directory","path":"SCRATCH/cwd/dir"}}
+{"fn":"parseMarketplaceSourceInput","args":["/dev/null"],"error":"Marketplace source path is not a file or directory: /dev/null"}
+{"fn":"parseMarketplaceSourceInput","args":["C:\\x"],"error":"Marketplace source path does not exist: SCRATCH/cwd/C:\\x"}
+{"fn":"parseMarketplaceSourceInput","args":["C:/x"],"error":"Marketplace source path does not exist: SCRATCH/cwd/C:/x"}
+{"fn":"parseMarketplaceSourceInput","args":["owner/repo"],"value":{"source":"github","repo":"owner/repo"}}
+{"fn":"parseMarketplaceSourceInput","args":["owner/repo#main"],"value":{"source":"github","repo":"owner/repo","ref":"main"}}
+{"fn":"parseMarketplaceSourceInput","args":["owner/repo@v1"],"value":{"source":"github","repo":"owner/repo","ref":"v1"}}
+{"fn":"parseMarketplaceSourceInput","args":["owner/repo@v1#main"],"value":{"source":"github","repo":"owner/repo@v1","ref":"main"}}
+{"fn":"parseMarketplaceSourceInput","args":["owner/repo#a@b"],"value":{"source":"github","repo":"owner/repo#a","ref":"b"}}
+{"fn":"parseMarketplaceSourceInput","args":["owner/repo/sub"],"value":{"source":"github","repo":"owner/repo/sub"}}
+{"fn":"parseMarketplaceSourceInput","args":["owner/repo#"],"value":{"source":"github","repo":"owner/repo"}}
+{"fn":"parseMarketplaceSourceInput","args":["@owner/repo"],"value":{"source":"github","repo":"@owner/repo"}}
+{"fn":"parseMarketplaceSourceInput","args":["#a/b"],"value":{"source":"github","repo":"#a/b"}}
+{"fn":"parseMarketplaceSourceInput","args":["owner/"],"value":{"source":"github","repo":"owner/"}}
+{"fn":"parseMarketplaceSourceInput","args":["/"],"value":{"source":"directory","path":"/"}}
+{"fn":"parseMarketplaceSourceInput","args":["owner"],"error":"Unsupported marketplace source: owner"}
+{"fn":"parseMarketplaceSourceInput","args":["npm:pkg/x"],"error":"Unsupported marketplace source: npm:pkg/x"}
+{"fn":"parseMarketplaceSourceInput","args":["a:b"],"error":"Unsupported marketplace source: a:b"}
+{"fn":"parseMarketplaceSourceInput","args":["owner/repo#x:y"],"error":"Unsupported marketplace source: owner/repo#x:y"}
+{"fn":"parsePluginIconSources","args":[null],"value":[]}
+{"fn":"parsePluginIconSources","args":[{"name":"a","icon":"a/b.png"}],"value":[]}
+{"fn":"parsePluginIconSources","args":[[null,1,"x",[],{},{"name":"a"},{"name":" alpha ","icon":" alpha/icon.png "},{"name":"alpha","icon":"alpha/second.png"},{"name":"Upper","icon":"a/b.png"},{"name":"b","icon":"b.png"},{"name":"c","icon":"/c/c.png"},{"name":"d","icon":"d\\d.png"},{"name":"e","icon":"e/../e.png"},{"name":"f","icon":"f/E.png"},{"name":"g","icon":"g/g.jpg"},{"name":"h","icon":"h//h.png"},{"name":"i","icon":"i/i.png","mimeType":"image/png"},{"name":"j","icon":"j/j.png","mimeType":"image/svg+xml"},{"name":"k","icon":"k/k.png","mimeType":1},{"name":"l","icon":"l/l.png","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"name":"m","icon":"m/m.png","sha256":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},{"name":"n","icon":"n/n.png","sha256":5},{"name":"o","icon":"o/p/q.png"},{"name":"p.q_r-1","icon":"p.q/r_s-1.png"},{"name":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","icon":"x/x.png"},{"name":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","icon":"x/x.png"},{"name":"","icon":"a/a.png"},{"name":"-a","icon":"a/a.png"},{"name":"q","icon":"q/.png"},{"name":"r","icon":"r/a.b.png"},{"name":"s","icon":"s/yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy.png"},{"name":"t","icon":"t/yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy.png"},{"name":"b\n","icon":"b/z.png"},{"name":"u","icon":"u/%2e.png"},{"name":"v","icon":"https://x/y.png"}]],"value":[["alpha","ICONBASE/alpha/second.png"],["i","ICONBASE/i/i.png"],["k","ICONBASE/k/k.png"],["l","ICONBASE/l/l.png"],["n","ICONBASE/n/n.png"],["o","ICONBASE/o/p/q.png"],["p.q_r-1","ICONBASE/p.q/r_s-1.png"],["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","ICONBASE/x/x.png"],["r","ICONBASE/r/a.b.png"],["s","ICONBASE/s/yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy.png"],["b","ICONBASE/b/z.png"]]}
+{"fn":"applyClaudePluginIcons","args":[{"name":"m","plugins":[{"name":"a"},{"name":"b","icon":"own"},{"name":"c"}]},[["a","https://i/a.png"],["b","https://i/b.png"],["z",""]]],"same":false,"value":{"name":"m","plugins":[{"name":"a","icon":"https://i/a.png"},{"name":"b","icon":"own"},{"name":"c"}]}}
+{"fn":"applyClaudePluginIcons","args":[{"plugins":[{"name":"a","icon":"  "},{"name":"b","icon":5},3,null,"a",{"name":7},["a"]]},[["a","https://i/a.png"],["b","https://i/b.png"],["z",""]]],"same":false,"value":{"plugins":[{"name":"a","icon":"https://i/a.png"},{"name":"b","icon":"https://i/b.png"},3,null,"a",{"name":7},["a"]]}}
+{"fn":"applyClaudePluginIcons","args":[{"plugins":[{"name":"z"},{"name":"c"}]},[["a","https://i/a.png"],["b","https://i/b.png"],["z",""]]],"same":true,"value":{"plugins":[{"name":"z"},{"name":"c"}]}}
+{"fn":"applyClaudePluginIcons","args":[{"plugins":{"a":{}}},[["a","https://i/a.png"],["b","https://i/b.png"],["z",""]]],"same":true,"value":{"plugins":{"a":{}}}}
+{"fn":"applyClaudePluginIcons","args":[{},[["a","https://i/a.png"],["b","https://i/b.png"],["z",""]]],"same":true,"value":{}}
+{"fn":"applyClaudePluginIcons","args":[{"x":1,"plugins":[{"icon":"","v":1,"name":"a"}],"y":2},[["a","https://i/a.png"],["b","https://i/b.png"],["z",""]]],"same":false,"value":{"x":1,"plugins":[{"icon":"https://i/a.png","v":1,"name":"a"}],"y":2}}
+{"fn":"applyClaudePluginIcons","args":[{"plugins":[]},[["a","https://i/a.png"],["b","https://i/b.png"],["z",""]]],"same":true,"value":{"plugins":[]}}
+{"fn":"applyClaudePluginIcons","args":[{"plugins":[{"name":"a"}]},[]],"same":true,"value":{"plugins":[{"name":"a"}]}}
+{"fn":"parseEntryStoreListing","args":[{}]}
+{"fn":"parseEntryStoreListing","args":[{"publisherType":"official"}],"value":{"publisherType":"official"}}
+{"fn":"parseEntryStoreListing","args":[{"publisherType":"community"}],"value":{"publisherType":"community"}}
+{"fn":"parseEntryStoreListing","args":[{"publisherType":"x"}]}
+{"fn":"parseEntryStoreListing","args":[{"displayName":"D"}],"value":{"displayName":"D"}}
+{"fn":"parseEntryStoreListing","args":[{"displayName":"  "}]}
+{"fn":"parseEntryStoreListing","args":[{"displayName":" D "}],"value":{"displayName":" D "}}
+{"fn":"parseEntryStoreListing","args":[{"displayName":1}]}
+{"fn":"parseEntryStoreListing","args":[{"displayName_i18n":{"zh-CN":"Z","en":"E","bad":1}}],"value":{"displayNameI18n":{"zh-CN":"Z","en":"E"}}}
+{"fn":"parseEntryStoreListing","args":[{"displayName_i18n":{}}]}
+{"fn":"parseEntryStoreListing","args":[{"displayName_i18n":{"a":1}}]}
+{"fn":"parseEntryStoreListing","args":[{"displayName_i18n":["a","b"]}]}
+{"fn":"parseEntryStoreListing","args":[{"displayName_i18n":"x"}]}
+{"fn":"parseEntryStoreListing","args":[{"displayName_i18n":{"1":"one","2":"two","a":""}}],"value":{"displayNameI18n":{"1":"one","2":"two","a":""}}}
+{"fn":"parseEntryStoreListing","args":[{"description_i18n":{"en":"E"}}],"value":{"descriptionI18n":{"en":"E"}}}
+{"fn":"parseEntryStoreListing","args":[{"icon":"i","category":"c","homepage":"h","privacyPolicy":"p","termsOfService":"t","heroImage":"x"}],"value":{"icon":"i","category":"c","homepage":"h","privacyPolicy":"p","termsOfService":"t","heroImage":"x"}}
+{"fn":"parseEntryStoreListing","args":[{"icon":"","category":" ","homepage":null}]}
+{"fn":"parseEntryStoreListing","args":[{"author":"A"}],"value":{"author":"A"}}
+{"fn":"parseEntryStoreListing","args":[{"author":" A "}],"value":{"author":"A"}}
+{"fn":"parseEntryStoreListing","args":[{"author":{"name":"N","url":"U"}}],"value":{"author":"N","authorUrl":"U"}}
+{"fn":"parseEntryStoreListing","args":[{"author":{"url":" U "}}],"value":{"authorUrl":"U"}}
+{"fn":"parseEntryStoreListing","args":[{"author":{"name":" "}}]}
+{"fn":"parseEntryStoreListing","args":[{"author":4}]}
+{"fn":"parseEntryStoreListing","args":[{"author":["x"]}]}
+{"fn":"parseEntryStoreListing","args":[{"examplePrompts":["a","","  ",3," b "]}],"value":{"examplePrompts":["a"," b "]}}
+{"fn":"parseEntryStoreListing","args":[{"examplePrompts":[]}]}
+{"fn":"parseEntryStoreListing","args":[{"examplePrompts":"a"}]}
+{"fn":"parseEntryStoreListing","args":[{"examplePrompts_i18n":{"en":["a","",3],"fr":[],"de":"x","it":[1]}}],"value":{"examplePromptsI18n":{"en":["a",""]}}}
+{"fn":"parseEntryStoreListing","args":[{"examplePrompts_i18n":{"fr":[]}}]}
+{"fn":"parseEntryStoreListing","args":[{"requiresPaidPlan":true}],"value":{"requiresPaidPlan":true}}
+{"fn":"parseEntryStoreListing","args":[{"requiresPaidPlan":"true"}]}
+{"fn":"parseEntryStoreListing","args":[{"requiresPaidPlan":false}]}
+{"fn":"parseEntryStoreListing","args":[{"requiresPaidPlan":true,"examplePrompts_i18n":{"en":["p"]},"examplePrompts":["q"],"author":{"name":"N","url":"U"},"heroImage":"x","category":"c","icon":"i","description_i18n":{"en":"d"},"displayName_i18n":{"en":"n"},"displayName":"D","publisherType":"official","other":1}],"value":{"publisherType":"official","displayName":"D","displayNameI18n":{"en":"n"},"descriptionI18n":{"en":"d"},"icon":"i","category":"c","heroImage":"x","author":"N","authorUrl":"U","examplePrompts":["q"],"examplePromptsI18n":{"en":["p"]},"requiresPaidPlan":true}}
+{"fn":"normalizeAuthorValue","args":[null]}
+{"fn":"normalizeAuthorValue","args":[""]}
+{"fn":"normalizeAuthorValue","args":[" "]}
+{"fn":"normalizeAuthorValue","args":["A"],"value":{"name":"A"}}
+{"fn":"normalizeAuthorValue","args":[" A "],"value":{"name":"A"}}
+{"fn":"normalizeAuthorValue","args":[{}]}
+{"fn":"normalizeAuthorValue","args":[{"name":""}]}
+{"fn":"normalizeAuthorValue","args":[{"name":" N "}],"value":{"name":"N"}}
+{"fn":"normalizeAuthorValue","args":[{"url":"u"}],"value":{"url":"u"}}
+{"fn":"normalizeAuthorValue","args":[{"name":1,"url":2}]}
+{"fn":"normalizeAuthorValue","args":[{"name":"N","url":""}],"value":{"name":"N"}}
+{"fn":"normalizeAuthorValue","args":[[]]}
+{"fn":"normalizeAuthorValue","args":[["N"]]}
+{"fn":"normalizeAuthorValue","args":[5]}
+{"fn":"normalizeAuthorValue","args":[true]}
+{"fn":"readPluginSourceIdentityPin","args":[null]}
+{"fn":"readPluginSourceSha","args":[null]}
+{"fn":"readPluginSourceIdentityPin","args":["text"]}
+{"fn":"readPluginSourceSha","args":["text"]}
+{"fn":"readPluginSourceIdentityPin","args":[[]]}
+{"fn":"readPluginSourceSha","args":[[]]}
+{"fn":"readPluginSourceIdentityPin","args":[{}]}
+{"fn":"readPluginSourceSha","args":[{}]}
+{"fn":"readPluginSourceIdentityPin","args":[{"sha":"s"}],"value":"s"}
+{"fn":"readPluginSourceSha","args":[{"sha":"s"}],"value":"s"}
+{"fn":"readPluginSourceIdentityPin","args":[{"sha":"s","commit":"c"}],"value":"s"}
+{"fn":"readPluginSourceSha","args":[{"sha":"s","commit":"c"}],"value":"s"}
+{"fn":"readPluginSourceIdentityPin","args":[{"commit":"c"}],"value":"c"}
+{"fn":"readPluginSourceSha","args":[{"commit":"c"}],"value":"c"}
+{"fn":"readPluginSourceIdentityPin","args":[{"sha":1,"commit":"c"}],"value":"c"}
+{"fn":"readPluginSourceSha","args":[{"sha":1,"commit":"c"}],"value":"c"}
+{"fn":"readPluginSourceIdentityPin","args":[{"sha":"","commit":"c"}],"value":""}
+{"fn":"readPluginSourceSha","args":[{"sha":"","commit":"c"}],"value":""}
+{"fn":"readPluginSourceIdentityPin","args":[{"sha":null}]}
+{"fn":"readPluginSourceSha","args":[{"sha":null}]}
+{"fn":"readPluginSourceIdentityPin","args":[{"source":"url","type":"zip","url":"https://x/y.zip","sha256":"abc"}],"value":"abc"}
+{"fn":"readPluginSourceSha","args":[{"source":"url","type":"zip","url":"https://x/y.zip","sha256":"abc"}],"value":"abc"}
+{"fn":"readPluginSourceIdentityPin","args":[{"source":"url","type":"zip","url":"https://x/y.zip","sha256":"abc","sha":"s"}],"value":"abc"}
+{"fn":"readPluginSourceSha","args":[{"source":"url","type":"zip","url":"https://x/y.zip","sha256":"abc","sha":"s"}],"value":"abc"}
+{"fn":"readPluginSourceIdentityPin","args":[{"source":"url","type":"zip","url":"https://x/y.zip","sha256":"","sha":"s"}],"value":"s"}
+{"fn":"readPluginSourceSha","args":[{"source":"url","type":"zip","url":"https://x/y.zip","sha256":"","sha":"s"}],"value":"s"}
+{"fn":"readPluginSourceIdentityPin","args":[{"source":"url","type":"git","url":"https://x/y.zip","sha256":"abc","sha":"s"}],"value":"s"}
+{"fn":"readPluginSourceSha","args":[{"source":"url","type":"git","url":"https://x/y.zip","sha256":"abc","sha":"s"}],"value":"s"}
+{"fn":"readPluginSourceIdentityPin","args":[{"source":"url","type":"zip","url":1,"sha256":"abc","commit":"c"}],"value":"c"}
+{"fn":"readPluginSourceSha","args":[{"source":"url","type":"zip","url":1,"sha256":"abc","commit":"c"}],"value":"c"}
+{"fn":"readPluginSourceIdentityPin","args":[{"sha256":"abc"}]}
+{"fn":"readPluginSourceSha","args":[{"sha256":"abc"}]}
+{"fn":"getMarketplaceManifestPath","args":["/s","a@b"],"value":"/s/marketplaces/a@b/marketplace.json"}
+{"fn":"getPluginDataDir","args":["/s","a@b"],"value":"/s/data/a@b"}
+{"fn":"getMarketplaceManifestPath","args":["/s","A b/c@d"],"value":"/s/marketplaces/A-b-c@d/marketplace.json"}
+{"fn":"getPluginDataDir","args":["/s","A b/c@d"],"value":"/s/data/A-b-c@d"}
+{"fn":"getMarketplaceManifestPath","args":["/s","../x"],"value":"/s/marketplaces/..-x/marketplace.json"}
+{"fn":"getPluginDataDir","args":["/s","../x"],"value":"/s/data/..-x"}
+{"fn":"getMarketplaceManifestPath","args":["/s",""],"value":"/s/marketplaces/marketplace.json"}
+{"fn":"getPluginDataDir","args":["/s",""],"value":"/s/data"}
+{"fn":"getMarketplaceManifestPath","args":["/s","é😀"],"value":"/s/marketplaces/---/marketplace.json"}
+{"fn":"getPluginDataDir","args":["/s","é😀"],"value":"/s/data/---"}
+{"fn":"getMarketplaceManifestPath","args":["/s","a:b"],"value":"/s/marketplaces/a-b/marketplace.json"}
+{"fn":"getPluginDataDir","args":["/s","a:b"],"value":"/s/data/a-b"}
+{"fn":"getMarketplaceManifestPath","args":["rel/","m"],"value":"rel/marketplaces/m/marketplace.json"}
+{"fn":"resolveInstalledPluginRoot","args":["/s",{"installPath":"/none/x","marketplace":"m","name":"n","version":"1"}],"value":"/none/x"}
+{"fn":"resolveInstalledPluginRoot","args":["/s",{"installPath":"","marketplace":"m x","name":"n/y","version":"1+2"}],"value":"/s/cache/m-x/n-y/1-2"}
+{"fn":"buildMarketplaceGitEnv","args":[{"PATH":"/bin","HOME":"/h"}],"value":{"PATH":"/bin","HOME":"/h"}}
+{"fn":"buildMarketplaceGitEnv","args":[{"PATH":"/bin","ZCODE_HTTP_PROXY":"http://127.0.0.1:1","ZCODE_NO_PROXY":"localhost"}],"value":{"PATH":"/bin","ZCODE_HTTP_PROXY":"http://127.0.0.1:1","ZCODE_NO_PROXY":"localhost","HTTP_PROXY":"http://127.0.0.1:1","HTTPS_PROXY":"http://127.0.0.1:1","ALL_PROXY":"http://127.0.0.1:1","http_proxy":"http://127.0.0.1:1","https_proxy":"http://127.0.0.1:1","all_proxy":"http://127.0.0.1:1","NO_PROXY":"localhost","no_proxy":"localhost"}}
+{"fn":"buildMarketplaceGitEnv","args":[{"HTTPS_PROXY":"http://127.0.0.1:2","https_proxy":"http://127.0.0.1:3"}],"value":{}}
+{"fn":"buildMarketplaceGitEnv","args":[{"ZCODE_CA_CERT_FILE":"/ca.pem","ZCODE_API_KEY":"k","OPENAI_API_KEY":"o"}],"value":{"ZCODE_CA_CERT_FILE":"/ca.pem","ZCODE_API_KEY":"k","OPENAI_API_KEY":"o"}}
+{"fn":"buildMarketplaceGitEnv","args":[{}],"value":{}}

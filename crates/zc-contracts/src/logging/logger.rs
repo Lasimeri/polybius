@@ -226,6 +226,13 @@ pub trait LoggerFactory: Send + Sync {
     fn create_logger(&self, category: &str) -> Arc<dyn Logger>;
     fn with_context(&self, context: &LogContext) -> Arc<dyn Logger>;
     fn set_level(&self, level: LogLevel);
+    /// The member `scheduleLogRetentionCleanup` that a factory of the original may have beside
+    /// this interface: the function when this factory has it, `None` when it has not. The function
+    /// takes the `logger` of its options.
+    #[allow(clippy::type_complexity)]
+    fn schedule_log_retention_cleanup(&self) -> Option<Box<dyn Fn(Option<Arc<dyn Logger>>) + '_>> {
+        None
+    }
 }
 
 /// Removes secrets from values before they are logged.

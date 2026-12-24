@@ -2,11 +2,10 @@
 //! and the way to the command.
 //!
 //! PARTIAL: ported are every check of the options, `--help`, `--version`, `--prompt`, `--target`
-//! (its command `/goal` is refused by prompt_command.rs), `help`, `version`, `doctor` and `hooks`.
-//! The other commands (tui, app-server, agent-server, commands, plugins, skills, the storage
-//! migration, the internal search, the plugin host and the workflow child) say that they are not
-//! available in this build yet; `login` and `logout` are banned by the owner and say that they
-//! are not available.
+//! `help`, `version`, `doctor`, `hooks`, `commands`, `skills` and `plugins`. The other commands
+//! (tui, app-server, agent-server, the storage migration, the internal search, the plugin host and
+//! the workflow child) say that they are not available in this build yet; `login` and `logout` are
+//! banned by the owner and say that they are not available.
 //!
 //! Difference from the TypeScript: the version is this program's.
 
@@ -26,13 +25,17 @@ use crate::arguments::{ParsedGlobalArgs, extract_disallowed_tools_args, parse_gl
 use crate::cli_types::{
     CliContext, CliPermissionMode, CliResumeRequest, CliTargetRequest, RunDependencies,
 };
+use crate::commands_command::run_commands_command;
 use crate::cwd::{ResolveCliCwdOptions, resolve_cli_cwd};
 use crate::env::prepare_cli_runtime_env;
 use crate::help::format_cli_help;
 use crate::hooks_trust_command::run_hooks_command;
 use crate::locale::detect_cli_locale;
+use crate::plugins_command::run_plugins_command;
+use crate::plugins_command_shared::PluginsCommandFlags;
 use crate::process_name::{CLI_COMMAND_NAME, CLI_PROCESS_NAME};
 use crate::prompt_command::{NOT_PORTED, RunPromptInput, run_prompt};
+use crate::skills_command::run_skills_command;
 use crate::workflow_mode::{
     DEFAULT_CLI_WORKFLOW_MODE, WORKFLOW_MODE_SCOPE_ERROR, normalize_workflow_mode_option,
 };
@@ -56,6 +59,17 @@ const SURFACE_SCOPE_ERROR: &str =
 const MEMORY_BENCH_SCOPE_ERROR: &str = "--memory-bench can only be used with -p/--prompt.";
 const RESUME_CONFLICT_ERROR: &str = "--resume and --continue cannot be used together.";
 const TOOLSEARCH_MODE_ERROR: &str = "--toolsearch-mode must be one of auto, native, local, off.";
+
+/// `pluginsCommandFlags(values)`.
+fn plugins_command_flags(parsed: &ParsedGlobalArgs) -> PluginsCommandFlags {
+    PluginsCommandFlags {
+        all: parsed.flag("all"),
+        available: parsed.flag("available"),
+        keep_data: parsed.flag("keep-data"),
+        scope: parsed.text("scope").map(str::to_string),
+        sparse: parsed.texts("sparse").unwrap_or_default().to_vec(),
+    }
+}
 
 /// `commandName(positionals)`.
 fn command_name(parsed: &ParsedGlobalArgs) -> &str {
@@ -336,8 +350,26 @@ fn route(ctx: &CliContext, deps: &RunDependencies) -> Result<i32, String> {
                     Ok(0)
                 }
                 "doctor" => Ok(run_doctor(ctx, &options, &working_directory)),
-                "tui" | "app-server" | "agent-server" | "login" | "logout" | "commands"
-                | "plugin" | "plugins" | "skills" => {
+                "commands" => Ok(run_commands_command(
+                    ctx,
+                    &options,
+                    &command_deps,
+                    &parsed.positionals[1..],
+                )),
+                "skills" => Ok(run_skills_command(
+                    ctx,
+                    &options,
+                    &command_deps,
+                    &parsed.positionals[1..],
+                )),
+                "plugin" | "plugins" => Ok(run_plugins_command(
+                    ctx,
+                    &options,
+                    &command_deps,
+                    &parsed.positionals[1..],
+                    &plugins_command_flags(&parsed),
+                )),
+                "tui" | "app-server" | "agent-server" | "login" | "logout" => {
                     Err(format!("The command {command} {NOT_PORTED}"))
                 }
                 _ => {

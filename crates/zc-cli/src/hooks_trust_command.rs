@@ -266,9 +266,9 @@ fn format_human(status: &WorkspaceHookTrustCliStatus, action: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cli_types::tests::recording_context;
     use serde_json::{Map, Value};
     use std::cell::RefCell;
-    use std::sync::{Arc, Mutex};
 
     /// Answers with the fixed status of a row and keeps the call it got.
     struct Fixed {
@@ -353,24 +353,14 @@ mod tests {
                 },
                 call: RefCell::new(Value::Null),
             };
-            let written = [(); 2].map(|()| Arc::new(Mutex::new(String::new())));
-            let [stdout, stderr] = written.clone().map(|text| {
-                let write: crate::headless_workflow::HeadlessWrite =
-                    Arc::new(move |more: &str| text.lock().unwrap().push_str(more));
-                write
-            });
-            let ctx = CliContext {
-                argv: serde_json::from_value(row["argv"].clone()).expect("argv"),
-                stdout,
-                stdout_is_tty: false,
-                stderr,
-            };
+            let argv = serde_json::from_value(row["argv"].clone()).expect("argv");
+            let (ctx, written) = recording_context(argv, None);
             let deps = RunDependencies {
                 cwd: Some("/w/project".to_string()),
                 ..RunDependencies::default()
             };
             let exit = run_hooks_command_with(&ctx, &deps, "9.8.7", &port);
-            let [stdout, stderr] = written.map(|text| text.lock().unwrap().clone());
+            let [stdout, stderr] = written();
             let actual = json!({
                 "argv": row["argv"], "answer": answer, "exit": exit,
                 "stdout": stdout, "stderr": stderr, "call": port.call.into_inner(),

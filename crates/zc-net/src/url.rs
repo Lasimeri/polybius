@@ -931,8 +931,15 @@ impl Url {
         }
     }
 
-    /// `url.origin`: `scheme://host[:port]` for special schemes except `file`, else `null`.
+    /// `url.origin`: `scheme://host[:port]` for special schemes except `file`, the origin of the
+    /// http or https URL inside a `blob:` URL, else `null`.
     pub fn origin(&self) -> String {
+        if self.scheme == "blob" {
+            return match Url::parse(&self.path) {
+                Ok(inner) if inner.is_http() => inner.origin(),
+                _ => "null".to_string(),
+            };
+        }
         if self.is_special() && self.scheme != "file" {
             format!("{}://{}", self.scheme, self.host())
         } else {
@@ -2126,6 +2133,49 @@ mod tests {
             "https://api.example.com/v1/messages?page=2"
         );
         assert_ne!(current.join("/a").unwrap().origin(), "null");
+    }
+
+    /// The rows of lanes/t18/url_origin_node_probe.out: node is the original's runtime. bun goes
+    /// beyond the web's rule in four of the same 37 texts (lanes/t18/url_origin_probe.out): it
+    /// gives a blob URL around ftp, ws, wss or file the inner origin, where node gives `null`.
+    #[test]
+    fn origins_are_those_of_the_url_class() {
+        let rows = |record: &str| -> Vec<(String, String)> {
+            let row = |line| {
+                let row: serde_json::Value = serde_json::from_str(line).unwrap();
+                let text = |key: &str| row[key].as_str().unwrap().to_string();
+                (text("url"), text("origin"))
+            };
+            record.lines().map(row).collect()
+        };
+        let node = rows(include_str!("../../../lanes/t18/url_origin_node_probe.out"));
+        let bun = rows(include_str!("../../../lanes/t18/url_origin_probe.out"));
+        let mut wrong = Vec::new();
+        for (text, expected) in &node {
+            let origin = Url::parse(text).unwrap().origin();
+            if origin != *expected {
+                wrong.push(format!("{text}: {origin}, expected {expected}"));
+            }
+        }
+        let first = wrong[..wrong.len().min(5)].join("\n");
+        assert_eq!((node.len(), wrong.len()), (37, 0), "{first}");
+
+        assert_eq!(bun.len(), node.len());
+        let differing: Vec<&str> = node
+            .iter()
+            .zip(&bun)
+            .filter(|(node, bun)| node != bun)
+            .map(|((text, _), _)| text.as_str())
+            .collect();
+        assert_eq!(
+            differing,
+            [
+                "blob:ftp://example.test/x",
+                "blob:ws://example.test/x",
+                "blob:wss://example.test/x",
+                "blob:file:///a/b",
+            ]
+        );
     }
 
     #[test]

@@ -956,12 +956,17 @@ pub fn records_slash_command(line: &str) -> bool {
 /// Whether a slash command entered while a turn runs acts at once: `/model` and `/effort`
 /// (`/variant`) only (cli/src/tui-prompt-handler.ts `sendInput`; both configure the next turn,
 /// the running one keeps its model). Every other one, known or not, is queued
-/// (lanes/t18/busy_command_probe.out, BUSY rows).
+/// (lanes/t18/busy_command_probe.out, BUSY rows). Two commands of this screen alone act at once
+/// too, as their twins do: `/agents` (a click on a subagent in the sidebar), with which a
+/// subagent is watched while its turn runs, and `/yolo` (F5).
 pub fn runs_during_a_turn(line: &str) -> bool {
     let name = line
         .split_once(zc_json::number::is_js_whitespace)
         .map_or(line, |(name, _)| name);
-    matches!(name, "/model" | "/effort" | "/variant")
+    matches!(
+        name,
+        "/model" | "/effort" | "/variant" | "/agents" | "/yolo"
+    )
 }
 
 /// What the screen does with its queue when a turn ends.

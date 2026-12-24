@@ -1,0 +1,17 @@
+{"site":"list","case":"equal","names":["caf\u00e9","cafe\u0301","ab","a\u200bb","a\u0001c","ac"],"out":["ab","a\u200bb","a\u0001c","ac","cafe\u0301","caf\u00e9"]}
+{"site":"search","case":"equal","names":["caf\u00e9","cafe\u0301","ab","a\u200bb","a\u0001c","ac"],"out":["ab","a\u200bb","a\u0001c","ac","cafe\u0301","caf\u00e9"]}
+{"site":"profile","case":"equal","names":["caf\u00e9","cafe\u0301","ab","a\u200bb","a\u0001c","ac"],"out":["ab","a\u200bb","a\u0001c","ac","cafe\u0301","caf\u00e9"]}
+{"site":"list","case":"punctuation","names":["a-b","a_b","a b","a.b","a+b","a(b","a@b","a~b","a,b","a=b","ab","a1b","a$b","a#b"],"out":["a b","a_b","a-b","a,b","a.b","a(b","a@b","a#b","a+b","a=b","a~b","a$b","a1b","ab"]}
+{"site":"search","case":"punctuation","names":["a-b","a_b","a b","a.b","a+b","a(b","a@b","a~b","a,b","a=b","ab","a1b","a$b","a#b"],"out":["a b","a_b","a-b","a,b","a.b","a(b","a@b","a#b","a+b","a=b","a~b","a$b","a1b","ab"]}
+{"site":"profile","case":"punctuation","names":["a-b","a_b","a b","a.b","a+b","a(b","a@b","a~b","a,b","a=b","ab","a1b","a$b","a#b"],"out":["a b","a_b","a-b","a,b","a.b","a(b","a@b","a#b","a+b","a=b","a~b","a$b","a1b","ab"]}
+{"site":"list","case":"letters","names":["zoo","\u00e9lan","elan","Elan","eab","ezb","\u00c9lan","\u00e4","a","b","\u00f1","n","o","\u00df","ss","st"],"out":["a","\u00e4","b","eab","elan","Elan","\u00e9lan","\u00c9lan","ezb","n","\u00f1","o","ss","\u00df","st","zoo"]}
+{"site":"search","case":"letters","names":["zoo","\u00e9lan","elan","Elan","eab","ezb","\u00c9lan","\u00e4","a","b","\u00f1","n","o","\u00df","ss","st"],"out":["a","\u00e4","b","eab","elan","Elan","\u00e9lan","\u00c9lan","ezb","n","\u00f1","o","ss","\u00df","st","zoo"]}
+{"site":"profile","case":"letters","names":["zoo","\u00e9lan","elan","Elan","eab","ezb","\u00c9lan","\u00e4","a","b","\u00f1","n","o","\u00df","ss","st"],"out":["a","\u00e4","b","eab","elan","Elan","\u00e9lan","\u00c9lan","ezb","n","\u00f1","o","ss","\u00df","st","zoo"]}
+{"site":"list","case":"scripts","names":["\u4e2d","\u0431","z","\u03b1","\u0430","\u0627","\u3042","\uac00","a","1","\u0661"],"out":["1","\u0661","a","z","\u03b1","\u0430","\u0431","\u0627","\uac00","\u3042","\u4e2d"]}
+{"site":"search","case":"scripts","names":["\u4e2d","\u0431","z","\u03b1","\u0430","\u0627","\u3042","\uac00","a","1","\u0661"],"out":["1","\u0661","a","z","\u03b1","\u0430","\u0431","\u0627","\uac00","\u3042","\u4e2d"]}
+{"site":"profile","case":"scripts","names":["\u4e2d","\u0431","z","\u03b1","\u0430","\u0627","\u3042","\uac00","a","1","\u0661"],"out":["1","\u0661","a","z","\u03b1","\u0430","\u0431","\u0627","\uac00","\u3042","\u4e2d"]}
+{"site":"list","case":"case","names":["B","a","A","b","Ab","aB","ab","AB","a10","a2","a1"],"out":["a","A","a1","a10","a2","ab","aB","Ab","AB","b","B"]}
+{"site":"search","case":"case","names":["B","a","A","b","Ab","aB","ab","AB","a10","a2","a1"],"out":["a","A","a1","a10","a2","ab","aB","Ab","AB","b","B"]}
+{"site":"profile","case":"case","names":["B","a","A","b","Ab","aB","ab","AB","a10","a2","a1"],"out":["a","A","a1","a10","a2","ab","aB","Ab","AB","b","B"]}
+{"site":"workflow","case":"ids","names":["a-b","a_b","a.b","ab","A-b","a1","a10","a2","B","b","_z","-z","9"],"out":["_z","-z","9","a_b","a-b","A-b","a.b","a1","a10","a2","ab","b","B"]}
+{"site":"pdf","case":"one-page-twice","names":["page-2.jpg","page-1.jpg","page-01.jpg","page-001.jpg","page-10.jpg","page-02.JPG"],"out":[[1,"page-001.jpg"],[1,"page-01.jpg"],[1,"page-1.jpg"],[2,"page-02.JPG"],[2,"page-2.jpg"],[10,"page-10.jpg"]]}

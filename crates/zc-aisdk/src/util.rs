@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
+use zc_json::js_parse::js_json_parse;
 
 const BASE64_ALPHABET: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -225,9 +226,10 @@ pub fn js_number(n: f64) -> Value {
 pub struct JsonSyntaxError(pub String);
 
 /// `secureJsonParse`: `JSON.parse`, then the prototype-poisoning checks of `secure-json-parse`
-/// (an own `__proto__` key, or a `constructor` object with a `prototype` key, is rejected).
+/// (an own `__proto__` key, or a `constructor` object with a `prototype` key, is rejected). A text
+/// that does not parse has node's message, as recorded under v26.15.0 (24.14.0 is not measured).
 pub fn secure_json_parse(text: &str) -> Result<Value, JsonSyntaxError> {
-    let value: Value = serde_json::from_str(text).map_err(|e| JsonSyntaxError(e.to_string()))?;
+    let value = js_json_parse(text).map_err(JsonSyntaxError)?;
     if !text.contains("__proto__")
         && !text.contains("constructor")
         && !text.contains("\\u005")
@@ -305,6 +307,83 @@ mod tests {
         assert_eq!(
             (counting(), counting()),
             ("id-0".to_string(), "id-1".to_string())
+        );
+    }
+
+    /// The rows `sdk` of the two records of the callers of `JSON.parse`: `safeParseJSON` of
+    /// provider-utils 4.0.27, taken under node v26.15.0 (24.14.0, which the original's package
+    /// names, is not measured). One message holds half a pair: the record gives it as its UTF-16
+    /// units, and a Rust text holds the half as U+FFFD.
+    #[test]
+    fn the_values_and_the_messages_are_the_original_ones() {
+        let records = [
+            (
+                include_str!("../../../lanes/t23/engine_errors_callers_probe.out"),
+                35,
+            ),
+            (
+                include_str!("../../../lanes/t23/engine_errors_callers2_probe.out"),
+                39,
+            ),
+        ];
+        let mut wrong = Vec::new();
+        for (record, count) in records {
+            let rows: Vec<Value> = record
+                .lines()
+                .map(|line| zc_json::js_parse::js_json_parse(line).expect("a JSON row"))
+                .filter(|row| row["kind"] == "sdk")
+                .collect();
+            assert_eq!(rows.len(), count);
+            for row in rows {
+                let input = row["input"].as_str().expect("an input");
+                let text = |of: &Value, name: &str| match of[format!("{name}Units")].as_array() {
+                    Some(units) => {
+                        let units: Vec<u16> = units
+                            .iter()
+                            .map(|unit| unit.as_u64().and_then(|unit| unit.try_into().ok()))
+                            .collect::<Option<_>>()
+                            .expect("the units of the record are UTF-16 units");
+                        Some(String::from_utf16_lossy(&units))
+                    }
+                    None => of[name].as_str().map(str::to_string),
+                };
+                let expected = [
+                    text(&row, "value"),
+                    text(&row["cause"], "message"),
+                    text(&row, "message"),
+                ];
+                let got = match crate::http::safe_parse_json(input, None) {
+                    crate::http::ParseResult::Success { value, .. } => {
+                        [Some(zc_json::stringify::to_string(&value)), None, None]
+                    }
+                    crate::http::ParseResult::Failure { error, .. } => [
+                        None,
+                        secure_json_parse(input).err().map(|error| error.0),
+                        Some(error.to_string()),
+                    ],
+                };
+                let names = ["value", "cause", "message"];
+                for ((name, got), expected) in names.iter().zip(got).zip(expected) {
+                    if got != expected {
+                        let short = |text: Option<String>| {
+                            text.map(|text| text.chars().take(120).collect::<String>())
+                        };
+                        let input: String = input.chars().take(40).collect();
+                        wrong.push(format!(
+                            "{input:?} {name}: {:?}, original {:?}",
+                            short(got),
+                            short(expected)
+                        ));
+                    }
+                }
+            }
+        }
+        let shown = wrong.iter().take(5).cloned().collect::<Vec<_>>();
+        assert!(
+            wrong.is_empty(),
+            "{} wrong:\n{}",
+            wrong.len(),
+            shown.join("\n")
         );
     }
 

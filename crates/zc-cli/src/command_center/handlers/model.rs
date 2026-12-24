@@ -1,6 +1,7 @@
 //! Port of `apps/zcode-cli/packages/cli/src/command-center/handlers/model.ts` (112 lines):
 //! `/model`.
 
+use zc_json::Maybe;
 use zc_shared::model_selection::{ModelSelection, ModelSelectionOptions, parse_model_picker_value};
 use zc_tui::types::TuiSubmitPromptResult;
 
@@ -30,7 +31,7 @@ pub fn handle_model_command(
         return Ok(TuiSubmitPromptResult {
             effort_options: list_app_effort_options(&app)?,
             model: current.clone(),
-            thought_level: app.thought_level(),
+            thought_level: Maybe::from_nullable(app.thought_level()),
             ..deps.respond(format_model_list(current.as_deref(), &options))
         }
         .with_models(options));
@@ -52,7 +53,7 @@ pub fn handle_model_command(
         Ok::<_, String>(TuiSubmitPromptResult {
             effort_options: list_app_effort_options(&app)?,
             login_required: Some(false),
-            thought_level: thought_level.or_else(|| app.thought_level()),
+            thought_level: Maybe::from_nullable(thought_level.or_else(|| app.thought_level())),
             model: Some(model.clone()),
             ..deps.respond(format!("Model switched to {model} ({level}).{warning}"))
         })
@@ -60,7 +61,7 @@ pub fn handle_model_command(
     Ok(switched
         .unwrap_or_else(|message| TuiSubmitPromptResult {
             model: current,
-            thought_level: app.thought_level(),
+            thought_level: Maybe::from_nullable(app.thought_level()),
             ..deps.respond(format!("Unable to switch model: {message}"))
         })
         .with_models(options))

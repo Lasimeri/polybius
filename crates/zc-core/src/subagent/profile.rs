@@ -34,6 +34,7 @@
 use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
+use zc_libs::locale_compare::{CompareOptions, locale_compare};
 use zc_shared::model_selection::{ModelSelection, model_selection_schema};
 use zc_shared::subagent_markdown_selection::migrate_subagent_markdown_provider;
 use zc_shared::subagent_profile_parser::ParseAgentProfileInput;
@@ -42,8 +43,6 @@ use zc_shared::subagent_runtime_config::{
 };
 use zc_shared::subagent_state_migration::import_subagent_state_selections;
 use zc_shared::subagents_types::AgentColor;
-
-use crate::context::sections::skills::locale_compare;
 
 pub use zc_shared::subagent_profile::{
     AgentMemoryScope, AgentProfile, AgentProfileLoadResult, AgentProfileParseDiagnostic,
@@ -381,7 +380,10 @@ fn list_markdown_files(root: &Path) -> std::io::Result<Vec<PathBuf>> {
         let path = root.join(entry.file_name());
         files.push((path.to_string_lossy().into_owned(), path));
     }
-    files.sort_by(|left, right| locale_compare(&left.0, &right.0));
+    // Node lists a directory sorted by the bytes of the names; paths that compare equal keep that
+    // order.
+    files.sort();
+    files.sort_by(|left, right| locale_compare(&left.0, &right.0, CompareOptions::default()));
     Ok(files.into_iter().map(|(_, path)| path).collect())
 }
 
@@ -483,6 +485,41 @@ mod tests {
             path: Some("/p/.zcode/agents/mine.md".to_string()),
             ..create_built_in_explore_agent_profile(None)
         }
+    }
+
+    /// The rows of the site `profile` in lanes/t23/locale_compare_probe.out: the original under node.
+    #[test]
+    fn the_order_of_files_equals_the_original() {
+        let base = std::env::current_exe()
+            .expect("the test executable path")
+            .with_file_name(format!("profile-order-{}", std::process::id()));
+        let mut rows = 0;
+        let mut wrong = Vec::new();
+        for line in include_str!("../../../../lanes/t23/locale_compare_probe.out").lines() {
+            let row: Value = serde_json::from_str(line).expect("a row");
+            if row["site"] != "profile" {
+                continue;
+            }
+            rows += 1;
+            let root = base.join(row["case"].as_str().expect("a case"));
+            std::fs::create_dir_all(&root).expect("mkdir");
+            for name in row["names"].as_array().expect("names") {
+                let name = name.as_str().expect("a name");
+                std::fs::write(root.join(format!("{name}.md")), "").expect("write");
+            }
+            let files = list_markdown_files(&root).expect("a listing");
+            let name = |path: &PathBuf| path.file_stem().map(|it| it.to_string_lossy().into());
+            let answer: Vec<String> = files.iter().filter_map(name).collect();
+            let expected = row["out"].as_array().expect("out");
+            assert_eq!(answer.len(), expected.len());
+            if let Some(at) = (0..answer.len()).find(|at| expected[*at] != answer[*at]) {
+                let (case, want) = (&row["case"], &expected[at]);
+                wrong.push(format!("{case} at {at}: {want}, not {:?}", answer[at]));
+            }
+        }
+        assert_eq!(rows, 5);
+        std::fs::remove_dir_all(&base).expect("remove the scratch directory");
+        assert!(wrong.is_empty(), "{} rows differ: {wrong:?}", wrong.len());
     }
 
     #[test]

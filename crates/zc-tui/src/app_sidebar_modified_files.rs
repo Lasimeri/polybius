@@ -5,11 +5,15 @@
 //! widths ([`ModifiedFileRow`]).
 
 use zc_i18n::types::TuiCopy;
+use zc_term::node::Node;
 
+use crate::app_components::{cells, text_node};
 use crate::app_modified_files::ModifiedFileStat;
 use crate::app_sidebar::{SidebarRow, text_row};
 use crate::app_sidebar_layout::SIDEBAR_CONTENT_WIDTH;
-use crate::app_sidebar_section_header::{SidebarSectionHeader, sidebar_section_header};
+use crate::app_sidebar_section_header::{
+    SidebarSectionHeader, section_node, sidebar_section_header,
+};
 use crate::state::{format_number, truncate_plain};
 use crate::theme::PaletteColor;
 
@@ -102,6 +106,24 @@ fn count_label(prefix: &str, value: i64) -> String {
         MODIFIED_FILE_COUNT_WIDTH,
     );
     format!("{label:>MODIFIED_FILE_COUNT_WIDTH$}")
+}
+
+/// The element tree of the section.
+pub fn modified_files_section_node(view: &ModifiedFilesSectionView) -> Node {
+    let rows = view.rows.iter().map(|row| match row {
+        ModifiedFilesSectionRow::File(file) => {
+            let count = cells(MODIFIED_FILE_COUNT_WIDTH);
+            let path = text_node(&file.path, PaletteColor::Muted);
+            Node::row(vec![
+                path.w(cells(MODIFIED_FILE_PATH_WIDTH)),
+                text_node(&file.additions, PaletteColor::Accent).w(count),
+                text_node(&file.deletions, PaletteColor::Danger).w(count),
+            ])
+            .w(cells(SIDEBAR_CONTENT_WIDTH))
+        }
+        ModifiedFilesSectionRow::Text(row) => text_node(&row.text, row.fg),
+    });
+    section_node(&view.header, rows.collect())
 }
 
 #[cfg(test)]

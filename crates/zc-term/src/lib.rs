@@ -7,12 +7,14 @@
 //! (lanes f06 and f07).
 
 pub mod cell;
+pub mod code_spans;
 pub mod diff;
 pub mod event;
 pub mod grid;
 pub mod input;
 pub mod layout;
 pub mod markdown;
+pub mod markdown_spans;
 pub mod node;
 pub mod paint;
 pub mod raw;

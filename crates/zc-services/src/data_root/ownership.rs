@@ -22,8 +22,33 @@ pub fn resolve_data_root_dir(base_dir: &str) -> String {
     join(base_dir, ZCODE_DATA_ROOT_DIR_NAME)
 }
 
+/// `path.join(directory, name)` for POSIX paths: an empty part is skipped, `.` and `..` are folded,
+/// a trailing separator stays, `.` when nothing is left.
 pub(super) fn join(directory: &str, name: &str) -> String {
-    Path::new(directory).join(name).display().to_string()
+    let joined = match (directory, name) {
+        ("", only) | (only, "") => only.to_string(),
+        _ => format!("{directory}/{name}"),
+    };
+    let absolute = joined.starts_with('/');
+    let mut kept: Vec<&str> = Vec::new();
+    for segment in joined.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." if kept.last().is_some_and(|last| *last != "..") => {
+                kept.pop();
+            }
+            ".." if absolute => {}
+            other => kept.push(other),
+        }
+    }
+    let folded = kept.join("/");
+    let trailing = if joined.ends_with('/') { "/" } else { "" };
+    match (absolute, folded.is_empty()) {
+        (true, true) => "/".to_string(),
+        (true, false) => format!("/{folded}{trailing}"),
+        (false, true) => format!(".{trailing}"),
+        (false, false) => format!("{folded}{trailing}"),
+    }
 }
 
 pub(super) fn now_ms() -> i64 {
@@ -153,4 +178,41 @@ pub fn read_legacy_data_base_dir_from_settings(legacy_root: &str) -> Option<Stri
     let value = parsed.as_object()?.get("dataBaseDir")?.as_str()?;
     let value = value.trim_matches(is_js_whitespace);
     (!value.is_empty()).then(|| value.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Node's answers for `join` of two parts (lanes/t23/path_join_probe.out). The callers hand in
+    /// a base directory as the environment or a settings file writes it and one plain name, so the
+    /// rows they can produce are those whose second part is a plain name; the others hold too.
+    #[test]
+    fn join_answers_as_node_does() {
+        let (mut rows, mut reachable) = (0, 0);
+        let (mut wrong, mut wrong_reachable) = (Vec::new(), 0);
+        for line in include_str!("../../../../lanes/t23/path_join_probe.out").lines() {
+            let row: Value = serde_json::from_str(line).expect("a row");
+            let args = row["args"].as_array().expect("args");
+            if row["fn"] != "join" || args.len() != 2 {
+                continue;
+            }
+            let part = |index: usize| args[index].as_str().expect("a text");
+            let plain = !part(1).contains('/') && !["", ".", ".."].contains(&part(1));
+            rows += 1;
+            reachable += usize::from(plain);
+            let answer = join(part(0), part(1));
+            if row["out"] != answer.as_str() {
+                wrong_reachable += usize::from(plain);
+                wrong.push(format!("{line} port {answer}"));
+            }
+        }
+        assert_eq!((rows, reachable), (1225, 210));
+        assert!(
+            wrong.is_empty(),
+            "{} wrong, {wrong_reachable} of them reachable, first {:?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(5)]
+        );
+    }
 }

@@ -10,15 +10,19 @@
 //!   per-turn `onEvent` fallback has no case. There is one writer of events, as in the original.
 //! - `error.stack` of `--verbose` has no counterpart.
 //!
-//! PARTIAL, each an error that says so ([`NOT_PORTED`]): `/skill` without a name
-//! (skills_command.rs), `/expert` (bootstrap's workflow_methods.rs) and names that are no built-in
-//! command (custom_commands.rs), `/login` and `/logout` (banned by the owner). Not called yet:
-//! the custom commands in the list of `/help`. The provider endpoint routing port is banned by the
+//! The rows of the custom commands, of `/help` and of `/skill` are in
+//! lanes/t23/headless_custom_probe.out. Read, not probed: a list or a load of the custom commands
+//! that fails for another reason than a missing command (a file nobody may read counts as
+//! missing).
+//!
+//! LEFT OUT, each an error that says so ([`NOT_PORTED`]): `/login` and `/logout` (banned by the owner). The provider endpoint routing port is banned by the
 //! owner (it carries the vendor's account token): the application gets none.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, Once};
 
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use zc_bootstrap::app::process_provider_registry_runtime::{
     ProcessProviderRegistryRuntime, ProcessProviderRegistryRuntimeOptions,
@@ -26,6 +30,12 @@ use zc_bootstrap::app::process_provider_registry_runtime::{
 };
 use zc_bootstrap::app::session_facade::SetTargetOptions;
 use zc_bootstrap::app::types::{PromptInput, SubmitPromptOptions, UserPromptInput};
+use zc_bootstrap::app::workflow_methods::{WorkflowOptions, WorkflowStartInput};
+use zc_bootstrap::custom_commands::{
+    ListZCodeCustomCommandsOptions, list_zcode_custom_commands, load_zcode_custom_command,
+};
+use zc_bootstrap::plugins::ZCodePluginsHost;
+use zc_bootstrap::slash_command_surface::is_reserved_zcode_slash_command_name;
 use zc_bootstrap::workspace_hook_trust_cli::{
     WorkspaceHookTrustCliState, WorkspaceHookTrustCliStatus, WorkspaceHookTrustCliTarget,
     inspect_workspace_hook_trust,
@@ -43,25 +53,33 @@ use zc_core::runtime::helpers::project_memory_extraction::{
 };
 use zc_core::runtime::types::{
     AgentRuntimeConfig, AgentRuntimeConfigToolSearch, MemoryRuntimeConfig,
-    MidConversationSystemConfig, MidConversationSystemMode, ModelStreamingMode, TurnResult,
+    MidConversationSystemConfig, MidConversationSystemMode, ModelStreamingMode, RuntimeError,
+    TurnResult,
 };
+use zc_core::workflow::expert::types::ExpertWorkflowCommandResult;
 use zc_json::Maybe;
 use zc_json::number::is_js_whitespace;
 use zc_rt::{CancelReason, CancelToken};
 use zc_shared::dynamic_workflow_feature::DynamicWorkflowMode;
+use zc_shared::runtime_env::EnvRecord;
 use zc_shared_types::index::{GlobalOptions, GlobalOutputFormat};
 use zc_tui::types::{TuiPromptInput, TuiSubmitPromptOptions, TuiSubmitPromptResult};
 
 use crate::bootstrap_loader::{CreateZCodeAppInput, ZCodeApp, create_zcode_app, map_session_event};
 use crate::cli_types::{CliContext, CliPermissionMode, CliResumeRequest, RunDependencies};
 use crate::command_center::create::create_command_center;
-use crate::command_center::slash_command_types::KnownSlashCommand;
+use crate::command_center::slash_command_types::{KnownSlashCommand, SlashCommand};
 use crate::command_center::slash_commands::{
     SlashCommandSurfaceOptions, build_manual_skill_prompt, format_slash_command_help,
     parse_slash_command,
 };
 use crate::command_center::types::{
-    Call, CommandCenterApp, CommandCenterDeps, CommandCenterLocaleResult, CommandCenterTarget,
+    Call, CommandCenterApp, CommandCenterDeps, CommandCenterExpertWorkflowResult,
+    CommandCenterLocaleResult, CommandCenterRunOptions, CommandCenterTarget,
+};
+use crate::command_center_custom::{
+    CommandCenterCustomCommandContent, CommandCenterCustomCommandListOutcome,
+    is_custom_command_not_found,
 };
 use crate::env::{apply_cli_runtime_env_sanitization, load_cli_dotenv};
 use crate::headless_browser::create_cli_headless_browser_runtime;
@@ -75,6 +93,7 @@ use crate::shutdown::{
     CliShutdownOptions, DEFAULT_CLI_CLEANUP_TIMEOUT_MS, register_cli_shutdown_handlers,
     run_cli_cleanup_with_timeout,
 };
+use crate::skills_command::run_skills_command;
 use crate::workflow_mode::{
     WORKFLOW_DISABLED_NOTICE, is_workflow_mode_enabled, resolve_workflow_mode_runtime_config,
 };
@@ -166,9 +185,13 @@ pub fn run_prompt(ctx: &CliContext, input: &RunPromptInput<'_>) -> i32 {
     if let Some(command) = parse_slash_command(input.prompt) {
         match &command.name {
             Some(KnownSlashCommand::Help) => {
+                let listed = match CustomCommands::new(input.deps, &input.deps.env).list() {
+                    Ok(listed) => listed,
+                    Err(message) => return fail(&message),
+                };
                 let help = format_slash_command_help(
                     &command.args,
-                    None,
+                    Some(&listed),
                     SlashCommandSurfaceOptions {
                         workflow_mode: Some(input.workflow_mode),
                     },
@@ -186,14 +209,13 @@ pub fn run_prompt(ctx: &CliContext, input: &RunPromptInput<'_>) -> i32 {
             Some(KnownSlashCommand::Skill { skill_name, task }) if !skill_name.is_empty() => {
                 runtime_prompt = build_manual_skill_prompt(skill_name, task);
             }
-            None
-            | Some(
-                KnownSlashCommand::Skill { .. }
-                | KnownSlashCommand::Expert
-                | KnownSlashCommand::Login
-                | KnownSlashCommand::Logout,
-            ) => return fail(&format!("Error: /{} {NOT_PORTED}", command.raw_name)),
-            Some(_) => {}
+            Some(KnownSlashCommand::Skill { .. }) => {
+                return run_skills_command(ctx, input.options, input.deps, &[]);
+            }
+            Some(KnownSlashCommand::Login | KnownSlashCommand::Logout) => {
+                return fail(&format!("Error: /{} {NOT_PORTED}", command.raw_name));
+            }
+            None | Some(_) => {}
         }
     }
 
@@ -266,6 +288,7 @@ fn submit(
         ));
     }
 
+    let custom_commands = CustomCommands::new(deps, &env);
     let session_id = resolve_resume_session(&input.resume_request, &working_directory, &env, deps)?;
     let streams_events = wants_event_stream(options);
     let map_event = streams_events.then(map_session_event);
@@ -294,6 +317,7 @@ fn submit(
         env: &env,
         home: &deps.home,
         permission_broker: create_headless_permission_broker(),
+        plugins_host: custom_commands.host.clone(),
         provider_registry: &registry,
         resume: session_id.is_some(),
         runtime_config: AgentRuntimeConfig {
@@ -335,13 +359,19 @@ fn submit(
     if memory_bench && !is_project_memory_enabled(&app.runtime) {
         return Err(MEMORY_BENCH_DISABLED_ERROR.to_string());
     }
-    // `routesToPromptCommandCenter`: `/goal` never becomes a prompt. (`/expert` and the names
-    // that are no command do not come this far yet.)
-    let goal = parse_slash_command(input.prompt)
-        .is_some_and(|command| command.name == Some(KnownSlashCommand::Goal));
-    if goal {
-        run_prompt_command_center_command(ctx, input, &app, cancel, trace_id)?;
-        return Ok(());
+    // A custom command that resolves is submitted as it is written, so that it gets the event
+    // subscription and the wait for its workflows; the input facade expands it.
+    if let Some(command) = parse_slash_command(input.prompt)
+        && routes_to_prompt_command_center(&command, &custom_commands)?
+    {
+        return run_prompt_command_center_command(
+            ctx,
+            input,
+            &app,
+            custom_commands,
+            cancel,
+            trace_id,
+        );
     }
 
     // The one writer of events: the subscription outlives the turn, so the turns a completion
@@ -428,14 +458,90 @@ const HEADLESS_WORKSPACE_HOOK_BLOCK_REASONS: [&str; 3] = [
     "workspace_hooks_feature_disabled",
 ];
 
-/// The first of [`HEADLESS_WORKSPACE_HOOK_BLOCK_REASONS`] a project hook of the turn was blocked
-/// for.
+/// `listCustomCommandsForPrompt` and `loadCustomCommandForPrompt`: the custom commands of the
+/// working directory, in the types of the command center.
+#[derive(Clone)]
+struct CustomCommands {
+    options: ListZCodeCustomCommandsOptions,
+    host: ZCodePluginsHost,
+}
+
+impl CustomCommands {
+    /// `env` is the environment as it stands when the commands are asked for: the original reads
+    /// the object its `.env` file was loaded into.
+    fn new(deps: &RunDependencies, env: &EnvRecord) -> CustomCommands {
+        let mut host = deps.plugins_host();
+        host.marketplaces.env = env.clone();
+        CustomCommands {
+            options: ListZCodeCustomCommandsOptions {
+                env: Some(env.clone()),
+                working_directory: Some(deps.working_directory()),
+                ..ListZCodeCustomCommandsOptions::default()
+            },
+            host,
+        }
+    }
+
+    fn list(&self) -> Result<CommandCenterCustomCommandListOutcome, String> {
+        let outcome = list_zcode_custom_commands(&self.options, &self.host);
+        as_command_center_type(&outcome.map_err(|error| error.message())?)
+    }
+
+    fn load(&self, name: &str) -> Result<CommandCenterCustomCommandContent, String> {
+        let command = load_zcode_custom_command(name, &self.options, &self.host);
+        as_command_center_type(&command.map_err(|error| error.message())?)
+    }
+}
+
+/// The command center declares the types of the custom commands again, with the same members.
+fn as_command_center_type<T: DeserializeOwned>(value: &impl Serialize) -> Result<T, String> {
+    serde_json::to_value(value)
+        .and_then(serde_json::from_value)
+        .map_err(|error| error.to_string())
+}
+
+/// `routesToPromptCommandCenter(slashCommand, deps)`: does the command center answer this command,
+/// or is it a prompt?
+fn routes_to_prompt_command_center(
+    command: &SlashCommand,
+    custom_commands: &CustomCommands,
+) -> Result<bool, String> {
+    match &command.name {
+        Some(name) => Ok(matches!(
+            name,
+            KnownSlashCommand::Expert | KnownSlashCommand::Goal
+        )),
+        None => Ok(!is_resolvable_custom_command(
+            custom_commands,
+            &command.raw_name,
+        )?),
+    }
+}
+
+/// `isResolvableCustomCommand(deps, name)`. The reserved names are asked first, as the input facade
+/// does: it does not expand them, so such a name would reach the model as its literal text. Only a
+/// command that is not there is no command; every other error ends the run.
+fn is_resolvable_custom_command(
+    custom_commands: &CustomCommands,
+    name: &str,
+) -> Result<bool, String> {
+    if is_reserved_zcode_slash_command_name(name) {
+        return Ok(false);
+    }
+    match custom_commands.load(name) {
+        Ok(_) => Ok(true),
+        Err(message) if is_custom_command_not_found(&message) => Ok(false),
+        Err(message) => Err(message),
+    }
+}
+
 /// `runPromptCommandCenterCommand(...)`: a command the command center answers itself. An answer
 /// that offers a choice is an error here: nobody can choose.
 fn run_prompt_command_center_command(
     ctx: &CliContext,
     input: &RunPromptInput<'_>,
     app: &Arc<ZCodeApp>,
+    custom_commands: CustomCommands,
     cancel: &CancelToken,
     trace_id: &mut Option<String>,
 ) -> Result<(), String> {
@@ -445,6 +551,9 @@ fn run_prompt_command_center_command(
         Arc::new(move || Ok(center.clone())),
         Arc::new(move |_| Ok(resumed.clone())),
     );
+    let (listed, loaded) = (Arc::new(custom_commands.clone()), Arc::new(custom_commands));
+    deps.list_custom_commands = Some(Arc::new(move || listed.list()));
+    deps.load_custom_command = Some(Arc::new(move |name| loaded.load(name)));
     let session = app.session().clone();
     deps.get_mode = Some(Arc::new(move || session.get_mode()));
     let facade = app.facade().clone();
@@ -614,9 +723,53 @@ fn command_center_app(app: &Arc<ZCodeApp>) -> CommandCenterApp {
             .map_err(|error| error.to_string())?;
         Ok(result.map(answer))
     }));
+    fn lookup(options: CommandCenterRunOptions) -> WorkflowOptions {
+        WorkflowOptions {
+            abort_signal: options.abort_signal,
+            on_event: options.on_event,
+            run_id: options.run_id,
+            ..WorkflowOptions::default()
+        }
+    }
+    fn expert(
+        result: Result<ExpertWorkflowCommandResult, RuntimeError>,
+    ) -> Result<CommandCenterExpertWorkflowResult, String> {
+        let result = result.map_err(|error| error.to_string())?;
+        Ok(CommandCenterExpertWorkflowResult {
+            report_path: result.report_path,
+            response: result.response,
+            run_id: result.run_id,
+            snapshot: result.snapshot,
+            status: result.status.map(|status| status.as_str().to_string()),
+            trace_id: result.trace_id,
+        })
+    }
+    let workflows = app.workflows();
+    let status = workflows.clone();
+    center.expert_workflow_status = Some(Arc::new(move |options| {
+        expert(status.expert_workflow_status(&lookup(options)))
+    }));
+    let resume = workflows.clone();
+    center.resume_expert_workflow = Some(Arc::new(move |options| {
+        expert(resume.resume_expert_workflow(&lookup(options)))
+    }));
+    let stop = workflows.clone();
+    center.stop_expert_workflow = Some(Arc::new(move |options| {
+        expert(stop.stop_expert_workflow(&lookup(options)))
+    }));
+    let run = workflows.clone();
+    center.run_expert_workflow = Some(Arc::new(move |(task, options)| {
+        let input = WorkflowStartInput {
+            task,
+            ..WorkflowStartInput::default()
+        };
+        expert(run.run_expert_workflow(&input, &lookup(options)))
+    }));
     center
 }
 
+/// The first of [`HEADLESS_WORKSPACE_HOOK_BLOCK_REASONS`] a project hook of the turn was blocked
+/// for.
 fn headless_workspace_hook_block_reason(events: &[SessionEvent]) -> Option<&str> {
     events
         .iter()

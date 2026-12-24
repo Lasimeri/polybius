@@ -11,11 +11,10 @@
 //! - Closing a resource with a deadline runs it on a thread; one that never ends is left behind,
 //!   as the original leaves its promise.
 //!
-//! MISSING: `listMcpServers`. It needs `listMcpServerStatuses` of mcp-config.ts, which mcp_config.rs
-//! does not have yet (request R-T23-19). The resource `browser_session` of the close:
+//! MISSING: the resource `browser_session` of the close:
 //! `AgentRuntime::close_browser_session` is compiled out until the node REPL is ported.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, Once, mpsc};
 use std::time::Duration;
 
@@ -36,7 +35,7 @@ use zc_contracts::interfaces::session_store_port::{
     EntryTime, LocalSettingStorePort, SESSION_ENTRY_MODEL_SELECTION, SessionEntryInfo,
     SessionStoreOptionalMethod, SessionStorePort, SetTargetInput, UpdateSessionInput,
 };
-use zc_contracts::interfaces::shared::{MessageId, ProjectId, SessionId};
+use zc_contracts::interfaces::shared::{JsRecord, MessageId, ProjectId, SessionId};
 use zc_contracts::logging::logger::Logger;
 use zc_contracts::tools::target::{GoalStatus, SessionGoal};
 use zc_contracts::tools::todo::TodoItem;
@@ -82,7 +81,8 @@ use crate::app::provider_registry_selection::{
 use crate::app::subagent_observation::{
     ObservationDeps, SubagentObservation, create_subagent_observation,
 };
-use crate::app::types::{PrepareUserExecutionBoundary, PromptBoundaryOptions};
+use crate::app::types::{PrepareUserExecutionBoundary, PromptBoundaryOptions, SetLocaleResult};
+use crate::mcp_config::list_mcp_server_statuses;
 use crate::session_transcript::{SessionTranscriptMessage, load_session_transcript_from_store};
 
 /// `DEFAULT_SESSION_RESOURCE_CLOSE_TIMEOUT_MS`.
@@ -126,7 +126,7 @@ pub struct CreateSessionFacadeDeps {
     /// `configResult`.
     pub config_result: Arc<ConfigResult>,
     /// `configuredMcpServers`.
-    pub configured_mcp_servers: BTreeMap<String, McpServerConfig>,
+    pub configured_mcp_servers: JsRecord<McpServerConfig>,
     /// `configuredDefaultModelSelection`.
     pub configured_default_model_selection: Option<ModelSelection>,
     /// `executionPort`.
@@ -161,6 +161,8 @@ pub struct CreateSessionFacadeDeps {
     pub session_store: Arc<dyn SessionStorePort>,
     /// `traceContext`.
     pub trace_context: TraceContext,
+    /// `untrustedProjectMcpServers`.
+    pub untrusted_project_mcp_servers: BTreeSet<String>,
     /// `workingDirectory`.
     pub working_directory: String,
 }
@@ -225,21 +227,6 @@ pub struct SetThoughtLevelResult {
     pub previous_thought_level: Option<String>,
     /// `thoughtLevel`.
     pub thought_level: String,
-    /// `traceId`.
-    pub trace_id: String,
-}
-
-/// What `setLocale` answers.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SetLocaleResult {
-    /// `configPath`.
-    pub config_path: String,
-    /// `locale`.
-    pub locale: SupportedLocale,
-    /// `previousLocale`.
-    pub previous_locale: SupportedLocale,
-    /// `requestedLocale`.
-    pub requested_locale: UiLocale,
     /// `traceId`.
     pub trace_id: String,
 }
@@ -578,6 +565,16 @@ impl SessionFacade {
                     .clone()
             })
             .unwrap_or_default()
+    }
+
+    /// `listMcpServers()`: the servers in the order of the configuration, then those only the port
+    /// knows.
+    pub fn list_mcp_servers(&self) -> Result<JsRecord<McpServerStatus>, RuntimeError> {
+        Ok(list_mcp_server_statuses(
+            self.deps.mcp_port.as_deref(),
+            &self.deps.configured_mcp_servers,
+            &self.deps.untrusted_project_mcp_servers,
+        )?)
     }
 
     /// `connectMcpServer(name)`.
@@ -1425,5 +1422,141 @@ pub fn close_session_resources(input: SessionResourceCloseInput) {
                 "resource": "session_store",
             }))),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use zc_adapters::config::config_factory::{ConfigFactoryOptions, create_config};
+    use zc_contracts::logging::logger::LogContext;
+    use zc_core::runtime::types::AgentRuntimeConfig;
+
+    use super::*;
+    use crate::app::create_app::{CreateAgentRuntimeInput, create_agent_runtime};
+    use crate::app::runtime_config::tests::{options, scratch};
+    use crate::app::session_store::open_startup_session_store;
+    use crate::mcp_config::tests::{StatusCase, now, recorded_form, status_cases};
+    use crate::startup_logging::{StartupTimer, startup_now};
+
+    struct Quiet;
+
+    impl Logger for Quiet {
+        fn debug(&self, _message: &str, _context: Option<&LogContext>) {}
+        fn info(&self, _message: &str, _context: Option<&LogContext>) {}
+        fn warn(&self, _message: &str, _context: Option<&LogContext>) {}
+        fn error(
+            &self,
+            _message: &str,
+            _error: Option<&(dyn std::error::Error + 'static)>,
+            _context: Option<&LogContext>,
+        ) {
+        }
+        fn child(&self, _context: &LogContext) -> Arc<dyn Logger> {
+            Arc::new(Quiet)
+        }
+    }
+
+    /// The deps of a session of its own under the scratch directory: no provider, no MCP server.
+    fn deps() -> CreateSessionFacadeDeps {
+        let home = scratch("session-facade-home");
+        let working_directory = scratch("session-facade");
+        let config_result = Arc::new(create_config(&ConfigFactoryOptions {
+            skip_user_config: true,
+            working_directory: Some(working_directory.clone()),
+            home: home.clone(),
+            ..ConfigFactoryOptions::default()
+        }));
+        let timer = Arc::new(StartupTimer::new(
+            Arc::new(Quiet),
+            LogContext::default(),
+            Arc::new(startup_now),
+            None,
+        ));
+        let session_store: Arc<dyn SessionStorePort> = Arc::new(
+            open_startup_session_store(&config_result, &home, &timer)
+                .expect("the session store opens"),
+        );
+        let options = options(false);
+        let provider_registry = options.provider_registry.clone();
+        let session_id: SessionId = "ses_facade".to_string();
+        let trace_context = TraceContext::new("trace_facade");
+        let runtime = create_agent_runtime(&CreateAgentRuntimeInput {
+            session_id: session_id.clone(),
+            runtime_config: AgentRuntimeConfig::default(),
+            options,
+            config_result: config_result.clone(),
+            session_store: Some(session_store.clone()),
+            session_mailbox_port: None,
+            logger: None,
+            execution_port: None,
+            workspace_hook_admission: None,
+            workspace_hook_snapshot: None,
+            file_system_port: None,
+            http_client_port: None,
+            image_processor_port: None,
+            pdf_document_port: None,
+            artifact_store: None,
+            mcp_port: None,
+            model_factory: Arc::new(|_| Err(RuntimeError::new("no model in this test"))),
+            model_io_dir: None,
+            permission_service: None,
+            app_version: None,
+            trace_context: trace_context.clone(),
+            home_directory: Some(home.clone()),
+            extra_resolved_skill_roots: Vec::new(),
+            disabled_skill_paths: Vec::new(),
+        })
+        .expect("the runtime constructs");
+        CreateSessionFacadeDeps {
+            cli_default_selection: None,
+            close_dynamic_workflow_runs: None,
+            close_node_repl_browser_broker: None,
+            close_session_store: None,
+            config_result,
+            configured_mcp_servers: JsRecord::new(),
+            configured_default_model_selection: None,
+            execution_port: None,
+            home,
+            local_setting_store: None,
+            logger: Arc::new(Quiet),
+            mcp_port: None,
+            owns_execution_port: false,
+            owns_mcp_port: false,
+            prepare_user_execution_boundary: Arc::new(|_| Ok(())),
+            prepare_resume: Arc::new(|_| Ok(())),
+            project_id: AgentRuntimeCoreMethods::get_project_id(&*runtime),
+            provider_registry,
+            resolve_ui_locale: Arc::new(|_| resolve_locale(None, None)),
+            runtime,
+            session_id,
+            session_store,
+            trace_context,
+            untrusted_project_mcp_servers: BTreeSet::new(),
+            working_directory,
+        }
+    }
+
+    /// Every case of lanes/t23/mcp_statuses_probe.out, through the facade as the probe asked it.
+    #[test]
+    fn the_mcp_servers_are_listed_as_in_the_original() {
+        let deps = deps();
+        for StatusCase {
+            name,
+            servers,
+            untrusted,
+            port,
+            answer,
+        } in status_cases()
+        {
+            let facade = create_session_facade(CreateSessionFacadeDeps {
+                configured_mcp_servers: servers,
+                mcp_port: port,
+                untrusted_project_mcp_servers: untrusted,
+                ..deps.clone()
+            });
+            let started_at = now();
+            let listed = facade.list_mcp_servers().map_err(|error| error.message());
+            assert_eq!(recorded_form(listed, &started_at), answer, "{name}");
+        }
     }
 }

@@ -11,7 +11,7 @@
 //!   (the coordinator's answer 4 of `lanes/t4/BRIEF-2.md`): `polybius::chat_config` calls
 //!   [`read_legacy_cli_personal_provider_config`] and never stores its result.
 //! - Thrown errors are [`LegacyCliImportError`]: `ZodError` (the schema's issues, zod's text),
-//!   `UnsupportedLegacyCliProviderConfigError`, `SyntaxError` (JavaScriptCore's `JSON.parse`
+//!   `UnsupportedLegacyCliProviderConfigError`, `SyntaxError` (node's `JSON.parse`
 //!   wording, as `zc_adapters::config::file_config_adapter::js_json_parse` reproduces it), a read
 //!   error other than a missing file (the Rust I/O text), and a provider configuration the
 //!   classes refuse.
@@ -685,10 +685,12 @@ mod tests {
         );
     }
 
+    // The two messages of `JSON.parse` are node's: engine_errors_probe.out of lane t23, v26.15.0
+    // (24.14.0, which the original's package names, is not measured).
     const EXPECTED_READ: &str = r##"
 read	missing	null
-read	broken-json	THROWS SyntaxError: JSON Parse error: Unexpected EOF
-read	empty-text	THROWS SyntaxError: JSON Parse error: Unexpected EOF
+read	broken-json	THROWS SyntaxError: Unexpected end of JSON input
+read	empty-text	THROWS SyntaxError: Unexpected end of JSON input
 read	refused-provider	null
 read	invalid-model	THROWS ZodError: [ { "code": "custom", "path": [ "model" ], "message": "Model references must use provider/model format" } ]
 read	valid	{"schemaVersion":1,"config":{"providerConfigRules":{"providerRules":[{"providerId":"local","config":{"group":"standard-personal","access":{"type":"api-key","apiKey":"placeholder-not-a-key"},"api":{"type":"openai-chat-completions","baseUrl":"http://127.0.0.1:8080/v1"},"personalModelIds":["m1"],"modelOrder":["m1"]}}]},"modelConfigRules":{"providerModelRules":[{"modelId":"m1","config":{"properties":{"contextWindow":32768},"optionSpecs":{"maxOutputTokens":{"max":4096}}},"providerId":"local"}],"manualProviderModelRules":[]},"defaultModelSelection":{"providerId":"local","modelId":"m1"}}}

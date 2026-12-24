@@ -254,6 +254,19 @@ pub struct TextBody {
     pub tab_width: usize,
     /// With [`WrapMode::NoWrap`], cut a row that is too wide with an ellipsis instead of clipping.
     pub ellipsis: bool,
+    /// The style of the dots of a row that
+    /// [`LayoutOptions::middle_cut`](crate::layout::LayoutOptions::middle_cut) cuts; `None`: that
+    /// of the last cluster before them. Without that option it says nothing.
+    pub dots: Option<Style>,
+}
+
+/// The payload of a table node.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableBody {
+    /// The cells, row by row; a row may have fewer cells than the widest one.
+    pub rows: Vec<Vec<Line>>,
+    /// Style of the lines around and between the cells.
+    pub line: Style,
 }
 
 /// The payload of a boxed node.
@@ -280,6 +293,9 @@ pub struct ScrollBody {
     pub follow_tail: bool,
     /// The scrollbar styles `(track, thumb)`; `None` hides the scrollbar.
     pub scrollbar: Option<(Style, Style)>,
+    /// Whether the bar of [`LayoutOptions::bar_arrows`](crate::layout::LayoutOptions::bar_arrows)
+    /// has its arrows in this box; without that option it says nothing.
+    pub arrows: bool,
 }
 
 /// What a node is.
@@ -293,6 +309,8 @@ pub enum Kind {
     Stack(Vec<Node>),
     /// Styled text.
     Text(TextBody),
+    /// Cells in a full grid of lines.
+    Table(TableBody),
     /// A frame around one child.
     Boxed(BoxBody),
     /// A vertically scrolling viewport.
@@ -384,12 +402,22 @@ impl Node {
             align: TextAlign::Left,
             tab_width: 4,
             ellipsis: false,
+            dots: None,
         }))
     }
 
     /// One paragraph of text in a single style.
     pub fn label(text: impl Into<String>, style: Style) -> Node {
         Node::text(vec![Span::new(text, style)])
+    }
+
+    /// A table: `rows` of cells, each wrapped by words in its column, in a full grid of single lines
+    /// in the style `line`. The columns share the whole width; in a width too narrow for one cell a
+    /// column the grid is cut at the right. Its height follows from its width, as that of a text;
+    /// [`LayoutOptions::exact_shares`](crate::layout::LayoutOptions::exact_shares) never presses it
+    /// down.
+    pub fn table(rows: Vec<Vec<Line>>, line: Style) -> Node {
+        Node::with_kind(Kind::Table(TableBody { rows, line }))
     }
 
     /// A frame around `child`. Use [`Node::title`] and [`Node::border_style`] to set the title
@@ -413,6 +441,7 @@ impl Node {
             offset: state.offset(),
             follow_tail: state.follow_tail(),
             scrollbar: None,
+            arrows: true,
         }));
         node.width = Size::Flex(1);
         node.height = Size::Flex(1);
@@ -586,10 +615,30 @@ impl Node {
         self
     }
 
+    /// Text nodes with [`ellipsis`](Self::ellipsis): the style of the dots of
+    /// [`LayoutOptions::middle_cut`](crate::layout::LayoutOptions::middle_cut), for a text whose
+    /// pieces have styles of their own. Changes nothing without that option.
+    pub fn dots(mut self, style: Style) -> Node {
+        if let Kind::Text(body) = &mut self.kind {
+            body.dots = Some(style);
+        }
+        self
+    }
+
     /// Scroll nodes: shows a one-column scrollbar at the right edge while the content overflows.
     pub fn scrollbar(mut self, track: Style, thumb: Style) -> Node {
         if let Kind::Scroll(body) = &mut self.kind {
             body.scrollbar = Some((track, thumb));
+        }
+        self
+    }
+
+    /// Scroll nodes: the bar of
+    /// [`LayoutOptions::bar_arrows`](crate::layout::LayoutOptions::bar_arrows) has no arrows here,
+    /// its thumb runs over the whole height. Changes nothing without that option.
+    pub fn bar_without_arrows(mut self) -> Node {
+        if let Kind::Scroll(body) = &mut self.kind {
+            body.arrows = false;
         }
         self
     }

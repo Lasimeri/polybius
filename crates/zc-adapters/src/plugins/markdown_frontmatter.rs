@@ -49,7 +49,7 @@ pub fn parse_markdown_frontmatter(content: &str) -> MarkdownFrontmatter {
 }
 
 /// `text.split(/\r?\n/)`: a `\r` at the very end of the text is not a line break.
-fn lines_of(text: &str) -> Vec<&str> {
+pub(super) fn lines_of(text: &str) -> Vec<&str> {
     let mut lines: Vec<&str> = text.split('\n').collect();
     let last = lines.len() - 1;
     for line in &mut lines[..last] {
@@ -58,7 +58,8 @@ fn lines_of(text: &str) -> Vec<&str> {
     lines
 }
 
-fn trim(text: &str) -> &str {
+/// `text.trim()`.
+pub(super) fn trim(text: &str) -> &str {
     text.trim_matches(is_js_whitespace)
 }
 

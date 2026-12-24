@@ -5,9 +5,15 @@
 //! `safeParseJSON`, `TypeValidationError`) and the server-sent event stream of parsed JSON
 //! chunks (`parseJsonEventStream`) as a blocking pull iterator.
 //!
-//! The runtime part of the user agent (`runtime/node.js/26` in production, from
-//! `navigator.userAgent` of Node 21+) is a parameter: [`DEFAULT_RUNTIME_USER_AGENT`] by default,
-//! the bun string in tests that compare with probes run under bun.
+//! Deviation: the SDK's own user agent is not sent (see [`with_user_agent_suffix`]). The original
+//! sends three parts behind a user agent the caller gives, or alone:
+//! 1. the package: `ai-sdk/<openai-compatible|openai|anthropic>/<version>` from the provider's
+//!    header function, or `ai/6.0.193` in its place from `generateText`;
+//! 2. `ai-sdk/provider-utils/<version>` from `postToApi`;
+//! 3. the runtime, `runtime/node.js/26` in production, from `navigator.userAgent` of Node 21+
+//!    ([`DEFAULT_RUNTIME_USER_AGENT`]).
+//!
+//! The parts stay parameters of the ported functions.
 
 use std::collections::VecDeque;
 
@@ -71,27 +77,17 @@ fn trim_header_value(value: &str) -> String {
 }
 
 /// `withUserAgentSuffix(headers, ...parts)`: the result of `Object.fromEntries(new
-/// Headers(...).entries())`: lowercase names sorted, values trimmed, `user-agent` extended.
-pub fn with_user_agent_suffix(list: &HeaderList, parts: &[&str]) -> Vec<(String, String)> {
+/// Headers(...).entries())`: lowercase names sorted, values trimmed.
+///
+/// Deviation (the coordinator's ruling: a model request carries nothing that identifies the
+/// program): the SDK appends `parts` (`ai/6.0.193`, `ai-sdk/<package>/<version>`,
+/// `runtime/node.js/26`) to `user-agent`, or makes the header from them. Here they are not sent:
+/// a `user-agent` the user declared stays as it is written, and without one there is none.
+pub fn with_user_agent_suffix(list: &HeaderList, _parts: &[&str]) -> Vec<(String, String)> {
     let mut headers: Vec<(String, String)> = normalize_headers(list)
         .into_iter()
         .map(|(name, value)| (name, trim_header_value(&value)))
         .collect();
-    let current = headers
-        .iter()
-        .find(|(name, _)| name == "user-agent")
-        .map(|(_, value)| value.clone())
-        .unwrap_or_default();
-    let mut pieces: Vec<&str> = Vec::new();
-    if !current.is_empty() {
-        pieces.push(&current);
-    }
-    pieces.extend(parts.iter().copied().filter(|p| !p.is_empty()));
-    let agent = pieces.join(" ");
-    match headers.iter_mut().find(|(name, _)| name == "user-agent") {
-        Some((_, slot)) => *slot = agent,
-        None => headers.push(("user-agent".into(), agent)),
-    }
     headers.sort_by(|a, b| a.0.cmp(&b.0));
     headers
 }
@@ -445,14 +441,22 @@ mod tests {
     }
 
     #[test]
-    fn user_agent_suffix_sorts_lowercases_and_appends() {
+    fn headers_are_sorted_and_lowercased_and_no_sdk_names_itself() {
+        // The SDK gives `ai-sdk/provider-utils/4.0.39 runtime/node.js/26` here.
+        assert_eq!(
+            with_user_agent_suffix(
+                &h(&[("X-A", Some(" 1 "))]),
+                &["ai-sdk/provider-utils/4.0.39", "runtime/node.js/26"],
+            ),
+            vec![("x-a".to_string(), "1".to_string())]
+        );
         let headers = combine_headers(&[
             Some(&h(&[
                 ("Authorization", Some("Bearer k")),
-                ("user-agent", Some("ai-sdk/openai-compatible/2.0.60")),
+                ("user-agent", Some("of-the-provider/1")),
             ])),
             Some(&h(&[
-                ("User-Agent", Some("ZCode/0.17.0")),
+                ("User-Agent", Some("of-the-user/2")),
                 ("X-Null", None),
             ])),
         ]);
@@ -464,10 +468,7 @@ mod tests {
             sent,
             vec![
                 ("authorization".to_string(), "Bearer k".to_string()),
-                (
-                    "user-agent".to_string(),
-                    "ZCode/0.17.0 ai-sdk/provider-utils/4.0.39 runtime/node.js/26".to_string()
-                ),
+                ("user-agent".to_string(), "of-the-user/2".to_string()),
             ]
         );
     }

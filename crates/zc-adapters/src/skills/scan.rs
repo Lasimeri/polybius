@@ -8,8 +8,9 @@
 //! imported skill may be a link).
 //!
 //! The TypeScript has an async and a sync variant of the same rule; here both are blocking, and
-//! [`scan_skill_files_under_root_sync`] is the same function. The entries come in the order the
-//! file system lists them, as node's `readdir`.
+//! [`scan_skill_files_under_root_sync`] is the same function. The entries come sorted by
+//! the bytes of their names, as node's `readdir` gives them under every locale
+//! (lanes/t23/readdir_order_probe.out).
 
 use std::fs;
 use std::io;
@@ -53,8 +54,9 @@ pub fn scan_skill_files_under_root(
     if is_loadable_skill_file(&own, follow)? {
         files.push(own);
     }
-    for entry in fs::read_dir(root_path)? {
-        let entry = entry?;
+    let mut entries = fs::read_dir(root_path)?.collect::<io::Result<Vec<_>>>()?;
+    entries.sort_by_key(fs::DirEntry::file_name);
+    for entry in entries {
         let file_type = entry.file_type()?;
         let walkable = file_type.is_dir() || (follow && file_type.is_symlink());
         if !walkable {

@@ -1,0 +1,132 @@
+CASE expert-none
+  argv ["-p","/expert"]
+  exit 0
+  stdout "No expert workflow found.\n"
+  stderr ""
+  requests []
+CASE expert-status-unknown
+  argv ["-p","/expert status run_none"]
+  exit 0
+  stdout "No expert workflow found.\n"
+  stderr ""
+  requests []
+CASE expert-resume-none
+  argv ["-p","/expert resume"]
+  exit 0
+  stdout "No expert workflow found.\n"
+  stderr ""
+  requests []
+CASE expert-stop-none
+  argv ["-p","/expert stop"]
+  exit 0
+  stdout "No expert workflow found.\n"
+  stderr ""
+  requests []
+CASE expert-run
+  argv ["-p","/expert GRAPHTASK please"]
+  exit 0
+  stdout "Expert workflow wf_expert_7746dbc4-c062-4837-8527-91359b487ed8\nStatus: paused\nTask: GRAPHTASK please\nDirectory: SCRATCH/orig-expert/project\nUpdated: 2026-12-22T22:24:27.145Z\n\nPhases:\n  [x] clarify: completed | activity act_9e4babdb-0f8b-47eb-8cd8-b9289008b593 | session sess_workflow_act_9e4babdb-0f8b-47eb-8cd8-b9289008b593\n  [x] task_analysis: completed | activity act_ecd34589-37c3-43ad-b4ce-c5bba1eaa7a5 | session sess_workflow_act_ecd34589-37c3-43ad-b4ce-c5bba1eaa7a5\n  [x] arch_decompose: completed | activity act_7d2c7741-4493-4a27-81c3-cd6b4248e723 | session sess_workflow_act_7d2c7741-4493-4a27-81c3-cd6b4248e723\n  [x] env_setup: completed | activity act_52f77a36-0330-4d4a-a778-5de2f70abf17 | session sess_workflow_act_52f77a36-0330-4d4a-a778-5de2f70abf17\n  [x] meta_prompt: completed | activity act_7c9f3799-dfa2-40af-b536-b3417edde94e | session sess_workflow_act_7c9f3799-dfa2-40af-b536-b3417edde94e\n  [x] exec: completed | activity act_e50a0935-3e8c-41b9-9494-db05c75ab1bb | session sess_workflow_act_e50a0935-3e8c-41b9-9494-db05c75ab1bb\n  [x] final_critic: completed | activity act_7dce18a9-11f8-4549-b0b3-2a8a00b75b16 | session sess_workflow_act_7dce18a9-11f8-4549-b0b3-2a8a00b75b16\n  - complete: pending\n\nPaused: Workflow planner did not return JSON graph expansion data\n"
+  stderr ""
+  requests ["expert:clarify","expert:task_analysis","expert:arch_decompose","expert:env_setup","expert:meta_prompt","expert:exec:one","expert:exec:two","expert:final_critic"]
+CASE expert-status
+  argv ["-p","/expert"]
+  exit 0
+  stdout "Expert workflow wf_expert_7746dbc4-c062-4837-8527-91359b487ed8\nStatus: paused\nTask: GRAPHTASK please\nDirectory: SCRATCH/orig-expert/project\nUpdated: 2026-12-22T22:24:27.145Z\n\nPhases:\n  [x] clarify: completed | activity act_9e4babdb-0f8b-47eb-8cd8-b9289008b593 | session sess_workflow_act_9e4babdb-0f8b-47eb-8cd8-b9289008b593\n  [x] task_analysis: completed | activity act_ecd34589-37c3-43ad-b4ce-c5bba1eaa7a5 | session sess_workflow_act_ecd34589-37c3-43ad-b4ce-c5bba1eaa7a5\n  [x] arch_decompose: completed | activity act_7d2c7741-4493-4a27-81c3-cd6b4248e723 | session sess_workflow_act_7d2c7741-4493-4a27-81c3-cd6b4248e723\n  [x] env_setup: completed | activity act_52f77a36-0330-4d4a-a778-5de2f70abf17 | session sess_workflow_act_52f77a36-0330-4d4a-a778-5de2f70abf17\n  [x] meta_prompt: completed | activity act_7c9f3799-dfa2-40af-b536-b3417edde94e | session sess_workflow_act_7c9f3799-dfa2-40af-b536-b3417edde94e\n  [x] exec: completed | activity act_e50a0935-3e8c-41b9-9494-db05c75ab1bb | session sess_workflow_act_e50a0935-3e8c-41b9-9494-db05c75ab1bb\n  [x] final_critic: completed | activity act_7dce18a9-11f8-4549-b0b3-2a8a00b75b16 | session sess_workflow_act_7dce18a9-11f8-4549-b0b3-2a8a00b75b16\n  - complete: pending\n"
+  stderr ""
+  requests []
+CASE expert-status-id
+  argv ["-p","/expert status "]
+  exit 0
+  stdout "Expert workflow wf_expert_7746dbc4-c062-4837-8527-91359b487ed8\nStatus: paused\nTask: GRAPHTASK please\nDirectory: SCRATCH/orig-expert/project\nUpdated: 2026-12-22T22:24:27.145Z\n\nPhases:\n  [x] clarify: completed | activity act_9e4babdb-0f8b-47eb-8cd8-b9289008b593 | session sess_workflow_act_9e4babdb-0f8b-47eb-8cd8-b9289008b593\n  [x] task_analysis: completed | activity act_ecd34589-37c3-43ad-b4ce-c5bba1eaa7a5 | session sess_workflow_act_ecd34589-37c3-43ad-b4ce-c5bba1eaa7a5\n  [x] arch_decompose: completed | activity act_7d2c7741-4493-4a27-81c3-cd6b4248e723 | session sess_workflow_act_7d2c7741-4493-4a27-81c3-cd6b4248e723\n  [x] env_setup: completed | activity act_52f77a36-0330-4d4a-a778-5de2f70abf17 | session sess_workflow_act_52f77a36-0330-4d4a-a778-5de2f70abf17\n  [x] meta_prompt: completed | activity act_7c9f3799-dfa2-40af-b536-b3417edde94e | session sess_workflow_act_7c9f3799-dfa2-40af-b536-b3417edde94e\n  [x] exec: completed | activity act_e50a0935-3e8c-41b9-9494-db05c75ab1bb | session sess_workflow_act_e50a0935-3e8c-41b9-9494-db05c75ab1bb\n  [x] final_critic: completed | activity act_7dce18a9-11f8-4549-b0b3-2a8a00b75b16 | session sess_workflow_act_7dce18a9-11f8-4549-b0b3-2a8a00b75b16\n  - complete: pending\n"
+  stderr ""
+  requests []
+CASE expert-resume-done
+  argv ["-p","/expert resume "]
+  exit 0
+  stdout "Expert workflow wf_expert_7746dbc4-c062-4837-8527-91359b487ed8 completed.\nTask: GRAPHTASK please\nReport: report.md\n"
+  stderr ""
+  requests []
+CASE expert-stop-done
+  argv ["-p","/expert stop "]
+  exit 0
+  stdout "Expert workflow wf_expert_7746dbc4-c062-4837-8527-91359b487ed8\nStatus: completed\nTask: GRAPHTASK please\nDirectory: SCRATCH/orig-expert/project\nUpdated: 2026-12-22T22:24:30.133Z\n\nPhases:\n  [x] clarify: completed | activity act_9e4babdb-0f8b-47eb-8cd8-b9289008b593 | session sess_workflow_act_9e4babdb-0f8b-47eb-8cd8-b9289008b593\n  [x] task_analysis: completed | activity act_ecd34589-37c3-43ad-b4ce-c5bba1eaa7a5 | session sess_workflow_act_ecd34589-37c3-43ad-b4ce-c5bba1eaa7a5\n  [x] arch_decompose: completed | activity act_7d2c7741-4493-4a27-81c3-cd6b4248e723 | session sess_workflow_act_7d2c7741-4493-4a27-81c3-cd6b4248e723\n  [x] env_setup: completed | activity act_52f77a36-0330-4d4a-a778-5de2f70abf17 | session sess_workflow_act_52f77a36-0330-4d4a-a778-5de2f70abf17\n  [x] meta_prompt: completed | activity act_7c9f3799-dfa2-40af-b536-b3417edde94e | session sess_workflow_act_7c9f3799-dfa2-40af-b536-b3417edde94e\n  [x] exec: completed | activity act_e50a0935-3e8c-41b9-9494-db05c75ab1bb | session sess_workflow_act_e50a0935-3e8c-41b9-9494-db05c75ab1bb\n  [x] final_critic: completed | activity act_7dce18a9-11f8-4549-b0b3-2a8a00b75b16 | session sess_workflow_act_7dce18a9-11f8-4549-b0b3-2a8a00b75b16\n  [x] complete: completed\n\nReport: report.md\n"
+  stderr ""
+  requests []
+CASE expert-plain
+  argv ["-p","/expert PLAIN task"]
+  exit 0
+  stdout "Expert workflow wf_expert_9456c726-2587-4fcc-b431-a97a9f057850\nStatus: paused\nTask: PLAIN task\nDirectory: SCRATCH/orig-expert/project\nUpdated: 2026-12-22T22:24:32.620Z\n\nPhases:\n  [x] clarify: completed | activity act_8cab1a49-bcb0-41a2-84a8-a3de2bc78c0e | session sess_workflow_act_8cab1a49-bcb0-41a2-84a8-a3de2bc78c0e\n  [x] task_analysis: completed | activity act_08406b2e-ac1e-4e57-b334-a81ca69730be | session sess_workflow_act_08406b2e-ac1e-4e57-b334-a81ca69730be\n  [x] arch_decompose: completed | activity act_f586920b-e466-4faa-b67c-e2ff2b969dda | session sess_workflow_act_f586920b-e466-4faa-b67c-e2ff2b969dda\n  [x] env_setup: completed | activity act_61a91cc4-5d5e-4069-8554-8e4d26057aa6 | session sess_workflow_act_61a91cc4-5d5e-4069-8554-8e4d26057aa6\n  [x] meta_prompt: completed | activity act_3612d169-a866-40ae-9f4b-33e13a7af1cc | session sess_workflow_act_3612d169-a866-40ae-9f4b-33e13a7af1cc\n  [x] exec: completed | activity act_ee0e912c-f849-404f-bd72-4759f876402f | session sess_workflow_act_ee0e912c-f849-404f-bd72-4759f876402f\n  [x] final_critic: completed | activity act_7a55b527-6a13-459e-bb2e-3e68ad1d7d6a | session sess_workflow_act_7a55b527-6a13-459e-bb2e-3e68ad1d7d6a\n  - complete: pending\n\nPaused: Workflow planner did not return JSON graph expansion data\n"
+  stderr ""
+  requests ["main","main","main","main","main","main","main"]
+CASE expert-echo
+  argv ["-p","/expert ECHO task"]
+  exit 0
+  stdout "Expert workflow wf_expert_7aa2f3ba-c260-4d9f-9fa0-a11f5dd8a73e\nStatus: paused\nTask: ECHO task\nDirectory: SCRATCH/orig-expert/project\nUpdated: 2026-12-22T22:24:34.041Z\n\nPhases:\n  [x] clarify: completed | activity act_a0749e88-2049-43be-a44b-15e8d264f7d0 | session sess_workflow_act_a0749e88-2049-43be-a44b-15e8d264f7d0\n  [x] task_analysis: completed | activity act_6c97e229-796c-4991-bd2b-e8f06b3f4ce9 | session sess_workflow_act_6c97e229-796c-4991-bd2b-e8f06b3f4ce9\n  [x] arch_decompose: completed | activity act_562a26c9-f3f5-4a9d-9eaf-7296cfebb475 | session sess_workflow_act_562a26c9-f3f5-4a9d-9eaf-7296cfebb475\n  [x] env_setup: completed | activity act_89d71166-02f5-480a-ab85-3219a7450d39 | session sess_workflow_act_89d71166-02f5-480a-ab85-3219a7450d39\n  [x] meta_prompt: completed | activity act_c937db2f-8a53-4e45-acaf-8e84fc54c1ce | session sess_workflow_act_c937db2f-8a53-4e45-acaf-8e84fc54c1ce\n  [x] exec: completed | activity act_c877d352-e863-4d42-85bd-5e15a6dc9147 | session sess_workflow_act_c877d352-e863-4d42-85bd-5e15a6dc9147\n  [x] final_critic: completed | activity act_aadd9196-4067-4f74-b33d-e8d04e7c03e8 | session sess_workflow_act_aadd9196-4067-4f74-b33d-e8d04e7c03e8\n  - complete: pending\n\nPaused: Workflow planner did not return JSON graph expansion data\n"
+  stderr ""
+  requests ["main","main","main","main","main","main","main"]
+CASE expert-fails
+  argv ["-p","/expert FAILTASK first"]
+  exit 0
+  stdout "Expert workflow wf_expert_4cf851ec-7bcc-416f-a501-3c4de463ce85\nStatus: paused\nTask: FAILTASK first\nDirectory: SCRATCH/orig-expert/project\nUpdated: 2026-12-22T22:24:35.402Z\n\nPhases:\n  [x] clarify: completed | activity act_32ddaa7a-02bc-4398-bd0b-840692ddabd8 | session sess_workflow_act_32ddaa7a-02bc-4398-bd0b-840692ddabd8\n  [x] task_analysis: completed | activity act_6dfa8eee-13d3-4716-a696-8f677f74905d | session sess_workflow_act_6dfa8eee-13d3-4716-a696-8f677f74905d\n  [x] arch_decompose: completed | activity act_7382c45c-4aa6-43a6-850f-abb844284350 | session sess_workflow_act_7382c45c-4aa6-43a6-850f-abb844284350\n  [x] env_setup: completed | activity act_96a8ab67-17e6-47be-8f1b-11e621a29993 | session sess_workflow_act_96a8ab67-17e6-47be-8f1b-11e621a29993\n  [x] meta_prompt: completed | activity act_9771e70d-f3bc-4a46-8154-87c7c16a614d | session sess_workflow_act_9771e70d-f3bc-4a46-8154-87c7c16a614d\n  [x] exec: completed | activity act_b52d4435-b71f-4b4b-9024-e754718e7228 | session sess_workflow_act_b52d4435-b71f-4b4b-9024-e754718e7228\n  [x] final_critic: completed | activity act_3aba199a-46fa-4507-96ef-fcb32655028c | session sess_workflow_act_3aba199a-46fa-4507-96ef-fcb32655028c\n  - complete: pending\n\nPaused: Workflow planner did not return JSON graph expansion data\n"
+  stderr "AI_APICallError: scripted refusal"
+  requests ["expert:clarify","expert:task_analysis","expert:arch_decompose","expert:env_setup","expert:meta_prompt","expert-refused:exec:one","expert:exec:one","expert:exec:two","expert:final_critic"]
+CASE expert-status-failed
+  argv ["-p","/expert status "]
+  exit 0
+  stdout "Expert workflow wf_expert_4cf851ec-7bcc-416f-a501-3c4de463ce85\nStatus: paused\nTask: FAILTASK first\nDirectory: SCRATCH/orig-expert/project\nUpdated: 2026-12-22T22:24:35.402Z\n\nPhases:\n  [x] clarify: completed | activity act_32ddaa7a-02bc-4398-bd0b-840692ddabd8 | session sess_workflow_act_32ddaa7a-02bc-4398-bd0b-840692ddabd8\n  [x] task_analysis: completed | activity act_6dfa8eee-13d3-4716-a696-8f677f74905d | session sess_workflow_act_6dfa8eee-13d3-4716-a696-8f677f74905d\n  [x] arch_decompose: completed | activity act_7382c45c-4aa6-43a6-850f-abb844284350 | session sess_workflow_act_7382c45c-4aa6-43a6-850f-abb844284350\n  [x] env_setup: completed | activity act_96a8ab67-17e6-47be-8f1b-11e621a29993 | session sess_workflow_act_96a8ab67-17e6-47be-8f1b-11e621a29993\n  [x] meta_prompt: completed | activity act_9771e70d-f3bc-4a46-8154-87c7c16a614d | session sess_workflow_act_9771e70d-f3bc-4a46-8154-87c7c16a614d\n  [x] exec: completed | activity act_b52d4435-b71f-4b4b-9024-e754718e7228 | session sess_workflow_act_b52d4435-b71f-4b4b-9024-e754718e7228\n  [x] final_critic: completed | activity act_3aba199a-46fa-4507-96ef-fcb32655028c | session sess_workflow_act_3aba199a-46fa-4507-96ef-fcb32655028c\n  - complete: pending\n"
+  stderr ""
+  requests []
+CASE expert-resume
+  argv ["-p","/expert resume "]
+  exit 0
+  stdout "Expert workflow wf_expert_4cf851ec-7bcc-416f-a501-3c4de463ce85 completed.\nTask: FAILTASK first\nReport: report.md\n"
+  stderr ""
+  requests []
+CASE expert-status-resumed
+  argv ["-p","/expert status "]
+  exit 0
+  stdout "Expert workflow wf_expert_4cf851ec-7bcc-416f-a501-3c4de463ce85\nStatus: completed\nTask: FAILTASK first\nDirectory: SCRATCH/orig-expert/project\nUpdated: 2026-12-22T22:24:37.475Z\n\nPhases:\n  [x] clarify: completed | activity act_32ddaa7a-02bc-4398-bd0b-840692ddabd8 | session sess_workflow_act_32ddaa7a-02bc-4398-bd0b-840692ddabd8\n  [x] task_analysis: completed | activity act_6dfa8eee-13d3-4716-a696-8f677f74905d | session sess_workflow_act_6dfa8eee-13d3-4716-a696-8f677f74905d\n  [x] arch_decompose: completed | activity act_7382c45c-4aa6-43a6-850f-abb844284350 | session sess_workflow_act_7382c45c-4aa6-43a6-850f-abb844284350\n  [x] env_setup: completed | activity act_96a8ab67-17e6-47be-8f1b-11e621a29993 | session sess_workflow_act_96a8ab67-17e6-47be-8f1b-11e621a29993\n  [x] meta_prompt: completed | activity act_9771e70d-f3bc-4a46-8154-87c7c16a614d | session sess_workflow_act_9771e70d-f3bc-4a46-8154-87c7c16a614d\n  [x] exec: completed | activity act_b52d4435-b71f-4b4b-9024-e754718e7228 | session sess_workflow_act_b52d4435-b71f-4b4b-9024-e754718e7228\n  [x] final_critic: completed | activity act_3aba199a-46fa-4507-96ef-fcb32655028c | session sess_workflow_act_3aba199a-46fa-4507-96ef-fcb32655028c\n  [x] complete: completed\n\nReport: report.md\n"
+  stderr ""
+  requests []
+CASE expert-fails-again
+  argv ["-p","/expert FAILTASK second"]
+  exit 0
+  stdout "Expert workflow wf_expert_3f3334d0-9e29-415e-a983-8b44f6b9d7d4\nStatus: paused\nTask: FAILTASK second\nDirectory: SCRATCH/orig-expert/project\nUpdated: 2026-12-22T22:24:39.859Z\n\nPhases:\n  [x] clarify: completed | activity act_91adf636-578b-4069-bb7c-e0d6d4103688 | session sess_workflow_act_91adf636-578b-4069-bb7c-e0d6d4103688\n  [x] task_analysis: completed | activity act_f8d5da9e-3f40-4f74-ba6b-889f3fd1ce0a | session sess_workflow_act_f8d5da9e-3f40-4f74-ba6b-889f3fd1ce0a\n  [x] arch_decompose: completed | activity act_bb9f06f7-c642-4a62-a22d-4c0a33e73fe7 | session sess_workflow_act_bb9f06f7-c642-4a62-a22d-4c0a33e73fe7\n  [x] env_setup: completed | activity act_4494b3ce-efac-4edf-9e1d-164739add0c6 | session sess_workflow_act_4494b3ce-efac-4edf-9e1d-164739add0c6\n  [x] meta_prompt: completed | activity act_5c2ab8ff-78f7-4fea-9988-23531a428dfa | session sess_workflow_act_5c2ab8ff-78f7-4fea-9988-23531a428dfa\n  [x] exec: completed | activity act_aac0a72b-81c4-4d9e-b12b-c1ce8c8dbd08 | session sess_workflow_act_aac0a72b-81c4-4d9e-b12b-c1ce8c8dbd08\n  [x] final_critic: completed | activity act_10a155ee-72e3-4f7f-887d-5e5996f185ff | session sess_workflow_act_10a155ee-72e3-4f7f-887d-5e5996f185ff\n  - complete: pending\n\nPaused: Workflow planner did not return JSON graph expansion data\n"
+  stderr "AI_APICallError: scripted refusal"
+  requests ["expert:clarify","expert:task_analysis","expert:arch_decompose","expert:env_setup","expert:meta_prompt","expert-refused:exec:one","expert:exec:one","expert:exec:two","expert:final_critic"]
+CASE expert-stop
+  argv ["-p","/expert cancel "]
+  exit 0
+  stdout "Expert workflow wf_expert_3f3334d0-9e29-415e-a983-8b44f6b9d7d4\nStatus: cancelled\nTask: FAILTASK second\nDirectory: SCRATCH/orig-expert/project\nUpdated: 2026-12-22T22:24:40.848Z\n\nPhases:\n  [x] clarify: completed | activity act_91adf636-578b-4069-bb7c-e0d6d4103688 | session sess_workflow_act_91adf636-578b-4069-bb7c-e0d6d4103688\n  [x] task_analysis: completed | activity act_f8d5da9e-3f40-4f74-ba6b-889f3fd1ce0a | session sess_workflow_act_f8d5da9e-3f40-4f74-ba6b-889f3fd1ce0a\n  [x] arch_decompose: completed | activity act_bb9f06f7-c642-4a62-a22d-4c0a33e73fe7 | session sess_workflow_act_bb9f06f7-c642-4a62-a22d-4c0a33e73fe7\n  [x] env_setup: completed | activity act_4494b3ce-efac-4edf-9e1d-164739add0c6 | session sess_workflow_act_4494b3ce-efac-4edf-9e1d-164739add0c6\n  [x] meta_prompt: completed | activity act_5c2ab8ff-78f7-4fea-9988-23531a428dfa | session sess_workflow_act_5c2ab8ff-78f7-4fea-9988-23531a428dfa\n  [x] exec: completed | activity act_aac0a72b-81c4-4d9e-b12b-c1ce8c8dbd08 | session sess_workflow_act_aac0a72b-81c4-4d9e-b12b-c1ce8c8dbd08\n  [x] final_critic: completed | activity act_10a155ee-72e3-4f7f-887d-5e5996f185ff | session sess_workflow_act_10a155ee-72e3-4f7f-887d-5e5996f185ff\n  - complete: cancelled (Workflow cancelled.)\n"
+  stderr ""
+  requests []
+CASE expert-status-stopped
+  argv ["-p","/expert status "]
+  exit 0
+  stdout "Expert workflow wf_expert_3f3334d0-9e29-415e-a983-8b44f6b9d7d4\nStatus: cancelled\nTask: FAILTASK second\nDirectory: SCRATCH/orig-expert/project\nUpdated: 2026-12-22T22:24:40.848Z\n\nPhases:\n  [x] clarify: completed | activity act_91adf636-578b-4069-bb7c-e0d6d4103688 | session sess_workflow_act_91adf636-578b-4069-bb7c-e0d6d4103688\n  [x] task_analysis: completed | activity act_f8d5da9e-3f40-4f74-ba6b-889f3fd1ce0a | session sess_workflow_act_f8d5da9e-3f40-4f74-ba6b-889f3fd1ce0a\n  [x] arch_decompose: completed | activity act_bb9f06f7-c642-4a62-a22d-4c0a33e73fe7 | session sess_workflow_act_bb9f06f7-c642-4a62-a22d-4c0a33e73fe7\n  [x] env_setup: completed | activity act_4494b3ce-efac-4edf-9e1d-164739add0c6 | session sess_workflow_act_4494b3ce-efac-4edf-9e1d-164739add0c6\n  [x] meta_prompt: completed | activity act_5c2ab8ff-78f7-4fea-9988-23531a428dfa | session sess_workflow_act_5c2ab8ff-78f7-4fea-9988-23531a428dfa\n  [x] exec: completed | activity act_aac0a72b-81c4-4d9e-b12b-c1ce8c8dbd08 | session sess_workflow_act_aac0a72b-81c4-4d9e-b12b-c1ce8c8dbd08\n  [x] final_critic: completed | activity act_10a155ee-72e3-4f7f-887d-5e5996f185ff | session sess_workflow_act_10a155ee-72e3-4f7f-887d-5e5996f185ff\n  - complete: cancelled (Workflow cancelled.)\n"
+  stderr ""
+  requests []
+CASE expert-resume-stopped
+  argv ["-p","/expert resume "]
+  exit 0
+  stdout "Expert workflow wf_expert_3f3334d0-9e29-415e-a983-8b44f6b9d7d4\nStatus: cancelled\nTask: FAILTASK second\nDirectory: SCRATCH/orig-expert/project\nUpdated: 2026-12-22T22:24:40.848Z\n\nPhases:\n  [x] clarify: completed | activity act_91adf636-578b-4069-bb7c-e0d6d4103688 | session sess_workflow_act_91adf636-578b-4069-bb7c-e0d6d4103688\n  [x] task_analysis: completed | activity act_f8d5da9e-3f40-4f74-ba6b-889f3fd1ce0a | session sess_workflow_act_f8d5da9e-3f40-4f74-ba6b-889f3fd1ce0a\n  [x] arch_decompose: completed | activity act_bb9f06f7-c642-4a62-a22d-4c0a33e73fe7 | session sess_workflow_act_bb9f06f7-c642-4a62-a22d-4c0a33e73fe7\n  [x] env_setup: completed | activity act_4494b3ce-efac-4edf-9e1d-164739add0c6 | session sess_workflow_act_4494b3ce-efac-4edf-9e1d-164739add0c6\n  [x] meta_prompt: completed | activity act_5c2ab8ff-78f7-4fea-9988-23531a428dfa | session sess_workflow_act_5c2ab8ff-78f7-4fea-9988-23531a428dfa\n  [x] exec: completed | activity act_aac0a72b-81c4-4d9e-b12b-c1ce8c8dbd08 | session sess_workflow_act_aac0a72b-81c4-4d9e-b12b-c1ce8c8dbd08\n  [x] final_critic: completed | activity act_10a155ee-72e3-4f7f-887d-5e5996f185ff | session sess_workflow_act_10a155ee-72e3-4f7f-887d-5e5996f185ff\n  - complete: cancelled (Workflow cancelled.)\n"
+  stderr ""
+  requests []
+CASE expert-json
+  argv ["-p","/expert GRAPHTASK again","--json"]
+  exit 0
+  stdout "{\n  \"sessionId\": \"sess_29950cdb-1e64-4f5f-96d4-a2d4a2a92d11\",\n  \"traceId\": \"bbf09521-3b80-45b1-a863-3c1617de1964\",\n  \"response\": \"Expert workflow wf_expert_8f0c23dd-bdf1-410e-a1e8-842c0d964caf\\nStatus: paused\\nTask: GRAPHTASK again\\nDirectory: SCRATCH/orig-expert/project\\nUpdated: 2026-12-22T22:24:44.271Z\\n\\nPhases:\\n  [x] clarify: completed | activity act_76abeb62-56e0-4381-a12a-3c813d25e885 | session sess_workflow_act_76abeb62-56e0-4381-a12a-3c813d25e885\\n  [x] task_analysis: completed | activity act_5f4d1d19-b6ae-4c76-a1c2-76026cd3c261 | session sess_workflow_act_5f4d1d19-b6ae-4c76-a1c2-76026cd3c261\\n  [x] arch_decompose: completed | activity act_1d5af306-e212-42d9-a295-d54988949064 | session sess_workflow_act_1d5af306-e212-42d9-a295-d54988949064\\n  [x] env_setup: completed | activity act_e058f379-dba4-4d71-a48a-93c2185af510 | session sess_workflow_act_e058f379-dba4-4d71-a48a-93c2185af510\\n  [x] meta_prompt: completed | activity act_799dd875-233f-4c01-a98f-a9751d21d235 | session sess_workflow_act_799dd875-233f-4c01-a98f-a9751d21d235\\n  [x] exec: completed | activity act_acec4dc8-5dd6-4cee-9b1a-05c99fadc508 | session sess_workflow_act_acec4dc8-5dd6-4cee-9b1a-05c99fadc508\\n  [x] final_critic: completed | activity act_65938045-554d-4cc2-ac40-7399f306fad9 | session sess_workflow_act_65938045-554d-4cc2-ac40-7399f306fad9\\n  - complete: pending\\n\\nPaused: Workflow planner did not return JSON graph expansion data\"\n}\n"
+  stderr ""
+  requests ["expert:clarify","expert:task_analysis","expert:arch_decompose","expert:env_setup","expert:meta_prompt","expert:exec:one","expert:exec:two","expert:final_critic"]
+CASE expert-build-mode
+  argv ["-p","/expert GRAPHTASK third","--mode","build"]
+  exit 0
+  stdout "Expert workflow wf_expert_8431a849-d064-4c65-a37f-ff96c09fc240\nStatus: paused\nTask: GRAPHTASK third\nDirectory: SCRATCH/orig-expert/project\nUpdated: 2026-12-22T22:24:45.649Z\n\nPhases:\n  [x] clarify: completed | activity act_28ebd6cc-8836-4a08-b854-55c91b195895 | session sess_workflow_act_28ebd6cc-8836-4a08-b854-55c91b195895\n  [x] task_analysis: completed | activity act_7f7b821a-55fc-46de-b2a2-ea4ff1038bf1 | session sess_workflow_act_7f7b821a-55fc-46de-b2a2-ea4ff1038bf1\n  [x] arch_decompose: completed | activity act_2727d63a-3bb9-4766-9295-204602ce6966 | session sess_workflow_act_2727d63a-3bb9-4766-9295-204602ce6966\n  [x] env_setup: completed | activity act_145fc56a-4b3c-4450-a129-e07c2b5032f0 | session sess_workflow_act_145fc56a-4b3c-4450-a129-e07c2b5032f0\n  [x] meta_prompt: completed | activity act_fc86e3f2-1861-4a21-94ef-019a59bf795d | session sess_workflow_act_fc86e3f2-1861-4a21-94ef-019a59bf795d\n  [x] exec: completed | activity act_34b725e8-01f9-41ee-b6fe-dbe4a0f095f2 | session sess_workflow_act_34b725e8-01f9-41ee-b6fe-dbe4a0f095f2\n  [x] final_critic: completed | activity act_2b7727f6-753d-4278-8074-302762854780 | session sess_workflow_act_2b7727f6-753d-4278-8074-302762854780\n  - complete: pending\n\nPaused: Workflow planner did not return JSON graph expansion data\n"
+  stderr ""
+  requests ["expert:clarify","expert:task_analysis","expert:arch_decompose","expert:env_setup","expert:meta_prompt","expert:exec:one","expert:exec:two","expert:final_critic"]
+CASE expert-stream
+  argv ["-p","/expert status","--output-format","stream-json"]
+  exit 0
+  stdout "{\n  \"sessionId\": \"sess_64f9f775-93fd-4b4f-8c0b-bcd2b5bdc5c6\",\n  \"traceId\": \"1b063e51-524a-4ef8-8563-d5d70f2f1e8a\",\n  \"response\": \"Expert workflow wf_expert_8431a849-d064-4c65-a37f-ff96c09fc240\\nStatus: paused\\nTask: GRAPHTASK third\\nDirectory: SCRATCH/orig-expert/project\\nUpdated: 2026-12-22T22:24:45.649Z\\n\\nPhases:\\n  [x] clarify: completed | activity act_28ebd6cc-8836-4a08-b854-55c91b195895 | session sess_workflow_act_28ebd6cc-8836-4a08-b854-55c91b195895\\n  [x] task_analysis: completed | activity act_7f7b821a-55fc-46de-b2a2-ea4ff1038bf1 | session sess_workflow_act_7f7b821a-55fc-46de-b2a2-ea4ff1038bf1\\n  [x] arch_decompose: completed | activity act_2727d63a-3bb9-4766-9295-204602ce6966 | session sess_workflow_act_2727d63a-3bb9-4766-9295-204602ce6966\\n  [x] env_setup: completed | activity act_145fc56a-4b3c-4450-a129-e07c2b5032f0 | session sess_workflow_act_145fc56a-4b3c-4450-a129-e07c2b5032f0\\n  [x] meta_prompt: completed | activity act_fc86e3f2-1861-4a21-94ef-019a59bf795d | session sess_workflow_act_fc86e3f2-1861-4a21-94ef-019a59bf795d\\n  [x] exec: completed | activity act_34b725e8-01f9-41ee-b6fe-dbe4a0f095f2 | session sess_workflow_act_34b725e8-01f9-41ee-b6fe-dbe4a0f095f2\\n  [x] final_critic: completed | activity act_2b7727f6-753d-4278-8074-302762854780 | session sess_workflow_act_2b7727f6-753d-4278-8074-302762854780\\n  - complete: pending\"\n}\n"
+  stderr ""
+  requests []

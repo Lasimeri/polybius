@@ -1,0 +1,138 @@
+CASE custom-greet
+  argv ["-p","/greet Ann  and Bob"]
+  exit 0
+  stdout "Prompt: Run custom command /greet. Command source: user/zcode. ECHO the user's greeting User arguments: Ann and Bob\n"
+  stderr ""
+  requests ["main"]
+CASE custom-case
+  argv ["-p"," /GREET Ann"]
+  exit 0
+  stdout "Prompt: Run custom command /greet. Command source: user/zcode. ECHO the user's greeting User arguments: Ann\n"
+  stderr ""
+  requests ["main"]
+CASE custom-bare
+  argv ["-p","/greet"]
+  exit 0
+  stdout "Prompt: Run custom command /greet. Command source: user/zcode. ECHO the user's greeting\n"
+  stderr ""
+  requests ["main"]
+CASE custom-json
+  argv ["-p","/greet Ann","--json"]
+  exit 0
+  stdout "{\n  \"sessionId\": \"sess_3d48603d-2614-4f46-b1ae-13f3989d62f2\",\n  \"traceId\": \"2aac664a-daea-4a05-a002-c1d2a893d93b\",\n  \"turnId\": \"turn_0f80ef16-1f31-4bf3-8dfa-09055f3dfd78\",\n  \"response\": \"Prompt: Run custom command /greet. Command source: user/zcode. ECHO the user's greeting User arguments: Ann\",\n  \"usage\": {\n    \"source\": \"provider\",\n    \"modelRequestCount\": 1,\n    \"inputTokens\": 10,\n    \"outputTokens\": 2,\n    \"totalTokens\": 12,\n    \"cacheReadTokens\": 0,\n    \"cacheWriteTokens\": 0,\n    \"reasoningTokens\": 0,\n    \"webFetchRequests\": 0,\n    \"webSearchRequests\": 0\n  },\n  \"eventCount\": 11,\n  \"projection\": {\n    \"status\": \"idle\",\n    \"turnCount\": 1,\n    \"totalTokenCount\": 12,\n    \"contextUsed\": 12,\n    \"contextWindow\": 200000\n  }\n}\n"
+  stderr ""
+  requests ["main"]
+CASE custom-plain
+  argv ["-p","/plain with words"]
+  exit 0
+  stdout "Prompt: Run custom command /plain. Command source: project/zcode. ECHO only a body User arguments: with words\n"
+  stderr ""
+  requests ["main"]
+CASE custom-nested
+  argv ["-p","/deep:er one two"]
+  exit 0
+  stdout "Prompt: Run custom command /deep:er. Command source: project/zcode. ECHO nested two before one\n"
+  stderr ""
+  requests ["main"]
+CASE custom-shell
+  argv ["-p","/shell"]
+  exit 0
+  stdout "Prompt: Run custom command /shell. Command source: project/zcode. ECHO shell [This shell step comes from the /shell command file (project/zcode), not from ZCode. Run it with the Bash tool exactly as written and use its output h\n"
+  stderr ""
+  requests ["main"]
+CASE custom-skilled
+  argv ["-p","/skilled x"]
+  exit 0
+  stdout "Prompt: Run custom command /skilled. Command source: project/zcode. Required skills: `s1`, `s2`. Before following the command body, call the Skill tool for `s1`, `s2`. ECHO skilled x\n"
+  stderr ""
+  requests ["main"]
+CASE custom-user
+  argv ["-p","/mine too"]
+  exit 0
+  stdout "Prompt: Run custom command /mine. Command source: user/zcode. ECHO mine too\n"
+  stderr ""
+  requests ["main"]
+CASE custom-attachment
+  argv ["-p","/greet Ann","--attach","note.txt"]
+  exit 0
+  stdout "Prompt: Run custom command /greet. Command source: user/zcode. ECHO the user's greeting User arguments: Ann\n"
+  stderr ""
+  requests ["main"]
+CASE custom-unknown
+  argv ["-p","/nothing ECHO here"]
+  exit 0
+  stdout "Unknown command: /nothing. Available commands: /help, /login, /logout, /compact, /init, /expert, /effort, /dwf, /fork, /locale, /mcp, /plugins, /mode, /model, /new, /resume, /rewind, /skill, /goal, /compress, /deep:er, /goal, /greet, /mine, /plain, /shell, /skilled.\n"
+  stderr ""
+  requests []
+CASE custom-unknown-json
+  argv ["-p","/nothing","--json"]
+  exit 0
+  stdout "{\n  \"sessionId\": \"sess_15652984-c5ca-4448-9d67-c67779e72cda\",\n  \"traceId\": \"864dd59a-c36e-4d8a-93d9-4184af9f5668\",\n  \"response\": \"Unknown command: /nothing. Available commands: /help, /login, /logout, /compact, /init, /expert, /effort, /dwf, /fork, /locale, /mcp, /plugins, /mode, /model, /new, /resume, /rewind, /skill, /goal, /compress, /deep:er, /goal, /greet, /mine, /plain, /shell, /skilled.\"\n}\n"
+  stderr ""
+  requests []
+CASE custom-unknown-stream
+  argv ["-p","/nothing","--output-format","stream-json"]
+  exit 0
+  stdout "{\n  \"sessionId\": \"sess_7ff4e25a-e7f1-4183-a64e-ba380155c092\",\n  \"traceId\": \"6810981e-4ed7-4298-87ee-0ff987fdf9aa\",\n  \"response\": \"Unknown command: /nothing. Available commands: /help, /login, /logout, /compact, /init, /expert, /effort, /dwf, /fork, /locale, /mcp, /plugins, /mode, /model, /new, /resume, /rewind, /skill, /goal, /compress, /deep:er, /goal, /greet, /mine, /plain, /shell, /skilled.\"\n}\n"
+  stderr ""
+  requests []
+CASE custom-reserved
+  argv ["-p","/compress ECHO"]
+  exit 0
+  stdout "Prompt: Run custom command /compress. Command source: project/zcode. ECHO never either User arguments: ECHO\n"
+  stderr ""
+  requests ["main"]
+CASE custom-reserved-json
+  argv ["-p","/compress ECHO","--json"]
+  exit 0
+  stdout "{\n  \"sessionId\": \"sess_955e347c-a4f2-4cbe-9769-dde01aae0e32\",\n  \"traceId\": \"2c15cbe1-e306-4608-8d09-aa94cb002b2a\",\n  \"response\": \"Prompt: Run custom command /compress. Command source: project/zcode. ECHO never either User arguments: ECHO\"\n}\n"
+  stderr ""
+  requests ["main"]
+CASE custom-locked
+  argv ["-p","/locked"]
+  exit 0
+  stdout "Unknown command: /locked. Available commands: /help, /login, /logout, /compact, /init, /expert, /effort, /dwf, /fork, /locale, /mcp, /plugins, /mode, /model, /new, /resume, /rewind, /skill, /goal, /compress, /deep:er, /goal, /greet, /mine, /plain, /shell, /skilled.\n"
+  stderr ""
+  requests []
+CASE custom-slash
+  argv ["-p","/"]
+  exit 0
+  stdout "Unknown command: /. Available commands: /help, /login, /logout, /compact, /init, /expert, /effort, /dwf, /fork, /locale, /mcp, /plugins, /mode, /model, /new, /resume, /rewind, /skill, /goal, /compress, /deep:er, /goal, /greet, /mine, /plain, /shell, /skilled.\n"
+  stderr ""
+  requests []
+CASE custom-path
+  argv ["-p","/usr/bin ECHO is a path"]
+  exit 0
+  stdout "Unknown command: /usr/bin. Available commands: /help, /login, /logout, /compact, /init, /expert, /effort, /dwf, /fork, /locale, /mcp, /plugins, /mode, /model, /new, /resume, /rewind, /skill, /goal, /compress, /deep:er, /goal, /greet, /mine, /plain, /shell, /skilled.\n"
+  stderr ""
+  requests []
+CASE custom-help
+  argv ["-p","/help"]
+  exit 0
+  stdout "Slash commands:\n- /help [command]: Show this slash command help.\n- /login [zai-coding-plan|bigmodel-coding-plan|zai-coding-plan-api-key <api-key>|bigmodel-coding-plan-api-key <api-key>]: Set up a Coding Plan provider.\n- /logout: Remove the shared Z.ai login credentials.\n- /compact [instructions]: Compact the current conversation with optional instructions.\n- /init [notes]: Create or update workspace AGENTS.md instructions.\n- /expert [status|resume|stop|<task>]: Run or manage the expert workflow.\n- /effort [list|<level>]: Show or switch the current session reasoning effort.\n- /dwf [list|cancel [runId]|resume <runId>]: List, cancel, or resume dynamic workflow runs.\n- /fork [latest|checkpointId]: Fork a new session from a workspace checkpoint.\n- /locale [auto|en-US|zh-CN]: Show or switch the UI locale.\n- /mcp [list|status|connect <server>|disconnect <server>]: Show or manage configured MCP servers.\n- /plugins [list|enable <plugin>|disable <plugin>]: Open the plugin manager.\n- /mode [plan|build|edit|yolo|guarded]: Show or switch the current permission mode.\n- /model [list|provider/model]: Show or switch the current session model.\n- /new: Start a fresh session in the TUI.\n- /resume [sessionId]: Resume a saved session.\n- /rewind [latest|checkpointId]: Inspect or restore workspace checkpoints.\n- /skill [<skill-name> [task]]: List skills, or force the next prompt to load one.\n- /goal [pause|resume|clear|replace <objective>|<objective>]: Show or set the current session goal.\n\nCustom commands:\n- /compress: Takes a reserved name\n- /deep:er: Nested\n- /goal: Takes a built-in name\n- /greet: The user's greeting\n- /mine: Of the user\n- /plain: ECHO only a body\n- /shell: With a shell block\n- /skilled: With skills\n\nUse /help <command> for details.\n"
+  stderr ""
+  requests []
+CASE custom-help-one
+  argv ["-p","/help greet"]
+  exit 0
+  stdout "/greet\nThe user's greeting\nSource: user/zcode\nPath: SCRATCH/orig-custom/home/.zcodium/commands/greet.md\n"
+  stderr ""
+  requests []
+CASE custom-help-none
+  argv ["-p","/help nothing"]
+  exit 0
+  stdout "Unknown slash command: /nothing. Available commands: /help, /login, /logout, /compact, /init, /expert, /effort, /dwf, /fork, /locale, /mcp, /plugins, /mode, /model, /new, /resume, /rewind, /skill, /goal, /compress, /deep:er, /goal, /greet, /mine, /plain, /shell, /skilled.\n"
+  stderr ""
+  requests []
+CASE custom-skill
+  argv ["-p","/skill"]
+  exit 0
+  stdout "Available skills (1)\n- own (project/zcode)\n  A skill of the project\n  SCRATCH/orig-custom/project/.zcode/skills/own/SKILL.md\n"
+  stderr ""
+  requests []
+CASE custom-skill-json
+  argv ["-p","/skill","--json"]
+  exit 0
+  stdout "{\n  \"cwd\": \"SCRATCH/orig-custom/project\",\n  \"diagnostics\": [],\n  \"skills\": [\n    {\n      \"description\": \"A skill of the project\",\n      \"directory\": \"SCRATCH/orig-custom/project/.zcode/skills/own\",\n      \"name\": \"own\",\n      \"path\": \"SCRATCH/orig-custom/project/.zcode/skills/own/SKILL.md\",\n      \"rootPath\": \"SCRATCH/orig-custom/project/.zcode/skills\",\n      \"scope\": \"project\",\n      \"source\": \"zcode\"\n    }\n  ],\n  \"totalDiscovered\": 1\n}\n"
+  stderr ""
+  requests []

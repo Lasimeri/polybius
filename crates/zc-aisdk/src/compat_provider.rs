@@ -160,10 +160,6 @@ mod tests {
             provider.headers(),
             vec![
                 ("authorization".to_string(), Some("Bearer k".to_string())),
-                (
-                    "user-agent".to_string(),
-                    Some("ai-sdk/openai-compatible/2.0.60".to_string())
-                ),
                 ("x-a".to_string(), Some("1".to_string())),
             ]
         );

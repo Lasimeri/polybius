@@ -200,6 +200,19 @@ pub fn resolve_force_update_requirement(
 mod tests {
     use super::*;
 
+    /// The original's pattern lets only `0-9A-Za-z-` into a part of a prerelease, and a part can be
+    /// empty: the pairs of the record that hold nothing else.
+    #[test]
+    fn prerelease_parts_stand_in_the_order_of_node() {
+        use crate::plugin_store_ordering::node_rows;
+        let reach = |part: &str| {
+            let mut bytes = part.bytes();
+            bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        };
+        let asked = node_rows::judge(node_rows::DEFAULT, reach, locale_compare);
+        assert_eq!(asked, 78);
+    }
+
     fn resolve(current: &str, minimal: Option<&str>) -> Option<ForceUpdateRequirement> {
         let config = minimal.map(|minimal_version| ForceUpdateConfig {
             minimal_version: minimal_version.to_owned(),

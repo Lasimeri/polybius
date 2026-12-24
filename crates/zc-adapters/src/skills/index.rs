@@ -4,16 +4,11 @@
 //! plugin skills, disabled skill paths, and the load of one skill's body (frontmatter removed,
 //! cut at a byte limit).
 //!
-//! Differences: the port is blocking (`cancel` is checked before each step); `localeCompare` of
-//! skill names is the ICU root order of printable ASCII as the original's runtime printed it
-//! (lanes/t3/skill_order_probe.ts: space, `_`, `-`, the other punctuation and symbols in ICU's
-//! order, digits, letters without case first, lower case before upper case on a tie); a
-//! character outside ASCII sorts after every ASCII one by code point (ICU would place `e` with
-//! an accent beside `e`); the body is decoded as UTF-8 with replacement characters, as
-//! `Buffer.toString("utf8")` does; a file error's message is the operating system's text
-//! (`Permission denied (os error 13)`), not node's (`EACCES: permission denied, open '...'`).
+//! Differences: the port is blocking (`cancel` is checked before each step); the body is decoded
+//! as UTF-8 with replacement characters, as `Buffer.toString("utf8")` does; a file error's
+//! message is the operating system's text (`Permission denied (os error 13)`), not node's
+//! (`EACCES: permission denied, open '...'`).
 
-use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
@@ -29,6 +24,7 @@ use zc_contracts::skills::index::{
 };
 use zc_rt::CancelToken;
 
+use crate::commands::index::compare_names;
 use crate::skills::roots::{
     SkillRootResolutionOptions, basename, dirname, join, resolve_default_skill_roots, resolve_path,
 };
@@ -312,7 +308,7 @@ impl SkillPort for NodeSkillAdapter {
                 selected.push(parsed);
             }
         }
-        selected.sort_by(|a, b| locale_compare(&a.name, &b.name));
+        selected.sort_by(|a, b| compare_names(&a.name, &b.name));
         Ok(SkillLoadOutcome {
             skills: selected,
             diagnostics,
@@ -648,62 +644,6 @@ fn read_first_bytes(path: &str, max_bytes: i64) -> Result<Vec<u8>, PortError> {
     Ok(buffer)
 }
 
-/// Printable ASCII in the order `localeCompare` gives it (ICU root collation, punctuation not
-/// ignorable), as lanes/t3/skill_order_probe.ts printed it (`ascii` line). An upper-case letter
-/// follows its lower-case letter and shares its first-level weight (`groups` line).
-const ICU_ASCII_ORDER: &[u8; 95] =
-    b" _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ";
-
-/// The first-level weight of every ASCII byte, built from [`ICU_ASCII_ORDER`] by the compiler
-/// (control characters, outside the probe, weigh 0).
-const ICU_ASCII_PRIMARY: [u8; 128] = {
-    let mut table = [0_u8; 128];
-    let mut seen = [false; 128];
-    let mut weight = 0_u8;
-    let mut index = 0;
-    while index < ICU_ASCII_ORDER.len() {
-        let byte = ICU_ASCII_ORDER[index];
-        // The order names each printable character exactly once.
-        assert!(byte >= 0x20 && byte < 0x7f && !seen[byte as usize]);
-        seen[byte as usize] = true;
-        if byte.is_ascii_uppercase() {
-            table[byte as usize] = table[byte.to_ascii_lowercase() as usize];
-        } else {
-            weight += 1;
-            table[byte as usize] = weight;
-        }
-        index += 1;
-    }
-    table
-};
-
-/// A character's first-level weight: ASCII from the table, anything else after all of ASCII
-/// by code point.
-fn primary_weight(character: char) -> u32 {
-    if character.is_ascii() {
-        u32::from(ICU_ASCII_PRIMARY[character as usize])
-    } else {
-        0x100 + u32::from(character)
-    }
-}
-
-/// `left.localeCompare(right)` for skill names: the first-level weights over the whole names,
-/// then case from the left (lower case first).
-fn locale_compare(left: &str, right: &str) -> Ordering {
-    left.chars()
-        .map(primary_weight)
-        .cmp(right.chars().map(primary_weight))
-        .then_with(|| {
-            left.chars()
-                .map(|character| character.is_ascii_uppercase())
-                .cmp(
-                    right
-                        .chars()
-                        .map(|character| character.is_ascii_uppercase()),
-                )
-        })
-}
-
 /// The fixture of lanes/t3/skill_probe.ts (lanes/t3/scratch/skills-fixture), file by file.
 #[cfg(test)]
 pub(crate) const SKILL_FIXTURE: [(&str, &str); 12] = [
@@ -778,7 +718,18 @@ pub(crate) fn build_skill_fixture(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::cmp::Ordering;
+
+    use zc_libs::locale_compare::{CompareOptions, Sensitivity, locale_compare};
+
     use super::*;
+    use crate::commands::index::node_rows;
+
+    /// The name of a skill comes from the user's file: every character.
+    #[test]
+    fn names_stand_in_the_order_of_node() {
+        assert_eq!(node_rows::judge(|_| true, compare_names), 2103);
+    }
 
     fn relative(root: &str, value: &impl serde::Serialize) -> String {
         zc_json::stringify::to_string(&serde_json::to_value(value).unwrap()).replace(root, "<root>")
@@ -1105,14 +1056,26 @@ mod tests {
         ];
         let mut names = pinned;
         names.reverse();
-        names.sort_by(|left, right| locale_compare(left, right));
+        names.sort_by(|left, right| compare_names(left, right));
         assert_eq!(names, pinned);
-        // Every printable character has its own weight, upper case shares the lower case's.
+        // The `ascii` line of the probe: every printable character has its own place.
+        let mut printable: Vec<String> = (' '..='~').map(String::from).collect();
+        printable.sort_by(|left, right| compare_names(left, right));
         assert_eq!(
-            ICU_ASCII_PRIMARY[usize::from(b'a')],
-            ICU_ASCII_PRIMARY[usize::from(b'A')]
+            printable.concat(),
+            " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ"
         );
-        assert_eq!(ICU_ASCII_PRIMARY[usize::from(b'z')], 69);
+        // Every one but the capitals has its own weight; a capital shares the small letter's.
+        let same_letter = |left: &str, right: &str| {
+            let options = CompareOptions {
+                sensitivity: Sensitivity::Base,
+                ..CompareOptions::default()
+            };
+            locale_compare(left, right, options) == Ordering::Equal
+        };
+        assert!(same_letter("a", "A"));
+        printable.dedup_by(|right, left| same_letter(left, right));
+        assert_eq!(printable.len(), 69);
     }
 
     #[test]
@@ -1130,8 +1093,8 @@ mod tests {
         assert_eq!(extract_frontmatter("--- x\nname: a\n---"), None);
         assert_eq!(strip_frontmatter("---\nname: a\n---\nbody"), "body");
         assert_eq!(strip_frontmatter("---\nunterminated"), "---\nunterminated");
-        assert_eq!(locale_compare("alpha", "Beta"), Ordering::Less);
-        assert_eq!(locale_compare("b", "B"), Ordering::Less);
-        assert_eq!(locale_compare("a-b", "a1"), Ordering::Less);
+        assert_eq!(compare_names("alpha", "Beta"), Ordering::Less);
+        assert_eq!(compare_names("b", "B"), Ordering::Less);
+        assert_eq!(compare_names("a-b", "a1"), Ordering::Less);
     }
 }

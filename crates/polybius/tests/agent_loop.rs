@@ -6096,7 +6096,7 @@ mod sessions {
             "{text}"
         );
         // BRIEF-8 2c: a session's time is UTC to the minute, whatever the local zone
-        // (lanes/t3/resume_time_probe.ts under TZ=America/Chicago, local 05:34: the original's
+        // (lanes/t3/resume_time_probe.ts under a fixture zone, local 12:34: the original's
         // meta `2026-12-01 11:34 | root` for an update at 2026-12-01 11:34:56 UTC).
         let mut at = listed[0].clone();
         at.time.updated = 1_796_124_896_000;
@@ -9380,10 +9380,7 @@ mod configured_start {
                 ),
             };
             assert_eq!(request.url, url, "{case}");
-            let mut expected_headers = vec![
-                "content-type: application/json".to_string(),
-                "user-agent: ai-sdk/openai-compatible/2.0.60 ai-sdk/provider-utils/4.0.39 runtime/node.js/26".to_string(),
-            ];
+            let mut expected_headers = vec!["content-type: application/json".to_string()];
             if key {
                 expected_headers.insert(0, "authorization: Bearer placeholder-key".to_string());
             }
@@ -9472,7 +9469,7 @@ mod configured_start {
             .iter()
             .map(|(name, _)| name.to_lowercase())
             .collect();
-        assert_eq!(names, ["authorization", "content-type", "user-agent"]);
+        assert_eq!(names, ["authorization", "content-type"]);
         assert_eq!(
             request.header("authorization"),
             Some("Bearer any-non-empty-text")
@@ -9589,13 +9586,13 @@ mod configured_start {
             [
                 (
                     format!(
-                        "config {path}: JSON Parse error: Property name must be a string literal"
+                        "config {path}: Expected double-quoted property name in JSON at position 36 (line 1 column 37)"
                     ),
                     false
                 ),
                 (
                     format!(
-                        "legacy provider import {path}: SyntaxError: JSON Parse error: Property name must be a string literal"
+                        "legacy provider import {path}: SyntaxError: Expected double-quoted property name in JSON at position 36 (line 1 column 37)"
                     ),
                     false
                 ),
@@ -10537,7 +10534,8 @@ mod configured_start {
         let personal = home.join(".polybius/v2/provider_config.json");
         fs::create_dir_all(personal.parent().unwrap()).unwrap();
         fs::write(&personal, "{bad json\n").unwrap();
-        let warning = "\nWarning: The current selection is active, but could not be saved as the default for new sessions: JSON Parse error: Expected '}'";
+        // node's text (engine_errors_probe.out of lane t23, v26.15.0).
+        let warning = "\nWarning: The current selection is active, but could not be saved as the default for new sessions: Expected property name or '}' in JSON at position 1 (line 1 column 2)";
         assert_eq!(
             configured_model_command(
                 "/model",

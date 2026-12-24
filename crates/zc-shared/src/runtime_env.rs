@@ -7,17 +7,14 @@
 //!   names to values; `undefined` values have no representation (an absent key means the same).
 //!   The `process.env` defaults are gone: callers pass the environment they read.
 //! - The process-private credential snapshot is a `Mutex` in a static.
-//! - `localeCompare`, which orders the passthrough JSON keys, is [`locale_compare`]: the ICU root
-//!   collation for the characters such keys can contain (`_`, digits, ASCII letters; pinned under
-//!   `./x js lanes/o1/pin2.ts`), with code point order for any other character.
 
-use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use zc_json::number::is_js_whitespace;
+use zc_libs::locale_compare::{CompareOptions, locale_compare};
 use zc_regex::JsRegex;
 
 /// The variable that names the runtime environment.
@@ -381,33 +378,9 @@ pub fn should_capture_zcode_tool_env_passthrough_key(key: &str) -> bool {
     should_sanitize_zcode_runtime_env_key(key)
 }
 
-fn collation_weight(char: char) -> (u8, u32) {
-    match char {
-        '_' => (0, 0),
-        '0'..='9' => (1, u32::from(char)),
-        'a'..='z' | 'A'..='Z' => (2, u32::from(char.to_ascii_lowercase())),
-        other => (3, u32::from(other)),
-    }
-}
-
-/// `left.localeCompare(right)` for environment variable names: primary weights compare `_`
-/// before digits before letters (letters without case), then lower case before upper case
-/// from left to right.
-fn locale_compare(left: &str, right: &str) -> Ordering {
-    let primary = left
-        .chars()
-        .map(collation_weight)
-        .cmp(right.chars().map(collation_weight));
-    primary.then_with(|| {
-        left.chars()
-            .map(|char| char.is_ascii_uppercase())
-            .cmp(right.chars().map(|char| char.is_ascii_uppercase()))
-    })
-}
-
 fn stringify_zcode_tool_env_passthrough_env(captured: &EnvRecord) -> EnvRecord {
     let mut entries: Vec<(&String, &String)> = captured.iter().collect();
-    entries.sort_by(|(left, _), (right, _)| locale_compare(left, right));
+    entries.sort_by(|(left, _), (right, _)| locale_compare(left, right, CompareOptions::default()));
     if entries.is_empty() {
         return EnvRecord::new();
     }
@@ -458,11 +431,35 @@ mod tests {
         "Ab",
     ];
 
+    /// A name comes in when its upper case form is a listed name, so besides letters, digits and `_`
+    /// also U+017F, U+0131 and U+00DF, whose upper case forms are S, I and SS.
+    #[test]
+    fn names_of_variables_stand_in_the_order_of_node() {
+        use crate::plugin_store_ordering::node_rows;
+        assert!(should_capture_zcode_tool_env_passthrough_key(
+            "\u{17f}sl_cert_f\u{131}le"
+        ));
+        let reach = |name: &str| {
+            let letter = |c: char| c.is_ascii_alphabetic() || "_\u{17f}\u{131}\u{df}".contains(c);
+            name.starts_with(letter) && name.chars().all(|c| letter(c) || c.is_ascii_digit())
+        };
+        let swaps = |left: &str, right: &str| {
+            let out = stringify_zcode_tool_env_passthrough_env(&env(&[(left, ""), (right, "")]));
+            let names: Map<String, Value> =
+                serde_json::from_str(&out[ZCODE_TOOL_ENV_PASSTHROUGH_ENV_KEY]).expect("JSON");
+            names.keys().next().is_some_and(|first| first != left)
+        };
+        let asked = node_rows::judge(node_rows::DEFAULT, reach, |left, right| {
+            node_rows::by_sort(swaps, left, right)
+        });
+        assert_eq!(asked, 45);
+    }
+
     // Orders printed by the original under `./x js lanes/o1/pin2.ts`.
     #[test]
     fn locale_compare_matches_the_pinned_order() {
         let mut keys = KEYS.to_vec();
-        keys.sort_by(|left, right| locale_compare(left, right));
+        keys.sort_by(|left, right| locale_compare(left, right, CompareOptions::default()));
         assert_eq!(
             keys,
             [

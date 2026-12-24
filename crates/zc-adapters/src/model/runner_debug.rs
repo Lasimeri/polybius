@@ -808,11 +808,13 @@ fn rotate_model_io_files(dir: &str, max_files: usize) {
         // A directory just created or unreadable needs no rotation.
         return;
     };
-    let files: Vec<String> = entries
+    let mut files: Vec<String> = entries
         .filter_map(Result::ok)
         .filter_map(|entry| entry.file_name().into_string().ok())
         .filter(|name| name.starts_with("model-io-") && name.ends_with(".jsonl"))
         .collect();
+    // node's readdir gives the names sorted by their bytes; files with one time of change stay so.
+    files.sort();
     let mut remove_count = files.len() as i64 - max_files as i64;
     if remove_count <= 0 {
         return;
@@ -1262,6 +1264,37 @@ fn header_pairs_value(headers: &[(String, String)]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The row of site `rotation` of lanes/t23/listing_order_probe.out: of files with one time of
+    /// change, the first of node's sorted listing go first.
+    #[test]
+    fn the_order_of_a_listing_equals_the_original() {
+        let row = include_str!("../../../../lanes/t23/listing_order_probe.out")
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).expect("a row"))
+            .find(|row| row["site"] == "rotation")
+            .expect("the row");
+        let root = std::env::current_exe()
+            .expect("the test executable has a path")
+            .with_file_name(format!("rotation-order-{}", std::process::id()));
+        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_767_225_600);
+        for file in row["files"].as_array().expect("files") {
+            let path = root.join(file[0].as_str().expect("a path"));
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
+            std::fs::write(&path, file[1].as_str().expect("a text")).expect("write");
+            let file = std::fs::File::options().write(true).open(&path);
+            file.expect("open").set_modified(time).expect("the time");
+        }
+        let directory = root.join("io");
+        rotate_model_io_files(&directory.display().to_string(), MAX_ROLLOUT_FILES - 1);
+        let mut left: Vec<String> = std::fs::read_dir(&directory)
+            .expect("the directory")
+            .map(|entry| entry.expect("an entry").file_name().display().to_string())
+            .collect();
+        left.sort();
+        assert_eq!(json!({ "left": left }), row["out"]);
+        std::fs::remove_dir_all(&root).expect("the scratch directory is removed");
+    }
 
     #[test]
     fn compacts_a_growing_history_as_deltas() {

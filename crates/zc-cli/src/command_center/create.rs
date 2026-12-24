@@ -9,6 +9,7 @@
 
 use std::sync::Arc;
 
+use zc_json::Maybe;
 use zc_json::number::is_js_whitespace;
 use zc_tui::types::{TuiPromptInput, TuiSubmitPrompt, TuiSubmitPromptResult};
 
@@ -217,7 +218,7 @@ fn new_session(args: &str, deps: &CommandCenterDeps) -> Result<TuiSubmitPromptRe
         theme: app.theme(),
         reset_session_projection: Some(true),
         session_id: Some(app.session_id.clone()),
-        thought_level: app.thought_level(),
+        thought_level: Maybe::from_nullable(app.thought_level()),
         trace_id: Some(app.trace_id.clone()),
         ..deps.respond(format_new_session_result(&app.session_id))
     })
@@ -253,7 +254,7 @@ fn resume_session(
         theme: app.theme(),
         reset_session_projection: restored_messages.is_some().then_some(true),
         restored_messages,
-        thought_level: app.thought_level(),
+        thought_level: Maybe::from_nullable(app.thought_level()),
         trace_id: Some(
             result
                 .trace_id
@@ -902,7 +903,7 @@ mod tests {
             ("sessionId", result.session_id.as_ref().map(|v| json!(v))),
             (
                 "thoughtLevel",
-                result.thought_level.as_ref().map(|v| json!(v)),
+                result.thought_level.value_ref().map(|v| json!(v)),
             ),
             ("traceId", result.trace_id.as_ref().map(|v| json!(v))),
             ("turnId", result.turn_id.as_ref().map(|v| json!(v))),

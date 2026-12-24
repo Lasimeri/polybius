@@ -1,8 +1,6 @@
 //! Port of `packages/shared/src/sqlite-migrations/restore.ts`: restoring the tables of a
 //! migration backup.
 
-use std::path::Path;
-
 use serde_json::Value;
 use zc_schema::Schema;
 use zc_schema::schema::{array, enum_, literal, number, object, string};
@@ -34,11 +32,33 @@ fn backup_schema() -> Schema {
     ])
 }
 
+/// `path.join(directory, name)` for POSIX paths: an empty part is skipped, `.` and `..` are folded,
+/// a trailing separator stays, `.` when nothing is left.
 fn join(directory: &str, name: &str) -> String {
-    Path::new(directory)
-        .join(name)
-        .to_string_lossy()
-        .into_owned()
+    let joined = match (directory, name) {
+        ("", only) | (only, "") => only.to_owned(),
+        _ => format!("{directory}/{name}"),
+    };
+    let absolute = joined.starts_with('/');
+    let mut kept: Vec<&str> = Vec::new();
+    for segment in joined.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." if kept.last().is_some_and(|last| *last != "..") => {
+                kept.pop();
+            }
+            ".." if absolute => {}
+            other => kept.push(other),
+        }
+    }
+    let folded = kept.join("/");
+    let trailing = if joined.ends_with('/') { "/" } else { "" };
+    match (absolute, folded.is_empty()) {
+        (true, true) => "/".to_owned(),
+        (true, false) => format!("/{folded}{trailing}"),
+        (false, true) => format!(".{trailing}"),
+        (false, false) => format!("{folded}{trailing}"),
+    }
 }
 
 fn read_metadata(backup_path: &str) -> Result<MigrationBackup, SharedError> {
@@ -157,6 +177,27 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// Node's answers for `join` of two parts (lanes/t23/path_join_probe.out).
+    #[test]
+    fn join_answers_as_node_does() {
+        let (mut rows, mut wrong) = (0, Vec::new());
+        for line in include_str!("../../../../lanes/t23/path_join_probe.out").lines() {
+            let row: Value = serde_json::from_str(line).expect("a row");
+            let args = row["args"].as_array().expect("args");
+            if row["fn"] != "join" || args.len() != 2 {
+                continue;
+            }
+            rows += 1;
+            let part = |index: usize| args[index].as_str().expect("a text");
+            let answer = join(part(0), part(1));
+            if row["out"] != answer.as_str() {
+                wrong.push(format!("{line} port {answer}"));
+            }
+        }
+        assert_eq!(rows, 1225);
+        assert!(wrong.is_empty(), "{} wrong: {}", wrong.len(), wrong[0]);
+    }
 
     #[test]
     fn backup_schema_accepts_written_metadata() {

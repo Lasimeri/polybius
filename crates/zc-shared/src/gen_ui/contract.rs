@@ -4,20 +4,16 @@
 //! Differences from the TypeScript:
 //! - `serializeJson` rejects values JSON cannot carry (functions, `undefined`, non-finite
 //!   numbers, cycles); a JSON value can hold none of them, so only the size check remains.
-//! - `a.path.localeCompare(b.path)` is the ICU root order of printable ASCII (pinned with bun in
-//!   `lanes/q1/pin_locale.ts`): punctuation and symbols in the order
-//!   `` _-,;:!?.'"()[]{}@*/\&#%`^+<=>|~$ ``, then digits, then letters compared without case,
-//!   then lower case before upper case; other characters sort after ASCII by code point.
 //! - `stripGenUiModelContext`'s regular expression (`[^]*?` up to a closing tag followed only by
 //!   whitespace) is matched by hand.
 
-use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use zc_json::number::is_js_whitespace;
+use zc_libs::locale_compare::{CompareOptions, locale_compare};
 use zc_regex::JsRegex;
 use zc_schema::schema::{
     array, boolean, discriminated_union, enum_, literal, number, object, record, string, union,
@@ -541,39 +537,12 @@ pub fn build_gen_ui_state_key(target: &GenUiStateTarget) -> String {
     zc_json::stringify::to_string(&json!([build_gen_ui_scope_key(&scope), target.path]))
 }
 
-/// The ICU root collation rank of a character (primary weight, see the module notes).
-fn primary_rank(c: char) -> (u32, u32) {
-    const PUNCTUATION: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
-    if let Some(index) = PUNCTUATION.find(c) {
-        return (0, index as u32);
-    }
-    if c.is_ascii_digit() {
-        return (1, c as u32);
-    }
-    if c.is_ascii_alphabetic() {
-        return (2, c.to_ascii_lowercase() as u32);
-    }
-    (3, c as u32)
-}
-
-/// `left.localeCompare(right)` (see the module notes).
-fn locale_compare(left: &str, right: &str) -> Ordering {
-    left.chars()
-        .map(primary_rank)
-        .cmp(right.chars().map(primary_rank))
-        .then_with(|| {
-            left.chars()
-                .map(|c| c.is_ascii_uppercase())
-                .cmp(right.chars().map(|c| c.is_ascii_uppercase()))
-        })
-}
-
 /// The model context of the pages' model-visible state: sorted by path, at most
 /// [`GEN_UI_STATE_MAX_ENTRIES`] entries and [`GEN_UI_CONTEXT_MAX_BYTES`] bytes, wrapped in an
 /// untrusted block with `<` escaped; empty when no state applies.
 pub fn build_gen_ui_model_context(entries: &[GenUiStateEntry]) -> String {
     let mut sorted: Vec<&GenUiStateEntry> = entries.iter().collect();
-    sorted.sort_by(|a, b| locale_compare(&a.path, &b.path));
+    sorted.sort_by(|a, b| locale_compare(&a.path, &b.path, CompareOptions::default()));
     let schema = gen_ui_widget_state_schema();
     let mut selected: Vec<Value> = Vec::new();
     for entry in sorted.into_iter().take(GEN_UI_STATE_MAX_ENTRIES) {
@@ -746,6 +715,30 @@ mod tests {
         assert!(!gen_ui_tweak_schema().safe_parse(&bad).success);
     }
 
+    /// A page path can hold every character but U+0000 and the ends of a line.
+    #[test]
+    fn pages_stand_in_the_order_of_node() {
+        use crate::plugin_store_ordering::node_rows;
+        let page = |path: &str, content: &str| GenUiStateEntry {
+            path: path.to_owned(),
+            state: GenUiWidgetState {
+                model_content: json!(content),
+                private_content: Value::Null,
+            },
+        };
+        let swaps = |left: &str, right: &str| {
+            let text = build_gen_ui_model_context(&[page(left, "page-1"), page(right, "page-2")]);
+            let at = |content: &str| text.rfind(content).expect("a page");
+            at("page-2") < at("page-1")
+        };
+        let asked = node_rows::judge(
+            node_rows::DEFAULT,
+            |path| !path.contains(['\0', '\r', '\n']),
+            |left, right| node_rows::by_sort(swaps, left, right),
+        );
+        assert_eq!(asked, 2099);
+    }
+
     // Printed by `./x js lanes/q1/pin_locale.ts`.
     #[test]
     fn path_order_matches_bun() {
@@ -759,7 +752,7 @@ mod tests {
             "/p/ab.html",
             "/p/a1.html",
         ];
-        words.sort_by(|a, b| locale_compare(a, b));
+        words.sort_by(|a, b| locale_compare(a, b, CompareOptions::default()));
         assert_eq!(
             words,
             [

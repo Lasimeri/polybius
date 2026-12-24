@@ -31,7 +31,7 @@ use zc_contracts::workflow::index::{
 };
 use zc_rt::CancelToken;
 
-use crate::commands::index::locale_compare;
+use crate::commands::index::compare_names;
 
 const WORKFLOW_DEFINITION_FILE_EXTENSION: &str = ".json";
 
@@ -81,7 +81,7 @@ impl NodeWorkflowStore {
         };
         let mut next_runs = vec![item];
         next_runs.extend(runs.into_iter().filter(|run| run.run_id != snapshot.run_id));
-        next_runs.sort_by(|a, b| locale_compare(&b.updated_at, &a.updated_at));
+        next_runs.sort_by(|a, b| compare_names(&b.updated_at, &a.updated_at));
         write_json_file(
             &self.index_path(),
             &serde_json::json!({ "runs": next_runs }),
@@ -161,7 +161,7 @@ impl WorkflowStorePort for NodeWorkflowStore {
                     && options.kind.as_ref().is_none_or(|kind| &run.kind == kind)
             })
             .collect();
-        runs.sort_by(|a, b| locale_compare(&b.updated_at, &a.updated_at));
+        runs.sort_by(|a, b| compare_names(&b.updated_at, &a.updated_at));
         if let Some(limit) = options.limit {
             runs.truncate(js_slice_end(runs.len(), limit));
         }
@@ -304,7 +304,7 @@ impl WorkflowDefinitionStorePort for NodeWorkflowDefinitionStore {
             .filter(|entry| extname(entry) == WORKFLOW_DEFINITION_FILE_EXTENSION)
             .map(|entry| parse_name(entry))
             .collect();
-        definition_ids.sort_by(|a, b| locale_compare(a, b));
+        definition_ids.sort_by(|a, b| compare_names(a, b));
         let mut definitions = Vec::new();
         for definition_id in definition_ids {
             if let Some(definition) = self.read_definition(&definition_id, cancel)? {
@@ -652,6 +652,40 @@ mod tests {
             ],
             "strategy": strategy(), "title": format!("Workflow {id}")
         }))
+    }
+
+    /// The row of site `workflow` in lanes/t23/locale_compare_probe.out: the original under node.
+    #[test]
+    fn the_order_of_definitions_equals_the_original() {
+        let root = scratch().with_file_name(format!("workflow-order-{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("mkdir");
+        let record = include_str!("../../../../lanes/t23/locale_compare_probe.out");
+        let row: Value = record
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).expect("a row"))
+            .find(|row| row["site"] == "workflow")
+            .expect("the row");
+        let ids = row["names"].as_array().expect("names");
+        assert_eq!(ids.len(), 13);
+        for id in ids.iter().filter_map(Value::as_str) {
+            std::fs::write(root.join(format!("{id}.json")), definition(id)).expect("write");
+        }
+        let store = NodeWorkflowDefinitionStore::new(NodeWorkflowDefinitionStoreOptions {
+            definitions_dir: Some(root.to_string_lossy().into_owned()),
+            root_dir: None,
+        });
+        let listed = store.list_definitions(&CancelToken::new());
+        std::fs::remove_dir_all(&root).expect("remove the scratch directory");
+        let listed: Vec<String> = listed
+            .unwrap_or_else(|error| panic!("{error}"))
+            .into_iter()
+            .map(|definition| definition.definition_id)
+            .collect();
+        // The key and the first place that differs, never the row.
+        let out = row["out"].as_array().expect("out");
+        assert_eq!(listed.len(), out.len(), "workflow: the number of ids");
+        let place = listed.iter().zip(out).position(|(own, node)| node != own);
+        assert_eq!(place, None, "workflow: the first place that differs");
     }
 
     /// The probe's `row`: the value as JSON, or the error as the probe prints it.

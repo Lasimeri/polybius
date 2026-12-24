@@ -1,0 +1,16 @@
+{
+  "files": {
+    "project/PROJECTDIR/commands/greet.md": "---\ndescription: Greets somebody\nargument-hint: <name>\n---\nECHO a greeting for $ARGUMENTS, first word $1.\n",
+    "project/PROJECTDIR/commands/plain.md": "ECHO only a body\n",
+    "project/PROJECTDIR/commands/deep/er.md": "---\ndescription: Nested\n---\nECHO nested $2 before $1\n",
+    "project/PROJECTDIR/commands/shell.md": "---\ndescription: With a shell block\n---\nECHO shell !`echo hi` end\n",
+    "project/PROJECTDIR/commands/skilled.md": "---\ndescription: With skills\nskills: s1, s2\n---\nECHO skilled $ARGUMENTS\n",
+    "project/PROJECTDIR/commands/goal.md": "---\ndescription: Takes a built-in name\n---\nECHO never\n",
+    "project/PROJECTDIR/commands/compress.md": "---\ndescription: Takes a reserved name\n---\nECHO never either\n",
+    "project/PROJECTDIR/commands/locked.md": "---\ndescription: Nobody may read it\n---\nECHO locked\n",
+    "project/PROJECTDIR/skills/own/SKILL.md": "---\nname: own\ndescription: A skill of the project\n---\nBody\n",
+    "home/DATAROOT/commands/mine.md": "---\ndescription: Of the user\n---\nECHO mine $ARGUMENTS\n",
+    "home/DATAROOT/commands/greet.md": "---\ndescription: The user's greeting\n---\nECHO the user's greeting\n"
+  },
+  "locked": "project/PROJECTDIR/commands/locked.md"
+}

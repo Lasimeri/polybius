@@ -1,8 +1,8 @@
 //! Port of `apps/zcode-cli/packages/core/src/workflow/expert/parsers/json.ts` (89 lines).
 //!
 //! Differences:
-//! - `JSON.parse` is `serde_json::from_str`; when the text is not JSON the error carries the
-//!   message of `serde_json`, not the `JSON Parse error: ...` text of the JavaScript engine.
+//! - `JSON.parse` is `zc_json::js_parse::js_json_parse`; when the text is not JSON the error carries
+//!   node's message, as recorded under v26.15.0 (24.14.0 is not measured).
 //! - The fence regular expression ``/```(?:json)?\s*([\s\S]*?)\s*```/`` is written as a scan
 //!   with the same leftmost, lazy result; `\s` and `trim()` use the JavaScript white space set.
 //! - `key in record` sees only the record's own keys (the records come from `JSON.parse`; an
@@ -41,7 +41,7 @@ pub(crate) const PLANNER_JSON_ERROR: &str =
     "Workflow planner did not return JSON graph expansion data";
 
 fn json_parse(text: &str) -> Result<Value, WorkflowError> {
-    serde_json::from_str(text).map_err(|error| WorkflowError::new(error.to_string()))
+    zc_json::js_parse::js_json_parse(text).map_err(WorkflowError::new)
 }
 
 fn skip_js_whitespace(text: &str, mut at: usize) -> usize {
@@ -166,18 +166,88 @@ pub fn string_value(value: Option<&Value>) -> Option<String> {
     }
 }
 
+/// The records of the callers of `JSON.parse`, for the tests of the parsers.
+#[cfg(test)]
+pub(crate) mod probe {
+    use serde_json::Value;
+
+    use super::WorkflowError;
+
+    /// Compares `parse` with the rows of `kind`, the values and the messages. Both records were
+    /// taken under node v26.15.0 (24.14.0, which the original's package names, is not measured).
+    pub(crate) fn check_callers(
+        kind: &str,
+        count: usize,
+        parse: impl Fn(&str) -> Result<Value, WorkflowError>,
+    ) {
+        let records = [
+            include_str!("../../../../../../lanes/t23/engine_errors_callers_probe.out"),
+            include_str!("../../../../../../lanes/t23/engine_errors_callers2_probe.out"),
+        ];
+        // Read with the port's own parser: a row of another kind holds half a pair.
+        let rows: Vec<Value> = records
+            .iter()
+            .flat_map(|record| record.lines())
+            .map(|line| zc_json::js_parse::js_json_parse(line).expect("a JSON row"))
+            .filter(|row| row["kind"] == kind)
+            .collect();
+        assert_eq!(rows.len(), count, "{kind}");
+        let mut wrong = Vec::new();
+        for row in &rows {
+            let input = row["input"].as_str().expect("an input");
+            let expected = match row["value"].as_str() {
+                Some(value) => Ok(value.to_string()),
+                None => Err(row["message"].as_str().expect("a message").to_string()),
+            };
+            let got = parse(input)
+                .map(|value| zc_json::stringify::to_string(&value))
+                .map_err(|error| error.message);
+            if got != expected {
+                let short = |text: String| text.chars().take(120).collect::<String>();
+                wrong.push(format!(
+                    "{:?}: {:?}, original {:?}",
+                    short(input.to_string()),
+                    got.map(short).map_err(short),
+                    expected.map(short).map_err(short)
+                ));
+            }
+        }
+        let shown: Vec<&str> = wrong.iter().take(5).map(String::as_str).collect();
+        assert!(
+            wrong.is_empty(),
+            "{} of {count} wrong:\n{}",
+            wrong.len(),
+            shown.join("\n")
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// The rows `planner` of the two records of the callers of `JSON.parse`.
+    #[test]
+    fn the_messages_of_json_parse_are_the_original_ones() {
+        probe::check_callers("planner", 17 + 29, parse_planner_json);
+    }
+
     /// Rows printed by `lanes/t19/parsers_probe.ts` for `parsePlannerJson`: input, then either
-    /// `{"ok": value}` or `{"err": message}`. A `JSON.parse` failure is compared as a failure
-    /// only (see the module header).
+    /// `{"ok": value}` or `{"err": message}`. The rows were taken under bun; where one holds bun's
+    /// message of `JSON.parse`, the rows `record` of engine_errors_probe.out give node's (v26.15.0;
+    /// 24.14.0 is not measured).
     #[test]
     fn parse_planner_json_matches_the_original() {
+        let nodes: Vec<Value> = include_str!("../../../../../../lanes/t23/engine_errors_probe.out")
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).expect("a JSON row"))
+            .filter(|row| row["record"] == "lanes/t19/parsers_probe.out")
+            .collect();
+        assert_eq!(nodes.len(), 2);
+        let mut swapped = 0;
         let rows = include_str!("../../../../../../lanes/t19/parsers_probe.out");
         let mut replayed = 0;
-        for line in rows.lines() {
+        for (index, line) in rows.lines().enumerate() {
             let row: Value = serde_json::from_str(line).expect("probe row is JSON");
             if row[0] != "json" {
                 continue;
@@ -193,15 +263,19 @@ mod tests {
                     );
                 }
                 (None, Err(error)) => {
-                    let message = row[3]["err"].as_str().expect("err");
-                    if !message.starts_with("JSON Parse error") {
-                        assert_eq!(error.message, message, "{line}");
+                    let mut message = row[3]["err"].as_str().expect("err");
+                    if let Some(node) = nodes.iter().find(|node| node["line"] == index + 1) {
+                        assert_eq!(node["bun"], message, "{line}");
+                        message = node["text"].as_str().expect("a text");
+                        swapped += 1;
                     }
+                    assert_eq!(error.message, message, "{line}");
                 }
                 (_, other) => panic!("{line}: {other:?}"),
             }
             replayed += 1;
         }
+        assert_eq!(swapped, 2);
         assert!(replayed > 0);
     }
 

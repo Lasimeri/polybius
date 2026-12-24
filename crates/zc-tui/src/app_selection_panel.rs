@@ -5,19 +5,24 @@
 //! detail cut to 55% of the content width; the empty text in place of the rows when none is left.
 //! While a row's text field is open, or its command runs, the box holds that row's texts instead.
 //!
-//! Differences: the React element tree is a [`SelectionPanelView`] (title, border colour, the
-//! box's fixed height, the text rows and the item rows with their palette colours); the screen
-//! draws it. `primaryColumnBudget` is the original's inline expression of `fitSelectionRow`,
-//! named here ([`primary_column_budget`]) so that the screen can reserve room in it.
+//! Differences: the React component is in two parts, a [`SelectionPanelView`] (title, border
+//! colour, the box's fixed height, the text rows and the item rows with their palette colours)
+//! and its element tree, [`selection_panel_node`]. `primaryColumnBudget` is the original's inline
+//! expression of `fitSelectionRow`, named here ([`primary_column_budget`]) so that the screen can
+//! reserve room in it.
 
 use zc_i18n::types::{TuiCopy, TuiSelectionFilterLineInput};
+use zc_term::node::Node;
 
 use crate::app_approval_panel::ApprovalRowTone;
+use crate::app_components::{cells, panel_node, text_node, unshrunk};
+use crate::app_effort_suggestion_panel::detail_row_node;
 use crate::app_model::{ActiveSelectionInput, ActiveSelectionPending, SelectionState};
 use crate::app_selection_keyboard::{
     filter_selection_items, selection_input_display_value, visible_selection_item_window,
 };
 use crate::app_terminal_width::{display_width, truncate_display};
+use crate::theme::PaletteColor;
 use crate::types::TuiSelectionItem;
 
 /// `PANEL_CHROME_ROWS`: the border and the padding, above and below.
@@ -110,6 +115,38 @@ pub fn selection_panel(
         height: CHOICE_PANEL_HEIGHT,
         rows,
     }
+}
+
+/// The element tree of the panel, with the free row under it.
+pub fn selection_panel_node(view: &SelectionPanelView) -> Node {
+    let rows = view.rows.iter().map(|row| match row {
+        SelectionPanelRow::Text { fg, text } => text_node(text, fg.color()),
+        SelectionPanelRow::Item {
+            selected,
+            disabled,
+            fitted,
+            ..
+        } => {
+            let (selector, selector_fg, primary_fg) = match (selected, disabled) {
+                (true, _) => ("> ", PaletteColor::Accent, PaletteColor::Accent),
+                (false, true) => ("  ", PaletteColor::Muted, PaletteColor::Muted),
+                (false, false) => ("  ", PaletteColor::Muted, PaletteColor::Text),
+            };
+            detail_row_node(
+                text_node(selector, selector_fg).w(cells(SELECTION_ROW_SELECTOR_WIDTH)),
+                unshrunk(&fitted.primary, primary_fg),
+                &fitted.detail,
+                SELECTION_ROW_DETAIL_GAP_WIDTH,
+            )
+        }
+    });
+    panel_node(
+        &view.title,
+        view.border.color(),
+        view.height,
+        1,
+        rows.collect(),
+    )
 }
 
 /// A text row, `None` for an absent or empty text.
@@ -332,9 +369,75 @@ pub fn normalize_selection_content_width(content_width: Option<usize>) -> usize 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_components::tests::{panel_frames, unequal_panel_rows};
     use crate::app_locale::default_tui_copy;
     use crate::app_selection_state::create_selection_state;
     use crate::types::TuiSelection;
+    use serde_json::Value;
+
+    /// The selection a `selection` panel of lanes/t18/panel_frames_probe.out was drawn from.
+    fn recorded_selection(given: &Value) -> SelectionState {
+        let text = |from: &Value, name: &str| from[name].as_str().map(str::to_string);
+        let item = |one: &Value| TuiSelectionItem {
+            command: text(one, "command").unwrap(),
+            disabled_reason: text(one, "disabledReason"),
+            id: text(one, "id").unwrap(),
+            input: None,
+            keywords: Vec::new(),
+            meta: text(one, "meta"),
+            pending: None,
+            primary: text(one, "primary").unwrap(),
+            secondary: text(one, "secondary"),
+        };
+        let row = |name: &str| given.get(name).filter(|row| !row.is_null()).cloned();
+        SelectionState {
+            selection: TuiSelection {
+                empty_message: text(given, "emptyMessage").unwrap(),
+                filterable: given["filterable"].as_bool(),
+                help: text(given, "help"),
+                items: given["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(item)
+                    .collect(),
+                placement: None,
+                prompt: text(given, "prompt").unwrap(),
+                selected_index: None,
+                title: text(given, "title").unwrap(),
+            },
+            filter: text(given, "filter").unwrap(),
+            input: row("input").map(|row| ActiveSelectionInput {
+                command: text(&row, "command").unwrap(),
+                item_id: text(&row, "itemId").unwrap(),
+                value: text(&row, "value").unwrap(),
+                input: serde_json::from_value(row).unwrap(),
+            }),
+            pending: row("pending").map(|row| ActiveSelectionPending {
+                command: text(&row, "command").unwrap(),
+                item_id: text(&row, "itemId").unwrap(),
+                pending: serde_json::from_value(row).unwrap(),
+            }),
+            selected_index: given["selectedIndex"].as_u64().unwrap() as usize,
+        }
+    }
+
+    /// Every row of the 30 panels.
+    #[test]
+    fn the_panel_is_drawn_as_recorded() {
+        let frames = panel_frames("panel", "selection");
+        assert_eq!(frames.len(), 30);
+        let mut other = Vec::new();
+        for (at, frame) in frames.iter().enumerate() {
+            let selection = recorded_selection(&frame["props"]["selection"]);
+            let width = frame["contentWidth"].as_u64().map(|width| width as usize);
+            let view = selection_panel(&selection, width, default_tui_copy());
+            for row in unequal_panel_rows(selection_panel_node(&view), frame) {
+                other.push(format!("panel {at}, {} columns, {row}", frame["width"]));
+            }
+        }
+        assert!(other.is_empty(), "{}", other.join("\n"));
+    }
 
     /// The five rows of lanes/t3/resume_menu_frames_probe.ts (the directory a placeholder 40
     /// columns long, as long as the probe's is in its own frames: longer than the column).

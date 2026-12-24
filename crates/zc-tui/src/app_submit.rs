@@ -1,29 +1,46 @@
-//! Port of `apps/zcode-cli/packages/tui/src/app-submit.ts` (310 lines), in part: the transcript
-//! logic of a submit: the agent result appended to the transcript or a resumed transcript
-//! restored ([`append_agent_result`]), the redaction of a `/login` key in the user row
-//! ([`redact_sensitive_prompt_for_transcript`]), the local user row of an input sent while a turn
-//! runs ([`create_local_user_message`], [`insert_local_user_message_at`]).
+//! Port of `apps/zcode-cli/packages/tui/src/app-submit.ts`: a submitted text goes into the running
+//! turn ([`submit_during_active_turn`]) or starts one ([`submit_idle_turn`]); the agent result
+//! appended to the transcript or a resumed transcript restored ([`append_agent_result`]), the
+//! redaction of a `/login` key in the user row ([`redact_sensitive_prompt_for_transcript`]), the
+//! local user row of an input sent while a turn runs ([`create_local_user_message`],
+//! [`insert_local_user_message_at`]).
 //!
-//! Left out: `submitDuringActiveTurn` and `submitIdleTurn`, the two async drivers that call
-//! `TuiOptions.sendInput` / `TuiOptions.submitPrompt` and set React state. `TuiOptions` (the
-//! callbacks the bootstrap hands the screen) is not ported in `types.rs`; the chat screen drives
-//! its turns through its own runtime client (lane t18, `crates/polybius/src/chat_runtime.rs`),
-//! which uses these pure pieces.
+//! Differences: the two asynchronous drivers are cut at their `await`. The function does what
+//! comes before it and gives a job; the host runs the job on a thread of its own, since it blocks,
+//! and hands the answer to the job's `finish`. The setters are the trait [`SubmitHost`]; `turnRef`
+//! is a [`TurnRef`]. The screen of `polybius chat` does not use the drivers yet: it sends its
+//! turns through its own client (`crates/polybius/src/chat_runtime.rs`).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
+use zc_contracts::interfaces::session_port::{InputDelivery, TurnSteerResult};
+use zc_contracts::interfaces::shared::TurnId;
+use zc_rt::CancelToken;
+use zc_shared::model_selection::ModelSelection;
 
-use crate::app_model::{
-    Message, MessageRole, TextTranscriptPart, ThoughtStatus, ThoughtTranscriptPart,
-    ToolTranscriptPart, TranscriptPart,
+use crate::app_compact_timeline::{
+    compact_command_from_text, create_local_compact_timeline_message,
+    fail_latest_started_compact_timeline, upsert_compact_timeline_message,
 };
+use crate::app_events::SetStateAction;
+use crate::app_input::to_prompt_input;
+use crate::app_model::{
+    DraftAttachment, Message, MessageRole, QueuedInput, SubmitValueOptions, TextTranscriptPart,
+    ThoughtStatus, ThoughtTranscriptPart, TimelineStatus, ToolTranscriptPart, TranscriptPart,
+};
+use crate::app_queued_inputs::upsert_queued_input;
 use crate::app_tool_diff_display::format_file_diff_display;
 use crate::app_tool_transcript::build_tool_transcript_projection;
+use crate::app_transcript_errors::append_system_error_message;
 use crate::app_transcript_stream::{
     finalize_stream_projected_messages, projected_transcript_has_response,
 };
-use crate::types::{TuiRestoredMessage, TuiRestoredTranscriptPart, TuiSubmitPromptResult};
+use crate::types::{
+    TuiPromptInput, TuiRequestPermission, TuiRestoredMessage, TuiRestoredTranscriptPart,
+    TuiSendInput, TuiSendInputOptions, TuiSendInputResult, TuiSessionEventSink, TuiSubmitPrompt,
+    TuiSubmitPromptOptions, TuiSubmitPromptResult,
+};
 
 /// `LOCAL_USER_MESSAGE_ID_PREFIX`.
 pub const LOCAL_USER_MESSAGE_ID_PREFIX: &str = "local-user";
@@ -142,6 +159,333 @@ fn restore_transcript_part(
                 tool_name: tool.tool_name.clone(),
             })))
         }
+    }
+}
+
+/// `turnRef`: what ends the turn that was started last, while it runs.
+#[derive(Default)]
+pub struct TurnRef {
+    current: Option<CancelToken>,
+    serial: u64,
+}
+
+impl TurnRef {
+    /// `turnRef.current`.
+    pub fn current(&self) -> Option<&CancelToken> {
+        self.current.as_ref()
+    }
+
+    /// `turnRef.current = abortController`; the number names this turn.
+    pub fn begin(&mut self, turn: CancelToken) -> u64 {
+        self.current = Some(turn);
+        self.serial += 1;
+        self.serial
+    }
+
+    /// The turn with this number is over; a later one stays.
+    pub fn end(&mut self, serial: u64) {
+        if self.serial == serial {
+            self.current = None;
+        }
+    }
+}
+
+/// The setters and calls of the two drivers.
+pub trait SubmitHost {
+    /// `applyResult`.
+    fn apply_result(&mut self, result: TuiSubmitPromptResult, preserve_turn_state: bool);
+    /// `setBusy`.
+    fn set_busy(&mut self, busy: bool);
+    /// `setDraftAttachments([])`.
+    fn clear_draft_attachments(&mut self);
+    /// `setDraftValue`.
+    fn set_draft_value(&mut self, value: &str);
+    /// `setLastError`.
+    fn set_last_error(&mut self, message: Option<&str>);
+    /// `setLiveModelText`.
+    fn set_live_model_text(&mut self, text: &str);
+    /// `setMessages`.
+    fn set_messages(&mut self, action: SetStateAction<Vec<Message>>);
+    /// `setQueuedInputs`.
+    fn set_queued_inputs(&mut self, action: SetStateAction<Vec<QueuedInput>>);
+    /// `setSelection(undefined)`.
+    fn clear_selection(&mut self);
+    /// `setSlashSelection(undefined)`.
+    fn clear_slash_selection(&mut self);
+    /// `setStatus`.
+    fn set_status(&mut self, status: &str);
+    /// `setStatusDetails([])`.
+    fn clear_status_details(&mut self);
+    /// `turnRef`.
+    fn turn_ref(&mut self) -> &mut TurnRef;
+}
+
+/// What [`submit_during_active_turn`] is given.
+#[derive(Clone)]
+pub struct SubmitDuringActiveTurnInput {
+    /// `activeTurnId`.
+    pub active_turn_id: Option<TurnId>,
+    /// `applySessionEvent`.
+    pub apply_session_event: TuiSessionEventSink,
+    /// `draftAttachments`.
+    pub draft_attachments: Vec<DraftAttachment>,
+    /// `options.sendInput`.
+    pub send_input: Option<TuiSendInput>,
+    /// `requestPermission`.
+    pub request_permission: TuiRequestPermission,
+    /// `messageInsertIndex`: where the user's row goes when the text starts a turn after all.
+    pub message_insert_index: f64,
+    /// `signal`: the running turn's.
+    pub signal: Option<CancelToken>,
+    /// `text`.
+    pub text: String,
+    /// `modelSelection`.
+    pub model_selection: Option<ModelSelection>,
+}
+
+/// A text on its way into the running turn.
+pub struct ActiveTurnSubmit {
+    send_input: TuiSendInput,
+    prompt: TuiPromptInput,
+    options: TuiSendInputOptions,
+    is_compact_command: bool,
+    local_user_message: Message,
+    message_insert_index: f64,
+    text: String,
+}
+
+/// `submitDuringActiveTurn` up to its `await`. `None`: this program cannot take a text now.
+pub fn submit_during_active_turn(
+    input: SubmitDuringActiveTurnInput,
+    host: &mut dyn SubmitHost,
+) -> Option<ActiveTurnSubmit> {
+    let Some(send_input) = input.send_input else {
+        host.set_status("Agent is still responding.");
+        return None;
+    };
+    host.set_draft_value("");
+    let is_compact_command = compact_command(&input.text, &input.draft_attachments).is_some();
+    let shown_text = redact_sensitive_prompt_for_transcript(&input.text);
+    let local_user_message = create_local_user_message(&shown_text);
+    host.set_status("Queueing input...");
+    Some(ActiveTurnSubmit {
+        send_input,
+        prompt: to_prompt_input(&input.text, &input.draft_attachments, input.model_selection),
+        options: TuiSendInputOptions {
+            abort_signal: input.signal,
+            delivery: Some(InputDelivery::Auto),
+            expected_turn_id: input.active_turn_id,
+            on_event: Some(input.apply_session_event),
+            request_permission: Some(input.request_permission),
+        },
+        is_compact_command,
+        local_user_message,
+        message_insert_index: input.message_insert_index,
+        text: input.text,
+    })
+}
+
+impl ActiveTurnSubmit {
+    /// Sends the text (blocks).
+    pub fn run(&self) -> Result<TuiSendInputResult, String> {
+        (self.send_input)(&self.prompt, &self.options)
+    }
+
+    /// `submitDuringActiveTurn` after its `await`.
+    pub fn finish(self, answer: Result<TuiSendInputResult, String>, host: &mut dyn SubmitHost) {
+        match answer {
+            Ok(TuiSendInputResult::StartedTurn(result)) => self.apply(result, false, host),
+            Ok(TuiSendInputResult::CommandResult(result)) => self.apply(result, true, host),
+            Ok(TuiSendInputResult::Steer(TurnSteerResult::Queued {
+                pending_input_id,
+                queue_length,
+                ..
+            })) => {
+                // The runtime has not given the queued input to the model yet. In the transcript
+                // it would mix with the reply that is still streaming, so it stands in the queue
+                // above the input box first.
+                let queued = QueuedInput {
+                    id: pending_input_id,
+                    text: self.local_user_message.content,
+                };
+                host.set_queued_inputs(SetStateAction::Update(Box::new(move |current| {
+                    upsert_queued_input(&current, queued, false)
+                })));
+                if queue_length > 1 {
+                    host.set_status(&format!("Input queued ({queue_length} pending)."));
+                } else {
+                    host.set_status("Input queued.");
+                }
+            }
+            Ok(TuiSendInputResult::Steer(TurnSteerResult::Rejected { reason, .. })) => {
+                host.set_draft_value(&self.text);
+                let reason = serde_json::to_value(reason).unwrap_or_default();
+                let reason = reason.as_str().unwrap_or_default();
+                host.set_status(&format!("Input not queued: {reason}."));
+            }
+            Err(message) => {
+                host.set_last_error(Some(&message));
+                host.set_draft_value(&self.text);
+                let status = format!("Input not queued: {message}.");
+                host.set_messages(SetStateAction::Update(Box::new(move |current| {
+                    append_system_error_message(current, &message)
+                })));
+                host.set_status(&status);
+            }
+        }
+    }
+
+    fn apply(
+        self,
+        mut result: TuiSubmitPromptResult,
+        preserve_turn_state: bool,
+        host: &mut dyn SubmitHost,
+    ) {
+        if self.is_compact_command {
+            result.response = String::new();
+        } else {
+            let (message, index) = (self.local_user_message, self.message_insert_index);
+            host.set_messages(SetStateAction::Update(Box::new(move |current| {
+                insert_local_user_message_at(&current, message, index)
+            })));
+        }
+        host.apply_result(result, preserve_turn_state);
+    }
+}
+
+/// What [`submit_idle_turn`] is given.
+#[derive(Clone)]
+pub struct SubmitIdleTurnInput {
+    /// `applySessionEvent`.
+    pub apply_session_event: TuiSessionEventSink,
+    /// `draftAttachments`.
+    pub draft_attachments: Vec<DraftAttachment>,
+    /// `options.submitPrompt`.
+    pub submit_prompt: TuiSubmitPrompt,
+    /// `requestPermission`.
+    pub request_permission: TuiRequestPermission,
+    /// `submitOptions`.
+    pub submit_options: SubmitValueOptions,
+    /// `text`.
+    pub text: String,
+    /// `modelSelection`.
+    pub model_selection: Option<ModelSelection>,
+}
+
+/// A turn that was started.
+pub struct IdleTurnSubmit {
+    submit_prompt: TuiSubmitPrompt,
+    prompt: TuiPromptInput,
+    options: TuiSubmitPromptOptions,
+    is_compact_command: bool,
+    abort_status: Option<String>,
+    turn_serial: u64,
+}
+
+/// `submitIdleTurn` up to its `await`.
+pub fn submit_idle_turn(input: SubmitIdleTurnInput, host: &mut dyn SubmitHost) -> IdleTurnSubmit {
+    let compact_command = compact_command(&input.text, &input.draft_attachments);
+    let is_compact_command = compact_command.is_some();
+    let prompt = to_prompt_input(&input.text, &input.draft_attachments, input.model_selection);
+    let abort_signal = CancelToken::new();
+    let turn_serial = host.turn_ref().begin(abort_signal.clone());
+    host.set_draft_value("");
+    host.clear_draft_attachments();
+    host.set_busy(true);
+    host.set_last_error(None);
+    host.set_status("Thinking...");
+    host.clear_status_details();
+    host.set_live_model_text("");
+    if input.submit_options.preserve_selection != Some(true) {
+        host.clear_selection();
+    }
+    host.clear_slash_selection();
+    let row: Box<dyn FnOnce(Vec<Message>) -> Vec<Message>> = match compact_command {
+        // `/compact` is a control command. Drawn as a user row it meant something else here than
+        // in the app, which has a row of its own for a compaction: this is the same row.
+        Some(command) => Box::new(move |current| {
+            let started = create_local_compact_timeline_message(
+                Some(&command),
+                None,
+                TimelineStatus::Started,
+            );
+            upsert_compact_timeline_message(current, started)
+        }),
+        None => {
+            let content = redact_sensitive_prompt_for_transcript(&input.text);
+            Box::new(move |mut current| {
+                current.push(Message {
+                    content,
+                    id: None,
+                    parts: None,
+                    role: MessageRole::User,
+                    stream_projected: None,
+                    streaming: None,
+                    timeline: None,
+                });
+                current
+            })
+        }
+    };
+    host.set_messages(SetStateAction::Update(row));
+    IdleTurnSubmit {
+        submit_prompt: input.submit_prompt,
+        prompt,
+        options: TuiSubmitPromptOptions {
+            abort_signal,
+            on_event: Some(input.apply_session_event),
+            request_permission: Some(input.request_permission),
+        },
+        is_compact_command,
+        abort_status: input.submit_options.abort_status,
+        turn_serial,
+    }
+}
+
+impl IdleTurnSubmit {
+    /// Runs the turn (blocks).
+    pub fn run(&self) -> Result<TuiSubmitPromptResult, String> {
+        (self.submit_prompt)(&self.prompt, &self.options)
+    }
+
+    /// `submitIdleTurn` after its `await`.
+    pub fn finish(self, answer: Result<TuiSubmitPromptResult, String>, host: &mut dyn SubmitHost) {
+        match answer {
+            Ok(mut result) => {
+                if self.is_compact_command {
+                    result.response = String::new();
+                }
+                host.apply_result(result, false);
+            }
+            Err(_) if self.options.abort_signal.is_cancelled() => {
+                host.set_last_error(None);
+                let status = self.abort_status.as_deref();
+                host.set_status(status.unwrap_or("Operation cancelled."));
+            }
+            Err(message) => {
+                host.set_last_error(Some(&message));
+                host.set_status("Turn failed.");
+                let is_compact_command = self.is_compact_command;
+                host.set_messages(SetStateAction::Update(Box::new(move |current| {
+                    if is_compact_command {
+                        fail_latest_started_compact_timeline(current, &message)
+                    } else {
+                        append_system_error_message(current, &message)
+                    }
+                })));
+            }
+        }
+        host.set_busy(false);
+        host.turn_ref().end(self.turn_serial);
+    }
+}
+
+/// The compaction a text without attachments asks for.
+fn compact_command(text: &str, draft_attachments: &[DraftAttachment]) -> Option<String> {
+    if draft_attachments.is_empty() {
+        compact_command_from_text(text)
+    } else {
+        None
     }
 }
 

@@ -11,6 +11,10 @@
 //!   the port of its command line).
 //! - `polybius hooks trust ...`: the original's command that shows, grants and revokes the trust in
 //!   a project's hooks (`zc_cli` too).
+//! - `polybius skills ...` and `polybius commands ...`: the original's lists of the skills and the
+//!   custom commands (`zc_cli` too).
+//! - `polybius plugins ...` or `polybius plugin ...`: the original's command that lists, installs,
+//!   switches and checks plugins and their marketplaces (`zc_cli` too).
 //! - `polybius chat`: the chat screen: the agent loop and tools of ZCodium over the
 //!   OpenAI chat-completions wire format (see `chat.rs`).
 //! - `polybius __demo-term`: a full-screen frame drawn with `zc-term` (see `demo_term.rs`).
@@ -28,7 +32,13 @@ use zc_rt::CancelToken;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if is_prompt_mode(&args) || args.first().is_some_and(|first| first == "hooks") {
+    let original_command = args.first().is_some_and(|first| {
+        matches!(
+            first.as_str(),
+            "hooks" | "commands" | "skills" | "plugin" | "plugins"
+        )
+    });
+    if original_command || is_prompt_mode(&args) {
         return original_command_line(args);
     }
     let outcome = match args.first().map(String::as_str) {

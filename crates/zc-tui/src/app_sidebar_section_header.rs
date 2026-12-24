@@ -4,6 +4,9 @@
 //! The React component becomes a view value; the click (`onToggle`, which does not reach the row
 //! behind it) is the screen's, on the whole row.
 
+use zc_term::node::{Edges, Node};
+
+use crate::app_components::{cells, cut_text_node};
 use crate::app_sidebar_layout::SIDEBAR_CONTENT_WIDTH;
 use crate::theme::PaletteColor;
 
@@ -37,6 +40,21 @@ pub fn sidebar_section_header(title: &str, expanded: bool) -> SidebarSectionHead
         bold: true,
         width: SIDEBAR_CONTENT_WIDTH,
     }
+}
+
+/// The element tree of the header.
+pub fn sidebar_section_header_node(view: &SidebarSectionHeader) -> Node {
+    cut_text_node(&view.text, view.fg, view.bold).w(cells(view.width))
+}
+
+/// The element tree of a section: its header and `rows`, one free row above, never smaller than
+/// what is in it.
+pub(crate) fn section_node(header: &SidebarSectionHeader, rows: Vec<Node>) -> Node {
+    let mut children = vec![sidebar_section_header_node(header)];
+    children.extend(rows);
+    let mut above = Edges::NONE;
+    above.top = 1;
+    Node::column(children).padding(above).flex(0)
 }
 
 #[cfg(test)]

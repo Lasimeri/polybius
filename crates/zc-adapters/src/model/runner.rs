@@ -1215,20 +1215,6 @@ RECORD	{"completedAt":"T","durationMs":0,"error":{"name":"AI_APICallError","mess
         if let Some(Value::Object(error)) = map.get_mut("error") {
             error.shift_remove("stack");
         }
-        if let Some(Value::Object(headers)) = map
-            .get_mut("request")
-            .and_then(|r| r.as_object_mut())
-            .and_then(|r| r.get_mut("headers"))
-        {
-            for key in ["x-request-id", "x-zcode-trace-id"] {
-                if headers
-                    .get(key)
-                    .is_some_and(|v| v.as_str().is_some_and(|s| !s.is_empty()))
-                {
-                    headers.insert(key.into(), json!("I"));
-                }
-            }
-        }
         zc_json::stringify::to_string(&record)
     }
 
@@ -1348,7 +1334,11 @@ RECORD	{"completedAt":"T","durationMs":0,"error":{"name":"AI_APICallError","mess
             !lines.iter().any(|l| l.contains("authorization")),
             "the authorization header never reaches the record"
         );
-        assert_lines(&lines, ORIGINAL_MODEL_IO);
+        // This program sends no attribution header (the deviation in runner_attribution.rs).
+        let attribution =
+            r#"{"x-request-id":"I","x-zcode-session-type":"other","x-zcode-trace-id":"I"}"#;
+        assert_eq!(ORIGINAL_MODEL_IO.matches(attribution).count(), 4);
+        assert_lines(&lines, &ORIGINAL_MODEL_IO.replace(attribution, "{}"));
     }
 
     #[test]

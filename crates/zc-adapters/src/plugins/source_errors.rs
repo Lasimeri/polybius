@@ -102,7 +102,10 @@ impl PluginError {
         let message = match (code, syscall) {
             // Opening a directory succeeds in node; the read fails, without a path.
             ("EISDIR", "open") => "EISDIR: illegal operation on a directory, read".to_string(),
-            _ => format!("{code}: {}, {syscall} '{path}'", description(code)),
+            _ => format!(
+                "{code}: {}, {syscall} '{path}'",
+                zc_libs::fsx::io_error_description(code)
+            ),
         };
         PluginError::of_kind(
             PluginErrorKind::System {
@@ -133,25 +136,6 @@ impl std::fmt::Display for PluginError {
 }
 
 impl std::error::Error for PluginError {}
-
-/// libuv's text of an error code.
-fn description(code: &str) -> &'static str {
-    match code {
-        "ENOENT" => "no such file or directory",
-        "EACCES" => "permission denied",
-        "EEXIST" => "file already exists",
-        "ENOTDIR" => "not a directory",
-        "EISDIR" => "illegal operation on a directory",
-        "ENOTEMPTY" => "directory not empty",
-        "ENOSPC" => "no space left on device",
-        "EPERM" => "operation not permitted",
-        "EBUSY" => "resource busy or locked",
-        "EXDEV" => "cross-device link not permitted",
-        "EROFS" => "read-only file system",
-        "EINVAL" => "invalid argument",
-        _ => "unknown error",
-    }
-}
 
 /// The error of a source that needs git on a machine without it.
 pub fn create_git_unavailable_error(source: &str, reason: Option<&str>) -> PluginError {

@@ -5,11 +5,8 @@
 //! Differences: blocking (`std::fs`); `signal.aborted` is `cancel.is_cancelled()`, answered
 //! with the original's `Error` (`Custom command operation cancelled`). A file system error's
 //! diagnostic message is the operating system's text, not node's (`EACCES: ...`). The
-//! directory listing order is the operating system's, as node's `readdir`. `localeCompare` of
-//! the command names is [`locale_compare`]: the ICU root order of the ASCII punctuation (pinned
-//! by `lanes/t8/step18_probe.ts`), then digits, then letters; other characters by code point,
-//! which is not a full ICU collation. String lengths and cuts count UTF-16 units, `trim` and
-//! `\s` are JavaScript's (U+FEFF included).
+//! directory listing order is the operating system's, as node's `readdir`. String lengths and
+//! cuts count UTF-16 units, `trim` and `\s` are JavaScript's (U+FEFF included).
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -24,6 +21,7 @@ use zc_contracts::commands::index::{
 };
 use zc_contracts::interfaces::session_port::PortError;
 use zc_json::number::is_js_whitespace;
+use zc_libs::locale_compare::{CompareOptions, locale_compare};
 use zc_rt::CancelToken;
 
 use super::roots::{CustomCommandRootResolutionOptions, resolve_default_custom_command_roots};
@@ -246,7 +244,7 @@ impl CustomCommandPort for NodeCustomCommandAdapter {
             }
         }
 
-        selected.sort_by(|a, b| locale_compare(&a.name, &b.name));
+        selected.sort_by(|a, b| compare_names(&a.name, &b.name));
         Ok(CustomCommandLoadOutcome {
             commands: selected,
             diagnostics,
@@ -353,6 +351,9 @@ fn scan_markdown_files(
             return Vec::new();
         }
     };
+    // node's readdir gives the names sorted by their bytes.
+    let mut entries = entries;
+    entries.sort_by_key(|entry| entry.file_name());
     let mut results = Vec::new();
     for entry in entries {
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -611,58 +612,69 @@ fn js_trim(value: &str) -> &str {
     value.trim_matches(is_js_whitespace)
 }
 
-/// The ASCII punctuation and symbols in the order `localeCompare` (en-US, ICU) sorts them,
-/// printed by `lanes/t8/step18_probe.ts` (no two of them tie).
-const ASCII_PUNCTUATION_ORDER: &[u8; 32] = b"_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
-
-/// The primary weight of a character: ASCII punctuation in the pinned order, any other
-/// non-alphanumeric character by code point, then digits, then letters without case.
-fn primary_weight(character: char) -> (u8, u32) {
-    let code = character as u32;
-    if character.is_ascii_digit() {
-        (2, code)
-    } else if character.is_alphabetic() {
-        (
-            3,
-            character.to_lowercase().next().unwrap_or(character) as u32,
-        )
-    } else {
-        match ASCII_PUNCTUATION_ORDER
-            .iter()
-            .position(|&b| u32::from(b) == code)
-        {
-            Some(rank) => (0, rank as u32),
-            None => (1, code),
-        }
-    }
+/// `a.localeCompare(b)`; the workflow store uses it for ISO timestamps and definition ids.
+pub(crate) fn compare_names(a: &str, b: &str) -> Ordering {
+    locale_compare(a, b, CompareOptions::default())
 }
 
-/// `a.localeCompare(b)` for command names (see the module notes); the workflow store uses it
-/// for ISO timestamps and definition ids.
-pub(crate) fn locale_compare(a: &str, b: &str) -> Ordering {
-    let primary = a
-        .chars()
-        .map(primary_weight)
-        .cmp(b.chars().map(primary_weight));
-    if primary != Ordering::Equal {
-        return primary;
-    }
-    for (x, y) in a.chars().zip(b.chars()) {
-        if x != y {
-            return match (x.is_lowercase(), y.is_lowercase()) {
-                (true, false) => Ordering::Less,
-                (false, true) => Ordering::Greater,
-                _ => x.cmp(&y),
-            };
+/// The pairs of texts of lanes/t23/locale_compare_probe.out, each with the sign that real node's
+/// `left.localeCompare(right)` gives: the judge of the places of this crate that order names.
+#[cfg(test)]
+pub(crate) mod node_rows {
+    use std::cmp::Ordering;
+
+    use serde_json::Value;
+
+    /// Asks `compare` about each pair whose texts `reach` both lets through, in both directions.
+    /// Fails with the number of pairs it answers otherwise than node and the first five of them;
+    /// gives the number of pairs asked.
+    pub(crate) fn judge(
+        reach: impl Fn(&str) -> bool,
+        compare: impl Fn(&str, &str) -> Ordering,
+    ) -> usize {
+        let mut asked = 0;
+        let mut wrong = Vec::new();
+        let record = include_str!("../../../../lanes/t23/locale_compare_probe.out");
+        for (number, line) in record.lines().enumerate() {
+            let row: Value = serde_json::from_str(line).expect("a row of the record");
+            if row["kind"] != "pair" {
+                continue;
+            }
+            let text = |key: &str| row[key].as_str().expect("a text");
+            let (left, right) = (text("left"), text("right"));
+            if !reach(left) || !reach(right) {
+                continue;
+            }
+            asked += 1;
+            // The fourth sign is that of the call without options.
+            let node = row["signs"][3].as_i64().expect("a sign").cmp(&0);
+            let (there, back) = (compare(left, right), compare(right, left));
+            if there != node || back != node.reverse() {
+                let set = &row["set"];
+                wrong.push(format!("line {} {set}: {there:?}, {back:?}", number + 1));
+            }
         }
+        let first = &wrong[..wrong.len().min(5)];
+        assert!(
+            wrong.is_empty(),
+            "{} of {asked} pairs differ from node: {first:?}",
+            wrong.len()
+        );
+        asked
     }
-    a.len().cmp(&b.len())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::{Map, Value, json};
+
+    /// A command's name is made of names of files: every character but U+0000.
+    #[test]
+    fn names_stand_in_the_order_of_node() {
+        let asked = node_rows::judge(|name| !name.contains('\0'), compare_names);
+        assert_eq!(asked, 2101);
+    }
 
     const PROBE: &str = include_str!("../../../../lanes/t20/commands_probe.out");
 
@@ -903,6 +915,67 @@ mod tests {
         ));
     }
 
+    /// The rows of site `commands` of lanes/t23/listing_order_probe.out: which of two commands with
+    /// one name wins, and the order of the diagnostics, follow node's sorted listing.
+    #[test]
+    fn the_order_of_a_listing_equals_the_original() {
+        let base = scratch().with_extension("order");
+        let mut rows = 0;
+        for line in include_str!("../../../../lanes/t23/listing_order_probe.out").lines() {
+            let row: Value = serde_json::from_str(line).expect("a row");
+            if row["site"] != "commands" {
+                continue;
+            }
+            rows += 1;
+            let root = base.join(row["case"].as_str().expect("a case"));
+            for file in row["files"].as_array().expect("files") {
+                let path = root.join(file[0].as_str().expect("a path"));
+                std::fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
+                std::fs::write(path, file[1].as_str().expect("a text")).expect("write");
+            }
+            let root_text = root.display().to_string();
+            let commands_root: CustomCommandRoot = serde_json::from_value(json!({
+                "path": format!("{root_text}/c"), "priority": 10, "scope": "project",
+                "source": "zcode",
+            }))
+            .expect("a root");
+            let outcome =
+                create_node_custom_command_adapter(NodeCustomCommandAdapterOptions::default())
+                    .discover_commands(
+                        &CustomCommandDiscoverRequest {
+                            roots: Some(vec![commands_root]),
+                            trace: None,
+                            working_directory: root_text.clone(),
+                        },
+                        &CustomCommandOperationOptions::default(),
+                        &CancelToken::new(),
+                    )
+                    .expect("discovery");
+            let commands: Vec<Value> = outcome
+                .commands
+                .iter()
+                .map(|one| json!([one.name, one.description, one.path]))
+                .collect();
+            let diagnostics: Vec<Value> = outcome
+                .diagnostics
+                .iter()
+                .map(|one| json!([one.code, one.command_name, one.path]))
+                .collect();
+            let answer = json!({
+                "commands": commands, "diagnostics": diagnostics,
+                "totalDiscovered": outcome.total_discovered,
+            });
+            assert_eq!(
+                answer.to_string().replace(&root_text, "SCRATCH"),
+                row["out"].to_string(),
+                "{}",
+                row["case"]
+            );
+        }
+        assert_eq!(rows, 3);
+        std::fs::remove_dir_all(&base).expect("the scratch directory is removed");
+    }
+
     #[test]
     fn names_and_scalars() {
         assert!(is_command_name("a"));
@@ -912,7 +985,7 @@ mod tests {
         assert_eq!(parse_scalar(Some("\"")), Some(String::new()));
         assert_eq!(parse_list(Some("[a, , b]")), vec!["a", "b"]);
         assert_eq!(strip_heading_marker("## - x"), "- x");
-        assert_eq!(locale_compare("a_b", "a-b"), Ordering::Less);
-        assert_eq!(locale_compare("a:b", "a1"), Ordering::Less);
+        assert_eq!(compare_names("a_b", "a-b"), Ordering::Less);
+        assert_eq!(compare_names("a:b", "a1"), Ordering::Less);
     }
 }

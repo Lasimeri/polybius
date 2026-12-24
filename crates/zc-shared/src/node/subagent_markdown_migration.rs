@@ -207,6 +207,8 @@ fn visit(directory: &str, cancel: &CancelToken, result: &mut SubagentMarkdownMig
                 entry.file_type()?,
             ));
         }
+        // node's readdir gives the names sorted by their bytes.
+        entries.sort_by(|left, right| left.0.cmp(&right.0));
         Ok(entries)
     })();
     let entries = match listing {
@@ -279,6 +281,35 @@ mod tests {
         assert!(again.migrated.is_empty());
         let missing = migrate_user_subagent_markdown("/nonexistent-zcode-agents", &cancel);
         assert!(missing.failures.is_empty() && missing.migrated.is_empty());
+        std::fs::remove_dir_all(&root).expect("cleaned up");
+    }
+
+    /// The row of site `markdown` of lanes/t23/listing_order_probe.out: the files are migrated in
+    /// the order of node's sorted listing.
+    #[test]
+    fn the_order_of_a_listing_equals_the_original() {
+        let row = include_str!("../../../../lanes/t23/listing_order_probe.out")
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("a row"))
+            .find(|row| row["site"] == "markdown")
+            .expect("the row");
+        let root = fixture("order");
+        for file in row["files"].as_array().expect("files") {
+            let path = root.join(file[0].as_str().expect("a path"));
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("created");
+            std::fs::write(path, file[1].as_str().expect("a text")).expect("written");
+        }
+        let agents = root.join("agents");
+        let result = migrate_user_subagent_markdown(&agents.to_string_lossy(), &CancelToken::new());
+        let answer = serde_json::json!({
+            "migrated": result.migrated, "failures": result.failures.len(),
+        });
+        assert_eq!(
+            answer
+                .to_string()
+                .replace(&*root.to_string_lossy(), "SCRATCH"),
+            row["out"].to_string()
+        );
         std::fs::remove_dir_all(&root).expect("cleaned up");
     }
 

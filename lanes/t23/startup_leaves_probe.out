@@ -1,0 +1,23 @@
+{"kind":"gate","name":"none","paths":[],"answer":[]}
+{"kind":"gate","name":"one","paths":["/packs/skills"],"answer":["/packs/skills/dynamic-workflows/SKILL.md"]}
+{"kind":"gate","name":"two-in-order","paths":["/z/skills","/a/skills"],"answer":["/z/skills/dynamic-workflows/SKILL.md","/a/skills/dynamic-workflows/SKILL.md"]}
+{"kind":"gate","name":"the-same-twice","paths":["/a","/a"],"answer":["/a/dynamic-workflows/SKILL.md","/a/dynamic-workflows/SKILL.md"]}
+{"kind":"gate","name":"trailing-separator","paths":["/packs/skills/"],"answer":["/packs/skills/dynamic-workflows/SKILL.md"]}
+{"kind":"gate","name":"double-separators","paths":["//packs///skills//"],"answer":["/packs/skills/dynamic-workflows/SKILL.md"]}
+{"kind":"gate","name":"dots","paths":["/packs/./x/../skills"],"answer":["/packs/skills/dynamic-workflows/SKILL.md"]}
+{"kind":"gate","name":"above-the-root","paths":["/../../x"],"answer":["/x/dynamic-workflows/SKILL.md"]}
+{"kind":"gate","name":"root","paths":["/"],"answer":["/dynamic-workflows/SKILL.md"]}
+{"kind":"gate","name":"relative","paths":["packs/skills"],"answer":["packs/skills/dynamic-workflows/SKILL.md"]}
+{"kind":"gate","name":"relative-above","paths":["../packs"],"answer":["../packs/dynamic-workflows/SKILL.md"]}
+{"kind":"gate","name":"relative-dot","paths":["./packs"],"answer":["packs/dynamic-workflows/SKILL.md"]}
+{"kind":"gate","name":"empty","paths":[""],"answer":["dynamic-workflows/SKILL.md"]}
+{"kind":"gate","name":"dot","paths":["."],"answer":["dynamic-workflows/SKILL.md"]}
+{"kind":"gate","name":"space-and-wide","paths":["/a b/\u00e9\u4e2d"],"answer":["/a b/\u00e9\u4e2d/dynamic-workflows/SKILL.md"]}
+{"kind":"gate","name":"backslash","paths":["C:\\packs"],"answer":["C:\\packs/dynamic-workflows/SKILL.md"]}
+{"kind":"retention","name":"without","factory":"without","calls":1,"events":[["answer","undefined"]]}
+{"kind":"retention","name":"value","factory":"value","calls":1,"events":[["answer","undefined"]]}
+{"kind":"retention","name":"with","factory":"with","calls":1,"events":[["child","app",{"module":"adapters.logging"}],["schedule",["logger"],"app.child"],["answer","undefined"]]}
+{"kind":"retention","name":"with-twice","factory":"with","calls":2,"events":[["child","app",{"module":"adapters.logging"}],["schedule",["logger"],"app.child"],["answer","undefined"],["child","app",{"module":"adapters.logging"}],["schedule",["logger"],"app.child"],["answer","undefined"]]}
+{"kind":"retention","name":"throws","factory":"throws","calls":1,"events":[["child","app",{"module":"adapters.logging"}],["schedule",["logger"],"app.child"],["threw","the scheduler failed"]]}
+{"kind":"retention","name":"node","factory":"node","calls":1,"events":[["child","app",{"module":"adapters.logging"}],["info","app.child","Log retention cleanup scheduled",{"delayMs":60000,"event":"log.retention.cleanup.scheduled","logDir":"/logs","module":"adapters.logging","retentionDays":7,"status":"waiting"}],["timer",60000],["unref"],["answer","undefined"]]}
+{"kind":"retention","name":"node-twice","factory":"node","calls":2,"events":[["child","app",{"module":"adapters.logging"}],["info","app.child","Log retention cleanup scheduled",{"delayMs":60000,"event":"log.retention.cleanup.scheduled","logDir":"/logs","module":"adapters.logging","retentionDays":7,"status":"waiting"}],["timer",60000],["unref"],["answer","undefined"],["child","app",{"module":"adapters.logging"}],["answer","undefined"]]}

@@ -7,6 +7,8 @@
 //!   East Asian wide clusters are break opportunities on both sides (CJK text has no spaces),
 //!   except before closing punctuation. Whitespace that does not fit hangs at the end of its row
 //!   and is trimmed when the row is built ([`WrapOptions::trim_wrapped`]).
+//! * [`WrapMode::WordOrMark`] breaks after marks like `-` and `/` too and keeps every blank: the
+//!   rows of the terminal library the ported views were made for.
 //! * [`WrapMode::Char`] breaks wherever the row is full (code, paths, URLs).
 //! * [`WrapMode::NoWrap`] only honours hard breaks (`\n`); rows longer than the box are clipped
 //!   by the painter.
@@ -16,7 +18,7 @@
 //! row is placed anyway, so every call makes progress.
 
 use std::borrow::Cow;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use crate::cell::Style;
 use crate::width::{grapheme_indices, grapheme_width, graphemes, str_width};
@@ -133,6 +135,11 @@ impl Line {
 pub enum WrapMode {
     /// After whitespace; over-long words by cluster.
     Word,
+    /// After a blank, a mark such as `-`, `/`, `.` or a bracket, or a character of a script that
+    /// is written without blanks. A blank takes its place in the row like any other character. A
+    /// part that is wider than the row is cut, and from there on every row up to the next hard
+    /// break is filled to its end.
+    WordOrMark,
     /// Wherever the row is full.
     Char,
     /// Never (hard breaks only).
@@ -178,6 +185,8 @@ struct Atom {
     class: Class,
     /// A wide cluster that must not start a row (closing punctuation).
     no_break_before: bool,
+    /// Decides where a row of [`WrapMode::WordOrMark`] may end.
+    script: Script,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -209,6 +218,81 @@ fn classify(cluster: &str) -> Option<(Class, usize, bool)> {
     Some((Class::Word, cols, false))
 }
 
+/// The characters after which [`WrapMode::WordOrMark`] may end a row: blanks (the one that is
+/// called "no-break space" too) and marks.
+const MARKS: [RangeInclusive<char>; 18] = [
+    ' '..='!',
+    '('..=')',
+    ','..='/',
+    ':'..=';',
+    '?'..='?',
+    '['..=']',
+    '{'..='{',
+    '}'..='}',
+    '\u{a0}'..='\u{a0}',
+    '\u{ad}'..='\u{ad}',
+    '\u{1680}'..='\u{1680}',
+    '\u{2000}'..='\u{200b}',
+    '\u{2010}'..='\u{2010}',
+    '\u{202f}'..='\u{202f}',
+    '\u{205f}'..='\u{205f}',
+    '\u{3000}'..='\u{3002}',
+    '\u{ff01}'..='\u{ff01}',
+    '\u{ff1f}'..='\u{ff1f}',
+];
+
+/// The scripts that are written without blanks. [`WrapMode::WordOrMark`] may end a row where one
+/// of their characters and an ASCII letter, digit or `_` meet, not between two of them.
+const SCRIPTS_WITHOUT_BLANKS: [RangeInclusive<char>; 11] = [
+    '\u{1100}'..='\u{11ff}',
+    '\u{3040}'..='\u{3098}',
+    '\u{309b}'..='\u{30ff}',
+    '\u{3130}'..='\u{318f}',
+    '\u{31f0}'..='\u{31ff}',
+    '\u{3400}'..='\u{4dbf}',
+    '\u{4e00}'..='\u{9fff}',
+    '\u{a960}'..='\u{a97f}',
+    '\u{ac00}'..='\u{d7ff}',
+    '\u{f900}'..='\u{faff}',
+    '\u{ff66}'..='\u{ff9d}',
+];
+
+/// What [`WrapMode::WordOrMark`] tells apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Script {
+    /// A row may end after it.
+    Mark,
+    /// An ASCII letter, a digit or `_`.
+    Ascii,
+    /// One of [`SCRIPTS_WITHOUT_BLANKS`].
+    WithoutBlanks,
+    /// Any other character.
+    Other,
+}
+
+fn script_of(c: char) -> Script {
+    let within = |ranges: &[RangeInclusive<char>]| ranges.iter().any(|range| range.contains(&c));
+    if c == '\t' || within(&MARKS) {
+        Script::Mark
+    } else if c.is_ascii_alphanumeric() || c == '_' {
+        Script::Ascii
+    } else if within(&SCRIPTS_WITHOUT_BLANKS) {
+        Script::WithoutBlanks
+    } else {
+        Script::Other
+    }
+}
+
+/// Whether a row of [`WrapMode::WordOrMark`] may end between two neighbours.
+fn may_part(before: Script, after: Script) -> bool {
+    matches!(
+        (before, after),
+        (Script::Mark, _)
+            | (Script::Ascii, Script::WithoutBlanks)
+            | (Script::WithoutBlanks, Script::Ascii)
+    )
+}
+
 fn push_atoms(text: &str, span: usize, out: &mut Vec<Atom>) {
     for (offset, cluster) in grapheme_indices(text) {
         if let Some((class, cols, no_break_before)) = classify(cluster) {
@@ -219,6 +303,7 @@ fn push_atoms(text: &str, span: usize, out: &mut Vec<Atom>) {
                 cols,
                 class,
                 no_break_before,
+                script: cluster.chars().next().map_or(Script::Other, script_of),
             });
         }
     }
@@ -237,10 +322,78 @@ fn tab_advance(col: usize, tab_width: usize) -> usize {
     stop - col % stop
 }
 
+/// The columns of a tab at `col`: up to the next stop, or its own number (see [`fix_tabs`]).
+fn tab_cols(tab: &Atom, col: usize, tab_width: usize) -> usize {
+    match tab.cols {
+        0 => tab_advance(col, tab_width),
+        fixed => fixed,
+    }
+}
+
+/// Every tab takes `cols` columns, wherever it stands.
+fn fix_tabs(atoms: &mut [Atom], cols: usize) {
+    let tabs = atoms.iter_mut().filter(|atom| atom.class == Class::Tab);
+    tabs.for_each(|tab| tab.cols = cols);
+}
+
+/// [`flow`] for [`WrapMode::WordOrMark`].
+fn flow_to_marks(atoms: &[Atom], width: usize, tab_width: usize) -> Vec<Row> {
+    let mut rows = Vec::new();
+    let mut first = 0;
+    let mut col = 0;
+    // Where the row may end last, and whether a part of this line was cut.
+    let mut end: Option<usize> = None;
+    let mut cut = false;
+    let mut i = 0;
+    while i < atoms.len() {
+        let atom = atoms[i];
+        if atom.class == Class::Newline {
+            rows.push(Row {
+                first,
+                last: i,
+                soft: false,
+            });
+            i += 1;
+            (first, col, end, cut) = (i, 0, None, false);
+            continue;
+        }
+        if i > first && may_part(atoms[i - 1].script, atom.script) {
+            end = Some(i);
+        }
+        let cols = match atom.class {
+            Class::Tab => tab_cols(&atom, col, tab_width),
+            _ => atom.cols,
+        };
+        if col + cols > width && i > first {
+            let last = end.filter(|_| !cut).unwrap_or(i);
+            cut |= end.is_none();
+            rows.push(Row {
+                first,
+                last,
+                soft: true,
+            });
+            i = last;
+            (first, col, end) = (i, 0, None);
+            continue;
+        }
+        col += cols;
+        i += 1;
+    }
+    rows.push(Row {
+        first,
+        last: atoms.len(),
+        soft: false,
+    });
+    rows
+}
+
 /// Splits the atoms into rows. A row is the atom range `first..last`; newline atoms are not part
 /// of any row. The rows always cover every non-newline atom, in order.
 fn flow(atoms: &[Atom], width: usize, mode: WrapMode, tab_width: usize) -> Vec<Row> {
     let width = width.max(1);
+    if mode == WrapMode::WordOrMark {
+        return flow_to_marks(atoms, width, tab_width);
+    }
     let mut rows = Vec::new();
     let mut i = 0;
     let mut row_start = 0;
@@ -263,7 +416,7 @@ fn flow(atoms: &[Atom], width: usize, mode: WrapMode, tab_width: usize) -> Vec<R
             }
             Class::Space | Class::Tab => {
                 let cols = if atom.class == Class::Tab {
-                    tab_advance(col, tab_width)
+                    tab_cols(&atom, col, tab_width)
                 } else {
                     atom.cols
                 };
@@ -341,7 +494,7 @@ fn build_row(
     opts: &WrapOptions,
 ) -> Vec<Span> {
     let mut end = row.last;
-    if row.soft && opts.trim_wrapped {
+    if row.soft && opts.trim_wrapped && opts.mode != WrapMode::WordOrMark {
         while end > row.first && matches!(atoms[end - 1].class, Class::Space | Class::Tab) {
             end -= 1;
         }
@@ -358,7 +511,7 @@ fn build_row(
                 && col + cols > width.max(1)
         };
         let text: Cow<str> = if atom.class == Class::Tab {
-            let advance = tab_advance(col, opts.tab_width);
+            let advance = tab_cols(atom, col, opts.tab_width);
             if hangs(advance, col) {
                 continue;
             }
@@ -394,16 +547,35 @@ pub fn wrap(spans: &[Span], width: usize) -> Vec<Line> {
 
 /// [`wrap`] with explicit options.
 pub fn wrap_with(spans: &[Span], width: usize, opts: &WrapOptions) -> Vec<Line> {
-    let atoms = atoms_of(spans);
-    flow(&atoms, width, opts.mode, opts.tab_width)
+    wrap_atoms(spans, &atoms_of(spans), width, opts)
+}
+
+/// [`wrap_with`] where every tab takes `opts.tab_width` columns, wherever it stands, instead of
+/// reaching to the next stop.
+pub fn wrap_with_fixed_tabs(spans: &[Span], width: usize, opts: &WrapOptions) -> Vec<Line> {
+    let mut atoms = atoms_of(spans);
+    fix_tabs(&mut atoms, opts.tab_width);
+    wrap_atoms(spans, &atoms, width, opts)
+}
+
+fn wrap_atoms(spans: &[Span], atoms: &[Atom], width: usize, opts: &WrapOptions) -> Vec<Line> {
+    flow(atoms, width, opts.mode, opts.tab_width)
         .into_iter()
-        .map(|row| Line::new(build_row(spans, &atoms, row, width, opts)))
+        .map(|row| Line::new(build_row(spans, atoms, row, width, opts)))
         .collect()
 }
 
 /// Wraps one line; every row keeps the metadata of `line`.
 pub fn wrap_line(line: &Line, width: usize, opts: &WrapOptions) -> Vec<Line> {
-    let mut rows = wrap_with(&line.spans, width, opts);
+    with_meta(wrap_with(&line.spans, width, opts), line)
+}
+
+/// [`wrap_line`] by [`wrap_with_fixed_tabs`].
+pub fn wrap_line_with_fixed_tabs(line: &Line, width: usize, opts: &WrapOptions) -> Vec<Line> {
+    with_meta(wrap_with_fixed_tabs(&line.spans, width, opts), line)
+}
+
+fn with_meta(mut rows: Vec<Line>, line: &Line) -> Vec<Line> {
     for row in &mut rows {
         row.meta = line.meta.clone();
     }
@@ -428,13 +600,23 @@ pub fn wrap_plain(text: &str, width: usize) -> Vec<String> {
 
 /// The widest unwrapped row of `spans` in columns (hard breaks split rows, tabs expand).
 pub fn natural_width(spans: &[Span], tab_width: usize) -> usize {
-    let atoms = atoms_of(spans);
+    widest_row(&atoms_of(spans), tab_width)
+}
+
+/// [`natural_width`] where every tab takes `tab_width` columns, wherever it stands.
+pub fn natural_width_with_fixed_tabs(spans: &[Span], tab_width: usize) -> usize {
+    let mut atoms = atoms_of(spans);
+    fix_tabs(&mut atoms, tab_width);
+    widest_row(&atoms, tab_width)
+}
+
+fn widest_row(atoms: &[Atom], tab_width: usize) -> usize {
     let mut widest = 0usize;
     let mut col = 0usize;
-    for atom in &atoms {
+    for atom in atoms {
         match atom.class {
             Class::Newline => col = 0,
-            Class::Tab => col += tab_advance(col, tab_width),
+            Class::Tab => col += tab_cols(atom, col, tab_width),
             _ => col += atom.cols,
         }
         widest = widest.max(col);
@@ -500,6 +682,61 @@ pub fn truncate_spans(spans: &[Span], max_cols: usize) -> Vec<Span> {
     }
     out.push(Span::new(ELLIPSIS, style));
     out
+}
+
+/// Cuts `spans` to `max_cols` columns in the middle: three dots between the front, which gets the
+/// smaller half of the other columns, and the back; nothing when there is no column beside the
+/// dots. A cluster of two columns that an edge of the cut divides is kept, so the row can be wider
+/// than `max_cols` by a column or two, but a back of one column holds no such cluster. The dots
+/// take the style of the last cluster of the front, or of the text's first.
+pub fn truncate_middle(spans: &[Span], max_cols: usize) -> Vec<Span> {
+    truncate_middle_with_dots(spans, max_cols, None)
+}
+
+/// [`truncate_middle`] with the style of the dots, when there is one.
+pub(crate) fn truncate_middle_with_dots(
+    spans: &[Span],
+    max_cols: usize,
+    dots: Option<Style>,
+) -> Vec<Span> {
+    const DOTS: &str = "...";
+    let total: usize = spans.iter().map(Span::width).sum();
+    if total <= max_cols {
+        return spans.to_vec();
+    }
+    let Some(kept) = max_cols.checked_sub(DOTS.len()).filter(|&cols| cols > 0) else {
+        return Vec::new();
+    };
+    let front = kept / 2;
+    let back = kept - front;
+    let back_start = total - back;
+    let (mut before, mut after): (Vec<Span>, Vec<Span>) = (Vec::new(), Vec::new());
+    let (mut at, mut front_cols) = (0, 0);
+    for span in spans {
+        let (mut first, mut last) = (String::new(), String::new());
+        for cluster in graphemes(&span.text) {
+            let cols = grapheme_width(cluster);
+            if at < front {
+                first.push_str(cluster);
+                front_cols += cols;
+            } else if at + cols > back_start
+                && cols <= back
+                && front_cols + DOTS.len() + at < max_cols + back_start
+            {
+                last.push_str(cluster);
+            }
+            at += cols;
+        }
+        for (part, list) in [(first, &mut before), (last, &mut after)] {
+            if !part.is_empty() {
+                list.push(Span::new(part, span.style));
+            }
+        }
+    }
+    let style = dots.or(before.last().or(spans.first()).map(|span| span.style));
+    before.push(Span::new(DOTS, style.unwrap_or_default()));
+    before.append(&mut after);
+    before
 }
 
 /// Soft rows of one logical line of plain text for an editor: the rows tile `text`
@@ -568,6 +805,99 @@ mod tests {
 
     fn plain(text: &str) -> Vec<Span> {
         vec![Span::plain(text)]
+    }
+
+    const WRAP_RECORD: &str = include_str!("../../../lanes/t18/text_wrap_probe.out");
+
+    fn numbers(list: &str) -> Vec<usize> {
+        let words = list.split_whitespace();
+        words.map(|word| word.parse().unwrap()).collect()
+    }
+
+    /// Every character of the basic plane that is no control character.
+    #[test]
+    fn a_row_ends_after_the_recorded_marks() {
+        let recorded = WRAP_RECORD
+            .lines()
+            .find_map(|line| line.strip_prefix("breakAfter\t"))
+            .unwrap();
+        let recorded: Vec<Vec<usize>> = recorded
+            .split(' ')
+            .map(|range| numbers(&range.replace('-', " ")))
+            .collect();
+        for c in (' '..='~').chain('\u{a0}'..='\u{fffd}') {
+            let code = c as usize;
+            let expected = recorded.iter().any(|r| (r[0]..=r[1]).contains(&code));
+            let found = may_part(script_of(c), script_of('b'));
+            assert_eq!(found, expected, "{code:x}");
+        }
+    }
+
+    /// Every pair of 23 characters of different scripts (two of the 25 recorded ones, conjoining
+    /// Hangul, join their neighbours to one cluster and are left out).
+    #[test]
+    fn a_row_ends_between_the_recorded_scripts() {
+        let list = |label: &str| {
+            let head = format!("{label}\t");
+            let line = WRAP_RECORD
+                .lines()
+                .find_map(|line| line.strip_prefix(&head));
+            numbers(&line.unwrap().replace('-', " "))
+        };
+        let of = |code: usize| script_of(char::from_u32(code as u32).unwrap());
+        let mut kinds = list("kinds");
+        kinds.retain(|code| ![0x1100, 0xa960].contains(code));
+        let pairs = list("breakBetween");
+        for &before in &kinds {
+            for &after in &kinds {
+                let expected = pairs.chunks(2).any(|pair| pair == [before, after]);
+                let found = may_part(of(before), of(after));
+                assert_eq!(found, expected, "{before:x} {after:x}");
+            }
+        }
+    }
+
+    /// The widths of the rows of 174 texts at the widths 1 to 14, a tab as two columns wherever it
+    /// stands. Not compared: tabs and wide characters in a row of one column. Twelve of the lists
+    /// differ: where a part is cut after a wide character, the original loses a column,
+    /// down to a row that starts in the middle of a wide character; that is not taken over.
+    #[test]
+    fn rows_broken_at_marks_are_as_recorded() {
+        let opts = WrapOptions {
+            mode: WrapMode::WordOrMark,
+            tab_width: 2,
+            ..WrapOptions::default()
+        };
+        let (mut compared, mut unequal) = (0, 0);
+        for line in WRAP_RECORD.lines() {
+            let Some((codes, rows)) = line
+                .strip_prefix("wrap\t")
+                .and_then(|rest| rest.split_once('\t'))
+            else {
+                continue;
+            };
+            let text: String = numbers(codes)
+                .into_iter()
+                .map(|code| char::from_u32(code as u32).unwrap())
+                .collect();
+            let wide = text.chars().any(|c| str_width(&c.to_string()) > 1);
+            for (index, recorded) in rows.split(';').enumerate() {
+                if (wide || text.contains('\t')) && index == 0 {
+                    continue;
+                }
+                let found = wrap_with_fixed_tabs(&plain(&text), index + 1, &opts);
+                let found: Vec<usize> = found.iter().map(Line::width).collect();
+                let recorded = numbers(recorded);
+                if found != recorded {
+                    let at = index + 1;
+                    assert!(wide, "{text:?} at {at}: {found:?} for {recorded:?}");
+                    unequal += 1;
+                }
+                compared += 1;
+            }
+        }
+        assert_eq!(unequal, 12);
+        assert!(compared > 2300, "{compared}");
     }
 
     #[test]
@@ -703,13 +1033,15 @@ mod tests {
     }
 
     #[test]
-    fn emoji_sequences_are_single_wide_clusters() {
-        let family = "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}";
-        let text = format!("{family}{family}{family}");
+    fn joined_sequences_are_single_wide_clusters() {
+        // two consonants of Devanagari, held together by a virama and a joiner
+        let joined = "\u{915}\u{94d}\u{200d}\u{937}";
+        assert_eq!(crate::width::graphemes(joined).count(), 1);
+        let text = format!("{joined}{joined}{joined}");
         let rows = wrap(&plain(&text), 4);
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].text(), format!("{family}{family}"));
-        assert_eq!(rows[1].text(), family);
+        assert_eq!(rows[0].text(), format!("{joined}{joined}"));
+        assert_eq!(rows[1].text(), joined);
     }
 
     #[test]
@@ -793,7 +1125,7 @@ mod tests {
         let samples = [
             "the quick brown fox jumps over the lazy dog",
             "supercalifragilisticexpialidocious and more",
-            "\u{4f60}\u{597d} world \u{4e16}\u{754c} \u{1f600} e\u{301} tab\there",
+            "\u{4f60}\u{597d} world \u{4e16}\u{754c} \u{20000} e\u{301} tab\there",
             "   leading spaces and  double  spaces   ",
         ];
         for sample in samples {

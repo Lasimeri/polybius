@@ -3,10 +3,10 @@
 //!
 //! Differences from the TypeScript: the return value of `resolveSubagentRuntimeProfiles` (an
 //! anonymous object) is [`ResolvedSubagentRuntimeProfiles`]; the override record of plugin agents
-//! is a `BTreeMap` of typed values (serialized in sorted key order, where the TypeScript keeps
-//! insertion order; the schema output of a parse keeps the input order).
+//! is the list of its entries, in the order of the input as in the TypeScript, and is written to
+//! and read from JSON as an object.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -14,7 +14,10 @@ use zc_schema::{Schema, array, discriminated_union, literal, object, record, str
 
 use crate::model_selection::{ModelSelection, model_selection_schema};
 use crate::subagent_profile::{AgentProfile, AgentProfileSource, agent_profile_schema};
-use crate::subagents_types::{AgentScope, AgentSource, AgentStateIdInput, create_agent_state_id};
+use crate::subagents_types::{
+    AgentScope, AgentSource, AgentStateIdInput, PluginSubagentModelSelectionOverrides,
+    create_agent_state_id,
+};
 use crate::zcode_task_types_core::{literal_tag, tagged_union};
 
 fn built_in_model_selection_overrides_schema() -> Schema {
@@ -70,7 +73,37 @@ pub struct SubagentRuntimeState {
     /// The model overrides of the built-in agents.
     pub built_in_model_selection_overrides: BuiltInModelSelectionOverrides,
     /// The model overrides of plugin agents, by state id.
-    pub plugin_agent_model_selection_overrides: BTreeMap<String, ModelSelection>,
+    #[serde(with = "entries_as_object")]
+    pub plugin_agent_model_selection_overrides: PluginSubagentModelSelectionOverrides,
+}
+
+/// The entries of a record as a JSON object that keeps their order.
+mod entries_as_object {
+    use serde::de::Error;
+    use serde::{Deserialize, Deserializer, Serializer};
+    use serde_json::{Map, Value};
+
+    use super::PluginSubagentModelSelectionOverrides;
+
+    pub fn serialize<S: Serializer>(
+        entries: &PluginSubagentModelSelectionOverrides,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(entries.iter().map(|(key, value)| (key, value)))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<PluginSubagentModelSelectionOverrides, D::Error> {
+        let object = Map::<String, Value>::deserialize(deserializer)?;
+        zc_json::stringify::js_entries(&object)
+            .into_iter()
+            .map(|(key, value)| {
+                let selection = serde_json::from_value(value.clone()).map_err(D::Error::custom)?;
+                Ok((key.clone(), selection))
+            })
+            .collect()
+    }
 }
 
 /// The snapshot is already parsed; the fallback of a failed read must not be confused with an
@@ -123,7 +156,8 @@ pub struct SubagentRuntimeConfigReady {
     /// The model overrides of the built-in agents.
     pub built_in_model_selection_overrides: BuiltInModelSelectionOverrides,
     /// The model overrides of plugin agents.
-    pub plugin_agent_model_selection_overrides: BTreeMap<String, ModelSelection>,
+    #[serde(with = "entries_as_object")]
+    pub plugin_agent_model_selection_overrides: PluginSubagentModelSelectionOverrides,
 }
 
 /// The fallback to the built-in agents.
@@ -152,7 +186,7 @@ pub struct ResolvedSubagentRuntimeProfiles {
     /// The model overrides of the built-in agents.
     pub built_in_model_selection_overrides: BuiltInModelSelectionOverrides,
     /// The model overrides of plugin agents.
-    pub plugin_agent_model_selection_overrides: BTreeMap<String, ModelSelection>,
+    pub plugin_agent_model_selection_overrides: PluginSubagentModelSelectionOverrides,
 }
 
 /// Composes the result from the parse cache only; enabling or disabling does not read or parse
@@ -225,6 +259,28 @@ mod tests {
         assert!(matches!(typed, SubagentRuntimeConfig::BuiltInFallback(_)));
         let resolved = resolve_subagent_runtime_profiles(&[], &typed_state(&state));
         assert!(resolved.profiles.is_empty());
+    }
+
+    /// The overrides of the plugins' agents keep the order of their input, both ways and through
+    /// the snapshot (row `overrides` of lanes/t23/runtime_subagents_probe.out).
+    #[test]
+    fn overrides_keep_the_order_of_their_input() {
+        let overrides = r#"{"plugin:p:a":{"providerId":"local","modelId":"m1"},"plugin:b:a":{"providerId":"local","modelId":"m2"}}"#;
+        let text = format!(
+            r#"{{"disabledAgentIds":[],"builtInModelSelectionOverrides":{{}},"pluginAgentModelSelectionOverrides":{overrides}}}"#
+        );
+        let state: SubagentRuntimeState = serde_json::from_str(&text).expect("a state");
+        assert_eq!(serde_json::to_string(&state).expect("a text"), text);
+        let resolved = resolve_subagent_runtime_profiles(&[], &state);
+        assert_eq!(
+            resolved.plugin_agent_model_selection_overrides,
+            state.plugin_agent_model_selection_overrides
+        );
+        let text = format!(
+            r#"{{"kind":"ready","profiles":[],"builtInModelSelectionOverrides":{{}},"pluginAgentModelSelectionOverrides":{overrides}}}"#
+        );
+        let ready: SubagentRuntimeConfig = serde_json::from_str(&text).expect("a snapshot");
+        assert_eq!(serde_json::to_string(&ready).expect("a text"), text);
     }
 
     fn typed_state(value: &Value) -> SubagentRuntimeState {

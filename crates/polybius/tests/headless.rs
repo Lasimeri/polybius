@@ -27,12 +27,14 @@ use serde_json::{Value, json};
 use zc_json::utf16;
 use zc_regex::JsRegex;
 use zc_shared::data_root::{ZCODE_DATA_ROOT_DIR_NAME, port_names};
-use zc_shared::project_names::ORIGINAL_PROJECT_DIR_NAME;
+use zc_shared::project_names::{ORIGINAL_PROJECT_DIR_NAME, PROJECT_DIR_NAME};
 
 /// The original's record.
 const RECORD: &str = concat!(
     include_str!("../../../lanes/t23/headless_probe.out"),
-    include_str!("../../../lanes/t23/headless_goal_probe.out")
+    include_str!("../../../lanes/t23/headless_goal_probe.out"),
+    include_str!("../../../lanes/t23/headless_custom_probe.out"),
+    include_str!("../../../lanes/t23/headless_expert_probe.out")
 );
 
 /// How much longer the scratch directory's name becomes in each run of a case.
@@ -94,7 +96,7 @@ fn recorded(name: &str) -> Row {
 
 /// Replaces what differs between two runs of the same program.
 fn mask(text: &str) -> String {
-    const MASKS: [(&str, &str, &str); 12] = [
+    const MASKS: [(&str, &str, &str); 10] = [
         ("Time: \\d+ seconds", "g", "Time: <n> seconds"),
         (
             "\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z",
@@ -124,12 +126,6 @@ fn mask(text: &str) -> String {
             "[A-Z][a-z]{2}, \\d\\d [A-Z][a-z]{2} \\d{4} \\d\\d:\\d\\d:\\d\\d GMT",
             "g",
             "<date>",
-        ),
-        ("\"ZCode/\\d+\\.\\d+\\.\\d+\"", "g", "\"ZCode/<version>\""),
-        (
-            "\"x-zcode-app-version\":\"[^\"]*\"",
-            "g",
-            "\"x-zcode-app-version\":\"<version>\"",
         ),
     ];
     MASKS
@@ -266,6 +262,21 @@ fn sse(delta: &Value, finish: &str) -> String {
 
 /// The script of `headless_probe.ts`: the words of the prompt choose the answer to the next
 /// request of the connection. `None` at the end of the connection.
+/// The phase and the node a scripted prompt of the expert workflow is for.
+fn expert_activity(prompt: &str) -> Option<(String, Option<String>)> {
+    if !prompt.contains("GRAPHTASK") && !prompt.contains("FAILTASK") {
+        return None;
+    }
+    let rest = prompt
+        .strip_prefix("You are running the ZCode workflow phase: ")
+        .or_else(|| prompt.strip_prefix("You are running a ZCode workflow node inside phase: "))?;
+    let phase = rest.split_once('.')?.0.to_string();
+    let node = prompt
+        .lines()
+        .find_map(|line| line.strip_prefix("Node id: "));
+    Some((phase, node.map(str::to_string)))
+}
+
 fn answer(stream: &mut TcpStream, script: &Mutex<Script>) -> Option<()> {
     let (first, body) = read_request(stream)?;
     if first.starts_with("GET ") {
@@ -307,6 +318,32 @@ fn answer(stream: &mut TcpStream, script: &Mutex<Script>) -> Option<()> {
             "after-tool",
             text(&format!("Tool said: {}", spaces.replace_all(&cut, " "))),
         )
+    } else if let Some((phase, node)) = expert_activity(&last_text) {
+        // As in `headless_probe.ts`: FAILTASK gets one refusal in its first node of a run.
+        let place = match &node {
+            Some(node) => format!("{phase}:{node}"),
+            None => phase.clone(),
+        };
+        let refused = script.seen.iter().any(|kind| kind.contains("refused"));
+        if node.is_some() && last_text.contains("FAILTASK") && !refused {
+            script.seen.push(format!("expert-refused:{place}"));
+            let refusal = "{\"error\":{\"message\":\"scripted refusal\"}}";
+            respond(stream, "400 Bad Request", "application/json", "", refusal);
+            return Some(());
+        }
+        let artifact = if last_text.contains("Architecture graph contract:") {
+            json!({"nodes": [
+                {"id": "one", "title": "First node", "description": "the first unit", "prompt": "Do the first."},
+                {"id": "two", "title": "Second node", "description": "the second unit", "dependsOn": ["one"]},
+            ], "edges": []})
+            .to_string()
+        } else {
+            format!("Artifact of {phase}.")
+        };
+        script.seen.push(format!("expert:{place}"));
+        drop(script);
+        respond(stream, "200 OK", "text/event-stream", "", &text(&artifact));
+        return Some(());
     } else if last_text.contains("ECHO") {
         // The start of the prompt as the model gets it: what a slash command became.
         let cut = utf16::slice(&last_text.replace(&project, "PROJECT"), 0, 220);
@@ -480,7 +517,9 @@ fn check(case: &str) {
 
 #[test]
 fn every_recorded_case_has_a_test() {
-    let names: Vec<String> = record().into_iter().map(|(name, _)| name).collect();
+    // `expert_command` runs every case whose name starts with `expert-`.
+    let names = record().into_iter().map(|(name, _)| name);
+    let names: Vec<String> = names.filter(|name| !name.starts_with("expert-")).collect();
     assert_eq!(
         names,
         [
@@ -522,6 +561,10 @@ fn every_recorded_case_has_a_test() {
             "goal-pause-none",
             "goal-stream",
         ]
+        .iter()
+        .chain(&CUSTOM_CASES)
+        .copied()
+        .collect::<Vec<_>>()
     );
 }
 
@@ -653,6 +696,127 @@ fn goal_command() {
     }
 }
 
+/// The cases of `headless_custom_probe.out`, written by `headless_probe.ts custom`: runs in one
+/// home and one project with the files of `headless_custom_files.json`. The lists of skills are
+/// recorded without the skills the original brings along.
+const CUSTOM_CASES: [&str; 23] = [
+    "custom-greet",
+    "custom-case",
+    "custom-bare",
+    "custom-json",
+    "custom-plain",
+    "custom-nested",
+    "custom-shell",
+    "custom-skilled",
+    "custom-user",
+    "custom-attachment",
+    "custom-unknown",
+    "custom-unknown-json",
+    "custom-unknown-stream",
+    "custom-reserved",
+    "custom-reserved-json",
+    "custom-locked",
+    "custom-slash",
+    "custom-path",
+    "custom-help",
+    "custom-help-one",
+    "custom-help-none",
+    "custom-skill",
+    "custom-skill-json",
+];
+
+/// The custom commands, `/help` with them and `/skill` without a name: what the model gets, what
+/// the command center answers.
+#[test]
+fn custom_commands() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let given: Value = serde_json::from_str(include_str!(
+        "../../../lanes/t23/headless_custom_files.json"
+    ))
+    .expect("the files");
+    let server = Server::start();
+    for padding in PADDINGS {
+        let place = Place::new("custom", padding, &server);
+        let full = |path: &str| {
+            let path = path.replace("DATAROOT", ZCODE_DATA_ROOT_DIR_NAME);
+            place.dir.join(path.replace("PROJECTDIR", PROJECT_DIR_NAME))
+        };
+        for (path, text) in given["files"].as_object().expect("the files") {
+            let path = full(path);
+            std::fs::create_dir_all(path.parent().expect("a directory")).expect("a directory");
+            std::fs::write(path, text.as_str().expect("a text")).expect("a file");
+        }
+        let locked = full(given["locked"].as_str().expect("a path"));
+        std::fs::set_permissions(locked, std::fs::Permissions::from_mode(0o000)).expect("the mode");
+        let scratch = place.dir.display().to_string();
+        for case in CUSTOM_CASES {
+            let expected = recorded(case);
+            let actual = place.run(&server, &expected.argv);
+            let at = format!("case {case}, padding {padding}");
+            // This program's name of the project's directory.
+            let stdout = expected.stdout.replace("SCRATCH/orig-custom", "SCRATCH");
+            let stdout = stdout.replace(
+                &format!("/{ORIGINAL_PROJECT_DIR_NAME}/"),
+                &format!("/{PROJECT_DIR_NAME}/"),
+            );
+            assert_eq!(
+                mask(&actual.stdout.replace(&scratch, "SCRATCH")),
+                mask(&stdout),
+                "stdout, {at}"
+            );
+            assert_eq!(actual.stderr, expected.stderr, "stderr, {at}");
+            assert_eq!(actual.exit, expected.exit, "exit, {at}");
+            assert_eq!(actual.requests, expected.requests, "requests, {at}");
+        }
+    }
+}
+
+/// `/expert` (`headless_expert_probe.out`, written by `headless_probe.ts expert`): runs of the
+/// workflow with a fixed model, their status, their end and their resumption, in one project. A
+/// refused activity makes the original's runtime (bun) dump the error object; this program writes
+/// nothing there.
+#[test]
+fn expert_command() {
+    // `wf_expert_` and a UUID.
+    let id_in = |text: &str| {
+        let start = text.find("wf_expert_")?;
+        text.get(start..start + 46).map(str::to_string)
+    };
+    let server = Server::start();
+    for padding in PADDINGS {
+        let place = Place::new("expert", padding, &server);
+        let scratch = place.dir.display().to_string();
+        let mut ids: Vec<(String, String)> = Vec::new();
+        let cases = record()
+            .into_iter()
+            .filter(|(case, _)| case.starts_with("expert-"));
+        let mut runs = 0;
+        for (case, expected) in cases {
+            let mut argv = expected.argv.clone();
+            for (recorded, actual) in &ids {
+                argv[1] = argv[1].replace(recorded, actual);
+            }
+            let actual = place.run(&server, &argv);
+            let at = format!("case {case}, padding {padding}");
+            let stdout = expected.stdout.replace("SCRATCH/orig-expert", "SCRATCH");
+            assert_eq!(
+                mask(&actual.stdout.replace(&scratch, "SCRATCH")),
+                mask(&stdout),
+                "stdout, {at}"
+            );
+            assert_eq!(actual.stderr, "", "stderr, {at}");
+            assert_eq!(actual.exit, expected.exit, "exit, {at}");
+            assert_eq!(actual.requests, expected.requests, "requests, {at}");
+            if let (Some(recorded), Some(actual)) = (id_in(&stdout), id_in(&actual.stdout)) {
+                ids.push((recorded, actual));
+            }
+            runs += 1;
+        }
+        assert_eq!(runs, 22, "every recorded run");
+    }
+}
+
 /// The original's record of its `hooks` command as a program, written by
 /// `lanes/t23/hooks_program_probe.ts`: one JSON object per run.
 const HOOKS_RECORD: &str = include_str!("../../../lanes/t23/hooks_program_probe.out");
@@ -712,6 +876,151 @@ fn hooks_command() {
     }
 }
 
+/// The original's record of its `skills` and `commands` commands with fixed answers, written by
+/// `lanes/t23/list_commands_probe.ts`.
+const LIST_COMMANDS_RECORD: &str = include_str!("../../../lanes/t23/list_commands_probe.out");
+
+/// `polybius skills ...` and `polybius commands ...`: the recorded command lines that end before
+/// anything is loaded, and both lists of a home and a project that have none.
+#[test]
+fn skills_and_commands_commands() {
+    let server = Server::start();
+    let place = Place::new("list-commands", 0, &server);
+    let mut runs = 0;
+    for line in LIST_COMMANDS_RECORD.lines().skip(1) {
+        let row: Value = serde_json::from_str(line).expect("a row of the record");
+        let empty_list = row["args"] == json!(["list"])
+            && row["answer"] == "none"
+            && row["options"] == json!({});
+        if !row["call"].is_null() && !empty_list {
+            continue;
+        }
+        let mut argv = vec![row["command"].as_str().expect("a command").to_string()];
+        argv.extend(serde_json::from_value::<Vec<String>>(row["args"].clone()).expect("arguments"));
+        for option in ["json", "verbose"] {
+            if row["options"][option] == true {
+                argv.push(format!("--{option}"));
+            }
+        }
+        let actual = place.run(&server, &argv);
+        assert_eq!(
+            json!([actual.exit, actual.stdout, actual.stderr]),
+            json!([row["exit"], row["stdout"], row["stderr"]]),
+            "{argv:?}"
+        );
+        assert!(actual.requests.is_empty(), "no request, {argv:?}");
+        runs += 1;
+    }
+    assert_eq!(runs, 26, "12 refused command lines and one empty list each");
+}
+
+/// The original's record of its `plugins` command as a program, written by
+/// `lanes/t23/plugins_program_probe.ts` without the plugins the original brings along: the files
+/// the places start with, then one JSON object per run.
+const PLUGINS_RECORD: &str = include_str!("../../../lanes/t23/plugins_program_probe.out");
+
+/// The record above, taken under bun, with node's messages of `JSON.parse` in place of bun's: the
+/// rows `record` of engine_errors_probe.out, recorded under node v26.15.0 (24.14.0, which the
+/// original's package names, is not measured). Neither text holds a character that JSON escapes.
+fn plugins_record() -> String {
+    let mut lines: Vec<String> = PLUGINS_RECORD.lines().map(str::to_string).collect();
+    let mut changed = 0;
+    for row in include_str!("../../../lanes/t23/engine_errors_probe.out").lines() {
+        let row: Value = serde_json::from_str(row).expect("a JSON row");
+        if row["record"] != "lanes/t23/plugins_program_probe.out" {
+            continue;
+        }
+        let line = row["line"].as_u64().expect("a line") as usize - 1;
+        let text = |key: &str| row[key].as_str().expect("a text").to_string();
+        assert!(lines[line].contains(&text("bun")), "line {}", line + 1);
+        lines[line] = lines[line].replace(&text("bun"), &text("text"));
+        changed += 1;
+    }
+    assert_eq!(changed, 6);
+    lines.join("\n")
+}
+
+/// `polybius plugins ...` with the real functions behind it: a home with an empty configuration
+/// (`bare`), a chain of runs in a home whose configuration names two plugin directories
+/// (`local`), a change of the project's file (`scoped`), and the life of a plugin from a
+/// marketplace that is a local directory (`market`: the record writes files on the way and holds
+/// the configuration as it stands).
+#[test]
+fn plugins_command() {
+    let server = Server::start();
+    for padding in PADDINGS {
+        let record = plugins_record();
+        let mut lines = record.lines();
+        let files: Value =
+            serde_json::from_str(lines.next().expect("the files")).expect("the files");
+        let places = ["bare", "local", "scoped", "market"].map(|name| {
+            let place = Place::new(&format!("plugins-{name}"), padding, &server);
+            let write = |path: &str, text: &str| {
+                let path = path.replace("DATAROOT", ZCODE_DATA_ROOT_DIR_NAME);
+                let path = place.dir.join(path);
+                std::fs::create_dir_all(path.parent().expect("a directory")).expect("a directory");
+                let text = text.replace("SCRATCH", &place.dir.display().to_string());
+                std::fs::write(path, text).expect("a file");
+            };
+            if name == "bare" {
+                write("home/DATAROOT/cli/config.json", "{}");
+            } else {
+                for (path, text) in files["files"].as_object().expect("the files") {
+                    write(path, text.as_str().expect("a text"));
+                }
+            }
+            (name, place)
+        });
+        let mut runs = 0;
+        for line in lines {
+            let row: Value = serde_json::from_str(line).expect("a row of the record");
+            let (_, place) = places
+                .iter()
+                .find(|(name, _)| row["place"] == *name)
+                .expect("a place");
+            let scratch = place.dir.display().to_string();
+            // A path or a text of the record with this program's names of the data root and of the
+            // project's directory.
+            let named = |text: &str| {
+                text.replace("DATAROOT", ZCODE_DATA_ROOT_DIR_NAME).replace(
+                    &format!("/{ORIGINAL_PROJECT_DIR_NAME}/"),
+                    &format!("/{PROJECT_DIR_NAME}/"),
+                )
+            };
+            if let Some(path) = row["write"].as_str() {
+                let path = place.dir.join(named(path));
+                std::fs::create_dir_all(path.parent().expect("a directory")).expect("a directory");
+                std::fs::write(path, row["text"].as_str().expect("a text")).expect("a file");
+                continue;
+            }
+            if let Some(path) = row["read"].as_str() {
+                let found = std::fs::read_to_string(place.dir.join(named(path))).ok();
+                let found = found.map(|text| text.replace(&scratch, "SCRATCH"));
+                assert_eq!(found, row["text"].as_str().map(named), "the file {path}");
+                continue;
+            }
+            let argv: Vec<String> =
+                serde_json::from_value(row["argv"].clone()).expect("a command line");
+            let argv: Vec<String> = argv
+                .iter()
+                .map(|arg| arg.replace("SCRATCH", &scratch))
+                .collect();
+            let actual = place.run(&server, &argv);
+            let at = format!("{} {}, padding {padding}", row["place"], row["argv"]);
+            for (field, text) in [("stdout", &actual.stdout), ("stderr", &actual.stderr)] {
+                // `mask` for the times of `lastUpdated` and `installedAt`.
+                let expected = mask(&named(row[field].as_str().expect("a recorded text")));
+                let text = mask(&text.replace(&scratch, "SCRATCH"));
+                assert_eq!(text, expected, "{field}, {at}");
+            }
+            assert_eq!(json!(actual.exit), row["exit"], "exit, {at}");
+            assert!(actual.requests.is_empty(), "no request, {at}");
+            runs += 1;
+        }
+        assert_eq!(runs, 73, "every recorded run");
+    }
+}
+
 /// Four runs in one home: a session, its resumption by id, the latest session, an unknown id.
 #[test]
 fn resume() {
@@ -760,6 +1069,55 @@ fn different_paths(original: &Value, port: &Value, at: &str, out: &mut BTreeSet<
     }
 }
 
+/// The six attribution headers of the original, not sent by this program (the deviation in
+/// `zc-adapters/src/model/runner_attribution.rs`).
+const ATTRIBUTION_HEADERS: [&str; 6] = [
+    "x-query-id",
+    "x-request-id",
+    "x-session-id",
+    "x-zcode-query-source",
+    "x-zcode-session-type",
+    "x-zcode-trace-id",
+];
+
+/// Takes the original's identifying headers (`buildCliZCodeSourceHeaders` and
+/// [`ATTRIBUTION_HEADERS`]) out of the record's model request events, as this program sends none
+/// of them (the deviations in `zc-bootstrap/src/model_config.rs` and `runner_attribution.rs`),
+/// and lowers `requestHeaderCount` by their number. Gives the names it took, sorted.
+fn without_identifying_headers(events: &mut [Value]) -> Vec<String> {
+    let mut identifying: BTreeSet<String> = ATTRIBUTION_HEADERS.map(String::from).into();
+    for line in include_str!("../../../lanes/t23/source_headers_probe.out").lines() {
+        let row: Value = serde_json::from_str(line).expect("a recorded case");
+        for header in row["headers"].as_array().expect("headers") {
+            identifying.insert(header[0].as_str().expect("a name").to_ascii_lowercase());
+        }
+    }
+    let mut taken = BTreeSet::new();
+    for event in events {
+        let Some(payload) = event.get_mut("payload").and_then(Value::as_object_mut) else {
+            continue;
+        };
+        let Some(headers) = payload
+            .get_mut("requestHeaders")
+            .and_then(Value::as_object_mut)
+        else {
+            continue;
+        };
+        let before = headers.len();
+        headers.retain(|name, _| {
+            let keep = !identifying.contains(name);
+            if !keep {
+                taken.insert(name.clone());
+            }
+            keep
+        });
+        let removed = before - headers.len();
+        let count = payload["requestHeaderCount"].as_u64().expect("a count");
+        payload["requestHeaderCount"] = Value::from(count - removed as u64);
+    }
+    taken.into_iter().collect()
+}
+
 /// The one case that is not equal. The original seeds its official plugins into the data root at
 /// every start; their skills give the first turn one more message and a `skills` part of the
 /// context. Whether those plugin files enter this repository is the owner's open decision. Every
@@ -782,7 +1140,30 @@ fn stream_json_differs_only_by_the_skills_of_the_official_plugins() {
             .collect()
     };
     let expected = recorded("stream-json");
-    let original = lines(&expected.stdout);
+    let mut original = lines(&expected.stdout);
+    let identifying = without_identifying_headers(&mut original);
+    assert_eq!(
+        identifying,
+        [
+            "http-referer",
+            "user-agent",
+            "x-client-language",
+            "x-client-timezone",
+            "x-os-category",
+            "x-os-version",
+            "x-platform",
+            "x-query-id",
+            "x-release-channel",
+            "x-request-id",
+            "x-session-id",
+            "x-title",
+            "x-zcode-agent",
+            "x-zcode-app-version",
+            "x-zcode-query-source",
+            "x-zcode-session-type",
+            "x-zcode-trace-id",
+        ]
+    );
     let server = Server::start();
     for padding in PADDINGS {
         let place = Place::new("stream-json", padding, &server);

@@ -1,0 +1,711 @@
+{"kind":"cut","input":"t1","text":"Unexpected number in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"cut","input":"t0","text":"Unexpected number in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"cut","input":"t-","text":"Unexpected number in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"cut","input":"t\"","text":"Unexpected string in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"cut","input":"t ","text":"Unexpected token ' ', \"t \" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t\t","text":"Unexpected token '\t', \"t\t\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t\n","text":"Unexpected token '\n', \"t\n\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t\r","text":"Unexpected token '\r', \"t\r\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t,","text":"Unexpected token ',', \"t,\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t]","text":"Unexpected token ']', \"t]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t}","text":"Unexpected token '}', \"t}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t:","text":"Unexpected token ':', \"t:\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t[","text":"Unexpected token '[', \"t[\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t{","text":"Unexpected token '{', \"t{\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tx","text":"Unexpected token 'x', \"tx\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tE","text":"Unexpected token 'E', \"tE\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t.","text":"Unexpected token '.', \"t.\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t/","text":"Unexpected token '/', \"t/\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t\\","text":"Unexpected token '\\', \"t\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t'","text":"Unexpected token ''', \"t'\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t\u0000","text":"Unexpected token '\u0000', \"t\u0000\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"t\u0001","text":"Unexpected token '\u0001', \"t\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,127],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,127,39,44,32,34,116,127,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,116,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,116,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,116,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,55297],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,116,55297,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","input":"tr1","text":"Unexpected number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"cut","input":"tr0","text":"Unexpected number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"cut","input":"tr-","text":"Unexpected number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"cut","input":"tr\"","text":"Unexpected string in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"cut","input":"tr ","text":"Unexpected token ' ', \"tr \" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr\t","text":"Unexpected token '\t', \"tr\t\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr\n","text":"Unexpected token '\n', \"tr\n\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr\r","text":"Unexpected token '\r', \"tr\r\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr,","text":"Unexpected token ',', \"tr,\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr]","text":"Unexpected token ']', \"tr]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr}","text":"Unexpected token '}', \"tr}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr:","text":"Unexpected token ':', \"tr:\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr[","text":"Unexpected token '[', \"tr[\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr{","text":"Unexpected token '{', \"tr{\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"trx","text":"Unexpected token 'x', \"trx\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"trE","text":"Unexpected token 'E', \"trE\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr.","text":"Unexpected token '.', \"tr.\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr/","text":"Unexpected token '/', \"tr/\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr\\","text":"Unexpected token '\\', \"tr\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr'","text":"Unexpected token ''', \"tr'\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr\u0000","text":"Unexpected token '\u0000', \"tr\u0000\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tr\u0001","text":"Unexpected token '\u0001', \"tr\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,114,127],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,127,39,44,32,34,116,114,127,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,114,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,116,114,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,114,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,116,114,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,114,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,116,114,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,114,55297],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,116,114,55297,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","input":"tru1","text":"Unexpected number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"cut","input":"tru0","text":"Unexpected number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"cut","input":"tru-","text":"Unexpected number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"cut","input":"tru\"","text":"Unexpected string in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"cut","input":"tru ","text":"Unexpected token ' ', \"tru \" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru\t","text":"Unexpected token '\t', \"tru\t\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru\n","text":"Unexpected token '\n', \"tru\n\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru\r","text":"Unexpected token '\r', \"tru\r\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru,","text":"Unexpected token ',', \"tru,\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru]","text":"Unexpected token ']', \"tru]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru}","text":"Unexpected token '}', \"tru}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru:","text":"Unexpected token ':', \"tru:\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru[","text":"Unexpected token '[', \"tru[\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru{","text":"Unexpected token '{', \"tru{\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"trux","text":"Unexpected token 'x', \"trux\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"truE","text":"Unexpected token 'E', \"truE\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru.","text":"Unexpected token '.', \"tru.\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru/","text":"Unexpected token '/', \"tru/\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru\\","text":"Unexpected token '\\', \"tru\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru'","text":"Unexpected token ''', \"tru'\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru\u0000","text":"Unexpected token '\u0000', \"tru\u0000\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"tru\u0001","text":"Unexpected token '\u0001', \"tru\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,114,117,127],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,127,39,44,32,34,116,114,117,127,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,114,117,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,116,114,117,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,114,117,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,116,114,117,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,114,117,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,116,114,117,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[116,114,117,55297],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,116,114,117,55297,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","input":"f1","text":"Unexpected number in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"cut","input":"f0","text":"Unexpected number in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"cut","input":"f-","text":"Unexpected number in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"cut","input":"f\"","text":"Unexpected string in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"cut","input":"f ","text":"Unexpected token ' ', \"f \" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f\t","text":"Unexpected token '\t', \"f\t\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f\n","text":"Unexpected token '\n', \"f\n\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f\r","text":"Unexpected token '\r', \"f\r\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f,","text":"Unexpected token ',', \"f,\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f]","text":"Unexpected token ']', \"f]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f}","text":"Unexpected token '}', \"f}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f:","text":"Unexpected token ':', \"f:\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f[","text":"Unexpected token '[', \"f[\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f{","text":"Unexpected token '{', \"f{\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fx","text":"Unexpected token 'x', \"fx\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fE","text":"Unexpected token 'E', \"fE\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f.","text":"Unexpected token '.', \"f.\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f/","text":"Unexpected token '/', \"f/\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f\\","text":"Unexpected token '\\', \"f\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f'","text":"Unexpected token ''', \"f'\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f\u0000","text":"Unexpected token '\u0000', \"f\u0000\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"f\u0001","text":"Unexpected token '\u0001', \"f\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,127],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,127,39,44,32,34,102,127,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,102,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,102,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,102,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,55297],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,102,55297,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","input":"fa1","text":"Unexpected number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"cut","input":"fa0","text":"Unexpected number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"cut","input":"fa-","text":"Unexpected number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"cut","input":"fa\"","text":"Unexpected string in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"cut","input":"fa ","text":"Unexpected token ' ', \"fa \" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa\t","text":"Unexpected token '\t', \"fa\t\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa\n","text":"Unexpected token '\n', \"fa\n\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa\r","text":"Unexpected token '\r', \"fa\r\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa,","text":"Unexpected token ',', \"fa,\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa]","text":"Unexpected token ']', \"fa]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa}","text":"Unexpected token '}', \"fa}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa:","text":"Unexpected token ':', \"fa:\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa[","text":"Unexpected token '[', \"fa[\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa{","text":"Unexpected token '{', \"fa{\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fax","text":"Unexpected token 'x', \"fax\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"faE","text":"Unexpected token 'E', \"faE\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa.","text":"Unexpected token '.', \"fa.\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa/","text":"Unexpected token '/', \"fa/\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa\\","text":"Unexpected token '\\', \"fa\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa'","text":"Unexpected token ''', \"fa'\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa\u0000","text":"Unexpected token '\u0000', \"fa\u0000\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fa\u0001","text":"Unexpected token '\u0001', \"fa\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,127],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,127,39,44,32,34,102,97,127,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,102,97,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,102,97,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,102,97,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,55297],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,102,97,55297,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","input":"fal1","text":"Unexpected number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"cut","input":"fal0","text":"Unexpected number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"cut","input":"fal-","text":"Unexpected number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"cut","input":"fal\"","text":"Unexpected string in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"cut","input":"fal ","text":"Unexpected token ' ', \"fal \" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal\t","text":"Unexpected token '\t', \"fal\t\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal\n","text":"Unexpected token '\n', \"fal\n\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal\r","text":"Unexpected token '\r', \"fal\r\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal,","text":"Unexpected token ',', \"fal,\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal]","text":"Unexpected token ']', \"fal]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal}","text":"Unexpected token '}', \"fal}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal:","text":"Unexpected token ':', \"fal:\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal[","text":"Unexpected token '[', \"fal[\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal{","text":"Unexpected token '{', \"fal{\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"falx","text":"Unexpected token 'x', \"falx\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"falE","text":"Unexpected token 'E', \"falE\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal.","text":"Unexpected token '.', \"fal.\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal/","text":"Unexpected token '/', \"fal/\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal\\","text":"Unexpected token '\\', \"fal\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal'","text":"Unexpected token ''', \"fal'\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal\u0000","text":"Unexpected token '\u0000', \"fal\u0000\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fal\u0001","text":"Unexpected token '\u0001', \"fal\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,108,127],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,127,39,44,32,34,102,97,108,127,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,108,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,102,97,108,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,108,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,102,97,108,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,108,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,102,97,108,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,108,55297],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,102,97,108,55297,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","input":"fals1","text":"Unexpected number in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"cut","input":"fals0","text":"Unexpected number in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"cut","input":"fals-","text":"Unexpected number in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"cut","input":"fals\"","text":"Unexpected string in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"cut","input":"fals ","text":"Unexpected token ' ', \"fals \" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals\t","text":"Unexpected token '\t', \"fals\t\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals\n","text":"Unexpected token '\n', \"fals\n\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals\r","text":"Unexpected token '\r', \"fals\r\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals,","text":"Unexpected token ',', \"fals,\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals]","text":"Unexpected token ']', \"fals]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals}","text":"Unexpected token '}', \"fals}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals:","text":"Unexpected token ':', \"fals:\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals[","text":"Unexpected token '[', \"fals[\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals{","text":"Unexpected token '{', \"fals{\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"falsx","text":"Unexpected token 'x', \"falsx\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"falsE","text":"Unexpected token 'E', \"falsE\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals.","text":"Unexpected token '.', \"fals.\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals/","text":"Unexpected token '/', \"fals/\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals\\","text":"Unexpected token '\\', \"fals\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals'","text":"Unexpected token ''', \"fals'\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals\u0000","text":"Unexpected token '\u0000', \"fals\u0000\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"fals\u0001","text":"Unexpected token '\u0001', \"fals\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,108,115,127],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,127,39,44,32,34,102,97,108,115,127,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,108,115,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,102,97,108,115,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,108,115,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,102,97,108,115,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,108,115,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,102,97,108,115,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[102,97,108,115,55297],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,102,97,108,115,55297,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","input":"n1","text":"Unexpected number in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"cut","input":"n0","text":"Unexpected number in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"cut","input":"n-","text":"Unexpected number in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"cut","input":"n\"","text":"Unexpected string in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"cut","input":"n ","text":"Unexpected token ' ', \"n \" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n\t","text":"Unexpected token '\t', \"n\t\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n\n","text":"Unexpected token '\n', \"n\n\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n\r","text":"Unexpected token '\r', \"n\r\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n,","text":"Unexpected token ',', \"n,\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n]","text":"Unexpected token ']', \"n]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n}","text":"Unexpected token '}', \"n}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n:","text":"Unexpected token ':', \"n:\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n[","text":"Unexpected token '[', \"n[\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n{","text":"Unexpected token '{', \"n{\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nx","text":"Unexpected token 'x', \"nx\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nE","text":"Unexpected token 'E', \"nE\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n.","text":"Unexpected token '.', \"n.\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n/","text":"Unexpected token '/', \"n/\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n\\","text":"Unexpected token '\\', \"n\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n'","text":"Unexpected token ''', \"n'\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n\u0000","text":"Unexpected token '\u0000', \"n\u0000\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"n\u0001","text":"Unexpected token '\u0001', \"n\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,127],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,127,39,44,32,34,110,127,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,110,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,110,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,110,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,55297],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,110,55297,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","input":"nu1","text":"Unexpected number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"cut","input":"nu0","text":"Unexpected number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"cut","input":"nu-","text":"Unexpected number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"cut","input":"nu\"","text":"Unexpected string in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"cut","input":"nu ","text":"Unexpected token ' ', \"nu \" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu\t","text":"Unexpected token '\t', \"nu\t\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu\n","text":"Unexpected token '\n', \"nu\n\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu\r","text":"Unexpected token '\r', \"nu\r\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu,","text":"Unexpected token ',', \"nu,\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu]","text":"Unexpected token ']', \"nu]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu}","text":"Unexpected token '}', \"nu}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu:","text":"Unexpected token ':', \"nu:\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu[","text":"Unexpected token '[', \"nu[\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu{","text":"Unexpected token '{', \"nu{\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nux","text":"Unexpected token 'x', \"nux\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nuE","text":"Unexpected token 'E', \"nuE\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu.","text":"Unexpected token '.', \"nu.\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu/","text":"Unexpected token '/', \"nu/\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu\\","text":"Unexpected token '\\', \"nu\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu'","text":"Unexpected token ''', \"nu'\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu\u0000","text":"Unexpected token '\u0000', \"nu\u0000\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nu\u0001","text":"Unexpected token '\u0001', \"nu\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,117,127],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,127,39,44,32,34,110,117,127,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,117,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,110,117,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,117,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,110,117,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,117,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,110,117,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,117,55297],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,110,117,55297,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","input":"nul1","text":"Unexpected number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"cut","input":"nul0","text":"Unexpected number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"cut","input":"nul-","text":"Unexpected number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"cut","input":"nul\"","text":"Unexpected string in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"cut","input":"nul ","text":"Unexpected token ' ', \"nul \" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul\t","text":"Unexpected token '\t', \"nul\t\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul\n","text":"Unexpected token '\n', \"nul\n\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul\r","text":"Unexpected token '\r', \"nul\r\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul,","text":"Unexpected token ',', \"nul,\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul]","text":"Unexpected token ']', \"nul]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul}","text":"Unexpected token '}', \"nul}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul:","text":"Unexpected token ':', \"nul:\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul[","text":"Unexpected token '[', \"nul[\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul{","text":"Unexpected token '{', \"nul{\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nulx","text":"Unexpected token 'x', \"nulx\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nulE","text":"Unexpected token 'E', \"nulE\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul.","text":"Unexpected token '.', \"nul.\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul/","text":"Unexpected token '/', \"nul/\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul\\","text":"Unexpected token '\\', \"nul\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul'","text":"Unexpected token ''', \"nul'\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul\u0000","text":"Unexpected token '\u0000', \"nul\u0000\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"nul\u0001","text":"Unexpected token '\u0001', \"nul\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,117,108,127],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,127,39,44,32,34,110,117,108,127,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,117,108,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,110,117,108,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,117,108,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,110,117,108,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,117,108,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,110,117,108,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[110,117,108,55297],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,110,117,108,55297,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","input":"[tru1]","text":"Unexpected number in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"cut","input":"[tru0]","text":"Unexpected number in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"cut","input":"[tru-]","text":"Unexpected number in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"cut","input":"[tru\"]","text":"Unexpected string in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"cut","input":"[tru ]","text":"Unexpected token ' ', \"[tru ]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru\t]","text":"Unexpected token '\t', \"[tru\t]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru\n]","text":"Unexpected token '\n', \"[tru\n]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru\r]","text":"Unexpected token '\r', \"[tru\r]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru,]","text":"Unexpected token ',', \"[tru,]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru]]","text":"Unexpected token ']', \"[tru]]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru}]","text":"Unexpected token '}', \"[tru}]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru:]","text":"Unexpected token ':', \"[tru:]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru[]","text":"Unexpected token '[', \"[tru[]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru{]","text":"Unexpected token '{', \"[tru{]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[trux]","text":"Unexpected token 'x', \"[trux]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[truE]","text":"Unexpected token 'E', \"[truE]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru.]","text":"Unexpected token '.', \"[tru.]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru/]","text":"Unexpected token '/', \"[tru/]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru\\]","text":"Unexpected token '\\', \"[tru\\]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru']","text":"Unexpected token ''', \"[tru']\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru\u0000]","text":"Unexpected token '\u0000', \"[tru\u0000]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"[tru\u0001]","text":"Unexpected token '\u0001', \"[tru\u0001]\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","inputUnits":[91,116,114,117,127,93],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,127,39,44,32,34,91,116,114,117,127,93,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[91,116,114,117,233,93],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,91,116,114,117,233,93,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[91,116,114,117,256,93],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,91,116,114,117,256,93,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[91,116,114,117,55297,56320,93],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,91,116,114,117,55297,56320,93,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[91,116,114,117,55297,93],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,91,116,114,117,55297,93,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul1}","text":"Unexpected number in JSON at position 8 (line 1 column 9)","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul0}","text":"Unexpected number in JSON at position 8 (line 1 column 9)","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul-}","text":"Unexpected number in JSON at position 8 (line 1 column 9)","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul\"}","text":"Unexpected string in JSON at position 8 (line 1 column 9)","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul }","text":"Unexpected token ' ', \"{\"a\":nul }\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul\t}","text":"Unexpected token '\t', \"{\"a\":nul\t}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul\n}","text":"Unexpected token '\n', \"{\"a\":nul\n}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul\r}","text":"Unexpected token '\r', \"{\"a\":nul\r}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul,}","text":"Unexpected token ',', \"{\"a\":nul,}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul]}","text":"Unexpected token ']', \"{\"a\":nul]}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul}}","text":"Unexpected token '}', \"{\"a\":nul}}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul:}","text":"Unexpected token ':', \"{\"a\":nul:}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul[}","text":"Unexpected token '[', \"{\"a\":nul[}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul{}","text":"Unexpected token '{', \"{\"a\":nul{}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nulx}","text":"Unexpected token 'x', \"{\"a\":nulx}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nulE}","text":"Unexpected token 'E', \"{\"a\":nulE}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul.}","text":"Unexpected token '.', \"{\"a\":nul.}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul/}","text":"Unexpected token '/', \"{\"a\":nul/}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul\\}","text":"Unexpected token '\\', \"{\"a\":nul\\}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul'}","text":"Unexpected token ''', \"{\"a\":nul'}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul\u0000}","text":"Unexpected token '\u0000', \"{\"a\":nul\u0000}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"{\"a\":nul\u0001}","text":"Unexpected token '\u0001', \"{\"a\":nul\u0001}\" is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","inputUnits":[123,34,97,34,58,110,117,108,127,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,127,39,44,32,34,123,34,97,34,58,110,117,108,127,125,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[123,34,97,34,58,110,117,108,233,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,123,34,97,34,58,110,117,108,233,125,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[123,34,97,34,58,110,117,108,256,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,123,34,97,34,58,110,117,108,256,125,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[123,34,97,34,58,110,117,108,55297,56320,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,123,34,97,34,58,110,117,108,55297,56320,125,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","inputUnits":[123,34,97,34,58,110,117,108,55297,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,123,34,97,34,58,110,117,108,55297,125,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"cut","input":"t\"x\"","text":"Unexpected string in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"cut","input":"[nul\"a\"]","text":"Unexpected string in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"cut","input":"[1,\n fals-1]","text":"Unexpected number in JSON at position 9 (line 2 column 6)","node":"v26.15.0"}
+{"kind":"cut","input":"[1,1,1,1,1,1,1,1,1,1,1,1,tru1,2,2,2,2,2,2,2,2,2,2,2,2]","text":"Unexpected number in JSON at position 28 (line 1 column 29)","node":"v26.15.0"}
+{"kind":"cut","input":"[1,1,1,1,1,1,1,1,1,1,1,1,tru ,2,2,2,2,2,2,2,2,2,2,2,2]","text":"Unexpected token ' ', ...\",1,1,1,tru ,2,2,2,2,\"... is not valid JSON","node":"v26.15.0"}
+{"kind":"cut","input":"true1","text":"Unexpected non-whitespace character after JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"cut","input":"null\"a\"","text":"Unexpected non-whitespace character after JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"cut","input":"false-","text":"Unexpected non-whitespace character after JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"cut","input":"true true","text":"Unexpected non-whitespace character after JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\\u0001\"","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\\t\"","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\\n\"","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\\r\"","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\\u001f\"","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\ \"","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\'\"","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\-\"","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\0\"","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\A\"","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\U\"","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\[\"","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\~\"","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,127,34],"text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,128,34],"text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,233,34],"text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,255,34],"text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,256,34],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,34,92,256,34,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,945,34],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,945,39,44,32,34,34,92,945,34,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,8232,34],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,8232,39,44,32,34,34,92,8232,34,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,20013,34],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,20013,39,44,32,34,34,92,20013,34,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,55295,34],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55295,39,44,32,34,34,92,55295,34,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,57344,34],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,57344,39,44,32,34,34,92,57344,34,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,65279,34],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,65279,39,44,32,34,34,92,65279,34,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,65535,34],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,65535,39,44,32,34,34,92,65535,34,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,55297,56320,34],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,34,92,55297,56320,34,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,55297,34],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,34,92,55297,34,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,56320,34],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,56320,39,44,32,34,34,92,56320,34,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","input":"\"\\\u0001","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\\t","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\\n","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\\r","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\\u001f","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\ ","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\'","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\-","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\0","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\A","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\U","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\[","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\~","text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,127],"text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,128],"text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,233],"text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,255],"text":"Bad escaped character in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,34,92,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,945],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,945,39,44,32,34,34,92,945,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,8232],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,8232,39,44,32,34,34,92,8232,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,20013],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,20013,39,44,32,34,34,92,20013,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,55295],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55295,39,44,32,34,34,92,55295,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,57344],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,57344,39,44,32,34,34,92,57344,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,65279],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,65279,39,44,32,34,34,92,65279,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,65535],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,65535,39,44,32,34,34,92,65535,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,34,92,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,55297],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,34,92,55297,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,56320,39,44,32,34,34,92,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","input":"{\"a\":\"some text \\\u0001 and more of it\"}","text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","input":"{\"a\":\"some text \\\t and more of it\"}","text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","input":"{\"a\":\"some text \\\n and more of it\"}","text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","input":"{\"a\":\"some text \\\r and more of it\"}","text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","input":"{\"a\":\"some text \\\u001f and more of it\"}","text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","input":"{\"a\":\"some text \\  and more of it\"}","text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","input":"{\"a\":\"some text \\' and more of it\"}","text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","input":"{\"a\":\"some text \\- and more of it\"}","text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","input":"{\"a\":\"some text \\0 and more of it\"}","text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","input":"{\"a\":\"some text \\A and more of it\"}","text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","input":"{\"a\":\"some text \\U and more of it\"}","text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","input":"{\"a\":\"some text \\[ and more of it\"}","text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","input":"{\"a\":\"some text \\~ and more of it\"}","text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,127,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,128,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,233,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,255,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"text":"Bad escaped character in JSON at position 17 (line 1 column 18)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,256,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,46,46,46,34,111,109,101,32,116,101,120,116,32,92,256,32,97,110,100,32,109,111,114,101,34,46,46,46,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,945,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,945,39,44,32,46,46,46,34,111,109,101,32,116,101,120,116,32,92,945,32,97,110,100,32,109,111,114,101,34,46,46,46,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,8232,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,8232,39,44,32,46,46,46,34,111,109,101,32,116,101,120,116,32,92,8232,32,97,110,100,32,109,111,114,101,34,46,46,46,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,20013,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,20013,39,44,32,46,46,46,34,111,109,101,32,116,101,120,116,32,92,20013,32,97,110,100,32,109,111,114,101,34,46,46,46,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,55295,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55295,39,44,32,46,46,46,34,111,109,101,32,116,101,120,116,32,92,55295,32,97,110,100,32,109,111,114,101,34,46,46,46,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,57344,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,57344,39,44,32,46,46,46,34,111,109,101,32,116,101,120,116,32,92,57344,32,97,110,100,32,109,111,114,101,34,46,46,46,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,65279,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,65279,39,44,32,46,46,46,34,111,109,101,32,116,101,120,116,32,92,65279,32,97,110,100,32,109,111,114,101,34,46,46,46,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,65535,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,65535,39,44,32,46,46,46,34,111,109,101,32,116,101,120,116,32,92,65535,32,97,110,100,32,109,111,114,101,34,46,46,46,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,55297,56320,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,46,46,46,34,111,109,101,32,116,101,120,116,32,92,55297,56320,32,97,110,100,32,109,111,114,34,46,46,46,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,55297,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,46,46,46,34,111,109,101,32,116,101,120,116,32,92,55297,32,97,110,100,32,109,111,114,101,34,46,46,46,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","inputUnits":[123,34,97,34,58,34,115,111,109,101,32,116,101,120,116,32,92,56320,32,97,110,100,32,109,111,114,101,32,111,102,32,105,116,34,125],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,56320,39,44,32,46,46,46,34,111,109,101,32,116,101,120,116,32,92,56320,32,97,110,100,32,109,111,114,101,34,46,46,46,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u","text":"Bad Unicode escape in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u\"","text":"Bad Unicode escape in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\ug","text":"Bad Unicode escape in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u ","text":"Bad Unicode escape in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u\n","text":"Bad Unicode escape in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u-","text":"Bad Unicode escape in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u\\","text":"Bad Unicode escape in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u\u0001","text":"Bad Unicode escape in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,233],"text":"Bad Unicode escape in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,256],"text":"Bad Unicode escape in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,65297],"text":"Bad Unicode escape in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,55297,56320],"text":"Bad Unicode escape in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u1","text":"Bad Unicode escape in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u1\"","text":"Bad Unicode escape in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u1g","text":"Bad Unicode escape in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u1 ","text":"Bad Unicode escape in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u1\n","text":"Bad Unicode escape in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u1-","text":"Bad Unicode escape in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u1\\","text":"Bad Unicode escape in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u1\u0001","text":"Bad Unicode escape in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,49,233],"text":"Bad Unicode escape in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,49,256],"text":"Bad Unicode escape in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,49,65297],"text":"Bad Unicode escape in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,49,55297,56320],"text":"Bad Unicode escape in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12","text":"Bad Unicode escape in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12\"","text":"Bad Unicode escape in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12g","text":"Bad Unicode escape in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12 ","text":"Bad Unicode escape in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12\n","text":"Bad Unicode escape in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12-","text":"Bad Unicode escape in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12\\","text":"Bad Unicode escape in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12\u0001","text":"Bad Unicode escape in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,49,50,233],"text":"Bad Unicode escape in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,49,50,256],"text":"Bad Unicode escape in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,49,50,65297],"text":"Bad Unicode escape in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,49,50,55297,56320],"text":"Bad Unicode escape in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12a","text":"Bad Unicode escape in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12a\"","text":"Bad Unicode escape in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12ag","text":"Bad Unicode escape in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12a ","text":"Bad Unicode escape in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12a\n","text":"Bad Unicode escape in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12a-","text":"Bad Unicode escape in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12a\\","text":"Bad Unicode escape in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"escape","input":"\"\\u12a\u0001","text":"Bad Unicode escape in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,49,50,97,233],"text":"Bad Unicode escape in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,49,50,97,256],"text":"Bad Unicode escape in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,49,50,97,65297],"text":"Bad Unicode escape in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"escape","inputUnits":[34,92,117,49,50,97,55297,56320],"text":"Bad Unicode escape in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"other","input":"\"","text":"Unterminated string in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"-","text":"No number after minus sign in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"1","value":"1","node":"v26.15.0"}
+{"kind":"other","input":"\\","text":"Unexpected token '\\', \"\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"\u0001","text":"Unexpected token '\u0001', \"\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","inputUnits":[233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[8232],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,8232,39,44,32,34,8232,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,56320,39,44,32,34,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","input":"-\"","text":"No number after minus sign in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"--","text":"No number after minus sign in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"-1","value":"-1","node":"v26.15.0"}
+{"kind":"other","input":"-\\","text":"No number after minus sign in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"-\u0001","text":"No number after minus sign in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[45,233],"text":"No number after minus sign in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[45,256],"text":"No number after minus sign in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[45,8232],"text":"No number after minus sign in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[45,55297,56320],"text":"No number after minus sign in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[45,56320],"text":"No number after minus sign in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"1.\"","text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"1.-","text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"1.1","value":"1.1","node":"v26.15.0"}
+{"kind":"other","input":"1.\\","text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"1.\u0001","text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,46,233],"text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,46,256],"text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,46,8232],"text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,46,55297,56320],"text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,46,56320],"text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"1e\"","text":"Exponent part is missing a number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"1e-","text":"Exponent part is missing a number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"1e1","value":"10","node":"v26.15.0"}
+{"kind":"other","input":"1e\\","text":"Exponent part is missing a number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"1e\u0001","text":"Exponent part is missing a number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,101,233],"text":"Exponent part is missing a number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,101,256],"text":"Exponent part is missing a number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,101,8232],"text":"Exponent part is missing a number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,101,55297,56320],"text":"Exponent part is missing a number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,101,56320],"text":"Exponent part is missing a number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"1e+\"","text":"Exponent part is missing a number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"1e+-","text":"Exponent part is missing a number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"1e+1","value":"10","node":"v26.15.0"}
+{"kind":"other","input":"1e+\\","text":"Exponent part is missing a number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"1e+\u0001","text":"Exponent part is missing a number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,101,43,233],"text":"Exponent part is missing a number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,101,43,256],"text":"Exponent part is missing a number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,101,43,8232],"text":"Exponent part is missing a number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,101,43,55297,56320],"text":"Exponent part is missing a number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,101,43,56320],"text":"Exponent part is missing a number in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"0\"","text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"0-","text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"01","text":"Unexpected number in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"0\\","text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"0\u0001","text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[48,233],"text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[48,256],"text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[48,8232],"text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[48,55297,56320],"text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[48,56320],"text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"1\"","text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"1-","text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"11","value":"11","node":"v26.15.0"}
+{"kind":"other","input":"1\\","text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"1\u0001","text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,233],"text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,256],"text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,8232],"text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,55297,56320],"text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[49,56320],"text":"Unexpected non-whitespace character after JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"[\"","text":"Unterminated string in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"[-","text":"No number after minus sign in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"[1","text":"Expected ',' or ']' after array element in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"[\\","text":"Unexpected token '\\', \"[\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"[\u0001","text":"Unexpected token '\u0001', \"[\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,91,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,91,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,8232],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,8232,39,44,32,34,91,8232,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,91,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,56320,39,44,32,34,91,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","input":"[1\"","text":"Expected ',' or ']' after array element in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"[1-","text":"Expected ',' or ']' after array element in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"[11","text":"Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"[1\\","text":"Expected ',' or ']' after array element in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"[1\u0001","text":"Expected ',' or ']' after array element in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,49,233],"text":"Expected ',' or ']' after array element in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,49,256],"text":"Expected ',' or ']' after array element in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,49,8232],"text":"Expected ',' or ']' after array element in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,49,55297,56320],"text":"Expected ',' or ']' after array element in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,49,56320],"text":"Expected ',' or ']' after array element in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"[1,\"","text":"Unterminated string in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"other","input":"[1,-","text":"No number after minus sign in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"other","input":"[1,1","text":"Expected ',' or ']' after array element in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"other","input":"[1,\\","text":"Unexpected token '\\', \"[1,\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"[1,\u0001","text":"Unexpected token '\u0001', \"[1,\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,49,44,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,91,49,44,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,49,44,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,91,49,44,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,49,44,8232],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,8232,39,44,32,34,91,49,44,8232,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,49,44,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,91,49,44,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,49,44,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,56320,39,44,32,34,91,49,44,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","input":"{\"","text":"Unterminated string in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"other","input":"{-","text":"Expected property name or '}' in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"{1","text":"Expected property name or '}' in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"{\\","text":"Expected property name or '}' in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"{\u0001","text":"Expected property name or '}' in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,233],"text":"Expected property name or '}' in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,256],"text":"Expected property name or '}' in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,8232],"text":"Expected property name or '}' in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,55297,56320],"text":"Expected property name or '}' in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,56320],"text":"Expected property name or '}' in JSON at position 1 (line 1 column 2)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\"\"","text":"Expected ':' after property name in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\"-","text":"Expected ':' after property name in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\"1","text":"Expected ':' after property name in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\"\\","text":"Expected ':' after property name in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\"\u0001","text":"Expected ':' after property name in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,233],"text":"Expected ':' after property name in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,256],"text":"Expected ':' after property name in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,8232],"text":"Expected ':' after property name in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,55297,56320],"text":"Expected ':' after property name in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,56320],"text":"Expected ':' after property name in JSON at position 4 (line 1 column 5)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":\"","text":"Unterminated string in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":-","text":"No number after minus sign in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":1","text":"Expected ',' or '}' after property value in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":\\","text":"Unexpected token '\\', \"{\"a\":\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":\u0001","text":"Unexpected token '\u0001', \"{\"a\":\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,233,39,44,32,34,123,34,97,34,58,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,256,39,44,32,34,123,34,97,34,58,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,8232],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,8232,39,44,32,34,123,34,97,34,58,8232,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,55297,39,44,32,34,123,34,97,34,58,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,56320,39,44,32,34,123,34,97,34,58,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":1\"","text":"Expected ',' or '}' after property value in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":1-","text":"Expected ',' or '}' after property value in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":11","text":"Expected ',' or '}' after property value in JSON at position 7 (line 1 column 8)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":1\\","text":"Expected ',' or '}' after property value in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":1\u0001","text":"Expected ',' or '}' after property value in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,49,233],"text":"Expected ',' or '}' after property value in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,49,256],"text":"Expected ',' or '}' after property value in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,49,8232],"text":"Expected ',' or '}' after property value in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,49,55297,56320],"text":"Expected ',' or '}' after property value in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,49,56320],"text":"Expected ',' or '}' after property value in JSON at position 6 (line 1 column 7)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":1,\"","text":"Unterminated string in JSON at position 8 (line 1 column 9)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":1,-","text":"Expected double-quoted property name in JSON at position 7 (line 1 column 8)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":1,1","text":"Expected double-quoted property name in JSON at position 7 (line 1 column 8)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":1,\\","text":"Expected double-quoted property name in JSON at position 7 (line 1 column 8)","node":"v26.15.0"}
+{"kind":"other","input":"{\"a\":1,\u0001","text":"Expected double-quoted property name in JSON at position 7 (line 1 column 8)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,49,44,233],"text":"Expected double-quoted property name in JSON at position 7 (line 1 column 8)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,49,44,256],"text":"Expected double-quoted property name in JSON at position 7 (line 1 column 8)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,49,44,8232],"text":"Expected double-quoted property name in JSON at position 7 (line 1 column 8)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,49,44,55297,56320],"text":"Expected double-quoted property name in JSON at position 7 (line 1 column 8)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[123,34,97,34,58,49,44,56320],"text":"Expected double-quoted property name in JSON at position 7 (line 1 column 8)","node":"v26.15.0"}
+{"kind":"other","input":"\"a\"\"","text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"\"a\"-","text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"\"a\"1","text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"\"a\"\\","text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"\"a\"\u0001","text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[34,97,34,233],"text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[34,97,34,256],"text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[34,97,34,8232],"text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[34,97,34,55297,56320],"text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[34,97,34,56320],"text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"[] \"","text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"[] -","text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"[] 1","text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"[] \\","text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"[] \u0001","text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,93,32,233],"text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,93,32,256],"text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,93,32,8232],"text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,93,32,55297,56320],"text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","inputUnits":[91,93,32,56320],"text":"Unexpected non-whitespace character after JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"other","input":"Infinity\"","text":"Unexpected token 'I', \"Infinity\"\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"Infinity-","text":"Unexpected token 'I', \"Infinity-\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"Infinity1","text":"Unexpected token 'I', \"Infinity1\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"Infinity\\","text":"Unexpected token 'I', \"Infinity\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"Infinity\u0001","text":"Unexpected token 'I', \"Infinity\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","inputUnits":[73,110,102,105,110,105,116,121,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,73,39,44,32,34,73,110,102,105,110,105,116,121,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[73,110,102,105,110,105,116,121,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,73,39,44,32,34,73,110,102,105,110,105,116,121,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[73,110,102,105,110,105,116,121,8232],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,73,39,44,32,34,73,110,102,105,110,105,116,121,8232,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[73,110,102,105,110,105,116,121,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,73,39,44,32,34,73,110,102,105,110,105,116,121,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[73,110,102,105,110,105,116,121,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,73,39,44,32,34,73,110,102,105,110,105,116,121,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","input":"NaN\"","text":"Unexpected token 'N', \"NaN\"\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"NaN-","text":"Unexpected token 'N', \"NaN-\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"NaN1","text":"Unexpected token 'N', \"NaN1\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"NaN\\","text":"Unexpected token 'N', \"NaN\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"NaN\u0001","text":"Unexpected token 'N', \"NaN\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","inputUnits":[78,97,78,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,78,39,44,32,34,78,97,78,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[78,97,78,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,78,39,44,32,34,78,97,78,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[78,97,78,8232],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,78,39,44,32,34,78,97,78,8232,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[78,97,78,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,78,39,44,32,34,78,97,78,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[78,97,78,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,78,39,44,32,34,78,97,78,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","input":"undefined\"","text":"Unexpected token 'u', \"undefined\"\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"undefined-","text":"Unexpected token 'u', \"undefined-\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"undefined1","text":"Unexpected token 'u', \"undefined1\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"undefined\\","text":"Unexpected token 'u', \"undefined\\\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","input":"undefined\u0001","text":"Unexpected token 'u', \"undefined\u0001\" is not valid JSON","node":"v26.15.0"}
+{"kind":"other","inputUnits":[117,110,100,101,102,105,110,101,100,233],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,117,39,44,32,34,117,110,100,101,102,105,110,101,100,233,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[117,110,100,101,102,105,110,101,100,256],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,117,39,44,32,34,117,110,100,101,102,105,110,101,100,256,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[117,110,100,101,102,105,110,101,100,8232],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,117,39,44,32,34,117,110,100,101,102,105,110,101,100,8232,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[117,110,100,101,102,105,110,101,100,55297,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,117,39,44,32,34,117,110,100,101,102,105,110,101,100,55297,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"other","inputUnits":[117,110,100,101,102,105,110,101,100,56320],"textUnits":[85,110,101,120,112,101,99,116,101,100,32,116,111,107,101,110,32,39,117,39,44,32,34,117,110,100,101,102,105,110,101,100,56320,34,32,105,115,32,110,111,116,32,118,97,108,105,100,32,74,83,79,78],"node":"v26.15.0"}
+{"kind":"line","input":"\n{x","text":"Expected property name or '}' in JSON at position 2 (line 2 column 2)","node":"v26.15.0"}
+{"kind":"line","input":"\r{x","text":"Expected property name or '}' in JSON at position 2 (line 2 column 2)","node":"v26.15.0"}
+{"kind":"line","input":"\r\n{x","text":"Expected property name or '}' in JSON at position 3 (line 2 column 2)","node":"v26.15.0"}
+{"kind":"line","input":"\n\r{x","text":"Expected property name or '}' in JSON at position 3 (line 3 column 2)","node":"v26.15.0"}
+{"kind":"line","input":"\r\r{x","text":"Expected property name or '}' in JSON at position 3 (line 3 column 2)","node":"v26.15.0"}
+{"kind":"line","input":"\n\n{x","text":"Expected property name or '}' in JSON at position 3 (line 3 column 2)","node":"v26.15.0"}
+{"kind":"line","input":"\r\n\r\n{x","text":"Expected property name or '}' in JSON at position 5 (line 3 column 2)","node":"v26.15.0"}
+{"kind":"line","input":"\r\r\n{x","text":"Expected property name or '}' in JSON at position 4 (line 3 column 2)","node":"v26.15.0"}
+{"kind":"line","input":"[1\n,\n 2 x]","text":"Expected ',' or ']' after array element in JSON at position 8 (line 3 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1\r,\r 2 x]","text":"Expected ',' or ']' after array element in JSON at position 8 (line 3 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1\r\n,\r\n 2 x]","text":"Expected ',' or ']' after array element in JSON at position 10 (line 3 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1\n\r,\n\r 2 x]","text":"Expected ',' or ']' after array element in JSON at position 10 (line 5 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1\r\r,\r\r 2 x]","text":"Expected ',' or ']' after array element in JSON at position 10 (line 5 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1\n\n,\n\n 2 x]","text":"Expected ',' or ']' after array element in JSON at position 10 (line 5 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1\r\n\r\n,\r\n\r\n 2 x]","text":"Expected ',' or ']' after array element in JSON at position 14 (line 5 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1\r\r\n,\r\r\n 2 x]","text":"Expected ',' or ']' after array element in JSON at position 12 (line 5 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1 x\n]","text":"Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1 x\r]","text":"Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1 x\r\n]","text":"Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1 x\n\r]","text":"Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1 x\r\r]","text":"Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1 x\n\n]","text":"Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1 x\r\n\r\n]","text":"Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"[1 x\r\r\n]","text":"Expected ',' or ']' after array element in JSON at position 3 (line 1 column 4)","node":"v26.15.0"}
+{"kind":"line","input":"\"a\n\"","text":"Bad control character in string literal in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"\"a\r\"","text":"Bad control character in string literal in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"\"a\r\n\"","text":"Bad control character in string literal in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"\"a\n\r\"","text":"Bad control character in string literal in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"\"a\r\r\"","text":"Bad control character in string literal in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"\"a\n\n\"","text":"Bad control character in string literal in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"\"a\r\n\r\n\"","text":"Bad control character in string literal in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"\"a\r\r\n\"","text":"Bad control character in string literal in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"1.\n","text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"1.\r","text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"1.\r\n","text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"1.\n\r","text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"1.\r\r","text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"1.\n\n","text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"1.\r\n\r\n","text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"1.\r\r\n","text":"Unterminated fractional number in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","inputUnits":[91,34,8232,34,32,120,93],"text":"Expected ',' or ']' after array element in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"line","inputUnits":[91,34,8233,34,32,120,93],"text":"Expected ',' or ']' after array element in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"line","inputUnits":[91,34,133,34,32,120,93],"text":"Expected ',' or ']' after array element in JSON at position 5 (line 1 column 6)","node":"v26.15.0"}
+{"kind":"line","input":"[\"\u000b\" x]","text":"Bad control character in string literal in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","input":"[\"\f\" x]","text":"Bad control character in string literal in JSON at position 2 (line 1 column 3)","node":"v26.15.0"}
+{"kind":"line","inputUnits":[91,34,8232,34,44,10,34,8233,34,32,120,93],"text":"Expected ',' or ']' after array element in JSON at position 10 (line 2 column 5)","node":"v26.15.0"}

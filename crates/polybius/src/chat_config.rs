@@ -14,7 +14,7 @@
 //!   files (`zc_adapters::config::config_merger`).
 //! - The model side, as the original's CLI builds it (`bootstrap/src/app/
 //!   process-provider-registry-runtime.ts`, `runtime-config.ts`): the built-in provider release
-//!   (`zcode-builtin.json`: 23 templates and the model rules, DATA only), the personal provider
+//!   (`zcode-builtin.json`: 13 templates and the model rules, DATA only), the personal provider
 //!   file (`ZCODE_PERSONAL_PROVIDER_CONFIG_FILE`, else `<data base>/.polybius/v2/
 //!   provider_config.json`, data base `ZCODIUM_DATA_BASE_DIR` / legacy `ZCODE_DATA_BASE_DIR`,
 //!   else the home directory), and, while that file does not exist, the legacy `provider` /
@@ -63,8 +63,13 @@
 //!   does; the recovery event, which the original only logs, is a notice here (answer 8).
 //! - No account layer: the account overlay is the original's fail-closed snapshot (no login, no
 //!   credential store, answer 6); providers with account access never become usable.
-//! - The built-in release is the bundled one ([`BUNDLED_BUILTIN_RELEASE`], the original's file
-//!   byte for byte), an input ([`ScreenConfigInputs::builtin_release`]) or the file named by
+//! - The built-in catalog is the original's minus ten of its 23 templates, those of Chinese
+//!   vendors, with their model rules and the rules for their addresses: the plan the owner
+//!   approved on 2026-11-24 does not port their presets, and no connection to them is wanted. The
+//!   rules that match a model's name alone stay (they serve any host of that model). A key stored
+//!   for a removed template gives no provider (`missing-template`, as the original says of an
+//!   unknown one: `lanes/t18/builtin_catalog_probe.ts`).
+//! - The built-in release is the bundled one ([`BUNDLED_BUILTIN_RELEASE`]), an input ([`ScreenConfigInputs::builtin_release`]) or the file named by
 //!   `ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE` / `ZCODE_BUILTIN_PROVIDER_CONFIG_FILE`; never
 //!   downloaded. Without a readable release no configured model can be completed (pinned: the
 //!   original's registry refuses the personal model as well), which is one notice.
@@ -147,8 +152,9 @@ use crate::chat_session::PROVIDER_ID;
 /// (`core/src/runtime/methods/turn.ts` `MODEL_CREATION_FAILED_MESSAGE`).
 pub const MODEL_CREATION_FAILED_MESSAGE: &str = "Model creation failed";
 
-/// The original's built-in provider release (`config/provider/zcode-builtin.json`, 177,930
-/// bytes, byte for byte), bundled as DATA: 23 provider templates and the model rules. None of
+/// The original's built-in provider release (`config/provider/zcode-builtin.json`) without the
+/// templates of Chinese vendors (see the differences above), bundled as DATA: 13 provider
+/// templates and the model rules, made by `lanes/t18/builtin_catalog.jq`. None of
 /// its providers is contacted unless the user stored a key for it and selected one of its
 /// models (answer 6 of `lanes/t4/BRIEF-2.md`).
 pub const BUNDLED_BUILTIN_RELEASE: &str = include_str!("zcode_builtin.json");
@@ -1463,21 +1469,110 @@ mod tests {
 
     const KEY: &str = "placeholder-not-a-key";
 
-    /// The bundled release is the original's shipped file byte for byte, compared with the
-    /// reference tree beside the repository when it is there (a public clone has none: skipped
-    /// with a note, except under `ZC_REF_REQUIRED`). Every other test runs on the bundled one.
+    /// The templates of the original's catalog that this build does not have.
+    const REMOVED_TEMPLATES: [&str; 10] = [
+        "zai-api",
+        "zai-standard-api",
+        "bigmodel-api",
+        "bigmodel-standard-api",
+        "moonshot-kimi",
+        "minimax",
+        "deepseek",
+        "qwen-alibaba-model-studio-cn",
+        "qwen-alibaba-model-studio-intl",
+        "xiaomi-mimo",
+    ];
+
+    /// Whether `text` (an address or a pattern of one) names a host of those templates' vendors.
+    /// The names are put together from parts, so that no line of this file names such a host.
+    fn names_removed_vendor(text: &str) -> bool {
+        let text = text.replace('\\', "");
+        [
+            ["z", ".ai"],
+            ["bigmodel", ".cn"],
+            ["moonshot", ".cn"],
+            ["minimaxi", ".com"],
+            ["deepseek", ".com"],
+            ["aliyuncs", ".com"],
+            ["xiaomimimo", ".com"],
+        ]
+        .iter()
+        .map(|parts| parts.concat())
+        .any(|host| text.contains(&format!("/{host}")) || text.contains(&format!(".{host}")))
+    }
+
+    fn strings_of<'a>(value: &'a Value, out: &mut Vec<&'a str>) {
+        match value {
+            Value::String(text) => out.push(text),
+            Value::Array(items) => items.iter().for_each(|item| strings_of(item, out)),
+            Value::Object(map) => map.values().for_each(|item| strings_of(item, out)),
+            _ => {}
+        }
+    }
+
     #[test]
-    fn the_bundled_release_is_the_original_file_byte_for_byte() {
-        assert_eq!(BUNDLED_BUILTIN_RELEASE.len(), 177_930);
+    fn the_bundled_release_names_no_removed_vendor() {
+        let release: Value = serde_json::from_str(BUNDLED_BUILTIN_RELEASE).expect("the release");
+        let mut strings = Vec::new();
+        strings_of(&release, &mut strings);
+        for text in strings {
+            assert!(!names_removed_vendor(text), "{text}");
+            assert!(!REMOVED_TEMPLATES.contains(&text), "{text}");
+        }
+        let templates = release["config"]["providerConfigRules"]["templateRules"].as_array();
+        assert_eq!(templates.expect("the templates").len(), 13);
+        // The check itself: an address, a pattern of one, and a host that only looks alike.
+        let host = ["z", ".ai"].concat();
+        assert!(names_removed_vendor(&format!("https://api.{host}/v1")));
+        assert!(names_removed_vendor(&format!(
+            "https://{}/?",
+            host.replace('.', "\\.")
+        )));
+        assert!(!names_removed_vendor(&format!("https://api.x{host}/v1")));
+    }
+
+    /// The bundled release is the original's shipped file without the entries of the removed
+    /// templates: every line of it stands in the original in the same order, and the original
+    /// without those entries is the same value. Compared with the reference tree beside the
+    /// repository when it is there (a public clone has none: skipped with a note, except under
+    /// `ZC_REF_REQUIRED`). Every other test runs on the bundled one.
+    #[test]
+    fn the_bundled_release_is_the_original_file_without_the_removed_templates() {
+        assert_eq!(BUNDLED_BUILTIN_RELEASE.len(), 146_056);
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../../ref/ZCodium-build/config/provider/zcode-builtin.json"
         );
-        match std::fs::read(path) {
-            Ok(bytes) => assert!(
-                bytes == BUNDLED_BUILTIN_RELEASE.as_bytes(),
-                "the bundled release differs from {path}"
-            ),
+        match std::fs::read_to_string(path) {
+            Ok(text) => {
+                assert_eq!(text.len(), 177_930);
+                let mut original_lines = text.lines();
+                for line in BUNDLED_BUILTIN_RELEASE.lines() {
+                    assert!(
+                        original_lines.any(|one| one == line),
+                        "not in {path}: {line}"
+                    );
+                }
+                let mut original: Value = serde_json::from_str(&text).expect("the original");
+                for (rules, list) in [
+                    ("providerConfigRules", "templateRules"),
+                    ("modelConfigRules", "templateModelRules"),
+                    ("modelConfigRules", "providerSiteRules"),
+                ] {
+                    let entries = original["config"][rules][list].as_array_mut();
+                    entries.expect("a list").retain(|entry| {
+                        let id = entry["templateId"].as_str().unwrap_or_default();
+                        let site = entry["baseUrlMatch"].as_str().unwrap_or_default();
+                        !REMOVED_TEMPLATES.contains(&id) && !names_removed_vendor(site)
+                    });
+                }
+                let bundled: Value =
+                    serde_json::from_str(BUNDLED_BUILTIN_RELEASE).expect("the release");
+                assert!(
+                    bundled == original,
+                    "the bundled release differs from {path}"
+                );
+            }
             Err(error) => {
                 assert!(
                     std::env::var_os("ZC_REF_REQUIRED").is_none(),
@@ -1502,7 +1597,7 @@ mod tests {
         assert_eq!(
             config.notices(),
             [
-                "built-in provider file the build's built-in provider definitions: SyntaxError: JSON Parse error: Property name must be a string literal".to_string(),
+                "built-in provider file the build's built-in provider definitions: SyntaxError: Expected double-quoted property name in JSON at position 17 (line 1 column 18)".to_string(),
                 BUILTIN_RELEASE_UNREADABLE.to_string(),
                 "default model local/m1: provider-not-found".to_string(),
             ]
@@ -1834,9 +1929,12 @@ mod tests {
         assert_eq!(
             config.notices(),
             [
-                format!("config {path}: JSON Parse error: Property name must be a string literal"),
+                // node's text (engine_errors_probe.out of lane t23, v26.15.0).
                 format!(
-                    "legacy provider import {path}: SyntaxError: JSON Parse error: Property name must be a string literal"
+                    "config {path}: Expected double-quoted property name in JSON at position 36 (line 1 column 37)"
+                ),
+                format!(
+                    "legacy provider import {path}: SyntaxError: Expected double-quoted property name in JSON at position 36 (line 1 column 37)"
                 ),
             ]
         );
@@ -1924,7 +2022,7 @@ mod tests {
             (
                 "broken-json",
                 "{\"schemaVersion\": 1, ",
-                "SyntaxError: JSON Parse error: Property name must be a string literal".to_string(),
+                "SyntaxError: Expected double-quoted property name in JSON at position 21 (line 1 column 22)".to_string(),
             ),
             (
                 "bad-version",
@@ -1947,38 +2045,104 @@ mod tests {
         }
     }
 
+    /// The values one case of `lanes/t18/builtin_catalog_probe.out` has under `label`: the
+    /// original's registry on this catalog.
+    fn catalog_record(case: &str, label: &str) -> Vec<Value> {
+        let head = format!("{case}\t{label}\t");
+        include_str!("../../../lanes/t18/builtin_catalog_probe.out")
+            .lines()
+            .filter_map(|line| line.strip_prefix(&head))
+            .map(|line| serde_json::from_str(line).expect("a recorded value"))
+            .collect()
+    }
+
+    /// The configuration of a recorded case, with what the original says of its providers and of
+    /// the selections asked for already compared.
+    fn load_catalog_case(case: &str) -> ScreenConfig {
+        let (home, workspace) = scratch(case);
+        let input = catalog_record(case, "input").remove(0);
+        if let Some(text) = input["user"].as_str() {
+            write(&user_file(&home), text);
+        }
+        if let Some(text) = input["personal"].as_str() {
+            write(&format!("{home}/.polybius/v2/provider_config.json"), text);
+        }
+        let config = load(&home, &workspace, &[], ScreenCommandLine::default(), None);
+        assert_eq!(
+            vec![serde_json::json!(config.registry_models())],
+            catalog_record(case, "providers"),
+            "{case}"
+        );
+        assert_eq!(
+            vec![serde_json::json!(config.configured_default())],
+            catalog_record(case, "configured"),
+            "{case}"
+        );
+        for row in catalog_record(case, "effective") {
+            let ask = serde_json::from_value(row[0].clone()).expect("a selection");
+            let found = config.resolve_selection(ask);
+            assert_eq!(
+                serde_json::json!([row[0], found.effective_selection, found.selection_issue]),
+                row,
+                "{case}"
+            );
+        }
+        config
+    }
+
     #[test]
     fn a_template_key_makes_the_template_a_provider_as_data() {
-        let (home, workspace) = scratch("template");
-        write(
-            &user_file(&home),
-            &format!(
-                r#"{{"provider":{{"builtin:zai":{{"kind":"anthropic","options":{{"apiKey":"{KEY}"}}}}}},"model":"builtin:zai/glm-4.6"}}"#
-            ),
-        );
-        let config = load(&home, &workspace, &[], ScreenCommandLine::default(), None);
-        // `providers ["zai-api|zai-api||GLM-5.3,GLM-5.3-Flash"]`, `initial registry-fallback
-        // zai-api/GLM-5.3 max`; the default `builtin:zai/glm-4.6` is `provider-not-found`.
-        assert_eq!(
-            config.registry_models(),
-            [(
-                "zai-api".to_string(),
-                vec!["GLM-5.3".to_string(), "GLM-5.3-Flash".to_string()]
-            )]
-        );
+        let case = "template-stays";
+        let config = load_catalog_case(case);
         let ScreenModel::Configured {
-            selection: chosen, ..
+            selection: chosen,
+            source,
+            ..
         } = config.model()
         else {
             panic!("not configured: {:?}", config.model());
         };
-        assert_eq!(chosen, &selection("zai-api", "GLM-5.3", Some("max")));
         assert_eq!(
-            config
-                .resolve_selection(selection("builtin:zai", "glm-4.6", None))
-                .selection_issue,
-            Some(SelectionIssue::ProviderNotFound)
+            vec![serde_json::json!({"source": source, "selection": chosen})],
+            catalog_record(case, "initial")
         );
+        let bodies = catalog_record(case, "body");
+        assert_eq!(bodies.len(), 22);
+        for row in bodies {
+            let target = row[0].as_str().expect("provider/model");
+            let (provider, model) = target.split_once('/').expect("provider/model");
+            let endpoint = config
+                .endpoint_for(&selection(provider, model, row[1].as_str()))
+                .unwrap_or_else(|| panic!("no endpoint for {target}"));
+            let fields = endpoint.option_fields().expect("the option maps");
+            let fields = zc_json::stringify::to_string(&Value::Object(fields));
+            assert_eq!(row[2], fields, "{row}");
+        }
+    }
+
+    /// A key stored for a template the catalog no longer holds (by the legacy user file or in the
+    /// personal file) gives no provider, no endpoint and no request.
+    #[test]
+    fn a_key_for_a_removed_template_reaches_no_address() {
+        for case in ["legacy-of-a-removed-one", "personal-of-a-removed-one"] {
+            let config = load_catalog_case(case);
+            assert_eq!(
+                catalog_record(case, "initial"),
+                [serde_json::json!({"source": "none"})]
+            );
+            assert!(
+                matches!(config.model(), ScreenModel::Unusable { .. }),
+                "{case}: {:?}",
+                config.model()
+            );
+            assert!(config.endpoint().is_none(), "{case}");
+            assert_eq!(config.model_failure(), Some(MODEL_CREATION_FAILED_MESSAGE));
+            for row in catalog_record(case, "effective") {
+                let ask: ModelSelection =
+                    serde_json::from_value(row[0].clone()).expect("a selection");
+                assert!(config.endpoint_for(&ask).is_none(), "{case}: {row}");
+            }
+        }
     }
 
     #[test]
@@ -2100,10 +2264,6 @@ mod tests {
                 "legacy-qwen-id",
                 r#"{"provider":{"q":{"kind":"openai-compatible","options":{"apiKey":"placeholder-not-a-key","baseURL":"http://127.0.0.1:8085/v1"},"models":{"qwen3-coder-plus":{}}}},"model":"q/qwen3-coder-plus"}"#.to_string(),
             ),
-            (
-                "legacy-template-zai",
-                r#"{"provider":{"builtin:zai":{"kind":"anthropic","options":{"apiKey":"placeholder-not-a-key"}}},"model":"builtin:zai/glm-4.6"}"#.to_string(),
-            ),
         ];
         let bodies = [
             (
@@ -2165,42 +2325,6 @@ mod tests {
                 "q/qwen3-coder-plus",
                 "enabled",
                 r#"{"thinking":{"type":"enabled"},"enable_thinking":true,"reasoning_effort":"high","reasoning":{"effort":"high"},"max_completion_tokens":32000}"#,
-            ),
-            (
-                "legacy-template-zai",
-                "zai-api/GLM-5.3",
-                "low",
-                r#"{"thinking":{"type":"enabled"},"output_config":{"effort":"low"},"max_tokens":128000}"#,
-            ),
-            (
-                "legacy-template-zai",
-                "zai-api/GLM-5.3",
-                "high",
-                r#"{"thinking":{"type":"enabled"},"output_config":{"effort":"high"},"max_tokens":128000}"#,
-            ),
-            (
-                "legacy-template-zai",
-                "zai-api/GLM-5.3",
-                "max",
-                r#"{"thinking":{"type":"enabled"},"output_config":{"effort":"max"},"max_tokens":128000}"#,
-            ),
-            (
-                "legacy-template-zai",
-                "zai-api/GLM-5.3-Flash",
-                "low",
-                r#"{"thinking":{"type":"enabled"},"output_config":{"effort":"low"},"max_tokens":128000}"#,
-            ),
-            (
-                "legacy-template-zai",
-                "zai-api/GLM-5.3-Flash",
-                "high",
-                r#"{"thinking":{"type":"enabled"},"output_config":{"effort":"high"},"max_tokens":128000}"#,
-            ),
-            (
-                "legacy-template-zai",
-                "zai-api/GLM-5.3-Flash",
-                "max",
-                r#"{"thinking":{"type":"enabled"},"output_config":{"effort":"max"},"max_tokens":128000}"#,
             ),
         ];
         let mut checked = 0;
@@ -3191,7 +3315,7 @@ personal-pretty	1	changed	true
 personal-pretty	1	text	"{\n  \"schemaVersion\": 1,\n  \"config\": {\n    \"providerConfigRules\": {\n      \"providerRules\": [\n        {\n          \"providerId\": \"a\",\n          \"providerName\": \"Server A\",\n          \"config\": {\n            \"group\": \"standard-personal\",\n            \"access\": {\n              \"type\": \"api-key\",\n              \"apiKey\": \"placeholder-not-a-key\"\n            },\n            \"api\": {\n              \"type\": \"openai-chat-completions\",\n              \"baseUrl\": \"http://127.0.0.1:8081/v1\"\n            },\n            \"personalModelIds\": [\n              \"x1\",\n              \"x2\"\n            ],\n            \"modelOrder\": [\n              \"x2\",\n              \"x1\"\n            ]\n          }\n        },\n        {\n          \"providerId\": \"b\",\n          \"config\": {\n            \"group\": \"standard-personal\",\n            \"access\": {\n              \"type\": \"api-key\",\n              \"apiKey\": \"placeholder-not-a-key\"\n            },\n            \"api\": {\n              \"type\": \"anthropic-messages\",\n              \"baseUrl\": \"http://127.0.0.1:8082\"\n            },\n            \"personalModelIds\": [\n              \"y1\"\n            ]\n          }\n        }\n      ]\n    },\n    \"modelConfigRules\": {\n      \"providerModelRules\": [\n        {\n          \"modelId\": \"x1\",\n          \"config\": {\n            \"properties\": {\n              \"contextWindow\": 65536\n            },\n            \"optionSpecs\": {\n              \"maxOutputTokens\": {\n                \"max\": 8192\n              }\n            }\n          },\n          \"providerId\": \"a\"\n        }\n      ],\n      \"manualProviderModelRules\": []\n    },\n    \"defaultModelSelection\": {\n      \"providerId\": \"a\",\n      \"modelId\": \"x2\",\n      \"options\": {\n        \"reasoningLevel\": \"disabled\"\n      }\n    }\n  }\n}"
 personal-pretty	1	listing	[".polybius:d:755",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:600:1713"]
 personal-broken	before	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:644:23"]
-personal-broken	1	result	THROWS SyntaxError: JSON Parse error: Property name must be a string literal
+personal-broken	1	result	THROWS SyntaxError: Expected double-quoted property name in JSON at position 22 (line 1 column 23)
 personal-broken	1	changed	false
 personal-broken	1	text	"{ \"schemaVersion\": 1, }"
 personal-broken	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:210",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:644:23"]
@@ -3203,7 +3327,7 @@ personal-future	1	changed	false
 personal-future	1	text	"{\"schemaVersion\":9,\"config\":{\"providerConfigRules\":{\"providerRules\":[{\"providerId\":\"a\",\"providerName\":\"Server A\",\"config\":{\"group\":\"standard-personal\",\"access\":{\"type\":\"api-key\",\"apiKey\":\"placeholder-not-a-key\"},\"api\":{\"type\":\"openai-chat-completions\",\"baseUrl\":\"http://127.0.0.1:8081/v1\"},\"personalModelIds\":[\"x1\",\"x2\"],\"modelOrder\":[\"x2\",\"x1\"]}},{\"providerId\":\"b\",\"config\":{\"group\":\"standard-personal\",\"access\":{\"type\":\"api-key\",\"apiKey\":\"placeholder-not-a-key\"},\"api\":{\"type\":\"anthropic-messages\",\"baseUrl\":\"http://127.0.0.1:8082\"},\"personalModelIds\":[\"y1\"]}}]},\"modelConfigRules\":{\"providerModelRules\":[{\"providerId\":\"a\",\"modelId\":\"x1\",\"config\":{\"properties\":{\"contextWindow\":65536},\"optionSpecs\":{\"maxOutputTokens\":{\"max\":8192}}}}],\"manualProviderModelRules\":[]},\"defaultModelSelection\":{\"providerId\":\"a\",\"modelId\":\"x1\",\"options\":{\"reasoningLevel\":\"low\"}}}}"
 personal-future	1	listing	[".polybius:d:755",".polybius/v2:d:755",".polybius/v2/provider_config.json:f:644:862"]
 legacy-broken	before	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:24"]
-legacy-broken	1	result	THROWS SyntaxError: JSON Parse error: Property name must be a string literal
+legacy-broken	1	result	THROWS SyntaxError: Expected double-quoted property name in JSON at position 23 (line 1 column 24)
 legacy-broken	1	changed	false
 legacy-broken	1	text	null
 legacy-broken	1	listing	[".polybius:d:755",".polybius/cli:d:755",".polybius/cli/config.json:f:644:24",".polybius/v2:d:755"]

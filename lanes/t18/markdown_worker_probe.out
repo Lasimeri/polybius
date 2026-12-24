@@ -1,0 +1,14 @@
+text	{"worker":"the library's","case":"drawn once","after":"the first paint","screen":[]}
+text	{"worker":"the library's","case":"drawn once","after":"3 s","screen":[]}
+worker	{"worker":"the library's","case":"drawn once","answers":[],"waiting":1}
+text	{"worker":"the library's","case":"changed later","after":"the first paint","screen":[]}
+text	{"worker":"the library's","case":"changed later","after":"3 s","screen":[]}
+text	{"worker":"the library's","case":"changed later","after":"a change and 3 s","screen":["Some"]}
+worker	{"worker":"the library's","case":"changed later","answers":[],"waiting":2}
+text	{"worker":"a web worker","case":"drawn once","after":"the first paint","screen":[]}
+text	{"worker":"a web worker","case":"drawn once","after":"3 s","screen":["Some text."]}
+worker	{"worker":"a web worker","case":"drawn once","answers":[{"content":"Some *text*.","filetype":"markdown","highlights":4}],"waiting":0}
+text	{"worker":"a web worker","case":"changed later","after":"the first paint","screen":[]}
+text	{"worker":"a web worker","case":"changed later","after":"3 s","screen":["Some"]}
+text	{"worker":"a web worker","case":"changed later","after":"a change and 3 s","screen":["Some text."]}
+worker	{"worker":"a web worker","case":"changed later","answers":[{"content":"Some","filetype":"markdown","highlights":1},{"content":"Some *text*.","filetype":"markdown","highlights":4}],"waiting":0}

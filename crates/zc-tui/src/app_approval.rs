@@ -5,7 +5,9 @@
 //! Differences: `handleApprovalKey` takes the queue itself in place of the React state setter,
 //! and the wall time for `resolvedAt`. An approval that carries a question state (AskUserQuestion)
 //! hands every key to `handleQuestionKey`; the approval itself reads the key names `up`, `down`,
-//! `return`, `escape`, every other key does nothing.
+//! `return`, `escape`, every other key does nothing. The answer of a resolved approval is an
+//! [`ApprovalAnswer`], delivered after the setters, as the promise of the original goes on after
+//! them.
 
 use serde_json::{Map, Value};
 use zc_contracts::events::session_events::PermissionDecision;
@@ -15,8 +17,8 @@ use zc_contracts::interfaces::permission_port::{
 };
 use zc_shared::zcode_protocol_legacy_types::OFFICIAL_CUA_PERMISSION_RULE_TOOL_NAME;
 
-use crate::app_model::{APPROVAL_DECISIONS, ApprovalDecision, ApprovalPrompt};
-use crate::app_question_state::handle_question_key;
+use crate::app_model::{APPROVAL_DECISIONS, ApprovalAnswer, ApprovalDecision, ApprovalPrompt};
+use crate::app_question_state::answer_question_key;
 use crate::app_selection_keyboard::TuiKeyEvent;
 
 const COMMAND_INPUT_FIELD: &str = "command";
@@ -33,19 +35,30 @@ pub fn decisions_for_approval(request: &PermissionBrokerRequest) -> Vec<Approval
 
 /// A key while the first approval of `approval_queue` is shown: up and down move the selection
 /// (clamped to the offered decisions), Enter resolves the selected decision, Escape denies. A
-/// resolved approval leaves the queue and `set_status` receives the status text.
+/// resolved approval leaves the queue, `set_status` receives the status text, and only then the
+/// waiting requester gets its answer.
 pub fn handle_approval_key(
     key: &TuiKeyEvent,
     approval_queue: &mut Vec<ApprovalPrompt>,
     set_status: &mut dyn FnMut(String),
     now_ms: i64,
 ) {
-    let Some(first) = approval_queue.first_mut() else {
-        return;
-    };
+    if let Some(answer) = answer_approval_key(key, approval_queue, set_status, now_ms) {
+        answer.deliver();
+    }
+}
+
+/// [`handle_approval_key`] for a caller with setters of its own to call: the answer of a resolved
+/// approval is handed back, to be delivered after them.
+pub fn answer_approval_key(
+    key: &TuiKeyEvent,
+    approval_queue: &mut Vec<ApprovalPrompt>,
+    set_status: &mut dyn FnMut(String),
+    now_ms: i64,
+) -> Option<ApprovalAnswer> {
+    let first = approval_queue.first_mut()?;
     if first.question_state.is_some() {
-        handle_question_key(key, approval_queue, set_status, now_ms);
-        return;
+        return answer_question_key(key, approval_queue, set_status, now_ms);
     }
     let key_name = key.name.as_str();
     if key_name == "up" || key_name == "down" {
@@ -59,16 +72,19 @@ pub fn handle_approval_key(
             .get(clamp_index(selected_index + delta, decisions.len()))
             .copied()
             .unwrap_or(ApprovalDecision::Deny);
-        return;
+        return None;
     }
-    if key_name == "return" {
-        let decision = first.selected_decision;
-        resolve_approval(approval_queue, decision, set_status, now_ms);
-        return;
-    }
-    if key_name == "escape" {
-        resolve_approval(approval_queue, ApprovalDecision::Deny, set_status, now_ms);
-    }
+    let decision = match key_name {
+        "return" => first.selected_decision,
+        "escape" => ApprovalDecision::Deny,
+        _ => return None,
+    };
+    Some(resolve_approval(
+        approval_queue,
+        decision,
+        set_status,
+        now_ms,
+    ))
 }
 
 /// The label of a decision in the panel.
@@ -176,22 +192,22 @@ pub fn approval_permission_scopes(
     scopes
 }
 
-/// Resolves the first approval of the queue with `decision`, removes it, and reports the status.
+/// Removes the first approval of the queue, reports the status, and gives back the answer
+/// `decision` makes.
 fn resolve_approval(
     approval_queue: &mut Vec<ApprovalPrompt>,
     decision: ApprovalDecision,
     set_status: &mut dyn FnMut(String),
     now_ms: i64,
-) {
+) -> ApprovalAnswer {
     let approval = approval_queue.remove(0);
-    approval
-        .resolve
-        .resolve(create_approval_result(&approval.request, decision, now_ms));
+    let result = create_approval_result(&approval.request, decision, now_ms);
     set_status(format!(
         "Permission {} for {}.",
         approval_status_label(decision),
         approval.request.tool_name
     ));
+    ApprovalAnswer::new(approval, result)
 }
 
 /// The broker result of `decision`: "Always allow in this project" on a single-use request is a
@@ -504,7 +520,10 @@ mod tests {
                 handle_approval_key(
                     &TuiKeyEvent::named(key),
                     &mut queue,
-                    &mut |status| statuses.push(status),
+                    &mut |status| {
+                        assert!(!deferred.is_resolved(), "the answer comes after the status");
+                        statuses.push(status);
+                    },
                     0,
                 );
                 trace.push(queue.first().map(|approval| approval.selected_decision));

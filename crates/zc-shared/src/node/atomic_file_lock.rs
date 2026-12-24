@@ -34,7 +34,9 @@ impl FileLockRelease {
 pub(crate) fn fsx_error(error: FsxError) -> SharedError {
     match error {
         FsxError::Cancelled(reason) => SharedError::Cancelled(reason),
-        other => SharedError::message(other.to_string()),
+        failure @ (FsxError::Io(_) | FsxError::System { .. } | FsxError::LockTimeout { .. }) => {
+            SharedError::message(failure.to_string())
+        }
     }
 }
 

@@ -109,7 +109,7 @@ const HOOK_EVENT_NAMES: [HookEventName; 7] = [
 /// The workspace has two Rust types of the one TypeScript `McpServerConfig`
 /// (`zc_contracts::interfaces::mcp_port` for the configuration, `zc_shared::mcp` for the
 /// runtime config); a record moves between them through its JSON form.
-fn convert_mcp_servers<A: serde::Serialize, B: serde::de::DeserializeOwned>(
+pub(super) fn convert_mcp_servers<A: serde::Serialize, B: serde::de::DeserializeOwned>(
     servers: JsRecord<A>,
 ) -> Result<JsRecord<B>, RuntimeError> {
     servers
@@ -621,50 +621,7 @@ pub(crate) mod tests {
 
     /// App options over a registry without providers or with `personal:a/m1`.
     pub(crate) fn options(with_provider: bool) -> ZCodeAppOptions {
-        ZCodeAppOptions {
-            model_selection_mode: None,
-            additional_directories: None,
-            session_id: None,
-            resume: None,
-            version: None,
-            trace_context: None,
-            runtime_config: None,
-            source_title: None,
-            event_store: None,
-            session_store: None,
-            session_mailbox_port: None,
-            input_history_store: None,
-            provider_registry: registry(with_provider),
-            resolve_effective_model_selection: None,
-            configured_default_model_selection: None,
-            model_io_full_retention_enabled: None,
-            provider_endpoint_routing_port: None,
-            provider_runtime_headers_port: None,
-            official_plugin_roots: None,
-            plugin_storage_root: None,
-            execution_port: None,
-            browser_control_port: None,
-            file_system_port: None,
-            http_client_port: None,
-            image_processor_port: None,
-            pdf_document_port: None,
-            artifact_store: None,
-            context_source_port: None,
-            include_visualize: None,
-            skill_port: None,
-            mcp_port: None,
-            permission_broker: None,
-            event_sink: None,
-            env: EnvRecord::new(),
-            platform: None,
-            project_config_path: None,
-            skip_user_config: None,
-            user_config_path: None,
-            ui_detected_locale: None,
-            automation_port: None,
-            topic_resource_port: None,
-            workspace_hook_trust_enabled: None,
-        }
+        ZCodeAppOptions::new(registry(with_provider), EnvRecord::new())
     }
 
     /// The keys the probe prints, in its order.

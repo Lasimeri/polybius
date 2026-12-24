@@ -11,8 +11,6 @@
 //!   `inferWindowsGitBashPathsFromGitExe`, `resolveWindowsCmdOverridePath`). On `win32` without a
 //!   snapshot selection the result is the legacy selection, the original's last fallback.
 
-use std::path::Path;
-
 use zc_contracts::interfaces::execution_port::{
     ExecutionShellDialect, ExecutionShellDisplay, ExecutionShellSelection,
     ExecutionShellSelectionDialect, ExecutionShellSource,
@@ -240,9 +238,33 @@ fn fixed_posix_shell_candidates(kind: PosixShellKind) -> Vec<String> {
         .collect()
 }
 
-/// `path.join(dir, name)` for the plain names used here.
+/// `path.join(dir, name)` for POSIX paths: an empty part is skipped, `.` and `..` are folded, a
+/// trailing separator stays, `.` when nothing is left.
 fn join_path(dir: &str, name: &str) -> String {
-    Path::new(dir).join(name).to_string_lossy().into_owned()
+    let joined = match (dir, name) {
+        ("", only) | (only, "") => only.to_string(),
+        _ => format!("{dir}/{name}"),
+    };
+    let absolute = joined.starts_with('/');
+    let mut kept: Vec<&str> = Vec::new();
+    for segment in joined.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." if kept.last().is_some_and(|last| *last != "..") => {
+                kept.pop();
+            }
+            ".." if absolute => {}
+            other => kept.push(other),
+        }
+    }
+    let folded = kept.join("/");
+    let trailing = if joined.ends_with('/') { "/" } else { "" };
+    match (absolute, folded.is_empty()) {
+        (true, true) => "/".to_string(),
+        (true, false) => format!("/{folded}{trailing}"),
+        (false, true) => format!(".{trailing}"),
+        (false, false) => format!("{folded}{trailing}"),
+    }
 }
 
 fn posix_shell_kind(path: &str) -> Option<PosixShellKind> {
@@ -268,6 +290,27 @@ pub fn is_executable_candidate(path: &str, exists: Option<ExecutableCheck<'_>>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Node's answers for `join` of two parts (lanes/t23/path_join_probe.out).
+    #[test]
+    fn join_answers_as_node_does() {
+        let (mut rows, mut wrong) = (0, Vec::new());
+        for line in include_str!("../../../../lanes/t23/path_join_probe.out").lines() {
+            let row: serde_json::Value = serde_json::from_str(line).expect("a row");
+            let args = row["args"].as_array().expect("args");
+            if row["fn"] != "join" || args.len() != 2 {
+                continue;
+            }
+            rows += 1;
+            let part = |index: usize| args[index].as_str().expect("a text");
+            let answer = join_path(part(0), part(1));
+            if row["out"] != answer.as_str() {
+                wrong.push(format!("{line} port {answer}"));
+            }
+        }
+        assert_eq!(rows, 1225);
+        assert!(wrong.is_empty(), "{} wrong: {}", wrong.len(), wrong[0]);
+    }
 
     // Expected values printed by the original: ./x js lanes/t2/exec_probe.ts
     // (`# resolveEffectiveBashShellSelection`).

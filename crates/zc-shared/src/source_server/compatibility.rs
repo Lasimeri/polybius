@@ -289,6 +289,21 @@ mod tests {
 
     use super::*;
 
+    /// The original's pattern lets only `0-9A-Za-z-` into a part of a prerelease, and a part can be
+    /// empty: the pairs of the record that hold nothing else.
+    #[test]
+    fn prerelease_parts_stand_in_the_order_of_node() {
+        use crate::plugin_store_ordering::node_rows;
+        let reach = |part: &str| {
+            let mut bytes = part.bytes();
+            bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        };
+        let asked = node_rows::judge(node_rows::DEFAULT, reach, |left, right| {
+            locale_compare(left, right).total_cmp(&0.0)
+        });
+        assert_eq!(asked, 78);
+    }
+
     fn sign(left: &str, right: &str) -> i32 {
         let value = compare_compatibility_versions(left, right).expect("valid versions");
         if value > 0.0 {

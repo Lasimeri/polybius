@@ -12,4 +12,5 @@ zc-tui	91	91	13807	zc-shared(12) zc-contracts(28) zc-i18n(28)
 zc-option-map	8	8	867	
 zc-provider	24	24	4983	zc-shared(10) 
 zc-dwf	116	3	24502	
-zc-cua	2	2	47	
+zc-cua	4	4	64	
+zc-node-repl-host	8	8	1388	zc-core(6) zc-cua(5) zc-contracts(3) zc-shared(2) 

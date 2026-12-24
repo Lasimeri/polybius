@@ -1,5 +1,7 @@
 # Lane t18 requests to other lanes
 
+## R-T18-19: CARRIED OUT in run 21 (STATUS.md run 21 item 0)
+
 ## R-T18-18 (run 18; the owner of `crates/zc-core/src/runtime/methods/streaming_tool_coordinator.rs`)
 
 Two read-only calls of one answer start in two free threads (`accept`, `std::thread::spawn`), and

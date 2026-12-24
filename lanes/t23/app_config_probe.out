@@ -1,0 +1,50 @@
+{"kind":"message","env":{},"answer":false}
+{"kind":"message","env":{"ZCODE_MESSAGE_ENABLED":"1"},"answer":true}
+{"kind":"message","env":{"ZCODE_MESSAGE_ENABLED":"true"},"answer":true}
+{"kind":"message","env":{"ZCODE_MESSAGE_ENABLED":"0"},"answer":false}
+{"kind":"message","env":{"ZCODE_MESSAGE_ENABLED":"false"},"answer":false}
+{"kind":"message","env":{"ZCODE_MESSAGE_ENABLED":"TRUE"},"answer":false}
+{"kind":"message","env":{"ZCODE_MESSAGE_ENABLED":"yes"},"answer":false}
+{"kind":"message","env":{"ZCODE_MESSAGE_ENABLED":""},"answer":false}
+{"kind":"message","env":{"ZCODE_MESSAGE_ENABLED":" 1"},"answer":false}
+{"kind":"message","env":{"ZCODE_MESSAGE_ENABLED":"1 "},"answer":false}
+{"kind":"overrides","case":"nothing","options":{},"absent":true}
+{"kind":"overrides","case":"empty-runtime-config","options":{"runtimeConfig":{}},"absent":true}
+{"kind":"overrides","case":"mode","options":{"runtimeConfig":{"mode":"plan"}},"answer":{"permission":{"mode":"plan"}}}
+{"kind":"overrides","case":"allow","options":{"runtimeConfig":{"toolAllowlist":["Read","Bash","Read"]}},"answer":{"permission":{"allowedTools":["Read","Bash","Read"]}}}
+{"kind":"overrides","case":"allow-empty","options":{"runtimeConfig":{"toolAllowlist":[]}},"answer":{"permission":{"allowedTools":[]}}}
+{"kind":"overrides","case":"disallow","options":{"runtimeConfig":{"toolDisallowlist":["Write"]}},"answer":{"permission":{"disallowedTools":["Write"]}}}
+{"kind":"overrides","case":"disallow-empty","options":{"runtimeConfig":{"toolDisallowlist":[]}},"answer":{"permission":{"disallowedTools":[]}}}
+{"kind":"overrides","case":"locale","options":{"uiLocale":"zh-CN"},"answer":{"ui":{"locale":"zh-CN"}}}
+{"kind":"overrides","case":"locale-auto","options":{"uiLocale":"auto"},"answer":{"ui":{"locale":"auto"}}}
+{"kind":"overrides","case":"detected-only","options":{"uiDetectedLocale":"zh-CN"},"absent":true}
+{"kind":"overrides","case":"everything","options":{"uiLocale":"en-US","runtimeConfig":{"toolDisallowlist":["Write"],"toolAllowlist":["Read"],"mode":"yolo"}},"answer":{"permission":{"mode":"yolo","allowedTools":["Read"],"disallowedTools":["Write"]},"ui":{"locale":"en-US"}}}
+{"kind":"locale","requested":"zh-CN","env":{"LANG":"en_US.UTF-8"},"intl":"en-US","answer":"zh-CN"}
+{"kind":"locale","requested":"en-US","detected":"zh-CN","env":{"LANG":"zh_CN.UTF-8"},"intl":"zh-CN","answer":"en-US"}
+{"kind":"locale","requested":"fa-IR","detected":null,"env":{},"intl":"en-US","answer":"fa-IR"}
+{"kind":"locale","requested":"auto","detected":"zh-CN","env":{"LANG":"en_US.UTF-8"},"intl":"en-US","answer":"zh-CN"}
+{"kind":"locale","requested":"auto","detected":"zh-TW","env":{},"intl":"en-US","answer":"zh-CN"}
+{"kind":"locale","requested":"auto","detected":"fa","env":{},"intl":"en-US","answer":"fa-IR"}
+{"kind":"locale","requested":"auto","detected":"de-DE","env":{"LANG":"zh_CN.UTF-8"},"intl":"zh-CN","answer":"en-US"}
+{"kind":"locale","requested":"auto","detected":"","env":{"LANG":"zh_CN.UTF-8"},"intl":"zh-CN","answer":"en-US"}
+{"kind":"locale","requested":"auto","detected":null,"env":{"LANG":"zh_CN.UTF-8"},"intl":"zh-CN","answer":"en-US"}
+{"kind":"locale","requested":"auto","env":{"LANG":"zh_CN.UTF-8"},"intl":"en-US","answer":"zh-CN"}
+{"kind":"locale","requested":"auto","env":{"LC_ALL":"fa_IR","LANG":"zh_CN.UTF-8"},"intl":"en-US","answer":"fa-IR"}
+{"kind":"locale","requested":"auto","env":{"LANG":"C"},"intl":"zh-CN","answer":"zh-CN"}
+{"kind":"locale","requested":"auto","env":{"LANG":"de_DE.UTF-8"},"intl":"zh-CN","answer":"zh-CN"}
+{"kind":"locale","requested":"auto","env":{},"intl":"zh-Hans-CN","answer":"zh-CN"}
+{"kind":"locale","requested":"auto","env":{},"intl":"de-DE","answer":"en-US"}
+{"kind":"locale","requested":"auto","env":{},"intl":null,"answer":"en-US"}
+{"kind":"locale","requested":"auto","env":{"LANG":"zh_CN.UTF-8"},"intl":{"throws":true},"answer":"zh-CN"}
+{"kind":"locale","requested":"auto","env":{},"intl":{"throws":true},"answer":"en-US"}
+{"kind":"result","case":"default-detected","files":{},"detected":"zh-CN","same":true,"ui":{"locale":"en-US","theme":"auto"},"port":"en-US","rest":true}
+{"kind":"result","case":"default-null","files":{},"detected":null,"same":true,"ui":{"locale":"en-US","theme":"auto"},"port":"en-US","rest":true}
+{"kind":"result","case":"fixed","files":{"user/config.json":"{\"ui\":{\"locale\":\"zh-CN\"}}"},"detected":"en-US","same":true,"ui":{"locale":"zh-CN","theme":"auto"},"port":"zh-CN","rest":true}
+{"kind":"result","case":"auto-with-theme","files":{"user/config.json":"{\"ui\":{\"locale\":\"auto\",\"theme\":\"dark\"},\"permission\":{\"allowedTools\":[\"Read\"]}}"},"detected":"fa-IR","same":false,"ui":{"locale":"fa-IR","theme":"dark"},"port":"auto","rest":true}
+{"kind":"catalog","case":"empty","calls":[{"view":[],"answer":[]}]}
+{"kind":"catalog","case":"no-models","calls":[{"view":[{"providerId":"a","providerName":"A","models":[]}],"answer":[]}]}
+{"kind":"catalog","case":"two-providers","calls":[{"view":[{"providerId":"a","providerName":"Name A","models":[{"modelId":"m1","config":{"optionSpecs":{"reasoningLevel":{"values":["low","high"]}},"properties":{"contextWindow":1000}}},{"modelId":"m2","config":{"optionSpecs":{"reasoningLevel":{"values":[]}},"properties":{"contextWindow":2000}}}]},{"providerId":"b","models":[{"modelId":"m1","config":{"optionSpecs":{"reasoningLevel":{"values":["max"]}},"properties":{}}}]}],"answer":[{"providerId":"a","modelId":"m1","providerLabel":"Name A","reasoningLevels":["low","high"],"defaultReasoningLevel":"high","contextWindow":1000,"current":false},{"providerId":"a","modelId":"m2","providerLabel":"Name A","reasoningLevels":[],"contextWindow":2000,"current":false},{"providerId":"b","modelId":"m1","reasoningLevels":["max"],"defaultReasoningLevel":"max","current":false}]}]}
+{"kind":"catalog","case":"current-by-both-ids","calls":[{"view":[{"providerId":"a","providerName":"Name A","models":[{"modelId":"m1","config":{"optionSpecs":{"reasoningLevel":{"values":["low","high"]}},"properties":{"contextWindow":1000}}},{"modelId":"m2","config":{"optionSpecs":{"reasoningLevel":{"values":[]}},"properties":{"contextWindow":2000}}}]},{"providerId":"b","models":[{"modelId":"m1","config":{"optionSpecs":{"reasoningLevel":{"values":["max"]}},"properties":{}}}]}],"current":{"providerId":"b","modelId":"m1","options":{"reasoningLevel":"low"}},"answer":[{"providerId":"a","modelId":"m1","providerLabel":"Name A","reasoningLevels":["low","high"],"defaultReasoningLevel":"high","contextWindow":1000,"current":false},{"providerId":"a","modelId":"m2","providerLabel":"Name A","reasoningLevels":[],"contextWindow":2000,"current":false},{"providerId":"b","modelId":"m1","reasoningLevels":["max"],"defaultReasoningLevel":"max","current":true}]}]}
+{"kind":"catalog","case":"current-gone","calls":[{"view":[{"providerId":"a","providerName":"Name A","models":[{"modelId":"m1","config":{"optionSpecs":{"reasoningLevel":{"values":["low","high"]}},"properties":{"contextWindow":1000}}},{"modelId":"m2","config":{"optionSpecs":{"reasoningLevel":{"values":[]}},"properties":{"contextWindow":2000}}}]},{"providerId":"b","models":[{"modelId":"m1","config":{"optionSpecs":{"reasoningLevel":{"values":["max"]}},"properties":{}}}]}],"current":{"providerId":"b","modelId":"m2"},"answer":[{"providerId":"a","modelId":"m1","providerLabel":"Name A","reasoningLevels":["low","high"],"defaultReasoningLevel":"high","contextWindow":1000,"current":false},{"providerId":"a","modelId":"m2","providerLabel":"Name A","reasoningLevels":[],"contextWindow":2000,"current":false},{"providerId":"b","modelId":"m1","reasoningLevels":["max"],"defaultReasoningLevel":"max","current":false}]}]}
+{"kind":"catalog","case":"names","calls":[{"view":[{"providerId":"a","providerName":null,"models":[{"modelId":"m","config":{"optionSpecs":{"reasoningLevel":{"values":[]}},"properties":{}}}]},{"providerId":"b","providerName":"","models":[{"modelId":"m","config":{"optionSpecs":{"reasoningLevel":{"values":[]}},"properties":{}}}]},{"providerId":"c","providerName":"  \t","models":[{"modelId":"m","config":{"optionSpecs":{"reasoningLevel":{"values":[]}},"properties":{}}}]},{"providerId":"d","providerName":"  D d ","models":[{"modelId":"m","config":{"optionSpecs":{"reasoningLevel":{"values":[]}},"properties":{}}}]},{"providerId":"e","providerName":"\ufeff\u00a0E\u3000","models":[{"modelId":"m","config":{"optionSpecs":{"reasoningLevel":{"values":[]}},"properties":{}}}]}],"answer":[{"providerId":"a","modelId":"m","reasoningLevels":[],"current":false},{"providerId":"b","modelId":"m","reasoningLevels":[],"current":false},{"providerId":"c","modelId":"m","reasoningLevels":[],"current":false},{"providerId":"d","modelId":"m","providerLabel":"D d","reasoningLevels":[],"current":false},{"providerId":"e","modelId":"m","providerLabel":"E","reasoningLevels":[],"current":false}]}]}
+{"kind":"catalog","case":"changes-between-calls","calls":[{"view":[{"providerId":"a","providerName":"Name A","models":[{"modelId":"m1","config":{"optionSpecs":{"reasoningLevel":{"values":["low","high"]}},"properties":{"contextWindow":1000}}},{"modelId":"m2","config":{"optionSpecs":{"reasoningLevel":{"values":[]}},"properties":{"contextWindow":2000}}}]},{"providerId":"b","models":[{"modelId":"m1","config":{"optionSpecs":{"reasoningLevel":{"values":["max"]}},"properties":{}}}]}],"current":{"providerId":"a","modelId":"m1"},"answer":[{"providerId":"a","modelId":"m1","providerLabel":"Name A","reasoningLevels":["low","high"],"defaultReasoningLevel":"high","contextWindow":1000,"current":true},{"providerId":"a","modelId":"m2","providerLabel":"Name A","reasoningLevels":[],"contextWindow":2000,"current":false},{"providerId":"b","modelId":"m1","reasoningLevels":["max"],"defaultReasoningLevel":"max","current":false}]},{"view":[{"providerId":"a","providerName":"Renamed","models":[{"modelId":"m2","config":{"optionSpecs":{"reasoningLevel":{"values":["one"]}},"properties":{"contextWindow":5}}}]}],"current":{"providerId":"a","modelId":"m2"},"answer":[{"providerId":"a","modelId":"m2","providerLabel":"Renamed","reasoningLevels":["one"],"defaultReasoningLevel":"one","contextWindow":5,"current":true}]},{"view":[],"answer":[]}]}

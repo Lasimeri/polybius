@@ -1,12 +1,16 @@
 // What the original's cleanupLogRetention answers for fixed log directories.
-// Run: TZ=America/Chicago HOME=$PWD/lanes/t20/scratch/home ./x js lanes/t20/retention_probe.ts
-// Replayed by crates/zc-adapters/src/logging/retention.rs (zone America/Chicago passed as `tz`).
+// Writes lanes/t20/retention_probe.out. The zone is a fixture, not this machine's.
+// Run: TZ=Europe/Berlin HOME=$PWD/lanes/t20/scratch/home ./x js lanes/t20/retention_probe.ts
+// Replayed by crates/zc-adapters/src/logging/retention.rs (zone Europe/Berlin passed as `tz`).
 // deletedFiles is printed sorted (readdir order is the file system's); a logged context is
 // printed in the key order of the Rust LogContext (its ten typed keys first, then the rest).
 import { mkdirSync, writeFileSync, existsSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { cleanupLogRetention } from "/path/to/polybius-dev/Source_Examples/ZCodium/apps/zcode-cli/packages/adapters/src/logging/retention.ts";
 
+if (Intl.DateTimeFormat().resolvedOptions().timeZone !== "Europe/Berlin") throw new Error("run it under TZ=Europe/Berlin");
+const rows: string[] = [];
+const record = join(process.cwd(), "lanes/t20/retention_probe.out");
 const base = join(process.cwd(), "lanes/t20/scratch");
 const root = join(base, "retention");
 if (existsSync(root)) renameSync(root, join(base, `retention-old-${Date.now()}`));
@@ -48,7 +52,8 @@ const cases: [string, string, number | undefined][] = [
   ["default 7 days", "2026-03-10T12:00:00Z", undefined],
   ["1 day", "2026-03-10T12:00:00Z", 1],
   ["0.5 days", "2026-03-10T12:00:00Z", 0.5],
-  ["3.9 days, local date", "2026-03-11T03:00:00Z", 3.9],
+  // Already the next day in the fixture zone.
+  ["3.9 days, local date", "2026-03-10T23:30:00Z", 3.9],
   ["NaN days", "2026-03-10T12:00:00Z", NaN],
 ];
 for (const [index, [name, now, days]] of cases.entries()) {
@@ -58,7 +63,9 @@ for (const [index, [name, now, days]] of cases.entries()) {
   const { lines, logger } = recorder();
   const result = await cleanupLogRetention({ logDir: dir, logger, now: new Date(now), retentionDays: days });
   result.deletedFiles.sort();
-  console.log(`${name}\t${JSON.stringify(result)}\t${lines.join(" | ").split(dir).join("<dir>")}`);
+  rows.push(`${name}\t${JSON.stringify(result)}\t${lines.join(" | ").split(dir).join("<dir>")}`);
 }
 const missing = await cleanupLogRetention({ logDir: join(root, "missing"), now: new Date(0) });
-console.log(`missing directory\t${JSON.stringify(missing)}\t-`);
+rows.push(`missing directory\t${JSON.stringify(missing)}\t-`);
+writeFileSync(record, `${rows.join("\n")}\n`);
+console.log(`retention_probe: ${rows.length} lines`);

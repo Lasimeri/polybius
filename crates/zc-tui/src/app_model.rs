@@ -498,6 +498,33 @@ impl PartialEq for ApprovalPrompt {
     }
 }
 
+/// The user's answer to a request, not yet given to the thread that waits for it.
+///
+/// `approval.resolve(result)` of the original settles a promise: who awaits it goes on in a later
+/// microtask, after the handler that made the call. Here the waiting thread goes on at once, so
+/// the handler of a key gives the answer back and its caller delivers it when the handler is done.
+#[must_use = "the request waits until the answer is delivered"]
+#[derive(Debug)]
+pub struct ApprovalAnswer {
+    resolve: Resolver<PermissionBrokerResult>,
+    result: PermissionBrokerResult,
+}
+
+impl ApprovalAnswer {
+    /// `result` as the answer to `approval`.
+    pub fn new(approval: ApprovalPrompt, result: PermissionBrokerResult) -> ApprovalAnswer {
+        ApprovalAnswer {
+            resolve: approval.resolve,
+            result,
+        }
+    }
+
+    /// Wakes the thread that waits for the answer. Call it without a lock of the screen's state.
+    pub fn deliver(self) {
+        self.resolve.resolve(self.result);
+    }
+}
+
 /// The context meter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

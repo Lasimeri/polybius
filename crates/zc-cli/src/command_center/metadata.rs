@@ -1,5 +1,6 @@
 //! Port of `apps/zcode-cli/packages/cli/src/command-center/metadata.ts` (22 lines).
 
+use zc_json::Maybe;
 use zc_tui::types::{TuiPrompt, TuiPromptInput, TuiSubmitPromptResult};
 
 use crate::command_center::types::{CommandCenterApp, CommandCenterDeps};
@@ -28,7 +29,9 @@ pub fn attach_current_session_metadata(
         mode: result.mode.or_else(|| deps.mode()),
         model: result.model.or_else(|| app.model()),
         theme: result.theme.or_else(|| app.theme()),
-        thought_level: result.thought_level.or_else(|| app.thought_level()),
+        thought_level: Maybe::from_nullable(
+            result.thought_level.value().or_else(|| app.thought_level()),
+        ),
         ..result
     }
 }

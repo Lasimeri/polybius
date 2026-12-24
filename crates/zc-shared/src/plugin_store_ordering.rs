@@ -1,12 +1,13 @@
 //! Port of `packages/shared/src/pluginStoreOrdering.ts`: the display order of plugin store
 //! entries.
 //!
-//! `displayName.localeCompare(other, locale)` is the ICU root order of ASCII (punctuation before
-//! digits before letters, letters first without case, then lower case first); the locale's
-//! tailoring is not applied.
+//! `displayName.localeCompare(other, locale)` is [`zc_libs::locale_compare`], whose header holds the
+//! RECORDED DEVIATION: the locale that is handed in changes nothing.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
+
+use zc_libs::locale_compare::{CompareOptions, locale_compare};
 
 use crate::plugin_marketplaces::ZCODE_OFFICIAL_PLUGIN_MARKETPLACE_ID;
 use crate::plugin_store_order::PluginStoreModeOrder;
@@ -69,42 +70,19 @@ pub struct PluginStoreSortEntry {
     pub display_name: String,
 }
 
-fn primary_rank(c: char) -> (u32, u32) {
-    const PUNCTUATION: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
-    if let Some(index) = PUNCTUATION.find(c) {
-        return (0, index as u32);
-    }
-    if c.is_ascii_digit() {
-        return (1, c as u32);
-    }
-    if c.is_ascii_alphabetic() {
-        return (2, c.to_ascii_lowercase() as u32);
-    }
-    (3, c as u32)
-}
-
-fn locale_compare(left: &str, right: &str) -> Ordering {
-    left.chars()
-        .map(primary_rank)
-        .cmp(right.chars().map(primary_rank))
-        .then_with(|| {
-            left.chars()
-                .map(|c| c.is_ascii_uppercase())
-                .cmp(right.chars().map(|c| c.is_ascii_uppercase()))
-        })
-}
-
 /// Display-only order: configured order first, the remaining categories in the product's
 /// default order, document plugins first inside a category, then the localized name and the
-/// original position as stable fallbacks. `locale` selects the collation in TypeScript; here
-/// the root collation is used for every locale.
+/// original position as stable fallbacks.
 pub fn sort_plugin_store_entries<T: Clone>(
     items: &[T],
     project: impl Fn(&T) -> PluginStoreSortEntry,
     locale: &str,
     order: Option<&PluginStoreModeOrder>,
 ) -> Vec<T> {
-    let _ = locale;
+    let options = CompareOptions {
+        locale: Some(locale),
+        ..CompareOptions::default()
+    };
     let category_ranks = ranks(order.and_then(|order| order.category_order.as_deref()));
     let plugin_ranks: HashMap<String, HashMap<String, usize>> = order
         .and_then(|order| order.plugin_order.as_ref())
@@ -131,7 +109,7 @@ pub fn sort_plugin_store_entries<T: Clone>(
                 .then_with(|| compare_categories(left_category, right_category))
                 .then_with(|| compare_ranks(plugin_ranks.get(left_category), &left.id, &right.id))
                 .then_with(|| compare_document_plugin_priority(&left.id, &right.id))
-                .then_with(|| locale_compare(&left.display_name, &right.display_name))
+                .then_with(|| locale_compare(&left.display_name, &right.display_name, options))
                 .then_with(|| left_index.cmp(right_index))
         },
     );
@@ -190,9 +168,87 @@ fn compare_categories(left: &str, right: &str) -> Ordering {
     }
 }
 
+/// The pairs of texts of lanes/t23/locale_compare_probe.out, each with the signs that real node's
+/// `localeCompare` gives: the judge of every place of this crate that orders names.
+#[cfg(test)]
+pub(crate) mod node_rows {
+    use std::cmp::Ordering;
+
+    use serde_json::Value;
+
+    /// The sign of `left.localeCompare(right)`.
+    pub(crate) const DEFAULT: usize = 3;
+    /// The sign with `{ numeric: true, sensitivity: "base" }`.
+    pub(crate) const NUMERIC_BASE: usize = 4;
+
+    /// Asks `compare` about each pair whose texts `reach` both lets through, in both directions.
+    /// Fails with the number of pairs it answers otherwise than node and the first five of them;
+    /// gives the number of pairs asked.
+    pub(crate) fn judge(
+        sign: usize,
+        reach: impl Fn(&str) -> bool,
+        compare: impl Fn(&str, &str) -> Ordering,
+    ) -> usize {
+        let mut asked = 0;
+        let mut wrong = Vec::new();
+        let record = include_str!("../../../lanes/t23/locale_compare_probe.out");
+        for (number, line) in record.lines().enumerate() {
+            let row: Value = serde_json::from_str(line).expect("a row of the record");
+            if row["kind"] != "pair" {
+                continue;
+            }
+            let text = |key: &str| row[key].as_str().expect("a text");
+            let (left, right) = (text("left"), text("right"));
+            if !reach(left) || !reach(right) {
+                continue;
+            }
+            asked += 1;
+            let node = row["signs"][sign].as_i64().expect("a sign").cmp(&0);
+            let (there, back) = (compare(left, right), compare(right, left));
+            if there != node || back != node.reverse() {
+                let set = &row["set"];
+                wrong.push(format!("line {} {set}: {there:?}, {back:?}", number + 1));
+            }
+        }
+        let first = &wrong[..wrong.len().min(5)];
+        assert!(
+            wrong.is_empty(),
+            "{} of {asked} pairs differ from node: {first:?}",
+            wrong.len()
+        );
+        asked
+    }
+
+    /// The order that a sort gives two texts. `swaps` sorts a list of the two and says whether the
+    /// second one came out first.
+    pub(crate) fn by_sort(swaps: impl Fn(&str, &str) -> bool, left: &str, right: &str) -> Ordering {
+        match (swaps(left, right), swaps(right, left)) {
+            (true, _) => Ordering::Greater,
+            (_, true) => Ordering::Less,
+            _ => Ordering::Equal,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A display name comes from a plugin's manifest and can hold every character.
+    #[test]
+    fn display_names_stand_in_the_order_of_node() {
+        let swaps = |left: &str, right: &str| {
+            let items = [(0, left), (1, right)];
+            let project = |item: &(usize, &str)| entry("same@m", None, item.1);
+            sort_plugin_store_entries(&items, project, "en", None)[0].0 == 1
+        };
+        let asked = node_rows::judge(
+            node_rows::DEFAULT,
+            |_| true,
+            |left, right| node_rows::by_sort(swaps, left, right),
+        );
+        assert_eq!(asked, 2103);
+    }
 
     fn entry(id: &str, category: Option<&str>, name: &str) -> PluginStoreSortEntry {
         PluginStoreSortEntry {

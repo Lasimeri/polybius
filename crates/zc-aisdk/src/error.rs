@@ -16,8 +16,8 @@
 //!   such errors through untouched, and so does this crate.
 //! - A stream `error` part whose payload is not an `Error` (the OpenAI-compatible provider emits
 //!   the provider's error message string) is `AiError::Value`.
-//! - The `cause` of `JSONParseError` is the `serde_json` message, not the JavaScript engine's
-//!   `SyntaxError` text (V8 and JavaScriptCore word it differently already).
+//! - The `cause` of `JSONParseError` is node's message of `JSON.parse`, as recorded under
+//!   v26.15.0 (24.14.0 is not measured); its JSON (`to_json`) leaves the cause out.
 
 use std::fmt;
 use std::sync::Arc;

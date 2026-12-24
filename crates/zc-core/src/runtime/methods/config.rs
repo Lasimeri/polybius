@@ -29,9 +29,8 @@
 //! (`setExecutionState` -> `applyRuntimeExecutionState`, `runtime/execution-state.ts`;
 //! `initializeSessionShellEnvironmentIfNeeded`, `getSessionShellSelection` ->
 //! `runtime/methods/session-shell-environment.ts`; `ensureSessionPersistedForExternalActivity`
-//! -> `ensureSessionPersisted` with the root trace by default; `createChildClientPorts` ->
-//! `deriveChildClientPorts` with `parentSessionId` = the runtime's session id,
-//! `runtime/helpers/child-client-ports.ts`; `getProjectId` -> `projectIdFromDirectory(
+//! -> `ensureSessionPersisted` with the root trace by default; `createChildClientPorts`, which is
+//! [`on_runtime::create_child_client_ports`]; `getProjectId` -> `projectIdFromDirectory(
 //! workspaceRoot)`, `runtime/helpers/project.ts`, whose pinned port today is lane t2's
 //! `polybius::chat_store::project_id_from_directory`). They become members of the runtime when
 //! `internal.rs` is ported.
@@ -391,9 +390,10 @@ pub fn get_context_builder<H: ContextBuilderHost + ?Sized>(host: &mut H) -> &mut
 }
 
 /// The engine's error of the original's `getPendingPermissionRequests` on a runtime without a
-/// permission broker (`isInspectablePermissionBroker(undefined)` reads a member of `undefined`).
+/// permission broker (`isInspectablePermissionBroker(undefined)` reads a member of `undefined`),
+/// in node's wording as recorded under v26.15.0 (24.14.0 is not measured).
 pub const NO_PERMISSION_BROKER_ERROR: &str =
-    "undefined is not an object (evaluating 'broker.listPendingRequests')";
+    "Cannot read properties of undefined (reading 'listPendingRequests')";
 
 /// A permission broker as [`get_pending_permission_requests`] sees it.
 pub trait PermissionBrokerView {
@@ -438,6 +438,9 @@ pub mod on_runtime {
         ExecutionStateChangeCause, ExecutionStateChangeInput, ExecutionStateChangeSource,
         apply_runtime_execution_state,
     };
+    use crate::runtime::helpers::child_client_ports::{
+        ChildClientPortsContext, ClientFacingPorts, derive_child_client_ports,
+    };
     use crate::runtime::helpers::permission_broker::is_inspectable_permission_broker;
     use crate::runtime::helpers::project::project_id_from_directory;
     use crate::runtime::internal_methods::Unsubscribe;
@@ -456,6 +459,7 @@ pub mod on_runtime {
     use crate::runtime::model_selection::clone_model_selection;
     use crate::runtime::types::RuntimeContextBuilder;
     use crate::runtime::types::{ActiveTurnInfo, RuntimeError};
+    use crate::subagent::interaction_origin::SubagentInteractionOriginContext;
     use crate::tool::executor::types::ToolExecutor;
     use crate::tool::registry::ToolRegistry;
     use crate::tool::search::exposure::ResolvedToolSearchModeName;
@@ -798,15 +802,51 @@ pub mod on_runtime {
         broker.list_pending_requests()
     }
 
+    /// `createChildClientPorts(context)`: the ports through which a child runtime reaches the
+    /// protocol client. The client knows no child session, so what the child asks carries this
+    /// runtime's session; only the parent can derive the ports, and it fills in
+    /// `parentSessionId` itself, so that no caller can hand over a wrong one.
+    pub fn create_child_client_ports(
+        runtime: &AgentRuntime,
+        context: ChildClientPortsContext,
+    ) -> ClientFacingPorts {
+        let (ports, parent_session_id) = {
+            let internal = runtime.lock();
+            (
+                ClientFacingPorts {
+                    permission_broker: Some(internal.permission_broker.clone()),
+                    provider_runtime_headers_port: internal.provider_runtime_headers_port.clone(),
+                },
+                internal.session_id.clone(),
+            )
+        };
+        derive_child_client_ports(
+            &ports,
+            &SubagentInteractionOriginContext {
+                agent_id: context.agent_id,
+                agent_type: context.agent_type,
+                child_session_id: context.child_session_id,
+                description: context.description,
+                parent_session_id,
+                parent_tool_call_id: context.parent_tool_call_id,
+                parent_turn_id: context.parent_turn_id,
+            },
+        )
+    }
+
     /// Tests over the runtime; values pinned by `lanes/t5/runtime_tests_probe.ts` (2026-12-08,
     /// rows `config.*`).
     #[cfg(test)]
     mod runtime_tests {
         use zc_contracts::events::session_events::SessionEvent;
+        use zc_shared::request_security_edition::verification_policy::RequestVerificationReason;
 
         use super::*;
         use crate::runtime::agent_runtime::test_support::test_runtime;
-        use crate::runtime::types::AgentRuntimeConfig;
+        use crate::runtime::types::{
+            AgentRuntimeConfig, ProviderRuntimeHeadersPort, ProviderRuntimeHeadersRefreshInput,
+            ProviderRuntimeHeadersRefreshResult,
+        };
 
         fn selection(provider_id: &str, model_id: &str) -> ModelSelection {
             ModelSelection {
@@ -925,6 +965,70 @@ pub mod on_runtime {
             assert_eq!(runtime.lock().cached_tools.as_ref().map(Vec::len), Some(30));
             invalidate_tool_cache(&runtime);
             assert!(runtime.lock().cached_tools.is_none());
+        }
+
+        /// A headers port that keeps the session each request names.
+        #[derive(Default)]
+        struct SeenSessions(std::sync::Mutex<Vec<SessionId>>);
+
+        impl ProviderRuntimeHeadersPort for SeenSessions {
+            fn refresh_before_model_request(
+                &self,
+                input: ProviderRuntimeHeadersRefreshInput,
+            ) -> Result<ProviderRuntimeHeadersRefreshResult, RuntimeError> {
+                self.0
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .push(input.session_id);
+                Ok(ProviderRuntimeHeadersRefreshResult {
+                    headers_applied: true,
+                    request_auth: None,
+                })
+            }
+        }
+
+        /// The derivation's rows are those of `lanes/t6/batch3_probe.ts`; here the parent's
+        /// session is the runtime's own.
+        #[test]
+        fn a_child_asks_the_client_with_the_session_of_this_runtime() {
+            let runtime = test_runtime(AgentRuntimeConfig::default());
+            let context = ChildClientPortsContext {
+                agent_id: "agent_x".to_string(),
+                agent_type: "explore".to_string(),
+                child_session_id: "ses_child".to_string(),
+                description: "d".to_string(),
+                parent_tool_call_id: None,
+                parent_turn_id: None,
+            };
+            let ports = create_child_client_ports(&runtime, context.clone());
+            assert!(ports.permission_broker.is_some());
+            assert!(ports.provider_runtime_headers_port.is_none());
+
+            let seen = Arc::new(SeenSessions::default());
+            runtime.lock().provider_runtime_headers_port = Some(seen.clone());
+            create_child_client_ports(&runtime, context)
+                .provider_runtime_headers_port
+                .expect("a headers port is derived from the runtime's")
+                .refresh_before_model_request(ProviderRuntimeHeadersRefreshInput {
+                    account_access: None,
+                    expected_account_scope: None,
+                    rejected_project_token_fingerprint: None,
+                    abort_signal: None,
+                    model_id: "m".to_string(),
+                    provider_id: "p".to_string(),
+                    reason: RequestVerificationReason::ModelRequest,
+                    session_id: "ses_child".to_string(),
+                    trace_context: TraceContext::new("trace_1"),
+                    turn_id: None,
+                })
+                .expect("the runtime's port answers");
+            assert_eq!(
+                *seen
+                    .0
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()),
+                [get_session_id(&runtime)]
+            );
         }
 
         struct CountingSink;
@@ -1692,7 +1796,23 @@ mod tests {
             Ok(requests) => zc_json::stringify::to_string(&Value::Array(requests)),
             Err(message) => format!("THROWS TypeError: {message}"),
         };
-        assert_eq!(answer(None), expected["pending\tno-broker"]);
+        // The printout was taken under bun. Node's text for bun's: the row `port` of
+        // engine_errors_probe.out, recorded under node v26.15.0 (24.14.0 is not measured).
+        let nodes: Vec<Value> = include_str!("../../../../../lanes/t23/engine_errors_probe.out")
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).expect("a JSON row"))
+            .filter(|row| {
+                row["class"] == "property"
+                    && row["file"] == "crates/zc-core/src/runtime/methods/config.rs"
+            })
+            .collect();
+        assert_eq!(nodes.len(), 1);
+        assert_eq!(
+            expected["pending\tno-broker"],
+            "THROWS TypeError: undefined is not an object (evaluating 'broker.listPendingRequests')"
+        );
+        let nodes_text = nodes[0]["text"].as_str().expect("a text");
+        assert_eq!(answer(None), format!("THROWS TypeError: {nodes_text}"));
         assert_eq!(
             answer(Some(&Broker(None))),
             expected["pending\tplain-broker"]

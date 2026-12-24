@@ -177,6 +177,13 @@ impl Subagents {
         self.refresh_directory();
     }
 
+    /// The screen has other options: the effect runs again with them, also for the same session.
+    /// Its cleanup makes every read under way one of an earlier generation.
+    pub fn set_options(&mut self, options: SubagentsOptions) {
+        self.options = options;
+        self.main_session_id = None;
+    }
+
     /// `directory`.
     pub fn directory(&self) -> &ZCodeSessionSubagentsResult {
         &self.directory

@@ -12,22 +12,33 @@
 use zc_contracts::model::index::ModelUsageSummary;
 use zc_contracts::tools::todo::{TodoItem, TodoStatus};
 use zc_i18n::types::{TuiCopy, TuiSidebarCacheReadWriteInput};
+use zc_term::node::Node;
+use zc_term::widgets::scroll::ScrollState;
 
+use crate::app_components::{cells, cut_text_node};
 use crate::app_locale::default_tui_copy;
 use crate::app_model::{CacheStats, ContextUsage, McpSidebarState, SidebarState};
 use crate::app_model_ref::model_display_parts;
 use crate::app_sidebar_api::api_section;
 use crate::app_sidebar_layout::{
-    DEFAULT_SIDEBAR_STATE, SIDEBAR_CONTENT_WIDTH, SidebarSectionExpansion, SidebarSectionId,
+    DEFAULT_SIDEBAR_STATE, SIDEBAR_CONTENT_WIDTH, SIDEBAR_HORIZONTAL_PADDING_COLUMNS,
+    SIDEBAR_WIDTH, SidebarSectionExpansion, SidebarSectionId,
 };
 use crate::app_sidebar_mcp::mcp_section;
-use crate::app_sidebar_modified_files::{ModifiedFilesSectionView, modified_files_section};
-use crate::app_sidebar_section_header::{SidebarSectionHeader, sidebar_section_header};
-use crate::app_sidebar_subagents::{SubagentsSectionView, subagents_section};
+use crate::app_sidebar_modified_files::{
+    ModifiedFilesSectionView, modified_files_section, modified_files_section_node,
+};
+use crate::app_sidebar_section_header::{
+    SidebarSectionHeader, section_node, sidebar_section_header,
+};
+use crate::app_sidebar_subagents::{
+    SubagentsSectionView, subagents_section, subagents_section_node,
+};
 use crate::app_subagents::Subagents;
 use crate::app_terminal_width::{display_width, truncate_display};
 use crate::state::format_number;
 use crate::theme::PaletteColor;
+use crate::theme::legacy_palette::background;
 
 /// The label column of a sidebar row.
 pub const SIDEBAR_LABEL_WIDTH: usize = 9;
@@ -522,10 +533,39 @@ fn todo_color(status: TodoStatus) -> SidebarTone {
     }
 }
 
+/// The element tree of the sidebar, as high as the row it stands in. The host keeps
+/// `directory_scroll` for the list of the subagents.
+pub fn sidebar_node(view: &SidebarView, directory_scroll: &ScrollState) -> Node {
+    let row = |row: &SidebarRow| cut_text_node(&row.text, row.fg, false);
+    let (name, version) = &view.product;
+    let name_width = display_width(PRODUCT_NAME);
+    let product = Node::row(vec![
+        cut_text_node(name, PaletteColor::Accent, true).w(cells(name_width)),
+        cut_text_node(version, PaletteColor::Muted, false)
+            .w(cells(SIDEBAR_CONTENT_WIDTH - name_width)),
+    ]);
+    let mut children = vec![product.h(1).w(cells(SIDEBAR_CONTENT_WIDTH))];
+    children.extend(view.subtitle.as_ref().map(row));
+    children.extend(view.blocks.iter().map(|block| match block {
+        SidebarBlock::Section(view) => {
+            section_node(&view.header, view.rows.iter().map(row).collect())
+        }
+        SidebarBlock::Subagents(view) => subagents_section_node(view, directory_scroll),
+        SidebarBlock::ModifiedFiles(view) => modified_files_section_node(view),
+    }));
+    children.push(Node::column(Vec::new()).flex(1));
+    children.push(row(&view.footer));
+    Node::column(children)
+        .pad(cells(SIDEBAR_HORIZONTAL_PADDING_COLUMNS))
+        .w(cells(SIDEBAR_WIDTH))
+        .fill(background(PaletteColor::PanelAlt.hex()))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use crate::app_sidebar_modified_files::tests::modified_files_texts;
+    use crate::app_startup::tests::{screen_rows, unequal_rows};
     use serde_json::{Value, json};
     use zc_contracts::tools::todo::TodoPriority;
 
@@ -552,6 +592,58 @@ pub(crate) mod tests {
         all
     }
 
+    /// The sidebar of a recorded case.
+    fn recorded_sidebar(case: &Value) -> SidebarView {
+        let mut value = case["state"].clone();
+        // The probe leaves out fields nothing shows.
+        let servers = value.pointer_mut("/mcpStatus/servers");
+        for server in servers.and_then(Value::as_object_mut).into_iter().flatten() {
+            server.1["updatedAt"] = json!("");
+        }
+        if let Some(usage) = value.get_mut("usage") {
+            usage["source"] = json!("provider");
+        }
+        for todo in value["todos"].as_array_mut().unwrap() {
+            todo["priority"] = json!("medium");
+        }
+        let state: SidebarState = serde_json::from_value(value).unwrap();
+        let more = &case["more"];
+        sidebar(
+            &state,
+            &SidebarProps {
+                subagents: None,
+                copy: None,
+                developer_mode: more["developerMode"] == json!(true),
+                section_expansion: serde_json::from_value(more["sectionExpansion"].clone())
+                    .unwrap(),
+                version: more["version"].as_str(),
+            },
+        )
+    }
+
+    /// Every row of the `sidebar` lines of lanes/t18/sidebar_frames_probe.out: ten states, on
+    /// screens higher and lower than the sidebar needs.
+    #[test]
+    fn the_sidebar_is_drawn_as_recorded() {
+        let (mut seen, mut other) = (0, Vec::new());
+        for line in include_str!("../../../lanes/t18/sidebar_frames_probe.out").lines() {
+            let Some(line) = line.strip_prefix("sidebar\t") else {
+                continue;
+            };
+            seen += 1;
+            let case: Value = serde_json::from_str(line).unwrap();
+            let height = u16::try_from(case["height"].as_u64().unwrap()).unwrap();
+            let node = sidebar_node(&recorded_sidebar(&case), &ScrollState::new());
+            let found = screen_rows(&Node::row(vec![node]), cells(SIDEBAR_WIDTH), height);
+            for row in unequal_rows(&found, &case["rows"]) {
+                other.push(format!("{} {height}, {row}", case["label"]));
+            }
+        }
+        let count = other.len();
+        other.truncate(40);
+        assert_eq!((seen, count), (30, 0), "{}", other.join("\n"));
+    }
+
     /// `Sidebar` in eight states: plain, developer mode, everything filled, folded, the cache
     /// and the context without a usage.
     #[test]
@@ -560,31 +652,7 @@ pub(crate) mod tests {
         assert_eq!(cases.len(), 8);
         for case in cases {
             let label = &case["label"];
-            let mut value = case["state"].clone();
-            // The probe leaves out fields nothing shows.
-            let servers = value.pointer_mut("/mcpStatus/servers");
-            for server in servers.and_then(Value::as_object_mut).into_iter().flatten() {
-                server.1["updatedAt"] = json!("");
-            }
-            if let Some(usage) = value.get_mut("usage") {
-                usage["source"] = json!("provider");
-            }
-            for todo in value["todos"].as_array_mut().unwrap() {
-                todo["priority"] = json!("medium");
-            }
-            let state: SidebarState = serde_json::from_value(value).unwrap();
-            let more = &case["more"];
-            let view = sidebar(
-                &state,
-                &SidebarProps {
-                    subagents: None,
-                    copy: None,
-                    developer_mode: more["developerMode"] == json!(true),
-                    section_expansion: serde_json::from_value(more["sectionExpansion"].clone())
-                        .unwrap(),
-                    version: more["version"].as_str(),
-                },
-            );
+            let view = recorded_sidebar(&case);
             let mut all = vec![
                 json!([view.product.0, PaletteColor::Accent.hex(), 1]),
                 json!([view.product.1, PaletteColor::Muted.hex(), null]),

@@ -2214,14 +2214,15 @@ at 80 columns the longer badge leaves no room for the `/ commands` hint in three
 
 ### Part 2c: `/resume` time (DONE, no code change)
 
-Probe lanes/t3/resume_time_probe.ts (`TZ=America/Chicago ./x js lanes/t3/resume_time_probe.ts`):
+Probe lanes/t3/resume_time_probe.ts (`TZ=Europe/Berlin ./x js lanes/t3/resume_time_probe.ts`, run
+again under this fixture zone by lane t18 run 20):
 the original's `buildSessionSelection` prints `meta` `2026-12-01 11:34 | root` for an update at
-2026-12-01 11:34:56 UTC while the local time is 05:34 (offset 360 min), for a Date, a number
+2026-12-01 11:34:56 UTC while the local time is 12:34 (offset -60 min), for a Date, a number
 and an ISO string alike; `formatTime` is `toISOString()` (UTC) cut to the minute, and the TUI's
 selection panel prints `meta` as it is in parentheses. Lane t2's `chat_store::format_time` does
-the same, so the live reading (11:34 at local 05:34) is the original's behaviour. Test: the
-session commands test pins `2026-12-01 11:34 | root` for that instant (run also with
-TZ=America/Chicago).
+the same, so a live reading of 11:34 at another local time is the original's behaviour. Test: the
+session commands test pins `2026-12-01 11:34 | root` for that instant (run also under a zone
+other than UTC).
 
 ### Counts after part 2
 

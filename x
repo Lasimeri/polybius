@@ -76,6 +76,14 @@ case $cmd in
     js)
         # Runs a script of yours under bun to observe reference behaviour of the npm packages in ref/.
         # No network (jailed to localhost); packages resolve from the reference tree.
+        # bun fills its package cache under HOME before the first line of a script runs, and the
+        # original under test keeps its data root under HOME: a probe never starts with a home
+        # outside the project. Run it as: HOME=$PWD/lanes/<lane>/scratch/home ./x js <script>
+        case "${HOME:-}" in
+            *"/../"* | *"/..") echo "x js: refused: HOME must not hold a '..' component" >&2; exit 78 ;;
+            "$BASE"/*) ;;
+            *) echo "x js: refused: HOME must lie inside $BASE, for example HOME=\$PWD/lanes/<lane>/scratch/home" >&2; exit 78 ;;
+        esac
         exec env LD_PRELOAD=/path/to/netjail.so ZCODE_NETJAIL_HOSTS=localhost \
             ZCODE_NETJAIL_LOG="$BASE/ref/netjail-deny-lanes.log" TMPDIR="$BASE/ref/tmp" \
             NODE_PATH="$BASE/ref/ZCodium-build/node_modules" bun "$@"

@@ -2,10 +2,14 @@
 //! request shows in place of the approval panel: the current question with its options and
 //! "Other", the custom answer being typed, or the review of all answers.
 //!
-//! Differences: the React element tree is a [`QuestionPanelView`] (title, border colour, the
-//! box's fixed height and the text rows with their palette colours); the screen draws it.
+//! Differences: the React component is in two parts, a [`QuestionPanelView`] (title, border
+//! colour, the box's fixed height and the text rows with their palette colours) and its element
+//! tree, [`question_panel_node`].
+
+use zc_term::node::Node;
 
 use crate::app_approval_panel::ApprovalRowTone;
+use crate::app_components::{panel_node, text_node};
 use crate::app_model::QuestionPromptState;
 
 /// The fixed height of the question box (`height: 10`: border and padding take four rows).
@@ -32,6 +36,19 @@ pub struct QuestionPanelView {
     pub height: usize,
     /// The rows, top to bottom.
     pub rows: Vec<QuestionPanelRow>,
+}
+
+/// The element tree of the panel, with the free row under it.
+pub fn question_panel_node(view: &QuestionPanelView) -> Node {
+    let rows = view.rows.iter();
+    let rows = rows.map(|row| text_node(&row.text, row.fg.color()));
+    panel_node(
+        view.title.as_deref().unwrap_or_default(),
+        view.border.color(),
+        view.height,
+        1,
+        rows.collect(),
+    )
 }
 
 /// The panel for `state`.
@@ -161,6 +178,7 @@ pub fn question_panel(state: &QuestionPromptState) -> QuestionPanelView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_components::tests::{panel_frames, unequal_panel_rows};
     use crate::app_question_state::create_question_prompt_state;
     use serde_json::json;
 
@@ -172,6 +190,42 @@ mod tests {
             ]}))
             .unwrap(),
         )
+    }
+
+    /// The `question` panels of lanes/t18/panel_frames_probe.out, every row.
+    #[test]
+    fn the_panel_is_drawn_as_recorded() {
+        let frames = panel_frames("panel", "question");
+        assert_eq!(frames.len(), 15);
+        let mut other = Vec::new();
+        for frame in &frames {
+            let given = &frame["props"]["approval"]["questionState"];
+            let input = serde_json::from_value(given["input"].clone()).unwrap();
+            let mut state = create_question_prompt_state(input);
+            let index = |name: &str| given[name].as_u64().unwrap() as usize;
+            state.current_question_index = index("currentQuestionIndex");
+            state.selected_option_index = index("selectedOptionIndex");
+            state.editing_other = given["editingOther"] == true;
+            state.reviewing = given["reviewing"] == true;
+            state.other_buffer = given["otherBuffer"].as_str().unwrap().to_string();
+            for (question, text) in given["otherText"].as_object().unwrap() {
+                let text = text.as_str().unwrap().to_string();
+                state.other_text.insert(question, text);
+            }
+            for (question, text) in given["answers"].as_object().unwrap() {
+                let text = text.as_str().unwrap().to_string();
+                state.answers.insert(question, text);
+            }
+            for (question, labels) in given["multiSelections"].as_object().unwrap() {
+                let labels: Vec<String> = serde_json::from_value(labels.clone()).unwrap();
+                state.multi_selections.insert(question, labels);
+            }
+            let node = question_panel_node(&question_panel(&state));
+            for row in unequal_panel_rows(node, frame) {
+                other.push(format!("{} {row}", frame["width"]));
+            }
+        }
+        assert!(other.is_empty(), "{}", other.join("\n"));
     }
 
     fn rows(view: &QuestionPanelView) -> Vec<(ApprovalRowTone, &str)> {

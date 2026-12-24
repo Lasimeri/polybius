@@ -28,6 +28,7 @@ use zc_contracts::interfaces::session_port::{CollaborationMode, InputDelivery, T
 use zc_contracts::interfaces::shared::{JsRecord, TurnId};
 use zc_contracts::model::index::ModelUsageSummary;
 use zc_contracts::tools::tool_result_metadata::ToolResultDisplayPayload;
+use zc_json::Maybe;
 use zc_rt::CancelToken;
 use zc_shared::model_selection::ModelSelection;
 use zc_shared::zcode_protocol::index::ZCodeSessionSubagentsResult;
@@ -605,8 +606,9 @@ pub struct TuiSubmitPromptResult {
     pub selection: Option<TuiSelection>,
     /// `sessionId`.
     pub session_id: Option<String>,
-    /// `thoughtLevel`.
-    pub thought_level: Option<String>,
+    /// `thoughtLevel`: absent keeps the shown level, a key without a value (`Null`, the original's
+    /// `undefined`) clears it.
+    pub thought_level: Maybe<String>,
     /// `traceId`.
     pub trace_id: Option<String>,
     /// `turnId`.
@@ -792,4 +794,55 @@ pub struct TuiSelection {
     pub selected_index: Option<i64>,
     /// The title in the top border.
     pub title: String,
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// Options that hold nothing: no callback, `/dev/null` as the streams, and a prompt handler
+    /// no test may reach.
+    pub(crate) fn tui_options() -> TuiOptions {
+        let stream = Arc::new(File::open("/dev/null").unwrap());
+        TuiOptions {
+            load_startup_options: None,
+            initial_mode: None,
+            initial_model: None,
+            initial_result: None,
+            initial_thought_level: None,
+            login_required: None,
+            locale: None,
+            theme: None,
+            initial_theme_mode: None,
+            developer_mode: None,
+            version: None,
+            workspace_directory: None,
+            workspace_git_branch: None,
+            no_color: false,
+            stderr: Arc::clone(&stream),
+            stdin: Arc::clone(&stream),
+            stdout: stream,
+            cancel_background_task: None,
+            read_subagents: None,
+            read_subagent_transcript: None,
+            list_workspace_path_suggestions: None,
+            list_mcp_servers: None,
+            list_workflow_runs: None,
+            replay_workflow_runs: None,
+            get_main_session_id: None,
+            read_clipboard_image: None,
+            recall_previous_input: None,
+            send_input: None,
+            set_mode: None,
+            effort_options: None,
+            model_options: None,
+            list_model_options: None,
+            slash_commands: None,
+            submit_prompt: Arc::new(|_, _| panic!("no prompt is expected")),
+            subscribe_session_events: None,
+            subscribe_theme_mode: None,
+            set_terminal_background_color: None,
+            write_clipboard_text: None,
+        }
+    }
 }

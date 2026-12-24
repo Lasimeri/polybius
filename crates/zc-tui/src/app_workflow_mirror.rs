@@ -132,8 +132,8 @@ pub struct TuiWorkflowCard {
     pub label: Option<String>,
     /// Whether it can resume.
     pub resumable: Option<bool>,
-    /// Its usage.
-    pub usage: WorkflowRunUsage,
+    /// Its usage. A card made from a run always has one.
+    pub usage: Option<WorkflowRunUsage>,
     /// Its actors.
     pub actors: Vec<WorkflowRunActor>,
     /// The latest log lines.
@@ -175,7 +175,7 @@ fn card_from_run(run: &WorkflowRunState, mirror: &TuiWorkflowMirror) -> TuiWorkf
             .get(&run.run_id)
             .and_then(|seed| seed.label.clone()),
         resumable: run.resumable,
-        usage: run.usage.clone(),
+        usage: Some(run.usage.clone()),
         actors: run.actors.clone(),
         log_tail: mirror
             .log_tail_by_run_id

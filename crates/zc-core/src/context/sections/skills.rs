@@ -1,17 +1,13 @@
 //! Port of `apps/zcode-cli/packages/core/src/context/sections/skills.ts`: the skill listing as a
 //! meta user section.
 //!
-//! Difference: `localeCompare` is the ICU root order of printable ASCII as the original's runtime
-//! printed it (lanes/t3/skill_order_probe.ts: space, `_`, `-`, the other punctuation and symbols
-//! in ICU's order, digits, letters without case first, lower case before upper case on a tie),
-//! the same table as zc-adapters' `skills::index`; a character outside ASCII sorts after every
-//! ASCII one by code point (ICU would place `e` with an accent beside `e`). Lengths are
-//! JavaScript lengths.
+//! Lengths are JavaScript lengths.
 
 use std::cmp::Ordering;
 
 use zc_contracts::skills::index::{SkillLoadOutcome, SkillMetadata};
 use zc_json::utf16;
+use zc_libs::locale_compare::CompareOptions;
 
 use crate::context::types::{
     ContextCacheHint, ContextInjectionTarget, ContextSection, ContextSource,
@@ -119,66 +115,22 @@ fn bare_alias_suffix(skill: &SkillMetadata) -> String {
     }
 }
 
-/// Printable ASCII in the order `localeCompare` gives it (ICU root collation, punctuation not
-/// ignorable), as lanes/t3/skill_order_probe.ts printed it (`ascii` line). An upper-case letter
-/// follows its lower-case letter and shares its first-level weight (`groups` line).
-const ICU_ASCII_ORDER: &[u8; 95] =
-    b" _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ";
-
-/// The first-level weight of every ASCII byte, built from [`ICU_ASCII_ORDER`] by the compiler
-/// (control characters, outside the probe, weigh 0).
-const ICU_ASCII_PRIMARY: [u8; 128] = {
-    let mut table = [0_u8; 128];
-    let mut seen = [false; 128];
-    let mut weight = 0_u8;
-    let mut index = 0;
-    while index < ICU_ASCII_ORDER.len() {
-        let byte = ICU_ASCII_ORDER[index];
-        // The order names each printable character exactly once.
-        assert!(byte >= 0x20 && byte < 0x7f && !seen[byte as usize]);
-        seen[byte as usize] = true;
-        if byte.is_ascii_uppercase() {
-            table[byte as usize] = table[byte.to_ascii_lowercase() as usize];
-        } else {
-            weight += 1;
-            table[byte as usize] = weight;
-        }
-        index += 1;
-    }
-    table
-};
-
-/// A character's first-level weight: ASCII from the table, anything else after all of ASCII
-/// by code point.
-fn primary_weight(character: char) -> u32 {
-    if character.is_ascii() {
-        u32::from(ICU_ASCII_PRIMARY[character as usize])
-    } else {
-        0x100 + u32::from(character)
-    }
-}
-
-/// `left.localeCompare(right)` for display names: the first-level weights over the whole
-/// names, then case from the left (lower case first). The agent listing sorts profile names
-/// with it too (`subagent::listing`).
+/// `left.localeCompare(right)`: the shared comparer without options. The agent listing sorts
+/// profile names with it too (`subagent::listing`).
 pub(crate) fn locale_compare(left: &str, right: &str) -> Ordering {
-    left.chars()
-        .map(primary_weight)
-        .cmp(right.chars().map(primary_weight))
-        .then_with(|| {
-            left.chars()
-                .map(|character| character.is_ascii_uppercase())
-                .cmp(
-                    right
-                        .chars()
-                        .map(|character| character.is_ascii_uppercase()),
-                )
-        })
+    zc_libs::locale_compare::locale_compare(left, right, CompareOptions::default())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tool::search::exposure::node_rows;
+
+    /// The name of a skill or of an agent comes from the user's file: every character.
+    #[test]
+    fn names_stand_in_the_order_of_node() {
+        assert_eq!(node_rows::judge(|_| true, locale_compare), 2103);
+    }
 
     #[test]
     fn root_order_ignores_case_first() {

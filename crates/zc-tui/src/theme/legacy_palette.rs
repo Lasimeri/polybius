@@ -4,7 +4,10 @@
 //! The original's `palette` is a proxy whose every read asks the active theme; here it is a
 //! function ([`palette`]). A view value names a colour by its key, [`PaletteColor`] (the keys of
 //! `LEGACY_PALETTE_KEYS`), so that it does not hold a colour of a theme that changes later;
-//! [`PaletteColor::hex`] is the read.
+//! [`PaletteColor::hex`] is the read. [`terminal_color`] is what the terminal library of the
+//! original does with a colour's text when it draws.
+
+use zc_term::cell::{Color, Style};
 
 use super::state::active_tui_theme;
 use super::types::{TuiLegacyPalette, TuiThemeTokens};
@@ -29,6 +32,24 @@ pub fn theme_to_legacy_palette(theme: &TuiThemeTokens) -> TuiLegacyPalette {
 /// `palette`: the palette of the active theme.
 pub fn palette() -> TuiLegacyPalette {
     theme_to_legacy_palette(active_tui_theme(None))
+}
+
+/// The colour of a `#rrggbb` text; any other text is the terminal's own colour.
+pub fn terminal_color(hex: &str) -> Color {
+    hex.strip_prefix('#')
+        .filter(|digits| digits.len() == 6)
+        .and_then(|digits| u32::from_str_radix(digits, 16).ok())
+        .map_or(Color::Default, Color::from_hex)
+}
+
+/// A style with the foreground `hex` (the `fg` of an element's style).
+pub fn foreground(hex: &str) -> Style {
+    Style::new().fg(terminal_color(hex))
+}
+
+/// A style with the background `hex` (the `backgroundColor` of a box's style).
+pub fn background(hex: &str) -> Style {
+    Style::new().bg(terminal_color(hex))
 }
 
 /// A key of [`TuiLegacyPalette`].

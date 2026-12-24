@@ -4,10 +4,10 @@
 // differs is named. The original's lines are recorded (stream_compare.out: one JSON array
 // [scenario, line number, line]).
 // Run: ./x js lanes/t23/stream_compare.ts [scenario]   (after ZC_LANE=t23 ./x build -p polybius)
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const here = `${process.cwd()}/lanes/t23`;
-const scratch = `${here}/scratch`;
-if (!scratch.startsWith("/path/to/polybius-dev/Rust-Port/lanes/t23/")) throw new Error("run from Rust-Port");
+const scratch = "/path/to/polybius-dev/target/t23/probe-scratch/stream-compare";
+if (here !== "/path/to/polybius-dev/Rust-Port/lanes/t23") throw new Error("run from Rust-Port");
 const CLI = "/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages/cli/src/main.ts";
 const PROGRAM = "/path/to/polybius-dev/target/t23/debug/polybius";
 const ORIGINAL = "." + "zcod" + "ium";
@@ -61,14 +61,17 @@ const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
 
 const run = async (program: "original" | "polybius", name: string, argv: string[]) => {
   failures = 0;
-  const dir = `${scratch}/stream-${Date.now()}-${program}-${name}`;
+  const dir = `${scratch}/${program}-${name}`; // one home per case, reused by every run
   const root = program === "original" ? ORIGINAL : ROOT;
   project = `${dir}/project`;
-  for (const path of [`${project}/.git`, `${dir}/home/${root}/cli`, `${dir}/tmp`]) mkdirSync(path, { recursive: true });
+  for (const path of [`${project}/.git`, `${dir}/home/${root}/cli`, `${dir}/temporary`]) mkdirSync(path, { recursive: true });
+  // The first start keeps the server's address here: a later run has another port.
+  const imported = `${dir}/home/${root}/v2/provider_config.json`;
+  if (existsSync(imported)) writeFileSync(imported, readFileSync(imported, "utf8").replace(/127\.0\.0\.1:\d+/g, `127.0.0.1:${server.port}`));
   writeFileSync(`${project}/note.txt`, "hello from note\n");
   if (program === "original") writeFileSync(`${dir}/home/${root}/${root}-root.json`, JSON.stringify({ product: "dev.zcodium.app", schemaVersion: 1, createdBy: "cli", createdAt: "2026-12-22T00:00:00.000Z", firstSeenVersion: "0.0.0-dev" }));
   writeFileSync(`${dir}/home/${root}/cli/config.json`, JSON.stringify({ provider: { local: { kind: "openai-compatible", options: { baseURL: `http://127.0.0.1:${server.port}/v1`, apiKey: "k-test" }, models: { m: {} } } }, model: "local/m" }));
-  const env = { PATH: process.env.PATH ?? "", HOME: `${dir}/home`, TMPDIR: `${dir}/tmp`, XKSM_HOME: `${dir}/home/xksm`, NO_COLOR: "1", LD_PRELOAD: process.env.LD_PRELOAD ?? "", ZCODE_NETJAIL_HOSTS: "localhost", NODE_PATH: process.env.NODE_PATH ?? "", ZCODE_CREDENTIAL_SECRET: "probe-placeholder", ZCODE_MODEL_RETRY_BASE_DELAY_MS: "20" };
+  const env = { PATH: process.env.PATH ?? "", HOME: `${dir}/home`, TMPDIR: `${dir}/temporary`, XKSM_HOME: `${dir}/home/xksm`, NO_COLOR: "1", LD_PRELOAD: process.env.LD_PRELOAD ?? "", ZCODE_NETJAIL_HOSTS: "localhost", NODE_PATH: process.env.NODE_PATH ?? "", ZCODE_CREDENTIAL_SECRET: "probe-placeholder", ZCODE_MODEL_RETRY_BASE_DELAY_MS: "20" };
   const command = program === "original" ? ["bun", "--preload", `${process.cwd()}/lanes/t3/sea_stub.ts`, CLI] : [PROGRAM];
   const child = Bun.spawn([...command, ...argv.map((arg) => arg.replace("<project>", project)), "--output-format", "stream-json"], { cwd: project, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   const timer = setTimeout(() => child.kill("SIGKILL"), 60_000);
@@ -80,6 +83,8 @@ const run = async (program: "original" | "polybius", name: string, argv: string[
     .replace(/"(spanId|parentSpanId|operationId)":"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{2}"/g, "\"$1\":\"<span>\"").replace(/\b1[78]\d{11}(\.\d+)?\b/g, "0")
     .replace(/"(durationMs|duration|totalDurationMs|elapsedMs|queuedMs|timeToFirst[A-Za-z]+Ms)":\d+(\.\d+)?/g, "\"$1\":0")
     .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, "<iso>").replace(/[A-Z][a-z]{2}, \d\d [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d GMT/g, "<date>")
+    // The request headers that describe this machine: placeholders in their place.
+    .replace(/"(x-client-language|x-client-timezone|x-os-category|x-os-version|x-platform)":"[^"]*"/gi, (_, header: string) => `"${header}":"${header.toUpperCase().replaceAll("-", "_")}"`)
     .replace(/"ZCode\/\d+\.\d+\.\d+"/g, "\"ZCode/<version>\"").replace(/"x-zcode-app-version":"[^"]*"/g, "\"x-zcode-app-version\":\"<version>\"");
   return masked.trimEnd().split("\n").map((line) => { try { return JSON.parse(line); } catch { return line; } });
 };

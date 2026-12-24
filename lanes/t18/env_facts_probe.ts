@@ -5,8 +5,11 @@
 // lines of its text from the first line that mentions git or the environment to the end.
 // Run: HOME=$PWD/lanes/t18/scratch/home ./x js --preload ./lanes/t3/sea_stub.ts lanes/t18/env_facts_probe.ts
 import { mkdirSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, release } from "node:os";
 import { spawnSync } from "node:child_process";
+// The record: the project's directory is <DIR> and the kernel release KERNEL in it.
+const record = `${process.cwd()}/lanes/t18/env_facts_probe.out`;
+const lines: string[] = [];
 const ROOT = "/path/to/polybius-dev/ref/ZCodium-build";
 const R = `${ROOT}/apps/zcode-cli/packages`;
 const scratch = `${process.cwd()}/lanes/t18/scratch/`;
@@ -102,21 +105,24 @@ for (const kase of ["GIT", "PLAIN"]) {
     await new Promise((r) => setTimeout(r, 500));
     await (app as any).close?.();
   } catch (error) {
-    console.log(`${kase} app failed`, String(error).slice(0, 300));
+    lines.push(`${kase} app failed ${String(error).slice(0, 300)}`);
   }
   const body = bodies.slice(before).find((b) => JSON.stringify(b).includes("Say hi."));
   const messages = (body?.messages ?? []) as { role: string; content: unknown }[];
   messages.forEach((m, i) => {
-    const text = typeof m.content === "string" ? m.content : JSON.stringify(m.content);
+    // Masked before anything is measured: the lengths and places depend on no fact of the machine.
+    const text = (typeof m.content === "string" ? m.content : JSON.stringify(m.content)).split(dir).join("<DIR>").split(release()).join("KERNEL");
     const env = text.indexOf("# Environment");
     const snap = text.indexOf("gitStatus:");
     if (env < 0 && snap < 0) return;
-    console.log(`${kase} MESSAGE ${i} ${m.role} length ${text.length} env@${env} gitStatus@${snap}`);
-    const show = (from: number, to: number) => console.log(`${kase} ${JSON.stringify(text.slice(from, to).split(dir).join("<DIR>"))}`);
+    lines.push(`${kase} MESSAGE ${i} ${m.role} length ${text.length} env@${env} gitStatus@${snap}`);
+    const show = (from: number, to: number) => lines.push(`${kase} ${JSON.stringify(text.slice(from, to))}`);
     if (env >= 0) show(env, text.indexOf("# Context management"));
     if (snap >= 0) show(snap - 4, text.length);
   });
   registry.dispose?.();
 }
 server.stop(true);
+writeFileSync(record, `${lines.join("\n")}\n`);
+console.log(`env_facts_probe: ${lines.length} lines, kernel release ${lines.filter((line) => line.includes(release())).length}`);
 process.exit(0);

@@ -1640,12 +1640,34 @@ pub mod on_runtime {
                 .into_owned()
         }
 
+        /// `path.join(base, ...parts)` for POSIX paths: empty parts are skipped, `.` and `..` are
+        /// folded, a trailing separator stays, `.` when nothing is left.
         fn join_path(base: &str, parts: &[&str]) -> String {
-            let mut path = std::path::PathBuf::from(base);
-            for part in parts {
-                path.push(part);
+            let filled: Vec<&str> = std::iter::once(base)
+                .chain(parts.iter().copied())
+                .filter(|part| !part.is_empty())
+                .collect();
+            let joined = filled.join("/");
+            let absolute = joined.starts_with('/');
+            let mut kept: Vec<&str> = Vec::new();
+            for segment in joined.split('/') {
+                match segment {
+                    "" | "." => {}
+                    ".." if kept.last().is_some_and(|last| *last != "..") => {
+                        kept.pop();
+                    }
+                    ".." if absolute => {}
+                    other => kept.push(other),
+                }
             }
-            path.to_string_lossy().into_owned()
+            let folded = kept.join("/");
+            let trailing = if joined.ends_with('/') { "/" } else { "" };
+            match (absolute, folded.is_empty()) {
+                (true, true) => "/".to_string(),
+                (true, false) => format!("/{folded}{trailing}"),
+                (false, true) => format!(".{trailing}"),
+                (false, false) => format!("{folded}{trailing}"),
+            }
         }
 
         fn dirname(path: &str) -> String {
@@ -3428,6 +3450,35 @@ pub mod on_runtime {
             std::fs::create_dir_all(dirname(path))
                 .and_then(|()| std::fs::write(path, content))
                 .map_err(|error| RuntimeError::new(error.to_string()))
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use super::*;
+
+            /// Node's answers for `join` of one to three parts (lanes/t23/path_join_probe.out).
+            #[test]
+            fn join_answers_as_node_does() {
+                let (mut rows, mut wrong) = (0, Vec::new());
+                for line in include_str!("../../../../lanes/t23/path_join_probe.out").lines() {
+                    let row: Value = serde_json::from_str(line).expect("a row");
+                    let args = row["args"].as_array().expect("args");
+                    if row["fn"] != "join" || args.is_empty() {
+                        continue;
+                    }
+                    rows += 1;
+                    let parts: Vec<&str> = args
+                        .iter()
+                        .map(|arg| arg.as_str().expect("a text"))
+                        .collect();
+                    let answer = join_path(parts[0], &parts[1..]);
+                    if row["out"] != answer.as_str() {
+                        wrong.push(format!("{line} port {answer}"));
+                    }
+                }
+                assert_eq!(rows, 1772);
+                assert!(wrong.is_empty(), "{} wrong: {}", wrong.len(), wrong[0]);
+            }
         }
     }
 

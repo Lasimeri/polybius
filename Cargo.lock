@@ -858,6 +858,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "zc-rt",
 ]
 
 [[package]]
@@ -917,6 +918,23 @@ dependencies = [
  "webpki-roots",
  "zc-json",
  "zc-rt",
+]
+
+[[package]]
+name = "zc-node-repl-host"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zc-contracts",
+ "zc-core",
+ "zc-cua",
+ "zc-json",
+ "zc-libs",
+ "zc-regex",
+ "zc-rt",
+ "zc-schema",
+ "zc-shared",
 ]
 
 [[package]]
@@ -1067,6 +1085,7 @@ dependencies = [
  "zc-contracts",
  "zc-i18n",
  "zc-json",
+ "zc-libs",
  "zc-regex",
  "zc-rt",
  "zc-schema",

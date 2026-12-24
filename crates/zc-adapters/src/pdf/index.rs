@@ -401,6 +401,8 @@ fn read_rendered_pages(
             files.push((name, page_number));
         }
     }
+    // Node lists a directory sorted by the bytes of the names; files of one page keep that order.
+    files.sort();
     files.sort_by_key(|(_, page_number)| *page_number);
     if files.is_empty() {
         return Err(error(
@@ -1001,6 +1003,36 @@ mod tests {
             assert_eq!(got, want, "row {i}");
         }
         assert_eq!(out.len(), expected.len());
+    }
+
+    /// The row of site `pdf` in lanes/t23/locale_compare_probe.out: several files of one page come
+    /// in the order of node's listing, by their bytes.
+    #[test]
+    fn the_order_of_pages_equals_the_original() {
+        let root = scratch().with_file_name(format!("pdf-order-{}", std::process::id()));
+        fs::create_dir_all(&root).expect("mkdir");
+        let record = include_str!("../../../../lanes/t23/locale_compare_probe.out");
+        let row: serde_json::Value = record
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("a row"))
+            .find(|row| row["site"] == "pdf")
+            .expect("the row");
+        let names = row["names"].as_array().expect("names");
+        assert_eq!(names.len(), 6);
+        for name in names.iter().filter_map(serde_json::Value::as_str) {
+            fs::write(root.join(name), name).expect("write");
+        }
+        let pages = read_rendered_pages(&root, &CancelToken::new());
+        fs::remove_dir_all(&root).expect("remove the scratch directory");
+        let answer: Vec<serde_json::Value> = pages
+            .unwrap_or_else(|error| panic!("{}", err_row(error)))
+            .into_iter()
+            .map(|page| serde_json::json!([page.page_number, String::from_utf8_lossy(&page.data)]))
+            .collect();
+        let expected = row["out"].as_array().expect("out");
+        assert_eq!(answer.len(), expected.len());
+        let wrong = (0..answer.len()).find(|at| answer[*at] != expected[*at]);
+        assert_eq!(wrong, None, "the first place that differs");
     }
 
     #[test]

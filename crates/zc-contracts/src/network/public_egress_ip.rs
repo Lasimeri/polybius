@@ -244,7 +244,7 @@ fn prefix_matches_128(ip: u128, net: u128, prefix: u32) -> bool {
 }
 
 /// `isIP(s)` of `node:net`.
-fn is_ip(text: &str) -> IpAddressVersion {
+pub fn is_ip(text: &str) -> IpAddressVersion {
     let (v4, v6) = ip_regexes();
     if v4.is_match(text) {
         IpAddressVersion::V4

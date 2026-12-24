@@ -1,0 +1,101 @@
+{"kind":"descriptor","id":"cdp:a","generation":1,"value":{"id":"cdp:a","generation":1,"type":"cdp","name":"ZCode Headless Chromium","capabilities":{"browser":[],"tab":[]},"apiSupportOverrides":{"BrowserUser.openTabs":false,"BrowserUser.history":false,"PlaywrightAPI.waitForEvent":false,"PlaywrightDownload.path":false,"PlaywrightFileChooser.setFiles":false,"PlaywrightLocator.downloadMedia":false,"PlaywrightLocator.evaluate":false,"CUAAPI.downloadMedia":false,"DomCUAAPI.downloadMedia":false},"metadata":{"provider":"zcode-cli","launchMode":"managed","headless":"true"}}}
+{"kind":"descriptor","id":"","generation":7,"value":{"id":"","generation":7,"type":"cdp","name":"ZCode Headless Chromium","capabilities":{"browser":[],"tab":[]},"apiSupportOverrides":{"BrowserUser.openTabs":false,"BrowserUser.history":false,"PlaywrightAPI.waitForEvent":false,"PlaywrightDownload.path":false,"PlaywrightFileChooser.setFiles":false,"PlaywrightLocator.downloadMedia":false,"PlaywrightLocator.evaluate":false,"CUAAPI.downloadMedia":false,"DomCUAAPI.downloadMedia":false},"metadata":{"provider":"zcode-cli","launchMode":"managed","headless":"true"}}}
+{"kind":"sideEffects","command":{"method":"navigate","url":"http://127.0.0.1/"},"value":true}
+{"kind":"sideEffects","command":{"method":"back"},"value":true}
+{"kind":"sideEffects","command":{"method":"forward"},"value":true}
+{"kind":"sideEffects","command":{"method":"reload"},"value":true}
+{"kind":"sideEffects","command":{"method":"snapshot"},"value":false}
+{"kind":"sideEffects","command":{"method":"click","ref":"e1"},"value":true}
+{"kind":"sideEffects","command":{"method":"fill","ref":"e1","value":"v"},"value":true}
+{"kind":"sideEffects","command":{"method":"type","text":"v"},"value":true}
+{"kind":"sideEffects","command":{"method":"press","key":"a"},"value":true}
+{"kind":"sideEffects","command":{"method":"cuaKeypress","keys":["a"]},"value":true}
+{"kind":"sideEffects","command":{"method":"scroll"},"value":true}
+{"kind":"sideEffects","command":{"method":"cuaScroll","x":1,"y":2,"scrollX":0,"scrollY":1},"value":true}
+{"kind":"sideEffects","command":{"method":"domCuaScroll","scrollX":0,"scrollY":1},"value":true}
+{"kind":"sideEffects","command":{"method":"hover","ref":"e1"},"value":true}
+{"kind":"sideEffects","command":{"method":"select","ref":"e1","values":["v"]},"value":true}
+{"kind":"sideEffects","command":{"method":"check","ref":"e1"},"value":true}
+{"kind":"sideEffects","command":{"method":"drag","from":{"x":1,"y":2},"to":{"x":1,"y":2}},"value":true}
+{"kind":"sideEffects","command":{"method":"cuaDrag","path":[{"x":1,"y":2}]},"value":true}
+{"kind":"sideEffects","command":{"method":"screenshot"},"value":false}
+{"kind":"sideEffects","command":{"method":"getState"},"value":false}
+{"kind":"sideEffects","command":{"method":"elementInfo","x":1,"y":2},"value":false}
+{"kind":"sideEffects","command":{"method":"evaluate","expression":"1"},"value":true}
+{"kind":"sideEffects","command":{"method":"getDialog"},"value":false}
+{"kind":"sideEffects","command":{"method":"handleDialog","accept":true},"value":true}
+{"kind":"sideEffects","command":{"method":"waitFor","text":"v"},"value":false}
+{"kind":"sideEffects","command":{"method":"playwrightWaitForTimeout","timeoutMs":1},"value":false}
+{"kind":"sideEffects","command":{"method":"capabilities"},"value":false}
+{"kind":"sideEffects","command":{"method":"browserVisibilityGet"},"value":false}
+{"kind":"sideEffects","command":{"method":"browserVisibilitySet","visible":true},"value":false}
+{"kind":"sideEffects","command":{"method":"browserViewportSet","width":800,"height":600},"value":false}
+{"kind":"sideEffects","command":{"method":"browserViewportReset"},"value":false}
+{"kind":"sideEffects","command":{"method":"recordingStart","options":{}},"value":false}
+{"kind":"sideEffects","command":{"method":"recordingStatus","recordingId":"r"},"value":false}
+{"kind":"sideEffects","command":{"method":"recordingCancel","recordingId":"r"},"value":false}
+{"kind":"sideEffects","command":{"method":"activateTab","tabId":"t"},"value":false}
+{"kind":"sideEffects","command":{"method":"newTab"},"value":true}
+{"kind":"sideEffects","command":{"method":"listUserTabs"},"value":false}
+{"kind":"sideEffects","command":{"method":"claimTab","tabId":"t"},"value":false}
+{"kind":"sideEffects","command":{"method":"finalizeTabs","keep":[]},"value":false}
+{"kind":"sideEffects","command":{"method":"markDeliverable","tabId":"t"},"value":false}
+{"kind":"sideEffects","command":{"method":"markHandoff","tabId":"t"},"value":false}
+{"kind":"sideEffects","command":{"method":"nameSession","name":"n"},"value":false}
+{"kind":"sideEffects","command":{"method":"finalize"},"value":false}
+{"kind":"sideEffects","command":{"method":"turnEnded","sessionId":"s","turnId":"u"},"value":false}
+{"kind":"sideEffects","command":{"method":"closeSession","sessionId":"s"},"value":false}
+{"kind":"sideEffects","command":{"method":"cancelRequest","requestId":"q"},"value":false}
+{"kind":"sideEffects","command":{"method":"close"},"value":true}
+{"kind":"sideEffects","command":{"method":"list"},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"domSnapshot"}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"elementInfo","x":1,"y":2}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"elementScreenshot","x":1,"y":2}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"evaluate","expression":"1","expressionKind":"string"}},"value":true}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"waitForLoadState"}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"waitForURL","url":"http://127.0.0.1/"}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"waitForEvent","event":"download"}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"downloadPath","downloadId":"d"}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"fileChooserSetFiles","fileChooserId":"f","files":["a"]}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"allTextContents"}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"click"}},"value":true}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"count"}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"dblclick"}},"value":true}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"downloadMedia"}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"evaluate"}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"fill"}},"value":true}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"getAttribute"}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"innerText"}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"isEnabled"}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"isVisible"}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"press"}},"value":true}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"selectOption"}},"value":true}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"setChecked"}},"value":true}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"textContent"}},"value":false}
+{"kind":"sideEffects","command":{"method":"playwright","action":{"name":"locator","selector":"a","operation":"waitFor"}},"value":false}
+{"kind":"classify","name":"AbortError","message":"x","value":"cancelled"}
+{"kind":"classify","name":"AbortError","message":"the page is closed","value":"cancelled"}
+{"kind":"classify","name":"TimeoutError","message":"x","value":"timeout"}
+{"kind":"classify","name":"TimeoutError","message":"backend unavailable","value":"timeout"}
+{"kind":"classify","name":"Error","message":"Browser tab 't' is unavailable","value":"backend_unavailable"}
+{"kind":"classify","name":"Error","message":"Target page, context or browser has been CLOSED","value":"backend_unavailable"}
+{"kind":"classify","name":"Error","message":"Disconnected","value":"backend_unavailable"}
+{"kind":"classify","name":"Error","message":"enclosed","value":"backend_unavailable"}
+{"kind":"classify","name":"Error","message":"it was clo\u017fed","value":"backend_unavailable"}
+{"kind":"classify","name":"Error","message":"close","value":"execution_error"}
+{"kind":"classify","name":"Error","message":"","value":"execution_error"}
+{"kind":"classify","name":"TypeError","message":"socket disconnected","value":"backend_unavailable"}
+{"kind":"classify","name":"aborterror","message":"x","value":"execution_error"}
+{"kind":"classifyValue","given":"closed","value":"execution_error"}
+{"kind":"classifyValue","given":{"name":"AbortError"},"value":"execution_error"}
+{"kind":"abortError","error":{"name":"AbortError","message":"Browser command cancelled"},"value":"cancelled"}
+{"kind":"race","before":["resolve"],"after":[],"outcome":{"value":"value"}}
+{"kind":"race","before":["reject"],"after":[],"outcome":{"error":{"name":"TimeoutError","message":"late"}}}
+{"kind":"race","before":["abort"],"after":["resolve"],"outcome":{"error":{"name":"AbortError","message":"Browser command cancelled"}}}
+{"kind":"race","before":["resolve","abort"],"after":[],"outcome":{"error":{"name":"AbortError","message":"Browser command cancelled"}}}
+{"kind":"race","before":["resolve"],"after":["abort"],"outcome":{"value":"value"}}
+{"kind":"race","before":[],"after":["resolve"],"outcome":{"value":"value"}}
+{"kind":"race","before":[],"after":["reject"],"outcome":{"error":{"name":"TimeoutError","message":"late"}}}
+{"kind":"race","before":[],"after":["abort"],"outcome":{"error":{"name":"AbortError","message":"Browser command cancelled"}}}
+{"kind":"race","before":[],"after":["abort","resolve"],"outcome":{"error":{"name":"AbortError","message":"Browser command cancelled"}}}
+{"kind":"race","before":[],"after":["resolve","abort"],"outcome":{"value":"value"}}

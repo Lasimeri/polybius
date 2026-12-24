@@ -1521,13 +1521,21 @@ enum RpcReply {
 
 type CloseHandler = Box<dyn FnOnce() + Send>;
 
+/// The close handler of a connection and whether the connection has ended, under one lock: a
+/// handler that arrives during the end is never lost.
+#[derive(Default)]
+struct CloseSlot {
+    ended: bool,
+    handler: Option<CloseHandler>,
+}
+
 #[derive(Default)]
 struct RpcState {
     next_id: AtomicI64,
     closed: AtomicBool,
     pending: Mutex<HashMap<i64, Sender<RpcReply>>>,
     progress: Mutex<HashMap<i64, McpToolCallProgressCallback>>,
-    on_close: Mutex<Option<CloseHandler>>,
+    on_close: Mutex<CloseSlot>,
     on_tools_changed: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     transport: OnceLock<WeakTransport>,
 }
@@ -1674,11 +1682,7 @@ impl RpcClient {
     }
 
     fn set_on_close(&self, handler: CloseHandler) {
-        if self.state.closed.load(Ordering::SeqCst) {
-            handler();
-            return;
-        }
-        *relock(&self.state.on_close) = Some(handler);
+        self.state.set_on_close(handler);
     }
 
     fn set_on_tools_changed(&self, handler: Arc<dyn Fn() + Send + Sync>) {
@@ -1787,23 +1791,44 @@ impl RpcClient {
 }
 
 impl RpcState {
+    /// Stores the close handler; runs it at once when the connection has ended already.
+    fn set_on_close(&self, handler: CloseHandler) {
+        let mut slot = relock(&self.on_close);
+        if slot.ended {
+            drop(slot);
+            handler();
+        } else {
+            slot.handler = Some(handler);
+        }
+    }
+
+    /// The end of the connection, in the order of the SDK's `Protocol._onclose`
+    /// (`shared/protocol.js` 248 to 269): the close handler first, which records the lost
+    /// connection, then the calls that wait. `closed` is set between the two, so that a call
+    /// that registers meanwhile either sees it or is failed here with the others.
+    fn end(&self) {
+        let handler = {
+            let mut slot = relock(&self.on_close);
+            slot.ended = true;
+            slot.handler.take()
+        };
+        if let Some(handler) = handler {
+            handler();
+        }
+        self.closed.store(true, Ordering::SeqCst);
+        let pending: Vec<Sender<RpcReply>> =
+            relock(&self.pending).drain().map(|(_, tx)| tx).collect();
+        for tx in pending {
+            let _ = tx.send(RpcReply::Closed);
+        }
+    }
+
     /// One event of the transport, on its reader thread.
     fn handle(&self, event: TransportEvent) {
         match event {
             TransportEvent::Message(message) => self.handle_message(&message),
             TransportEvent::Error(_) => {}
-            TransportEvent::Closed => {
-                self.closed.store(true, Ordering::SeqCst);
-                let pending: Vec<Sender<RpcReply>> =
-                    relock(&self.pending).drain().map(|(_, tx)| tx).collect();
-                for tx in pending {
-                    let _ = tx.send(RpcReply::Closed);
-                }
-                let handler = relock(&self.on_close).take();
-                if let Some(handler) = handler {
-                    handler();
-                }
-            }
+            TransportEvent::Closed => self.end(),
         }
     }
 
@@ -2431,6 +2456,126 @@ note stdin-end
         );
         assert_eq!(alive_in_groups(&groups), 0);
         assert_eq!(adapter.status().expect("s").len(), 0);
+    }
+
+    /// The SDK's `Protocol._onclose` (`shared/protocol.js` 248 to 269) runs `onclose`, where the
+    /// original's adapter sets the status (`index.ts` 1621 to 1631), and only then fails the
+    /// calls that wait. The close handler stands at a gate here: while it does, no waiting call
+    /// may have its answer.
+    #[test]
+    fn a_lost_connection_is_recorded_before_a_waiting_call_fails() {
+        const ROUNDS: usize = 200;
+        let limit = Duration::from_secs(20);
+        let never = CancelToken::new();
+        let mut answered_early = 0;
+        for round in 0..ROUNDS {
+            let state = Arc::new(RpcState::default());
+            let (tx, rx) = mailbox::<RpcReply>();
+            relock(&state.pending).insert(1, tx);
+            let (entered, handler_entered) = std::sync::mpsc::channel();
+            let (open_gate, gate) = std::sync::mpsc::channel::<()>();
+            state.set_on_close(Box::new(move || {
+                let _ = entered.send(());
+                let _ = gate.recv_timeout(limit);
+            }));
+            let reader = {
+                let state = state.clone();
+                std::thread::spawn(move || state.handle(TransportEvent::Closed))
+            };
+            handler_entered.recv_timeout(limit).expect("the handler");
+            let early = rx.try_recv();
+            answered_early += usize::from(early.is_some());
+            // A call that starts while the handler runs is failed as well.
+            let (late_tx, late) = mailbox::<RpcReply>();
+            relock(&state.pending).insert(2, late_tx);
+            open_gate.send(()).expect("the gate");
+            reader.join().expect("the reader thread");
+            if early.is_none() {
+                let answer = rx.recv_timeout(limit, &never).expect("no cancel");
+                assert!(matches!(answer, Some(RpcReply::Closed)), "round {round}");
+                let answer = late.recv_timeout(limit, &never).expect("no cancel");
+                assert!(matches!(answer, Some(RpcReply::Closed)), "round {round}");
+            }
+        }
+        assert_eq!(
+            answered_early, 0,
+            "calls answered before the status was set, of {ROUNDS}"
+        );
+    }
+
+    /// A close handler that arrives while the connection closes runs exactly once, whichever
+    /// comes first.
+    #[test]
+    fn a_close_handler_set_during_the_close_runs_once() {
+        for round in 0..200 {
+            let state = Arc::new(RpcState::default());
+            let start = Arc::new(std::sync::Barrier::new(2));
+            let runs = Arc::new(AtomicI64::new(0));
+            let reader = {
+                let (state, start) = (state.clone(), start.clone());
+                std::thread::spawn(move || {
+                    start.wait();
+                    state.handle(TransportEvent::Closed);
+                })
+            };
+            start.wait();
+            let counted = runs.clone();
+            state.set_on_close(Box::new(move || {
+                counted.fetch_add(1, Ordering::SeqCst);
+            }));
+            reader.join().expect("the reader thread");
+            assert_eq!(runs.load(Ordering::SeqCst), 1, "round {round}");
+        }
+    }
+
+    /// A server that dies with no call waiting ends as disconnected all the same.
+    #[test]
+    fn a_server_that_closes_without_a_waiting_call_is_disconnected() {
+        let dir = scratch("quiet-close");
+        let env: EnvRecord = std::env::vars()
+            .filter(|(key, _)| key == "PATH")
+            .chain([("HOME".to_string(), dir.display().to_string())])
+            .collect();
+        let adapter = create_mcp_adapter(CreateMcpAdapterOptions {
+            client_name: "polybius".to_string(),
+            client_version: "9.9.9".to_string(),
+            env,
+            working_directory: Some(dir.display().to_string()),
+        });
+        adapter
+            .connect_configured_servers(
+                &[("quiet".to_string(), stdio(&dir, &["small"], json!({})))],
+                &McpConnectOptions::default(),
+                &CancelToken::new(),
+            )
+            .expect("a snapshot");
+        let status = || {
+            let statuses = adapter.status().expect("statuses");
+            statuses.get("quiet").cloned().expect("a status")
+        };
+        assert_eq!(status().status, McpServerStatusKind::Connected);
+        let server = spawned(&dir.join("server.log"))[0];
+        let killed = std::process::Command::new("kill")
+            .args(["-9", &server.to_string()])
+            .status()
+            .expect("kill runs");
+        assert!(killed.success());
+        let started = Instant::now();
+        while status().status == McpServerStatusKind::Connected
+            && started.elapsed() < Duration::from_secs(20)
+        {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let after = status();
+        assert_eq!(
+            (after.status, after.error.as_deref(), after.failure_kind),
+            (
+                McpServerStatusKind::Disconnected,
+                Some("MCP server connection closed unexpectedly"),
+                Some(McpServerFailureKind::UnexpectedDisconnect)
+            )
+        );
+        adapter.close().expect("closed");
     }
 
     /// Pinned by lanes/t2/mcp_stderr_probe.ts (the original's function cut out of its source).

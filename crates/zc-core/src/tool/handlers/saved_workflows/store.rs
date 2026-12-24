@@ -7,7 +7,6 @@
 //! Differences:
 //! - `os.homedir()` is `HOME` (else `/`), as elsewhere in the port; `homeDir` is still the test
 //!   injection.
-//! - `path.join` is `Path::join` of the two parts (no `..` collapsing).
 //! - The `Error.message` of a Node file system error is rebuilt from the I/O error kind with
 //!   Node's text for the codes the store meets (`ENOENT`, `ENOTDIR`, `EACCES`, `EISDIR`,
 //!   `EEXIST`, `EXDEV`); any other error is its Rust text.
@@ -51,9 +50,33 @@ fn home_dir() -> String {
         .unwrap_or_else(|| "/".to_string())
 }
 
-/// `path.join(a, b)`.
+/// `path.join(dir, name)` for POSIX paths: an empty part is skipped, `.` and `..` are folded, a
+/// trailing separator stays, `.` when nothing is left.
 fn join(dir: &str, name: &str) -> String {
-    Path::new(dir).join(name).to_string_lossy().into_owned()
+    let joined = match (dir, name) {
+        ("", only) | (only, "") => only.to_string(),
+        _ => format!("{dir}/{name}"),
+    };
+    let absolute = joined.starts_with('/');
+    let mut kept: Vec<&str> = Vec::new();
+    for segment in joined.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." if kept.last().is_some_and(|last| *last != "..") => {
+                kept.pop();
+            }
+            ".." if absolute => {}
+            other => kept.push(other),
+        }
+    }
+    let folded = kept.join("/");
+    let trailing = if joined.ends_with('/') { "/" } else { "" };
+    match (absolute, folded.is_empty()) {
+        (true, true) => "/".to_string(),
+        (true, false) => format!("/{folded}{trailing}"),
+        (false, true) => format!(".{trailing}"),
+        (false, false) => format!("{folded}{trailing}"),
+    }
 }
 
 /// `savedWorkflowRoots(cwd, options)`: the lookup roots in priority order `[project, global]`.
@@ -619,6 +642,27 @@ mod tests {
     use super::*;
 
     const SERIALIZED: &str = "/* zcode-workflow\ndescription: Review a PR\nwhenToUse: on review\nargs:\n  pr:\n    type: string\n    required: true\n  n:\n    type: number\n    default: 3\n*/\nawait agent(\"x\");\n";
+
+    /// Node's answers for `join` of two parts (lanes/t23/path_join_probe.out).
+    #[test]
+    fn join_answers_as_node_does() {
+        let (mut rows, mut wrong) = (0, Vec::new());
+        for line in include_str!("../../../../../../lanes/t23/path_join_probe.out").lines() {
+            let row: Value = serde_json::from_str(line).expect("a row");
+            let args = row["args"].as_array().expect("args");
+            if row["fn"] != "join" || args.len() != 2 {
+                continue;
+            }
+            rows += 1;
+            let part = |index: usize| args[index].as_str().expect("a text");
+            let answer = join(part(0), part(1));
+            if row["out"] != answer.as_str() {
+                wrong.push(format!("{line} port {answer}"));
+            }
+        }
+        assert_eq!(rows, 1225);
+        assert!(wrong.is_empty(), "{} wrong: {}", wrong.len(), wrong[0]);
+    }
 
     fn meta() -> SavedWorkflowMeta {
         serde_json::from_value(json!({ "description": "Review a PR", "whenToUse": "on review", "args": { "pr": { "type": "string", "required": true }, "n": { "type": "number", "default": 3 } } })).expect("meta")

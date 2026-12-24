@@ -3077,38 +3077,73 @@ fn the_memory_stores_the_same_trace_on_both_paths() {
         assert_eq!(end, &TurnEnd::Complete, "path {path}");
         assert_eq!(*requests, 2, "path {path}");
     }
-    // The session files group the turns by file name, not by the order they were stored (turns
-    // of one millisecond come out in name order), so the stored turns are compared as a sorted
-    // list of `(role, text)`.
-    let turns = |rows: &Vec<String>| -> Vec<(String, String)> {
-        let mut turns: Vec<(String, String)> = Vec::new();
-        for row in rows {
-            let fields: Vec<&str> = row.split(" | ").collect();
-            if fields.len() == 3 && fields[2].starts_with("session") {
-                turns.push((fields[1].to_string(), String::new()));
-            } else if let Some((_, text)) = turns.last_mut() {
-                if !text.is_empty() {
-                    text.push('\n');
-                }
-                text.push_str(row);
-            }
-        }
-        for (_, text) in &mut turns {
-            *text = text.trim_end().to_string();
-        }
-        turns.sort();
-        turns
-    };
-    let (a, b) = (turns(&results[0].2), turns(&results[1].2));
+    let (a, b) = (stored_turns(&results[0].2), stored_turns(&results[1].2));
     eprintln!("turns A {a:?}");
     eprintln!("turns B {b:?}");
     let roles: Vec<&str> = a.iter().map(|(role, _)| role.as_str()).collect();
     assert_eq!(
         roles,
-        ["assistant", "thinking", "tool_result", "tool_use", "user"],
+        [
+            SUMMARY,
+            "assistant",
+            "thinking",
+            "tool_result",
+            "tool_use",
+            "user"
+        ],
         "path A's trace (sorted)"
     );
     assert_eq!(a, b, "the stored turns (roles and texts)");
+}
+
+/// The role under which [`stored_turns`] lists the summary of a session.
+const SUMMARY: &str = "(summary)";
+
+/// The stored turns of [`memory_rows`] as a sorted list of `(role, text)`, and the summary of the
+/// session as an entry of its own. The session files group the turns by file name, not by the
+/// order they were stored (turns of one millisecond come out in name order), so the order of the
+/// rows says nothing, and the summary follows whichever turn happens to be listed last.
+fn stored_turns(rows: &[String]) -> Vec<(String, String)> {
+    let mut turns: Vec<(String, String)> = Vec::new();
+    for row in rows {
+        let fields: Vec<&str> = row.split(" | ").collect();
+        if fields.len() == 3 && fields[2].starts_with("session") {
+            turns.push((fields[1].to_string(), String::new()));
+        } else if row.starts_with("# polybius session") {
+            turns.push((SUMMARY.to_string(), row.clone()));
+        } else if let Some((_, text)) = turns.last_mut() {
+            if !text.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(row);
+        }
+    }
+    for (_, text) in &mut turns {
+        *text = text.trim_end().to_string();
+    }
+    turns.sort();
+    turns
+}
+
+/// The summary of a session follows whichever turn the files list last, so it must be an entry
+/// of its own: the same turns give the same list in every order of the files. (The verification
+/// of commit 126ca8b failed on this: one path listed the tool call last, the other its result.)
+#[test]
+fn the_session_summary_is_no_part_of_a_turn() {
+    let rows =
+        |lines: &[&str]| -> Vec<String> { lines.iter().map(|line| (*line).to_string()).collect() };
+    let call = rows(&["T | tool_use | session <sid>", "Read"]);
+    let result = rows(&["T | tool_result | session <sid>", "1\thello", "2\t"]);
+    let summary = rows(&[
+        "# polybius session <sid>",
+        "",
+        "- turns: 2",
+        "- working directory: <project>",
+    ]);
+    let one = [call.clone(), result.clone(), summary.clone()].concat();
+    let other = [result, call, summary].concat();
+    assert_eq!(stored_turns(&one), stored_turns(&other));
+    assert_eq!(stored_turns(&one).len(), 3, "two turns and the summary");
 }
 
 /// Run 5 item 8a: "Always allow in this project" on a Bash call grants the whole tool until

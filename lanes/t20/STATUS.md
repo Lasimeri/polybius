@@ -27,8 +27,8 @@ Statement gates (R-T10-12): none.
 - git_snapshot_probe.ts: 8 cases (not a repo, empty repo, clean 7 commits, dirty, origin/master, origin HEAD -> trunk on branch feature/x, status over 2000 chars, missing cwd). Fixed identity and dates make hashes equal.
 - mailbox_probe.ts: 10 calls, tree printed after each.
 - serialize_probe.ts: 10 redact, 11 error, 4 entry (+console line), 3 strip.
-- retention_probe.ts: needs `TZ=America/Chicago`; 5 cleanups + missing dir. deletedFiles printed sorted (readdir order).
-- logging_probe.ts: needs `TZ=America/Chicago`; Date fixed by a subclass; 4 file lines, 4 console lines, logDir.
+- retention_probe.ts: needs `TZ=Europe/Berlin` (a fixture zone since lane t18 run 20; the instant of "3.9 days, local date" moved with it, so that the local date still differs from the UTC date); 5 cleanups + missing dir. deletedFiles printed sorted (readdir order).
+- logging_probe.ts: needs `TZ=Europe/Berlin`; Date fixed by a subclass; 4 file lines, 4 console lines, logDir.
 - commands_probe.ts: tree with symlinks, BOM, uppercase .MD, namespaces, disabled path; diagnostics sorted.
 - workflow_probe.ts: 45 rows (stores and definitions).
 - Probes that import modules with `@zcode/*` dependencies import from `ref/ZCodium-build` (identical to Source_Examples: `diff -rq` of adapters/src is empty), where the workspace packages are linked.

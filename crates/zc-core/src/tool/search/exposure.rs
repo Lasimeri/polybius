@@ -11,11 +11,8 @@
 //! - `ToolExposureInput.registry` (`Pick<ToolRegistry, "get">`) is `Option<&dyn ToolRegistry>`.
 //! - The returned `loadedToolCallIds` and the context's `discovered` are `HashSet`s, as
 //!   `project_tool_references` and the contracts' `ToolSearchExecutionContext` hold them.
-//! - `summarizeToolNames` sorts groups with `localeCompare`; [`locale_compare`] reproduces the
-//!   root collation for the names tools have (punctuation before digits before letters, letters
-//!   compared without case first, lowercase before uppercase on a tie); it is not a full ICU
-//!   collation. Name lists are sorted with `Array.prototype.sort`, which for these ASCII names
-//!   is byte order (`sort` of `String`).
+//! - Name lists are sorted with `Array.prototype.sort`, which for these ASCII names is byte order
+//!   (`sort` of `String`).
 //! - The private `resolveToolSearchCatalog` and the mode resolution take the two model facts
 //!   they read ([`ToolSearchModelFacts`]) so that they are testable without a model.
 
@@ -30,6 +27,7 @@ use zc_contracts::tools::tool_search::{
     ResolvedToolSearchMode, TOOL_SEARCH_NAME, ToolSearchCandidate, ToolSearchCandidateMcp,
     ToolSearchCapability, ToolSearchExecutionContext, ToolSearchMode,
 };
+use zc_libs::locale_compare::CompareOptions;
 
 use crate::agent::message_history::{
     RuntimeAttachmentEntry, RuntimeAttachmentEntryKind, RuntimeMessageEntry,
@@ -594,66 +592,57 @@ fn summarize_tool_names(names: &[String]) -> String {
         .join(", ")
 }
 
-/// The ASCII punctuation and symbols in the order `localeCompare` (en-US, ICU) sorts them,
-/// printed by `lanes/t8/step18_probe.ts` (no two of them tie).
-const ASCII_PUNCTUATION_ORDER: &[u8; 32] = b"_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
-
-/// `ASCII_PUNCTUATION_ORDER` inverted at compile time: a byte's rank, or `u8::MAX`.
-const ASCII_PUNCTUATION_RANK: [u8; 128] = {
-    let mut rank = [u8::MAX; 128];
-    let mut index = 0;
-    while index < ASCII_PUNCTUATION_ORDER.len() {
-        rank[ASCII_PUNCTUATION_ORDER[index] as usize] = index as u8;
-        index += 1;
-    }
-    rank
-};
-
-/// The primary weight of a character in the root collation, for tool names: ASCII
-/// punctuation and symbols first (in the pinned ICU order), then any other non-alphanumeric
-/// character (by code point; not pinned), then digits, then letters without case.
-fn primary_weight(character: char) -> (u8, u32) {
-    let code = character as u32;
-    if character.is_ascii_digit() {
-        (2, code)
-    } else if character.is_alphabetic() {
-        (
-            3,
-            character.to_lowercase().next().unwrap_or(character) as u32,
-        )
-    } else {
-        match ASCII_PUNCTUATION_RANK.get(code as usize) {
-            Some(&rank) if rank != u8::MAX => (0, u32::from(rank)),
-            _ => (1, code),
-        }
-    }
+/// `a.localeCompare(b)`: the shared comparer without options. zc-bootstrap's
+/// `zcode_protocol::subagent_session_query` calls it too.
+pub fn locale_compare(a: &str, b: &str) -> Ordering {
+    zc_libs::locale_compare::locale_compare(a, b, CompareOptions::default())
 }
 
-/// `a.localeCompare(b)` for tool names (see the module notes). Pinned (test
-/// `locale_compare_matches_the_original`, probe `lanes/t8/step18_probe.ts`, en-US) on the 32
-/// ASCII punctuation and symbol characters and on these names: `mcp__b`, `Read`, `read`,
-/// `_x`, `a1`, `a_b`, `aB`, `ab`, `Ab`, `9z`, `-x`, `mcp__A__x`, `Bash`, `bash2`, `glob`,
-/// `a-b`, `a.b`, `a`, `A`, `Glob`, `10`, `9`. Not pinned: white space, control characters and
-/// non-ASCII text (no collation library is allowed), for which it is not a full ICU collation.
-pub fn locale_compare(a: &str, b: &str) -> Ordering {
-    let primary = a
-        .chars()
-        .map(primary_weight)
-        .cmp(b.chars().map(primary_weight));
-    if primary != Ordering::Equal {
-        return primary;
-    }
-    // Tertiary: lowercase before uppercase at the first difference of case.
-    for (x, y) in a.chars().zip(b.chars()) {
-        if x != y {
-            return match (x.is_lowercase(), y.is_lowercase()) {
-                (true, false) => Ordering::Less,
-                (false, true) => Ordering::Greater,
-                _ => x.cmp(&y),
-            };
+/// The pairs of texts of lanes/t23/locale_compare_probe.out, each with the sign that real node's
+/// `left.localeCompare(right)` gives: the judge of every place of this crate that orders names.
+#[cfg(test)]
+pub(crate) mod node_rows {
+    use std::cmp::Ordering;
+
+    use serde_json::Value;
+
+    /// Asks `compare` about each pair whose texts `reach` both lets through, in both directions.
+    /// Fails with the number of pairs it answers otherwise than node and the first five of them;
+    /// gives the number of pairs asked.
+    pub(crate) fn judge(
+        reach: impl Fn(&str) -> bool,
+        compare: impl Fn(&str, &str) -> Ordering,
+    ) -> usize {
+        let mut asked = 0;
+        let mut wrong = Vec::new();
+        let record = include_str!("../../../../../lanes/t23/locale_compare_probe.out");
+        for (number, line) in record.lines().enumerate() {
+            let row: Value = serde_json::from_str(line).expect("a row of the record");
+            if row["kind"] != "pair" {
+                continue;
+            }
+            let text = |key: &str| row[key].as_str().expect("a text");
+            let (left, right) = (text("left"), text("right"));
+            if !reach(left) || !reach(right) {
+                continue;
+            }
+            asked += 1;
+            // The fourth sign is that of the call without options.
+            let node = row["signs"][3].as_i64().expect("a sign").cmp(&0);
+            let (there, back) = (compare(left, right), compare(right, left));
+            if there != node || back != node.reverse() {
+                let set = &row["set"];
+                wrong.push(format!("line {} {set}: {there:?}, {back:?}", number + 1));
+            }
         }
+        let first = &wrong[..wrong.len().min(5)];
+        assert!(
+            wrong.is_empty(),
+            "{} of {asked} pairs differ from node: {first:?}",
+            wrong.len()
+        );
+        asked
     }
-    a.len().cmp(&b.len())
 }
 
 #[cfg(test)]
@@ -1046,6 +1035,13 @@ mod tests {
                 "source": "tool_search_announcement",
             },
         })
+    }
+
+    /// The command center hands in the names of configured servers and the ids of plugins, which
+    /// can hold every character.
+    #[test]
+    fn names_stand_in_the_order_of_node() {
+        assert_eq!(node_rows::judge(|_| true, locale_compare), 2103);
     }
 
     // Pinned by `lanes/t8/step18_probe.ts` (lines `sorted` and `punct`).

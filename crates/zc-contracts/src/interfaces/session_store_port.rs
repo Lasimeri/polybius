@@ -13,6 +13,8 @@
 //! - `TimelinePartDraft` (`Omit<Part, "id" | "messageID" | "sessionID" | "type">`) is a separate
 //!   enum of draft structs; a timeline part is a draft plus the four head fields.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use zc_json::Maybe;
@@ -3311,6 +3313,12 @@ pub trait SessionStorePort: Send + Sync {
     fn implements(&self, method: SessionStoreOptionalMethod) -> bool {
         let _ = method;
         false
+    }
+
+    /// The store as a store of local settings, or none. The original asks the object at run time
+    /// whether it has the methods of a `LocalSettingStorePort`.
+    fn local_setting_store(self: Arc<Self>) -> Option<Arc<dyn LocalSettingStorePort>> {
+        None
     }
 
     /// Creates a session.

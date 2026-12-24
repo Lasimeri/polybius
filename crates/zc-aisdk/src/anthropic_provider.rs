@@ -204,10 +204,6 @@ mod tests {
                     "anthropic-version".to_string(),
                     Some("2023-06-01".to_string())
                 ),
-                (
-                    "user-agent".to_string(),
-                    Some("ai-sdk/anthropic/3.0.81".to_string())
-                ),
                 ("x-a".to_string(), Some("1".to_string())),
                 ("x-api-key".to_string(), Some("k".to_string())),
             ]

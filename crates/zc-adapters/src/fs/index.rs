@@ -19,7 +19,7 @@
 //! or cannot be started. The worker test seams (`setRipgrepWorkerFactoryForTests`,
 //! `setRipgrepTimeoutMsForTests`) are not carried. The storage fault injection hook of the
 //! TypeScript is a test seam of the storage lane and is not carried.
-//! `localeCompare` of the listing is the ICU root order approximation used elsewhere in the port.
+//! `localeCompare` is `zc_libs::locale_compare`; its header says for which names it is proven.
 
 use std::cmp::Ordering;
 use std::fs::{self, OpenOptions};
@@ -41,6 +41,7 @@ use zc_contracts::interfaces::file_system_port::{
     FileSystemStatResult, FileSystemTextEncoding, FileSystemWriteTextRequest,
     FileSystemWriteTextResult, create_file_system_error,
 };
+use zc_libs::locale_compare::{CompareOptions, locale_compare};
 use zc_rt::CancelToken;
 
 use crate::fs::text_metadata::{
@@ -363,7 +364,10 @@ impl FileSystemPort for NodeFileSystemAdapter {
             });
         }
         throw_if_aborted(cancel, &path)?;
-        entries.sort_by(|left, right| locale_compare(&left.name, &right.name));
+        // Node lists a directory sorted by the bytes of the names; names that compare equal keep
+        // that order.
+        entries.sort_by(|left, right| left.name.cmp(&right.name));
+        entries.sort_by(|left, right| compare_names(&left.name, &right.name));
         Ok(FileSystemListDirectoryResult {
             duration_ms: started.elapsed().as_millis() as i64,
             num_entries: entries.len() as i64,
@@ -592,26 +596,9 @@ fn throw_if_aborted(cancel: &CancelToken, path: &str) -> Result<(), FileSystemPo
     Ok(())
 }
 
-fn locale_compare(left: &str, right: &str) -> Ordering {
-    let rank = |c: char| -> (u8, char) {
-        if c.is_ascii_digit() {
-            (1, c)
-        } else if c.is_ascii_alphabetic() {
-            (2, c.to_ascii_lowercase())
-        } else if c.is_ascii() {
-            (0, c)
-        } else {
-            (3, c)
-        }
-    };
-    left.chars()
-        .map(rank)
-        .cmp(right.chars().map(rank))
-        .then_with(|| {
-            left.chars()
-                .map(|c| c.is_ascii_uppercase())
-                .cmp(right.chars().map(|c| c.is_ascii_uppercase()))
-        })
+/// `left.localeCompare(right)`.
+fn compare_names(left: &str, right: &str) -> Ordering {
+    locale_compare(left, right, CompareOptions::default())
 }
 
 /// `searchFiles` and `searchText` with their helpers (the second half of `index.ts`).
@@ -681,7 +668,7 @@ mod search {
                 .1
                 .partial_cmp(&left.1)
                 .unwrap_or(Ordering::Equal)
-                .then_with(|| locale_compare(&left.0, &right.0))
+                .then_with(|| compare_names(&left.0, &right.0))
         });
     }
 
@@ -749,7 +736,7 @@ mod search {
     }
 
     /// Visits the regular files under `current`, skipping version-control directories, in
-    /// directory order (`readdir` order); symbolic links are not followed. Errors are reported
+    /// the order of node's `readdir` (the bytes of the names); links are not followed. Errors go
     /// against `root`, as the original maps them with the request path.
     fn walk_files(
         root: &str,
@@ -758,10 +745,12 @@ mod search {
         visitor: &mut dyn FnMut(&str, &fs::Metadata),
     ) -> Result<(), FileSystemPortError> {
         throw_if_aborted(cancel, root)?;
-        let entries = fs::read_dir(current).map_err(|error| to_file_system_error(&error, root))?;
+        let entries: std::io::Result<Vec<fs::DirEntry>> =
+            fs::read_dir(current).and_then(Iterator::collect);
+        let mut entries = entries.map_err(|error| to_file_system_error(&error, root))?;
+        entries.sort_by_key(fs::DirEntry::file_name);
         for entry in entries {
             throw_if_aborted(cancel, root)?;
-            let entry = entry.map_err(|error| to_file_system_error(&error, root))?;
             let name = entry.file_name().to_string_lossy().into_owned();
             let child = Path::new(current)
                 .join(&name)
@@ -1672,7 +1661,7 @@ mod search {
                 candidates.push((file_path.to_string(), mtime_of(info)));
             }
         })?;
-        candidates.sort_by(|left, right| locale_compare(&left.0, &right.0));
+        candidates.sort_by(|left, right| compare_names(&left.0, &right.0));
         Ok(candidates)
     }
 
@@ -1984,6 +1973,65 @@ mod tests {
             hash_buffer(b"abc"),
             "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
-        assert_eq!(locale_compare("b.txt", "A.txt"), Ordering::Greater);
+    }
+
+    /// The rows of the sites `list` and `search` (every file with one time of change) in
+    /// lanes/t23/locale_compare_probe.out: the original under node.
+    #[test]
+    fn the_order_of_names_equals_the_original() {
+        let base = std::env::current_exe()
+            .expect("the test executable path")
+            .with_file_name(format!("fs-order-{}", std::process::id()));
+        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        let adapter = NodeFileSystemAdapter::default();
+        let (options, cancel) = (FileSystemOperationOptions::default(), CancelToken::new());
+        let mut rows = 0;
+        let mut wrong = Vec::new();
+        for line in include_str!("../../../../lanes/t23/locale_compare_probe.out").lines() {
+            let row: serde_json::Value = serde_json::from_str(line).expect("a row");
+            let site = row["site"].as_str().unwrap_or("");
+            if site != "list" && site != "search" {
+                continue;
+            }
+            rows += 1;
+            let root = base.join(row["case"].as_str().expect("a case"));
+            fs::create_dir_all(&root).expect("mkdir");
+            for name in row["names"].as_array().expect("names") {
+                let file = fs::File::create(root.join(name.as_str().expect("a name")));
+                file.expect("create").set_modified(time).expect("the time");
+            }
+            let path = root.to_string_lossy().into_owned();
+            let answer: Vec<String> = if site == "list" {
+                let request = FileSystemListDirectoryRequest { path, trace: None };
+                let listed = adapter.list_directory(&request, &options, &cancel);
+                let entries = listed.expect("a listing").entries;
+                entries.into_iter().map(|entry| entry.name).collect()
+            } else {
+                let cut = path.len() + 1;
+                let request = FileSystemSearchFilesRequest {
+                    path,
+                    pattern: "**".to_string(),
+                    max_results: None,
+                    offset: None,
+                    trace: None,
+                };
+                let found = adapter.search_files(&request, &options, &cancel);
+                let files = found.expect("the files").files;
+                files.iter().map(|file| file[cut..].to_string()).collect()
+            };
+            let expected = row["out"].as_array().expect("out");
+            assert_eq!(answer.len(), expected.len());
+            if let Some(at) = (0..answer.len()).find(|at| expected[*at] != answer[*at]) {
+                let (case, want) = (&row["case"], &expected[at]);
+                wrong.push(format!(
+                    "{site} {case} at {at}: {want}, not {:?}",
+                    answer[at]
+                ));
+            }
+        }
+        assert_eq!(rows, 10);
+        fs::remove_dir_all(&base).expect("remove the scratch directory");
+        let first = &wrong[..wrong.len().min(5)];
+        assert!(wrong.is_empty(), "{} rows differ: {first:?}", wrong.len());
     }
 }

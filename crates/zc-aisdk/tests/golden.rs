@@ -8,8 +8,8 @@
 //! `max_completion_tokens`, after `stream_options`); they belong to the option-map lane and are
 //! removed from the expectation (the test checks that they are exactly those trailing keys).
 //! The headers of the golden file passed ZCodium's own header and security wrappers too; the test
-//! checks the three this crate produces: `authorization`, `content-type` and the composed
-//! `user-agent` (`ZCode/0.17.0 ai-sdk/provider-utils/4.0.39 runtime/node.js/26`).
+//! checks the three this crate sees: `authorization`, `content-type` and `user-agent`, of which
+//! only the caller's part is sent (the deviation in `src/http.rs`).
 
 use std::sync::Arc;
 
@@ -179,9 +179,10 @@ fn the_golden_request_body_is_reproduced_byte_for_byte() {
     for name in ["authorization", "content-type"] {
         assert_eq!(sent.header(name), headers[name].as_str(), "{name}");
     }
+    // The recorded agent is the caller's plus the SDK's own parts, which are not sent.
+    assert_eq!(sent.header("user-agent"), Some("ZCode/0.17.0"));
     assert_eq!(
-        sent.header("user-agent"),
+        headers["user-agent"].as_str(),
         Some("ZCode/0.17.0 ai-sdk/provider-utils/4.0.39 runtime/node.js/26")
     );
-    assert_eq!(sent.header("user-agent"), headers["user-agent"].as_str());
 }

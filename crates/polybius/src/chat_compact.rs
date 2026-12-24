@@ -2236,7 +2236,8 @@ mod tests {
 
     /// R-T3-CFG-1: the summary request at the screen's own endpoint (no declared headers, no
     /// option maps) is the one sent before the configured model's headers and maps existed.
-    /// URL, headers and both bodies were printed by this test on the code before the change.
+    /// URL, headers and both bodies were printed by this test on the code before the change; the
+    /// library's own user agent, which stood among the headers then, is not sent any more.
     #[test]
     fn the_screens_own_summary_request_is_unchanged() {
         let sampling = Sampling {
@@ -2250,15 +2251,10 @@ mod tests {
         let history = r#""messages":[{"role":"user","content":"Say hi"},{"role":"assistant","content":"Hi."},{"role":"user","content":"Summarize."}],"tools":[{"type":"function","function":{"name":"Read","description":"Reads a file.","parameters":{"type":"object","properties":{"file_path":{"type":"string"}},"required":["file_path"]}}}],"tool_choice":"auto""#;
         let head = r#"{"model":"m1","max_tokens":3000,"temperature":0.5,"top_p":0.95,"#;
         let expected = [
-            (
-                "ai-sdk/openai-compatible/2.0.60",
-                format!(
-                    r#"{head}{history},"stream":true,"stream_options":{{"include_usage":true}}}}"#
-                ),
-            ),
-            ("ai/6.0.193", format!("{head}{history}}}")),
+            format!(r#"{head}{history},"stream":true,"stream_options":{{"include_usage":true}}}}"#),
+            format!("{head}{history}}}"),
         ];
-        for (request, (agent, body)) in requests.iter().zip(expected) {
+        for (request, body) in requests.iter().zip(expected) {
             assert_eq!(request.url, "http://127.0.0.1:9/v1/chat/completions");
             assert_eq!(request.method, "POST");
             assert_eq!(
@@ -2266,7 +2262,6 @@ mod tests {
                 [
                     "authorization: Bearer k-own".to_string(),
                     "content-type: application/json".to_string(),
-                    format!("user-agent: {agent} ai-sdk/provider-utils/4.0.39 runtime/node.js/26"),
                 ]
             );
             assert_eq!(request.body.as_deref(), Some(body.as_str()));

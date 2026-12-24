@@ -110,6 +110,9 @@ pub fn cleanup_log_retention(options: &LogRetentionCleanupOptions) -> LogRetenti
         }
     };
 
+    // node's readdir gives the names sorted by their bytes.
+    let mut entries = entries;
+    entries.sort_by_key(|entry| entry.file_name());
     for entry in entries {
         if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
             continue;
@@ -347,6 +350,35 @@ mod tests {
             .join(format!("log-retention-{}-{name}", std::process::id()))
     }
 
+    /// The row of site `retention` of lanes/t23/listing_order_probe.out: the files are deleted in
+    /// the order of node's sorted listing. The probe's day is 2026-01-31.
+    #[test]
+    fn the_order_of_a_listing_equals_the_original() {
+        let row = include_str!("../../../../lanes/t23/listing_order_probe.out")
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).expect("a row"))
+            .find(|row| row["site"] == "retention")
+            .expect("the row");
+        let dir = scratch("order");
+        for file in row["files"].as_array().expect("files") {
+            let path = dir.join(file[0].as_str().expect("a path"));
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
+            std::fs::write(path, "").expect("write");
+        }
+        let result = cleanup_log_retention(&LogRetentionCleanupOptions {
+            log_dir: dir.join("log").display().to_string(),
+            logger: None,
+            now: Some(1_769_860_800_000),
+            retention_days: Some(3.0),
+            tz: Some(Tz::utc()),
+        });
+        let answer = serde_json::json!({
+            "deletedFiles": result.deleted_files, "scannedFiles": result.scanned_files,
+        });
+        assert_eq!(answer, row["out"]);
+        std::fs::remove_dir_all(&dir).expect("the scratch directory is removed");
+    }
+
     /// Records every call as `level message context-json`.
     #[derive(Default)]
     struct Recorder(Mutex<Vec<String>>);
@@ -404,7 +436,7 @@ mod tests {
     /// The probe's rows: one cleanup per case, every file name rebuilt first.
     #[test]
     fn cleanups_equal_the_original() {
-        let tz = Tz::named("America/Chicago").expect("the zone exists");
+        let tz = Tz::named("Europe/Berlin").expect("the zone exists");
         let cases: [(&str, i64, Option<f64>); 5] = [
             (
                 "default 7 days",
@@ -422,8 +454,9 @@ mod tests {
                 Some(0.5),
             ),
             (
+                // Already the next day in the fixture zone.
                 "3.9 days, local date",
-                zc_json::date::parse_iso("2026-03-11T03:00:00Z").unwrap(),
+                zc_json::date::parse_iso("2026-03-10T23:30:00Z").unwrap(),
                 Some(3.9),
             ),
             (

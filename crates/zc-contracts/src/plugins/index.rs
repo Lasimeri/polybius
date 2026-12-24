@@ -223,8 +223,12 @@ pub struct PluginHookDetail {
     pub source_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status_message: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timeout: Option<i64>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::events::session_events::js_number_opt"
+    )]
+    pub timeout: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_ms: Option<i64>,
     #[serde(rename = "type")]
@@ -607,5 +611,29 @@ mod tests {
         let option: PluginUserConfigOption =
             serde_json::from_value(json!({ "default": 3, "type": "number" })).expect("reads");
         assert_eq!(option.default, Some(PluginOptionValue::Number(3.into())));
+    }
+
+    #[test]
+    fn hook_details_keep_a_timeout_in_fractions_of_a_second() {
+        for (timeout, text) in [(1.5, "\"timeout\":1.5"), (30.0, "\"timeout\":30")] {
+            let detail = PluginHookDetail {
+                args: None,
+                async_: None,
+                command: "x".to_string(),
+                event: HookEventName::Stop,
+                matcher: None,
+                runnable: true,
+                shell: None,
+                source_path: "plugin.json".to_string(),
+                status_message: None,
+                timeout: Some(timeout),
+                timeout_ms: None,
+                type_: PluginHookDetailType::Command,
+            };
+            let written = serde_json::to_string(&detail).expect("writes");
+            assert!(written.contains(&format!("{text},")), "{written}");
+            let read: PluginHookDetail = serde_json::from_str(&written).expect("reads");
+            assert_eq!(read, detail);
+        }
     }
 }

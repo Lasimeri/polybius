@@ -2,26 +2,29 @@
 //! configuration of the model adapter and its source headers.
 //!
 //! Differences from the TypeScript:
-//! - The process facts the original reads itself are inputs of
-//!   [`RuntimeExecutionConfigOptions`]: `process.argv` (`argv`, used when `sourceTitle` is
-//!   absent), the platform facts (`platform`) and `Intl.DateTimeFormat().resolvedOptions()`
-//!   (`locale`, `time_zone`; absent prints `unknown`, as the original does for a value that is
-//!   not printable). `env` is required (the original defaults it to `process.env`).
-//! - `resolveRuntimeZCodeEndpointOrigin` can throw; the error is returned.
-//! - The header record is a `Vec` of name and value pairs in the original's key order.
+//! - DEVIATION, the identifying headers (the coordinator's ruling): this program does not present
+//!   itself as the original, names no address of the original's vendor and tells a provider
+//!   nothing about the machine. The chat screen's own client sends no such header, so
+//!   [`build_cli_zcode_source_headers`] gives none. The original sends these to every provider
+//!   (`lanes/t23/source_headers_probe.out`, 6 cases): `HTTP-Referer` (the vendor's address),
+//!   `User-Agent` (`ZCode/` and the version or `unknown`), `X-ZCode-App-Version` (only with a
+//!   version), `X-Title` (`Z Code@cli` or `Z Code@electron`), `X-Release-Channel`,
+//!   `X-Client-Language`, `X-Client-Timezone`, `X-ZCode-Agent` (`glm`), `X-Platform`,
+//!   `X-Os-Category`, `X-Os-Version`. An endpoint variable that is no URL, which makes the
+//!   original throw here, is not read.
+//! - The process facts the original reads itself stay inputs of
+//!   [`RuntimeExecutionConfigOptions`] (`argv`, `platform`, `locale`, `time_zone`), and so do
+//!   `app_version` and `source_title`; no header is made from them. `env` is required (the
+//!   original defaults it to `process.env`).
 
 use std::sync::Arc;
 
 use zc_adapters::model::model_execution::{AiSdkModelExecutionConfig, AiSdkNetworkConfig};
 use zc_contracts::interfaces::provider_endpoint_routing_port::ProviderEndpointRoutingPort;
-use zc_shared::env::ZCODE_APP_VERSION_ENV;
 use zc_shared::errors::SharedError;
 use zc_shared::runtime_env::EnvRecord;
-use zc_shared::zcode_endpoint::{resolve_runtime_zcode_endpoint_origin, resolve_runtime_zcode_env};
 
-use crate::runtime_platform_headers::{
-    RuntimePlatformFacts, create_runtime_platform_headers, normalize_printable_header_value,
-};
+use crate::runtime_platform_headers::RuntimePlatformFacts;
 
 /// `ModelProviderSourceTitle`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,74 +99,68 @@ fn normalize_ai_sdk_network_config(
     Some(normalized)
 }
 
-/// `buildCliZCodeSourceHeaders(env, options)`.
+/// `buildCliZCodeSourceHeaders(env, options)`: always empty in this program (see the deviation
+/// in the file comment).
 pub fn build_cli_zcode_source_headers(
-    env: &EnvRecord,
-    options: &RuntimeExecutionConfigOptions,
+    _env: &EnvRecord,
+    _options: &RuntimeExecutionConfigOptions,
 ) -> Result<Vec<(String, String)>, SharedError> {
-    let source_title = options
-        .source_title
-        .unwrap_or_else(|| detect_default_provider_source_title(&options.argv));
-    let app_version = resolve_app_version_for_headers(env, options);
-    let locale = normalize_printable_header_value(options.locale.as_deref());
-    let timezone = normalize_printable_header_value(options.time_zone.as_deref());
-    let mut headers = vec![
-        (
-            "HTTP-Referer".to_string(),
-            resolve_runtime_zcode_endpoint_origin(env, None)?,
-        ),
-        (
-            "User-Agent".to_string(),
-            format!("ZCode/{}", app_version.as_deref().unwrap_or("unknown")),
-        ),
-    ];
-    if let Some(app_version) = &app_version {
-        headers.push(("X-ZCode-App-Version".to_string(), app_version.clone()));
-    }
-    headers.push((
-        "X-Title".to_string(),
-        format!("Z Code@{}", source_title.as_str()),
-    ));
-    headers.push((
-        "X-Release-Channel".to_string(),
-        resolve_runtime_zcode_env(env).as_str().to_string(),
-    ));
-    headers.push((
-        "X-Client-Language".to_string(),
-        locale.unwrap_or_else(|| "unknown".to_string()),
-    ));
-    headers.push((
-        "X-Client-Timezone".to_string(),
-        timezone.unwrap_or_else(|| "unknown".to_string()),
-    ));
-    headers.push(("X-ZCode-Agent".to_string(), "glm".to_string()));
-    for (name, value) in create_runtime_platform_headers(&options.platform) {
-        match headers.iter_mut().find(|(existing, _)| *existing == name) {
-            Some(entry) => entry.1 = value,
-            None => headers.push((name, value)),
+    Ok(Vec::new())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    /// The original's names from `lanes/t23/source_headers_probe.out`. The list is exact, so the
+    /// deviation in the file comment is; none of these names leaves this program, whatever the
+    /// inputs say.
+    #[test]
+    fn none_of_the_originals_identifying_headers_is_sent() {
+        let mut names = BTreeSet::new();
+        for line in include_str!("../../../lanes/t23/source_headers_probe.out").lines() {
+            let row: serde_json::Value = serde_json::from_str(line).expect("a recorded case");
+            for header in row["headers"].as_array().expect("headers") {
+                names.insert(header[0].as_str().expect("a name").to_string());
+            }
         }
-    }
-    Ok(headers)
-}
-
-fn resolve_app_version_for_headers(
-    env: &EnvRecord,
-    options: &RuntimeExecutionConfigOptions,
-) -> Option<String> {
-    let value = env
-        .get(ZCODE_APP_VERSION_ENV)
-        .map(String::as_str)
-        .or(options.app_version.as_deref());
-    normalize_printable_header_value(value)
-}
-
-fn detect_default_provider_source_title(argv: &[String]) -> ModelProviderSourceTitle {
-    if argv
-        .iter()
-        .any(|arg| arg == "app-server" || arg == "agent-server")
-    {
-        ModelProviderSourceTitle::Electron
-    } else {
-        ModelProviderSourceTitle::Cli
+        assert_eq!(
+            names.iter().map(String::as_str).collect::<Vec<_>>(),
+            [
+                "HTTP-Referer",
+                "User-Agent",
+                "X-Client-Language",
+                "X-Client-Timezone",
+                "X-Os-Category",
+                "X-Os-Version",
+                "X-Platform",
+                "X-Release-Channel",
+                "X-Title",
+                "X-ZCode-Agent",
+                "X-ZCode-App-Version",
+            ]
+        );
+        for source_title in [
+            None,
+            Some(ModelProviderSourceTitle::Cli),
+            Some(ModelProviderSourceTitle::Electron),
+        ] {
+            let options = RuntimeExecutionConfigOptions {
+                app_version: Some("1.2.3".to_string()),
+                endpoint_routing_port: None,
+                network: None,
+                source_title,
+                argv: vec!["app-server".to_string()],
+                platform: RuntimePlatformFacts::current(),
+                locale: Some("en-US".to_string()),
+                time_zone: Some("UTC".to_string()),
+            };
+            let env = EnvRecord::from([("ZCODE_APP_VERSION".to_string(), "9.9.9".to_string())]);
+            let config =
+                create_runtime_ai_sdk_model_execution_config(&env, &options).expect("config");
+            assert_eq!(config.default_headers, Some(Vec::new()));
+        }
     }
 }

@@ -1,0 +1,41 @@
+{"case":"descriptors","bun":"1.4.2","non_blocking_as_handed":{"stdin":false,"stdout":false,"requests":false,"answers":false},"non_blocking_with_event_loop_on_stdin_and_stdout":{"stdin":false,"stdout":true,"requests":false,"answers":false}}
+{"case":"descriptors","bun":"1.4.2","pipe_made_by_bun_spawn":{"parent_end":{"non_blocking":true,"read_with_nothing_there":{"error":{"name":"Error","code":"EAGAIN","message":"EAGAIN: resource temporarily unavailable, read"}}},"child_end_non_blocking":false}}
+{"case":"descriptors","bun":"1.4.2","end":{"child":{"status":0,"signal":null},"peer":{"status":0,"signal":null},"hung":false,"stderr":""}}
+{"case":"timers","bun":"1.4.2","blocked_ms":101,"ran_before_the_return":0,"ran_in_the_first_turn_after":[],"order":["returned","timeout","interval","interval","interval","interval"]}
+{"case":"timers","bun":"1.4.2","end":{"child":{"status":0,"signal":null},"peer":{"status":0,"signal":null},"hung":false,"stderr":""}}
+{"case":"promises","bun":"1.4.2","order":["returned","settled promise","microtask","next tick","immediate","promise of a line that came during the block"]}
+{"case":"promises","bun":"1.4.2","end":{"child":{"status":0,"signal":null},"peer":{"status":0,"signal":null},"hung":false,"stderr":""}}
+{"case":"abort_unanswered","bun":"1.4.2","blocked_ms":222,"order":["returned, not aborted","abort heard"]}
+{"case":"abort_unanswered","bun":"1.4.2","end":{"child":{"status":0,"signal":null},"peer":{"status":0,"signal":null},"hung":false,"stderr":""}}
+{"case":"abort_answered","bun":"1.4.2","blocked_ms":21,"order":["returned, not aborted","abort heard"]}
+{"case":"abort_answered","bun":"1.4.2","end":{"child":{"status":0,"signal":null},"peer":{"status":0,"signal":null},"hung":false,"stderr":""}}
+{"case":"mixed","bun":"1.4.2","calls_without_a_turn_between":{"calls":300,"right":300,"lines_handled_when_the_last_call_returned":0,"lines_handled_50_ms_later":300}}
+{"case":"mixed","bun":"1.4.2","calls_with_a_turn_between":{"calls":300,"right":300,"lines_handled_when_the_last_call_returned_more_than_100":true,"lines_handled_50_ms_later":300}}
+{"case":"mixed","bun":"1.4.2","end":{"child":{"status":0,"signal":null},"peer":{"status":0,"signal":null},"hung":false,"stderr":""}}
+{"case":"stdout_before_block","bun":"1.4.2","writer":"fs.writeSync(1)","bytes":100,"threw":null,"all_seen_while_the_child_was_blocked":true,"some_missing":false}
+{"case":"stdout_before_block","bun":"1.4.2","writer":"fs.writeSync(1)","bytes":400000,"threw":null,"all_seen_while_the_child_was_blocked":true,"some_missing":false}
+{"case":"stdout_before_block","bun":"1.4.2","writer":"process.stdout.write","bytes":100,"threw":null,"all_seen_while_the_child_was_blocked":true,"some_missing":false}
+{"case":"stdout_before_block","bun":"1.4.2","writer":"process.stdout.write","bytes":400000,"threw":null,"all_seen_while_the_child_was_blocked":false,"some_missing":true}
+{"case":"stdout_before_block","bun":"1.4.2","end":{"child":{"status":0,"signal":null},"peer":{"status":0,"signal":null},"hung":false,"stderr":""}}
+{"case":"signal_with_handler","bun":"1.4.2","given":{"value":{"v":"late"}},"waited_for_the_answer":true,"order":["returned","handler"]}
+{"case":"signal_with_handler","bun":"1.4.2","end":{"child":{"status":0,"signal":null},"peer":{"status":0,"signal":null},"hung":false,"stderr":""}}
+{"case":"signal_without_handler","bun":"1.4.2","end":{"child":{"status":null,"signal":"SIGTERM"},"peer":{"status":0,"signal":null},"hung":false,"stderr":""}}
+{"case":"end_of_pipe","bun":"1.4.2","given":{"error":{"name":"Error","message":"end of the pipe"}}}
+{"case":"end_of_pipe","bun":"1.4.2","end":{"child":{"status":0,"signal":null},"peer":{"status":0,"signal":null},"hung":false,"stderr":""}}
+{"case":"vm_context","bun":"1.4.2","plain":{"value":"from the context"},"with_timeout_50_ms_and_an_answer_after_200":{"error":{"name":"Error","code":"ERR_SCRIPT_EXECUTION_TIMEOUT","message":"Script execution timed out after 50ms"},"waited_for_the_answer":true,"went_on":false},"next":{"value":{"v":"the next call"}},"inside_an_async_function":3}
+{"case":"vm_context","bun":"1.4.2","end":{"child":{"status":0,"signal":null},"peer":{"status":0,"signal":null},"hung":false,"stderr":""}}
+{"case":"callback","bun":"1.4.2","first":{"callback":1},"final":{"v":"the callback gave nested call answered"}}
+{"case":"callback","bun":"1.4.2","end":{"child":{"status":0,"signal":null},"peer":{"status":0,"signal":null},"hung":false,"stderr":""}}
+{"case":"worker_goes_on","bun":"1.4.2","timer_of_a_worker_every_5_ms_ran_while_the_main_thread_was_blocked_100_ms":true}
+{"case":"worker_goes_on","bun":"1.4.2","end":{"child":{"status":0,"signal":null},"peer":{"status":0,"signal":null},"hung":false,"stderr":""}}
+{"case":"ways","bun":"1.4.2","way":"ffi_poll_read","nothing_there":{"poll_gave":0,"waited_at_least_50_ms":true}}
+{"case":"ways","bun":"1.4.2","way":"read_sync","rounds":5,"wrong_answers":0,"calls":1000,"min_us":5.5,"median_us":6.9,"p95_us":12.9,"max_us":378.8}
+{"case":"ways","bun":"1.4.2","way":"read_sync_64_kib","rounds":5,"wrong_answers":0,"calls":200,"min_us":86.8,"median_us":300.1,"p95_us":574.5,"max_us":1238.3}
+{"case":"ways","bun":"1.4.2","way":"read_sync_1_mib","rounds":5,"wrong_answers":0,"calls":200,"min_us":1297.3,"median_us":2213.9,"p95_us":4598.5,"max_us":8736.2}
+{"case":"ways","bun":"1.4.2","way":"ffi_poll_read","rounds":5,"wrong_answers":0,"calls":1000,"min_us":6.5,"median_us":7.8,"p95_us":11.9,"max_us":526.7}
+{"case":"ways","bun":"1.4.2","way":"worker_by_message","rounds":5,"wrong_answers":0,"calls":1000,"min_us":12.6,"median_us":15.7,"p95_us":23.6,"max_us":308.1}
+{"case":"ways","bun":"1.4.2","way":"worker_by_atomics","rounds":5,"wrong_answers":0,"calls":1000,"min_us":13.3,"median_us":15.5,"p95_us":23.2,"max_us":353.4}
+{"case":"ways","bun":"1.4.2","way":"sync_child_bun","rounds":5,"wrong_answers":0,"calls":200,"min_us":4966.6,"median_us":5701.6,"p95_us":6679.8,"max_us":7671.7}
+{"case":"ways","bun":"1.4.2","way":"sync_child_cat_without_the_peer","rounds":5,"wrong_answers":0,"calls":200,"min_us":432.3,"median_us":490.8,"p95_us":637.8,"max_us":1183.2}
+{"case":"ways","bun":"1.4.2","way":"promise_over_stdin","rounds":5,"wrong_answers":0,"calls":1000,"min_us":8.1,"median_us":12.1,"p95_us":26.2,"max_us":1201.4}
+{"case":"ways","bun":"1.4.2","end":{"child":{"status":0,"signal":null},"peer":{"status":0,"signal":null},"hung":false,"stderr":""}}

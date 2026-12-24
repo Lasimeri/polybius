@@ -48,14 +48,20 @@ use zc_bootstrap::app::session_store::{open_startup_session_store, read_session_
 use zc_bootstrap::app::types::{
     ModelSelectionMode, PrepareUserExecutionBoundary, ZCodeAppOptions, ZCodeAppRuntimeConfigInput,
 };
+use zc_bootstrap::app::workflow_facade::{CreateWorkflowFacadeDeps, create_workflow_facade};
+use zc_bootstrap::app::workflow_methods::WorkflowFacade;
 use zc_bootstrap::builtin_prompt_command::{
     ResolveZCodeBuiltinPromptCommandOptions, resolve_zcode_builtin_prompt_command,
 };
+use zc_bootstrap::custom_command_prompt::resolve_zcode_custom_command_prompt;
+use zc_bootstrap::custom_commands::ListZCodeCustomCommandsOptions;
 use zc_bootstrap::model_config::{
     RuntimeExecutionConfigOptions, create_runtime_ai_sdk_model_execution_config,
 };
 use zc_bootstrap::model_factory::{CreateModelAdapterOptions, create_model_adapter};
+use zc_bootstrap::plugins::ZCodePluginsHost;
 use zc_bootstrap::runtime_platform_headers::RuntimePlatformFacts;
+use zc_bootstrap::startup_logging::{StartupTimer, startup_now};
 use zc_contracts::interfaces::permission_port::PermissionBrokerPort;
 use zc_contracts::interfaces::session_store_port::SessionStorePort;
 use zc_contracts::interfaces::shared::create_session_id;
@@ -102,6 +108,8 @@ pub struct CreateZCodeAppInput<'a> {
     pub home: &'a str,
     /// `permissionBroker`.
     pub permission_broker: Arc<dyn PermissionBrokerPort>,
+    /// What the custom commands of plugins take from this run.
+    pub plugins_host: ZCodePluginsHost,
     /// The process provider registry (`providerRegistry`, `configuredDefaultModelSelection`).
     pub provider_registry: &'a ProcessProviderRegistryRuntime,
     /// `resume`.
@@ -124,6 +132,7 @@ pub struct ZCodeApp {
     pub trace_id: String,
     facade: Arc<InputFacade>,
     session: Arc<SessionFacade>,
+    workflows: WorkflowFacade,
     model_runtime: ApiProviderModelRuntime,
 }
 
@@ -136,6 +145,11 @@ impl ZCodeApp {
     /// The session facade (the goal, the mode, the locale, ...).
     pub fn session(&self) -> &Arc<SessionFacade> {
         &self.session
+    }
+
+    /// The workflows of the application (`/expert`).
+    pub fn workflows(&self) -> &WorkflowFacade {
+        &self.workflows
     }
 
     /// `close()`: closes the session with its store and disposes the model runtime (the runtime
@@ -173,55 +187,34 @@ pub fn create_zcode_app(input: CreateZCodeAppInput<'_>) -> Result<ZCodeApp, Stri
         home: input.home.to_string(),
         ..ConfigFactoryOptions::default()
     }));
-    let session_store = Arc::new(open_startup_session_store(&config_result, input.home)?);
+    let startup_timer = Arc::new(StartupTimer::new(
+        Arc::new(QuietLogger),
+        LogContext::default(),
+        Arc::new(startup_now),
+        None,
+    ));
+    let session_store = Arc::new(open_startup_session_store(
+        &config_result,
+        input.home,
+        &startup_timer,
+    )?);
     let store_port: Arc<dyn SessionStorePort> = session_store.clone();
     let registry = input.provider_registry.runtime.registry_service.clone();
     let options = ZCodeAppOptions {
         model_selection_mode: Some(ModelSelectionMode::CliDefault),
-        additional_directories: None,
         session_id: Some(session_id.clone()),
         resume: Some(input.resume),
         version: Some(input.version.clone()),
         trace_context: Some(trace_context.clone()),
         runtime_config: Some(input.runtime_config.clone()),
-        source_title: None,
-        event_store: None,
         session_store: Some(store_port.clone()),
-        session_mailbox_port: None,
-        input_history_store: None,
-        provider_registry: registry,
-        resolve_effective_model_selection: None,
         configured_default_model_selection: input
             .provider_registry
             .configured_default_model_selection
             .clone(),
-        model_io_full_retention_enabled: None,
-        provider_endpoint_routing_port: None,
-        provider_runtime_headers_port: None,
-        official_plugin_roots: None,
-        plugin_storage_root: None,
-        execution_port: None,
-        browser_control_port: None,
-        file_system_port: None,
-        http_client_port: None,
-        image_processor_port: None,
-        pdf_document_port: None,
-        artifact_store: None,
-        context_source_port: None,
-        include_visualize: None,
-        skill_port: None,
-        mcp_port: None,
         permission_broker: Some(input.permission_broker.clone()),
-        event_sink: None,
-        env: input.env.clone(),
-        platform: None,
-        project_config_path: None,
         skip_user_config: Some(false),
-        user_config_path: None,
-        ui_detected_locale: None,
-        automation_port: None,
-        topic_resource_port: None,
-        workspace_hook_trust_enabled: None,
+        ..ZCodeAppOptions::new(registry, input.env.clone())
     };
     let storage_root = resolve_path(&config_result.config.storage.dir, input.home);
     let cli_storage_root = get_cli_storage_root(&storage_root);
@@ -244,8 +237,15 @@ pub fn create_zcode_app(input: CreateZCodeAppInput<'_>) -> Result<ZCodeApp, Stri
     .map_err(|error| error.to_string())?;
     let mut runtime_config = resolved.runtime_config;
     runtime_config.model_streaming = Some(ModelStreamingMode::On);
-    // `customCommandPromptResolver` (original lines 807 to 817): the built-in prompt commands.
-    // The custom commands (lines 818 to 826) follow with custom_command_prompt.rs.
+    // `customCommandPromptResolver` (original lines 807 to 826): the built-in prompt commands, then
+    // the custom ones.
+    let plugins_host = input.plugins_host;
+    let custom_commands = ListZCodeCustomCommandsOptions {
+        env: Some(input.env.clone()),
+        logger: Some(Arc::new(QuietLogger)),
+        working_directory: Some(working_directory.clone()),
+        ..ListZCodeCustomCommandsOptions::default()
+    };
     let prompt_commands = ResolveZCodeBuiltinPromptCommandOptions {
         dynamic_workflow_enabled: runtime_config.dynamic_workflow_enabled,
         working_directory: working_directory.clone(),
@@ -399,7 +399,7 @@ pub fn create_zcode_app(input: CreateZCodeAppInput<'_>) -> Result<ZCodeApp, Stri
             owned_store.close().map_err(|error| error.to_string())
         })),
         config_result: runtime_input.config_result.clone(),
-        configured_mcp_servers: std::collections::BTreeMap::new(),
+        configured_mcp_servers: resolved.configured_mcp_servers,
         configured_default_model_selection: runtime_input
             .options
             .configured_default_model_selection
@@ -423,13 +423,30 @@ pub fn create_zcode_app(input: CreateZCodeAppInput<'_>) -> Result<ZCodeApp, Stri
         session_id: session_id.clone(),
         session_store: session_store.clone(),
         trace_context: trace_context.clone(),
+        untrusted_project_mcp_servers: resolved.untrusted_project_mcp_servers,
         working_directory: working_directory.clone(),
+    });
+    let workflows = create_workflow_facade(CreateWorkflowFacadeDeps {
+        cli_storage_root: cli_storage_root.clone(),
+        on_workflow_event: None,
+        parent: runtime_input,
+        prepare_user_execution_boundary: prepare.clone(),
+        runtime: runtime.clone(),
+        storage_root,
+        working_directory,
     });
     let facade = create_input_facade(CreateInputFacadeDeps {
         cli_default_selection: None,
         artifact_store: Some(artifact_store),
         custom_command_prompt_resolver: Some(Arc::new(move |text, _| {
-            Ok(resolve_zcode_builtin_prompt_command(text, &prompt_commands))
+            if let Some(prompt) = resolve_zcode_builtin_prompt_command(text, &prompt_commands) {
+                return Ok(Some(prompt));
+            }
+            Ok(resolve_zcode_custom_command_prompt(
+                text,
+                &custom_commands,
+                &plugins_host,
+            )?)
         })),
         input_history_store: None,
         logger: Arc::new(QuietLogger),
@@ -444,6 +461,7 @@ pub fn create_zcode_app(input: CreateZCodeAppInput<'_>) -> Result<ZCodeApp, Stri
         trace_id: trace_context.trace_id,
         facade: Arc::new(facade),
         session: Arc::new(session),
+        workflows,
         model_runtime,
     })
 }

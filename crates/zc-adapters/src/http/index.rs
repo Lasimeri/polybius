@@ -1,8 +1,12 @@
 //! Port of `apps/zcode-cli/packages/adapters/src/http/index.ts`: the HTTP client port of the
 //! adapters ([`NodeHttpClientAdapter`]) over `zc_net`: one request, its body read whole within a
 //! size limit, the proxy of the request (settings, `ZCODE_HTTP_PROXY`, and for web fetches the
-//! proxy a tool environment captured), an extra CA bundle, the `public` egress policy, the trace
-//! header, and the port's error codes.
+//! proxy a tool environment captured), an extra CA bundle, the `public` egress policy, and the
+//! port's error codes.
+//!
+//! RECORDED DEVIATION: the original adds the header `x-zcode-trace-id` to a request that has a
+//! trace. A request of this program carries nothing that lets a session be followed: the header
+//! is not sent, the trace stays in the events and the logs.
 //!
 //! Differences: node's `fetch` / `http.request` are `zc_net::client::Client::send`; the proxy
 //! agent is the client's `ProxyConfig` (the same resolution as `resolveProxyForRequest` /
@@ -37,7 +41,6 @@ use crate::network::http_config::{
     resolve_proxy_for_request, resolve_web_fetch_proxy_for_request,
 };
 
-const TRACE_HEADER: &str = "x-zcode-trace-id";
 const DEFAULT_TIMEOUT_MS: i64 = 180_000;
 const DEFAULT_MAX_RESPONSE_BYTES: i64 = 10 * 1024 * 1024;
 
@@ -310,17 +313,11 @@ fn safe_proxy_host(proxy_url: &str) -> Option<String> {
     })
 }
 
-/// The request's headers, with the trace header when the request has a trace and no such header.
+/// The request's own headers (the original's trace header is not sent, see the file header).
 fn build_headers(request: &HttpClientRequest) -> Headers {
     let mut headers = Headers::new();
     for (name, value) in request.headers.iter().flatten() {
         headers.append(name.as_str(), value.as_str());
-    }
-    if let Some(trace) = &request.trace
-        && !trace.trace_id.is_empty()
-        && headers.get(TRACE_HEADER).is_none()
-    {
-        headers.append(TRACE_HEADER, trace.trace_id.as_str());
     }
     headers
 }
@@ -454,7 +451,7 @@ mod tests {
         let head = server.join().unwrap().remove(0).to_lowercase();
         assert!(head.starts_with("get /start http/1.1\r\n"), "{head}");
         assert!(head.contains("accept: text/html\r\n"), "{head}");
-        assert!(head.contains("x-zcode-trace-id: trace-1\r\n"), "{head}");
+        assert!(!head.contains("trace"), "{head}");
     }
 
     #[test]

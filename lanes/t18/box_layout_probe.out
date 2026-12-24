@@ -1,0 +1,451 @@
+layout	20 6	col { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 20 6;0 0 20 1;0 1 20 1;0 2 20 1
+layout	6 6	col { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 6 6;0 0 6 2;0 2 6 2;0 4 6 1
+layout	6 4	col { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 6 4;0 0 6 2;0 1 6 3;0 3 6 1
+layout	6 3	col { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 6 3;0 0 6 2;0 1 6 2;0 2 6 1
+layout	6 2	col { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 6 2;0 0 6 1;0 0 6 2;0 1 6 1
+layout	6 1	col { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 6 1;0 0 6 1;0 0 6 1;0 0 6 1
+layout	6 9	col align=center { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 6 9;0 0 6 2;1 2 4 2;2 4 1 1
+layout	6 9	col align=flex-end { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 6 9;0 0 6 2;2 2 4 2;5 4 1 1
+layout	6 9	col align=flex-start { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 6 9;0 0 6 2;0 2 4 2;0 4 1 1
+layout	7 9	col align=center justify=center { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 7 9;0 2 6 2;0 4 7 1;3 5 1 1
+layout	6 3	col justify=center { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 6 3;0 0 6 2;0 1 6 2;0 2 6 1
+layout	6 3	col justify=flex-end { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 6 3;0 0 6 2;0 1 6 2;0 2 6 1
+layout	6 3	col justify=space-between { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 6 3;0 0 6 2;0 1 6 2;0 2 6 1
+layout	12 5	col pad=1 { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 12 5;1 1 10 2;1 2 10 2;1 3 10 1
+layout	12 4	col pad=1 { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 12 4;1 1 10 1;1 2 10 1;1 2 10 1
+layout	12 3	col pad=1 { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 12 3;1 1 10 1;1 1 10 1;1 1 10 1
+layout	12 2	col pad=1 { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 12 2;1 1 10 1;1 1 10 1;1 1 10 1
+layout	12 5	col pad=1 { col grow=1 minH=4 { text t=logo text t=logo } text t=under }	0 0 12 5;1 1 10 4;1 1 10 1;1 2 10 1;1 5 10 1
+layout	12 5	col { col h=3 { text t=a } col h=3 { text t=b } text t=c }	0 0 12 5;0 0 12 3;0 0 12 1;0 3 12 3;0 3 12 1;0 6 12 1
+layout	12 6	col { col h=3 border=1 { text t=a } col grow=1 border=1 { text t=b } }	0 0 12 6;0 0 12 3;1 1 10 1;0 3 12 3;1 4 10 1
+layout	20 3	row { text t=left col grow=1 minW=1 { } text t=right }	0 0 20 3;0 0 4 3;4 0 11 3;15 0 5 3
+layout	8 3	row { text t=left col grow=1 minW=1 { } text t=right }	0 0 8 3;0 0 4 3;3 0 1 3;4 0 4 3
+layout	20 3	row { text t=aaa_bbb text t=ccc_ddd_eee text t=f }	0 0 20 3;0 0 7 3;7 0 11 3;18 0 1 3
+layout	9 4	row { text t=aa_bb_cc_dd text t=one_two text t=x }	0 0 9 4;0 0 5 4;4 0 5 4;8 0 1 4
+layout	30 3	row { col grow=1 { text t=a } col grow=2 { text t=b } }	0 0 30 3;0 0 10 3;0 0 11 1;10 0 20 3;10 0 20 1
+paint	20 6	col { text t=aa_bb_cc_dd text t=one_two text t=x }	aa bb cc dd;one two;x;;;
+paint	6 6	col { text t=aa_bb_cc_dd text t=one_two text t=x }	aa bb;cc dd;one;two;x;
+paint	6 4	col { text t=aa_bb_cc_dd text t=one_two text t=x }	aa bb;onedd;two;x
+paint	6 3	col { text t=aa_bb_cc_dd text t=one_two text t=x }	aa bb;onedd;xwo
+paint	6 2	col { text t=aa_bb_cc_dd text t=one_two text t=x }	onebb;xwo
+paint	6 1	col { text t=aa_bb_cc_dd text t=one_two text t=x }	xnebb
+paint	6 9	col align=center { text t=aa_bb_cc_dd text t=one_two text t=x }	aa bb;cc dd; one; two;  x;;;;
+paint	6 9	col align=flex-end { text t=aa_bb_cc_dd text t=one_two text t=x }	aa bb;cc dd;  one;  two;     x;;;;
+paint	6 9	col align=flex-start { text t=aa_bb_cc_dd text t=one_two text t=x }	aa bb;cc dd;one;two;x;;;;
+paint	7 9	col align=center justify=center { text t=aa_bb_cc_dd text t=one_two text t=x }	;;aa bb;cc dd;one two;   x;;;
+paint	6 3	col justify=center { text t=aa_bb_cc_dd text t=one_two text t=x }	aa bb;onedd;xwo
+paint	6 3	col justify=flex-end { text t=aa_bb_cc_dd text t=one_two text t=x }	aa bb;onedd;xwo
+paint	6 3	col justify=space-between { text t=aa_bb_cc_dd text t=one_two text t=x }	aa bb;onedd;xwo
+paint	12 5	col pad=1 { text t=aa_bb_cc_dd text t=one_two text t=x }	; aa bb cc; one two; x;
+paint	12 4	col pad=1 { text t=aa_bb_cc_dd text t=one_two text t=x }	; aa bb cc; xne two;
+paint	12 3	col pad=1 { text t=aa_bb_cc_dd text t=one_two text t=x }	; xnebtwoc;
+paint	12 2	col pad=1 { text t=aa_bb_cc_dd text t=one_two text t=x }	; xnebtwoc
+paint	12 5	col pad=1 { col grow=1 minH=4 { text t=logo text t=logo } text t=under }	; logo; logo;;
+paint	12 5	col { col h=3 { text t=a } col h=3 { text t=b } text t=c }	a;;;b;
+paint	20 3	row { text t=left col grow=1 minW=1 { } text t=right }	left           right;;
+paint	8 3	row { text t=left col grow=1 minW=1 { } text t=right }	leftrigh;    t;
+paint	20 3	row { text t=aaa_bbb text t=ccc_ddd_eee text t=f }	aaa bbbccc ddd eeef;;
+paint	9 4	row { text t=aa_bb_cc_dd text t=one_two text t=x }	aa  one x;bb  two;cc dd;
+paint	30 3	row { col grow=1 { text t=a } col grow=2 { text t=b } }	a         b;;
+paint	10 2	col { text t=abcdefghij h=1 text t=a_b h=1 }	abcdefghij;a b
+paint	10 1	col { text t=abcdefghij text t=x_y_z }	xbydzfghij
+layout	31 18	col { text t=eeeee_ffffffff_ffffffff_bb }	0 0 31 18;0 0 31 1
+layout	21 17	col { col grow=2 maxH=2 self=flex-start gap=1 align=center justify=space-between { text t=ffffffff text t=eeeee_dddd_ccc w=4 grow=1 minW=1 } }	0 0 21 17;0 0 8 2;0 0 8 1;2 1 4 4
+layout	36 6	col pad=1 { col { col pad=1 border=1 align=flex-end { text t=bb_a text t=a_a_dddd_ffffffff_ccc text t=ccc h=5 grow=2 } col minH=3 align=flex-start { text t=ffffffff_ffffffff minW=3 text t=ccc_bb_dddd_bb_ccc h=2 text t=ffffffff_a text t=a } col maxW=4 align=flex-start { text t=a_eeeee_ccc maxH=3 text t=bb grow=2 text t=bb_dddd_ccc maxW=3 text t=eeeee_ccc_bb_ffffffff } col minH=1 maxH=2 { text t=dddd text t=dddd_ccc_dddd_dddd_ffffffff w=9 self=center } } col border=1 { } row h=3 maxW=7 { text t=dddd h=3 grow=2 text t=a_a w=9 self=center row maxH=2 gap=1 { text t=ccc_bb text t=ffffffff grow=2 } col pad=1 { text t=dddd_a_eeeee_a grow=1 text t=ffffffff_bb_bb_ccc minW=3 } } text t=eeeee_bb_dddd_dddd h=5 w=6 }	0 0 36 6;1 1 34 1;1 1 34 4;29 3 4 1;12 3 21 1;30 3 3 5;1 5 34 3;1 5 17 1;1 5 18 2;1 7 10 1;1 7 1 1;1 8 4 1;1 8 4 1;1 8 2 1;1 8 3 1;1 8 4 1;1 8 34 1;1 8 34 1;13 8 9 4;1 1 34 2;1 3 7 3;1 3 4 3;5 4 9 1;14 3 1 2;14 3 1 2;15 3 1 2;14 3 2 3;15 4 1 1;15 4 3 1;1 6 6 5
+layout	9 16	col border=1 align=flex-end { text t=dddd_a_dddd_eeeee grow=1 minW=3 text t=dddd_ccc_a w=1 }	0 0 9 16;1 1 7 4;7 5 1 10
+layout	37 5	col { text t=ffffffff_bb_a }	0 0 37 5;0 0 37 1
+layout	7 11	col { text t=eeeee_bb_a_ffffffff }	0 0 7 11;0 0 7 4
+layout	10 16	col { text t=bb_ffffffff_ffffffff_bb }	0 0 10 16;0 0 10 4
+layout	29 7	col pad=1 gap=1 align=flex-start { }	0 0 29 7
+layout	14 17	col { text t=ccc_ffffffff_a_bb }	0 0 14 17;0 0 14 2
+layout	28 7	row pad=1 align=flex-end { text t=ccc_a_ffffffff_eeeee_ccc text t=ccc grow=2 text t=ccc_a w=8 text t=eeeee_a_ffffffff_eeeee self=flex-end }	0 0 28 7;1 2 9 4;9 3 2 3;10 5 8 1;18 3 9 3
+layout	39 14	col pad=1 border=1 align=center { col w=10 { text t=ccc_ccc_a_a grow=2 text t=bb_dddd_ffffffff_ccc_eeeee } text t=dddd }	0 0 39 14;15 2 10 5;15 2 10 2;15 4 10 3;17 7 4 1
+layout	6 19	row border=1 { text t=ffffffff_a_ffffffff_a_dddd w=8 minH=3 }	0 0 6 19;1 1 8 17
+layout	25 2	col { text t=ccc_dddd_bb_dddd_a }	0 0 25 2;0 0 25 1
+layout	36 4	col align=flex-start { text t=ccc_bb_a minW=4 col grow=1 gap=1 { text t=ccc_ffffffff_eeeee_ccc_ffffffff text t=dddd text t=a_eeeee_a w=7 } text t=ffffffff_bb_dddd_eeeee w=12 }	0 0 36 4;0 0 8 1;0 0 31 2;0 0 31 1;0 1 31 1;0 2 7 2;0 2 12 2
+layout	34 5	col { text t=dddd_ffffffff }	0 0 34 5;0 0 34 1
+layout	6 8	col border=1 { }	0 0 6 8
+layout	29 6	row border=1 gap=1 { row { text t=ccc_a_ccc_eeeee_ffffffff w=8 } col minH=3 self=flex-start pad=1 align=flex-start { } text t=eeeee_dddd_ccc_bb }	0 0 29 6;1 1 7 4;1 1 8 4;9 1 2 3;12 1 16 4
+layout	18 6	row { row justify=center { } text t=dddd_dddd_bb_a text t=bb h=5 maxW=8 row border=1 align=center { } }	0 0 18 6;0 0 1 6;0 0 14 6;14 0 2 5;16 0 2 6
+layout	21 12	col { text t=dddd_ccc }	0 0 21 12;0 0 21 1
+layout	31 13	col pad=1 border=1 gap=1 justify=center { text t=ccc grow=1 }	0 0 31 13;2 2 27 9
+layout	28 17	row pad=1 gap=1 align=flex-start { row border=1 gap=1 { text t=eeeee_eeeee grow=2 minH=1 text t=a_ccc_ffffffff_bb_ffffffff h=5 w=9 self=stretch text t=eeeee maxW=4 col grow=2 pad=1 gap=1 { text t=eeeee_ffffffff_a_dddd_eeeee w=6 } } col h=4 border=1 justify=center { } text t=dddd_a text t=ffffffff_eeeee maxH=3 }	0 0 28 17;1 1 14 9;2 2 1 7;3 2 9 5;13 2 1 7;14 2 2 7;15 3 6 5;16 1 2 4;18 1 3 3;21 1 6 3
+layout	18 10	col border=1 { text t=ccc text t=dddd_ffffffff_ccc_bb w=10 text t=a_ccc_ffffffff h=3 w=11 }	0 0 18 10;1 1 16 1;1 2 10 3;1 5 11 3
+layout	10 14	col align=flex-end { text t=ccc_dddd_eeeee_dddd h=3 col w=12 grow=1 border=1 gap=1 justify=center { text t=eeeee w=7 minW=5 text t=ffffffff_eeeee_ccc_bb_bb h=1 maxW=9 } col minW=1 pad=1 border=1 justify=flex-end { text t=ccc_ccc_ffffffff_a self=center text t=eeeee minH=3 } col align=flex-end { text t=ccc_bb_ccc h=3 self=flex-end text t=a_ffffffff_ffffffff_ffffffff text t=ffffffff_bb_a grow=1 text t=a_ffffffff h=2 minW=1 } }	0 0 10 14;0 0 10 3;-2 3 12 7;-1 5 7 1;-1 7 9 1;0 10 10 11;2 12 6 4;2 16 6 3;0 21 10 11;0 21 10 3;1 24 9 4;1 28 9 2;0 30 10 2
+layout	27 5	col { text t=eeeee_bb_ccc_ccc_eeeee }	0 0 27 5;0 0 27 1
+layout	18 15	row align=flex-start { }	0 0 18 15
+layout	24 17	col { text t=eeeee_ffffffff_ccc_dddd }	0 0 24 17;0 0 24 1
+layout	26 13	row pad=1 border=1 justify=flex-end { }	0 0 26 13
+layout	18 18	row justify=space-between { text t=dddd h=1 }	0 0 18 18;0 0 4 1
+layout	38 7	row gap=1 { text t=dddd maxW=8 text t=dddd_ccc self=flex-end }	0 0 38 7;0 0 4 7;5 6 8 1
+layout	38 16	row { row { text t=ccc_dddd text t=dddd self=flex-start } text t=eeeee_ccc_a_ccc_a text t=eeeee_dddd_a w=5 text t=ffffffff_bb_ccc_dddd w=4 maxH=1 self=center }	0 0 38 16;0 0 12 16;0 0 8 16;8 0 4 1;12 0 17 16;29 0 5 16;34 7 4 1
+layout	37 16	row pad=1 border=1 { text t=ffffffff_a maxW=3 }	0 0 37 16;2 2 3 12
+layout	16 3	row justify=flex-end { text t=a_ffffffff_dddd_bb_ffffffff h=3 }	0 0 16 3;0 0 16 3
+layout	23 15	col border=1 { text t=ffffffff w=7 grow=2 minH=2 text t=bb_bb_bb self=flex-end row grow=2 maxH=2 pad=1 gap=1 { text t=eeeee_a_ccc } }	0 0 23 15;1 1 7 10;14 11 8 1;1 12 21 2;2 13 11 1
+layout	36 9	col { }	0 0 36 9
+layout	39 17	col { text t=a }	0 0 39 17;0 0 39 1
+layout	32 4	col { text t=ccc_ffffffff_a_bb }	0 0 32 4;0 0 32 1
+layout	19 5	col { text t=dddd_bb_ccc }	0 0 19 5;0 0 19 1
+layout	7 18	col border=1 { text t=eeeee_a_ccc_eeeee }	0 0 7 18;1 1 5 4
+layout	14 15	col border=1 gap=1 justify=space-between { text t=dddd_eeeee_a minW=3 col align=center { row justify=space-between { } } text t=eeeee_ffffffff_bb text t=a_dddd_bb_bb_ffffffff h=1 }	0 0 14 15;1 1 12 1;1 5 12 1;7 5 1 1;1 8 12 2;1 13 12 1
+layout	30 10	row pad=1 border=1 { text t=a_a_bb text t=ffffffff_bb h=5 w=3 }	0 0 30 10;2 2 6 6;8 2 3 5
+layout	32 15	col { text t=bb_bb_dddd_dddd_ccc }	0 0 32 15;0 0 32 1
+layout	4 15	col justify=space-between { }	0 0 4 15
+layout	26 6	col border=1 justify=space-between { text t=eeeee_a_bb_a self=flex-end }	0 0 26 6;13 1 12 1
+layout	38 6	col border=1 justify=center { col pad=1 align=center { } text t=bb minW=0 text t=a_dddd_eeeee_bb_dddd h=3 col h=5 { text t=dddd maxW=4 } }	0 0 38 6;1 -2 36 2;1 0 36 1;1 0 36 3;1 3 36 5;1 3 4 1
+layout	25 15	col { text t=a_ccc_ccc_ffffffff }	0 0 25 15;0 0 25 1
+layout	22 3	col border=1 { text t=dddd_dddd_bb text t=dddd_ffffffff_dddd_bb text t=a h=3 w=2 minH=0 text t=ccc_bb_eeeee_ffffffff minW=0 }	0 0 22 3;1 1 20 1;1 1 20 1;1 1 2 3;1 4 20 1
+layout	39 4	col border=1 justify=center { col h=4 pad=1 border=1 gap=1 { } }	0 0 39 4;1 0 37 4
+layout	39 4	col pad=1 justify=space-between { row { text t=ffffffff_ccc_eeeee_bb grow=2 self=center row gap=1 { text t=eeeee_eeeee self=flex-end } col align=flex-end justify=center { text t=bb_a_ccc text t=eeeee_eeeee_bb_a_a text t=ccc_ccc_dddd_a_ffffffff minH=2 } row h=5 { text t=eeeee_ccc_a } } }	0 0 39 4;1 1 37 2;1 0 10 3;11 1 5 2;11 1 5 2;16 1 11 2;18 1 8 1;17 1 9 1;18 1 8 2;27 1 11 5;27 1 11 5
+layout	28 13	col gap=1 justify=space-between { }	0 0 28 13
+layout	25 17	col { text t=dddd_ffffffff_dddd minW=3 col grow=1 minH=2 { text t=ccc_ffffffff minW=3 text t=ccc_ffffffff_dddd_a_eeeee self=flex-start } }	0 0 25 17;0 0 25 1;0 1 25 16;0 1 25 1;0 2 25 1
+layout	37 2	col pad=1 border=1 justify=center { text t=bb_ffffffff_ffffffff_eeeee grow=2 maxH=2 row align=center justify=space-between { } text t=eeeee_eeeee_dddd_eeeee }	0 0 37 4;2 2 33 1;2 2 33 1;2 2 33 1
+layout	33 9	col { text t=eeeee_dddd_dddd_eeeee }	0 0 33 9;0 0 33 1
+layout	26 18	row pad=1 { col w=4 maxW=9 border=1 align=flex-end justify=flex-end { } text t=eeeee_bb_ffffffff_eeeee maxH=3 }	0 0 26 18;1 1 4 16;5 1 20 3
+layout	13 6	col { text t=ccc }	0 0 13 6;0 0 13 1
+layout	28 11	col { text t=dddd_bb_eeeee_dddd_ffffffff }	0 0 28 11;0 0 28 1
+layout	39 15	col { text t=a_eeeee_bb }	0 0 39 15;0 0 39 1
+layout	30 8	col { text t=ccc_ccc_bb }	0 0 30 8;0 0 30 1
+layout	5 15	row { text t=ffffffff_ffffffff_ffffffff_bb_ffffffff h=4 }	0 0 5 15;0 0 5 4
+layout	11 2	col { text t=ccc_dddd_dddd_dddd_ccc }	0 0 11 2;0 0 11 2
+layout	30 11	col align=flex-end { text t=ffffffff_eeeee_ffffffff h=3 grow=2 col h=4 w=5 border=1 justify=center { text t=bb_eeeee_dddd_ffffffff_ffffffff grow=2 minH=2 minW=5 maxH=3 } col h=2 maxW=6 { text t=eeeee_a_dddd_eeeee_ffffffff col { text t=ffffffff_bb_ccc_dddd_ccc text t=dddd_ffffffff_a_eeeee grow=2 minW=3 text t=ccc_dddd_a_ccc grow=2 maxW=3 } text t=ffffffff_bb_ffffffff_ccc_ffffffff text t=dddd w=4 minH=2 } text t=eeeee self=flex-start }	0 0 30 11;7 0 23 4;25 4 5 4;26 5 5 2;24 8 6 2;24 8 6 1;24 8 6 1;24 8 6 1;24 8 6 1;24 8 3 1;24 8 6 1;24 8 4 2;0 10 5 1
+layout	32 19	col { text t=bb_bb_bb_bb_a }	0 0 32 19;0 0 32 1
+layout	23 17	col justify=center { text t=bb_eeeee_a minW=3 text t=ffffffff_dddd text t=bb_bb_ccc grow=2 }	0 0 23 17;0 0 23 1;0 1 23 1;0 2 23 15
+layout	9 3	row gap=1 justify=center { col grow=2 self=center align=flex-start { col grow=1 { text t=bb_a_ccc h=5 grow=1 minW=2 text t=dddd_ffffffff w=2 } text t=dddd_eeeee_ccc_eeeee grow=2 } text t=bb_ccc grow=2 minH=1 col h=3 w=2 { col { text t=eeeee_bb w=2 text t=dddd_a w=5 text t=a_dddd h=5 text t=ffffffff_eeeee_dddd_bb minH=2 } } }	0 0 9 3;0 -6 3 15;0 -6 3 12;0 -6 3 5;0 -1 2 7;0 6 3 3;4 0 2 3;7 0 2 3;7 0 2 3;7 0 2 4;7 4 5 2;7 6 2 5;7 11 2 2
+layout	36 10	col pad=1 justify=space-between { text t=a_ffffffff_ccc_a_bb h=3 w=8 text t=ccc_eeeee_bb_ccc maxW=4 text t=bb_a_ffffffff_a }	0 0 36 10;1 1 8 3;1 4 4 4;1 8 34 1
+layout	26 13	col gap=1 { }	0 0 26 13
+layout	8 14	col { text t=dddd_ccc_bb }	0 0 8 14;0 0 8 2
+layout	29 15	col border=1 align=center { text t=dddd_dddd_eeeee h=2 grow=2 text t=ccc_ccc_bb }	0 0 29 15;7 1 15 12;9 13 10 1
+layout	39 3	row pad=1 { col grow=2 pad=1 align=flex-end { text t=ffffffff_bb_ffffffff w=4 text t=ffffffff_a_ffffffff_ccc h=2 text t=a grow=1 minH=3 self=stretch text t=ccc_eeeee_eeeee_ffffffff h=1 grow=1 self=flex-end } row maxH=4 self=flex-start { } col pad=1 align=flex-start justify=flex-end { } col minH=2 maxW=9 self=stretch border=1 align=flex-start { text t=dddd self=stretch } }	0 0 39 3;1 1 29 2;25 2 4 5;6 7 23 2;2 9 27 3;5 12 24 1;30 1 1 1;30 1 2 2;32 1 6 2;33 2 4 1
+layout	8 4	col gap=1 justify=space-between { row maxW=8 { col w=7 align=flex-end { text t=ccc_a_dddd_dddd h=5 grow=1 maxW=3 text t=eeeee_a h=3 minH=3 text t=dddd_ffffffff_ccc w=11 minH=3 self=flex-end } text t=ccc minH=2 row w=7 maxH=3 { text t=dddd_a_bb w=5 grow=1 minH=3 text t=a_bb_eeeee_dddd_eeeee text t=dddd_bb_eeeee h=1 text t=ffffffff_ccc_a_dddd } } text t=ccc_eeeee_dddd maxW=7 row h=4 self=center { col { } text t=dddd_ffffffff_eeeee_ffffffff h=4 } text t=eeeee_ffffffff h=2 }	0 0 8 4;0 0 8 1;0 0 7 1;4 0 3 5;0 5 7 3;-4 8 11 3;7 0 1 2;7 0 7 1;7 0 5 3;12 0 1 1;12 0 5 1;17 0 1 1;0 1 7 1;0 2 8 4;0 2 1 4;0 2 8 4;0 7 8 2
+layout	23 15	col { text t=bb_ffffffff }	0 0 23 15;0 0 23 1
+layout	28 16	col { text t=eeeee }	0 0 28 16;0 0 28 1
+layout	6 17	col border=1 gap=1 justify=center { }	0 0 6 17
+layout	13 10	col pad=1 { text t=dddd_bb_bb_dddd h=3 grow=1 }	0 0 13 10;1 1 11 8
+layout	39 18	row pad=1 { text t=dddd_bb_bb minW=2 self=flex-end text t=eeeee_ccc grow=2 col grow=1 { text t=a self=flex-end text t=dddd_eeeee_ccc_bb_dddd minH=3 text t=dddd_dddd_ffffffff_bb self=center text t=bb } row pad=1 align=flex-start { } }	0 0 39 18;1 15 9 2;9 1 9 16;17 1 19 16;34 1 1 1;17 2 19 3;20 5 11 2;17 7 19 1;36 1 2 16
+layout	16 2	col pad=1 { }	0 0 16 2
+layout	5 19	col { text t=dddd_bb }	0 0 5 19;0 0 5 2
+layout	30 14	col { text t=ccc_eeeee h=5 maxW=4 self=center }	0 0 30 14;13 0 4 5
+layout	37 12	col { text t=ccc }	0 0 37 12;0 0 37 1
+layout	23 14	col pad=1 justify=center { text t=bb_eeeee w=5 text t=ffffffff_dddd_dddd_eeeee w=7 minW=4 }	0 0 23 14;1 4 5 2;1 6 7 4
+layout	31 4	col { text t=a_bb_ccc_ffffffff }	0 0 31 4;0 0 31 1
+layout	28 14	col pad=1 gap=1 align=flex-end justify=space-between { row grow=2 border=1 { } row align=flex-end justify=flex-end { } }	0 0 28 14;25 1 2 11;27 13 1 1
+layout	13 12	col pad=1 align=center { text t=eeeee_a_dddd_dddd_eeeee h=1 self=stretch text t=ccc_a_ccc_eeeee maxH=2 self=center text t=eeeee_a maxH=1 }	0 0 13 12;1 1 11 1;1 2 10 2;3 4 7 1
+layout	12 9	col align=flex-start { row pad=1 justify=space-between { text t=a_bb_a_ccc_ffffffff text t=bb_eeeee_a_dddd maxH=3 } col h=2 maxW=4 justify=flex-end { text t=ccc text t=dddd_dddd_a_a h=2 } }	0 0 12 9;0 0 19 5;1 1 8 3;9 1 9 3;0 5 4 2;0 5 4 1;0 5 4 2
+layout	28 15	col { text t=bb }	0 0 28 15;0 0 28 1
+layout	10 14	col pad=1 { text t=eeeee_dddd_a_a h=2 text t=dddd_ccc_a grow=1 minW=1 }	0 0 10 14;1 1 8 2;1 3 8 10
+layout	38 10	col pad=1 { col w=7 { text t=ccc_eeeee text t=ccc_eeeee_eeeee text t=dddd_eeeee_a text t=ffffffff_eeeee_a_dddd } }	0 0 38 10;1 1 7 10;1 1 7 2;1 3 7 3;1 6 7 2;1 8 7 3
+layout	7 8	row pad=1 { row self=flex-start pad=1 { col w=6 pad=1 border=1 { text t=a_bb_ccc text t=eeeee_dddd_ffffffff_eeeee w=1 minH=2 text t=eeeee maxW=10 self=center } col h=2 w=9 minH=2 { } col grow=1 { text t=eeeee_a_eeeee grow=1 text t=a_ffffffff self=center text t=ffffffff h=5 grow=1 self=stretch text t=eeeee_a_ccc_a_a } } text t=ccc_ffffffff grow=2 maxW=8 }	0 0 7 8;1 1 4 35;2 2 6 33;4 4 2 3;4 6 1 25;4 31 2 2;8 2 9 2;17 2 1 33;17 2 1 14;17 15 1 1;17 16 1 18;17 34 1 1;5 1 1 6
+layout	19 16	col align=flex-start justify=space-between { text t=dddd_a_ffffffff text t=bb_dddd_bb grow=1 }	0 0 19 16;0 0 15 1;0 1 10 15
+layout	33 7	col { text t=eeeee_ffffffff_bb_a_a }	0 0 33 7;0 0 33 1
+layout	4 5	col align=flex-start justify=space-between { text t=ccc_dddd_eeeee_bb h=4 col pad=1 { } }	0 0 4 5;0 0 4 4;0 4 2 2
+layout	5 13	row pad=1 border=1 gap=1 justify=flex-end { text t=dddd_bb_ccc minH=3 minW=5 text t=a_ffffffff_a w=3 text t=a_bb text t=eeeee_a_ccc_a_ffffffff h=2 }	0 0 5 13;-9 2 5 9;-3 2 3 9;1 2 1 9;2 2 1 2
+layout	20 3	col { col self=flex-start align=flex-start justify=space-between { text t=dddd h=2 w=10 text t=ccc_ccc_eeeee_bb_eeeee h=2 text t=ffffffff_a } row pad=1 { text t=eeeee_ccc text t=bb grow=2 maxH=2 text t=dddd_ccc_ccc h=5 w=3 text t=eeeee_eeeee_dddd_bb_a minW=4 } col w=11 grow=1 self=stretch align=flex-start { text t=ffffffff h=4 grow=2 text t=dddd_ccc grow=2 maxW=10 text t=bb_ffffffff_eeeee_bb maxW=7 } col maxW=8 pad=1 border=1 align=flex-end justify=center { text t=ccc_eeeee minW=4 text t=bb grow=1 text t=ffffffff_ffffffff_a_ffffffff_bb maxH=2 } }	0 0 20 3;0 0 17 1;0 0 10 2;0 2 17 2;0 4 10 1;0 0 20 2;1 1 5 1;5 1 2 1;6 1 3 5;9 1 10 1;0 2 11 8;0 2 8 4;0 6 8 1;0 6 7 4;0 10 8 4;2 12 4 1;4 12 2 1;2 12 4 1
+layout	12 11	col { }	0 0 12 11
+layout	22 17	col justify=center { text t=a text t=eeeee_bb_ffffffff_bb w=7 maxH=1 maxW=9 }	0 0 22 17;0 7 22 1;0 8 7 1
+layout	11 2	col { text t=bb_dddd }	0 0 11 2;0 0 11 1
+layout	23 18	col align=center { row w=12 { row minH=2 pad=1 { text t=bb h=1 grow=1 } } text t=ccc_bb_dddd }	0 0 23 18;6 0 12 3;6 0 4 3;7 1 2 1;6 3 11 1
+layout	39 5	col { }	0 0 39 5
+layout	10 14	col { col align=flex-end { text t=eeeee minW=2 text t=ffffffff_ccc self=center text t=a_dddd h=3 grow=2 minW=4 text t=eeeee_ffffffff_ffffffff } }	0 0 10 14;0 0 10 9;5 0 5 1;0 1 9 2;4 3 6 3;1 6 9 3
+layout	4 10	col { text t=dddd_ffffffff_dddd_bb }	0 0 4 10;0 0 4 6
+layout	16 11	col border=1 align=center justify=center { text t=ffffffff_a w=7 minW=1 }	0 0 16 11;4 4 7 2
+layout	15 14	col { col gap=1 justify=center { text t=bb_ffffffff_dddd_a_ffffffff grow=1 text t=ccc_ffffffff_ccc self=flex-end text t=ffffffff_bb_ffffffff_a maxW=4 } }	0 0 15 14;0 0 15 12;0 0 15 2;2 3 13 2;0 6 4 6
+layout	11 18	col justify=flex-end { text t=dddd_eeeee_ffffffff h=5 col w=10 gap=1 align=flex-start justify=center { row align=flex-end justify=flex-end { text t=ccc_ffffffff maxW=3 self=flex-end text t=ccc_eeeee_bb } } text t=ffffffff_ccc_ccc }	0 0 11 18;0 7 11 5;0 12 10 4;0 12 13 4;0 12 3 4;3 14 10 2;0 16 11 2
+layout	7 12	col { text t=eeeee_eeeee_a_eeeee }	0 0 7 12;0 0 7 3
+layout	7 18	col { }	0 0 7 18
+layout	19 13	col { }	0 0 19 13
+layout	38 6	col { text t=ccc_eeeee }	0 0 38 6;0 0 38 1
+layout	8 2	col { text t=a_ccc_ccc }	0 0 8 2;0 0 8 2
+layout	22 8	row pad=1 gap=1 align=flex-end justify=center { text t=ccc_bb_ffffffff_bb_ffffffff maxH=1 }	0 0 22 8;1 6 19 1
+layout	8 19	col { text t=ccc_dddd_a_ffffffff }	0 0 8 19;0 0 8 3
+layout	27 5	col align=flex-start { col maxW=5 { text t=bb text t=ffffffff_ffffffff_dddd_dddd_eeeee h=3 } col w=1 self=center { text t=ffffffff_ffffffff_ffffffff w=1 } }	0 0 27 5;0 0 5 1;0 0 5 1;0 0 5 3;13 0 1 26;13 0 1 26
+layout	15 7	col pad=1 border=1 align=center justify=center { }	0 0 15 7
+layout	38 13	col align=flex-start justify=space-between { text t=ccc_bb_ffffffff_dddd_bb h=1 w=11 text t=bb_bb_ccc_eeeee text t=ccc_a }	0 0 38 13;0 0 11 1;0 6 15 1;0 12 5 1
+layout	17 9	col { }	0 0 17 9
+layout	38 18	col border=1 align=flex-end { text t=a_eeeee_eeeee_dddd grow=2 }	0 0 38 18;19 1 18 16
+layout	6 9	col justify=space-between { text t=ccc_ffffffff_ccc_bb_ffffffff text t=ffffffff_a_bb_a }	0 0 6 9;0 0 6 5;0 6 6 3
+layout	27 15	col gap=1 align=center { row grow=2 pad=1 border=1 { text t=bb_dddd_bb_ccc h=5 grow=2 } text t=bb minW=4 }	0 0 27 15;5 0 18 13;7 2 14 5;11 14 4 1
+layout	21 19	col { col grow=1 maxW=7 align=flex-start { col pad=1 align=flex-start justify=space-between { text t=dddd_ffffffff grow=2 text t=bb_eeeee_ffffffff_ffffffff grow=2 text t=bb_eeeee_eeeee_ccc_ffffffff } col self=center align=center justify=center { text t=eeeee w=7 text t=eeeee_bb_a grow=2 self=center text t=a_eeeee_eeeee_a_ffffffff grow=1 } row grow=2 maxH=4 pad=1 { text t=dddd_ccc_bb maxH=1 text t=a_ccc minH=0 text t=ffffffff_a_dddd_dddd text t=ffffffff_dddd_a_a minW=2 } col w=8 { text t=ccc_dddd_ccc_ffffffff_ffffffff minW=1 } } col grow=1 border=1 align=center justify=space-between { row w=3 minH=1 self=flex-end gap=1 align=center { text t=ccc minH=1 } } text t=ccc_a_bb w=4 minH=2 col align=flex-end { } }	0 0 21 19;0 0 7 15;0 0 7 5;1 1 5 1;1 1 5 2;1 2 5 2;0 5 7 2;0 5 7 1;0 6 6 2;0 6 7 1;0 7 22 2;1 8 5 1;6 8 5 1;11 8 5 1;16 8 5 1;0 9 8 6;0 9 8 6;0 15 21 2;17 16 3 1;17 16 3 1;0 17 4 2;0 19 21 1
+layout	4 16	col pad=1 border=1 { text t=ccc_bb_dddd_bb_ffffffff text t=eeeee_bb_bb_bb_a w=2 text t=bb }	0 0 4 16;2 2 1 1;2 3 2 8;2 11 1 1
+layout	33 6	col { text t=a h=1 grow=1 text t=dddd_dddd_bb_bb_a w=7 row border=1 align=center { text t=bb text t=dddd_ccc_ccc minW=1 } }	0 0 33 6;0 0 33 1;0 1 7 3;0 4 33 2;1 5 2 1;3 5 12 1
+layout	26 11	col { text t=eeeee_bb_eeeee }	0 0 26 11;0 0 26 1
+layout	5 19	col align=center { }	0 0 5 19
+layout	12 16	col pad=1 border=1 justify=space-between { text t=ffffffff_a minH=3 maxW=7 text t=ccc }	0 0 12 16;2 2 7 3;2 13 8 1
+layout	30 12	col { text t=bb_ccc_bb_eeeee_eeeee }	0 0 30 12;0 0 30 1
+layout	14 18	col { text t=ffffffff_a maxW=8 }	0 0 14 18;0 0 8 2
+layout	4 17	col { text t=bb }	0 0 4 17;0 0 4 1
+layout	25 9	col { text t=a_a_eeeee_dddd_bb }	0 0 25 9;0 0 25 1
+layout	33 2	col pad=1 align=center justify=flex-end { }	0 0 33 2
+layout	5 15	col border=1 { text t=bb_bb_eeeee_ffffffff grow=2 maxH=4 self=center }	0 0 5 15;1 1 3 4
+layout	32 2	col { text t=bb_a_dddd_dddd }	0 0 32 2;0 0 32 1
+layout	6 17	col gap=1 align=flex-end justify=flex-end { text t=ccc_a minW=3 text t=ffffffff_bb h=2 text t=dddd_bb_a_bb_bb text t=ffffffff_dddd }	0 0 6 17;1 5 5 1;0 7 6 2;1 10 5 3;0 14 6 3
+layout	5 13	col align=flex-end { text t=eeeee_eeeee_ccc_ffffffff_dddd maxH=4 row minW=2 pad=1 align=flex-end { text t=ffffffff h=2 grow=2 } col h=1 maxH=2 maxW=5 align=flex-end { text t=dddd_ccc_bb_eeeee_eeeee h=1 } text t=a_ffffffff minH=0 }	0 0 5 13;0 0 5 4;0 4 5 4;1 5 3 2;0 8 5 1;0 8 5 1;0 9 5 3
+layout	10 9	col border=1 { row minH=2 self=flex-end justify=space-between { col h=5 minH=0 pad=1 justify=space-between { text t=a_ccc grow=2 self=stretch text t=a_ffffffff_a_eeeee_ffffffff minH=1 text t=eeeee_bb_a_a_ccc h=5 } col grow=2 align=center { text t=dddd minH=3 maxW=10 self=center text t=ccc_dddd_ccc_bb_dddd h=4 text t=dddd_ffffffff_dddd_eeeee_bb h=4 w=6 minW=5 self=center } col maxW=10 align=flex-start { text t=dddd_ffffffff_bb w=7 self=flex-start } text t=dddd_a w=11 } col justify=center { col maxH=1 align=flex-end { text t=a_dddd } text t=bb h=3 col align=center justify=flex-end { text t=ccc_ccc_bb_dddd_ffffffff text t=ffffffff_a_dddd } } text t=dddd_bb_dddd text t=bb_a_bb maxW=3 }	0 0 10 9;-24 1 33 3;-24 1 8 5;-23 2 6 1;-23 2 6 1;-23 3 6 5;-16 1 7 3;-15 1 4 3;-16 4 7 4;-16 8 6 4;-9 1 7 3;-9 1 7 3;-2 1 11 4;1 4 8 3;1 4 8 1;3 4 6 1;1 3 8 3;1 7 8 1;1 7 8 1;1 7 8 1;1 6 8 2;1 7 3 1
+layout	5 8	col pad=1 justify=space-between { text t=ffffffff_ffffffff_a }	0 0 5 8;1 1 3 6
+layout	28 11	col { text t=eeeee }	0 0 28 11;0 0 28 1
+layout	6 10	col align=flex-end { row pad=1 justify=space-between { text t=bb_ccc_bb_a_bb col pad=1 border=1 align=flex-end { text t=bb_eeeee text t=dddd_ccc w=12 self=center text t=ffffffff_eeeee_dddd_eeeee w=1 minH=3 maxW=4 text t=ffffffff_a_bb } } col align=flex-start justify=flex-end { col maxH=2 { text t=dddd_bb_ccc_eeeee h=2 self=flex-start } } text t=ccc_ccc_bb_dddd h=4 }	0 0 6 10;-16 0 22 6;-15 1 4 4;-11 1 16 4;-5 3 8 1;-9 3 12 1;2 4 1 25;-8 29 11 1;1 6 5 1;1 6 5 1;1 6 5 2;2 6 4 4
+layout	11 12	col { text t=bb_ccc minW=4 maxH=2 }	0 0 11 12;0 0 11 1
+layout	28 16	col { text t=dddd_eeeee_ccc }	0 0 28 16;0 0 28 1
+layout	9 5	col { text t=bb_a }	0 0 9 5;0 0 9 1
+layout	15 9	row { text t=ffffffff_eeeee_a text t=dddd h=4 text t=ffffffff_dddd text t=dddd minH=2 }	0 0 15 9;0 0 6 9;5 0 4 4;9 0 5 9;13 0 2 9
+layout	35 4	row { text t=a grow=1 maxH=4 text t=dddd_bb }	0 0 35 4;0 0 28 4;28 0 7 4
+layout	14 2	col { text t=ccc }	0 0 14 2;0 0 14 1
+layout	37 15	col pad=1 { }	0 0 37 15
+layout	12 3	col { text t=ffffffff }	0 0 12 3;0 0 12 1
+layout	38 4	col gap=1 align=flex-start justify=center { text t=bb_eeeee maxW=3 self=center text t=ccc_ccc_a_ccc_ccc text t=a_dddd_bb_ccc_a self=flex-end text t=ccc h=3 w=6 minH=2 }	0 0 38 4;17 -1 3 1;0 0 17 1;23 1 15 1;0 2 6 3
+layout	26 19	row { }	0 0 26 19
+layout	22 9	col { text t=a_eeeee_a_a }	0 0 22 9;0 0 22 1
+layout	4 5	row align=flex-end { col grow=1 minH=2 maxW=5 justify=center { text t=a_ffffffff_ffffffff w=12 grow=2 self=flex-start row pad=1 align=flex-start { text t=bb_dddd_ffffffff maxH=4 maxW=9 } col h=1 self=flex-start align=flex-start { text t=eeeee text t=bb text t=a_dddd h=5 grow=2 self=flex-start text t=bb_a_dddd_bb_eeeee w=9 minH=2 } } text t=eeeee_ffffffff_ccc self=flex-start text t=eeeee_dddd w=8 grow=2 text t=ccc_eeeee_eeeee_bb h=3 minW=3 }	0 0 4 5;0 -1 1 6;0 -1 12 2;0 1 2 3;1 2 1 1;0 4 9 1;0 4 1 1;0 4 1 1;0 4 1 5;0 9 9 3;0 0 1 1;0 3 8 2;8 2 4 3
+layout	34 17	col { text t=ccc_eeeee }	0 0 34 17;0 0 34 1
+layout	26 18	col justify=flex-end { row h=3 w=11 border=1 justify=space-between { text t=dddd grow=1 text t=dddd_ccc_ffffffff_ccc } }	0 0 26 18;0 15 11 3;1 16 3 1;3 16 7 1
+layout	29 15	col gap=1 align=center { col w=5 { row h=2 justify=flex-end { text t=eeeee text t=ccc grow=1 } text t=a_dddd_ffffffff_eeeee text t=a_ffffffff h=2 w=9 minW=3 maxW=9 } col w=11 { col minH=3 { text t=eeeee_dddd_eeeee h=5 self=flex-end text t=bb_ccc h=2 w=7 text t=dddd_eeeee_a_bb_bb grow=1 } col self=flex-start justify=space-between { text t=dddd text t=ffffffff_a_eeeee h=1 } row w=9 grow=1 minH=3 justify=flex-end { text t=eeeee_dddd_bb_dddd_ffffffff text t=ffffffff_ccc_eeeee h=2 } text t=ffffffff_ffffffff_ccc_ffffffff_eeeee w=1 minH=0 } col maxH=3 align=center justify=space-between { row pad=1 { text t=a_eeeee_bb_dddd_ffffffff w=8 maxH=2 text t=dddd_dddd_ffffffff_dddd_a h=2 text t=eeeee_dddd_dddd grow=2 minW=1 } row pad=1 { text t=eeeee_eeeee text t=a_a_eeeee_eeeee_ffffffff h=4 minH=1 text t=dddd_eeeee_ccc_dddd_eeeee minH=0 } text t=bb_a_a_a_eeeee grow=2 row self=stretch align=flex-end { } } col pad=1 justify=center { row minH=0 align=flex-start { text t=eeeee_dddd_a_eeeee_ffffffff w=4 minW=2 maxW=10 } text t=a_a_bb_ffffffff_eeeee } }	0 0 29 15;12 0 5 9;12 0 5 2;12 0 4 2;15 0 2 2;12 2 5 5;12 7 9 2;9 10 11 50;9 10 11 9;9 10 11 5;9 15 7 2;9 17 11 2;9 19 11 2;9 19 11 1;9 20 11 1;9 21 9 3;9 21 1 3;9 21 9 2;9 24 1 36;-16 61 62 1;-10 61 50 2;-9 62 8 1;-1 62 25 2;24 62 15 1;-16 63 62 2;-15 64 11 1;-4 64 24 4;20 64 25 1;8 65 14 1;-16 65 62 1;3 62 23 2;4 63 21 1;4 63 4 7;4 63 21 1
+layout	9 7	col { text t=bb }	0 0 9 7;0 0 9 1
+layout	9 10	col { text t=dddd self=flex-end }	0 0 9 10;5 0 4 1
+layout	31 15	col pad=1 { col grow=2 maxW=10 pad=1 gap=1 align=flex-end { row minW=5 gap=1 justify=space-between { } row self=flex-start border=1 align=center { text t=ccc_dddd maxH=1 self=center text t=ffffffff_bb w=8 grow=1 text t=bb_bb h=2 minW=5 } row grow=2 pad=1 border=1 { text t=a_a_ccc_eeeee_bb maxW=6 text t=eeeee_a_bb_ffffffff_ccc h=3 } text t=bb_dddd_dddd_a_dddd maxW=3 } row w=6 grow=1 maxW=6 align=flex-end { } col maxH=1 { text t=dddd_ffffffff_bb_eeeee h=3 minW=5 self=flex-start text t=bb_ffffffff_a_eeeee_dddd maxH=1 row pad=1 align=center justify=center { text t=ffffffff maxH=3 maxW=2 } text t=eeeee grow=1 minW=3 } row pad=1 justify=center { } }	0 0 31 15;1 1 10 11;5 2 5 1;2 3 19 2;3 4 4 1;7 3 8 2;15 3 5 2;-2 6 12 4;0 8 4 1;4 8 4 3;7 11 3 1;1 12 6 1;1 12 29 1;1 12 22 3;1 15 29 1;1 15 29 2;14 16 2 1;1 17 29 1;1 12 29 2
+layout	25 18	col { text t=bb_dddd_ccc }	0 0 25 18;0 0 25 1
+layout	21 7	col border=1 { row minW=3 pad=1 justify=flex-end { text t=dddd_eeeee_dddd_ffffffff w=5 grow=1 text t=eeeee_ccc_a_bb text t=ffffffff_dddd_eeeee_ccc } col grow=2 gap=1 { } }	0 0 21 7;1 1 19 5;2 2 5 3;7 2 6 3;13 2 6 3;1 6 19 1
+layout	4 4	col { text t=ccc_ffffffff_bb_eeeee }	0 0 4 4;0 0 4 4
+layout	32 12	col { text t=ccc_bb_ffffffff grow=1 text t=ccc_bb_a h=5 w=3 minH=3 text t=eeeee_a_dddd_dddd_ffffffff grow=2 minH=3 }	0 0 32 12;0 0 32 2;0 2 3 5;0 7 32 5
+layout	25 7	col pad=1 align=flex-end { text t=eeeee_bb_a_ffffffff w=5 minW=5 text t=a_a_bb_bb text t=ffffffff grow=1 minW=5 }	0 0 25 7;19 1 5 4;15 5 9 1;16 5 8 1
+layout	20 6	col pad=1 justify=space-between { text t=ffffffff_ffffffff_ccc_eeeee h=3 text t=ccc_ccc_dddd_dddd_eeeee maxH=2 row minW=1 self=stretch pad=1 align=flex-end justify=flex-end { text t=bb col gap=1 { text t=bb_ccc_ccc_ccc minW=2 text t=dddd_ffffffff_a_dddd minH=0 text t=a_dddd_bb_ccc maxW=2 text t=eeeee_ffffffff h=2 grow=2 } } col h=3 justify=center { text t=dddd_dddd_bb_dddd_a w=5 col h=5 grow=1 pad=1 { } } }	0 0 20 6;1 1 18 3;1 4 18 1;1 4 18 2;2 3 2 2;4 -10 14 15;4 -10 15 1;4 -8 15 2;4 -5 2 7;4 3 15 2;1 6 18 3;1 2 5 5;1 8 18 5
+layout	18 12	col { text t=ccc_dddd_a_ccc_bb }	0 0 18 12;0 0 18 1
+layout	33 10	row pad=1 justify=space-between { col grow=2 border=1 align=flex-start { text t=ffffffff minH=0 maxW=2 text t=eeeee_a_ccc_eeeee_ffffffff text t=ccc maxW=7 } col minH=0 pad=1 border=1 align=center justify=flex-end { text t=ccc_ccc_ffffffff w=7 minW=5 } text t=eeeee_ccc h=1 }	0 0 33 10;1 1 16 8;2 2 2 3;2 5 12 3;2 7 3 1;17 1 6 8;16 3 7 4;23 1 9 1
+layout	10 10	col justify=center { text t=ccc_eeeee }	0 0 10 10;0 4 10 1
+layout	5 4	col { text t=eeeee_ffffffff_ffffffff_ffffffff }	0 0 5 4;0 0 5 4
+layout	31 11	row { text t=dddd row h=2 w=3 gap=1 { } row maxH=4 { text t=ffffffff_dddd text t=a_eeeee_bb_ffffffff_a } }	0 0 31 11;0 0 3 11;3 0 3 2;6 0 25 4;6 0 11 4;15 0 16 4
+layout	13 16	col { text t=ffffffff_ccc_ccc_a_ffffffff }	0 0 13 16;0 0 13 3
+layout	9 5	row { text t=a_ffffffff_dddd_ccc text t=bb grow=2 minH=2 maxW=4 text t=bb grow=2 text t=a }	0 0 9 5;0 0 6 5;5 0 3 5;7 0 2 5;8 0 1 5
+layout	18 4	col { col grow=2 minH=0 align=center { text t=a_ffffffff grow=1 } col border=1 align=center { text t=a_a_a_eeeee self=stretch } }	0 0 18 4;0 0 18 1;4 0 10 1;0 1 18 3;1 2 16 1
+layout	6 16	col pad=1 border=1 { col justify=flex-end { col w=4 self=flex-start pad=1 { text t=bb_a_bb text t=eeeee_ffffffff h=4 maxW=3 text t=ccc minW=0 } col border=1 { } } }	0 0 6 16;2 2 2 12;2 0 4 12;3 1 2 4;3 5 2 4;3 9 2 2;2 12 2 2
+layout	4 17	col { text t=eeeee_ccc }	0 0 4 17;0 0 4 3
+layout	20 10	col { text t=ccc_ccc_ffffffff_bb }	0 0 20 10;0 0 20 1
+layout	39 14	col { }	0 0 39 14
+layout	18 4	col pad=1 justify=center { text t=eeeee_ffffffff_eeeee h=5 grow=1 maxW=8 text t=eeeee_ffffffff_eeeee text t=bb_ccc_a_ccc_ffffffff w=2 }	0 0 18 4;1 -6 8 5;1 -1 16 1;1 -1 2 11
+layout	37 15	col align=center { col h=2 w=7 align=flex-end { text t=ccc grow=1 minW=5 text t=a_a_bb_dddd w=3 maxH=3 text t=a_dddd_a h=1 } row w=6 justify=flex-end { text t=eeeee_a_a_dddd_dddd w=11 grow=2 text t=ffffffff maxH=4 text t=ffffffff_a_ffffffff minH=2 maxH=2 maxW=6 text t=eeeee_a_dddd_ffffffff } }	0 0 37 15;15 0 7 2;17 0 5 1;19 0 3 3;15 3 7 1;16 2 6 2;11 2 11 2;22 2 1 2;22 2 1 2;22 2 1 2
+layout	23 15	col pad=1 align=flex-start { row h=4 w=2 minH=2 self=flex-start border=1 align=flex-end justify=space-between { col h=4 align=flex-start justify=space-between { } col align=center { text t=bb_ccc_a_a_dddd minH=0 minW=5 } col justify=flex-end { text t=ccc_ffffffff_ccc_a_bb maxW=9 text t=a w=10 } } }	0 0 23 15;1 1 2 4;2 0 1 4;2 3 1 1;-1 3 5 1;2 2 1 2;2 2 1 1;2 3 10 1
+layout	22 4	col { text t=dddd_ffffffff_bb_dddd }	0 0 22 4;0 0 22 1
+layout	29 15	row justify=space-between { col w=7 minH=1 minW=0 align=flex-start { } col h=3 w=11 { text t=dddd h=4 text t=bb_ffffffff_eeeee_a_eeeee grow=1 maxW=4 } text t=a_ccc_ccc w=6 maxW=6 self=center }	0 0 29 15;0 0 7 15;10 0 11 3;10 0 11 4;10 4 4 1;23 6 6 2
+layout	29 7	col { text t=a_bb }	0 0 29 7;0 0 29 1
+layout	10 12	col { text t=bb_a_bb_ffffffff_a h=2 maxW=9 text t=ffffffff_ccc_ffffffff h=4 grow=2 maxW=6 }	0 0 10 12;0 0 9 2;0 2 6 10
+layout	16 15	col { text t=a_bb_dddd_dddd }	0 0 16 15;0 0 16 1
+layout	26 10	col { text t=eeeee_dddd_dddd }	0 0 26 10;0 0 26 1
+layout	17 2	col align=center justify=flex-end { text t=ffffffff_eeeee_dddd_dddd self=flex-end }	0 0 17 2;2 0 15 2
+layout	27 2	row border=1 { col w=3 gap=1 { text t=eeeee_dddd_eeeee_eeeee_dddd minH=2 text t=ffffffff_a_ffffffff text t=eeeee_dddd maxH=4 } text t=bb_ffffffff grow=1 self=flex-start text t=eeeee_dddd_bb_eeeee h=2 grow=1 minW=0 }	0 0 27 2;1 1 3 1;1 1 3 2;1 4 3 1;1 5 3 1;4 1 3 4;7 1 19 2
+layout	34 7	col { text t=a_bb }	0 0 34 7;0 0 34 1
+layout	32 7	row border=1 gap=1 { }	0 0 32 7
+layout	22 5	row align=center { text t=ccc_ffffffff_bb_eeeee_eeeee col { text t=ffffffff_eeeee_eeeee minW=4 maxH=2 text t=ccc_ccc grow=1 maxH=1 } }	0 0 22 5;0 0 12 4;12 1 10 3;12 1 11 2;12 3 11 1
+layout	18 15	col { text t=eeeee_bb_dddd_dddd_ffffffff }	0 0 18 15;0 0 18 2
+layout	34 5	col { text t=ccc_a_ccc_dddd_ffffffff }	0 0 34 5;0 0 34 1
+layout	6 8	col border=1 { }	0 0 6 8
+layout	25 10	row border=1 gap=1 { row { text t=a_ccc minH=3 minW=4 } text t=ccc_ffffffff_bb grow=2 minH=3 minW=4 text t=eeeee_a_a_ccc_eeeee grow=1 }	0 0 25 10;1 1 3 8;1 1 4 8;4 1 9 8;13 1 11 8
+layout	25 10	col { text t=eeeee_ccc_ffffffff_a_a w=8 text t=ccc_dddd_a_ccc grow=2 minW=0 text t=ffffffff_ffffffff h=3 }	0 0 25 10;0 0 8 4;0 4 25 3;0 7 25 3
+layout	19 18	col { text t=bb_dddd_dddd }	0 0 19 18;0 0 19 1
+layout	23 15	col { col grow=2 pad=1 border=1 gap=1 justify=center { text t=ccc grow=1 } text t=ccc self=flex-end col grow=1 minH=0 border=1 gap=1 justify=center { } text t=bb_eeeee_a self=center }	0 0 23 15;0 0 23 9;2 2 19 5;20 9 3 1;0 10 23 4;6 14 10 1
+layout	8 19	col { text t=a_bb }	0 0 8 19;0 0 8 1
+layout	21 4	row { row pad=1 gap=1 { text t=eeeee_ffffffff_a_dddd_eeeee w=6 } }	0 0 21 4;0 0 8 4;1 1 6 2
+layout	25 14	col align=center justify=center { text t=ccc_ffffffff row self=center pad=1 border=1 { text t=ccc_bb_ffffffff_ffffffff_bb h=5 text t=bb_dddd text t=ccc_a maxW=10 } }	0 0 25 14;6 2 12 1;-3 3 32 9;-1 5 16 5;15 5 7 5;22 5 5 5
+layout	22 3	col gap=1 { text t=bb_ccc_ccc text t=bb text t=bb_eeeee_dddd_a h=1 }	0 0 22 3;0 0 22 1;0 1 22 1;0 2 22 1
+layout	16 11	col pad=1 gap=1 { col grow=1 maxW=4 gap=1 { text t=ccc_ccc minW=1 text t=ffffffff_bb_ccc_a_bb text t=dddd_a } row grow=2 pad=1 gap=1 { text t=a minW=2 maxW=3 } col w=4 maxH=3 border=1 align=flex-end { } row maxH=1 self=flex-start { text t=ffffffff_ffffffff_eeeee minH=3 } }	0 0 16 11;1 1 4 2;1 1 4 1;1 2 4 1;1 3 4 1;1 4 14 2;2 5 2 1;1 7 4 2;1 10 14 1;1 10 14 3
+layout	23 17	col justify=flex-end { col grow=1 pad=1 border=1 gap=1 { } col w=5 maxH=3 border=1 align=flex-end { row maxW=9 pad=1 border=1 justify=flex-end { } } col w=8 align=flex-end justify=space-between { text t=eeeee h=3 } col align=center { row h=3 pad=1 align=center { text t=bb_dddd_eeeee_ffffffff w=11 text t=ffffffff_a_a text t=eeeee_a_bb_ccc_eeeee minH=1 text t=bb_dddd_bb h=4 } } }	0 0 23 17;0 0 23 8;0 8 5 3;0 9 4 4;0 11 8 3;3 11 5 3;0 14 23 3;-16 14 55 3;-15 14 11 3;-4 15 12 1;8 15 20 1;28 13 10 4
+layout	38 16	row justify=space-between { text t=eeeee_a_ffffffff maxW=8 self=flex-start text t=eeeee_ffffffff h=4 text t=dddd_ccc_a_dddd }	0 0 38 16;0 0 8 2;8 0 14 4;23 0 15 16
+layout	28 11	row pad=1 border=1 { col border=1 { text t=bb w=3 text t=bb_dddd_eeeee_ffffffff } }	0 0 28 11;2 2 24 7;3 3 3 1;3 4 22 1
+layout	39 12	col { text t=eeeee_ccc_bb_bb_a }	0 0 39 12;0 0 39 1
+layout	15 13	col border=1 { text t=bb_dddd_dddd text t=ccc_bb_a_ccc w=10 minH=1 text t=a_bb_a maxH=1 text t=ffffffff_bb_ffffffff_eeeee }	0 0 15 13;1 1 13 1;1 2 10 2;1 4 13 1;1 5 13 3
+layout	10 11	col border=1 gap=1 justify=space-between { col self=flex-end { text t=a_dddd_ffffffff text t=eeeee_ccc_dddd h=1 text t=eeeee_eeeee_ffffffff_dddd_a h=5 grow=1 text t=eeeee_eeeee_a_ccc h=2 } text t=bb_bb minH=3 }	0 0 10 11;1 1 8 5;1 1 8 1;1 1 8 1;1 2 8 5;1 7 8 2;1 7 8 3
+layout	19 16	col { text t=a_ccc_ffffffff_dddd_ccc }	0 0 19 16;0 0 19 2
+layout	19 19	col align=center { text t=dddd_eeeee_ccc_eeeee_eeeee }	0 0 19 19;2 0 15 2
+layout	11 13	row justify=center { col h=1 align=flex-start { text t=bb_ffffffff_bb_ccc_ccc text t=bb_ccc_ccc grow=1 text t=a h=4 text t=dddd_a_bb_bb_dddd h=4 w=11 self=center } col grow=1 gap=1 align=flex-start { text t=ffffffff_a_bb self=center } }	0 0 11 13;0 0 11 1;0 0 10 1;0 0 10 1;0 0 1 4;0 4 11 4;11 0 1 13;11 0 1 1
+layout	18 6	col pad=1 align=center { }	0 0 18 6
+layout	30 7	col border=1 justify=center { text t=ccc_a self=stretch text t=dddd_a_bb_dddd self=flex-end text t=a_ccc_dddd w=10 text t=bb_ffffffff maxH=4 }	0 0 30 7;1 1 28 1;15 2 14 1;1 3 10 1;1 4 28 1
+layout	9 11	col { col w=9 minW=5 self=flex-end gap=1 justify=flex-end { text t=eeeee h=4 } text t=bb_bb_a grow=2 col w=10 justify=center { text t=ccc grow=1 minH=0 text t=ccc_bb_eeeee_ffffffff minW=0 } text t=ccc_ffffffff_bb_ccc minW=3 maxH=2 }	0 0 9 11;0 0 9 4;0 0 9 4;0 4 9 1;0 5 10 4;0 5 10 1;0 6 10 3;0 9 9 2
+layout	4 8	col { text t=ccc_ffffffff }	0 0 4 8;0 0 4 3
+layout	20 13	col { text t=bb_bb_ffffffff }	0 0 20 13;0 0 20 1
+layout	5 9	col { text t=dddd }	0 0 5 9;0 0 5 1
+layout	27 6	col pad=1 { }	0 0 27 6
+layout	17 10	col { text t=a_eeeee_bb grow=1 minW=5 text t=eeeee }	0 0 17 10;0 0 17 9;0 9 17 1
+layout	16 10	row { col minW=4 self=flex-end align=center { text t=ccc_ccc_dddd_a_ffffffff minH=2 } row h=5 { text t=eeeee_ccc_a } col h=5 grow=2 pad=1 border=1 justify=flex-end { text t=ffffffff_a_ffffffff_ccc text t=bb_a h=3 text t=ffffffff_dddd_eeeee h=2 text t=eeeee_ffffffff h=4 } }	0 0 16 10;0 4 4 6;0 4 4 6;4 0 11 5;4 0 11 5;15 0 16 5;17 -6 12 1;17 -6 12 3;17 -3 12 2;17 -1 12 4
+layout	6 5	col pad=1 align=center justify=space-between { text t=eeeee_ccc_ccc minH=0 minW=2 col pad=1 border=1 justify=center { text t=bb_ffffffff_ffffffff_eeeee grow=2 maxH=2 row align=center justify=space-between { } text t=eeeee_eeeee_dddd_eeeee } text t=dddd_dddd_eeeee }	0 0 6 5;1 1 4 1;1 1 4 4;3 3 1 1;3 3 1 1;3 3 1 1;1 5 4 1
+layout	32 12	row gap=1 align=center { }	0 0 32 12
+layout	27 3	col pad=1 align=flex-end { col h=3 { text t=ccc_ccc minW=4 maxH=2 } text t=ffffffff_bb_ccc grow=1 col pad=1 border=1 gap=1 justify=flex-end { text t=a_ffffffff text t=ffffffff_ffffffff_a_eeeee text t=eeeee_bb w=7 minW=1 text t=eeeee_ffffffff_ffffffff_a w=6 } text t=a_a minH=0 }	0 0 27 3;19 1 7 3;19 1 7 1;11 4 15 1;2 4 24 4;4 -4 20 1;4 -3 20 1;4 -2 7 2;4 1 6 5;23 8 3 1
+layout	38 11	col { text t=ccc w=6 row minH=0 { row align=flex-start justify=flex-end { } row h=5 grow=1 maxW=5 gap=1 { text t=dddd_bb_a text t=bb minW=2 } } }	0 0 38 11;0 0 6 1;0 1 38 5;0 1 1 5;0 1 5 5;0 1 2 5;3 1 2 5
+layout	27 7	col { text t=eeeee_a_dddd_eeeee_ffffffff }	0 0 27 7;0 0 27 1
+layout	13 7	col border=1 align=flex-start { row h=2 align=flex-end { } }	0 0 13 7;1 1 1 2
+layout	20 9	col align=center justify=center { col w=6 grow=2 self=flex-end align=flex-start justify=flex-end { } text t=dddd_ccc_ccc maxW=3 self=flex-end }	0 0 20 9;14 0 6 5;17 5 3 4
+layout	10 16	col { text t=eeeee_eeeee_a }	0 0 10 16;0 0 10 2
+layout	32 4	row gap=1 justify=space-between { col justify=space-between { text t=a_a grow=1 text t=eeeee_ccc_dddd_bb_ccc maxH=1 self=center text t=eeeee } row grow=1 maxW=4 justify=flex-end { } row h=2 border=1 { text t=eeeee_ccc_bb text t=eeeee_a w=9 grow=1 self=flex-end text t=ffffffff_bb_dddd_dddd self=stretch text t=dddd_bb_dddd_eeeee_ccc h=5 grow=2 } text t=bb_ccc grow=2 minH=1 }	0 0 32 4;0 0 1 4;0 0 1 2;0 2 1 1;0 3 1 1;1 0 1 4;2 0 66 2;3 1 12 1;15 0 9 1;24 1 21 1;45 1 22 5;69 0 1 4
+layout	28 12	row { col { col h=4 w=2 pad=1 gap=1 justify=flex-end { text t=a_eeeee_a_bb text t=a_ccc_ffffffff h=4 text t=a_eeeee_eeeee w=6 } row pad=1 justify=center { text t=a_bb_eeeee w=8 text t=ccc_eeeee_bb_ccc maxW=4 } col minW=3 pad=1 { } text t=bb_a_dddd_bb grow=2 maxW=6 } }	0 0 28 12;0 0 14 12;0 0 2 4;1 -6 1 1;1 -5 1 4;1 0 6 3;0 4 14 4;1 5 8 2;9 5 4 2;0 8 14 2;0 10 6 2
+layout	8 14	col { text t=bb }	0 0 8 14;0 0 8 1
+layout	12 9	col border=1 align=center { row grow=1 align=flex-start { text t=bb_ffffffff_bb_bb_eeeee w=2 } text t=dddd w=8 }	0 0 12 9;5 1 2 6;5 1 2 12;2 7 8 1
+layout	24 10	col gap=1 { col minH=3 self=center align=flex-start { } col align=flex-start justify=space-between { row h=4 maxW=9 justify=flex-end { text t=dddd_bb_dddd_bb_eeeee text t=ccc } text t=a minH=1 col maxH=2 border=1 align=flex-start { text t=dddd self=stretch } } col gap=1 justify=flex-end { col maxH=1 gap=1 { } row { } } text t=ccc_dddd_eeeee_ccc_a grow=2 }	0 0 24 10;12 0 1 3;0 4 24 3;0 4 9 4;0 4 7 4;6 4 3 4;0 8 1 1;0 9 6 2;1 10 4 1;0 8 24 1;0 7 24 1;0 8 24 1;0 9 24 1
+layout	27 16	row { }	0 0 27 16
+layout	26 17	row pad=1 border=1 { col w=7 border=1 justify=flex-end { text t=ffffffff text t=ffffffff grow=1 minH=3 text t=a_bb_eeeee_dddd_eeeee text t=dddd_bb_eeeee h=1 } col w=10 pad=1 gap=1 { } text t=ccc_ccc_eeeee_dddd }	0 0 26 17;2 2 7 13;3 3 5 2;3 5 5 3;3 8 5 5;3 13 5 1;9 2 10 13;19 2 5 13
+layout	8 4	col { text t=ffffffff_bb_bb minH=0 text t=eeeee_ffffffff h=4 text t=eeeee_ffffffff h=2 }	0 0 8 4;0 0 8 1;0 0 8 4;0 4 8 2
+layout	23 15	col { text t=bb_ffffffff }	0 0 23 15;0 0 23 1
+layout	28 16	col { text t=eeeee }	0 0 28 16;0 0 28 1
+layout	6 17	col border=1 gap=1 justify=center { }	0 0 6 17
+layout	13 10	col pad=1 { text t=dddd_bb_bb_dddd h=3 grow=1 }	0 0 13 10;1 1 11 8
+layout	39 18	row pad=1 { text t=dddd_bb_bb minW=2 self=flex-end text t=eeeee_ccc grow=2 col grow=1 { text t=a self=flex-end text t=dddd_eeeee_ccc_bb_dddd minH=3 text t=dddd_dddd_ffffffff_bb self=center text t=bb } row pad=1 align=flex-start { } }	0 0 39 18;1 15 9 2;9 1 9 16;17 1 19 16;34 1 1 1;17 2 19 3;20 5 11 2;17 7 19 1;36 1 2 16
+layout	16 2	col pad=1 { }	0 0 16 2
+layout	5 19	col { text t=dddd_bb }	0 0 5 19;0 0 5 2
+layout	30 14	col { text t=ccc_eeeee h=5 maxW=4 self=center }	0 0 30 14;13 0 4 5
+layout	37 12	col { text t=ccc }	0 0 37 12;0 0 37 1
+layout	23 14	col pad=1 justify=center { text t=bb_eeeee w=5 text t=ffffffff_dddd_dddd_eeeee w=7 minW=4 }	0 0 23 14;1 4 5 2;1 6 7 4
+layout	31 4	col { text t=a_bb_ccc_ffffffff }	0 0 31 4;0 0 31 1
+layout	28 14	col pad=1 gap=1 align=flex-end justify=space-between { row grow=2 border=1 { } row align=flex-end justify=flex-end { } }	0 0 28 14;25 1 2 11;27 13 1 1
+layout	13 12	col pad=1 align=center { text t=eeeee_a_dddd_dddd_eeeee h=1 self=stretch text t=ccc_a_ccc_eeeee maxH=2 self=center text t=eeeee_a maxH=1 }	0 0 13 12;1 1 11 1;1 2 10 2;3 4 7 1
+layout	12 9	col align=flex-start { row pad=1 justify=space-between { text t=a_bb_a_ccc_ffffffff text t=bb_eeeee_a_dddd maxH=3 } col h=2 maxW=4 justify=flex-end { text t=ccc text t=dddd_dddd_a_a h=2 } }	0 0 12 9;0 0 19 5;1 1 8 3;9 1 9 3;0 5 4 2;0 5 4 1;0 5 4 2
+layout	28 15	col { text t=bb }	0 0 28 15;0 0 28 1
+layout	10 14	col pad=1 { text t=eeeee_dddd_a_a h=2 text t=dddd_ccc_a grow=1 minW=1 }	0 0 10 14;1 1 8 2;1 3 8 10
+layout	38 10	col pad=1 { col w=7 { text t=ccc_eeeee text t=ccc_eeeee_eeeee text t=dddd_eeeee_a text t=ffffffff_eeeee_a_dddd } }	0 0 38 10;1 1 7 10;1 1 7 2;1 3 7 3;1 6 7 2;1 8 7 3
+layout	7 8	row pad=1 { row self=flex-start pad=1 { col w=6 pad=1 border=1 { text t=a_bb_ccc text t=eeeee_dddd_ffffffff_eeeee w=1 minH=2 text t=eeeee maxW=10 self=center } col h=2 w=9 minH=2 { } col grow=1 { text t=eeeee_a_eeeee grow=1 text t=a_ffffffff self=center text t=ffffffff h=5 grow=1 self=stretch text t=eeeee_a_ccc_a_a } } text t=ccc_ffffffff grow=2 maxW=8 }	0 0 7 8;1 1 4 35;2 2 6 33;4 4 2 3;4 6 1 25;4 31 2 2;8 2 9 2;17 2 1 33;17 2 1 14;17 15 1 1;17 16 1 18;17 34 1 1;5 1 1 6
+layout	19 16	col align=flex-start justify=space-between { text t=dddd_a_ffffffff text t=bb_dddd_bb grow=1 }	0 0 19 16;0 0 15 1;0 1 10 15
+layout	33 7	col { text t=eeeee_ffffffff_bb_a_a }	0 0 33 7;0 0 33 1
+layout	4 5	col align=flex-start justify=space-between { text t=ccc_dddd_eeeee_bb h=4 col pad=1 { } }	0 0 4 5;0 0 4 4;0 4 2 2
+layout	5 13	row pad=1 border=1 gap=1 justify=flex-end { text t=dddd_bb_ccc minH=3 minW=5 text t=a_ffffffff_a w=3 text t=a_bb text t=eeeee_a_ccc_a_ffffffff h=2 }	0 0 5 13;-9 2 5 9;-3 2 3 9;1 2 1 9;2 2 1 2
+layout	20 3	col { col self=flex-start align=flex-start justify=space-between { text t=dddd h=2 w=10 text t=ccc_ccc_eeeee_bb_eeeee h=2 text t=ffffffff_a } row pad=1 { text t=eeeee_ccc text t=bb grow=2 maxH=2 text t=dddd_ccc_ccc h=5 w=3 text t=eeeee_eeeee_dddd_bb_a minW=4 } col w=11 grow=1 self=stretch align=flex-start { text t=ffffffff h=4 grow=2 text t=dddd_ccc grow=2 maxW=10 text t=bb_ffffffff_eeeee_bb maxW=7 } col maxW=8 pad=1 border=1 align=flex-end justify=center { text t=ccc_eeeee minW=4 text t=bb grow=1 text t=ffffffff_ffffffff_a_ffffffff_bb maxH=2 } }	0 0 20 3;0 0 17 1;0 0 10 2;0 2 17 2;0 4 10 1;0 0 20 2;1 1 5 1;5 1 2 1;6 1 3 5;9 1 10 1;0 2 11 8;0 2 8 4;0 6 8 1;0 6 7 4;0 10 8 4;2 12 4 1;4 12 2 1;2 12 4 1
+layout	12 11	col { }	0 0 12 11
+layout	22 17	col justify=center { text t=a text t=eeeee_bb_ffffffff_bb w=7 maxH=1 maxW=9 }	0 0 22 17;0 7 22 1;0 8 7 1
+layout	11 2	col { text t=bb_dddd }	0 0 11 2;0 0 11 1
+layout	23 18	col align=center { row w=12 { row minH=2 pad=1 { text t=bb h=1 grow=1 } } text t=ccc_bb_dddd }	0 0 23 18;6 0 12 3;6 0 4 3;7 1 2 1;6 3 11 1
+layout	39 5	col { }	0 0 39 5
+layout	10 14	col { col align=flex-end { text t=eeeee minW=2 text t=ffffffff_ccc self=center text t=a_dddd h=3 grow=2 minW=4 text t=eeeee_ffffffff_ffffffff } }	0 0 10 14;0 0 10 9;5 0 5 1;0 1 9 2;4 3 6 3;1 6 9 3
+layout	4 10	col { text t=dddd_ffffffff_dddd_bb }	0 0 4 10;0 0 4 6
+layout	16 11	col border=1 align=center justify=center { text t=ffffffff_a w=7 minW=1 }	0 0 16 11;4 4 7 2
+layout	15 14	col { col gap=1 justify=center { text t=bb_ffffffff_dddd_a_ffffffff grow=1 text t=ccc_ffffffff_ccc self=flex-end text t=ffffffff_bb_ffffffff_a maxW=4 } }	0 0 15 14;0 0 15 12;0 0 15 2;2 3 13 2;0 6 4 6
+layout	11 18	col justify=flex-end { text t=dddd_eeeee_ffffffff h=5 col w=10 gap=1 align=flex-start justify=center { row align=flex-end justify=flex-end { text t=ccc_ffffffff maxW=3 self=flex-end text t=ccc_eeeee_bb } } text t=ffffffff_ccc_ccc }	0 0 11 18;0 7 11 5;0 12 10 4;0 12 13 4;0 12 3 4;3 14 10 2;0 16 11 2
+layout	7 12	col { text t=eeeee_eeeee_a_eeeee }	0 0 7 12;0 0 7 3
+layout	7 18	col { }	0 0 7 18
+layout	19 13	col { }	0 0 19 13
+layout	38 6	col { text t=ccc_eeeee }	0 0 38 6;0 0 38 1
+layout	8 2	col { text t=a_ccc_ccc }	0 0 8 2;0 0 8 2
+layout	22 8	row pad=1 gap=1 align=flex-end justify=center { text t=ccc_bb_ffffffff_bb_ffffffff maxH=1 }	0 0 22 8;1 6 19 1
+layout	8 19	col { text t=ccc_dddd_a_ffffffff }	0 0 8 19;0 0 8 3
+layout	27 5	col align=flex-start { col maxW=5 { text t=bb text t=ffffffff_ffffffff_dddd_dddd_eeeee h=3 } col w=1 self=center { text t=ffffffff_ffffffff_ffffffff w=1 } }	0 0 27 5;0 0 5 1;0 0 5 1;0 0 5 3;13 0 1 26;13 0 1 26
+layout	15 7	col pad=1 border=1 align=center justify=center { }	0 0 15 7
+layout	38 13	col align=flex-start justify=space-between { text t=ccc_bb_ffffffff_dddd_bb h=1 w=11 text t=bb_bb_ccc_eeeee text t=ccc_a }	0 0 38 13;0 0 11 1;0 6 15 1;0 12 5 1
+layout	17 9	col { }	0 0 17 9
+layout	38 18	col border=1 align=flex-end { text t=a_eeeee_eeeee_dddd grow=2 }	0 0 38 18;19 1 18 16
+layout	6 9	col justify=space-between { text t=ccc_ffffffff_ccc_bb_ffffffff text t=ffffffff_a_bb_a }	0 0 6 9;0 0 6 5;0 6 6 3
+layout	27 15	col gap=1 align=center { row grow=2 pad=1 border=1 { text t=bb_dddd_bb_ccc h=5 grow=2 } text t=bb minW=4 }	0 0 27 15;5 0 18 13;7 2 14 5;11 14 4 1
+layout	21 19	col { col grow=1 maxW=7 align=flex-start { col pad=1 align=flex-start justify=space-between { text t=dddd_ffffffff grow=2 text t=bb_eeeee_ffffffff_ffffffff grow=2 text t=bb_eeeee_eeeee_ccc_ffffffff } col self=center align=center justify=center { text t=eeeee w=7 text t=eeeee_bb_a grow=2 self=center text t=a_eeeee_eeeee_a_ffffffff grow=1 } row grow=2 maxH=4 pad=1 { text t=dddd_ccc_bb maxH=1 text t=a_ccc minH=0 text t=ffffffff_a_dddd_dddd text t=ffffffff_dddd_a_a minW=2 } col w=8 { text t=ccc_dddd_ccc_ffffffff_ffffffff minW=1 } } col grow=1 border=1 align=center justify=space-between { row w=3 minH=1 self=flex-end gap=1 align=center { text t=ccc minH=1 } } text t=ccc_a_bb w=4 minH=2 col align=flex-end { } }	0 0 21 19;0 0 7 15;0 0 7 5;1 1 5 1;1 1 5 2;1 2 5 2;0 5 7 2;0 5 7 1;0 6 6 2;0 6 7 1;0 7 22 2;1 8 5 1;6 8 5 1;11 8 5 1;16 8 5 1;0 9 8 6;0 9 8 6;0 15 21 2;17 16 3 1;17 16 3 1;0 17 4 2;0 19 21 1
+layout	4 16	col pad=1 border=1 { text t=ccc_bb_dddd_bb_ffffffff text t=eeeee_bb_bb_bb_a w=2 text t=bb }	0 0 4 16;2 2 1 1;2 3 2 8;2 11 1 1
+layout	33 6	col { text t=a h=1 grow=1 text t=dddd_dddd_bb_bb_a w=7 row border=1 align=center { text t=bb text t=dddd_ccc_ccc minW=1 } }	0 0 33 6;0 0 33 1;0 1 7 3;0 4 33 2;1 5 2 1;3 5 12 1
+layout	26 11	col { text t=eeeee_bb_eeeee }	0 0 26 11;0 0 26 1
+layout	5 19	col align=center { }	0 0 5 19
+layout	12 16	col pad=1 border=1 justify=space-between { text t=ffffffff_a minH=3 maxW=7 text t=ccc }	0 0 12 16;2 2 7 3;2 13 8 1
+layout	30 12	col { text t=bb_ccc_bb_eeeee_eeeee }	0 0 30 12;0 0 30 1
+layout	14 18	col { text t=ffffffff_a maxW=8 }	0 0 14 18;0 0 8 2
+layout	4 17	col { text t=bb }	0 0 4 17;0 0 4 1
+layout	25 9	col { text t=a_a_eeeee_dddd_bb }	0 0 25 9;0 0 25 1
+layout	33 2	col pad=1 align=center justify=flex-end { }	0 0 33 2
+layout	5 15	col border=1 { text t=bb_bb_eeeee_ffffffff grow=2 maxH=4 self=center }	0 0 5 15;1 1 3 4
+layout	32 2	col { text t=bb_a_dddd_dddd }	0 0 32 2;0 0 32 1
+layout	6 17	col gap=1 align=flex-end justify=flex-end { text t=ccc_a minW=3 text t=ffffffff_bb h=2 text t=dddd_bb_a_bb_bb text t=ffffffff_dddd }	0 0 6 17;1 5 5 1;0 7 6 2;1 10 5 3;0 14 6 3
+layout	5 13	col align=flex-end { text t=eeeee_eeeee_ccc_ffffffff_dddd maxH=4 row minW=2 pad=1 align=flex-end { text t=ffffffff h=2 grow=2 } col h=1 maxH=2 maxW=5 align=flex-end { text t=dddd_ccc_bb_eeeee_eeeee h=1 } text t=a_ffffffff minH=0 }	0 0 5 13;0 0 5 4;0 4 5 4;1 5 3 2;0 8 5 1;0 8 5 1;0 9 5 3
+layout	10 9	col border=1 { row minH=2 self=flex-end justify=space-between { col h=5 minH=0 pad=1 justify=space-between { text t=a_ccc grow=2 self=stretch text t=a_ffffffff_a_eeeee_ffffffff minH=1 text t=eeeee_bb_a_a_ccc h=5 } col grow=2 align=center { text t=dddd minH=3 maxW=10 self=center text t=ccc_dddd_ccc_bb_dddd h=4 text t=dddd_ffffffff_dddd_eeeee_bb h=4 w=6 minW=5 self=center } col maxW=10 align=flex-start { text t=dddd_ffffffff_bb w=7 self=flex-start } text t=dddd_a w=11 } col justify=center { col maxH=1 align=flex-end { text t=a_dddd } text t=bb h=3 col align=center justify=flex-end { text t=ccc_ccc_bb_dddd_ffffffff text t=ffffffff_a_dddd } } text t=dddd_bb_dddd text t=bb_a_bb maxW=3 }	0 0 10 9;-24 1 33 3;-24 1 8 5;-23 2 6 1;-23 2 6 1;-23 3 6 5;-16 1 7 3;-15 1 4 3;-16 4 7 4;-16 8 6 4;-9 1 7 3;-9 1 7 3;-2 1 11 4;1 4 8 3;1 4 8 1;3 4 6 1;1 3 8 3;1 7 8 1;1 7 8 1;1 7 8 1;1 6 8 2;1 7 3 1
+layout	5 8	col pad=1 justify=space-between { text t=ffffffff_ffffffff_a }	0 0 5 8;1 1 3 6
+layout	28 11	col { text t=eeeee }	0 0 28 11;0 0 28 1
+layout	6 10	col align=flex-end { row pad=1 justify=space-between { text t=bb_ccc_bb_a_bb col pad=1 border=1 align=flex-end { text t=bb_eeeee text t=dddd_ccc w=12 self=center text t=ffffffff_eeeee_dddd_eeeee w=1 minH=3 maxW=4 text t=ffffffff_a_bb } } col align=flex-start justify=flex-end { col maxH=2 { text t=dddd_bb_ccc_eeeee h=2 self=flex-start } } text t=ccc_ccc_bb_dddd h=4 }	0 0 6 10;-16 0 22 6;-15 1 4 4;-11 1 16 4;-5 3 8 1;-9 3 12 1;2 4 1 25;-8 29 11 1;1 6 5 1;1 6 5 1;1 6 5 2;2 6 4 4
+layout	11 12	col { text t=bb_ccc minW=4 maxH=2 }	0 0 11 12;0 0 11 1
+layout	28 16	col { text t=dddd_eeeee_ccc }	0 0 28 16;0 0 28 1
+layout	9 5	col { text t=bb_a }	0 0 9 5;0 0 9 1
+layout	15 9	row { text t=ffffffff_eeeee_a text t=dddd h=4 text t=ffffffff_dddd text t=dddd minH=2 }	0 0 15 9;0 0 6 9;5 0 4 4;9 0 5 9;13 0 2 9
+layout	35 4	row { text t=a grow=1 maxH=4 text t=dddd_bb }	0 0 35 4;0 0 28 4;28 0 7 4
+layout	14 2	col { text t=ccc }	0 0 14 2;0 0 14 1
+layout	37 15	col pad=1 { }	0 0 37 15
+layout	12 3	col { text t=ffffffff }	0 0 12 3;0 0 12 1
+layout	38 4	col gap=1 align=flex-start justify=center { text t=bb_eeeee maxW=3 self=center text t=ccc_ccc_a_ccc_ccc text t=a_dddd_bb_ccc_a self=flex-end text t=ccc h=3 w=6 minH=2 }	0 0 38 4;17 -1 3 1;0 0 17 1;23 1 15 1;0 2 6 3
+layout	26 19	row { }	0 0 26 19
+layout	22 9	col { text t=a_eeeee_a_a }	0 0 22 9;0 0 22 1
+layout	4 5	row align=flex-end { col grow=1 minH=2 maxW=5 justify=center { text t=a_ffffffff_ffffffff w=12 grow=2 self=flex-start row pad=1 align=flex-start { text t=bb_dddd_ffffffff maxH=4 maxW=9 } col h=1 self=flex-start align=flex-start { text t=eeeee text t=bb text t=a_dddd h=5 grow=2 self=flex-start text t=bb_a_dddd_bb_eeeee w=9 minH=2 } } text t=eeeee_ffffffff_ccc self=flex-start text t=eeeee_dddd w=8 grow=2 text t=ccc_eeeee_eeeee_bb h=3 minW=3 }	0 0 4 5;0 -1 1 6;0 -1 12 2;0 1 2 3;1 2 1 1;0 4 9 1;0 4 1 1;0 4 1 1;0 4 1 5;0 9 9 3;0 0 1 1;0 3 8 2;8 2 4 3
+layout	34 17	col { text t=ccc_eeeee }	0 0 34 17;0 0 34 1
+layout	26 18	col justify=flex-end { row h=3 w=11 border=1 justify=space-between { text t=dddd grow=1 text t=dddd_ccc_ffffffff_ccc } }	0 0 26 18;0 15 11 3;1 16 3 1;3 16 7 1
+layout	29 15	col gap=1 align=center { col w=5 { row h=2 justify=flex-end { text t=eeeee text t=ccc grow=1 } text t=a_dddd_ffffffff_eeeee text t=a_ffffffff h=2 w=9 minW=3 maxW=9 } col w=11 { col minH=3 { text t=eeeee_dddd_eeeee h=5 self=flex-end text t=bb_ccc h=2 w=7 text t=dddd_eeeee_a_bb_bb grow=1 } col self=flex-start justify=space-between { text t=dddd text t=ffffffff_a_eeeee h=1 } row w=9 grow=1 minH=3 justify=flex-end { text t=eeeee_dddd_bb_dddd_ffffffff text t=ffffffff_ccc_eeeee h=2 } text t=ffffffff_ffffffff_ccc_ffffffff_eeeee w=1 minH=0 } col maxH=3 align=center justify=space-between { row pad=1 { text t=a_eeeee_bb_dddd_ffffffff w=8 maxH=2 text t=dddd_dddd_ffffffff_dddd_a h=2 text t=eeeee_dddd_dddd grow=2 minW=1 } row pad=1 { text t=eeeee_eeeee text t=a_a_eeeee_eeeee_ffffffff h=4 minH=1 text t=dddd_eeeee_ccc_dddd_eeeee minH=0 } text t=bb_a_a_a_eeeee grow=2 row self=stretch align=flex-end { } } col pad=1 justify=center { row minH=0 align=flex-start { text t=eeeee_dddd_a_eeeee_ffffffff w=4 minW=2 maxW=10 } text t=a_a_bb_ffffffff_eeeee } }	0 0 29 15;12 0 5 9;12 0 5 2;12 0 4 2;15 0 2 2;12 2 5 5;12 7 9 2;9 10 11 50;9 10 11 9;9 10 11 5;9 15 7 2;9 17 11 2;9 19 11 2;9 19 11 1;9 20 11 1;9 21 9 3;9 21 1 3;9 21 9 2;9 24 1 36;-16 61 62 1;-10 61 50 2;-9 62 8 1;-1 62 25 2;24 62 15 1;-16 63 62 2;-15 64 11 1;-4 64 24 4;20 64 25 1;8 65 14 1;-16 65 62 1;3 62 23 2;4 63 21 1;4 63 4 7;4 63 21 1
+layout	9 7	col { text t=bb }	0 0 9 7;0 0 9 1
+layout	9 10	col { text t=dddd self=flex-end }	0 0 9 10;5 0 4 1
+layout	31 15	col pad=1 { col grow=2 maxW=10 pad=1 gap=1 align=flex-end { row minW=5 gap=1 justify=space-between { } row self=flex-start border=1 align=center { text t=ccc_dddd maxH=1 self=center text t=ffffffff_bb w=8 grow=1 text t=bb_bb h=2 minW=5 } row grow=2 pad=1 border=1 { text t=a_a_ccc_eeeee_bb maxW=6 text t=eeeee_a_bb_ffffffff_ccc h=3 } text t=bb_dddd_dddd_a_dddd maxW=3 } row w=6 grow=1 maxW=6 align=flex-end { } col maxH=1 { text t=dddd_ffffffff_bb_eeeee h=3 minW=5 self=flex-start text t=bb_ffffffff_a_eeeee_dddd maxH=1 row pad=1 align=center justify=center { text t=ffffffff maxH=3 maxW=2 } text t=eeeee grow=1 minW=3 } row pad=1 justify=center { } }	0 0 31 15;1 1 10 11;5 2 5 1;2 3 19 2;3 4 4 1;7 3 8 2;15 3 5 2;-2 6 12 4;0 8 4 1;4 8 4 3;7 11 3 1;1 12 6 1;1 12 29 1;1 12 22 3;1 15 29 1;1 15 29 2;14 16 2 1;1 17 29 1;1 12 29 2
+layout	25 18	col { text t=bb_dddd_ccc }	0 0 25 18;0 0 25 1
+layout	21 7	col border=1 { row minW=3 pad=1 justify=flex-end { text t=dddd_eeeee_dddd_ffffffff w=5 grow=1 text t=eeeee_ccc_a_bb text t=ffffffff_dddd_eeeee_ccc } col grow=2 gap=1 { } }	0 0 21 7;1 1 19 5;2 2 5 3;7 2 6 3;13 2 6 3;1 6 19 1
+layout	4 4	col { text t=ccc_ffffffff_bb_eeeee }	0 0 4 4;0 0 4 4
+layout	32 12	col { text t=ccc_bb_ffffffff grow=1 text t=ccc_bb_a h=5 w=3 minH=3 text t=eeeee_a_dddd_dddd_ffffffff grow=2 minH=3 }	0 0 32 12;0 0 32 2;0 2 3 5;0 7 32 5
+layout	25 7	col pad=1 align=flex-end { text t=eeeee_bb_a_ffffffff w=5 minW=5 text t=a_a_bb_bb text t=ffffffff grow=1 minW=5 }	0 0 25 7;19 1 5 4;15 5 9 1;16 5 8 1
+layout	20 6	col pad=1 justify=space-between { text t=ffffffff_ffffffff_ccc_eeeee h=3 text t=ccc_ccc_dddd_dddd_eeeee maxH=2 row minW=1 self=stretch pad=1 align=flex-end justify=flex-end { text t=bb col gap=1 { text t=bb_ccc_ccc_ccc minW=2 text t=dddd_ffffffff_a_dddd minH=0 text t=a_dddd_bb_ccc maxW=2 text t=eeeee_ffffffff h=2 grow=2 } } col h=3 justify=center { text t=dddd_dddd_bb_dddd_a w=5 col h=5 grow=1 pad=1 { } } }	0 0 20 6;1 1 18 3;1 4 18 1;1 4 18 2;2 3 2 2;4 -10 14 15;4 -10 15 1;4 -8 15 2;4 -5 2 7;4 3 15 2;1 6 18 3;1 2 5 5;1 8 18 5
+layout	18 12	col { text t=ccc_dddd_a_ccc_bb }	0 0 18 12;0 0 18 1
+layout	33 10	row pad=1 justify=space-between { col grow=2 border=1 align=flex-start { text t=ffffffff minH=0 maxW=2 text t=eeeee_a_ccc_eeeee_ffffffff text t=ccc maxW=7 } col minH=0 pad=1 border=1 align=center justify=flex-end { text t=ccc_ccc_ffffffff w=7 minW=5 } text t=eeeee_ccc h=1 }	0 0 33 10;1 1 16 8;2 2 2 3;2 5 12 3;2 7 3 1;17 1 6 8;16 3 7 4;23 1 9 1
+layout	10 10	col justify=center { text t=ccc_eeeee }	0 0 10 10;0 4 10 1
+layout	5 4	col { text t=eeeee_ffffffff_ffffffff_ffffffff }	0 0 5 4;0 0 5 4
+layout	31 11	row { text t=dddd row h=2 w=3 gap=1 { } row maxH=4 { text t=ffffffff_dddd text t=a_eeeee_bb_ffffffff_a } }	0 0 31 11;0 0 3 11;3 0 3 2;6 0 25 4;6 0 11 4;15 0 16 4
+layout	13 16	col { text t=ffffffff_ccc_ccc_a_ffffffff }	0 0 13 16;0 0 13 3
+layout	9 5	row { text t=a_ffffffff_dddd_ccc text t=bb grow=2 minH=2 maxW=4 text t=bb grow=2 text t=a }	0 0 9 5;0 0 6 5;5 0 3 5;7 0 2 5;8 0 1 5
+layout	18 4	col { col grow=2 minH=0 align=center { text t=a_ffffffff grow=1 } col border=1 align=center { text t=a_a_a_eeeee self=stretch } }	0 0 18 4;0 0 18 1;4 0 10 1;0 1 18 3;1 2 16 1
+layout	6 16	col pad=1 border=1 { col justify=flex-end { col w=4 self=flex-start pad=1 { text t=bb_a_bb text t=eeeee_ffffffff h=4 maxW=3 text t=ccc minW=0 } col border=1 { } } }	0 0 6 16;2 2 2 12;2 0 4 12;3 1 2 4;3 5 2 4;3 9 2 2;2 12 2 2
+layout	4 17	col { text t=eeeee_ccc }	0 0 4 17;0 0 4 3
+layout	20 10	col { text t=ccc_ccc_ffffffff_bb }	0 0 20 10;0 0 20 1
+layout	39 14	col { }	0 0 39 14
+layout	18 4	col pad=1 justify=center { text t=eeeee_ffffffff_eeeee h=5 grow=1 maxW=8 text t=eeeee_ffffffff_eeeee text t=bb_ccc_a_ccc_ffffffff w=2 }	0 0 18 4;1 -6 8 5;1 -1 16 1;1 -1 2 11
+layout	37 15	col align=center { col h=2 w=7 align=flex-end { text t=ccc grow=1 minW=5 text t=a_a_bb_dddd w=3 maxH=3 text t=a_dddd_a h=1 } row w=6 justify=flex-end { text t=eeeee_a_a_dddd_dddd w=11 grow=2 text t=ffffffff maxH=4 text t=ffffffff_a_ffffffff minH=2 maxH=2 maxW=6 text t=eeeee_a_dddd_ffffffff } }	0 0 37 15;15 0 7 2;17 0 5 1;19 0 3 3;15 3 7 1;16 2 6 2;11 2 11 2;22 2 1 2;22 2 1 2;22 2 1 2
+layout	23 15	col pad=1 align=flex-start { row h=4 w=2 minH=2 self=flex-start border=1 align=flex-end justify=space-between { col h=4 align=flex-start justify=space-between { } col align=center { text t=bb_ccc_a_a_dddd minH=0 minW=5 } col justify=flex-end { text t=ccc_ffffffff_ccc_a_bb maxW=9 text t=a w=10 } } }	0 0 23 15;1 1 2 4;2 0 1 4;2 3 1 1;-1 3 5 1;2 2 1 2;2 2 1 1;2 3 10 1
+layout	22 4	col { text t=dddd_ffffffff_bb_dddd }	0 0 22 4;0 0 22 1
+layout	29 15	row justify=space-between { col w=7 minH=1 minW=0 align=flex-start { } col h=3 w=11 { text t=dddd h=4 text t=bb_ffffffff_eeeee_a_eeeee grow=1 maxW=4 } text t=a_ccc_ccc w=6 maxW=6 self=center }	0 0 29 15;0 0 7 15;10 0 11 3;10 0 11 4;10 4 4 1;23 6 6 2
+layout	29 7	col { text t=a_bb }	0 0 29 7;0 0 29 1
+layout	10 12	col { text t=bb_a_bb_ffffffff_a h=2 maxW=9 text t=ffffffff_ccc_ffffffff h=4 grow=2 maxW=6 }	0 0 10 12;0 0 9 2;0 2 6 10
+layout	16 15	col { text t=a_bb_dddd_dddd }	0 0 16 15;0 0 16 1
+layout	26 10	col { text t=eeeee_dddd_dddd }	0 0 26 10;0 0 26 1
+layout	17 2	col align=center justify=flex-end { text t=ffffffff_eeeee_dddd_dddd self=flex-end }	0 0 17 2;2 0 15 2
+layout	27 2	row border=1 { col w=3 gap=1 { text t=eeeee_dddd_eeeee_eeeee_dddd minH=2 text t=ffffffff_a_ffffffff text t=eeeee_dddd maxH=4 } text t=bb_ffffffff grow=1 self=flex-start text t=eeeee_dddd_bb_eeeee h=2 grow=1 minW=0 }	0 0 27 2;1 1 3 1;1 1 3 2;1 4 3 1;1 5 3 1;4 1 3 4;7 1 19 2
+layout	34 7	col { text t=a_bb }	0 0 34 7;0 0 34 1
+layout	32 7	row border=1 gap=1 { }	0 0 32 7
+layout	22 5	row align=center { text t=ccc_ffffffff_bb_eeeee_eeeee col { text t=ffffffff_eeeee_eeeee minW=4 maxH=2 text t=ccc_ccc grow=1 maxH=1 } }	0 0 22 5;0 0 12 4;12 1 10 3;12 1 11 2;12 3 11 1
+layout	18 15	col { text t=eeeee_bb_dddd_dddd_ffffffff }	0 0 18 15;0 0 18 2
+layout	34 5	col { text t=ccc_a_ccc_dddd_ffffffff }	0 0 34 5;0 0 34 1
+layout	6 8	col border=1 { }	0 0 6 8
+layout	25 10	row border=1 gap=1 { row { text t=a_ccc minH=3 minW=4 } text t=ccc_ffffffff_bb grow=2 minH=3 minW=4 text t=eeeee_a_a_ccc_eeeee grow=1 }	0 0 25 10;1 1 3 8;1 1 4 8;4 1 9 8;13 1 11 8
+layout	25 10	col { text t=eeeee_ccc_ffffffff_a_a w=8 text t=ccc_dddd_a_ccc grow=2 minW=0 text t=ffffffff_ffffffff h=3 }	0 0 25 10;0 0 8 4;0 4 25 3;0 7 25 3
+layout	19 18	col { text t=bb_dddd_dddd }	0 0 19 18;0 0 19 1
+layout	23 15	col { col grow=2 pad=1 border=1 gap=1 justify=center { text t=ccc grow=1 } text t=ccc self=flex-end col grow=1 minH=0 border=1 gap=1 justify=center { } text t=bb_eeeee_a self=center }	0 0 23 15;0 0 23 9;2 2 19 5;20 9 3 1;0 10 23 4;6 14 10 1
+layout	8 19	col { text t=a_bb }	0 0 8 19;0 0 8 1
+layout	21 4	row { row pad=1 gap=1 { text t=eeeee_ffffffff_a_dddd_eeeee w=6 } }	0 0 21 4;0 0 8 4;1 1 6 2
+layout	25 14	col align=center justify=center { text t=ccc_ffffffff row self=center pad=1 border=1 { text t=ccc_bb_ffffffff_ffffffff_bb h=5 text t=bb_dddd text t=ccc_a maxW=10 } }	0 0 25 14;6 2 12 1;-3 3 32 9;-1 5 16 5;15 5 7 5;22 5 5 5
+layout	22 3	col gap=1 { text t=bb_ccc_ccc text t=bb text t=bb_eeeee_dddd_a h=1 }	0 0 22 3;0 0 22 1;0 1 22 1;0 2 22 1
+layout	16 11	col pad=1 gap=1 { col grow=1 maxW=4 gap=1 { text t=ccc_ccc minW=1 text t=ffffffff_bb_ccc_a_bb text t=dddd_a } row grow=2 pad=1 gap=1 { text t=a minW=2 maxW=3 } col w=4 maxH=3 border=1 align=flex-end { } row maxH=1 self=flex-start { text t=ffffffff_ffffffff_eeeee minH=3 } }	0 0 16 11;1 1 4 2;1 1 4 1;1 2 4 1;1 3 4 1;1 4 14 2;2 5 2 1;1 7 4 2;1 10 14 1;1 10 14 3
+layout	23 17	col justify=flex-end { col grow=1 pad=1 border=1 gap=1 { } col w=5 maxH=3 border=1 align=flex-end { row maxW=9 pad=1 border=1 justify=flex-end { } } col w=8 align=flex-end justify=space-between { text t=eeeee h=3 } col align=center { row h=3 pad=1 align=center { text t=bb_dddd_eeeee_ffffffff w=11 text t=ffffffff_a_a text t=eeeee_a_bb_ccc_eeeee minH=1 text t=bb_dddd_bb h=4 } } }	0 0 23 17;0 0 23 8;0 8 5 3;0 9 4 4;0 11 8 3;3 11 5 3;0 14 23 3;-16 14 55 3;-15 14 11 3;-4 15 12 1;8 15 20 1;28 13 10 4
+layout	38 16	row justify=space-between { text t=eeeee_a_ffffffff maxW=8 self=flex-start text t=eeeee_ffffffff h=4 text t=dddd_ccc_a_dddd }	0 0 38 16;0 0 8 2;8 0 14 4;23 0 15 16
+layout	28 11	row pad=1 border=1 { col border=1 { text t=bb w=3 text t=bb_dddd_eeeee_ffffffff } }	0 0 28 11;2 2 24 7;3 3 3 1;3 4 22 1
+layout	39 12	col { text t=eeeee_ccc_bb_bb_a }	0 0 39 12;0 0 39 1
+layout	15 13	col border=1 { text t=bb_dddd_dddd text t=ccc_bb_a_ccc w=10 minH=1 text t=a_bb_a maxH=1 text t=ffffffff_bb_ffffffff_eeeee }	0 0 15 13;1 1 13 1;1 2 10 2;1 4 13 1;1 5 13 3
+layout	10 11	col border=1 gap=1 justify=space-between { col self=flex-end { text t=a_dddd_ffffffff text t=eeeee_ccc_dddd h=1 text t=eeeee_eeeee_ffffffff_dddd_a h=5 grow=1 text t=eeeee_eeeee_a_ccc h=2 } text t=bb_bb minH=3 }	0 0 10 11;1 1 8 5;1 1 8 1;1 1 8 1;1 2 8 5;1 7 8 2;1 7 8 3
+layout	19 16	col { text t=a_ccc_ffffffff_dddd_ccc }	0 0 19 16;0 0 19 2
+layout	19 19	col align=center { text t=dddd_eeeee_ccc_eeeee_eeeee }	0 0 19 19;2 0 15 2
+layout	11 13	row justify=center { col h=1 align=flex-start { text t=bb_ffffffff_bb_ccc_ccc text t=bb_ccc_ccc grow=1 text t=a h=4 text t=dddd_a_bb_bb_dddd h=4 w=11 self=center } col grow=1 gap=1 align=flex-start { text t=ffffffff_a_bb self=center } }	0 0 11 13;0 0 11 1;0 0 10 1;0 0 10 1;0 0 1 4;0 4 11 4;11 0 1 13;11 0 1 1
+layout	18 6	col pad=1 align=center { }	0 0 18 6
+layout	30 7	col border=1 justify=center { text t=ccc_a self=stretch text t=dddd_a_bb_dddd self=flex-end text t=a_ccc_dddd w=10 text t=bb_ffffffff maxH=4 }	0 0 30 7;1 1 28 1;15 2 14 1;1 3 10 1;1 4 28 1
+layout	9 11	col { col w=9 minW=5 self=flex-end gap=1 justify=flex-end { text t=eeeee h=4 } text t=bb_bb_a grow=2 col w=10 justify=center { text t=ccc grow=1 minH=0 text t=ccc_bb_eeeee_ffffffff minW=0 } text t=ccc_ffffffff_bb_ccc minW=3 maxH=2 }	0 0 9 11;0 0 9 4;0 0 9 4;0 4 9 1;0 5 10 4;0 5 10 1;0 6 10 3;0 9 9 2
+layout	4 8	col { text t=ccc_ffffffff }	0 0 4 8;0 0 4 3
+layout	20 13	col { text t=bb_bb_ffffffff }	0 0 20 13;0 0 20 1
+layout	5 9	col { text t=dddd }	0 0 5 9;0 0 5 1
+layout	27 6	col pad=1 { }	0 0 27 6
+layout	17 10	col { text t=a_eeeee_bb grow=1 minW=5 text t=eeeee }	0 0 17 10;0 0 17 9;0 9 17 1
+layout	16 10	row { col minW=4 self=flex-end align=center { text t=ccc_ccc_dddd_a_ffffffff minH=2 } row h=5 { text t=eeeee_ccc_a } col h=5 grow=2 pad=1 border=1 justify=flex-end { text t=ffffffff_a_ffffffff_ccc text t=bb_a h=3 text t=ffffffff_dddd_eeeee h=2 text t=eeeee_ffffffff h=4 } }	0 0 16 10;0 4 4 6;0 4 4 6;4 0 11 5;4 0 11 5;15 0 16 5;17 -6 12 1;17 -6 12 3;17 -3 12 2;17 -1 12 4
+layout	6 5	col pad=1 align=center justify=space-between { text t=eeeee_ccc_ccc minH=0 minW=2 col pad=1 border=1 justify=center { text t=bb_ffffffff_ffffffff_eeeee grow=2 maxH=2 row align=center justify=space-between { } text t=eeeee_eeeee_dddd_eeeee } text t=dddd_dddd_eeeee }	0 0 6 5;1 1 4 1;1 1 4 4;3 3 1 1;3 3 1 1;3 3 1 1;1 5 4 1
+layout	32 12	row gap=1 align=center { }	0 0 32 12
+layout	27 3	col pad=1 align=flex-end { col h=3 { text t=ccc_ccc minW=4 maxH=2 } text t=ffffffff_bb_ccc grow=1 col pad=1 border=1 gap=1 justify=flex-end { text t=a_ffffffff text t=ffffffff_ffffffff_a_eeeee text t=eeeee_bb w=7 minW=1 text t=eeeee_ffffffff_ffffffff_a w=6 } text t=a_a minH=0 }	0 0 27 3;19 1 7 3;19 1 7 1;11 4 15 1;2 4 24 4;4 -4 20 1;4 -3 20 1;4 -2 7 2;4 1 6 5;23 8 3 1
+layout	38 11	col { text t=ccc w=6 row minH=0 { row align=flex-start justify=flex-end { } row h=5 grow=1 maxW=5 gap=1 { text t=dddd_bb_a text t=bb minW=2 } } }	0 0 38 11;0 0 6 1;0 1 38 5;0 1 1 5;0 1 5 5;0 1 2 5;3 1 2 5
+layout	27 7	col { text t=eeeee_a_dddd_eeeee_ffffffff }	0 0 27 7;0 0 27 1
+layout	13 7	col border=1 align=flex-start { row h=2 align=flex-end { } }	0 0 13 7;1 1 1 2
+layout	20 9	col align=center justify=center { col w=6 grow=2 self=flex-end align=flex-start justify=flex-end { } text t=dddd_ccc_ccc maxW=3 self=flex-end }	0 0 20 9;14 0 6 5;17 5 3 4
+layout	10 16	col { text t=eeeee_eeeee_a }	0 0 10 16;0 0 10 2
+layout	32 4	row gap=1 justify=space-between { col justify=space-between { text t=a_a grow=1 text t=eeeee_ccc_dddd_bb_ccc maxH=1 self=center text t=eeeee } row grow=1 maxW=4 justify=flex-end { } row h=2 border=1 { text t=eeeee_ccc_bb text t=eeeee_a w=9 grow=1 self=flex-end text t=ffffffff_bb_dddd_dddd self=stretch text t=dddd_bb_dddd_eeeee_ccc h=5 grow=2 } text t=bb_ccc grow=2 minH=1 }	0 0 32 4;0 0 1 4;0 0 1 2;0 2 1 1;0 3 1 1;1 0 1 4;2 0 66 2;3 1 12 1;15 0 9 1;24 1 21 1;45 1 22 5;69 0 1 4
+layout	28 12	row { col { col h=4 w=2 pad=1 gap=1 justify=flex-end { text t=a_eeeee_a_bb text t=a_ccc_ffffffff h=4 text t=a_eeeee_eeeee w=6 } row pad=1 justify=center { text t=a_bb_eeeee w=8 text t=ccc_eeeee_bb_ccc maxW=4 } col minW=3 pad=1 { } text t=bb_a_dddd_bb grow=2 maxW=6 } }	0 0 28 12;0 0 14 12;0 0 2 4;1 -6 1 1;1 -5 1 4;1 0 6 3;0 4 14 4;1 5 8 2;9 5 4 2;0 8 14 2;0 10 6 2
+layout	8 14	col { text t=bb }	0 0 8 14;0 0 8 1
+layout	12 9	col border=1 align=center { row grow=1 align=flex-start { text t=bb_ffffffff_bb_bb_eeeee w=2 } text t=dddd w=8 }	0 0 12 9;5 1 2 6;5 1 2 12;2 7 8 1
+layout	24 10	col gap=1 { col minH=3 self=center align=flex-start { } col align=flex-start justify=space-between { row h=4 maxW=9 justify=flex-end { text t=dddd_bb_dddd_bb_eeeee text t=ccc } text t=a minH=1 col maxH=2 border=1 align=flex-start { text t=dddd self=stretch } } col gap=1 justify=flex-end { col maxH=1 gap=1 { } row { } } text t=ccc_dddd_eeeee_ccc_a grow=2 }	0 0 24 10;12 0 1 3;0 4 24 3;0 4 9 4;0 4 7 4;6 4 3 4;0 8 1 1;0 9 6 2;1 10 4 1;0 8 24 1;0 7 24 1;0 8 24 1;0 9 24 1
+layout	27 16	row { }	0 0 27 16
+layout	26 17	row pad=1 border=1 { col w=7 border=1 justify=flex-end { text t=ffffffff text t=ffffffff grow=1 minH=3 text t=a_bb_eeeee_dddd_eeeee text t=dddd_bb_eeeee h=1 } col w=10 pad=1 gap=1 { } text t=ccc_ccc_eeeee_dddd }	0 0 26 17;2 2 7 13;3 3 5 2;3 5 5 3;3 8 5 5;3 13 5 1;9 2 10 13;19 2 5 13
+layout	8 4	col { text t=ffffffff_bb_bb minH=0 text t=eeeee_ffffffff h=4 text t=eeeee_ffffffff h=2 }	0 0 8 4;0 0 8 1;0 0 8 4;0 4 8 2
+layout	23 15	col { text t=bb_ffffffff }	0 0 23 15;0 0 23 1
+layout	28 16	col { text t=eeeee }	0 0 28 16;0 0 28 1
+layout	6 17	col border=1 gap=1 justify=center { }	0 0 6 17
+layout	13 10	col pad=1 { text t=dddd_bb_bb_dddd h=3 grow=1 }	0 0 13 10;1 1 11 8
+layout	39 18	row pad=1 { text t=dddd_bb_bb minW=2 self=flex-end text t=eeeee_ccc grow=2 col grow=1 { text t=a self=flex-end text t=dddd_eeeee_ccc_bb_dddd minH=3 text t=dddd_dddd_ffffffff_bb self=center text t=bb } row pad=1 align=flex-start { } }	0 0 39 18;1 15 9 2;9 1 9 16;17 1 19 16;34 1 1 1;17 2 19 3;20 5 11 2;17 7 19 1;36 1 2 16
+layout	16 2	col pad=1 { }	0 0 16 2
+layout	5 19	col { text t=dddd_bb }	0 0 5 19;0 0 5 2

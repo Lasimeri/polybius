@@ -1,0 +1,198 @@
+1	abcdefghijklmnop	
+2	abcdefghijklmnop	
+3	abcdefghijklmnop	
+4	abcdefghijklmnop	...p
+5	abcdefghijklmnop	a...p
+6	abcdefghijklmnop	a...op
+7	abcdefghijklmnop	ab...op
+8	abcdefghijklmnop	ab...nop
+9	abcdefghijklmnop	abc...nop
+10	abcdefghijklmnop	abc...mnop
+11	abcdefghijklmnop	abcd...mnop
+12	abcdefghijklmnop	abcd...lmnop
+13	abcdefghijklmnop	abcde...lmnop
+14	abcdefghijklmnop	abcde...klmnop
+15	abcdefghijklmnop	abcdef...klmnop
+16	abcdefghijklmnop	abcdefghijklmnop
+17	abcdefghijklmnop	abcdefghijklmnop
+18	abcdefghijklmnop	abcdefghijklmnop
+1	abcdefghijklmno	
+2	abcdefghijklmno	
+3	abcdefghijklmno	
+4	abcdefghijklmno	...o
+5	abcdefghijklmno	a...o
+6	abcdefghijklmno	a...no
+7	abcdefghijklmno	ab...no
+8	abcdefghijklmno	ab...mno
+9	abcdefghijklmno	abc...mno
+10	abcdefghijklmno	abc...lmno
+11	abcdefghijklmno	abcd...lmno
+12	abcdefghijklmno	abcd...klmno
+13	abcdefghijklmno	abcde...klmno
+14	abcdefghijklmno	abcde...jklmno
+15	abcdefghijklmno	abcdefghijklmno
+16	abcdefghijklmno	abcdefghijklmno
+17	abcdefghijklmno	abcdefghijklmno
+18	abcdefghijklmno	abcdefghijklmno
+1	abcdefg	
+2	abcdefg	
+3	abcdefg	
+4	abcdefg	...g
+5	abcdefg	a...g
+6	abcdefg	a...fg
+7	abcdefg	abcdefg
+8	abcdefg	abcdefg
+9	abcdefg	abcdefg
+10	abcdefg	abcdefg
+11	abcdefg	abcdefg
+12	abcdefg	abcdefg
+13	abcdefg	abcdefg
+14	abcdefg	abcdefg
+15	abcdefg	abcdefg
+16	abcdefg	abcdefg
+17	abcdefg	abcdefg
+18	abcdefg	abcdefg
+1	abcd	
+2	abcd	
+3	abcd	
+4	abcd	abcd
+5	abcd	abcd
+6	abcd	abcd
+7	abcd	abcd
+8	abcd	abcd
+9	abcd	abcd
+10	abcd	abcd
+11	abcd	abcd
+12	abcd	abcd
+13	abcd	abcd
+14	abcd	abcd
+15	abcd	abcd
+16	abcd	abcd
+17	abcd	abcd
+18	abcd	abcd
+1	abc	
+2	abc	
+3	abc	abc
+4	abc	abc
+5	abc	abc
+6	abc	abc
+7	abc	abc
+8	abc	abc
+9	abc	abc
+10	abc	abc
+11	abc	abc
+12	abc	abc
+13	abc	abc
+14	abc	abc
+15	abc	abc
+16	abc	abc
+17	abc	abc
+18	abc	abc
+1	a	a
+2	a	a
+3	a	a
+4	a	a
+5	a	a
+6	a	a
+7	a	a
+8	a	a
+9	a	a
+10	a	a
+11	a	a
+12	a	a
+13	a	a
+14	a	a
+15	a	a
+16	a	a
+17	a	a
+18	a	a
+1	one two three four	
+2	one two three four	
+3	one two three four	
+4	one two three four	...r
+5	one two three four	o...r
+6	one two three four	o...ur
+7	one two three four	on...ur
+8	one two three four	on...our
+9	one two three four	one...our
+10	one two three four	one...four
+11	one two three four	one ...four
+12	one two three four	one ... four
+13	one two three four	one t... four
+14	one two three four	one t...e four
+15	one two three four	one tw...e four
+16	one two three four	one tw...ee four
+17	one two three four	one two...ee four
+18	one two three four	one two three four
+1	/w/some/path/to/a/file.rs	
+2	/w/some/path/to/a/file.rs	
+3	/w/some/path/to/a/file.rs	
+4	/w/some/path/to/a/file.rs	...s
+5	/w/some/path/to/a/file.rs	/...s
+6	/w/some/path/to/a/file.rs	/...rs
+7	/w/some/path/to/a/file.rs	/w...rs
+8	/w/some/path/to/a/file.rs	/w....rs
+9	/w/some/path/to/a/file.rs	/w/....rs
+10	/w/some/path/to/a/file.rs	/w/...e.rs
+11	/w/some/path/to/a/file.rs	/w/s...e.rs
+12	/w/some/path/to/a/file.rs	/w/s...le.rs
+13	/w/some/path/to/a/file.rs	/w/so...le.rs
+14	/w/some/path/to/a/file.rs	/w/so...ile.rs
+15	/w/some/path/to/a/file.rs	/w/som...ile.rs
+16	/w/some/path/to/a/file.rs	/w/som...file.rs
+17	/w/some/path/to/a/file.rs	/w/some...file.rs
+18	/w/some/path/to/a/file.rs	/w/some.../file.rs
+1	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	
+2	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	
+3	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	
+4	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	...
+5	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	\u4e16...
+6	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	\u4e16...\u754c
+7	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	\u4e16...\u754c
+8	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	\u4e16...\u4e16\u754c
+9	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	\u4e16\u754c...\u4e16\u754c
+10	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	\u4e16\u754c...\u4e16\u754c
+11	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	\u4e16\u754c...\u4e16\u754c
+12	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	\u4e16\u754c...\u754c\u4e16\u754c
+13	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	\u4e16\u754c\u4e16...\u754c\u4e16\u754c
+14	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	\u4e16\u754c\u4e16...\u754c\u4e16\u754c
+15	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	\u4e16\u754c\u4e16...\u754c\u4e16\u754c
+16	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c
+17	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c
+18	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c	\u4e16\u754c\u4e16\u754c\u4e16\u754c\u4e16\u754c
+1	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	
+2	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	
+3	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	
+4	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	...f
+5	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	a...f
+6	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	a...\u4e16f
+7	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	a\u4e16...\u4e16
+8	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	a\u4e16...\u4e16
+9	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	a\u4e16...\u4e16f
+10	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	a\u4e16...e\u4e16f
+11	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	a\u4e16b...e\u4e16f
+12	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	a\u4e16b...\u754ce\u4e16f
+13	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	a\u4e16b\u754c...\u754ce\u4e16
+14	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	a\u4e16b\u754c...\u754ce\u4e16
+15	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	a\u4e16b\u754c...\u754ce\u4e16f
+16	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f
+17	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f
+18	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f	a\u4e16b\u754cc\u4e16d\u754ce\u4e16f
+1	abcdefg\u4e16\u754c\u4e16\u754c	
+2	abcdefg\u4e16\u754c\u4e16\u754c	
+3	abcdefg\u4e16\u754c\u4e16\u754c	
+4	abcdefg\u4e16\u754c\u4e16\u754c	...
+5	abcdefg\u4e16\u754c\u4e16\u754c	a...
+6	abcdefg\u4e16\u754c\u4e16\u754c	a...\u754c
+7	abcdefg\u4e16\u754c\u4e16\u754c	ab...\u754c
+8	abcdefg\u4e16\u754c\u4e16\u754c	ab...\u4e16\u754c
+9	abcdefg\u4e16\u754c\u4e16\u754c	abc...\u4e16\u754c
+10	abcdefg\u4e16\u754c\u4e16\u754c	abc...\u4e16\u754c
+11	abcdefg\u4e16\u754c\u4e16\u754c	abcd...\u4e16\u754c
+12	abcdefg\u4e16\u754c\u4e16\u754c	abcd...\u754c\u4e16\u754c
+13	abcdefg\u4e16\u754c\u4e16\u754c	abcde...\u754c\u4e16\u754c
+14	abcdefg\u4e16\u754c\u4e16\u754c	abcde...\u754c\u4e16\u754c
+15	abcdefg\u4e16\u754c\u4e16\u754c	abcdefg\u4e16\u754c\u4e16\u754c
+16	abcdefg\u4e16\u754c\u4e16\u754c	abcdefg\u4e16\u754c\u4e16\u754c
+17	abcdefg\u4e16\u754c\u4e16\u754c	abcdefg\u4e16\u754c\u4e16\u754c
+18	abcdefg\u4e16\u754c\u4e16\u754c	abcdefg\u4e16\u754c\u4e16\u754c

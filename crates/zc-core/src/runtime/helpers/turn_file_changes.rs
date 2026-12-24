@@ -3,17 +3,14 @@
 //!
 //! The change map is the insertion-ordered list of types.rs; `toolNames` (a `Set`) keeps the
 //! first insertion of each name. jsdiff's five-second `timeout` is a deadline token on the
-//! system clock (as `tool/diff.rs` does). `localeCompare` on the paths is the ICU root order of
-//! ASCII (punctuation before digits before letters, letters without case first, then lower case
-//! first, as `zc_shared::plugin_store_ordering` orders); locale tailoring is not applied.
-//! Rust addition: the private `locale_compare` that spells this order out.
+//! system clock (as `tool/diff.rs` does).
 
-use std::cmp::Ordering;
 use std::time::Duration;
 
 use zc_contracts::events::session_events::{TurnFileChangeSummary, TurnFileChangeSummaryItem};
 use zc_contracts::tools::write::DiffHunk;
 use zc_libs::diff::{DiffOptions, PatchOptions, structured_patch_with};
+use zc_libs::locale_compare::{CompareOptions, locale_compare};
 use zc_rt::{CancelToken, SystemClock};
 
 use crate::runtime::types::{RuntimeTurnFileChangeEntry, RuntimeTurnFileChangeMap};
@@ -104,7 +101,7 @@ pub fn build_turn_file_change_summary(
             }
         })
         .collect();
-    items.sort_by(|left, right| locale_compare(&left.path, &right.path));
+    items.sort_by(|left, right| locale_compare(&left.path, &right.path, CompareOptions::default()));
 
     Some(TurnFileChangeSummary {
         additions: items.iter().map(|item| item.additions).sum(),
@@ -173,36 +170,42 @@ fn to_i64(value: u64) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
 
-/// `left.localeCompare(right)` in the ICU root order of ASCII (see the module text).
-fn locale_compare(left: &str, right: &str) -> Ordering {
-    fn primary_rank(c: char) -> (u32, u32) {
-        const PUNCTUATION: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
-        if let Some(index) = PUNCTUATION.find(c) {
-            return (0, index as u32);
-        }
-        if c.is_ascii_digit() {
-            return (1, c as u32);
-        }
-        if c.is_ascii_alphabetic() {
-            return (2, c.to_ascii_lowercase() as u32);
-        }
-        (3, c as u32)
-    }
-    left.chars()
-        .map(primary_rank)
-        .cmp(right.chars().map(primary_rank))
-        .then_with(|| {
-            left.chars()
-                .map(|c| c.is_ascii_uppercase())
-                .cmp(right.chars().map(|c| c.is_ascii_uppercase()))
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// A path can hold every character but U+0000.
+    #[test]
+    fn paths_stand_in_the_order_of_node() {
+        use crate::tool::search::exposure::node_rows;
+        use std::cmp::Ordering;
+        let swaps = |left: &str, right: &str| {
+            let mut changes = RuntimeTurnFileChangeMap::new();
+            for path in [left, right] {
+                record_turn_file_change(
+                    &mut changes,
+                    RecordTurnFileChangeInput {
+                        after_content: None,
+                        before_content: None,
+                        path,
+                        structured_patch: &[],
+                        tool_name: "Write",
+                    },
+                );
+            }
+            let summary = build_turn_file_change_summary(&changes).expect("a summary");
+            summary.items[0].path != left
+        };
+        let compare = |left: &str, right: &str| match (swaps(left, right), swaps(right, left)) {
+            (true, _) => Ordering::Greater,
+            (_, true) => Ordering::Less,
+            _ => Ordering::Equal,
+        };
+        let asked = node_rows::judge(|path| !path.contains('\0'), compare);
+        assert_eq!(asked, 2101);
+    }
 
     fn hunk(
         old_start: i64,

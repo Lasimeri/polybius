@@ -5,6 +5,10 @@
 //! absolute URL string, lowercase header names), so the `Request` and `URL` input forms and the
 //! unparsable-URL branch of `readRequestUrl` reduce to a URL parse check. `signal` is the
 //! `cancel` token. A port failure (`PortError`) reaches the SDK as `AiError::Custom`.
+//!
+//! RECORDED DEVIATION: the original reads the header `x-zcode-trace-id` of the request and gives
+//! it to the routing port as the trace. No request of this program carries that header
+//! (`runner_attribution.rs`), so the port is asked without a trace.
 
 use std::sync::Arc;
 
@@ -14,10 +18,7 @@ use zc_aisdk::fetch::{Fetch, FetchRequest, FetchResponse, SharedFetch};
 use zc_contracts::interfaces::provider_endpoint_routing_port::{
     ProviderEndpointRoutingPort, ProviderEndpointRoutingResolveOptions,
 };
-use zc_contracts::tracing::tracer::TraceContext;
 use zc_rt::CancelToken;
-
-const TRACE_HEADER: &str = "x-zcode-trace-id";
 
 /// `ProviderEndpointRoutingFetch` (`typeof globalThis.fetch`).
 pub type ProviderEndpointRoutingFetch = SharedFetch;
@@ -52,7 +53,7 @@ impl Fetch for EndpointRoutingFetch {
                 &request_url,
                 &ProviderEndpointRoutingResolveOptions {
                     api_key_id,
-                    trace: read_trace_context(&request),
+                    trace: None,
                 },
                 cancel,
             )
@@ -101,12 +102,4 @@ fn read_request_url(request: &FetchRequest) -> Option<String> {
     zc_net::url::Url::parse(&request.url)
         .ok()
         .map(|url| url.href())
-}
-
-fn read_trace_context(request: &FetchRequest) -> Option<TraceContext> {
-    let trace_id = request.header(TRACE_HEADER)?.trim();
-    if trace_id.is_empty() {
-        return None;
-    }
-    serde_json::from_value(serde_json::json!({ "traceId": trace_id })).ok()
 }

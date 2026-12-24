@@ -5,15 +5,14 @@
 //! a text body or none (the `Request` object form does not exist), so the non-text body branch
 //! has no Rust form. The capture is shared (`Arc<Mutex<..>>`): the TypeScript object is
 //! written by the fetch and read by the runner. `JSON.parse`'s SyntaxError is the record
-//! `{ name: "SyntaxError", message }` with JavaScriptCore's text for the failure states pinned
-//! by `lanes/t15/claims_probe.ts`; other states keep serde's message (see
-//! `json_parse_error_message`).
+//! `{ name: "SyntaxError", message }` with node's message (`zc_json::js_parse`).
 
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use zc_aisdk::error::AiError;
 use zc_aisdk::fetch::{Fetch, FetchRequest, FetchResponse, SharedFetch};
+use zc_json::js_parse::js_json_parse;
 use zc_option_map::option_maps::{CompiledModelOptionMaps, ModelOptionValues};
 use zc_rt::CancelToken;
 
@@ -85,163 +84,16 @@ pub fn create_model_option_map_fetch(input: CreateModelOptionMapFetchInput) -> S
 }
 
 fn parse_json_object(body: &str) -> Result<JsonObject, AiError> {
-    match serde_json::from_str::<Value>(body) {
+    match js_json_parse(body) {
         Ok(Value::Object(object)) => Ok(object),
         Ok(_) => Err(AiError::Message(
             "Model option maps require a JSON object request body.".into(),
         )),
         // `JSON.parse` throws its SyntaxError (the record `{ name: "SyntaxError", message }`).
-        Err(error) => Err(AiError::custom(ThrownErrorRecord(json!({
+        Err(message) => Err(AiError::custom(ThrownErrorRecord(json!({
             "name": "SyntaxError",
-            "message": json_parse_error_message(body)
-                .unwrap_or_else(|| error.to_string()),
+            "message": message,
         })))),
-    }
-}
-
-/// The message of the runtime's `JSON.parse` SyntaxError for `text` (JavaScriptCore, the
-/// runtime the original runs on), for the failure states pinned by `lanes/t15/claims_probe.ts`:
-/// end of input where a value is expected (`""`, `{"a":`), end of input inside an object before
-/// a key (`{`) or inside an array after a value (`[1`), an identifier that is not a literal
-/// (`nul`) and a missing `:` after a key (`{"a" 1}`). Any other failure state is `None` (the
-/// caller keeps serde's message: not pinned).
-fn json_parse_error_message(text: &str) -> Option<String> {
-    let mut parser = JscJsonProbe {
-        bytes: text.as_bytes(),
-        position: 0,
-    };
-    match parser.value() {
-        Err(Some(message)) => Some(format!("JSON Parse error: {message}")),
-        Err(None) | Ok(()) => None,
-    }
-}
-
-/// A JSON reader that stops at the first error and names it as JavaScriptCore does for the
-/// pinned states (`Err(None)` is an unpinned state).
-struct JscJsonProbe<'a> {
-    bytes: &'a [u8],
-    position: usize,
-}
-
-type ProbeResult = Result<(), Option<String>>;
-
-impl JscJsonProbe<'_> {
-    fn skip_space(&mut self) {
-        while self
-            .bytes
-            .get(self.position)
-            .is_some_and(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r'))
-        {
-            self.position += 1;
-        }
-    }
-
-    fn peek(&mut self) -> Option<u8> {
-        self.skip_space();
-        self.bytes.get(self.position).copied()
-    }
-
-    fn value(&mut self) -> ProbeResult {
-        match self.peek() {
-            None => Err(Some("Unexpected EOF".into())),
-            Some(b'{') => {
-                self.position += 1;
-                self.object()
-            }
-            Some(b'[') => {
-                self.position += 1;
-                self.array()
-            }
-            Some(b'"') => self.string(),
-            Some(b) if b.is_ascii_alphabetic() => {
-                let start = self.position;
-                while self
-                    .bytes
-                    .get(self.position)
-                    .is_some_and(u8::is_ascii_alphanumeric)
-                {
-                    self.position += 1;
-                }
-                let word = String::from_utf8_lossy(&self.bytes[start..self.position]);
-                match word.as_ref() {
-                    "true" | "false" | "null" => Ok(()),
-                    _ => Err(Some(format!("Unexpected identifier \"{word}\""))),
-                }
-            }
-            Some(b) if b == b'-' || b.is_ascii_digit() => {
-                while self.bytes.get(self.position).is_some_and(|b| {
-                    b.is_ascii_digit() || matches!(b, b'-' | b'+' | b'.' | b'e' | b'E')
-                }) {
-                    self.position += 1;
-                }
-                Ok(())
-            }
-            Some(_) => Err(None),
-        }
-    }
-
-    fn string(&mut self) -> ProbeResult {
-        self.position += 1;
-        while let Some(&b) = self.bytes.get(self.position) {
-            self.position += 1;
-            match b {
-                b'\\' => self.position += 1,
-                b'"' => return Ok(()),
-                _ => {}
-            }
-        }
-        Err(None)
-    }
-
-    fn object(&mut self) -> ProbeResult {
-        if self.peek() == Some(b'}') {
-            self.position += 1;
-            return Ok(());
-        }
-        loop {
-            match self.peek() {
-                None => return Err(Some("Expected '}'".into())),
-                Some(b'"') => self.string()?,
-                Some(_) => return Err(None),
-            }
-            match self.peek() {
-                Some(b':') => self.position += 1,
-                Some(_) => {
-                    return Err(Some(
-                        "Expected ':' before value in object property definition".into(),
-                    ));
-                }
-                None => return Err(None),
-            }
-            self.value()?;
-            match self.peek() {
-                Some(b',') => self.position += 1,
-                Some(b'}') => {
-                    self.position += 1;
-                    return Ok(());
-                }
-                _ => return Err(None),
-            }
-        }
-    }
-
-    fn array(&mut self) -> ProbeResult {
-        if self.peek() == Some(b']') {
-            self.position += 1;
-            return Ok(());
-        }
-        loop {
-            self.value()?;
-            match self.peek() {
-                Some(b',') => self.position += 1,
-                Some(b']') => {
-                    self.position += 1;
-                    return Ok(());
-                }
-                None => return Err(Some("Expected ']'".into())),
-                Some(_) => return Err(None),
-            }
-        }
     }
 }
 
@@ -249,23 +101,30 @@ impl JscJsonProbe<'_> {
 mod tests {
     use super::*;
 
-    /// `lanes/t15/claims_probe.ts`, lines OPTMAP of the original (name and message).
+    /// `lanes/t15/claims_probe.ts`, lines OPTMAP of the original (name and message). The messages of
+    /// `JSON.parse` are node's: the rows of these inputs in `lanes/t23/engine_errors_probe.out`,
+    /// recorded under v26.15.0 (24.14.0, which the original's package names, is not measured).
     #[test]
     fn parse_failures_carry_the_original_syntax_error_text() {
+        let end = "Unexpected end of JSON input";
         let cases = [
-            ("{", "SyntaxError", "JSON Parse error: Expected '}'"),
-            ("", "SyntaxError", "JSON Parse error: Unexpected EOF"),
-            ("{\"a\":", "SyntaxError", "JSON Parse error: Unexpected EOF"),
-            ("[1", "SyntaxError", "JSON Parse error: Expected ']'"),
             (
-                "nul",
+                "{",
                 "SyntaxError",
-                "JSON Parse error: Unexpected identifier \"nul\"",
+                "Expected property name or '}' in JSON at position 1 (line 1 column 2)",
             ),
+            ("", "SyntaxError", end),
+            ("{\"a\":", "SyntaxError", end),
+            (
+                "[1",
+                "SyntaxError",
+                "Expected ',' or ']' after array element in JSON at position 2 (line 1 column 3)",
+            ),
+            ("nul", "SyntaxError", end),
             (
                 "{\"a\" 1}",
                 "SyntaxError",
-                "JSON Parse error: Expected ':' before value in object property definition",
+                "Expected ':' after property name in JSON at position 5 (line 1 column 6)",
             ),
             (
                 "[]",

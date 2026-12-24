@@ -1,14 +1,17 @@
 //! Port of `apps/zcode-cli/packages/tui/src/app-queued-inputs.tsx`: the queue panel above the
 //! input box (inputs sent while a turn runs) and the list helpers the event handling uses.
 //!
-//! The React element tree is not ported: [`queued_input_panel`] returns what the panel shows
-//! (title, hint, the numbered rows, the `+ n more queued` row, its height) for the host to draw,
-//! as [`crate::app_approval_panel`] does for the approval panel.
+//! The React component is in two parts: [`queued_input_panel`] returns what the panel shows
+//! (title, hint, the numbered rows, the `+ n more queued` row, its height),
+//! [`queued_input_panel_node`] its element tree.
 
 use zc_i18n::types::TuiCopy;
+use zc_term::node::{Align, Node};
 
+use crate::app_components::{cells, panel_node, text_node, unshrunk};
 use crate::app_model::QueuedInput;
 use crate::app_terminal_width::truncate_display;
+use crate::theme::PaletteColor;
 
 /// `QUEUED_INPUT_VISIBLE_COUNT`: rows shown before `+ n more queued`.
 pub const QUEUED_INPUT_VISIBLE_COUNT: usize = 3;
@@ -80,6 +83,23 @@ pub fn queued_input_panel(
     })
 }
 
+/// The element tree of the panel, with the free row under it.
+pub fn queued_input_panel_node(panel: &QueuedInputPanel) -> Node {
+    let mut rows = vec![text_node(&panel.hint, PaletteColor::Muted)];
+    rows.extend(panel.rows.iter().map(|row| {
+        Node::row(vec![
+            text_node(&row.index_label, PaletteColor::Accent).w(cells(QUEUED_INPUT_INDEX_WIDTH)),
+            // The original asks for `flexShrink: 1` too, which its width overrules (recorded).
+            unshrunk(&row.text, PaletteColor::Text),
+        ])
+        .align(Align::Center)
+        .h(cells(QUEUED_INPUT_ROW_HEIGHT))
+    }));
+    let more = panel.more.iter();
+    rows.extend(more.map(|more| text_node(more, PaletteColor::Muted)));
+    panel_node(&panel.title, PaletteColor::Border, panel.height, 0, rows)
+}
+
 fn count_i64(count: usize) -> i64 {
     i64::try_from(count).unwrap_or(i64::MAX)
 }
@@ -136,6 +156,7 @@ fn normalize_queued_input_content_width(content_width: Option<usize>) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_components::tests::{panel_frames, unequal_panel_rows};
     use crate::app_locale::default_tui_copy;
 
     fn input(id: &str, text: &str) -> QueuedInput {
@@ -182,6 +203,25 @@ mod tests {
             (1..=5).map(queued_input_panel_height).collect::<Vec<_>>(),
             [4, 5, 6, 7, 7]
         );
+    }
+
+    /// The `queue` panels of lanes/t18/panel_frames_probe.out, every row.
+    #[test]
+    fn the_panel_is_drawn_as_recorded() {
+        let frames = panel_frames("panel", "queue");
+        assert_eq!(frames.len(), 16);
+        for frame in &frames {
+            let inputs: Vec<QueuedInput> = frame["props"]["inputs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|one| input(one["id"].as_str().unwrap(), one["text"].as_str().unwrap()))
+                .collect();
+            let width = frame["contentWidth"].as_u64().map(|width| width as usize);
+            let panel = queued_input_panel(&inputs, width, default_tui_copy()).unwrap();
+            let unequal = unequal_panel_rows(queued_input_panel_node(&panel), frame);
+            assert!(unequal.is_empty(), "{width:?} {unequal:#?}");
+        }
     }
 
     #[test]

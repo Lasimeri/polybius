@@ -1,0 +1,22 @@
+{"case":"nothing-given","env":{},"answer":{"storageRoot":"DATAROOT","cliStorageRoot":"DATAROOT/cli","modelIoDir":"DATAROOT/cli/rollout"}}
+{"case":"absolute","dir":"SCRATCH/data","env":{},"answer":{"storageRoot":"SCRATCH/data","cliStorageRoot":"SCRATCH/data/cli","modelIoDir":"SCRATCH/data/cli/rollout"}}
+{"case":"ends-in-cli","dir":"SCRATCH/cli","env":{},"answer":{"storageRoot":"SCRATCH/cli","cliStorageRoot":"SCRATCH/cli","modelIoDir":"SCRATCH/cli/rollout"}}
+{"case":"ends-in-cli-and-a-slash","dir":"SCRATCH/cli/","env":{},"answer":{"storageRoot":"SCRATCH/cli","cliStorageRoot":"SCRATCH/cli","modelIoDir":"SCRATCH/cli/rollout"}}
+{"case":"ends-in-another-case","dir":"SCRATCH/CLI","env":{},"answer":{"storageRoot":"SCRATCH/CLI","cliStorageRoot":"SCRATCH/CLI/cli","modelIoDir":"SCRATCH/CLI/cli/rollout"}}
+{"case":"ends-in-a-longer-name","dir":"SCRATCH/mycli","env":{},"answer":{"storageRoot":"SCRATCH/mycli","cliStorageRoot":"SCRATCH/mycli/cli","modelIoDir":"SCRATCH/mycli/cli/rollout"}}
+{"case":"to-fold","dir":"SCRATCH/a/../b//./c/","env":{},"answer":{"storageRoot":"SCRATCH/b/c","cliStorageRoot":"SCRATCH/b/c/cli","modelIoDir":"SCRATCH/b/c/cli/rollout"}}
+{"case":"folds-to-cli","dir":"SCRATCH/cli/a/..","env":{},"answer":{"storageRoot":"SCRATCH/cli","cliStorageRoot":"SCRATCH/cli","modelIoDir":"SCRATCH/cli/rollout"}}
+{"case":"home","dir":"~/data","env":{},"answer":{"storageRoot":"HOME/data","cliStorageRoot":"HOME/data/cli","modelIoDir":"HOME/data/cli/rollout"}}
+{"case":"home-and-a-slash-more","dir":"~//data/../cli","env":{},"answer":{"storageRoot":"HOME/cli","cliStorageRoot":"HOME/cli","modelIoDir":"HOME/cli/rollout"}}
+{"case":"home-alone","dir":"~","env":{},"answer":{"storageRoot":"CWD/~","cliStorageRoot":"CWD/~/cli","modelIoDir":"CWD/~/cli/rollout"}}
+{"case":"home-of-another","dir":"~other/data","env":{},"answer":{"storageRoot":"CWD/~other/data","cliStorageRoot":"CWD/~other/data/cli","modelIoDir":"CWD/~other/data/cli/rollout"}}
+{"case":"relative","dir":"data","env":{},"answer":{"storageRoot":"CWD/data","cliStorageRoot":"CWD/data/cli","modelIoDir":"CWD/data/cli/rollout"}}
+{"case":"relative-with-a-dot","dir":"./cli","env":{},"answer":{"storageRoot":"CWD/cli","cliStorageRoot":"CWD/cli","modelIoDir":"CWD/cli/rollout"}}
+{"case":"development","dir":"SCRATCH/data","env":{"ZCODE_RUNTIME_ENV":"development"},"answer":{"storageRoot":"SCRATCH/data","cliStorageRoot":"SCRATCH/data/cli","modelIoDir":"SCRATCH/data/cli/debug"}}
+{"case":"development-in-another-form","dir":"SCRATCH/data","env":{"ZCODE_RUNTIME_ENV":" Development\t"},"answer":{"storageRoot":"SCRATCH/data","cliStorageRoot":"SCRATCH/data/cli","modelIoDir":"SCRATCH/data/cli/debug"}}
+{"case":"production","dir":"SCRATCH/data","env":{"ZCODE_RUNTIME_ENV":"production"},"answer":{"storageRoot":"SCRATCH/data","cliStorageRoot":"SCRATCH/data/cli","modelIoDir":"SCRATCH/data/cli/rollout"}}
+{"case":"test","dir":"SCRATCH/data","env":{"ZCODE_RUNTIME_ENV":"test"},"answer":{"storageRoot":"SCRATCH/data","cliStorageRoot":"SCRATCH/data/cli","modelIoDir":"SCRATCH/data/cli/rollout"}}
+{"case":"unknown-name","dir":"SCRATCH/data","env":{"ZCODE_RUNTIME_ENV":"dev"},"answer":{"storageRoot":"SCRATCH/data","cliStorageRoot":"SCRATCH/data/cli","modelIoDir":"SCRATCH/data/cli/rollout"}}
+{"case":"development-of-the-process-alone","dir":"SCRATCH/data","env":{},"processEnv":{"ZCODE_RUNTIME_ENV":"development"},"answer":{"storageRoot":"SCRATCH/data","cliStorageRoot":"SCRATCH/data/cli","modelIoDir":"SCRATCH/data/cli/rollout"}}
+{"case":"no-env-and-development-of-the-process","dir":"SCRATCH/data","processEnv":{"ZCODE_RUNTIME_ENV":"development"},"answer":{"storageRoot":"SCRATCH/data","cliStorageRoot":"SCRATCH/data/cli","modelIoDir":"SCRATCH/data/cli/debug"}}
+{"case":"directory-of-the-environment","dir":"SCRATCH/data","env":{"ZCODE_STORAGE_DIR":"SCRATCH/other"},"answer":{"storageRoot":"SCRATCH/other","cliStorageRoot":"SCRATCH/other/cli","modelIoDir":"SCRATCH/other/cli/rollout"}}

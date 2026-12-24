@@ -233,6 +233,9 @@ struct Server {
     base_url: String,
     requests: Arc<Mutex<Vec<Request>>>,
     release: Arc<AtomicBool>,
+    /// (run 21) Of every [`Answer::Paused`]: the time before its first body was written and the
+    /// time before its second was.
+    pauses: Arc<Mutex<Vec<(Instant, Instant)>>>,
     stop: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,
 }
@@ -376,6 +379,8 @@ fn serve(models: &[&str], answers: Vec<Answer>) -> Server {
     let recorded = requests.clone();
     let release = Arc::new(AtomicBool::new(false));
     let released = release.clone();
+    let pauses = Arc::new(Mutex::new(Vec::new()));
+    let noted = pauses.clone();
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = stop.clone();
     let model_list = json!({
@@ -458,6 +463,7 @@ fn serve(models: &[&str], answers: Vec<Answer>) -> Server {
                 }
                 Some(Answer::Paused(first, rest)) => {
                     let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+                    let before_first = Instant::now();
                     let _ = stream.write_all(head.as_bytes());
                     let _ = stream.write_all(first.as_bytes());
                     let _ = stream.flush();
@@ -465,6 +471,7 @@ fn serve(models: &[&str], answers: Vec<Answer>) -> Server {
                     while !released.load(Ordering::SeqCst) && paused.elapsed() < DEADLINE {
                         std::thread::sleep(Duration::from_millis(5));
                     }
+                    noted.lock().unwrap().push((before_first, Instant::now()));
                     let _ = stream.write_all(rest.as_bytes());
                     let _ = stream.flush();
                 }
@@ -480,6 +487,7 @@ fn serve(models: &[&str], answers: Vec<Answer>) -> Server {
         base_url: format!("http://127.0.0.1:{port}/v1"),
         requests,
         release,
+        pauses,
         stop,
         handle: Some(handle),
     }
@@ -2576,12 +2584,23 @@ fn generation_speed(footer: &str) -> Option<f64> {
 /// (`SessionEvent::timestamp`, taken when the runtime's adapter received the piece), not the
 /// time the screen applied the event (a burst arrives in one frame). The speed is the usage's
 /// completion tokens over the time from the first piece to the usage piece
-/// (`Reply::speed`): here 50 tokens over the pause of 1,000 ms, 50.0 tok/s. Tolerance: each
-/// path within 10 % of 50.0 and the two within 10 % of each other.
+/// (`Reply::speed`): here 50 tokens over a pause of 1,000 ms, about 50 tok/s.
+///
+/// (run 21) The bounds come from this very run, not from a constant, so a loaded machine cannot
+/// break them. The program received the first piece after the server began to write it and before
+/// the screen showed it, and the usage after the server began to write the rest and before the
+/// turn was over. The time it measured therefore lies between the shortest and the longest time
+/// these four moments allow. On a quiet machine that window is narrower than the 10 % either way
+/// it replaces.
 #[test]
 fn the_footers_speed_after_a_known_pause_on_both_paths() {
     const PAUSE: Duration = Duration::from_millis(1000);
-    let footers = Arc::new(Mutex::new(Vec::<String>::new()));
+    const TOKENS: u64 = 50;
+    /// The program's two stamps are whole milliseconds.
+    const STAMPS: f64 = 0.001;
+    /// The footer shows one decimal.
+    const SHOWN: f64 = 0.05;
+    let footers = Arc::new(Mutex::new(Vec::<(String, f64, f64)>::new()));
     let seen = footers.clone();
     let (a, b) = both(
         "footer-pause",
@@ -2590,7 +2609,7 @@ fn the_footers_speed_after_a_known_pause_on_both_paths() {
         |_| {
             let first = delta(json!({"role": "assistant", "content": "Paused "}));
             let mut rest = delta(json!({"content": "answer done."}));
-            rest.push_str(&finish("stop", 40, 50));
+            rest.push_str(&finish("stop", 40, TOKENS));
             vec![Answer::Paused(first, rest)]
         },
         |scratch, server, args| {
@@ -2598,34 +2617,39 @@ fn the_footers_speed_after_a_known_pause_on_both_paths() {
             program.wait_ready();
             program.submit("Say something.");
             program.wait_text("Paused");
+            let first_shown = Instant::now();
             std::thread::sleep(PAUSE);
             server.release.store(true, Ordering::SeqCst);
             program.wait_text("answer done.");
             program.wait_ready();
+            let turn_over = Instant::now();
             let rows = program.transcript();
             let all = program.rows();
-            seen.lock().unwrap().push(all[all.len() - 2].clone());
+            let pauses = server.pauses.lock().unwrap().clone();
+            let [(before_first, before_rest)] = pauses[..] else {
+                panic!("one paused answer: {}", pauses.len());
+            };
+            let shortest = (before_rest - first_shown).as_secs_f64();
+            let longest = (turn_over - before_first).as_secs_f64();
+            let footer = all[all.len() - 2].clone();
+            seen.lock().unwrap().push((footer, shortest, longest));
             (rows, program.quit())
         },
     );
     let footers = footers.lock().unwrap().clone();
     eprintln!("footer-pause footers {footers:?}");
     assert_rows("footer-pause", &a, &b, &[]);
-    let speeds: Vec<f64> = footers
-        .iter()
-        .map(|footer| generation_speed(footer).expect("a speed in the footer"))
-        .collect();
-    eprintln!("footer-pause speeds A {} B {}", speeds[0], speeds[1]);
-    for (path, speed) in ["A", "B"].iter().zip(&speeds) {
+    assert_eq!(footers.len(), 2);
+    for (path, (footer, shortest, longest)) in ["A", "B"].iter().zip(&footers) {
+        let speed = generation_speed(footer).expect("a speed in the footer");
+        let slowest = TOKENS as f64 / (longest + STAMPS) - SHOWN;
+        let fastest = TOKENS as f64 / (shortest - STAMPS) + SHOWN;
+        eprintln!("footer-pause path {path}: {slowest:.2} <= {speed} <= {fastest:.2}");
         assert!(
-            (45.0..=55.0).contains(speed),
-            "path {path}: {speed} tok/s within 10 % of 50.0"
+            (slowest..=fastest).contains(&speed),
+            "path {path}: {speed} tok/s, possible are {slowest:.2} to {fastest:.2}"
         );
     }
-    assert!(
-        (speeds[0] - speeds[1]).abs() <= 0.1 * speeds[0].max(speeds[1]),
-        "the two speeds within 10 % of each other: {speeds:?}"
-    );
 }
 
 /// The `tool` messages of a request body.
@@ -3463,6 +3487,45 @@ fn a_line_printed_during_a_turn_leaves_it_running_on_both_paths() {
         assert!(at("Model switched to") < at("The turn is done."));
     }
     assert_eq!(*running, [true, true]);
+    assert_equal_masked(scenario, &a, &b);
+}
+
+/// Run 19: the two commands of this screen alone that act at once while a turn runs, as their
+/// twins do (the coordinator's ruling): `/yolo` (F5) and `/agents` (a click on a subagent).
+#[test]
+fn yolo_and_agents_act_at_once_during_a_turn_on_both_paths() {
+    let scenario = "busy-own";
+    let (a, b) = both(
+        scenario,
+        &["m"],
+        no_setup,
+        |_| {
+            let mut rest = delta(json!({"content": " and done."}));
+            rest.push_str(&finish("stop", 100, 4));
+            vec![Answer::Paused(
+                delta(json!({"role": "assistant", "content": "First part"})),
+                rest,
+            )]
+        },
+        |scratch, server, args| {
+            let mut program = Program::against(scratch, server, args);
+            program.wait_ready();
+            program.submit("Say one.");
+            program.wait_text("First part");
+            program.submit("/yolo on");
+            program.wait_text("YOLO ON: dangerous commands still ask");
+            program.submit("/agents 7");
+            program.wait_text("No subagent 7: /agents lists them.");
+            let shown = program.driver.screen();
+            assert!(!shown.contains("Queue ("), "nothing is queued");
+            assert!(!ready(shown), "the turn runs on");
+            server.release.store(true, Ordering::SeqCst);
+            program.wait_text("First part and done.");
+            program.wait_ready();
+            let rows = program.transcript();
+            (rows, program.quit())
+        },
+    );
     assert_equal_masked(scenario, &a, &b);
 }
 

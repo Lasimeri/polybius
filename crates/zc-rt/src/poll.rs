@@ -312,12 +312,12 @@ mod tests {
 
     #[test]
     fn closed_descriptor_is_invalid_and_negative_is_ignored() {
-        let (reader, writer) = raw_pipe();
-        let stale = reader.as_raw_fd();
-        drop(reader);
-        drop(writer);
+        // Not the number of a pipe closed here: the kernel hands out the lowest free number, so a
+        // test on another thread may own it again before the poll. The largest number lies above
+        // every limit of open files a kernel accepts, so no thread can ever own it.
+        let never_open = RawFd::MAX;
         let ready = poll_fds(
-            &[(-1, Interest::Read), (stale, Interest::Read)],
+            &[(-1, Interest::Read), (never_open, Interest::Read)],
             Some(Duration::ZERO),
         )
         .unwrap();

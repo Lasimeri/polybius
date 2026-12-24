@@ -1,11 +1,9 @@
 //! Port of `apps/zcode-cli/packages/cli/src/command-center/handlers/plugins.ts` (206 lines):
 //! `/plugins`.
-//!
-//! `localeCompare` is the comparison of tool names (zc-core tool/search/exposure.rs).
 
 use zc_contracts::plugins::index::PluginMetadata;
-use zc_core::tool::search::exposure::locale_compare;
 use zc_i18n::locale::locale_tag;
+use zc_libs::locale_compare::{CompareOptions, locale_compare};
 use zc_shared::plugin_display_name::{PluginDisplayNameInput, resolve_plugin_display_name};
 use zc_shared::zcode_protocol::index::ZCodePluginStoreListing;
 use zc_tui::types::{
@@ -138,7 +136,7 @@ fn build_plugins_selection(
     locale: &str,
 ) -> TuiSelection {
     let mut plugins: Vec<&PluginMetadata> = outcome.plugins.iter().collect();
-    plugins.sort_by(|left, right| locale_compare(&left.id, &right.id));
+    plugins.sort_by(|left, right| locale_compare(&left.id, &right.id, CompareOptions::default()));
     let selected = plugins
         .iter()
         .position(|plugin| Some(plugin.id.as_str()) == selected_plugin_id)

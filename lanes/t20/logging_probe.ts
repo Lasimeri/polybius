@@ -1,8 +1,9 @@
 // What the original's NodeFileLogger writes for a fixed script of calls, with the time fixed.
-// Run: TZ=America/Chicago HOME=$PWD/lanes/t20/scratch/home ./x js lanes/t20/logging_probe.ts
+// Writes lanes/t20/logging_probe.out. The zone is a fixture, not this machine's.
+// Run: TZ=Europe/Berlin HOME=$PWD/lanes/t20/scratch/home ./x js lanes/t20/logging_probe.ts
 // Replayed by crates/zc-adapters/src/logging/index.rs (FakeClock at the same instant, zone
-// America/Chicago passed as `tz`).
-import { mkdirSync, existsSync, renameSync, readdirSync, readFileSync } from "node:fs";
+// Europe/Berlin passed as `tz`).
+import { mkdirSync, existsSync, renameSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Writable } from "node:stream";
 // The ref/ZCodium-build tree equals Source_Examples (diff -rq of adapters/src is empty) and has
@@ -23,6 +24,9 @@ class FixedDate extends RealDate {
 }
 globalThis.Date = FixedDate as DateConstructor;
 
+if (Intl.DateTimeFormat().resolvedOptions().timeZone !== "Europe/Berlin") throw new Error("run it under TZ=Europe/Berlin");
+const rows: string[] = [];
+const record = join(process.cwd(), "lanes/t20/logging_probe.out");
 const base = join(process.cwd(), "lanes/t20/scratch");
 const root = join(base, "logging");
 if (existsSync(root)) renameSync(root, join(base, `logging-old-${RealDate.now()}`));
@@ -54,8 +58,10 @@ factory.withContext({ turnId: "turn_1", x: [1] }).debug("late");
 
 for (const name of readdirSync(logDir).sort()) {
   for (const line of readFileSync(join(logDir, name), "utf8").split("\n")) {
-    if (line.length > 0) console.log(`file\t${name}\t${line}`);
+    if (line.length > 0) rows.push(`file\t${name}\t${line}`);
   }
 }
-for (const line of consoleText.split("\n")) if (line.length > 0) console.log(`console\t${line}`);
-console.log(`logDir\t${factory.getLogDir() === logDir}`);
+for (const line of consoleText.split("\n")) if (line.length > 0) rows.push(`console\t${line}`);
+rows.push(`logDir\t${factory.getLogDir() === logDir}`);
+writeFileSync(record, `${rows.join("\n")}\n`);
+console.log(`logging_probe: ${rows.length} lines`);

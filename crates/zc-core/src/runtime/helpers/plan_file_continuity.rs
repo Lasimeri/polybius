@@ -221,27 +221,64 @@ fn sanitize_plan_file_session_id(session_id: &str) -> Result<String, Box<CoreErr
     Ok(sanitized)
 }
 
-/// `path.join` for absolute POSIX parts: joined with `/`, duplicate separators collapsed.
+/// `path.join(...parts)` for POSIX paths: empty parts are skipped, `.` and `..` are folded, a
+/// trailing separator stays, `.` when nothing is left.
 fn join_path(parts: &[&str]) -> String {
-    let joined = parts
+    let filled: Vec<&str> = parts
         .iter()
-        .filter(|part| !part.is_empty())
         .copied()
-        .collect::<Vec<_>>()
-        .join("/");
-    let mut out = String::with_capacity(joined.len());
-    for character in joined.chars() {
-        if character == '/' && out.ends_with('/') {
-            continue;
+        .filter(|part| !part.is_empty())
+        .collect();
+    let joined = filled.join("/");
+    let absolute = joined.starts_with('/');
+    let mut kept: Vec<&str> = Vec::new();
+    for segment in joined.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." if kept.last().is_some_and(|last| *last != "..") => {
+                kept.pop();
+            }
+            ".." if absolute => {}
+            other => kept.push(other),
         }
-        out.push(character);
     }
-    out
+    let folded = kept.join("/");
+    let trailing = if joined.ends_with('/') { "/" } else { "" };
+    match (absolute, folded.is_empty()) {
+        (true, true) => "/".to_string(),
+        (true, false) => format!("/{folded}{trailing}"),
+        (false, true) => format!(".{trailing}"),
+        (false, false) => format!("{folded}{trailing}"),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Node's answers for `join` of one to three parts (lanes/t23/path_join_probe.out).
+    #[test]
+    fn join_answers_as_node_does() {
+        let (mut rows, mut wrong) = (0, Vec::new());
+        for line in include_str!("../../../../../lanes/t23/path_join_probe.out").lines() {
+            let row: serde_json::Value = serde_json::from_str(line).expect("a row");
+            let args = row["args"].as_array().expect("args");
+            if row["fn"] != "join" || args.is_empty() {
+                continue;
+            }
+            rows += 1;
+            let parts: Vec<&str> = args
+                .iter()
+                .map(|arg| arg.as_str().expect("a text"))
+                .collect();
+            let answer = join_path(&parts);
+            if row["out"] != answer.as_str() {
+                wrong.push(format!("{line} port {answer}"));
+            }
+        }
+        assert_eq!(rows, 1772);
+        assert!(wrong.is_empty(), "{} wrong: {}", wrong.len(), wrong[0]);
+    }
 
     /// Paths and the reference text the original printed (lanes/t3/block_a_probe.ts,
     /// `plan file` lines).

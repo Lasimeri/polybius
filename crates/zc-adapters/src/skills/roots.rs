@@ -200,43 +200,72 @@ fn process_cwd() -> String {
         .unwrap_or_else(|_| "/".to_string())
 }
 
-/// `path.resolve(base, path)` for POSIX paths.
+/// `path.resolve(base, path)` for POSIX paths: the process's working directory stands in front
+/// when neither part is absolute.
 pub fn resolve_path(base: &str, path: &str) -> String {
     let joined = if path.starts_with('/') {
         path.to_string()
-    } else {
+    } else if base.starts_with('/') {
         format!("{base}/{path}")
+    } else {
+        format!("{}/{base}/{path}", process_cwd())
     };
+    format!("/{}", fold_segments(&joined, false))
+}
+
+/// `normalizeString` of `node:path`: `.` and `..` folded, separators collapsed; a `..` above the
+/// start stays only when `keep_leading_parents` is set (a relative path).
+fn fold_segments(path: &str, keep_leading_parents: bool) -> String {
     let mut parts: Vec<&str> = Vec::new();
-    for segment in joined.split('/') {
+    for segment in path.split('/') {
         match segment {
             "" | "." => {}
             ".." => {
-                parts.pop();
+                if parts.last().is_some_and(|last| *last != "..") {
+                    parts.pop();
+                } else if keep_leading_parents {
+                    parts.push("..");
+                }
             }
             other => parts.push(other),
         }
     }
-    format!("/{}", parts.join("/"))
+    parts.join("/")
 }
 
 /// `path.join(base, name)` for POSIX paths.
 pub fn join(base: &str, name: &str) -> String {
-    let joined = format!("{}/{name}", base.trim_end_matches('/'));
+    join_all(&[base, name])
+}
+
+/// `path.join(...parts)` for POSIX paths: empty parts are skipped, a trailing separator stays,
+/// `.` when nothing is left.
+fn join_all(parts: &[&str]) -> String {
+    let filled: Vec<&str> = parts
+        .iter()
+        .copied()
+        .filter(|part| !part.is_empty())
+        .collect();
+    let joined = filled.join("/");
     let absolute = joined.starts_with('/');
-    let normalized = resolve_path("/", &joined);
-    if absolute {
-        normalized
-    } else {
-        normalized.trim_start_matches('/').to_string()
+    let folded = fold_segments(&joined, !absolute);
+    let trailing = if joined.ends_with('/') { "/" } else { "" };
+    match (absolute, folded.is_empty()) {
+        (true, true) => "/".to_string(),
+        (true, false) => format!("/{folded}{trailing}"),
+        (false, true) => format!(".{trailing}"),
+        (false, false) => format!("{folded}{trailing}"),
     }
 }
 
-/// `path.dirname(path)` for absolute POSIX paths.
+/// `path.dirname(path)` for POSIX paths. Doubled separators stay as node leaves them: `//a`
+/// answers `//`, `a//b` answers `a/`.
 pub fn dirname(path: &str) -> String {
+    let root = if path.starts_with('/') { "/" } else { "." };
     let trimmed = path.trim_end_matches('/');
     match trimmed.rfind('/') {
-        Some(0) | None => "/".to_string(),
+        None | Some(0) => root.to_string(),
+        Some(1) if path.starts_with('/') => "//".to_string(),
         Some(index) => trimmed[..index].to_string(),
     }
 }
@@ -254,13 +283,52 @@ pub fn basename(path: &str) -> String {
 mod tests {
     use super::*;
 
+    /// Node's answers for `join`, `dirname`, `basename` and `resolve`
+    /// (lanes/t23/path_join_probe.mjs). `UP0` in an answer is the working directory, `UP1` and
+    /// `UP2` the directories above it.
     #[test]
     fn paths_resolve_as_node_resolves_them() {
-        assert_eq!(resolve_path("/a/b", "../c/./d"), "/a/c/d");
-        assert_eq!(resolve_path("/a", "/x/y/"), "/x/y");
-        assert_eq!(join("/a/", "b"), "/a/b");
-        assert_eq!(dirname("/a/b/c"), "/a/b");
-        assert_eq!(dirname("/a"), "/");
-        assert_eq!(basename("/a/b/"), "b");
+        let ancestors: Vec<String> = Path::new(&process_cwd())
+            .ancestors()
+            .take(3)
+            .map(|directory| directory.display().to_string())
+            .collect();
+        let mut wrong: Vec<String> = Vec::new();
+        let mut rows = 0;
+        for line in include_str!("../../../../lanes/t23/path_join_probe.out").lines() {
+            let row: serde_json::Value = serde_json::from_str(line).expect("a row");
+            let args: Vec<&str> = row["args"]
+                .as_array()
+                .expect("args")
+                .iter()
+                .map(|arg| arg.as_str().expect("a text"))
+                .collect();
+            let mut expected = row["out"].as_str().expect("out").to_string();
+            for (level, directory) in ancestors.iter().enumerate() {
+                if let Some(rest) = expected.strip_prefix(&format!("UP{level}")) {
+                    expected = format!("{directory}{rest}");
+                    break;
+                }
+            }
+            let answer = match (row["fn"].as_str().expect("fn"), args.as_slice()) {
+                ("join", [base, name]) => join(base, name),
+                ("join", parts) => join_all(parts),
+                ("dirname", [path]) => dirname(path),
+                ("basename", [path]) => basename(path),
+                ("resolve", [base, path]) => resolve_path(base, path),
+                (name, _) => panic!("no function for the row {name}"),
+            };
+            if answer != expected {
+                wrong.push(format!("{line} port {answer}"));
+            }
+            rows += 1;
+        }
+        assert_eq!(rows, 2284);
+        assert!(
+            wrong.is_empty(),
+            "{} wrong, first {:?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(10)]
+        );
     }
 }

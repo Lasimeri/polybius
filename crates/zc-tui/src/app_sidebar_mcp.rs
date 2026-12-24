@@ -126,21 +126,9 @@ fn mcp_server_line(copy: &TuiCopy, name: &str, status: &McpServerStatus) -> Side
     )
 }
 
-/// `left.localeCompare(right)` for server names, as the ICU root collation orders ASCII (the
-/// order of the punctuation: lanes/t8/step8_probe.ts): punctuation, digits, letters without
-/// case; then lower case before upper case.
+/// `left.localeCompare(right)` for the names of servers.
 fn locale_compare(left: &str, right: &str) -> Ordering {
-    const PUNCTUATION: &str = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
-    let weight = |char: char| match PUNCTUATION.find(char) {
-        Some(at) => (0, at as u32),
-        None if char.is_ascii_digit() => (1, u32::from(char)),
-        None => (2, char.to_lowercase().next().map_or(0, u32::from)),
-    };
-    let primary = left.chars().map(weight).cmp(right.chars().map(weight));
-    primary.then_with(|| {
-        let upper = |text: &str| -> Vec<bool> { text.chars().map(char::is_uppercase).collect() };
-        upper(left).cmp(&upper(right))
-    })
+    zc_libs::locale_compare::locale_compare(left, right, Default::default())
 }
 
 #[cfg(test)]
@@ -168,6 +156,37 @@ mod tests {
             let view = mcp_section(default_tui_copy(), case["expanded"] == json!(true), &state);
             assert_eq!(json!(section_texts(&view)), case["rows"], "{case}");
         }
+    }
+
+    /// `locale_compare` answers every pair of lanes/t23/locale_compare_probe.out as real node does,
+    /// in both directions. The configuration takes every text as the name of a server
+    /// (`servers: z.record(z.string(), ...)`), so every pair can be asked.
+    #[test]
+    fn names_are_compared_as_node_compares_them() {
+        /// The sign of `left.localeCompare(right)` among the six of a pair.
+        const DEFAULT: usize = 3;
+        let (mut asked, mut wrong) = ((0, 0), (0, 0));
+        for line in include_str!("../../../lanes/t23/locale_compare_probe.out").lines() {
+            let row: Value = serde_json::from_str(line).unwrap();
+            if row["kind"] != "pair" {
+                continue;
+            }
+            let (left, right) = (
+                row["left"].as_str().unwrap(),
+                row["right"].as_str().unwrap(),
+            );
+            let node = row["signs"][DEFAULT].as_i64().unwrap().cmp(&0);
+            let differs = locale_compare(left, right) != node
+                || locale_compare(right, left) != node.reverse();
+            let ascii = left.is_ascii() && right.is_ascii();
+            asked = (asked.0 + 1, asked.1 + usize::from(ascii));
+            wrong = (
+                wrong.0 + usize::from(differs),
+                wrong.1 + usize::from(differs && ascii),
+            );
+        }
+        // All pairs, and those of ASCII alone.
+        assert_eq!((asked, wrong), ((2103, 324), (0, 0)));
     }
 
     #[test]

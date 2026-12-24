@@ -1,6 +1,7 @@
 //! Port of `apps/zcode-cli/packages/cli/src/command-center/handlers/effort.ts` (91 lines):
 //! `/effort`.
 
+use zc_json::Maybe;
 use zc_json::number::is_js_whitespace;
 use zc_tui::types::TuiSubmitPromptResult;
 
@@ -29,7 +30,7 @@ pub fn handle_effort_command(
     let effort_options = thought_levels_to_effort_options(&levels, app.locale());
     let answer = |response: String, level: Option<String>| TuiSubmitPromptResult {
         effort_options: Some(effort_options.clone()),
-        thought_level: level,
+        thought_level: Maybe::from_nullable(level),
         ..deps.respond(response)
     };
     if levels.is_empty() {

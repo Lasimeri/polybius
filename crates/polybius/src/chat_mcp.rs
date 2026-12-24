@@ -973,29 +973,9 @@ fn format_status_list(statuses: &[(String, McpServerStatus)]) -> String {
         .join("\n")
 }
 
-/// `localeCompare` (ICU root collation) for server names: punctuation first (`_`, `-`, `,`,
-/// `;`, `:`, `!`, `?`, `.` in that order, other symbols after them), then digits, then letters
-/// without case; at equal letters lower case first. Unverified beyond these characters.
+/// `left.localeCompare(right)` for the names of servers.
 fn locale_compare(left: &str, right: &str) -> std::cmp::Ordering {
-    fn weight(c: char) -> (u8, u32) {
-        const PUNCTUATION: &str = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
-        match c {
-            '0'..='9' => (2, u32::from(c)),
-            'a'..='z' | 'A'..='Z' => (3, u32::from(c.to_ascii_lowercase())),
-            other => match PUNCTUATION.find(other) {
-                Some(index) => (1, index as u32),
-                None => (4, u32::from(other)),
-            },
-        }
-    }
-    left.chars()
-        .map(weight)
-        .cmp(right.chars().map(weight))
-        .then_with(|| {
-            left.chars()
-                .map(|c| c.is_ascii_uppercase())
-                .cmp(right.chars().map(|c| c.is_ascii_uppercase()))
-        })
+    zc_libs::locale_compare::locale_compare(left, right, Default::default())
 }
 
 #[cfg(test)]
@@ -1596,7 +1576,9 @@ done
     /// and `McpServers::from_config`. Ten are where
     /// this module's former own reader disagreed with the original: a file invalid anywhere is
     /// dropped whole with `config_file_invalid` (a, c, i, k, l; the own reader kept its servers
-    /// or said nothing), the parser's texts are JavaScript's (b, j), and the file named for a
+    /// or said nothing), the parser's texts are node's (b, j: engine_errors_callers_probe.out of
+    /// lane t23, v26.15.0; 24.14.0, which the original's package names, is not measured), and the
+    /// file named for a
     /// project server is the last project file with an `mcp` object (e; `sources().project.path`
     /// would name the later file without one; since R-CFG-21 `ScreenConfig::project_mcp_file`).
     /// The files named in f, h, n, p, q are that file too (the original names none; the
@@ -1624,7 +1606,10 @@ done
                 expected_outline(
                     true,
                     &[],
-                    &[&invalid("JSON Parse error: Expected '}'", user_file)],
+                    &[&invalid(
+                        "Expected property name or '}' in JSON at position 9 (line 1 column 10)",
+                        user_file,
+                    )],
                 ),
             ),
             (
@@ -1690,7 +1675,7 @@ done
                     true,
                     &[],
                     &[&invalid(
-                        r#"JSON Parse error: Unexpected identifier "nope""#,
+                        r#"Unexpected token 'o', "nope" is not valid JSON"#,
                         in_repo,
                     )],
                 ),
@@ -1972,6 +1957,33 @@ done
                 enabled: true,
             }
         );
+    }
+
+    /// Every pair of lanes/t23/locale_compare_probe.out, in both directions, as real node answers it.
+    /// The configuration takes every text as the name of a server (`servers: z.record(z.string(),
+    /// ...)`), so every pair can be asked.
+    #[test]
+    fn names_are_compared_as_node_compares_them() {
+        /// The sign of `left.localeCompare(right)` among the six of a pair.
+        const DEFAULT: usize = 3;
+        let (mut asked, mut wrong) = (0, 0);
+        for line in include_str!("../../../lanes/t23/locale_compare_probe.out").lines() {
+            let row: Value = serde_json::from_str(line).unwrap();
+            if row["kind"] != "pair" {
+                continue;
+            }
+            let (left, right) = (
+                row["left"].as_str().unwrap(),
+                row["right"].as_str().unwrap(),
+            );
+            let node = row["signs"][DEFAULT].as_i64().unwrap().cmp(&0);
+            asked += 1;
+            wrong += usize::from(
+                locale_compare(left, right) != node
+                    || locale_compare(right, left) != node.reverse(),
+            );
+        }
+        assert_eq!((asked, wrong), (2103, 0));
     }
 
     /// Pinned by bun: `[...].sort((a, b) => a.localeCompare(b))`.

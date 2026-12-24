@@ -3,4 +3,6 @@
 //! `zc-cua`: part of the ZCodium Rust port (see AGENTS.md and docs/PORTING.md).
 
 pub mod frame_contract;
+pub mod host_display_contract;
+pub mod index;
 pub mod request_access_contract;

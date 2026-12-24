@@ -7,8 +7,6 @@
 //! `workspace_fork::checkpoint_after_state` (decision D9.3); this file maps its three answers
 //! back to the original's `string | null | undefined`. `hashContent` is the SHA-256 hex of the
 //! UTF-8 text (no hashing crate in the allowlist: a private FIPS 180-4 implementation below).
-//! `compareByPath` (`localeCompare`) is the ICU root collation for the characters a path holds
-//! (see `locale_compare_path`).
 
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
@@ -26,6 +24,7 @@ use zc_contracts::rewind::index::{
     parse_workspace_checkpoint_artifact,
 };
 use zc_contracts::tracing::tracer::TraceContext;
+use zc_libs::locale_compare::{CompareOptions, locale_compare};
 use zc_rt::CancelToken;
 
 use crate::runtime::agent_runtime::AgentRuntime;
@@ -704,16 +703,16 @@ fn build_workspace_file_rewind_plan(
         .into_iter()
         .map(to_safe_file)
         .collect();
-    safe_files.sort_by(|left, right| locale_compare_path(&left.path, &right.path));
+    safe_files.sort_by(|left, right| compare_by_path(&left.path, &right.path));
     let mut unsafe_files = unreadable_files;
     unsafe_files.extend(unsafe_by_path.into_values().into_iter().map(to_unsafe_file));
-    unsafe_files.sort_by(|left, right| locale_compare_path(&left.path, &right.path));
+    unsafe_files.sort_by(|left, right| compare_by_path(&left.path, &right.path));
     let mut ignored_files: Vec<WorkspaceFileRewindIgnoredFile> = ignored_by_path
         .into_values()
         .into_iter()
         .map(to_ignored_file)
         .collect();
-    ignored_files.sort_by(|left, right| locale_compare_path(&left.path, &right.path));
+    ignored_files.sort_by(|left, right| compare_by_path(&left.path, &right.path));
 
     let no_unsafe = unsafe_files.is_empty();
     Ok(WorkspaceFileRewindPlan {
@@ -1032,42 +1031,9 @@ fn to_ignored_file(file: IgnoredFileAggregate) -> WorkspaceFileRewindIgnoredFile
     }
 }
 
-/// The ICU root primary order of the ASCII punctuation and symbols (non-ignorable, as V8's
-/// `localeCompare` without options): `_ - , ; : ! ? . ' " ( ) [ ] { } @ * / \ & # % ` ^ + < = >
-/// | ~ $`, then digits, then letters. Index = rank; 0 marks a character outside the table.
-const PUNCTUATION_ORDER: &[u8] = b" _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
-
-/// One character's collation key: (primary class and weight, tertiary case bit).
-fn collation_key(char: char) -> (u32, u32) {
-    if let Some(rank) = PUNCTUATION_ORDER
-        .iter()
-        .position(|byte| *byte as char == char)
-    {
-        return (rank as u32 + 1, 0);
-    }
-    let base = PUNCTUATION_ORDER.len() as u32 + 1;
-    if char.is_ascii_digit() {
-        return (base + (char as u32 - '0' as u32), 0);
-    }
-    if char.is_ascii_alphabetic() {
-        let lower = char.to_ascii_lowercase() as u32 - 'a' as u32;
-        return (base + 10 + lower, u32::from(char.is_ascii_uppercase()));
-    }
-    // Outside ASCII: after every ASCII letter, by code point (a fallback, not ICU order).
-    (base + 36 + char as u32, 0)
-}
-
-/// `left.localeCompare(right)` for paths: primary weights first, then lower case before upper
-/// case from left to right.
-fn locale_compare_path(left: &str, right: &str) -> Ordering {
-    left.chars()
-        .map(|char| collation_key(char).0)
-        .cmp(right.chars().map(|char| collation_key(char).0))
-        .then_with(|| {
-            left.chars()
-                .map(|char| collation_key(char).1)
-                .cmp(right.chars().map(|char| collation_key(char).1))
-        })
+/// `compareByPath`: `left.path.localeCompare(right.path)`.
+fn compare_by_path(left: &str, right: &str) -> Ordering {
+    locale_compare(left, right, CompareOptions::default())
 }
 
 #[cfg(test)]
@@ -1094,6 +1060,7 @@ mod tests {
         test_deps, test_runtime_with, test_session_id,
     };
     use crate::runtime::types::AgentRuntimeConfig;
+    use crate::tool::search::exposure::node_rows;
 
     struct Files(HashMap<String, String>);
 
@@ -1381,11 +1348,18 @@ mod tests {
             assert_eq!(hash_content(Some(input)), expected);
         }
         assert_eq!(hash_content(None), "missing");
+    }
+
+    /// A path can hold every character but U+0000.
+    #[test]
+    fn paths_stand_in_the_order_of_node() {
+        let asked = node_rows::judge(|path| !path.contains('\0'), compare_by_path);
+        assert_eq!(asked, 2101);
         let mut paths = vec![
             "b.txt", "B.txt", "a_b", "a-b", "a.b", "a/b", "a1", "A1", "a", "_x", "~x", "$x", "10",
             "9",
         ];
-        paths.sort_by(|left, right| locale_compare_path(left, right));
+        paths.sort_by(|left, right| compare_by_path(left, right));
         assert_eq!(
             paths,
             [

@@ -31,7 +31,7 @@ gen zc-testkit "Test support: mock provider server, null implementations of ever
 gen zc-aisdk "Hand-written replacement of the Vercel AI SDK subset ZCodium uses: three wire APIs, stream parts, tools, retries." "zc-rt zc-json zc-schema zc-net serde serde_json"
 gen zc-option-map "Port of @zcode/model-option-map." "$F"
 gen zc-shared-types "Port of @zcode/shared-types." "serde serde_json"
-gen zc-cua "Port of @zcode/zcode-cua (placeholder: Computer Use is unavailable in this build)." "serde serde_json"
+gen zc-cua "Port of @zcode/zcode-cua (placeholder: Computer Use is unavailable in this build)." "zc-rt serde serde_json"
 gen zc-dwf "Types and host RPC for dynamic workflows; the engine itself stays JavaScript under bun." "$F"
 gen zc-shared "Port of @zcode/shared." "$F zc-option-map zc-libs zc-net ring libc"
 gen zc-contracts "Port of @zcode/contracts." "$F zc-shared"
@@ -44,6 +44,7 @@ gen zc-bootstrap "Port of @zcode/bootstrap: composition root and the app-server 
 gen zc-tui "Port of @zcode/tui plus the terminal screens that replace the desktop UI." "$F zc-shared zc-contracts zc-i18n zc-term unicode-width unicode-segmentation libc"
 gen zc-cli "Port of @zcode/cli." "$F zc-shared zc-contracts zc-shared-types zc-provider-node zc-adapters zc-core zc-i18n zc-bootstrap zc-tui zc-term zc-libs libc"
 gen zc-services "Port of the real features of @zcode/services." "$F zc-shared zc-provider zc-provider-node zc-libs zc-net rusqlite libc"
+gen zc-node-repl-host "Port of @zcode/node-repl-host: the MCP server node_repl that runs the model's JavaScript." "$F zc-shared zc-contracts zc-cua zc-libs zc-core"
 # dev-dependencies (tests that span crates)
 printf '\n[dev-dependencies]\nzc-term = { path = "../zc-term" }\n' >> crates/zc-testkit/Cargo.toml
 printf '\n[dev-dependencies]\nzc-testkit = { path = "../zc-testkit" }\n' >> crates/zc-aisdk/Cargo.toml

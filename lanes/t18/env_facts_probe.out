@@ -1,7 +1,7 @@
 GIT app failed Error: Turn execution failed
-GIT MESSAGE 0 system length 9211 env@6643 gitStatus@8899
-GIT "# Environment\nYou have been invoked in the following environment:\n- Primary working directory: <DIR>/project\n- Is a git repository: yes\n- Platform: linux\n- Shell: zsh\n- OS Version: linux 7.3.8-1-cachyos x64\n- You are powered by the model named local/m.\n\n"
+GIT MESSAGE 0 system length 9117 env@6643 gitStatus@8805
+GIT "# Environment\nYou have been invoked in the following environment:\n- Primary working directory: <DIR>/project\n- Is a git repository: yes\n- Platform: linux\n- Shell: zsh\n- OS Version: linux KERNEL x64\n- You are powered by the model named local/m.\n\n"
 GIT "e.\n\ngitStatus: This is the git status at the start of the conversation. Note that this status is a snapshot in time, and will not update during the conversation.\n\nCurrent branch: main\n\nMain branch (you will usually use this for PRs): main\n\nGit user: Probe User\n\nStatus:\n?? b.txt\n\nRecent commits:\naf67225 first commit"
 PLAIN app failed Error: Turn execution failed
-PLAIN MESSAGE 0 system length 8898 env@6643 gitStatus@-1
-PLAIN "# Environment\nYou have been invoked in the following environment:\n- Primary working directory: <DIR>/project\n- Is a git repository: no\n- Platform: linux\n- Shell: zsh\n- OS Version: linux 7.3.8-1-cachyos x64\n- You are powered by the model named local/m.\n\n"
+PLAIN MESSAGE 0 system length 8802 env@6643 gitStatus@-1
+PLAIN "# Environment\nYou have been invoked in the following environment:\n- Primary working directory: <DIR>/project\n- Is a git repository: no\n- Platform: linux\n- Shell: zsh\n- OS Version: linux KERNEL x64\n- You are powered by the model named local/m.\n\n"

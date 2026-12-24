@@ -110,14 +110,26 @@ mod tests {
                 ),
                 (None, Err(error)) => {
                     let message = row[4]["err"].as_str().expect("err");
-                    if !message.starts_with("JSON Parse error") {
-                        assert_eq!(error.message, message, "{line}");
-                    }
+                    assert_eq!(error.message, message, "{line}");
                 }
                 (_, other) => panic!("{line}: {other:?}"),
             }
             replayed += 1;
         }
         assert!(replayed > 0);
+    }
+
+    /// The rows `planner-result` of the two records of the callers of `JSON.parse`.
+    #[test]
+    fn a_text_that_does_not_parse_has_the_original_message() {
+        let parse = |input: &str| {
+            parse_workflow_planner_result(input, "phase")
+                .map(|value| serde_json::to_value(value).expect("value"))
+        };
+        crate::workflow::expert::parsers::json::probe::check_callers(
+            "planner-result",
+            3 + 9,
+            parse,
+        );
     }
 }

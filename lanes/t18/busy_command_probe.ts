@@ -9,8 +9,12 @@
 //     the last one being the prompt "After." sent when the turn is over; `served`: the model
 //     (and the reasoning level, where the request holds one) each of them went to.
 //   IDLE <text>: the text typed at rest and Enter; what was submitted and the mode after it.
-// Written to busy_command_probe.out, no machine path in it.
+// Written to busy_command_probe.out (ASCII, \u escapes), no machine path in it.
 // Run: HOME=$PWD/lanes/t18/scratch/home ./x js --preload ./lanes/t3/sea_stub.ts lanes/t18/busy_command_probe.ts
+// With an argument out=PATH the record is written there instead, to be compared first
+// (compare_records.ts); any other argument names a case to record alone.
+import "./home_guard.ts";
+import { useWebWorker, waiting } from "./highlighter.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 type Any = any;
@@ -32,6 +36,7 @@ const { loadInitialTuiSessionMetadata } = await import(`${R}/cli/src/tui-command
 const { listSlashCommandSuggestions } = await import(`${R}/cli/src/command-center/slash-commands.ts`);
 const { createRegistryBackedTestApp, createTestProviderRegistry } = await import(`${R}/bootstrap/tests/helpers/registry-backed-test-app.ts`);
 (globalThis as Any).IS_REACT_ACT_ENVIRONMENT = true;
+useWebWorker();
 
 const plain = (text: string) => text.replaceAll(base, "SCRATCH").replaceAll(process.env.HOME!, "HOME");
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -137,12 +142,16 @@ async function session() {
     );
     await view.renderOnce();
   });
+  // The time given, and on until the highlighter owed no answer after two paints in a row.
   const settle = async (ms: number) => {
-    for (let i = 0; i < ms / 20; i++)
+    for (let i = 0, quiet = 0; i < ms / 20 || quiet < 2; i++) {
+      if (i > ms / 20 + 600) throw new Error("the highlighter does not answer");
       await act(async () => {
         await sleep(20);
         await view.renderOnce();
       });
+      quiet = waiting() === 0 ? quiet + 1 : 0;
+    }
   };
   const until = async (test: () => boolean, what: string) => {
     for (let i = 0; i < 400 && !test(); i++) await settle(20);
@@ -154,7 +163,8 @@ async function session() {
     await act(async () => { view.mockInput.pressEnter(); });
     await settle(160);
   };
-  const frame = () => plain(view.captureCharFrame()).split("\n").map((row: string) => row.trimEnd()).filter(Boolean);
+  // The spinner's glyph depends on the clock: it stands as SPIN.
+  const frame = () => plain(view.captureCharFrame()).replace(/[\u2800-\u28ff](?= esc to interrupt)/g, "SPIN").split("\n").map((row: string) => row.trimEnd()).filter(Boolean);
   const mode = () => `${app?.getMode?.() ?? "?"}${app?.runtime?.getPlanEnabled?.() ? "+plan" : ""}`;
   return {
     requests, served, sent, submitted, settle, until, enter, frame, mode,
@@ -183,7 +193,8 @@ const busy: [string, string[]][] = [
   ["three", ["/mode yolo", "Plain words.", "/compact"]],
   ["model-after-queued", ["/mode yolo", "/effort high"]],
 ];
-const wanted = process.argv.slice(2);
+const target = process.argv.find((one) => one.startsWith("out="))?.slice(4);
+const wanted = process.argv.slice(2).filter((one) => !one.startsWith("out="));
 for (const [label, commands] of busy) {
   if (wanted.length && !wanted.includes(label)) continue;
   const s = await session();
@@ -216,6 +227,6 @@ for (const text of ["/mode build", "/mode edit", "/mode plan", "/mode guarded", 
   lines.push(`IDLE\t${text}\t${JSON.stringify({ submitted: s.submitted, mode: s.mode(), frame: shown })}`);
   await s.close();
 }
-writeFileSync(`${scratch}../busy_command_probe${wanted.length ? ".part" : ""}.out`, `${lines.join("\n")}\n`);
+writeFileSync(target ?? `${scratch}../busy_command_probe${wanted.length ? ".part" : ""}.out`, `${lines.join("\n")}\n`.replace(/[^\t\n\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`));
 console.log(`busy_command_probe: ${lines.length} lines, machine paths ${lines.filter((line) => line.includes("/media/")).length}, failures ${JSON.stringify(failures)}`);
 process.exit(0);

@@ -39,10 +39,6 @@ const WALL_MS: i64 = 1_800_000_000_000;
 const DEFAULT_HEADERS: &[(&str, &str)] = &[
     ("authorization", "Bearer test-key"),
     ("content-type", "application/json"),
-    (
-        "user-agent",
-        "ai-sdk/openai/3.0.65 ai-sdk/provider-utils/4.0.27 runtime/bun/1.4.2",
-    ),
     ("x-provider", "p1"),
 ];
 
@@ -507,9 +503,6 @@ fn normalize(value: &Value, body: Option<&str>) -> Value {
                     && body.is_some_and(|b| zc_json::stringify::to_string(item) == b);
                 let normalized = if substituted {
                     json!("$body")
-                } else if is_json_parse && key == "message" {
-                    let text = item.as_str().unwrap_or_default();
-                    json!(text.split("Error message:").next().unwrap_or_default())
                 } else {
                     normalize(item, body)
                 };
@@ -522,9 +515,84 @@ fn normalize(value: &Value, body: Option<&str>) -> Value {
     }
 }
 
+/// The row `port` of engine_errors_probe.out for this file: a text that does not parse and node's
+/// message, recorded under v26.15.0 (24.14.0, which the original's package names, is not measured).
+static NODES_TEXTS: std::sync::LazyLock<Vec<(String, String)>> = std::sync::LazyLock::new(|| {
+    let rows: Vec<_> = include_str!("../../../lanes/t23/engine_errors_probe.out")
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).expect("a JSON row"))
+        .filter(|row| row["file"] == "crates/zc-aisdk/tests/openai_responses.rs")
+        .map(|row| {
+            let text = |key: &str| row[key].as_str().expect("a text").to_string();
+            (text("input"), text("text"))
+        })
+        .collect();
+    assert_eq!(rows.len(), 1);
+    rows
+});
+
+/// Puts node's messages of `JSON.parse` for bun's into a recorded value.
+fn with_nodes_texts(value: &mut Value) {
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(with_nodes_texts),
+        Value::Object(fields) => fields.values_mut().for_each(with_nodes_texts),
+        Value::String(text) => {
+            for (input, nodes) in NODES_TEXTS.iter() {
+                let head = format!("JSON parsing failed: Text: {input}.\nError message: ");
+                if let Some(at) = text.find(&head) {
+                    let end = at + head.len();
+                    assert!(text[end..].starts_with("JSON Parse error: "), "{input}");
+                    text.replace_range(end.., nodes);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The two values from shortly before their first difference on, cut short.
+fn difference(want: &Value, got: &Value) -> String {
+    let want: Vec<char> = zc_json::stringify::to_string(want).chars().collect();
+    let got: Vec<char> = zc_json::stringify::to_string(got).chars().collect();
+    let same = want.iter().zip(&got).take_while(|(a, b)| a == b).count();
+    let cut = |text: &[char]| -> String {
+        let from = same.saturating_sub(40).min(text.len());
+        text[from..].iter().take(140).collect()
+    };
+    format!("  expected: {}\n  actual:   {}", cut(&want), cut(&got))
+}
+
+/// Takes the SDK's own parts out of every recorded `user-agent`, as they are not sent here (the
+/// deviation in `src/http.rs`); a header made of nothing else goes.
+fn without_sdk_user_agent(value: &mut Value) {
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(without_sdk_user_agent),
+        Value::Object(fields) => {
+            if let Some(agent) = fields.get("user-agent").and_then(Value::as_str) {
+                let own = |part: &&str| {
+                    !["ai/", "ai-sdk/", "runtime/"]
+                        .iter()
+                        .any(|sdk| part.starts_with(sdk))
+                };
+                let kept: Vec<&str> = agent.split(' ').filter(own).collect();
+                let kept = kept.join(" ");
+                if kept.is_empty() {
+                    fields.shift_remove("user-agent");
+                } else {
+                    fields.insert("user-agent".into(), Value::from(kept));
+                }
+            }
+            fields.values_mut().for_each(without_sdk_user_agent);
+        }
+        _ => {}
+    }
+}
+
 fn check(name: &str, input_text: &str, expect_text: &str) -> Vec<String> {
     let input: Value = serde_json::from_str(input_text).expect("valid input JSON");
-    let expect: Value = serde_json::from_str(expect_text).expect("valid expect JSON");
+    let mut expect: Value = serde_json::from_str(expect_text).expect("valid expect JSON");
+    without_sdk_user_agent(&mut expect);
+    with_nodes_texts(&mut expect);
     let (actual, requests) = run(&input);
     let body = requests.first().and_then(|r| r.body.clone());
     let mut failures = Vec::new();
@@ -588,9 +656,8 @@ fn check(name: &str, input_text: &str, expect_text: &str) -> Vec<String> {
         let got = normalize(actual.get(key).unwrap_or(&Value::Null), body.as_deref());
         if !zc_json::merge::deep_equal(&want, &got) {
             failures.push(format!(
-                "{name}: {key} differs\n  expected: {}\n  actual:   {}",
-                zc_json::stringify::to_string(&want),
-                zc_json::stringify::to_string(&got)
+                "{name}: {key} differs\n{}",
+                difference(&want, &got)
             ));
         }
     }
@@ -602,11 +669,12 @@ fn check_all(cases: &[(&str, &str, &str)]) {
     for (name, input, expect) in cases {
         failures.extend(check(name, input, expect));
     }
+    let shown = failures.iter().take(5).cloned().collect::<Vec<_>>();
     assert!(
         failures.is_empty(),
         "{} differences:\n{}",
         failures.len(),
-        failures.join("\n")
+        shown.join("\n")
     );
 }
 

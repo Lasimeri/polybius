@@ -1,9 +1,9 @@
 // What the original's `/resume` list prints as a session's time (lane t3, BRIEF-8 part 2c): the
 // CLI's `buildSessionSelection` (command-center/selections.ts, `formatTime` of utils.ts) on one
-// session updated at 2026-12-01 11:34:56 UTC, run with the process time zone set to a zone six
-// hours behind UTC (local time 05:34). The TUI's selection panel prints `meta` as it is, in
-// parentheses (tui app-selection-panel.tsx `selectionRowDetail`).
-// Run: TZ=America/Chicago ./x js lanes/t3/resume_time_probe.ts
+// session updated at 2026-12-01 11:34:56 UTC, run with the process time zone set to a fixed
+// fixture zone one hour ahead of UTC (local time 12:34). The TUI's selection panel prints `meta`
+// as it is, in parentheses (tui app-selection-panel.tsx `selectionRowDetail`).
+// Run: TZ=Europe/Berlin ./x js lanes/t3/resume_time_probe.ts
 const R = "/path/to/polybius-dev/ref/ZCodium-build/apps/zcode-cli/packages";
 const { buildSessionSelection } = await import(`${R}/cli/src/command-center/selections.ts`);
 

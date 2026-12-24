@@ -177,15 +177,21 @@ mod tests {
                 ),
                 (None, Err(error)) => {
                     let message = row[3]["err"].as_str().expect("err");
-                    if !message.starts_with("JSON Parse error") {
-                        assert_eq!(error.message, message, "{line}");
-                    }
+                    assert_eq!(error.message, message, "{line}");
                 }
                 (_, other) => panic!("{line}: {other:?}"),
             }
             replayed += 1;
         }
         assert!(replayed > 0);
+    }
+
+    /// The rows `critic` of the two records of the callers of `JSON.parse`.
+    #[test]
+    fn a_text_that_does_not_parse_has_the_original_message() {
+        crate::workflow::expert::parsers::json::probe::check_callers("critic", 3 + 9, |input| {
+            parse_critic_result(input).map(|value| serde_json::to_value(value).expect("value"))
+        });
     }
 
     #[test]

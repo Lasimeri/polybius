@@ -1410,6 +1410,8 @@ crates/zc-core/src/workflow/scheduler/prompts.rs
 crates/zc-core/src/workflow/scheduler/scheduler.rs
 crates/zc-core/src/workflow/scheduler/types.rs
 crates/zc-cua/src/frame_contract.rs
+crates/zc-cua/src/host_display_contract.rs
+crates/zc-cua/src/index.rs
 crates/zc-cua/src/lib.rs
 crates/zc-cua/src/request_access_contract.rs
 crates/zc-dwf/src/index.rs
@@ -1426,6 +1428,7 @@ crates/zc-i18n/src/locales/mod.rs
 crates/zc-i18n/src/locales/zh_cn.rs
 crates/zc-i18n/src/types.rs
 crates/zc-json/src/date.rs
+crates/zc-json/src/js_parse.rs
 crates/zc-json/src/lib.rs
 crates/zc-json/src/maybe.rs
 crates/zc-json/src/merge.rs
@@ -1451,7 +1454,9 @@ crates/zc-libs/src/ids.rs
 crates/zc-libs/src/ignore.rs
 crates/zc-libs/src/image.rs
 crates/zc-libs/src/lib.rs
+crates/zc-libs/src/locale_compare.rs
 crates/zc-libs/src/semver.rs
+crates/zc-libs/src/timing_safe.rs
 crates/zc-libs/src/toml.rs
 crates/zc-libs/src/tz.rs
 crates/zc-libs/src/yaml.rs
@@ -1470,6 +1475,15 @@ crates/zc-net/src/sse.rs
 crates/zc-net/src/tls.rs
 crates/zc-net/src/url.rs
 crates/zc-net/src/ws.rs
+crates/zc-node-repl-host/src/browser_bridge.rs
+crates/zc-node-repl-host/src/cua_bridge.rs
+crates/zc-node-repl-host/src/cua_broker.rs
+crates/zc-node-repl-host/src/lib.rs
+crates/zc-node-repl-host/src/process_lifecycle.rs
+crates/zc-node-repl-host/src/result.rs
+crates/zc-node-repl-host/src/runtime_bridge.rs
+crates/zc-node-repl-host/src/server.rs
+crates/zc-node-repl-host/src/tool_contract.rs
 crates/zc-option-map/src/compiler.rs
 crates/zc-option-map/src/evaluator.rs
 crates/zc-option-map/src/index.rs
@@ -1881,8 +1895,10 @@ crates/zc-shared/src/zcode_task_types.rs
 crates/zc-shared/src/zcode_task_types_core.rs
 crates/zc-shared/src/zcode_tool_projection_memory.rs
 crates/zc-shared/tests/data_root_names.rs
+crates/zc-shared/tests/vendor_hosts.rs
 crates/zc-term/build.rs
 crates/zc-term/src/cell.rs
+crates/zc-term/src/code_spans.rs
 crates/zc-term/src/diff.rs
 crates/zc-term/src/event.rs
 crates/zc-term/src/grid.rs
@@ -1890,6 +1906,7 @@ crates/zc-term/src/input.rs
 crates/zc-term/src/layout.rs
 crates/zc-term/src/lib.rs
 crates/zc-term/src/markdown.rs
+crates/zc-term/src/markdown_spans.rs
 crates/zc-term/src/node.rs
 crates/zc-term/src/paint.rs
 crates/zc-term/src/raw.rs

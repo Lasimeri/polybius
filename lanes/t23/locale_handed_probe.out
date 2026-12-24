@@ -1,0 +1,12 @@
+{"locale":"en-US","what":"ideographs","count":475,"differ":0,"first":[]}
+{"locale":"en-US","what":"arabic","count":399,"differ":0,"first":[]}
+{"locale":"en-US","what":"other","count":1229,"differ":0,"first":[]}
+{"locale":"en-US","what":"neighbours","count":2464,"differ":0,"first":[]}
+{"locale":"zh-CN","what":"ideographs","count":475,"differ":258,"first":[["4E2D","0431"],["0410","303A"],["71DB 3090 78AF","C2D0 8A11"]]}
+{"locale":"zh-CN","what":"arabic","count":399,"differ":0,"first":[]}
+{"locale":"zh-CN","what":"other","count":1229,"differ":7,"first":[["0061","00E1"],["0041 0062","0061 0301 0062"],["0041 0042","0061 0301 0062"]]}
+{"locale":"zh-CN","what":"neighbours","count":2464,"differ":28,"first":[["0030","3007"],["3007","FF10"],["2090","00E1"]]}
+{"locale":"fa","what":"ideographs","count":475,"differ":1,"first":[["013C C7D0 64BD","06A6 7A21"]]}
+{"locale":"fa","what":"arabic","count":399,"differ":32,"first":[["023A","068C"],["02B2","0643"],["0675","03FE"]]}
+{"locale":"fa","what":"other","count":1229,"differ":0,"first":[]}
+{"locale":"fa","what":"neighbours","count":2464,"differ":0,"first":[]}

@@ -29,10 +29,14 @@ use std::rc::Rc;
 
 use crate::cell::Style;
 use crate::node::{
-    Align, Border, Edges, Justify, Kind, Node, NodeId, Painter, Rect, Size, TextAlign, TextBody,
+    Align, Border, Edges, Justify, Kind, Node, NodeId, Painter, Rect, Size, TableBody, TextAlign,
+    TextBody,
 };
 use crate::widgets::scroll::ScrollMetrics;
-use crate::wrap::{Line, Span, WrapMode, WrapOptions, natural_width, truncate_spans, wrap_line};
+use crate::wrap::{
+    Line, Span, WrapMode, WrapOptions, natural_width, natural_width_with_fixed_tabs,
+    truncate_middle_with_dots, truncate_spans, wrap_line, wrap_line_with_fixed_tabs,
+};
 
 /// What a laid-out node paints.
 #[derive(Clone, Debug)]
@@ -46,6 +50,8 @@ pub enum Body {
         /// Placement of each row inside the content width.
         align: TextAlign,
     },
+    /// Cells in a grid of lines.
+    Table(Rc<TableGrid>),
     /// A frame (possibly [`Border::None`]) with a title.
     Frame {
         /// The frame glyph set.
@@ -68,6 +74,80 @@ pub enum Body {
     Custom(Painter),
 }
 
+/// A table laid out for one width: lines of one cell around and between columns and rows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableGrid {
+    /// Width of every column, without the lines.
+    pub columns: Vec<i32>,
+    /// Height of every row, without the lines.
+    pub heights: Vec<i32>,
+    /// The cells of every row, wrapped to their column.
+    pub cells: Vec<Vec<Vec<Line>>>,
+    /// Style of the lines.
+    pub line: Style,
+}
+
+impl TableGrid {
+    /// Cells from the left edge to the right one, lines included; it may be more than there is.
+    pub fn width(&self) -> i32 {
+        self.columns.iter().sum::<i32>() + self.columns.len() as i32 + 1
+    }
+
+    /// Rows from the upper edge to the lower one, lines included.
+    pub fn height(&self) -> i32 {
+        self.heights.iter().sum::<i32>() + self.heights.len() as i32 + 1
+    }
+}
+
+/// The widths of the columns of a table: `natural` holds what each needs unwrapped, `room` is what
+/// all of them have together. What is left over goes to all alike, the first ones get the rest; what
+/// is missing is taken in proportion to what each column can give, down to two cells (one, when two
+/// for each do not fit).
+fn column_widths(natural: &[i32], room: i32) -> Vec<i32> {
+    let count = natural.len() as i32;
+    let total: i32 = natural.iter().sum();
+    if total <= room {
+        let (each, rest) = ((room - total) / count, (room - total) % count);
+        let wider = |(at, width): (usize, &i32)| width + each + i32::from((at as i32) < rest);
+        return natural.iter().enumerate().map(wider).collect();
+    }
+    let mut least: Vec<i32> = natural.iter().map(|&width| width.min(2)).collect();
+    if least.iter().sum::<i32>() > room {
+        least = vec![1; natural.len()];
+    }
+    let gives: Vec<i32> = natural.iter().zip(&least).map(|(w, l)| w - l).collect();
+    let all: i32 = gives.iter().sum();
+    let over = total - room.max(least.iter().sum());
+    if all <= 0 || over <= 0 {
+        return natural.to_vec();
+    }
+    let exact = |gives: i32| f64::from(gives) / f64::from(all) * f64::from(over);
+    let mut taken: Vec<i32> = gives
+        .iter()
+        .map(|&one| (exact(one).floor() as i32).min(one))
+        .collect();
+    let mut fractions: Vec<f64> = gives
+        .iter()
+        .zip(&taken)
+        .map(|(&one, &whole)| exact(one) - f64::from(whole))
+        .collect();
+    for _ in taken.iter().sum::<i32>()..over {
+        let mut best: Option<usize> = None;
+        for at in 0..gives.len() {
+            let more = best.is_none_or(|best| fractions[at] > fractions[best]);
+            if gives[at] > taken[at] && more {
+                best = Some(at);
+            }
+        }
+        let Some(best) = best else {
+            break;
+        };
+        taken[best] += 1;
+        fractions[best] = 0.0;
+    }
+    natural.iter().zip(taken).map(|(w, t)| w - t).collect()
+}
+
 /// A scrollbar to paint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ScrollBar {
@@ -77,6 +157,8 @@ pub struct ScrollBar {
     pub track_style: Style,
     /// Style of the thumb glyphs.
     pub thumb_style: Style,
+    /// Whether the bar of [`LayoutOptions::bar_arrows`] has its arrows.
+    pub arrows: bool,
 }
 
 /// One laid-out node.
@@ -105,6 +187,8 @@ pub struct LNode {
 #[derive(Clone, Debug)]
 pub struct LayoutTree {
     nodes: Vec<LNode>,
+    /// What the tree was laid out with: `paint` reads the options that concern it.
+    pub(crate) options: LayoutOptions,
 }
 
 impl LayoutTree {
@@ -197,9 +281,81 @@ pub fn hit_test(tree: &LayoutTree, x: u16, y: u16) -> Option<NodeId> {
 
 /// Lays `root` out in `area`.
 pub fn layout(root: &Node, area: Rect) -> LayoutTree {
-    let mut ctx = Ctx::default();
-    ctx.place(root, area, area, None);
-    LayoutTree { nodes: ctx.nodes }
+    layout_with(root, area, LayoutOptions::default())
+}
+
+/// Rules of [`layout_with`] that differ from those of [`layout`]; all are off by default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LayoutOptions {
+    /// Text of [`WrapMode::Word`] is wrapped by [`WrapMode::WordOrMark`].
+    pub break_after_marks: bool,
+    /// Sizes are shared in fractions of a cell and rounded last, by the flexbox rules:
+    ///
+    /// * A flex child starts from the size of its content, not from nothing, and takes its share
+    ///   of the free space on top. On the cross axis `Flex` says nothing.
+    /// * When the total is too large, every child without a fixed size on either axis gives up
+    ///   space in proportion to its size, down to its minimum. What is still too large runs over
+    ///   the end of the box, also over its padding, and is not cut.
+    /// * A text that is not stretched is as wide as its widest wrapped row.
+    /// * Every node is at least one cell wide and high, so nodes without space lie on each other;
+    ///   the later one is painted over the earlier one.
+    pub exact_shares: bool,
+    /// A blank of a text without a background of its own leaves a letter under it as it is when the
+    /// tree is painted, and gives a blank under it its colour and attributes but no background;
+    /// without this the blank is written.
+    pub clear_blanks: bool,
+    /// A scrollbar has an arrow at each end, and between them a thumb that is measured in half
+    /// cells on the background of the track's style.
+    pub bar_arrows: bool,
+    /// The title of a frame that is wider than the frame less four columns is left out; without
+    /// this it is cut.
+    pub whole_titles: bool,
+    /// With [`exact_shares`](Self::exact_shares): a node of weight 0 ([`Size::Flex`] of 0) keeps
+    /// the size of its content when space is missing; without this it gives up its share.
+    pub flex_none: bool,
+    /// A row of a text with [`Node::ellipsis`] that is too wide is cut in the middle, by
+    /// [`truncate_middle`](crate::wrap::truncate_middle); without this its end is cut.
+    pub middle_cut: bool,
+    /// When it is not 0: every tab of a text takes this many columns, wherever it stands; without
+    /// this it reaches to the next stop of [`Node::tab_width`].
+    pub fixed_tabs: usize,
+}
+
+/// [`layout`] with explicit options.
+pub fn layout_with(root: &Node, area: Rect, options: LayoutOptions) -> LayoutTree {
+    let mut ctx = Ctx {
+        break_after_marks: options.break_after_marks,
+        middle_cut: options.middle_cut,
+        fixed_tabs: options.fixed_tabs,
+        ..Ctx::default()
+    };
+    if !options.exact_shares {
+        ctx.place(root, area, area, None);
+        return LayoutTree {
+            nodes: ctx.nodes,
+            options,
+        };
+    }
+    let mut shares = Shares {
+        ctx,
+        flex_none: options.flex_none,
+        sizes: HashMap::new(),
+        texts: HashMap::new(),
+    };
+    let room = [Room::Exact(area.w as f32), Room::Exact(area.h as f32)];
+    let placed = shares.measure(root, room, true);
+    let spot = Spot {
+        offset: [0.0; 2],
+        origin: [0.0; 2],
+        parent: [area.x, area.y],
+        clip: area,
+        index: None,
+    };
+    shares.emit(root, &placed, spot);
+    LayoutTree {
+        nodes: shares.ctx.nodes,
+        options,
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -416,12 +572,19 @@ fn vertical_align(justify: Justify) -> Align {
     }
 }
 
+/// Distance between the tab stops in a table without [`LayoutOptions::fixed_tabs`].
+const TABLE_TABS: usize = 4;
+
 #[derive(Default)]
 struct Ctx {
     nodes: Vec<LNode>,
     widths: HashMap<usize, i32>,
     heights: HashMap<(usize, i32), i32>,
     wraps: HashMap<(usize, i32), Rc<Vec<Line>>>,
+    grids: HashMap<(usize, i32), Rc<TableGrid>>,
+    break_after_marks: bool,
+    middle_cut: bool,
+    fixed_tabs: usize,
 }
 
 fn key(node: &Node) -> usize {
@@ -431,6 +594,69 @@ fn key(node: &Node) -> usize {
 impl Ctx {
     // ---- measuring ----
 
+    /// The rows of one line of text under the options of this layout.
+    fn wrapped(&self, line: &Line, cols: usize, mut opts: WrapOptions) -> Vec<Line> {
+        if self.break_after_marks && opts.mode == WrapMode::Word {
+            opts.mode = WrapMode::WordOrMark;
+        }
+        if self.fixed_tabs > 0 {
+            opts.tab_width = self.fixed_tabs;
+        }
+        match self.fixed_tabs {
+            0 => wrap_line(line, cols, &opts),
+            _ => wrap_line_with_fixed_tabs(line, cols, &opts),
+        }
+    }
+
+    /// The width of one line of text that is not wrapped.
+    fn line_width(&self, line: &Line, tab_width: usize) -> i32 {
+        let width = match self.fixed_tabs {
+            0 => natural_width(&line.spans, tab_width),
+            cols => natural_width_with_fixed_tabs(&line.spans, cols),
+        };
+        width as i32
+    }
+
+    /// The table in a content width; without a width every column is as wide as its widest cell.
+    fn table_grid(&mut self, node: &Node, body: &TableBody, width: Option<i32>) -> Rc<TableGrid> {
+        let memo = (key(node), width.unwrap_or(i32::MAX));
+        if let Some(grid) = self.grids.get(&memo) {
+            return grid.clone();
+        }
+        let count = body.rows.iter().map(Vec::len).max().unwrap_or(0);
+        let mut columns = vec![1; count];
+        for row in &body.rows {
+            for (column, cell) in columns.iter_mut().zip(row) {
+                *column = self.line_width(cell, TABLE_TABS).max(*column);
+            }
+        }
+        if let Some(width) = width
+            && count > 0
+        {
+            columns = column_widths(&columns, (width - count as i32 - 1).max(1));
+        }
+        let opts = WrapOptions {
+            mode: WrapMode::Word,
+            tab_width: TABLE_TABS,
+            trim_wrapped: true,
+        };
+        let wrapped = |(cell, &cols): (&Line, &i32)| self.wrapped(cell, cols as usize, opts);
+        let cells: Vec<Vec<Vec<Line>>> = body
+            .rows
+            .iter()
+            .map(|row| row.iter().zip(&columns).map(wrapped).collect())
+            .collect();
+        let highest = |row: &Vec<Vec<Line>>| row.iter().map(Vec::len).max().unwrap_or(0).max(1);
+        let grid = Rc::new(TableGrid {
+            heights: cells.iter().map(|row| highest(row) as i32).collect(),
+            columns,
+            cells,
+            line: body.line,
+        });
+        self.grids.insert(memo, grid.clone());
+        grid
+    }
+
     /// Wrapped rows of a text node for a content width (no rows at width 0).
     fn text_rows(&mut self, node: &Node, body: &TextBody, width: i32) -> Rc<Vec<Line>> {
         if let Some(rows) = self.wraps.get(&(key(node), width)) {
@@ -439,16 +665,16 @@ impl Ctx {
         let rows: Vec<Line> = if width <= 0 {
             Vec::new()
         } else {
-            let opts = text_options(body);
             let cols = width as usize;
-            let mut rows: Vec<Line> = body
-                .lines
-                .iter()
-                .flat_map(|line| wrap_line(line, cols, &opts))
-                .collect();
+            let opts = text_options(body);
+            let wrapped = |line: &Line| self.wrapped(line, cols, opts);
+            let mut rows: Vec<Line> = body.lines.iter().flat_map(wrapped).collect();
             if body.wrap == WrapMode::NoWrap && body.ellipsis {
                 for row in &mut rows {
-                    row.spans = truncate_spans(&row.spans, cols);
+                    row.spans = match self.middle_cut {
+                        true => truncate_middle_with_dots(&row.spans, cols, body.dots),
+                        false => truncate_spans(&row.spans, cols),
+                    };
                 }
             }
             rows
@@ -477,11 +703,12 @@ impl Ctx {
                 let widest = body
                     .lines
                     .iter()
-                    .map(|line| natural_width(&line.spans, body.tab_width))
+                    .map(|line| self.line_width(line, body.tab_width))
                     .max()
                     .unwrap_or(0);
-                extras_w(node) + widest as i32
+                extras_w(node) + widest
             }
+            Kind::Table(body) => extras_w(node) + self.table_grid(node, body, None).width(),
             Kind::Boxed(body) => {
                 let inner = extras_w(node) + self.pref_w(&body.child);
                 let title: usize = body.title.iter().map(Span::width).sum();
@@ -548,6 +775,7 @@ impl Ctx {
                 tallest
             }
             Kind::Text(body) => self.text_rows(node, body, inner_w).len() as i32,
+            Kind::Table(body) => self.table_grid(node, body, Some(inner_w)).height(),
             Kind::Boxed(body) => {
                 let (cw, _) = self.child_cross_w(node, &body.child, inner_w);
                 self.pref_h(&body.child, cw)
@@ -664,6 +892,10 @@ impl Ctx {
                     rows,
                     align: body.align,
                 };
+            }
+            Kind::Table(body) => {
+                let grid = self.table_grid(node, body, Some(content.w));
+                self.nodes[index].body = Body::Table(grid);
             }
             Kind::Boxed(body) => {
                 self.nodes[index].body = Body::Frame {
@@ -827,6 +1059,7 @@ impl Ctx {
                 },
                 track_style,
                 thumb_style,
+                arrows: body.arrows,
             }),
             _ => None,
         };
@@ -840,6 +1073,725 @@ impl Ctx {
             bar,
         };
         self.place(child, rect, clip, Some(index))
+    }
+}
+
+/// Width and height, or left and top: the axes are the indices 0 (across) and 1 (down).
+type Pair = [f32; 2];
+
+/// The space a node is measured in along one axis.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Room {
+    /// As much as it wants.
+    Free,
+    /// What it wants, and the limit is known.
+    AtMost(f32),
+    /// Exactly this.
+    Exact(f32),
+}
+
+impl Room {
+    fn cells(self) -> Option<f32> {
+        match self {
+            Room::Free => None,
+            Room::AtMost(cells) | Room::Exact(cells) => Some(cells),
+        }
+    }
+
+    fn is_exact(self) -> bool {
+        matches!(self, Room::Exact(_))
+    }
+
+    /// The room inside an edge of `edge` cells.
+    fn within(self, edge: f32) -> Room {
+        match self {
+            Room::Free => Room::Free,
+            Room::AtMost(cells) => Room::AtMost((cells - edge).max(0.0)),
+            Room::Exact(cells) => Room::Exact((cells - edge).max(0.0)),
+        }
+    }
+
+    /// The room under the node's largest size.
+    fn limited(self, max: Option<f32>) -> Room {
+        match (self, max) {
+            (room, None) => room,
+            (Room::Free, Some(max)) => Room::AtMost(max),
+            (Room::AtMost(cells), Some(max)) => Room::AtMost(cells.min(max)),
+            (Room::Exact(cells), Some(max)) => Room::Exact(cells.min(max)),
+        }
+    }
+
+    /// Whether a text that was `size` cells large in the room `earlier` is so in this one.
+    fn is_answered_by(self, earlier: Room, size: f32) -> bool {
+        match (self, earlier) {
+            (Room::Exact(cells), _) if cells == size => true,
+            (Room::AtMost(cells), Room::Free) => size <= cells,
+            (Room::AtMost(cells), Room::AtMost(more)) if more > cells => size <= cells,
+            _ => self == earlier,
+        }
+    }
+
+    fn key(self) -> (u8, u32) {
+        match self {
+            Room::Free => (0, 0),
+            Room::AtMost(cells) => (1, cells.to_bits()),
+            Room::Exact(cells) => (2, cells.to_bits()),
+        }
+    }
+}
+
+/// A measured node: its size and, when it was placed, its children with their offsets.
+#[derive(Default)]
+struct Placed {
+    size: Pair,
+    children: Vec<(Pair, Placed)>,
+}
+
+/// Where [`Shares::emit`] puts a node.
+struct Spot {
+    /// The offset inside the parent, not rounded.
+    offset: Pair,
+    /// The parent's place on the screen, not rounded.
+    origin: Pair,
+    /// The parent's cell on the screen.
+    parent: [i32; 2],
+    clip: Rect,
+    /// The parent's index.
+    index: Option<usize>,
+}
+
+/// The cells of padding and frame of the node along `axis`.
+fn edge(node: &Node, axis: usize) -> f32 {
+    [extras_w(node), extras_h(node)][axis] as f32
+}
+
+/// The cells of padding and frame before the content.
+fn lead(node: &Node, axis: usize) -> f32 {
+    let padding = [node.padding.left, node.padding.top][axis];
+    (i32::from(padding) + frame_thickness(node)) as f32
+}
+
+fn smallest(node: &Node, axis: usize) -> f32 {
+    f32::from([node.min_width, node.min_height][axis])
+}
+
+fn largest(node: &Node, axis: usize) -> Option<f32> {
+    let max = [node.max_width, node.max_height][axis];
+    (max != u16::MAX).then_some(f32::from(max))
+}
+
+/// `size` between the node's smallest and largest size; the largest counts when they contradict.
+fn within_limits(node: &Node, axis: usize, size: f32) -> f32 {
+    match largest(node, axis) {
+        Some(max) if size > max => max,
+        _ => size.max(smallest(node, axis)),
+    }
+}
+
+/// [`within_limits`], but never smaller than padding and frame.
+fn bounded(node: &Node, axis: usize, size: f32) -> f32 {
+    within_limits(node, axis, size).max(edge(node, axis))
+}
+
+/// The size the node names itself, in a parent whose content is `owner` cells large.
+fn named(node: &Node, axis: usize, owner: Option<f32>) -> Option<f32> {
+    match [node.width, node.height][axis] {
+        Size::Fixed(cells) => Some(f32::from(cells)),
+        Size::Percent(part) => owner.map(|cells| cells * f32::from(part) / 100.0),
+        Size::Flex(_) | Size::Fit => None,
+    }
+}
+
+/// The node's weight in the free space.
+fn grows(node: &Node) -> f32 {
+    match (node.width, node.height) {
+        (Size::Flex(weight), _) | (_, Size::Flex(weight)) => f32::from(weight),
+        _ => 0.0,
+    }
+}
+
+/// `value` in whole cells: to the nearest one, or up or down as told.
+fn to_cells(value: f32, up: bool, down: bool) -> i32 {
+    const NEAR: f32 = 0.0001;
+    let part = value - value.floor();
+    let floor = value.floor() as i32;
+    if part < NEAR {
+        floor
+    } else if part > 1.0 - NEAR || up {
+        floor + 1
+    } else if down {
+        floor
+    } else {
+        floor + i32::from(part >= 0.5)
+    }
+}
+
+/// The layout of [`LayoutOptions::exact_shares`].
+struct Shares {
+    ctx: Ctx,
+    /// [`LayoutOptions::flex_none`].
+    flex_none: bool,
+    sizes: HashMap<(usize, [(u8, u32); 2]), Pair>,
+    /// The rooms each text was measured in and its size there. A later question that an earlier
+    /// answer fits gets that answer: it shows in the sizes, so it is part of the rules.
+    texts: HashMap<usize, Vec<([Room; 2], Pair)>>,
+}
+
+impl Shares {
+    /// The size of `node` in `room`; its children are placed when `place` is set.
+    fn measure(&mut self, node: &Node, room: [Room; 2], place: bool) -> Placed {
+        let memo = (key(node), room.map(Room::key));
+        if !place && let Some(&size) = self.sizes.get(&memo) {
+            return Placed {
+                size,
+                children: Vec::new(),
+            };
+        }
+        let placed = match &node.kind {
+            Kind::Row(children) => self.line_of(node, children, 0, room, place),
+            Kind::Column(children) => self.line_of(node, children, 1, room, place),
+            Kind::Text(_) | Kind::Table(_) => {
+                let earlier = self.texts.get(&key(node)).into_iter().flatten();
+                let mut fitting = earlier.filter(|(earlier, size)| {
+                    [0, 1]
+                        .iter()
+                        .all(|&axis| room[axis].is_answered_by(earlier[axis], size[axis]))
+                });
+                if let Some(&(_, size)) = fitting.next() {
+                    return Placed {
+                        size,
+                        children: Vec::new(),
+                    };
+                }
+                let placed = self.sized(node, room, |shares, inner| match &node.kind {
+                    Kind::Text(body) => shares.text_size(node, body, inner),
+                    Kind::Table(body) => shares.table_size(node, body, inner),
+                    _ => [0.0; 2],
+                });
+                let earlier = self.texts.entry(key(node)).or_default();
+                earlier.push((room, placed.size));
+                placed
+            }
+            Kind::Boxed(body) => self.around(node, std::slice::from_ref(&*body.child), room, place),
+            Kind::Stack(children) => self.around(node, children, room, place),
+            Kind::Scroll(body) => self.sized(node, room, |shares, inner| {
+                shares
+                    .measure(&body.child, [inner[0], Room::Free], false)
+                    .size
+            }),
+            Kind::Spacer | Kind::Custom(_) => self.sized(node, room, |_, _| [0.0; 2]),
+        };
+        self.sizes.insert(memo, placed.size);
+        placed
+    }
+
+    /// A node without placed children: exactly the room, or the size of its content.
+    fn sized(
+        &mut self,
+        node: &Node,
+        room: [Room; 2],
+        content: impl FnOnce(&mut Shares, [Room; 2]) -> Pair,
+    ) -> Placed {
+        let content = match room {
+            [Room::Exact(_), Room::Exact(_)] => [0.0; 2],
+            _ => content(self, [0, 1].map(|axis| room[axis].within(edge(node, axis)))),
+        };
+        let size = [0, 1].map(|axis| {
+            let size = match room[axis] {
+                Room::Exact(cells) => cells,
+                _ => content[axis] + edge(node, axis),
+            };
+            bounded(node, axis, size)
+        });
+        Placed {
+            size,
+            children: Vec::new(),
+        }
+    }
+
+    /// The size of a text: as wide as its widest row, at least one cell. In a width that is only a
+    /// limit, the height is a limit too (one row when it is not known).
+    fn text_size(&mut self, node: &Node, body: &TextBody, room: [Room; 2]) -> Pair {
+        let cols = room[0].cells().map_or(0, |cells| cells.floor() as i32);
+        let rows = self
+            .ctx
+            .text_rows(node, body, if cols > 0 { cols } else { i32::MAX });
+        let widest = rows.iter().map(Line::width).max().unwrap_or(0).max(1) as f32;
+        let height = rows.len().max(1) as f32;
+        match room[0] {
+            Room::AtMost(cells) => [
+                widest.min(cells),
+                height.min(room[1].cells().unwrap_or(1.0)),
+            ],
+            _ => [widest, height],
+        }
+    }
+
+    /// The size of a table: as wide as its room where that is known (its columns fill it), and
+    /// wider only in a width that is given exactly. Its height is never limited here.
+    fn table_size(&mut self, node: &Node, body: &TableBody, room: [Room; 2]) -> Pair {
+        let cols = room[0].cells().map(|cells| (cells.floor() as i32).max(1));
+        let grid = self.ctx.table_grid(node, body, cols);
+        let width = match (room[0], cols) {
+            (Room::AtMost(_), Some(cols)) => grid.width().min(cols),
+            _ => grid.width(),
+        };
+        [width as f32, grid.height() as f32]
+    }
+
+    /// A node whose children each fill its content (a box, a stack).
+    fn around(&mut self, node: &Node, children: &[Node], room: [Room; 2], place: bool) -> Placed {
+        let mut placed = self.sized(node, room, |shares, inner| {
+            let mut size = [0.0f32; 2];
+            for child in children {
+                let one = shares.measure(child, inner, false).size;
+                size = [size[0].max(one[0]), size[1].max(one[1])];
+            }
+            size
+        });
+        if place {
+            let offset = [lead(node, 0), lead(node, 1)];
+            for child in children {
+                // A child that fills the content by its own size keeps the room it got that size
+                // in: its children were measured in it.
+                let given = [0, 1].map(|axis| room[axis].within(edge(node, axis)));
+                let own = self.measure(child, given, false).size;
+                let inner = [0, 1].map(|axis| {
+                    let full = placed.size[axis] - edge(node, axis);
+                    match own[axis] == full {
+                        true => given[axis],
+                        false => Room::Exact(full.max(0.0)),
+                    }
+                });
+                let child = self.measure(child, inner, true);
+                placed.children.push((offset, child));
+            }
+        }
+        placed
+    }
+
+    /// The size `child` starts from along `main`, before free space is shared.
+    fn basis(
+        &mut self,
+        node: &Node,
+        child: &Node,
+        main: usize,
+        room: [Room; 2],
+        inner: [Option<f32>; 2],
+    ) -> f32 {
+        if let Some(size) = named(child, main, inner[main]) {
+            return size.max(edge(child, main));
+        }
+        let cross = 1 - main;
+        let mut wanted = [0, 1].map(|axis| match named(child, axis, inner[axis]) {
+            Some(size) => Room::Exact(size),
+            None => inner[axis].map_or(Room::Free, Room::AtMost),
+        });
+        if let (Room::AtMost(size), Room::Exact(_)) = (wanted[cross], room[cross])
+            && align_of(node, child) == Align::Stretch
+        {
+            wanted[cross] = Room::Exact(size);
+        }
+        let wanted = [0, 1].map(|axis| wanted[axis].limited(largest(child, axis)));
+        self.measure(child, wanted, false).size[main].max(edge(child, main))
+    }
+
+    /// The node's weight in giving up space: a node with a fixed size keeps it.
+    fn shrinks(&self, node: &Node) -> f32 {
+        match (node.width, node.height) {
+            _ if matches!(node.kind, Kind::Table(_)) => 0.0,
+            (Size::Fixed(_), _) | (_, Size::Fixed(_)) => 0.0,
+            (Size::Flex(0), _) | (_, Size::Flex(0)) if self.flex_none => 0.0,
+            _ => 1.0,
+        }
+    }
+
+    /// Shares `free` cells (or what is missing, below 0) between the children along `main`.
+    fn share(&self, children: &[Node], main: usize, bases: &[f32], free: f32) -> Vec<f32> {
+        let start: Vec<f32> = children
+            .iter()
+            .zip(bases)
+            .map(|(child, &basis)| within_limits(child, main, basis))
+            .collect();
+        // The weight of each child: of its size when space is missing.
+        let weights: Vec<f32> = children
+            .iter()
+            .zip(&start)
+            .map(|(child, &size)| match free < 0.0 {
+                true => -self.shrinks(child) * size,
+                false => grows(child),
+            })
+            .collect();
+        let mut total: f32 = match free < 0.0 {
+            true => (children.iter().zip(bases))
+                .map(|(child, &basis)| -self.shrinks(child) * basis)
+                .sum(),
+            false => weights.iter().sum(),
+        };
+        let mut left = free;
+        // Children that a share would push over a limit stop there; the others share the rest.
+        let mut stopped = 0.0;
+        let before = total;
+        for (index, child) in children.iter().enumerate() {
+            if weights[index] == 0.0 || free == 0.0 {
+                continue;
+            }
+            let wanted = start[index] + free / before * weights[index];
+            let size = bounded(child, main, wanted);
+            if size != wanted {
+                stopped += size - start[index];
+                total -= match free < 0.0 {
+                    true => -self.shrinks(child) * bases[index],
+                    false => weights[index],
+                };
+            }
+        }
+        left -= stopped;
+        children
+            .iter()
+            .enumerate()
+            .map(|(index, child)| {
+                let weight = weights[index];
+                if weight == 0.0 || (left == 0.0) || (left < 0.0) != (free < 0.0) {
+                    return start[index];
+                }
+                // When every child has stopped, the share is infinite: each goes to its limit.
+                let part = match total == 0.0 && free < 0.0 {
+                    true => weight,
+                    false => left / total * weight,
+                };
+                bounded(child, main, start[index] + part)
+            })
+            .collect()
+    }
+
+    /// A row (`main` 0) or a column (`main` 1).
+    fn line_of(
+        &mut self,
+        node: &Node,
+        children: &[Node],
+        main: usize,
+        room: [Room; 2],
+        place: bool,
+    ) -> Placed {
+        if children.is_empty() {
+            return self.sized(node, room, |_, _| [0.0; 2]);
+        }
+        let cross = 1 - main;
+        let none_left = room
+            .iter()
+            .any(|room| matches!(room, Room::AtMost(cells) if *cells <= 0.0));
+        if !place && (none_left || room.iter().all(|room| room.is_exact())) {
+            let size =
+                [0, 1].map(|axis| bounded(node, axis, room[axis].cells().unwrap_or(0.0).max(0.0)));
+            return Placed {
+                size,
+                children: Vec::new(),
+            };
+        }
+        let inner = [0, 1].map(|axis| {
+            let edge = edge(node, axis);
+            room[axis].cells().map(|cells| {
+                let most = largest(node, axis).map_or(f32::MAX, |max| max - edge);
+                (cells - edge)
+                    .min(most)
+                    .max((smallest(node, axis) - edge).max(0.0))
+            })
+        });
+        let gaps = f32::from(node.gap) * (children.len() - 1) as f32;
+
+        // Where each child starts: a child that is the only one that can change takes what is left.
+        let mut flexible = children
+            .iter()
+            .filter(|child| grows(child) != 0.0 || self.shrinks(child) != 0.0);
+        let only = match (room[main], flexible.next(), flexible.next()) {
+            (Room::Exact(_), Some(child), None) if grows(child) * self.shrinks(child) != 0.0 => {
+                Some(key(child))
+            }
+            _ => None,
+        };
+        let bases: Vec<f32> = children
+            .iter()
+            .map(|child| match only == Some(key(child)) {
+                true => 0.0,
+                false => self.basis(node, child, main, room, inner),
+            })
+            .collect();
+        let used: f32 = gaps
+            + children
+                .iter()
+                .zip(&bases)
+                .map(|(child, &basis)| within_limits(child, main, basis))
+                .sum::<f32>();
+
+        let mut space = inner[main];
+        let mut by_content = false;
+        let least = smallest(node, main) - edge(node, main);
+        if !room[main].is_exact() {
+            let most = largest(node, main).map(|max| max - edge(node, main));
+            if smallest(node, main) > 0.0 && used < least {
+                space = Some(least);
+            } else if most.is_some_and(|most| used > most) {
+                space = most;
+            } else {
+                by_content = true;
+                if children.iter().all(|child| grows(child) == 0.0) || grows(node) == 0.0 {
+                    space = Some(used);
+                }
+            }
+        }
+        let free = match space {
+            Some(space) if !by_content => space - used,
+            _ => 0.0,
+        };
+        let sizes = self.share(children, main, &bases, free);
+        let mut left = free - (sizes.iter().sum::<f32>() + gaps - used);
+
+        // The other axis.
+        let rooms: Vec<[Room; 2]> = children
+            .iter()
+            .zip(&sizes)
+            .map(|(child, &size)| {
+                let across = match (named(child, cross, inner[cross]), inner[cross]) {
+                    (Some(size), _) => Room::Exact(size),
+                    (None, None) => Room::Free,
+                    (None, Some(cells)) => {
+                        let stretched = align_of(node, child) == Align::Stretch;
+                        match room[cross].is_exact() && stretched {
+                            true => Room::Exact(cells),
+                            false => Room::AtMost(cells),
+                        }
+                    }
+                };
+                let mut both = [Room::Exact(size); 2];
+                both[cross] = across;
+                [0, 1].map(|axis| both[axis].limited(largest(child, axis)))
+            })
+            .collect();
+        let mut tallest = 0.0f32;
+        let mut across: Vec<f32> = Vec::with_capacity(children.len());
+        // A child that is not stretched is placed right away: a box in a room of nothing is
+        // measured as nothing, but placed in its real size.
+        let mut done: Vec<Option<Placed>> = Vec::with_capacity(children.len());
+        for (child, &room) in children.iter().zip(&rooms) {
+            let stretched = align_of(node, child) == Align::Stretch
+                && named(child, cross, inner[cross]).is_none();
+            let one = self.measure(child, room, place && !stretched);
+            let size = one.size[cross];
+            tallest = tallest.max(size);
+            across.push(size);
+            done.push((place && !stretched).then_some(one));
+        }
+        let around = edge(node, cross);
+        let depth = match (room[cross], inner[cross]) {
+            (Room::Exact(_), Some(cells)) => cells,
+            _ => bounded(node, cross, tallest + around) - around,
+        };
+
+        // Along the main axis.
+        if matches!(room[main], Room::AtMost(_)) && left > 0.0 {
+            left = match smallest(node, main) > 0.0 {
+                true => (least - (space.unwrap_or(0.0) - left)).max(0.0),
+                false => 0.0,
+            };
+        }
+        let (before, between) = match node.justify {
+            Justify::Start => (0.0, 0.0),
+            Justify::Center => (left / 2.0, 0.0),
+            Justify::End => (left, 0.0),
+            Justify::SpaceBetween if children.len() > 1 => {
+                (0.0, left.max(0.0) / (children.len() - 1) as f32)
+            }
+            Justify::SpaceBetween => (0.0, 0.0),
+        };
+        let mut placed = Placed::default();
+        let mut at = lead(node, main) + before;
+        let steps = between + f32::from(node.gap);
+        for (index, child) in children.iter().enumerate() {
+            if place {
+                let one = match done[index].take() {
+                    Some(one) => one,
+                    None => {
+                        let mut room = rooms[index];
+                        room[cross] = Room::Exact(depth).limited(largest(child, cross));
+                        self.measure(child, room, true)
+                    }
+                };
+                let shift = match align_of(node, child) {
+                    Align::Start | Align::Stretch => 0.0,
+                    Align::Center => (depth - across[index]) / 2.0,
+                    Align::End => depth - across[index],
+                };
+                let mut offset = [at; 2];
+                offset[cross] = lead(node, cross) + shift;
+                placed.children.push((offset, one));
+            }
+            at += sizes[index]
+                + if index + 1 < children.len() {
+                    steps
+                } else {
+                    0.0
+                };
+        }
+        at += edge(node, main) - lead(node, main);
+        let mut size = [at; 2];
+        size[cross] = depth + around;
+        placed.size = [0, 1].map(|axis| {
+            let size = match room[axis] {
+                Room::Exact(cells) => cells,
+                _ => size[axis],
+            };
+            bounded(node, axis, size)
+        });
+        placed
+    }
+
+    /// Records a placed node and its children in whole cells.
+    fn emit(&mut self, node: &Node, placed: &Placed, spot: Spot) -> usize {
+        // Every kind that measures its own content is a text to the rounding.
+        let is_text = matches!(node.kind, Kind::Text(_) | Kind::Table(_));
+        let mut from = [0i32; 2];
+        let mut size = [0i32; 2];
+        let mut origin = [0.0f32; 2];
+        for axis in [0, 1] {
+            from[axis] = spot.parent[axis] + to_cells(spot.offset[axis], false, is_text);
+            origin[axis] = spot.origin[axis] + spot.offset[axis];
+            let whole = placed.size[axis];
+            let broken = (whole - whole.round()).abs() > 0.0001;
+            let end = to_cells(origin[axis] + whole, is_text && broken, is_text && !broken);
+            size[axis] = (end - to_cells(origin[axis], false, is_text)).max(1);
+        }
+        let rect = Rect {
+            x: from[0],
+            y: from[1],
+            w: size[0],
+            h: size[1],
+        };
+        let frame = frame_thickness(node) as u16;
+        let content = rect.inset(Edges::all(frame)).inset(node.padding);
+        let index = self.ctx.nodes.len();
+        self.ctx.nodes.push(LNode {
+            rect,
+            clip: spot.clip,
+            content,
+            id: node.id,
+            parent: spot.index,
+            children: Vec::new(),
+            fill: node.fill,
+            body: Body::Plain,
+        });
+        let list: &[Node] = match &node.kind {
+            Kind::Row(list) | Kind::Column(list) | Kind::Stack(list) => list,
+            Kind::Boxed(body) => {
+                self.ctx.nodes[index].body = Body::Frame {
+                    border: body.border,
+                    style: body.border_style,
+                    title: body.title.clone(),
+                };
+                std::slice::from_ref(&*body.child)
+            }
+            Kind::Text(body) => {
+                let rows = self.ctx.text_rows(node, body, content.w);
+                let align = body.align;
+                self.ctx.nodes[index].body = Body::Text { rows, align };
+                &[]
+            }
+            Kind::Table(body) => {
+                let grid = self.ctx.table_grid(node, body, Some(content.w));
+                self.ctx.nodes[index].body = Body::Table(grid);
+                &[]
+            }
+            Kind::Scroll(body) => {
+                let clip = spot.clip.intersect(&content);
+                let child = self.emit_scrolled(body, content, clip, index);
+                self.ctx.nodes[index].children = vec![child];
+                &[]
+            }
+            Kind::Custom(painter) => {
+                self.ctx.nodes[index].body = Body::Custom(painter.clone());
+                &[]
+            }
+            Kind::Spacer => &[],
+        };
+        for (child, (offset, one)) in list.iter().zip(&placed.children) {
+            let spot = Spot {
+                offset: *offset,
+                origin,
+                parent: from,
+                clip: spot.clip,
+                index: Some(index),
+            };
+            let child = self.emit(child, one, spot);
+            self.ctx.nodes[index].children.push(child);
+        }
+        index
+    }
+
+    /// The content of a scroll node: as high as it wants to be, but at least the viewport.
+    fn emit_scrolled(
+        &mut self,
+        body: &crate::node::ScrollBody,
+        viewport: Rect,
+        clip: Rect,
+        index: usize,
+    ) -> usize {
+        let child = &*body.child;
+        let height = |shares: &mut Shares, cols: f32| {
+            let room = [Room::Exact(cols), Room::Free];
+            to_cells(shares.measure(child, room, false).size[1], true, false)
+        };
+        let whole = viewport.w as f32;
+        let mut cols = whole;
+        let mut rows = height(self, cols);
+        let mut bar = None;
+        if let Some((track_style, thumb_style)) = body.scrollbar
+            && rows > viewport.h
+            && viewport.w > 1
+        {
+            // Content and bar are two children of a row. The content wants the whole width, so both
+            // give up space in proportion, and the content keeps a fraction of the bar's column.
+            cols = whole * whole / (whole + 1.0);
+            rows = height(self, cols);
+            bar = Some(ScrollBar {
+                track: Rect {
+                    x: viewport.right() - 1,
+                    y: viewport.y,
+                    w: 1,
+                    h: viewport.h,
+                },
+                track_style,
+                thumb_style,
+                arrows: body.arrows,
+            });
+        }
+        let rows = rows.max(viewport.h);
+        let furthest = rows - viewport.h;
+        let offset = match body.follow_tail {
+            true => furthest,
+            false => i32::try_from(body.offset).map_or(furthest, |offset| offset.min(furthest)),
+        };
+        self.ctx.nodes[index].body = Body::Scroll {
+            metrics: ScrollMetrics {
+                content_height: rows.max(0) as usize,
+                viewport_height: viewport.h.max(0) as usize,
+                offset: offset.max(0) as usize,
+            },
+            viewport,
+            bar,
+        };
+        let mut beside = viewport;
+        beside.w -= i32::from(bar.is_some());
+        let clip = clip.intersect(&beside);
+        let room = [Room::Exact(cols), Room::Exact(rows as f32)];
+        let placed = self.measure(child, room, true);
+        let spot = Spot {
+            offset: [0.0; 2],
+            origin: [viewport.x as f32, (viewport.y - offset) as f32],
+            parent: [viewport.x, viewport.y - offset],
+            clip,
+            index: Some(index),
+        };
+        self.emit(child, &placed, spot)
     }
 }
 
@@ -894,6 +1846,579 @@ mod tests {
 
     fn area(w: i32, h: i32) -> Rect {
         r(0, 0, w, h)
+    }
+
+    const BOX_RECORD: &str = include_str!("../../../lanes/t18/box_layout_probe.out");
+
+    /// The options of the recorded boxes.
+    const RECORDED: LayoutOptions = LayoutOptions {
+        break_after_marks: true,
+        exact_shares: true,
+        clear_blanks: true,
+        bar_arrows: true,
+        whole_titles: true,
+        flex_none: true,
+        middle_cut: true,
+        fixed_tabs: 2,
+    };
+
+    /// A tab is two columns wide wherever it stands, also in the width a text asks for; without the
+    /// option it reaches to the next stop. The recorded widths are compared in `wrap.rs`.
+    #[test]
+    fn a_tab_has_a_fixed_width_only_with_the_option() {
+        let shown = |options| {
+            let root = Node::row(vec![text("a\tb\tc").id(id(1))]);
+            let tree = layout_with(&root, area(20, 1), options);
+            let node = tree.nodes.iter().find(|node| node.id == Some(id(1)));
+            let node = node.unwrap();
+            let Body::Text { rows, .. } = &node.body else {
+                panic!("a text");
+            };
+            (rows[0].text(), node.rect.w)
+        };
+        assert_eq!(shown(RECORDED), ("a  b  c".to_string(), 7));
+        let stops = LayoutOptions {
+            fixed_tabs: 0,
+            ..RECORDED
+        };
+        assert_eq!(shown(stops), ("a   b   c".to_string(), 9));
+        assert_eq!(LayoutOptions::default().fixed_tabs, 0);
+    }
+
+    /// The rows of lanes/t18/truncate_probe.out: eleven texts in boxes of 1 to 18 columns, three
+    /// of them with characters of two columns. The rows are compared before they are painted: a
+    /// row that is wider than its box runs over its edge in the original.
+    #[test]
+    fn a_text_too_wide_is_cut_in_the_middle_as_recorded() {
+        let (mut rows, mut other, mut elsewhere) = (0, Vec::new(), 0);
+        for line in include_str!("../../../lanes/t18/truncate_probe.out").lines() {
+            // The only escapes of the record: two characters of two columns.
+            let line = line.replace("\\u4e16", "\u{4e16}");
+            let line = line.replace("\\u754c", "\u{754c}");
+            let fields: Vec<&str> = line.split('\t').collect();
+            let [width, content, recorded] = fields[..] else {
+                panic!("{line}");
+            };
+            let node = text(content).wrap(WrapMode::NoWrap).ellipsis(true);
+            let root = Node::column(vec![node.id(id(1)).w(width.parse().unwrap()).h(1)]);
+            let row = |options| {
+                let tree = layout_with(&root, area(20, 2), options);
+                let node = tree.nodes.iter().find(|node| node.id == Some(id(1)));
+                let Body::Text { rows, .. } = &node.unwrap().body else {
+                    panic!("a text");
+                };
+                rows.first().map(Line::text).unwrap_or_default()
+            };
+            rows += 1;
+            if row(RECORDED).trim_end() != recorded {
+                other.push(format!("{line}: {:?}", row(RECORDED)));
+            }
+            let at_the_end = LayoutOptions {
+                middle_cut: false,
+                ..RECORDED
+            };
+            elsewhere += usize::from(row(at_the_end) != recorded);
+        }
+        assert_eq!((rows, other.len()), (198, 0), "{}", other.join("\n"));
+        assert!(elsewhere > 0, "no recorded row shows the rule");
+    }
+
+    /// The dots of a cut row have the style of the text before them, or their own; the end of a row is
+    /// cut without it. (The recorded colours are those of lanes/t18/diff_frames_probe.out, compared in
+    /// zc-tui.)
+    #[test]
+    fn dots_have_their_own_style_only_when_it_is_given() {
+        let (first, second, dots) = (Style::new().bold(), Style::new().italic(), Style::new());
+        let content = vec![Span::new("abcd", first), Span::new("efgh", second)];
+        let plain = Node::text(content).wrap(WrapMode::NoWrap).ellipsis(true);
+        let styles = |node: &Node, options| {
+            let tree = layout_with(node, area(7, 1), options);
+            let Body::Text { rows, .. } = &tree.nodes[0].body else {
+                panic!("a text");
+            };
+            let spans = rows[0].spans.iter();
+            spans
+                .map(|span| (span.text.to_string(), span.style))
+                .collect::<Vec<_>>()
+        };
+        let row = |dots| {
+            let parts = [("ab", first), ("...", dots), ("gh", second)];
+            parts
+                .map(|(text, style)| (text.to_string(), style))
+                .to_vec()
+        };
+        assert_eq!(styles(&plain, RECORDED), row(first));
+        let styled = plain.clone().dots(dots);
+        assert_eq!(styles(&styled, RECORDED), row(dots));
+        let at_the_end = LayoutOptions::default();
+        assert_eq!(styles(&styled, at_the_end), styles(&plain, at_the_end));
+    }
+
+    /// The frames of lanes/t18/box_title_probe.out: seven titles in frames of 15 widths and 3
+    /// heights, every row. Frames one cell wide or high are not compared: the original draws
+    /// their corners, here they have no frame.
+    #[test]
+    fn whole_titles_are_written_or_left_out_as_recorded() {
+        let (mut frames, mut cut) = (0, 0);
+        for line in include_str!("../../../lanes/t18/box_title_probe.out").lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let [w, h, title, rows] = fields[..] else {
+                panic!("{line}");
+            };
+            let (w, h): (u16, u16) = (w.parse().unwrap(), h.parse().unwrap());
+            if w < 2 || h < 2 {
+                continue;
+            }
+            // The only escapes of the record: the frame's glyphs and two characters of a title.
+            let plain = |text: &str| {
+                [
+                    "250c", "2510", "2514", "2518", "2500", "2502", "4e16", "754c",
+                ]
+                .iter()
+                .fold(text.to_string(), |text, code| {
+                    let glyph = char::from_u32(u32::from_str_radix(code, 16).unwrap()).unwrap();
+                    text.replace(&format!("\\u{code}"), &glyph.to_string())
+                })
+            };
+            let root = Node::boxed(Border::Single, Node::spacer())
+                .title(vec![crate::wrap::Span::plain(plain(title))]);
+            let painted = |options| {
+                let mut grid = crate::grid::Grid::new(w, h);
+                let laid_out = layout_with(&root, Rect::from_size(w, h), options);
+                crate::paint::paint(&laid_out, &mut grid);
+                grid.text_lines().join(";")
+            };
+            frames += 1;
+            assert_eq!(painted(RECORDED), plain(rows), "{line}");
+            let titles_cut = LayoutOptions {
+                whole_titles: false,
+                ..RECORDED
+            };
+            cut += usize::from(painted(titles_cut) != plain(rows));
+        }
+        assert_eq!(frames, 196);
+        assert!(cut > 0, "no recorded frame shows the rule");
+    }
+
+    /// The node `words` spell (the notation is described in the probe), and the ids of the nodes
+    /// of the original: a box with a frame is two nodes here, a frame and what is in it.
+    fn recorded_node(words: &mut dyn Iterator<Item = &str>, next_id: &mut u64) -> Node {
+        let kind = words.next().unwrap();
+        recorded_part(kind, words, next_id).0
+    }
+
+    fn recorded_part<'a>(
+        kind: &'a str,
+        words: &mut dyn Iterator<Item = &'a str>,
+        next_id: &mut u64,
+    ) -> (Node, Option<&'a str>) {
+        let own = id(*next_id);
+        *next_id += 1;
+        let content = id(*next_id);
+        *next_id += u64::from(kind == "scroll");
+        let mut node = match kind {
+            "text" => text(""),
+            "row" => Node::row(Vec::new()),
+            _ => Node::column(Vec::new()),
+        };
+        let align = |name: &str| match name {
+            "center" => Align::Center,
+            "flex-end" => Align::End,
+            "flex-start" => Align::Start,
+            _ => Align::Stretch,
+        };
+        let (mut grow, mut wide, mut high, mut framed) = (None, None, None, false);
+        let mut limits = [0, u16::MAX, 0, u16::MAX];
+        let (mut own_align, mut pad) = (None, Edges::NONE);
+        let (mut content_pad, mut below) = (0, 0);
+        let mut after = words.next();
+        while let Some((name, value)) = after.and_then(|word| word.split_once('=')) {
+            let cells = value.parse::<u16>().unwrap_or(0);
+            match name {
+                "t" => node = text(&value.replace('_', " ")),
+                "w" => wide = Some(cells),
+                "h" => high = Some(cells),
+                "grow" => grow = Some(cells),
+                "shrink" => grow = Some(0),
+                "minW" => limits[0] = cells,
+                "maxW" => limits[1] = cells,
+                "minH" => limits[2] = cells,
+                "maxH" => limits[3] = cells,
+                "self" => own_align = Some(align(value)),
+                "pad" => pad = Edges::all(cells),
+                "px" => pad = Edges::xy(cells, 0),
+                "cpad" => content_pad = cells,
+                "mb" => below = cells,
+                "border" => framed = true,
+                "gap" => node = node.gap(cells),
+                "align" => node = node.align(align(value)),
+                "justify" => {
+                    node = node.justify(match value {
+                        "center" => Justify::Center,
+                        "flex-end" => Justify::End,
+                        _ => Justify::SpaceBetween,
+                    });
+                }
+                other => panic!("{other}"),
+            }
+            after = words.next();
+        }
+        if after == Some("{") {
+            let mut children = Vec::new();
+            let mut word = words.next();
+            while word != Some("}") {
+                let (child, next) = recorded_part(word.unwrap(), words, next_id);
+                children.push(child);
+                word = next;
+            }
+            match &mut node.kind {
+                Kind::Row(list) | Kind::Column(list) => *list = children,
+                _ => panic!("a text has no children"),
+            }
+            after = words.next();
+        }
+        if kind == "scroll" {
+            let state = crate::widgets::scroll::ScrollState::following();
+            node = Node::scroll(&state, node.pad(content_pad).id(content));
+            node = node.scrollbar(Style::new(), Style::new());
+        }
+        if framed {
+            node = Node::boxed(Border::Single, node);
+        }
+        node = node.padding(pad);
+        if let Some(weight) = grow {
+            node = node.flex(weight);
+        }
+        if let Some(cells) = wide {
+            node = node.w(cells);
+        }
+        if let Some(cells) = high {
+            node = node.h(cells);
+        }
+        if let Some(align) = own_align {
+            node = node.align_self(align);
+        }
+        node = node.min_width(limits[0]).max_width(limits[1]);
+        node = node.min_height(limits[2]).max_height(limits[3]);
+        node = node.id(own);
+        if below > 0 {
+            let mut edges = Edges::NONE;
+            edges.bottom = below;
+            node = Node::column(vec![node]).padding(edges);
+            node = node.min_height(limits[2] + below);
+            if let Some(weight) = grow {
+                node = node.flex(weight);
+            }
+        }
+        (node, after)
+    }
+
+    /// Scroll boxes that stick to their end: every rectangle, the viewport, the bar, and every row
+    /// painted, there and after scrolling to the top. Not equal, by exact numbers:
+    ///
+    /// * 5 lines, three trees whose content is too high only beside the bar: the original goes on
+    ///   showing the bar or not, whichever it did in the paint before.
+    /// * 88 lines in the length or place of the thumb alone: the original computes it from the
+    ///   sizes at the moment the viewport last changed its height, so it depends on what was shown
+    ///   before. Here it is what a viewport gets that changes after its content.
+    #[test]
+    fn scroll_boxes_are_laid_out_and_painted_as_recorded() {
+        let record = include_str!("../../../lanes/t18/scroll_box_probe.out");
+        let (mut screens, mut thumbs, mut unequal) = (0, 0, Vec::new());
+        for line in record.lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let (w, h) = fields[1].split_once(' ').unwrap();
+            let (w, h): (u16, u16) = (w.parse().unwrap(), h.parse().unwrap());
+            let mut count = 0;
+            let mut root = recorded_node(&mut fields[2].split(' '), &mut count);
+            if fields[0] == "up" {
+                to_the_top(&mut root);
+            }
+            let tree = layout_with(&root, Rect::from_size(w, h), RECORDED);
+            let cells = |r: Rect| format!("{} {} {} {}", r.x, r.y, r.w, r.h);
+            let shown = tree.nodes().iter().find_map(|node| match &node.body {
+                Body::Scroll { viewport, bar, .. } => Some((*viewport, *bar)),
+                _ => None,
+            });
+            let (viewport, bar) = shown.unwrap();
+            let bar_cells = bar.map_or("-".to_string(), |bar| cells(bar.track));
+            let mut grid = crate::grid::Grid::new(w, h);
+            crate::paint::paint(&tree, &mut grid);
+            let ascii = |row: &String| -> String {
+                let escaped = |c: char| match c.is_ascii() {
+                    true => c.to_string(),
+                    false => format!("\\u{:04x}", c as u32),
+                };
+                row.trim_end().chars().map(escaped).collect()
+            };
+            let rows: Vec<String> = grid.text_lines().iter().map(ascii).collect();
+            let mut found = vec![bar_cells, rows.join(";")];
+            if fields[0] == "scroll" {
+                let rects: Vec<String> = (0..count).map(|n| cells(rect(&tree, n))).collect();
+                let mut seen = viewport;
+                seen.w -= i32::from(bar.is_some());
+                found.splice(0..0, [rects.join(";"), cells(seen)]);
+            }
+            screens += 1;
+            // the thumb is compared by itself
+            let without = |field: &str| {
+                let mut field = field.to_string();
+                for half in ["\\u2588", "\\u2580", "\\u2584"] {
+                    field = field.replace(half, "");
+                }
+                let rows: Vec<&str> = field.split(';').map(str::trim_end).collect();
+                rows.join(";")
+            };
+            if found
+                .iter()
+                .map(|one| without(one))
+                .ne(fields[3..].iter().map(|one| without(one)))
+            {
+                let recorded = fields[3..].join("\n  ");
+                unequal.push(format!("{line}\n  {}\n  {recorded}", found.join("\n  ")));
+            } else {
+                thumbs += usize::from(found != fields[3..]);
+            }
+        }
+        unequal.sort_by_key(String::len);
+        let count = unequal.len();
+        unequal.truncate(5);
+        let expected = (252, 5, 88);
+        assert_eq!((screens, count, thumbs), expected, "{}", unequal.join("\n"));
+    }
+
+    /// The rows of lanes/t18/table_grid_probe.out: 15 tables at 34 widths with a text under them, the
+    /// table's rectangle, the row of that text and every row painted. Not equal: lines 375 to 380,
+    /// the table with characters of two columns on screens of 1 to 6 columns. In a column of one
+    /// cell the original gives such a character two rows and paints it over the line beside it;
+    /// that is not taken over.
+    #[test]
+    fn tables_are_laid_out_and_painted_as_recorded() {
+        let record = include_str!("../../../lanes/t18/table_grid_probe.out");
+        let glyph = |escape: &str| {
+            let (code, rest) = escape.split_at(4);
+            let code = u32::from_str_radix(code, 16).unwrap();
+            format!("{}{rest}", char::from_u32(code).unwrap())
+        };
+        let (mut lines, mut unequal, mut shown) = (0, Vec::new(), Vec::new());
+        for (at, line) in record.lines().enumerate() {
+            let mut parts = line.split("\\u");
+            let first = parts.next().unwrap().to_string();
+            let line = parts.fold(first, |all, part| all + &glyph(part));
+            let fields: Vec<&str> = line.split('\t').collect();
+            let ["grid", width, table, place, under, rows] = fields[..] else {
+                panic!("line {}: {} fields", at + 1, fields.len());
+            };
+            let cell = |cell: &str| Line::plain(cell, Style::new());
+            let cells = table.split(';').map(|row| row.split('|').map(cell));
+            let cells = cells.map(Iterator::collect).collect();
+            let table = Node::table(cells, Style::new()).id(id(1));
+            let root = Node::column(vec![table, text("E").id(id(2))]);
+            let width: u16 = width.parse().unwrap();
+            let tree = layout_with(&root, Rect::from_size(width, 60), RECORDED);
+            let mut grid = crate::grid::Grid::new(width, 60);
+            crate::paint::paint(&tree, &mut grid);
+            let painted = grid.text_lines();
+            let painted: Vec<&str> = painted.iter().map(|row| row.trim_end()).collect();
+            let painted = painted.join(";");
+            let r = rect(&tree, 1);
+            let found = [
+                format!("{} {} {} {}", r.x, r.y, r.w, r.h),
+                rect(&tree, 2).y.to_string(),
+                painted.trim_end_matches(';').to_string(),
+            ];
+            lines += 1;
+            if found != [place, under, rows] {
+                unequal.push(at + 1);
+                let [place_here, under_here, _] = &found;
+                shown.push(format!(
+                    "line {}: {place_here}, {under_here}; recorded {place}, {under}",
+                    at + 1
+                ));
+            }
+        }
+        shown.truncate(5);
+        let expected = (510, (375..=380).collect::<Vec<usize>>());
+        assert_eq!((lines, unequal), expected, "{}", shown.join("\n"));
+    }
+
+    /// The other layout measures and places a table by the same rules; there it can be cut.
+    #[test]
+    fn a_table_has_the_height_of_its_width_in_the_default_layout() {
+        let cell = |text: &str| Line::plain(text, Style::new());
+        let rows = vec![vec![cell("a"), cell("b")], vec![cell("one two"), cell("c")]];
+        let shown = |w: u16| {
+            let table = Node::table(rows.clone(), Style::new()).id(id(1));
+            let root = Node::column(vec![table, text("E")]);
+            let tree = layout(&root, Rect::from_size(w, 9));
+            let mut grid = crate::grid::Grid::new(w, 9);
+            crate::paint::paint(&tree, &mut grid);
+            (rect(&tree, 1), grid.text_lines().join("\n"))
+        };
+        let (wide, painted) = shown(13);
+        assert_eq!(wide, r(0, 0, 13, 5));
+        let expected = [
+            "\u{250c}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{252c}\u{2500}\u{2500}\u{2510}",
+            "\u{2502}a       \u{2502}b \u{2502}",
+        ];
+        assert_eq!(painted.lines().take(2).collect::<Vec<_>>(), expected);
+        let (narrow, painted) = shown(7);
+        assert_eq!(narrow, r(0, 0, 7, 6));
+        assert_eq!(painted.lines().nth(6).map(str::trim_end), Some("E"));
+    }
+
+    /// The rows of lanes/t18/bare_bar_probe.out: scroll boxes of a fixed height whose bar has no
+    /// arrows, scrolled to several places. Every row is equal, the thumb with it: the probe gave
+    /// the original's slider its viewport once more after the content had its height.
+    #[test]
+    fn a_bar_without_arrows_is_painted_as_recorded() {
+        let (mut screens, mut bars, mut other) = (0, 0, Vec::new());
+        for line in include_str!("../../../lanes/t18/bare_bar_probe.out").lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let [high, count, offset, recorded] = fields[..] else {
+                panic!("{line}");
+            };
+            let high: u16 = high.parse().unwrap();
+            let list = (0..count.parse().unwrap()).map(|n: usize| text(&format!("l{n}")).h(1));
+            let state = crate::widgets::scroll::ScrollState::new();
+            let mut scrolled = Node::scroll(&state, Node::column(list.collect()));
+            if let Kind::Scroll(body) = &mut scrolled.kind {
+                body.offset = offset.parse().unwrap();
+            }
+            let scrolled = scrolled.scrollbar(Style::new(), Style::new());
+            let scrolled = scrolled.w(8).h(high);
+            let painted = |node: Node| {
+                let mut grid = crate::grid::Grid::new(8, high + 1);
+                let root = Node::column(vec![node]);
+                let tree = layout_with(&root, Rect::from_size(8, high + 1), RECORDED);
+                crate::paint::paint(&tree, &mut grid);
+                let rows = grid.text_lines();
+                let rows: Vec<&str> = rows.iter().map(|row| row.trim_end()).collect();
+                rows.join(";")
+            };
+            let recorded =
+                ["2588", "2580", "2584"]
+                    .iter()
+                    .fold(recorded.to_string(), |rows, code| {
+                        let glyph = char::from_u32(u32::from_str_radix(code, 16).unwrap()).unwrap();
+                        rows.replace(&format!("\\u{code}"), &glyph.to_string())
+                    });
+            screens += 1;
+            bars += usize::from(!recorded.is_ascii());
+            assert!(recorded.is_ascii() || painted(scrolled.clone()) != recorded);
+            let found = painted(scrolled.bar_without_arrows());
+            if found != recorded {
+                other.push(format!("{line}\n  {found}"));
+            }
+        }
+        let count = other.len();
+        other.truncate(5);
+        let expected = (159, 151, 0);
+        assert_eq!((screens, bars, count), expected, "{}", other.join("\n"));
+    }
+
+    fn to_the_top(node: &mut Node) {
+        match &mut node.kind {
+            Kind::Scroll(body) => body.follow_tail = false,
+            Kind::Row(list) | Kind::Column(list) => list.iter_mut().for_each(to_the_top),
+            _ => {}
+        }
+    }
+
+    /// Every rectangle of every recorded tree: 25 plain ones and 400 of a fixed random sequence.
+    /// Five of these differ, on screens of 6, 7 and 10 columns with children wider than the
+    /// screen; the rule behind them is not found.
+    #[test]
+    fn exact_shares_put_every_node_where_it_was_recorded() {
+        let (trees, unequal) = misplaced(BOX_RECORD, RECORDED);
+        let count = unequal.len();
+        let shown = &unequal[..count.min(12)];
+        assert_eq!((trees, count), (425, 5), "{}", shown.join("\n"));
+    }
+
+    /// Every rectangle of the 218 trees of lanes/t18/flex_none_probe.out, 208 of them with a node
+    /// that has no size and gives up nothing. Without `flex_none` it gives up its share. Four of
+    /// these differ, on screens far too low: a padded box pressed down to its padding keeps its
+    /// size in the original, or pushes on what follows. The same happens there without any node of
+    /// weight 0; the rule behind it is not found.
+    #[test]
+    fn a_node_of_weight_nothing_keeps_its_size_as_recorded() {
+        let record = include_str!("../../../lanes/t18/flex_none_probe.out");
+        let (trees, unequal) = misplaced(record, RECORDED);
+        let count = unequal.len();
+        let shown = &unequal[..count.min(12)];
+        assert_eq!((trees, count), (218, 4), "{}", shown.join("\n"));
+        let given_up = LayoutOptions {
+            flex_none: false,
+            ..RECORDED
+        };
+        assert!(misplaced(record, given_up).1.len() > count);
+    }
+
+    /// The number of trees in `record` (lines of the kind `layout`) and those with a rectangle
+    /// that is not the recorded one, the shortest first.
+    fn misplaced(record: &str, options: LayoutOptions) -> (usize, Vec<String>) {
+        let (mut trees, mut unequal) = (0, Vec::new());
+        for line in record.lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let ["layout", size, tree, rects] = fields[..] else {
+                continue;
+            };
+            let numbers = |list: &str| -> Vec<i32> {
+                list.split(' ').map(|word| word.parse().unwrap()).collect()
+            };
+            let size = numbers(size);
+            let mut count = 0;
+            let root = recorded_node(&mut tree.split(' '), &mut count);
+            let found = layout_with(&root, area(size[0], size[1]), options);
+            let found: Vec<String> = (0..count)
+                .map(|n| rect(&found, n))
+                .map(|r| format!("{} {} {} {}", r.x, r.y, r.w, r.h))
+                .collect();
+            trees += 1;
+            if found.join(";") != rects {
+                let found = found.join(";");
+                unequal.push(format!(
+                    "{}x{} {tree}\n  {found}\n  {rects}",
+                    size[0], size[1]
+                ));
+            }
+        }
+        unequal.sort_by_key(String::len);
+        (trees, unequal)
+    }
+
+    /// Trees whose parts run over each other, every row as painted. Without `clear_blanks` the
+    /// blanks are written.
+    #[test]
+    fn clear_blanks_leave_what_is_under_them_as_recorded() {
+        let (mut trees, mut written) = (0, 0);
+        for line in BOX_RECORD.lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let ["paint", size, tree, rows] = fields[..] else {
+                continue;
+            };
+            let (w, h) = size.split_once(' ').unwrap();
+            let (w, h): (u16, u16) = (w.parse().unwrap(), h.parse().unwrap());
+            let root = recorded_node(&mut tree.split(' '), &mut 0);
+            let painted = |options| {
+                let mut grid = crate::grid::Grid::new(w, h);
+                let laid_out = layout_with(&root, Rect::from_size(w, h), options);
+                crate::paint::paint(&laid_out, &mut grid);
+                let lines = grid.text_lines();
+                let lines: Vec<&str> = lines.iter().map(|line| line.trim_end()).collect();
+                lines.join(";")
+            };
+            trees += 1;
+            assert_eq!(painted(RECORDED), rows, "{w}x{h} {tree}");
+            let blanks_written = LayoutOptions {
+                clear_blanks: false,
+                ..RECORDED
+            };
+            written += usize::from(painted(blanks_written) != rows);
+        }
+        assert_eq!(trees, 26);
+        assert!(written > 0, "no recorded tree shows the rule");
     }
 
     #[test]

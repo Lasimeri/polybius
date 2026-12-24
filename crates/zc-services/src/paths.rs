@@ -97,10 +97,34 @@ pub fn set_data_root_path_override(dir: Option<&str>) {
     *lock(&DATA_ROOT_OVERRIDE) = non_empty(dir);
 }
 
+/// `path.join(directory, ...parts)` for POSIX paths: empty parts are skipped, `.` and `..` are
+/// folded, a trailing separator stays, `.` when nothing is left.
 fn join(directory: &str, parts: &[&str]) -> String {
-    let mut path = std::path::PathBuf::from(directory);
-    path.extend(parts);
-    path.display().to_string()
+    let filled: Vec<&str> = std::iter::once(directory)
+        .chain(parts.iter().copied())
+        .filter(|part| !part.is_empty())
+        .collect();
+    let joined = filled.join("/");
+    let absolute = joined.starts_with('/');
+    let mut kept: Vec<&str> = Vec::new();
+    for segment in joined.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." if kept.last().is_some_and(|last| *last != "..") => {
+                kept.pop();
+            }
+            ".." if absolute => {}
+            other => kept.push(other),
+        }
+    }
+    let folded = kept.join("/");
+    let trailing = if joined.ends_with('/') { "/" } else { "" };
+    match (absolute, folded.is_empty()) {
+        (true, true) => "/".to_string(),
+        (true, false) => format!("/{folded}{trailing}"),
+        (false, true) => format!(".{trailing}"),
+        (false, false) => format!("{folded}{trailing}"),
+    }
 }
 
 /// `getZCodeDataRootDir()`.
@@ -423,6 +447,42 @@ mod tests {
             assert_eq!(Some(answer.as_str()), row[2].as_str(), "row {line}");
         }
         assert_eq!((names, windows), (10, 10));
+    }
+
+    /// Node's answers for `join` of one to three parts (lanes/t23/path_join_probe.out). The callers
+    /// hand in a base directory as the environment writes it, then one or two names; a task id is
+    /// free text, so a later part can hold separators and `..` as well: every row is reachable but
+    /// those with an empty later part.
+    #[test]
+    fn join_answers_as_node_does() {
+        let (mut rows, mut reachable) = (0, 0);
+        let (mut wrong, mut wrong_reachable) = (Vec::new(), 0);
+        for line in include_str!("../../../lanes/t23/path_join_probe.out").lines() {
+            let row: Value = serde_json::from_str(line).expect("a row");
+            let args = row["args"].as_array().expect("args");
+            if row["fn"] != "join" || args.is_empty() {
+                continue;
+            }
+            let parts: Vec<&str> = args
+                .iter()
+                .map(|arg| arg.as_str().expect("a text"))
+                .collect();
+            let filled = parts.len() > 1 && parts[1..].iter().all(|part| !part.is_empty());
+            rows += 1;
+            reachable += usize::from(filled);
+            let answer = join(parts[0], &parts[1..]);
+            if row["out"] != answer.as_str() {
+                wrong_reachable += usize::from(filled);
+                wrong.push(format!("{line} port {answer}"));
+            }
+        }
+        assert_eq!((rows, reachable), (1772, 1582));
+        assert!(
+            wrong.is_empty(),
+            "{} wrong, {wrong_reachable} of them reachable, first {:?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(5)]
+        );
     }
 
     /// Expected values read from the source, not probed.

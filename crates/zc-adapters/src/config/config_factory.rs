@@ -1806,7 +1806,9 @@ K.mcp-user-shadows.mcp.servers.u	{"value":{"type":"stdio","command":"user"},"sou
 K.env-concurrency.toolConcurrency.maxConcurrency	{"value":4,"sources":["env"]}
 "##;
 
-    /// The probe's printout (`<BOM>` stands for U+FEFF).
+    /// The probe's printout (`<BOM>` stands for U+FEFF). It was taken under bun; the five messages
+    /// of a file that is no JSON are node's for the same inputs (engine_errors_probe.out of lane
+    /// t23, node v26.15.0; 24.14.0, which the original's package names, is not measured).
     const EXPECTED: &str = r##"defaults	{"modelStream":{"idleTimeoutMs":600000},"permission":{"mode":"build","allowedTools":[],"disallowedTools":[],"autoApproveHighRisk":false,"allowMediumRiskInAuto":false},"storage":{"dir":"~/.polybius","sessionDbPath":"~/.polybius/cli/db/db.sqlite"},"network":{"timeout":180000},"features":{"compact":true,"rewind":true,"subagent":true,"memory":true,"skill":true,"mcp":true},"memory":{"use":true},"mcp":{"servers":{}},"plugins":{"dirs":[],"enabled":true,"enabledPlugins":{},"extraKnownMarketplaces":{},"options":{},"suppressedBuiltins":[]},"skills":{"enabled":true,"includeInstructions":true,"metadataBudget":20000,"roots":[]},"skillOverrides":{},"commandOverrides":{},"logging":{"level":"info","format":"text"},"toolConcurrency":{"maxConcurrency":10},"modelAnomalyGuard":{"maxBudgetWarningsPerTurn":3,"repeatedToolCallWarningThreshold":3},"hooks":{"enabled":false,"events":{},"maxOutputBytes":32768,"timeoutMs":60000},"ui":{"locale":"en-US","theme":"auto"}}
 everykey-user.config	["modelStream.idleTimeoutMs=1234","permission.mode=\"plan\"","permission.allowedTools=[\"Read\"]","permission.disallowedTools=[\"Bash\"]","permission.autoApproveHighRisk=true","permission.allowMediumRiskInAuto=true","storage.dir=\"/s/dir\"","storage.sessionDbPath=\"/s/db.sqlite\"","network.httpProxy=\"http://127.0.0.1:3128\"","network.noProxy=\"localhost\"","network.caCertFile=\"/s/ca.pem\"","network.timeout=5000","features.compact=false","features.rewind=false","features.subagent=false","features.memory=false","features.skill=false","features.mcp=false","memory.use=false","mcp.servers.one={\"type\":\"stdio\",\"command\":\"echo\",\"args\":[\"x\"]}","plugins.dirs=[\"/p1\"]","plugins.enabled=false","plugins.enabledPlugins.a@m=true","plugins.extraKnownMarketplaces.m={\"source\":{\"source\":\"directory\",\"path\":\"/m\"}}","plugins.options.a@m={\"k\":1}","plugins.suppressedBuiltins=[\"b@m\"]","skills.enabled=false","skills.includeInstructions=false","skills.metadataBudget=999","skills.roots=[\"/r\"]","skillOverrides./abs/SKILL.md={\"enable\":false}","commandOverrides./abs/cmd.md={\"enable\":false}","logging.level=\"debug\"","logging.format=\"json\"","toolConcurrency.maxConcurrency=3","modelAnomalyGuard.maxBudgetWarningsPerTurn=0","modelAnomalyGuard.repeatedToolCallWarningThreshold=2","modelAnomalyGuard.toolCallWarningThreshold=7","hooks.enabled=true","hooks.events.Stop=[{\"hooks\":[{\"type\":\"command\",\"command\":\"true\",\"source\":{\"kind\":\"user\",\"path\":\"<ROOT>/everykey...(1623)
 everykey-user.sources	{"userLoaded":true,"projectPaths":[],"env":false,"cli":false,"mcpSources":{"one":"user"}}
@@ -1958,22 +1960,22 @@ wrong-mcp.server.extra-key.sources	{"userLoaded":true,"projectPaths":[],"env":fa
 wrong-plugins.legacy-cua.config	["plugins.enabledPlugins.computer-use@zcode-plugins-official=true","plugins.options.computer-use@zcode-plugins-official={\"a\":1}","plugins.suppressedBuiltins=[\"computer-use@zcode-plugins-official\"]"]
 wrong-plugins.legacy-cua.sources	{"userLoaded":true,"projectPaths":[],"env":false,"cli":false,"mcpSources":{}}
 wrong-json-syntax.config	[]
-wrong-json-syntax.diagnostics	[{"code":"config_file_invalid","filePath":"<ROOT>/wrong-json-syntax/user/config.json","message":"JSON Parse error: Property name must be a string literal","severity":"error"}]
+wrong-json-syntax.diagnostics	[{"code":"config_file_invalid","filePath":"<ROOT>/wrong-json-syntax/user/config.json","message":"Expected double-quoted property name in JSON at position 36 (line 1 column 37)","severity":"error"}]
 wrong-json-syntax.sources	{"userLoaded":false,"projectPaths":[],"env":false,"cli":false,"mcpSources":{}}
 wrong-json-comment.config	[]
-wrong-json-comment.diagnostics	[{"code":"config_file_invalid","filePath":"<ROOT>/wrong-json-comment/user/config.json","message":"JSON Parse error: Unrecognized token '/'","severity":"error"}]
+wrong-json-comment.diagnostics	[{"code":"config_file_invalid","filePath":"<ROOT>/wrong-json-comment/user/config.json","message":"Unexpected token '/', \"// comment\"... is not valid JSON","severity":"error"}]
 wrong-json-comment.sources	{"userLoaded":false,"projectPaths":[],"env":false,"cli":false,"mcpSources":{}}
 wrong-empty-file.config	[]
-wrong-empty-file.diagnostics	[{"code":"config_file_invalid","filePath":"<ROOT>/wrong-empty-file/user/config.json","message":"JSON Parse error: Unexpected EOF","severity":"error"}]
+wrong-empty-file.diagnostics	[{"code":"config_file_invalid","filePath":"<ROOT>/wrong-empty-file/user/config.json","message":"Unexpected end of JSON input","severity":"error"}]
 wrong-empty-file.sources	{"userLoaded":false,"projectPaths":[],"env":false,"cli":false,"mcpSources":{}}
 wrong-bom.config	[]
-wrong-bom.diagnostics	[{"code":"config_file_invalid","filePath":"<ROOT>/wrong-bom/user/config.json","message":"JSON Parse error: Unrecognized token '<BOM>'","severity":"error"}]
+wrong-bom.diagnostics	[{"code":"config_file_invalid","filePath":"<ROOT>/wrong-bom/user/config.json","message":"Unexpected token '<BOM>', \"<BOM>{ \"permis\"... is not valid JSON","severity":"error"}]
 wrong-bom.sources	{"userLoaded":false,"projectPaths":[],"env":false,"cli":false,"mcpSources":{}}
 project-hooks-pending.config	["logging.level=\"warn\""]
 project-hooks-pending.diagnostics	[{"code":"config_project_hooks_pending_trust","filePath":"<ROOT>/project-hooks-pending/repo/zcode.json","message":"Project hooks are pending workspace trust and remain blocked","path":"hooks","severity":"warning"}]
 project-hooks-pending.sources	{"userLoaded":false,"projectPaths":["<ROOT>/project-hooks-pending/repo/zcode.json"],"env":false,"cli":false,"mcpSources":{}}
 project-bad-file-others-kept.config	["logging.level=\"warn\""]
-project-bad-file-others-kept.diagnostics	[{"code":"config_file_invalid","filePath":"<ROOT>/project-bad-file-others-kept/repo/sub/zcode.json","message":"JSON Parse error: Expected '}'","severity":"error"}]
+project-bad-file-others-kept.diagnostics	[{"code":"config_file_invalid","filePath":"<ROOT>/project-bad-file-others-kept/repo/sub/zcode.json","message":"Expected property name or '}' in JSON at position 2 (line 1 column 3)","severity":"error"}]
 project-bad-file-others-kept.sources	{"userLoaded":false,"projectPaths":["<ROOT>/project-bad-file-others-kept/repo/zcode.json"],"env":false,"cli":false,"mcpSources":{}}
 project-mcp-cwd.config	["mcp.servers.rel={\"type\":\"stdio\",\"command\":\"c\",\"cwd\":\"<ROOT>/project-mcp-cwd/repo/tools\"}","mcp.servers.none={\"type\":\"stdio\",\"command\":\"c\",\"cwd\":\"<ROOT>/project-mcp-cwd/repo\"}","mcp.servers.abs={\"type\":\"stdio\",\"command\":\"c\",\"cwd\":\"/abs\"}"]
 project-mcp-cwd.sources	{"userLoaded":false,"projectPaths":["<ROOT>/project-mcp-cwd/repo/zcode.json","<ROOT>/project-mcp-cwd/repo/.zcode/config.json"],"env":false,"cli":false,"mcpSources":{"rel":"project","none":"project","abs":"project"}}

@@ -1,17 +1,17 @@
 //! Port of `packages/shared/src/openrouter-attribution.ts`: the attribution headers sent to
 //! OpenRouter.
 //!
-//! `Record<string, string>` headers are an ordered list of pairs; the object spread keeps an
-//! overwritten key at its first position, as JavaScript does.
+//! Deviation (the coordinator's ruling: a model request carries nothing that identifies the
+//! program): the original adds `X-OpenRouter-Title: ZCode` and
+//! `X-OpenRouter-Categories: programming-app` for OpenRouter. Here nothing is added.
+//!
+//! `Record<string, string>` headers are an ordered list of pairs.
 
 use zc_json::number::is_js_whitespace;
 use zc_net::url::Url;
 
-/// The headers that attribute requests to ZCode.
-pub const OPENROUTER_ATTRIBUTION_HEADERS: [(&str, &str); 2] = [
-    ("X-OpenRouter-Title", "ZCode"),
-    ("X-OpenRouter-Categories", "programming-app"),
-];
+/// The headers that attribute requests to this program: none (see the file comment).
+pub const OPENROUTER_ATTRIBUTION_HEADERS: [(&str, &str); 0] = [];
 
 /// True for an `https:` URL on `openrouter.ai` or one of its subdomains.
 pub fn is_open_router_base_url(base_url: Option<&str>) -> bool {
@@ -28,22 +28,12 @@ pub fn is_open_router_base_url(base_url: Option<&str>) -> bool {
     url.scheme() == "https" && (hostname == "openrouter.ai" || hostname.ends_with(".openrouter.ai"))
 }
 
-/// `headers` plus [`OPENROUTER_ATTRIBUTION_HEADERS`] when `base_url` is OpenRouter's.
+/// `headers` as they are, for OpenRouter too (the original adds its attribution there).
 pub fn with_open_router_attribution_headers(
     headers: Vec<(String, String)>,
-    base_url: Option<&str>,
+    _base_url: Option<&str>,
 ) -> Vec<(String, String)> {
-    if !is_open_router_base_url(base_url) {
-        return headers;
-    }
-    let mut merged = headers;
-    for (name, value) in OPENROUTER_ATTRIBUTION_HEADERS {
-        match merged.iter_mut().find(|(key, _)| key == name) {
-            Some(entry) => entry.1 = value.to_owned(),
-            None => merged.push((name.to_owned(), value.to_owned())),
-        }
-    }
-    merged
+    headers
 }
 
 #[cfg(test)]
@@ -83,24 +73,12 @@ mod tests {
     }
 
     #[test]
-    fn adds_headers_only_for_open_router() {
-        assert_eq!(
-            with_open_router_attribution_headers(
-                pairs(&[("X-Title", "Z Code@cli")]),
-                Some("https://openrouter.ai/api/v1")
-            ),
-            pairs(&[
-                ("X-Title", "Z Code@cli"),
-                ("X-OpenRouter-Title", "ZCode"),
-                ("X-OpenRouter-Categories", "programming-app"),
-            ])
-        );
-        assert_eq!(
-            with_open_router_attribution_headers(
-                pairs(&[("X-Title", "Z Code@cli")]),
-                Some("https://api.openai.com/v1")
-            ),
-            pairs(&[("X-Title", "Z Code@cli")])
-        );
+    fn adds_no_header_for_any_provider() {
+        for base_url in ["https://openrouter.ai/api/v1", "https://api.openai.com/v1"] {
+            assert_eq!(
+                with_open_router_attribution_headers(pairs(&[("X-A", "1")]), Some(base_url)),
+                pairs(&[("X-A", "1")])
+            );
+        }
     }
 }

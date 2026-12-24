@@ -315,6 +315,19 @@ impl LoggerFactory for NodeLoggerFactory {
             .lock()
             .unwrap_or_else(|p| p.into_inner()) = level;
     }
+
+    fn schedule_log_retention_cleanup(&self) -> Option<Box<dyn Fn(Option<Arc<dyn Logger>>) + '_>> {
+        Some(Box::new(|logger| {
+            let options = NodeLogRetentionScheduleOptions {
+                logger,
+                ..NodeLogRetentionScheduleOptions::default()
+            };
+            // The timer of the original runs without anybody holding it.
+            if let Some(timer) = NodeLoggerFactory::schedule_log_retention_cleanup(self, options) {
+                timer.detach();
+            }
+        }))
+    }
 }
 
 /// `createNodeLoggerFactory`.
@@ -475,7 +488,7 @@ mod tests {
             log_dir: Some(log_dir.display().to_string()),
             console: Some(NodeLoggerConsole::Stream(console.clone())),
             clock: Some(clock.clone()),
-            tz: Some(Tz::named("America/Chicago").expect("the zone exists")),
+            tz: Some(Tz::named("Europe/Berlin").expect("the zone exists")),
             ..NodeLoggerFactoryOptions::default()
         });
         let logger = factory.create_logger("core");

@@ -10,5 +10,4 @@ pub mod request;
 pub mod session;
 pub mod snapshot;
 
-#[allow(unused_imports)] // empty until the lane ports index.rs
 pub use index::*;

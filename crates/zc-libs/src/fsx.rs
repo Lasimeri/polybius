@@ -64,6 +64,16 @@ pub enum FsxError {
     Cancelled(CancelReason),
     /// An operating-system error.
     Io(io::Error),
+    /// An operating-system error of a known call on a known path, with node's text for it:
+    /// `EACCES: permission denied, mkdir '<path>'`.
+    System {
+        /// The error of the system; its code is node's `error.code`.
+        error: io::Error,
+        /// The system call that failed, by node's name for it.
+        syscall: &'static str,
+        /// The path the call was made on.
+        path: PathBuf,
+    },
     /// The lock could not be taken within the allowed time.
     LockTimeout {
         /// The file the lock protects.
@@ -87,6 +97,7 @@ impl FsxError {
         match self {
             FsxError::Cancelled(_) => None,
             FsxError::Io(err) => io_error_code(err),
+            FsxError::System { error, .. } => io_error_code(error),
             FsxError::LockTimeout { .. } => Some(FILE_LOCK_TIMEOUT_ERROR_CODE),
         }
     }
@@ -97,6 +108,17 @@ impl fmt::Display for FsxError {
         match self {
             FsxError::Cancelled(reason) => write!(f, "cancelled: {reason}"),
             FsxError::Io(err) => write!(f, "{err}"),
+            FsxError::System {
+                error,
+                syscall,
+                path,
+            } => {
+                match io_error_code(error) {
+                    Some(code) => write!(f, "{code}: {}", io_error_description(code))?,
+                    None => write!(f, "{error}")?,
+                }
+                write!(f, ", {syscall} '{}'", path.display())
+            }
             FsxError::LockTimeout {
                 lock_file,
                 waited_ms,
@@ -114,7 +136,8 @@ impl std::error::Error for FsxError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             FsxError::Io(err) => Some(err),
-            _ => None,
+            FsxError::System { error, .. } => Some(error),
+            FsxError::Cancelled(_) | FsxError::LockTimeout { .. } => None,
         }
     }
 }
@@ -140,6 +163,7 @@ impl From<FsxError> for io::Error {
     fn from(err: FsxError) -> Self {
         match err {
             FsxError::Io(err) => err,
+            FsxError::System { error, .. } => error,
             FsxError::Cancelled(reason) => {
                 io::Error::new(io::ErrorKind::Interrupted, format!("cancelled: {reason}"))
             }
@@ -169,6 +193,26 @@ pub fn io_error_code(err: &io::Error) -> Option<&'static str> {
         _ => return None,
     };
     Some(name)
+}
+
+/// libuv's text of an error code, as node prints it after the code.
+pub fn io_error_description(code: &str) -> &'static str {
+    match code {
+        "ENOENT" => "no such file or directory",
+        "EACCES" => "permission denied",
+        "EEXIST" => "file already exists",
+        "ENOTDIR" => "not a directory",
+        "EISDIR" => "illegal operation on a directory",
+        "ENOTEMPTY" => "directory not empty",
+        "ENOSPC" => "no space left on device",
+        "EPERM" => "operation not permitted",
+        "EBUSY" => "resource busy or locked",
+        "EXDEV" => "cross-device link not permitted",
+        "EROFS" => "read-only file system",
+        "EINVAL" => "invalid argument",
+        "EADDRINUSE" => "address already in use",
+        _ => "unknown error",
+    }
 }
 
 fn has_errno(err: &io::Error, errno: i32) -> bool {
@@ -368,7 +412,7 @@ impl LockInstanceObserver {
 enum CreateOutcome {
     Held,
     Contended,
-    Failed(io::Error),
+    Failed(FsxError),
 }
 
 fn parse_lock_timestamp(value: f64, observed_at: f64) -> Option<f64> {
@@ -522,7 +566,13 @@ fn try_create_lock(lock_file: &Path, owner_file: &Path, payload: &str) -> Create
     match fs::create_dir(lock_file) {
         Ok(()) => {}
         Err(err) if has_errno(&err, libc::EEXIST) => return CreateOutcome::Contended,
-        Err(err) => return CreateOutcome::Failed(err),
+        Err(error) => {
+            return CreateOutcome::Failed(FsxError::System {
+                error,
+                syscall: "mkdir",
+                path: lock_file.to_path_buf(),
+            });
+        }
     }
     let claimed = (|| -> io::Result<()> {
         let created = fs::metadata(lock_file)?;
@@ -558,7 +608,7 @@ fn try_create_lock(lock_file: &Path, owner_file: &Path, payload: &str) -> Create
             if has_errno(&err, libc::EEXIST) || has_errno(&err, libc::ENOENT) {
                 CreateOutcome::Contended
             } else {
-                CreateOutcome::Failed(err)
+                CreateOutcome::Failed(FsxError::Io(err))
             }
         }
     }
@@ -619,7 +669,7 @@ impl FileLock {
                         released: false,
                     });
                 }
-                CreateOutcome::Failed(err) => return Err(FsxError::Io(err)),
+                CreateOutcome::Failed(err) => return Err(err),
                 CreateOutcome::Contended => {}
             }
             let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -1268,6 +1318,28 @@ mod tests {
         let err = FileLock::acquire_with(&target, &CancelToken::new(), &options).expect_err("busy");
         assert!(matches!(err, FsxError::LockTimeout { .. }));
         assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_lock_directory_that_cannot_be_made_names_the_call_and_the_path() {
+        let scratch = Scratch::new("fsx-no-parent");
+        let target = scratch.path().join("missing").join("f.json");
+        let err = FileLock::acquire_with(&target, &CancelToken::new(), &fast_lock(40))
+            .expect_err("the parent directory is missing");
+        assert_eq!(
+            err.to_string(),
+            format!(
+                "ENOENT: no such file or directory, mkdir '{}.lock'",
+                target.display()
+            )
+        );
+        assert_eq!(err.code(), Some("ENOENT"));
+        assert!(std::error::Error::source(&err).is_some());
+        assert_eq!(
+            io::Error::from(err).raw_os_error(),
+            Some(libc::ENOENT),
+            "the conversion keeps the system's number"
+        );
     }
 
     #[test]
