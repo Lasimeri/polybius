@@ -1,0 +1,8 @@
+rust_file	sentence_begins	kind	reason
+interfaces/off_peak_port.rs	The two type-guard predicates	NOT_PORTED	two predicates of the original are absent; the rule drops lower-case left out
+tool/executor/workflow_observation_display.rs	Its own file rather than inside	OTHER	skeleton means a shared shape of builders, not a one-line file
+mcp/windows_job_object.rs	Difference: the native API of the original	OTHER_SYSTEM	a Windows API, the sentence names kernel32 only
+app/session_facade.rs	`configResult.config.ui.locale` is not written back	DEVIATION	a write back the port does not make, the value is kept
+runtime/types.rs	Added in Rust:	DEVIATION	an addition of the port, nothing is missing
+mcp/index.rs	Remote servers (lane t22 run 2)	OTHER	says what is ported; the named files are where it stands
+mcp/index.rs	The official CUA projection	NOT_PORTED	stage 1 is the present stage of the screen, not a file to wait on

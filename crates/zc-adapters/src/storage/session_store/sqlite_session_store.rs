@@ -898,6 +898,10 @@ impl SessionStorePort for SqliteSessionStore {
         Some(self)
     }
 
+    fn input_history_store(self: Arc<Self>) -> Option<Arc<dyn InputHistoryStorePort>> {
+        Some(self)
+    }
+
     fn as_usage_store(&self) -> Option<&dyn UsageStorePort> {
         Some(self)
     }

@@ -1,0 +1,17 @@
+5	HAS-STD	crates/zc-adapters/src/device/cli_device_mid.rs	147	std::fs::create_dir_all	pair: recursive mkdir (read); a mode needs DirBuilder	std
+12	HAS	crates/zc-adapters/src/fs/index.rs	532	digest::digest	pair: SHA256 by the ring crate, a dependency of zc-services (paths.rs 189 does the same, read); all 51 createHash calls of the services name sha256	lib
+16	HAS-STD	crates/zc-adapters/src/plugins/atomic_directory.rs	324	file.write_all	pair: whole-file write (read); zc-libs fsx atomic_write is the atomic form	std
+22	PARTLY	crates/zc-adapters/src/exec/shell_init_snapshot.rs	424	.exists()	pair: existence only; no access(2) check of the calling user (read)	std
+23	PARTLY	crates/zc-services/src/paths.rs	390	std::fs::copy	pair: inside a private recursive copy that skips links; zc-services migration.rs 152 has another; std has no recursive copy (read)	private
+44	HAS-STD	crates/zc-services/src/data_root/ownership.rs	114	std::fs::rename	pair: rename (read)	std
+49	HAS-STD	crates/zc-core/src/tool/handlers/bash_git_runtime_safety.rs	232	fs::metadata	pair: stat (read)	std
+58	HAS-STD	crates/zc-adapters/src/fs/index.rs	169	fs::read	same: the function of name 4, imported as fs.readFile (read)	std
+59	DROP
+60	DROP
+72	HAS-STD	crates/zc-core/src/tool/handlers/bash_git_runtime_safety.rs	161	fs::symlink_metadata	pair: lstat (read)	std
+73	HAS-STD	crates/zc-services/src/data_root/initializer.rs	86	std::fs::read_dir	pair: directory read, unsorted here; node sorts by bytes (read)	std
+75	HAS-STD	crates/zc-adapters/src/fs/index.rs	430	fs::symlink_metadata	same: the function of name 14 (read)	std
+76	HAS-STD	crates/zc-adapters/src/skills/index.rs	71	fs::canonicalize	same: the function of name 18 (read)	std
+77	HAS-STD	crates/zc-adapters/src/fs/index.rs	142	fs::metadata	same: the function of name 8 (read)	std
+102	HAS-STD	crates/zc-adapters/src/fs/text_range_reader.rs	121	File::open	same: read-only open; libc::O_RDONLY is the constant beside that of name 101; no ported original names it (read)	std
+104	HAS-STD	crates/zc-adapters/src/logging/retention.rs	99	std::fs::read_dir	pair: directory entries (read)	std

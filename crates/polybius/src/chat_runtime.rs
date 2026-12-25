@@ -646,6 +646,15 @@ impl Logger for QuietLogger {
 /// The registry of one personal provider: the screen's endpoint as an openai-compatible API
 /// with the screen's model. The model rule declares text in and out and tool calls; it declares
 /// no option, so the request carries no reasoning or output budget field.
+///
+/// Of the original's built-in model rules only the input formats are applied (rows:
+/// lanes/t23/builtin_rules_probe.out, node 26.15.0; 24.14.0 is not measured). NOT APPLIED, counted
+/// over the 60 recorded models that a rule names and no configuration describes: the context
+/// window (60 have another one than the screen's 128000), the output maximum (54 have another
+/// one than 32000), the reasoning levels (29 have others than the catch-all rule's), JSON schema
+/// output (21 have it). The other switches and the output format are the catch-all's in all 60.
+/// The bundle's 34 rules by provider site that also set input formats name hosts and are not
+/// read here. The rules are the bundled release's, also when the configuration names another.
 fn screen_registry(
     input: &ChatRuntimeInput,
     extras: &ChatRuntimeExtras,
@@ -663,6 +672,7 @@ fn screen_registry(
             (model.clone(), limits)
         })
         .collect();
+    let mut own_format: Option<serde_json::Value> = None;
     for provider in &extras.providers {
         if provider.provider_id == extras.provider() {
             own_models.extend(provider.models.iter().map(|model| model.model_id.clone()));
@@ -672,6 +682,15 @@ fn screen_registry(
                 let mut limits = json!({});
                 if let Some(window) = config.pointer("/properties/contextWindow") {
                     limits["properties"] = json!({"contextWindow": window});
+                }
+                // What the model takes (pictures, videos, PDF files) as the configuration
+                // resolved it, in the original's order: the built-in rules by the model's id,
+                // the personal configuration over them (resolver.ts 209 to 212).
+                if let Some(format) = config.pointer("/properties/inputFormat") {
+                    limits["properties"]["inputFormat"] = format.clone();
+                    if model.model_id == input.model {
+                        own_format = Some(json!({"properties": {"inputFormat": format}}));
+                    }
                 }
                 if extras.sampling.max_tokens.is_none_or(|tokens| tokens == 0)
                     && let Some(max) = config.pointer("/optionSpecs/maxOutputTokens/max")
@@ -683,8 +702,10 @@ fn screen_registry(
             }
         }
     }
-    // The session's own model keeps `context_window` and `max_output_tokens`.
+    // The session's own model keeps `context_window` and `max_output_tokens`; its input format is
+    // a rule of its own id, so that a model without a configuration inherits none from `.*`.
     own_limits.retain(|(model, _)| !model.is_empty() && *model != input.model);
+    own_limits.extend(own_format.map(|format| (input.model.clone(), format)));
     let own_rules: Vec<serde_json::Value> = own_limits
         .into_iter()
         .map(|(model, config)| {
@@ -724,7 +745,30 @@ fn screen_registry(
             sampling_option_map(&extras.sampling),
         ),
     };
-    let model_rules = json!({
+    // What the original's built-in rules say a model takes (pictures, videos, sound, PDF files), by
+    // the model's id: the bundle's rules in their order, each cut down to its input format. They
+    // are laid over the `.*` rule below; a configured model's own format, a personal rule, is laid
+    // over them.
+    let release: serde_json::Value =
+        serde_json::from_str(crate::chat_config::BUNDLED_BUILTIN_RELEASE)
+            .map_err(|e| e.to_string())?;
+    let input_formats = release
+        .pointer("/config/modelConfigRules/modelRules")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|rule| {
+            let format = rule.pointer("/config/properties/inputFormat")?;
+            let config = json!({"properties": {"inputFormat": format}});
+            Some(json!({"modelMatch": rule["modelMatch"], "config": config}))
+        });
+    let with_input_formats = |mut rules: serde_json::Value| {
+        if let Some(rules) = rules["modelRules"].as_array_mut() {
+            rules.extend(input_formats);
+        }
+        rules
+    };
+    let model_rules = with_input_formats(json!({
         "modelRules": [{
             "modelMatch": ".*",
             "config": {
@@ -753,7 +797,7 @@ fn screen_registry(
         }],
         "modelApiRules": [], "providerSiteRules": [], "templateModelRules": [],
         "builtinProviderModelRules": []
-    });
+    }));
     let api_type = extras
         .api_type
         .map_or("openai-chat-completions", |api| api.as_str());
@@ -1171,8 +1215,19 @@ pub fn build_chat_runtime_with(
         workspace_hook_snapshot: None,
         file_system_port: input.file_system_port.clone(),
         http_client_port: input.http_client_port.clone(),
-        image_processor_port: None,
-        pdf_document_port: None,
+        image_processor_port: Some(Arc::new(
+            zc_adapters::image::index::create_jimp_image_processor_adapter(),
+        )),
+        pdf_document_port: input.execution_port.clone().map(|execution_port| {
+            Arc::new(
+                zc_adapters::pdf::index::create_poppler_pdf_document_adapter(
+                    zc_adapters::pdf::index::PopplerPdfDocumentAdapterOptions {
+                        execution_port,
+                        temp_root: None,
+                    },
+                ),
+            ) as _
+        }),
         artifact_store: extras.artifact_root.as_ref().map(|root| {
             let parent = std::path::Path::new(root)
                 .parent()
@@ -1891,4 +1946,100 @@ pub fn rebuilt_runtime_notice(model: &str, resumed: bool) -> String {
 /// Cancels a runtime turn's token with the user's reason (Escape).
 pub fn interrupt_turn(cancel: &CancelToken) {
     cancel.cancel(CancelReason::User);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    fn input(model: &str) -> ChatRuntimeInput {
+        ChatRuntimeInput {
+            session_id: "sess_a".to_string(),
+            working_directory: "/w".to_string(),
+            home: "/h".to_string(),
+            storage_root: "/s".to_string(),
+            base_url: "http://127.0.0.1:9/v1".to_string(),
+            api_key: None,
+            model: model.to_string(),
+            env: EnvRecord::default(),
+            execution_port: None,
+            file_system_port: None,
+            http_client_port: None,
+            bash_background_lifecycle: None,
+        }
+    }
+
+    /// The registry's input format of `id`, and the rest of its configuration.
+    fn registered(input: &ChatRuntimeInput, extras: &ChatRuntimeExtras, id: &str) -> [Value; 2] {
+        let registry = screen_registry(input, extras).unwrap();
+        let model = registry.get_model(extras.provider(), id).unwrap();
+        let mut config = serde_json::to_value(model.config.complete()).unwrap();
+        let format = config["properties"]["inputFormat"].take();
+        [format, config]
+    }
+
+    /// The extras of a session whose endpoint is configured with the one model `id` of `config`.
+    fn configured(id: &str, config: &Value) -> ChatRuntimeExtras {
+        let personal = json!({"providerRules": [{
+            "providerId": "local", "providerName": "local",
+            "config": {
+                "group": "standard-personal", "access": {"type": "api-key", "apiKey": "k"},
+                "api": {"type": "openai-chat-completions", "baseUrl": "http://127.0.0.1:9/v1"},
+                "personalModelIds": [id]
+            }
+        }]});
+        let rules = json!({
+            "modelRules": [{"modelMatch": ".*", "config": config}], "modelApiRules": [],
+            "providerSiteRules": [], "templateModelRules": [], "builtinProviderModelRules": []
+        });
+        let resolution = ProviderConfigResolver::new()
+            .resolve(&ProviderConfigResolverInput {
+                personal_providers: parse_personal_provider_config_map(&personal).unwrap(),
+                zcode_builtin_model_rules: parse_zcode_builtin_model_config_rules(&rules).unwrap(),
+                ..ProviderConfigResolverInput::default()
+            })
+            .unwrap();
+        ChatRuntimeExtras {
+            provider_id: Some("local".to_string()),
+            providers: resolution.registry_providers,
+            ..ChatRuntimeExtras::default()
+        }
+    }
+
+    /// Every row of lanes/t23/builtin_rules_probe.out: the input format is the original's, for the
+    /// session's own model and for another model of the endpoint; nothing else of the session's
+    /// model differs from what a model without a rule gets.
+    #[test]
+    fn a_model_takes_what_the_built_in_rules_say() {
+        let record = include_str!("../../../lanes/t23/builtin_rules_probe.out");
+        let plain = ChatRuntimeExtras::default();
+        let [_, rest_of_any] = registered(&input("some-model"), &plain, "some-model");
+        let mut count = 0;
+        let mut different = Vec::new();
+        for line in record.lines() {
+            let row: Value = serde_json::from_str(line).unwrap();
+            let id = row["id"].as_str().unwrap();
+            let expected = &row["config"]["properties"]["inputFormat"];
+            let mut extras = if row["own"].is_null() {
+                ChatRuntimeExtras::default()
+            } else {
+                configured(id, &row["config"])
+            };
+            let [own, rest] = registered(&input(id), &extras, id);
+            extras.models.push(id.to_string());
+            let [other, _] = registered(&input("session-model"), &extras, id);
+            count += 1;
+            for (what, holds) in [
+                ("own", own == *expected),
+                ("other", other == *expected),
+                ("rest", rest == rest_of_any),
+            ] {
+                if !holds {
+                    different.push(format!("{} {id}: {what}", row["kind"].as_str().unwrap()));
+                }
+            }
+        }
+        assert_eq!((count, different), (68, Vec::new()));
+    }
 }

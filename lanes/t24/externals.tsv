@@ -1,0 +1,34 @@
+module	files	files_with_value_import	names_with_file_count
+chokidar	1	1	FSWatcher 1, watch 1
+croner	2	2	Cron 2
+ignore	1	1	Ignore 1, default 1
+node-forge	1	1	.md 1, .pki 1, default 1
+node-pty	1	1	(whole module) 1, IPty 1
+node:buffer	1	1	Buffer 1
+node:child_process	18	13	(whole module) 1, ChildProcess 7, ChildProcessWithoutNullStreams 2, ForkOptions 1, execFile 4, execFileSync 2, fork 1, spawn 5, spawnSync 1
+node:crypto	51	51	createHash 30, randomBytes 7, randomUUID 28, timingSafeEqual 1
+node:fs	39	37	(whole module) 1, BigIntStats 1, Dirent 2, FSWatcher 2, Stats 1, accessSync 4, chmodSync 2, constants 8, createReadStream 2, createWriteStream 1, existsSync 21, lstatSync 1, mkdirSync 6, readFileSync 8, readdirSync 1, renameSync 2, rmSync 2, statSync 2, watch 2, writeFileSync 4
+node:fs/promises	76	76	* (namespace) 1, .lstat 1, .readFile 1, .realpath 1, .stat 1, FileHandle 1, access 6, appendFile 1, chmod 2, copyFile 4, cp 5, glob 1, link 1, lstat 16, mkdir 36, mkdtemp 6, open 8, opendir 2, readFile 40, readdir 24, readlink 1, realpath 10, rename 11, rm 27, rmdir 1, stat 21, statfs 1, symlink 1, unlink 1, utimes 2, watch 1, writeFile 20
+node:http	3	3	IncomingMessage 1, Server 1, ServerResponse 1, createServer 2, request 1
+node:https	1	1	request 1
+node:module	3	3	createRequire 3
+node:net	2	2	(whole module) 1, Socket 1
+node:os	32	32	.cpus 1, arch 2, default 1, homedir 25, platform 2, release 3, tmpdir 4, type 1, version 1
+node:path	100	100	basename 16, delimiter 4, dirname 36, extname 4, isAbsolute 21, join 71, normalize 5, posix 8, relative 15, resolve 31, sep 14, win32 6
+node:readline	2	2	createInterface 2
+node:sqlite	24	7	(whole module) 6, DatabaseSync 18
+node:stream	2	1	Readable 2
+node:stream/promises	1	1	pipeline 1
+node:string_decoder	1	1	StringDecoder 1
+node:timers/promises	4	4	setImmediate 1, setTimeout 3
+node:tls	1	1	rootCertificates 1
+node:url	1	1	pathToFileURL 1
+node:util	5	5	(whole module) 1, isDeepStrictEqual 1, promisify 3
+node:zlib	2	2	createGunzip 1, gunzip 1, gzip 2
+smol-toml	3	3	parse 2, stringify 1
+undici	1	1	Agent 1, Dispatcher 1, ProxyAgent 1, fetch 1
+vitest	1	1	afterEach 1
+yaml	5	5	parse 5, stringify 1
+yauzl	1	1	* (namespace) 1, .Entry 1, .ZipFile 1, .fromBuffer 1
+yazl	1	1	ZipFile 1
+zod	17	16	ZodError 1, z 16

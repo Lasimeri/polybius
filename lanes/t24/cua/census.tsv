@@ -1,0 +1,15 @@
+package	path	lines	kind	in_ledger	ledger_class	imported_by
+packages/zcode-cua	packages/zcode-cua/broker-helper-constants.js	5	source	0		0
+packages/zcode-cua	packages/zcode-cua/broker-helper-health.js	1	source	0		0
+packages/zcode-cua	packages/zcode-cua/broker-ports.js	7	source	0		0
+packages/zcode-cua	packages/zcode-cua/broker-server.js	197	source	0		0
+packages/zcode-cua	packages/zcode-cua/broker-socket-path.js	1	source	0		0
+packages/zcode-cua	packages/zcode-cua/broker.js	96	source	0		0
+packages/zcode-cua	packages/zcode-cua/frame-contract.js	37	source	635	PORT	8
+packages/zcode-cua	packages/zcode-cua/host-display-contract.js	3	source	1810	PORT	2
+packages/zcode-cua	packages/zcode-cua/index.js	14	source	1811	PORT	2
+packages/zcode-cua	packages/zcode-cua/pip-session-node.js	10	source	0		0
+packages/zcode-cua	packages/zcode-cua/pip-session.js	1	source	0		0
+packages/zcode-cua	packages/zcode-cua/request-access-contract.js	10	source	1465	PORT	1
+packages/zcode-cua	packages/zcode-cua/test/availability.test.ts	29	test	0		0
+packages/zcode-cua	packages/zcode-cua/vitest.config.ts	13	config	0		0

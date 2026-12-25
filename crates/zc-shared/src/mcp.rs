@@ -14,9 +14,13 @@
 //! - The Windows check (`process.platform === "win32"` or the browser platform) is
 //!   `cfg!(windows)`.
 
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use zc_net::url::address_for_message;
 
+use crate::remote_target::presence;
 use crate::settings_source::SettingsDirectoryLocation;
 use crate::zcode_protocol::index::{
     McpServerFailureKind, WireRecord, ZCodeMcpIsolation, ZCodeMcpProtocolVersion,
@@ -95,8 +99,57 @@ crate::wire_string_enum! {
     }
 }
 
-/// The configuration of one MCP server (`McpServerConfig`).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+/// The length of a text that can hold a secret, for a debug text.
+struct Length(usize);
+
+impl fmt::Debug for Length {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} bytes", self.0)
+    }
+}
+
+/// The length of a JSON value, for a debug text: of a text its own, else that of its JSON.
+fn value_length(value: &Value) -> Length {
+    match value {
+        Value::String(text) => Length(text.len()),
+        other => Length(other.to_string().len()),
+    }
+}
+
+/// The names of an environment or of headers with the length of each value, for a debug text.
+struct NamedLengths<'a>(Vec<(&'a str, Length)>);
+
+impl fmt::Debug for NamedLengths<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let entries = self.0.iter().map(|(name, length)| (name, length));
+        f.debug_map().entries(entries).finish()
+    }
+}
+
+fn record_lengths(record: &WireRecord<String>) -> NamedLengths<'_> {
+    let entries = record.0.iter();
+    NamedLengths(
+        entries
+            .map(|(name, value)| (name.as_str(), Length(value.len())))
+            .collect(),
+    )
+}
+
+/// The count of arguments with the length of each, for a debug text.
+struct ArgumentLengths<'a>(&'a [String]);
+
+impl fmt::Debug for ArgumentLengths<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} ", self.0.len())?;
+        let lengths = self.0.iter().map(|argument| Length(argument.len()));
+        f.debug_list().entries(lengths).finish()
+    }
+}
+
+/// The configuration of one MCP server (`McpServerConfig`). Its debug text holds no secret: keys
+/// are present or absent, the API endpoint is cut, the other carriers are named by their lengths
+/// (the server's address too: its path can hold a key).
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpServerConfig {
     /// The transport: stdio, http, sse, streamableHttp and so on.
@@ -161,6 +214,40 @@ pub struct McpServerConfig {
     /// Every other key (the index signature).
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+impl fmt::Debug for McpServerConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let address = |url: &Option<String>| url.as_deref().map(address_for_message);
+        let command = self.command.as_ref();
+        let extra = self.extra.iter();
+        let extra = extra.map(|(name, value)| (name.as_str(), value_length(value)));
+        let token = presence(&self.personal_access_token);
+        f.debug_struct("McpServerConfig")
+            .field("type_", &self.type_)
+            .field("url", &self.url.as_ref().map(|url| Length(url.len())))
+            .field("command", &command.map(|text| Length(text.len())))
+            .field("args", &self.args.as_deref().map(ArgumentLengths))
+            .field("env", &self.env.as_ref().map(record_lengths))
+            .field("headers", &self.headers.as_ref().map(record_lengths))
+            .field(
+                "http_headers",
+                &self.http_headers.as_ref().map(record_lengths),
+            )
+            .field("oauth", &self.oauth.as_ref().map(value_length))
+            .field("api_key", &format_args!("{}", presence(&self.api_key)))
+            .field("project_id", &self.project_id)
+            .field("issue_type", &self.issue_type)
+            .field("personal_access_token", &format_args!("{token}"))
+            .field("file_id", &self.file_id)
+            .field("node_id", &self.node_id)
+            .field("organization_name", &self.organization_name)
+            .field("project_name", &self.project_name)
+            .field("dsn", &format_args!("{}", presence(&self.dsn)))
+            .field("api_endpoint", &address(&self.api_endpoint))
+            .field("extra", &NamedLengths(extra.collect()))
+            .finish()
+    }
 }
 
 crate::wire_string_enum! {
@@ -459,8 +546,18 @@ pub struct McpTestResult {
     pub response_time: Option<f64>,
 }
 
-/// A local (stdio) server of the ZCode Agent.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+fn entry_lengths(entries: &[ZCodeProtocolMcpEntry]) -> NamedLengths<'_> {
+    let entries = entries.iter();
+    NamedLengths(
+        entries
+            .map(|entry| (entry.name.as_str(), Length(entry.value.len())))
+            .collect(),
+    )
+}
+
+/// A local (stdio) server of the ZCode Agent. Its debug text names the command, the arguments
+/// and the values of the environment by their lengths.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ZCodeAgentMcpStdioServer {
     /// The server name.
@@ -485,8 +582,24 @@ pub struct ZCodeAgentMcpStdioServer {
     pub protocol_version: Option<ZCodeMcpProtocolVersion>,
 }
 
-/// A remote (HTTP or SSE) server of the ZCode Agent.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+impl fmt::Debug for ZCodeAgentMcpStdioServer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ZCodeAgentMcpStdioServer")
+            .field("name", &self.name)
+            .field("command", &Length(self.command.len()))
+            .field("args", &ArgumentLengths(&self.args))
+            .field("env", &entry_lengths(&self.env))
+            .field("always_load", &self.always_load)
+            .field("timeout_ms", &self.timeout_ms)
+            .field("isolation", &self.isolation)
+            .field("protocol_version", &self.protocol_version)
+            .finish()
+    }
+}
+
+/// A remote (HTTP or SSE) server of the ZCode Agent. Its debug text names the address, the values
+/// of the headers and the OAuth configuration by their lengths.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ZCodeAgentMcpRemoteServer {
     /// The server name.
@@ -515,6 +628,22 @@ pub struct ZCodeAgentMcpRemoteServer {
     pub protocol_version: Option<ZCodeMcpProtocolVersion>,
 }
 
+impl fmt::Debug for ZCodeAgentMcpRemoteServer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ZCodeAgentMcpRemoteServer")
+            .field("name", &self.name)
+            .field("type_", &self.type_)
+            .field("url", &Length(self.url.len()))
+            .field("headers", &entry_lengths(&self.headers))
+            .field("oauth", &self.oauth.as_ref().map(value_length))
+            .field("always_load", &self.always_load)
+            .field("timeout_ms", &self.timeout_ms)
+            .field("isolation", &self.isolation)
+            .field("protocol_version", &self.protocol_version)
+            .finish()
+    }
+}
+
 /// A server configuration as the ZCode Agent takes it (`ZCodeAgentMcpServer`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -525,8 +654,9 @@ pub enum ZCodeAgentMcpServer {
     Remote(ZCodeAgentMcpRemoteServer),
 }
 
-/// The client credentials OAuth configuration (`McpClientCredentialsOAuthConfig`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The client credentials OAuth configuration (`McpClientCredentialsOAuthConfig`). Its debug text
+/// does not show the client secret.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename = "client_credentials", rename_all = "camelCase")]
 pub struct McpClientCredentialsOAuthConfig {
     /// The client id.
@@ -541,8 +671,20 @@ pub struct McpClientCredentialsOAuthConfig {
     pub scope: Option<String>,
 }
 
-/// The authorization code OAuth configuration (`McpAuthorizationCodeOAuthConfig`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+impl fmt::Debug for McpClientCredentialsOAuthConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("McpClientCredentialsOAuthConfig")
+            .field("client_id", &self.client_id)
+            .field("client_secret", &format_args!("present"))
+            .field("client_name", &self.client_name)
+            .field("scope", &self.scope)
+            .finish()
+    }
+}
+
+/// The authorization code OAuth configuration (`McpAuthorizationCodeOAuthConfig`). Its debug text
+/// says only whether a client secret is there, and names the redirect path by its length.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename = "authorization_code", rename_all = "camelCase")]
 pub struct McpAuthorizationCodeOAuthConfig {
     /// The client id.
@@ -560,6 +702,20 @@ pub struct McpAuthorizationCodeOAuthConfig {
     /// The scope.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,
+}
+
+impl fmt::Debug for McpAuthorizationCodeOAuthConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let secret = presence(&self.client_secret);
+        let path = self.redirect_path.as_ref();
+        f.debug_struct("McpAuthorizationCodeOAuthConfig")
+            .field("client_id", &self.client_id)
+            .field("client_secret", &format_args!("{secret}"))
+            .field("client_name", &self.client_name)
+            .field("redirect_path", &path.map(|path| Length(path.len())))
+            .field("scope", &self.scope)
+            .finish()
+    }
 }
 
 /// The OAuth configuration of a remote MCP server (`McpOAuthConfig`).
@@ -1001,5 +1157,178 @@ mod tests {
             panic!("a stdio server");
         };
         assert_eq!(server.command, "cmd");
+    }
+
+    fn debug_of<T: std::fmt::Debug + for<'de> Deserialize<'de>>(value: Value) -> String {
+        format!("{:?}", serde_json::from_value::<T>(value).expect("a value"))
+    }
+
+    #[test]
+    fn the_debug_texts_of_mcp_servers_hold_no_secret() {
+        let secret = "invented-secret-0123";
+        let map = json!({ "KEY": secret });
+        let entries = json!([{ "name": "KEY", "value": secret }]);
+        let address = format!("https://u:{secret}@example.com/a?key={secret}");
+        let cut = "\"https://example.com/a?...\"";
+        let named = "{\"KEY\": 20 bytes}";
+        let shared = |value: Value| debug_of::<McpServerConfig>(value);
+        let stdio = |command: &str, args: Value, env: Value| json!({ "name": "s", "command": command, "args": args, "env": env });
+        let remote = |url: &str, headers: Value, oauth: Value| {
+            json!({
+                "name": "r", "type": "http", "url": url, "headers": headers, "oauth": oauth,
+            })
+        };
+        let cases = [
+            (
+                "McpServerConfig.url",
+                shared(json!({ "url": address })),
+                "url: Some(69 bytes)".to_string(),
+            ),
+            (
+                "McpServerConfig.url, the path",
+                shared(json!({ "url": format!("https://example.com/{secret}/mcp") })),
+                "url: Some(44 bytes)".to_string(),
+            ),
+            (
+                "ZCodeAgentMcpRemoteServer.url, the path",
+                debug_of::<ZCodeAgentMcpRemoteServer>(remote(
+                    &format!("https://example.com/{secret}/mcp"),
+                    json!([]),
+                    Value::Null,
+                )),
+                "url: 44 bytes, headers: {}, oauth: None".to_string(),
+            ),
+            (
+                "McpServerConfig.command",
+                shared(json!({ "command": secret })),
+                "command: Some(20 bytes)".to_string(),
+            ),
+            (
+                "McpServerConfig.args",
+                shared(json!({ "args": ["-k", secret] })),
+                "args: Some(2 [2 bytes, 20 bytes])".to_string(),
+            ),
+            (
+                "McpServerConfig.env",
+                shared(json!({ "env": map })),
+                format!("env: Some({named})"),
+            ),
+            (
+                "McpServerConfig.headers",
+                shared(json!({ "headers": map })),
+                format!(" headers: Some({named})"),
+            ),
+            (
+                "McpServerConfig.http_headers",
+                shared(json!({ "http_headers": map })),
+                format!("http_headers: Some({named})"),
+            ),
+            (
+                "McpServerConfig.oauth",
+                shared(json!({ "oauth": map })),
+                "oauth: Some(30 bytes)".to_string(),
+            ),
+            (
+                "McpServerConfig.api_key",
+                shared(json!({ "apiKey": secret })),
+                "api_key: present".to_string(),
+            ),
+            (
+                "McpServerConfig.personal_access_token",
+                shared(json!({ "personalAccessToken": secret })),
+                "personal_access_token: present".to_string(),
+            ),
+            (
+                "McpServerConfig.dsn",
+                shared(json!({ "dsn": address })),
+                "dsn: present".to_string(),
+            ),
+            (
+                "McpServerConfig.api_endpoint",
+                shared(json!({ "apiEndpoint": address })),
+                format!("api_endpoint: Some({cut})"),
+            ),
+            (
+                "McpServerConfig.extra",
+                shared(map.clone()),
+                format!("extra: {named}"),
+            ),
+            (
+                "ZCodeAgentMcpStdioServer.command",
+                debug_of::<ZCodeAgentMcpStdioServer>(stdio(secret, json!([]), json!([]))),
+                "command: 20 bytes, args: 0 [], env: {}".to_string(),
+            ),
+            (
+                "ZCodeAgentMcpStdioServer.args",
+                debug_of::<ZCodeAgentMcpStdioServer>(stdio("c", json!([secret]), json!([]))),
+                "command: 1 bytes, args: 1 [20 bytes], env: {}".to_string(),
+            ),
+            (
+                "ZCodeAgentMcpStdioServer.env",
+                debug_of::<ZCodeAgentMcpStdioServer>(stdio("c", json!([]), entries.clone())),
+                format!("env: {named}"),
+            ),
+            (
+                "ZCodeAgentMcpRemoteServer.url",
+                debug_of::<ZCodeAgentMcpRemoteServer>(remote(&address, json!([]), Value::Null)),
+                "url: 69 bytes, headers: {}, oauth: None".to_string(),
+            ),
+            (
+                "ZCodeAgentMcpRemoteServer.headers",
+                debug_of::<ZCodeAgentMcpRemoteServer>(remote("u", entries.clone(), Value::Null)),
+                format!("headers: {named}"),
+            ),
+            (
+                "ZCodeAgentMcpRemoteServer.oauth",
+                debug_of::<ZCodeAgentMcpRemoteServer>(remote("u", json!([]), map.clone())),
+                "oauth: Some(30 bytes)".to_string(),
+            ),
+            (
+                "McpClientCredentialsOAuthConfig",
+                debug_of::<McpClientCredentialsOAuthConfig>(json!({
+                    "type": "client_credentials", "clientId": "id", "clientSecret": secret,
+                })),
+                "client_id: \"id\", client_secret: present".to_string(),
+            ),
+            (
+                "McpAuthorizationCodeOAuthConfig.client_secret",
+                debug_of::<McpAuthorizationCodeOAuthConfig>(json!({
+                    "type": "authorization_code", "clientSecret": secret,
+                })),
+                "client_id: None, client_secret: present".to_string(),
+            ),
+            (
+                "McpAuthorizationCodeOAuthConfig.redirect_path",
+                debug_of::<McpAuthorizationCodeOAuthConfig>(json!({
+                    "type": "authorization_code", "redirectPath": secret,
+                })),
+                "client_secret: absent, client_name: None, redirect_path: Some(20 bytes)"
+                    .to_string(),
+            ),
+            (
+                "the holder McpOAuthConfig",
+                debug_of::<McpOAuthConfig>(json!({
+                    "type": "client_credentials", "clientId": "id", "clientSecret": secret,
+                })),
+                "client_secret: present".to_string(),
+            ),
+            (
+                "the holder ZCodeAgentMcpServer",
+                debug_of::<ZCodeAgentMcpServer>(stdio("c", json!([]), entries)),
+                format!("env: {named}"),
+            ),
+        ];
+        let leaking: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, _)| text.contains(secret))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(leaking.is_empty(), "these hold the secret: {leaking:?}");
+        let misshapen: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, shape)| !text.contains(shape.as_str()))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(misshapen.is_empty(), "not the expected form: {misshapen:?}");
     }
 }

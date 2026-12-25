@@ -1,0 +1,6 @@
+{"case":"both","answer":"the store"}
+{"case":"record only","answer":"none"}
+{"case":"recall only","answer":"none"}
+{"case":"none","answer":"none"}
+{"case":"no function","answer":"none"}
+{"case":"sqlite","answer":"the store"}

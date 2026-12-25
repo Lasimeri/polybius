@@ -167,6 +167,8 @@ pub mod web_remote_control;
 pub mod web_remote_control_heartbeat;
 pub mod web_remote_control_rpc_transport;
 pub mod web_remote_relay;
+pub mod workspace_file_entries_codec;
+pub mod workspace_file_search;
 pub mod workspace_hook_config;
 pub mod workspace_hook_digest;
 pub mod workspace_hook_discovery;

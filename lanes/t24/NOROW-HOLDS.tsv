@@ -1,0 +1,44 @@
+# made at commit 12d1c39 by lanes/t24/tools/norow10.c
+rank	path	lines	direct_svc	direct_svc_lines	indirect_svc	indirect_svc_lines	held_svc	held_svc_lines	sole_svc	sole_svc_lines	ban_word_in_path	ledger_importers	importers_flagged_zai	in_t25_proposed	n_own_no_row	own_no_row
+1	packages/zcode-cua/pip-session.js	1	4	7404	5	10123	9	17527	2	355	-	4	0	yes	0	
+2	packages/zcode-cua/broker.js	96	6	4223	4	6878	10	11101	1	51	-	6	1	yes	0	
+3	packages/zcode-cua/broker-server.js	197	6	4213	2	6335	8	10548	1	53	-	6	1	yes	2	packages/zcode-cua/broker-helper-constants.js; packages/zcode-cua/broker.js
+4	packages/zcode-cua/broker-ports.js	7	4	3843	3	6462	7	10305	0	0	-	4	1	yes	0	
+5	packages/zcode-cua/pip-session-node.js	10	1	285	4	9707	5	9992	0	0	-	1	0	yes	0	
+6	packages/zcode-cua/broker-helper-constants.js	5	2	3304	3	6446	5	9750	0	0	-	2	1	yes	0	
+7	packages/rpc/src/network-telemetry-middleware.ts	148	1	5845	1	3261	2	9106	0	0	-	1	0	no	1	packages/rpc/src/channels.shared.ts
+8	packages/rpc/src/channels.shared.ts	67	6	3804	1	416	7	4220	4	495	-	6	1	no	0	
+9	packages/shared/src/workspaceFileEntriesCodec.ts	82	2	683	1	3261	3	3944	0	0	-	2	0	yes	0	
+10	packages/shared/src/workspaceFileSearch.ts	272	2	683	1	3261	3	3944	0	0	-	2	0	yes	0	
+11	packages/services/src/usage-stats/usageStats.ts	43	3	3804	0	0	3	3804	0	0	-	3	1	yes	0	
+12	packages/rpc/src/proxy-channel.ts	213	1	48	2	3677	3	3725	0	0	-	1	0	no	1	packages/rpc/src/channels.shared.ts
+13	packages/services/src/usage-stats/providers/providerBalanceTargetResolver.ts	30	1	3261	0	0	1	3261	0	0	-	1	1	yes	1	packages/services/src/usage-stats/providers/providerBalanceProvider.ts
+14	packages/services/src/usage-stats/usageStatsService.ts	192	1	3261	0	0	1	3261	0	0	-	1	1	yes	4	packages/services/src/usage-stats/providers/bigmodelUsageQuotaProvider.ts; packages/services/src/usage-stats/providers/providerBalanceProvider.ts; packages/services/src/usage-stats/providers/zcodeMcpQuotaProvider.ts; packages/services/src/usage-stats/usageStats.ts
+15	packages/zcode-cua/broker-helper-health.js	1	1	3261	0	0	1	3261	0	0	-	1	1	yes	1	packages/zcode-cua/broker.js
+16	packages/services/src/window-project-directory/contract.ts	27	2	543	0	0	2	543	0	0	-	2	0	yes	0	
+17	packages/services/src/window-project-directory/index.ts	15	1	416	0	0	1	416	0	0	-	1	0	yes	1	packages/services/src/window-project-directory/contract.ts
+18	packages/services/src/bots/feishuChannelRuntime.ts	347	1	9891	1	3261	2	13152	0	0	feishu	1	1	yes	1	packages/services/src/bots/providers/feishuProvider.ts
+19	packages/services/src/bots/providers/feishuAppRegistration.ts	195	1	9891	1	3261	2	13152	0	0	feishu	1	1	yes	0	
+20	packages/services/src/bots/providers/feishuProvider.ts	2911	1	9891	1	3261	2	13152	0	0	feishu	1	1	yes	1	packages/services/src/bots/providers/feishuGroupMessages.ts
+21	packages/services/src/bots/providers/weixinProvider.ts	756	1	9891	1	3261	2	13152	0	0	weixin	1	1	yes	0	
+22	packages/services/src/bots/providers/weixinRegistration.ts	200	1	9891	1	3261	2	13152	0	0	weixin	1	1	yes	1	packages/services/src/bots/providers/weixinProvider.ts
+23	packages/services/src/bots/weixinChannelRuntime.ts	330	1	9891	1	3261	2	13152	0	0	weixin	1	1	yes	1	packages/services/src/bots/providers/weixinProvider.ts
+24	packages/services/src/coding-plan-subscription/codingPlanSubscription.ts	130	4	10568	0	0	4	10568	0	0	codingPlan+coding-plan	4	1	yes	0	
+25	packages/services/src/official-mcp/officialMcpIssuanceAudit.ts	22	1	6764	1	3261	2	10025	0	0	official-mcp	1	0	yes	0	
+26	packages/services/src/bigmodel/codingPlanEntitlement.ts	139	1	568	2	3622	3	4190	0	0	bigmodel+codingPlan	1	1	yes	1	packages/services/src/bigmodel/teamPlanApiKey.ts
+27	packages/services/src/bigmodel/teamPlanApiKey.ts	191	1	568	2	3622	3	4190	0	0	bigmodel	1	1	yes	0	
+28	packages/services/src/coding-plan-subscription/bigmodelCodingPlanSubscriptionProvider.ts	1570	1	568	2	3622	3	4190	0	0	bigmodel+codingPlan+coding-plan	1	1	yes	2	packages/services/src/bigmodel/teamPlanApiKey.ts; packages/services/src/coding-plan-subscription/codingPlanSubscription.ts
+29	packages/services/src/model-provider/bigmodelStartPlanZcodeJwt.ts	27	1	568	2	3622	3	4190	0	0	bigmodel	1	1	yes	0	
+30	packages/services/src/model-provider/zaiStartPlanBilling.ts	192	1	568	2	3622	3	4190	0	0	zai	1	1	yes	0	
+31	packages/services/src/oauth/oauth.ts	80	4	4083	0	0	4	4083	1	279	oauth	4	1	yes	0	
+32	packages/services/src/conversation-share/conversationShare.ts	494	3	3804	0	0	3	3804	0	0	conversation-share	3	1	yes	1	packages/services/src/conversation-share/conversationShareHttpClient.ts
+33	packages/services/src/coding-plan-subscription/codingPlanSubscriptionService.ts	89	1	3261	0	0	1	3261	0	0	codingPlan+coding-plan	1	1	yes	3	packages/services/src/coding-plan-subscription/bigmodelCodingPlanSubscriptionProvider.ts; packages/services/src/coding-plan-subscription/codingPlanSubscription.ts; packages/services/src/coding-plan-subscription/zaiCodingPlanSubscriptionProvider.ts
+34	packages/services/src/conversation-share/conversationShareArtifactSource.ts	332	1	3261	0	0	1	3261	0	0	conversation-share	1	1	yes	1	packages/services/src/conversation-share/conversationShare.ts
+35	packages/services/src/conversation-share/conversationShareConnectionScope.ts	141	1	3261	0	0	1	3261	0	0	conversation-share	1	1	yes	2	packages/services/src/conversation-share/conversationShare.ts; packages/services/src/conversation-share/conversationShareService.ts
+36	packages/services/src/conversation-share/conversationShareHttpClient.ts	583	1	3261	0	0	1	3261	0	0	conversation-share	1	1	yes	1	packages/services/src/conversation-share/conversationShareIntegrity.ts
+37	packages/services/src/conversation-share/conversationShareService.ts	2591	1	3261	0	0	1	3261	0	0	conversation-share	1	1	yes	9	packages/services/src/conversation-share/conversationShare.ts; packages/services/src/conversation-share/conversationShareArtifactDiscovery.ts; packages/services/src/conversation-share/conversationShareArtifactSource.ts; packages/services/src/conversation-share/conversationShareHttpClient.ts; packages/services/src/conversation-share/conversationShareInlineImages.ts; packages/services/src/conversation-share/conversationShareIntegrity.ts; packages/services/src/conversation-share/conversationSharePublicProjection.ts; packages/services/src/conversation-share/conversationShareWorkflowSnapshot.ts; packages/services/src/conversation-share/sharedContextFormatter.ts
+38	packages/services/src/oauth/oauthProviderLogout.ts	49	1	3261	0	0	1	3261	0	0	oauth	1	1	yes	0	
+39	packages/services/src/oauth/oauthService.ts	1270	1	3261	0	0	1	3261	0	0	oauth	1	1	yes	9	packages/services/src/oauth/callbackAttribution.ts; packages/services/src/oauth/oauth.ts; packages/services/src/oauth/oauthProfileSchema.ts; packages/services/src/oauth/oauthUnauthorizedRequest.ts; packages/services/src/oauth/providers/configUtils.ts; packages/services/src/oauth/providers/index.ts; packages/services/src/oauth/providers/providerAdapter.ts; packages/services/src/oauth/repo/oauthCredentialRepo.ts; packages/services/src/oauth/runtimeConfig.ts
+40	packages/services/src/oauth/oauthUnauthorizedRequest.ts	136	1	3261	0	0	1	3261	0	0	oauth	1	1	yes	2	packages/services/src/oauth/providers/bigmodelProviderConfig.ts; packages/services/src/oauth/providers/zaiProviderConfig.ts
+41	packages/services/src/oauth/repo/oauthCredentialRepo.ts	471	1	3261	0	0	1	3261	0	0	oauth	1	1	yes	0	
+42	packages/services/src/official-mcp/officialMcpCredentials.ts	472	1	3261	0	0	1	3261	0	0	official-mcp	1	1	yes	0	

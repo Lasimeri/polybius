@@ -2,7 +2,15 @@
 // the coordinator's. Leaf files in this directory belong to lanes.
 //! `zc-cua`: part of the ZCodium Rust port (see AGENTS.md and docs/PORTING.md).
 
+pub mod broker;
+pub mod broker_helper_constants;
+pub mod broker_helper_health;
+pub mod broker_ports;
+pub mod broker_server;
+pub mod broker_socket_path;
 pub mod frame_contract;
 pub mod host_display_contract;
 pub mod index;
+pub mod pip_session;
+pub mod pip_session_node;
 pub mod request_access_contract;

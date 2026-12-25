@@ -1,0 +1,45 @@
+{"kind":"meta","rows":44}
+{"kind":"current","input":{"mode":5},"value":{"mode":5},"keys":["mode"],"schema_accepts":false}
+{"kind":"current","input":{"mode":0},"value":{},"keys":[],"schema_accepts":true}
+{"kind":"current","input":{"mode":1.5},"value":{"mode":1.5},"keys":["mode"],"schema_accepts":false}
+{"kind":"current","input":{"mode":true},"value":{"mode":true},"keys":["mode"],"schema_accepts":false}
+{"kind":"current","input":{"mode":false},"value":{},"keys":[],"schema_accepts":true}
+{"kind":"current","input":{"mode":""},"value":{},"keys":[],"schema_accepts":true}
+{"kind":"current","input":{"mode":" "},"value":{"mode":" "},"keys":["mode"],"schema_accepts":true}
+{"kind":"current","input":{"mode":"0"},"value":{"mode":"0"},"keys":["mode"],"schema_accepts":true}
+{"kind":"current","input":{"mode":"plan"},"value":{"mode":"plan"},"keys":["mode"],"schema_accepts":true}
+{"kind":"current","input":{"mode":null},"value":{},"keys":[],"schema_accepts":true}
+{"kind":"current","input":{"mode":[]},"value":{"mode":[]},"keys":["mode"],"schema_accepts":false}
+{"kind":"current","input":{"mode":{}},"value":{"mode":{}},"keys":["mode"],"schema_accepts":false}
+{"kind":"current","input":{"mode":["a"]},"value":{"mode":["a"]},"keys":["mode"],"schema_accepts":false}
+{"kind":"current","input":{"mode":{"a":1}},"value":{"mode":{"a":1}},"keys":["mode"],"schema_accepts":false}
+{"kind":"current","input":{"sandboxMode":5},"value":{"sandboxMode":5},"keys":["sandboxMode"],"schema_accepts":false}
+{"kind":"current","input":{"sandboxMode":0},"value":{},"keys":[],"schema_accepts":true}
+{"kind":"current","input":{"sandboxMode":1.5},"value":{"sandboxMode":1.5},"keys":["sandboxMode"],"schema_accepts":false}
+{"kind":"current","input":{"sandboxMode":true},"value":{"sandboxMode":true},"keys":["sandboxMode"],"schema_accepts":false}
+{"kind":"current","input":{"sandboxMode":false},"value":{},"keys":[],"schema_accepts":true}
+{"kind":"current","input":{"sandboxMode":""},"value":{},"keys":[],"schema_accepts":true}
+{"kind":"current","input":{"sandboxMode":" "},"value":{"sandboxMode":" "},"keys":["sandboxMode"],"schema_accepts":true}
+{"kind":"current","input":{"sandboxMode":"0"},"value":{"sandboxMode":"0"},"keys":["sandboxMode"],"schema_accepts":true}
+{"kind":"current","input":{"sandboxMode":"plan"},"value":{"sandboxMode":"plan"},"keys":["sandboxMode"],"schema_accepts":true}
+{"kind":"current","input":{"sandboxMode":null},"value":{},"keys":[],"schema_accepts":true}
+{"kind":"current","input":{"sandboxMode":[]},"value":{"sandboxMode":[]},"keys":["sandboxMode"],"schema_accepts":false}
+{"kind":"current","input":{"sandboxMode":{}},"value":{"sandboxMode":{}},"keys":["sandboxMode"],"schema_accepts":false}
+{"kind":"current","input":{"sandboxMode":["a"]},"value":{"sandboxMode":["a"]},"keys":["sandboxMode"],"schema_accepts":false}
+{"kind":"current","input":{"sandboxMode":{"a":1}},"value":{"sandboxMode":{"a":1}},"keys":["sandboxMode"],"schema_accepts":false}
+{"kind":"current","input":{"approvalPolicy":5},"value":{"approvalPolicy":5},"keys":["approvalPolicy"],"schema_accepts":false}
+{"kind":"current","input":{"approvalPolicy":0},"value":{},"keys":[],"schema_accepts":true}
+{"kind":"current","input":{"approvalPolicy":1.5},"value":{"approvalPolicy":1.5},"keys":["approvalPolicy"],"schema_accepts":false}
+{"kind":"current","input":{"approvalPolicy":true},"value":{"approvalPolicy":true},"keys":["approvalPolicy"],"schema_accepts":false}
+{"kind":"current","input":{"approvalPolicy":false},"value":{},"keys":[],"schema_accepts":true}
+{"kind":"current","input":{"approvalPolicy":""},"value":{},"keys":[],"schema_accepts":true}
+{"kind":"current","input":{"approvalPolicy":" "},"value":{"approvalPolicy":" "},"keys":["approvalPolicy"],"schema_accepts":true}
+{"kind":"current","input":{"approvalPolicy":"0"},"value":{"approvalPolicy":"0"},"keys":["approvalPolicy"],"schema_accepts":true}
+{"kind":"current","input":{"approvalPolicy":"plan"},"value":{"approvalPolicy":"plan"},"keys":["approvalPolicy"],"schema_accepts":true}
+{"kind":"current","input":{"approvalPolicy":null},"value":{},"keys":[],"schema_accepts":true}
+{"kind":"current","input":{"approvalPolicy":[]},"value":{"approvalPolicy":[]},"keys":["approvalPolicy"],"schema_accepts":false}
+{"kind":"current","input":{"approvalPolicy":{}},"value":{"approvalPolicy":{}},"keys":["approvalPolicy"],"schema_accepts":false}
+{"kind":"current","input":{"approvalPolicy":["a"]},"value":{"approvalPolicy":["a"]},"keys":["approvalPolicy"],"schema_accepts":false}
+{"kind":"current","input":{"approvalPolicy":{"a":1}},"value":{"approvalPolicy":{"a":1}},"keys":["approvalPolicy"],"schema_accepts":false}
+{"kind":"current","input":{"approvalPolicy":1,"sandboxMode":[2],"mode":{"b":3},"cli":"x","other":4},"value":{"mode":{"b":3},"sandboxMode":[2],"approvalPolicy":1},"keys":["mode","sandboxMode","approvalPolicy"],"schema_accepts":false}
+{"kind":"current","input":{"modelSelection":{"providerId":"p","modelId":"m"},"mode":7},"value":{"modelSelection":{"providerId":"p","modelId":"m"},"mode":7},"keys":["modelSelection","mode"],"schema_accepts":false}

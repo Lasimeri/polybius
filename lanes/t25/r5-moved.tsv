@@ -1,0 +1,50 @@
+table	column	committed	old_classes_today	new_classes_today	by_classes	by_inputs
+AREA-NEEDS.md :: (b) The order of the areas: PORTED share #1	screen files	555	555	569	14	0
+AREA-NEEDS.md :: (b) The order of the areas: PORTED share #1	screen lines	171645	171645	182264	10619	0
+AREA-NEEDS.md :: (b) The order of the areas: PORTED share #1	closure: base	2031	2031	2093	62	0
+AREA-NEEDS.md :: (b) The order of the areas: PORTED share #1	PORTED	203	203	214	11	0
+AREA-NEEDS.md :: (b) The order of the areas: PORTED share #1	share	15.85	15.85	15.95	0.1	0
+AREA-NEEDS.md :: (b) The order of the areas: PORTED share #1	SKELETON	0	382	389	7	382
+AREA-NEEDS.md :: (b) The order of the areas: PORTED share #1	OUTSIDE	37	4	4	0	-33
+AREA-NEEDS.md :: (b) The order of the areas: PORTED share #1	direct: base	240	240	251	11	0
+AREA-NEEDS.md :: (b) The order of the areas: PORTED share #2	closure: base	1037	1037	1089	52	0
+AREA-NEEDS.md :: (b) The order of the areas: PORTED share #2	PORTED	102	102	111	9	0
+AREA-NEEDS.md :: (b) The order of the areas: PORTED share #2	OUTSIDE	4	2	2	0	-2
+AREA-NEEDS.md :: (b) The order of the areas: PORTED share #2	direct: base	106	106	115	9	0
+AREA-NEEDS.md :: (b) The order of the areas: PORTED share #2	GUI files walked (screens included)	8876	8876	9302	426	0
+AREA-NEEDS.md :: (c) The gap: needed base files that stan #3	rows	30	10	10	0	-20
+AREA-NEEDS.md :: (c) The gap: needed base files that stan #3	lines	5224	1859	1859	0	-3365
+AREA-NEEDS.md :: (c) The gap: needed base files that stan #3	screen files, closure	2941	614	666	52	-2327
+AREA-NEEDS.md :: (c) The gap: needed base files that stan #3	screen files, direct	69	4	4	0	-65
+AREA-NEEDS.md :: (c) The gap: needed base files that stan #3	areas	358	93	100	7	-265
+AREA-NEEDS.md :: (e) The services the screens use, and th #4	services	367	367	382	15	0
+AREA-NEEDS.md :: (e) The services the screens use, and th #4	directories	360	360	370	10	0
+AREA-NEEDS.md :: (e) The services the screens use, and th #4	lines	1151145	1151145	1168636	17491	0
+AREA-NEEDS.md :: (e) The services the screens use, and th #4	lines in no ledger row	1151145	1151145	1168636	17491	0
+AREA-NEEDS.md :: (e) The services the screens use, and th #5	GUI files	575	575	587	12	0
+AREA-NEEDS.md :: (e) The services the screens use, and th #5	in ui	424	424	436	12	0
+AREA-NEEDS.md :: (e) The services the screens use, and th #5	screens that name it	154	154	165	11	0
+AREA-NEEDS.md :: (e) The services the screens use, and th #5	areas (closure)	367	367	382	15	0
+base-gap.tsv	rows	55	10	10	0	-45
+base-gap.tsv	lines	7500	1859	1859	0	-5641
+base-gap.tsv	screen_files_direct	88	4	4	0	-84
+base-gap.tsv	screen_files_closure	3240	614	666	52	-2626
+base-gap.tsv	areas_closure	475	93	100	7	-382
+service-use.tsv	rows	575	575	587	12	0
+service-need.tsv	gui_files	575	575	587	12	0
+service-need.tsv	ui_files	424	424	436	12	0
+service-need.tsv	screen_files_direct	154	154	165	11	0
+service-methods.tsv	gui_files	832	832	858	26	0
+service-methods.tsv	ui_files	731	731	757	26	0
+service-methods.tsv	screen_files	251	251	277	26	0
+service-methods-sum.tsv	used_gui	315	315	328	13	0
+service-methods-sum.tsv	used_ui	308	308	321	13	0
+service-methods-sum.tsv	used_screen	113	113	134	21	0
+service-methods-sum.tsv	unused_gui	360	360	347	-13	0
+service-methods-sum.tsv	uses	575	575	587	12	0
+service-methods-sum.tsv	members_only	167	167	178	11	0
+service-methods-sum.tsv	members_and_whole	90	90	89	-1	0
+service-methods-sum.tsv	whole_only	218	218	219	1	0
+service-methods-sum.tsv	name_but_nothing	73	73	74	1	0
+service-member-use.tsv	rows	841	841	867	26	0
+service-member-use.tsv	line	253123	253123	267939	14816	0

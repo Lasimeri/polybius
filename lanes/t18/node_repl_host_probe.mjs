@@ -45,8 +45,13 @@ if (mode === "direct") {
   await new Promise((done) => process.stdout.write(`${JSON.stringify({ result, elapsed })}\n`, done));
   process.exit(0);
 }
-if (mode !== "one" && mode !== "record") {
-  console.error("node_repl_host_probe: one or record");
+// `more-one` and `more-record`: the two kinds that run 50 added, with a record of their own,
+// node_repl_host_more_probe.out: (e) the names that the model's code sees in `process.env`, never a value,
+// beside the names that the host was given (`given`); (b) under `bun` too.
+const more = mode === "more-one" || mode === "more-record";
+const record = mode === "record" || mode === "more-record";
+if (!more && mode !== "one" && mode !== "record") {
+  console.error("node_repl_host_probe: one, record, more-one or more-record");
   process.exit(1);
 }
 
@@ -242,10 +247,25 @@ const all = [
   viaHost("d", "d_inside_a_new_function", `const p = await new Function('return import("node:path")')(); typeof p.join`, 5000),
   viaHost("d", "d_code_that_the_parser_refuses", 'var o = 010; const p = await import("node:path"); console.log(o, typeof p.join)', 5000),
 ];
-const small = ["a_wait_on_a_timer_meets_the_call_limit_only","b_rejection_then_a_value", "c_loop_against_the_budget", "d_inside_eval"];
-const wanted = all.filter(
-  (it) => (mode === "record" || small.includes(it.name)) && 
-    (!underBun || it.kind === "c" || it.kind === "d" || it.name === "a_wait_on_nothing_ends_the_worker"),
+const given = [
+  ...Object.keys(environment),
+  "ZCODE_PLUGIN_ROOT",
+  "ZCODE_NODE_REPL_BROWSER_BROKER_SOCKET",
+  "ZCODE_NODE_REPL_BROWSER_BROKER_TOKEN",
+];
+const names = (name, code) => ({ ...viaHost("e", name, code, 5000), given });
+const added = [
+  names("e_names", "JSON.stringify(Object.keys(process.env))"),
+  names("e_the_token_is_readable", 'process.env.ZCODE_NODE_REPL_BROWSER_BROKER_TOKEN === "token-of-the-probe"'),
+  names("e_frozen_and_one_object", '[Object.isFrozen(process.env), require("node:process").env === process.env, (await import("node:process")).env === process.env].join()'),
+  names("e_a_name_set_by_the_code", 'try { process.env.OWN = "1"; } catch (e) { console.log(e.name); } String(process.env.OWN)'),
+  names("e_a_child_of_the_code", 'require("node:child_process").execFileSync("/usr/bin/env", { encoding: "utf8" }).trim().split("\\n").map((line) => line.split("=")[0]).join()'),
+  ...(underBun ? all.filter((it) => it.kind === "b") : []),
+];
+const small = ["a_wait_on_a_timer_meets_the_call_limit_only","b_rejection_then_a_value", "c_loop_against_the_budget", "d_inside_eval", "e_names"];
+const wanted = (more ? added : all).filter(
+  (it) => (record || small.includes(it.name)) &&
+    (more || !underBun || it.kind === "c" || it.kind === "d" || it.name === "a_wait_on_nothing_ends_the_worker"),
 );
 
 const rows = [];
@@ -253,10 +273,15 @@ for (const { run, ...what } of wanted) {
   const seen = await run();
   rows.push(masked(asLine({ ...what, ...facts, ...seen })));
 }
-if (mode === "one") {
+if (more && !record) {
+  for (const row of rows) {
+    const { name, runtime: under, given: had, answer, next_call, host_exit } = JSON.parse(row);
+    console.log(`${under} ${name}: given ${(had ?? []).length}\n  answer ${JSON.stringify(answer).slice(0, 700)}\n  next ${JSON.stringify(next_call).slice(0, 200)}, host ${JSON.stringify(host_exit)}`);
+  }
+} else if (!record) {
   for (const row of rows) console.log(row.slice(0, 1500));
 } else {
-  const out = `${here}/node_repl_host_probe.out`;
+  const out = `${here}/node_repl_host_${more ? "more_" : ""}probe.out`;
   const kept = existsSync(out)
     ? readFileSync(out, "utf8").split("\n").filter((line) => line && JSON.parse(line).runtime !== runtime)
     : [];

@@ -103,8 +103,18 @@ impl Opcode {
     }
 }
 
-/// One decoded frame, already unmasked.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The debug text of something that came over a connection: its length in bytes, never the
+/// payload (it is the text of a conversation, and a peer can echo a key in it).
+pub(crate) struct Length(pub(crate) usize);
+
+impl std::fmt::Debug for Length {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} bytes", self.0)
+    }
+}
+
+/// One decoded frame, already unmasked. Its debug text names the payload by its length.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Frame {
     /// Final fragment of its message.
     pub fin: bool,
@@ -112,6 +122,16 @@ pub struct Frame {
     pub opcode: Opcode,
     /// The unmasked payload.
     pub payload: Vec<u8>,
+}
+
+impl std::fmt::Debug for Frame {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Frame")
+            .field("fin", &self.fin)
+            .field("opcode", &self.opcode)
+            .field("payload", &Length(self.payload.len()))
+            .finish()
+    }
 }
 
 /// A violation of the framing rules. Each maps to the close code the peer should be sent.
@@ -241,13 +261,24 @@ pub enum Role {
     Server,
 }
 
-/// Incremental frame decoder: push bytes as they arrive, pull complete frames.
-#[derive(Debug)]
+/// Incremental frame decoder: push bytes as they arrive, pull complete frames. Its debug text
+/// names the buffer by its length.
 pub struct FrameDecoder {
     role: Role,
     buf: Vec<u8>,
     start: usize,
     max_payload: usize,
+}
+
+impl std::fmt::Debug for FrameDecoder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FrameDecoder")
+            .field("role", &self.role)
+            .field("buf", &Length(self.buf.len()))
+            .field("start", &self.start)
+            .field("max_payload", &self.max_payload)
+            .finish()
+    }
 }
 
 impl FrameDecoder {
@@ -373,8 +404,8 @@ impl FrameDecoder {
 // Messages
 // ---------------------------------------------------------------------------------------------
 
-/// The status code and reason of a close frame.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The status code and reason of a close frame. Its debug text names the reason by its length.
+#[derive(Clone, PartialEq, Eq)]
 pub struct CloseFrame {
     /// The status code (RFC 6455 section 7.4).
     pub code: u16,
@@ -382,8 +413,17 @@ pub struct CloseFrame {
     pub reason: String,
 }
 
-/// A complete message received from the peer.
-#[derive(Debug, Clone, PartialEq, Eq)]
+impl std::fmt::Debug for CloseFrame {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CloseFrame")
+            .field("code", &self.code)
+            .field("reason", &Length(self.reason.len()))
+            .finish()
+    }
+}
+
+/// A complete message received from the peer. Its debug text is the kind and the length.
+#[derive(Clone, PartialEq, Eq)]
 pub enum Message {
     /// A text message.
     Text(String),
@@ -395,6 +435,19 @@ pub enum Message {
     Pong(Vec<u8>),
     /// The peer's close frame; `None` when it carried no status.
     Close(Option<CloseFrame>),
+}
+
+impl std::fmt::Debug for Message {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (kind, length) = match self {
+            Message::Text(text) => ("Text", text.len()),
+            Message::Binary(payload) => ("Binary", payload.len()),
+            Message::Ping(payload) => ("Ping", payload.len()),
+            Message::Pong(payload) => ("Pong", payload.len()),
+            Message::Close(close) => return f.debug_tuple("Close").field(close).finish(),
+        };
+        f.debug_tuple(kind).field(&Length(length)).finish()
+    }
 }
 
 /// True for the status codes that may appear in a close frame on the wire.
@@ -432,11 +485,24 @@ fn parse_close(payload: &[u8]) -> Result<Option<CloseFrame>, FrameError> {
     }
 }
 
-/// Joins fragments into messages and validates them.
-#[derive(Debug)]
+/// Joins fragments into messages and validates them. Its debug text names the joined part by
+/// its length.
 pub struct Assembler {
     max_message: usize,
     partial: Option<(bool, Vec<u8>)>,
+}
+
+impl std::fmt::Debug for Assembler {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let partial = self.partial.as_ref();
+        f.debug_struct("Assembler")
+            .field("max_message", &self.max_message)
+            .field(
+                "partial",
+                &partial.map(|(is_text, payload)| (is_text, Length(payload.len()))),
+            )
+            .finish()
+    }
 }
 
 impl Assembler {
@@ -520,8 +586,9 @@ impl Transport for TcpStream {
     }
 }
 
-/// Settings of a WebSocket connection, client or server.
-#[derive(Debug, Clone)]
+/// Settings of a WebSocket connection, client or server. Its debug text names the sub-protocols
+/// by their count and lengths: a client can put a token there.
+#[derive(Clone)]
 pub struct WsOptions {
     /// The largest message (and frame) accepted; a bigger one closes the connection with 1009.
     pub max_message_bytes: usize,
@@ -540,6 +607,25 @@ pub struct WsOptions {
     pub origin: Option<String>,
     /// Server: the origins that may connect; `None` accepts any (also requests without one).
     pub allowed_origins: Option<Vec<String>>,
+}
+
+impl std::fmt::Debug for WsOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let protocols: Vec<Length> = self.protocols.iter().map(|p| Length(p.len())).collect();
+        f.debug_struct("WsOptions")
+            .field("max_message_bytes", &self.max_message_bytes)
+            .field("write_timeout", &self.write_timeout)
+            .field("close_timeout", &self.close_timeout)
+            .field("handshake_timeout", &self.handshake_timeout)
+            .field(
+                "protocols",
+                &format_args!("{} {protocols:?}", protocols.len()),
+            )
+            .field("headers", &self.headers)
+            .field("origin", &self.origin)
+            .field("allowed_origins", &self.allowed_origins)
+            .finish()
+    }
 }
 
 impl Default for WsOptions {
@@ -2393,5 +2479,99 @@ mod tests {
             client.recv(&never()).expect("pong"),
             Message::Pong(vec![0u8; 125])
         );
+    }
+
+    /// True when `text` holds `secret` as text or as the numbers of its bytes.
+    fn holds(text: &str, secret: &str) -> bool {
+        let numbers: Vec<String> = secret.bytes().map(|byte| byte.to_string()).collect();
+        text.contains(secret) || text.contains(&numbers.join(", "))
+    }
+
+    #[test]
+    fn the_debug_texts_hold_a_kind_and_a_length_and_no_payload() {
+        let secret = "invented-payload-012";
+        let bytes = || secret.as_bytes().to_vec();
+        let close = || CloseFrame {
+            code: 1000,
+            reason: secret.to_string(),
+        };
+        let mut decoder = FrameDecoder::new(Role::Client, 1024);
+        decoder.push(&[0x81, 40]);
+        decoder.push(secret.as_bytes());
+        let mut assembler = Assembler::new(1024);
+        let first = Frame {
+            fin: false,
+            opcode: Opcode::Text,
+            payload: bytes(),
+        };
+        assert!(assembler.push(first.clone()).expect("a fragment").is_none());
+        let options = WsOptions {
+            protocols: vec!["chat".to_string(), secret.to_string()],
+            ..WsOptions::default()
+        };
+        let cases = [
+            (
+                "Frame",
+                format!("{first:?}"),
+                "Frame { fin: false, opcode: Text, payload: 20 bytes }",
+            ),
+            (
+                "FrameDecoder",
+                format!("{decoder:?}"),
+                "FrameDecoder { role: Client, buf: 22 bytes, start: 0, max_payload: 1024 }",
+            ),
+            (
+                "CloseFrame",
+                format!("{:?}", close()),
+                "CloseFrame { code: 1000, reason: 20 bytes }",
+            ),
+            (
+                "Message::Text",
+                format!("{:?}", Message::Text(secret.to_string())),
+                "Text(20 bytes)",
+            ),
+            (
+                "Message::Binary",
+                format!("{:?}", Message::Binary(bytes())),
+                "Binary(20 bytes)",
+            ),
+            (
+                "Message::Ping",
+                format!("{:?}", Message::Ping(bytes())),
+                "Ping(20 bytes)",
+            ),
+            (
+                "Message::Pong",
+                format!("{:?}", Message::Pong(bytes())),
+                "Pong(20 bytes)",
+            ),
+            (
+                "Message::Close",
+                format!("{:?}", Message::Close(Some(close()))),
+                "Close(Some(CloseFrame { code: 1000, reason: 20 bytes }))",
+            ),
+            (
+                "Assembler",
+                format!("{assembler:?}"),
+                "Assembler { max_message: 1024, partial: Some((true, 20 bytes)) }",
+            ),
+            (
+                "WsOptions",
+                format!("{options:?}"),
+                "protocols: 2 [4 bytes, 20 bytes]",
+            ),
+        ];
+        let leaking: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, _)| holds(text, secret))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(leaking.is_empty(), "these hold the payload: {leaking:?}");
+        let misshapen: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, shape)| !text.contains(shape))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(misshapen.is_empty(), "not kind and length: {misshapen:?}");
     }
 }

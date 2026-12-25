@@ -341,7 +341,7 @@ impl fmt::Debug for ProxyEndpoint {
             .field("scheme", &self.scheme)
             .field("host", &self.host)
             .field("port", &self.port)
-            .field("username", &self.username)
+            .field("username", &self.username.as_ref().map(|_| "***"))
             .field("password", &self.password.as_ref().map(|_| "***"))
             .finish()
     }
@@ -372,17 +372,9 @@ fn format_authority(host: &str, port: u16) -> String {
     format!("{}:{port}", format_host(host.trim_matches(['[', ']'])))
 }
 
-/// The proxy URL without its credentials, for error messages.
+/// The proxy URL without its credentials and without the content of its query, for error messages.
 fn redact_userinfo(text: &str) -> String {
-    let (prefix, rest) = match text.split_once("://") {
-        Some((scheme, rest)) => (format!("{scheme}://"), rest),
-        None => (String::new(), text),
-    };
-    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    match rest[..end].rsplit_once('@') {
-        Some((_, host)) => format!("{prefix}***@{host}{}", &rest[end..]),
-        None => text.to_string(),
-    }
+    crate::url::address_for_message(text)
 }
 
 /// True when `text` starts with `scheme://` (`/^[a-z][a-z0-9+.-]*:\/\//i`).
@@ -1279,6 +1271,62 @@ mod tests {
         assert_eq!(endpoint("http://:pw@p").credentials(), Some(("", "pw")));
         assert_eq!(endpoint("http://@p").credentials(), None);
         assert_eq!(endpoint("http://p").authorization(), None);
+    }
+
+    #[test]
+    fn the_refusal_of_a_proxy_url_holds_no_secret() {
+        let mut leaks = Vec::new();
+        for (address, case) in [
+            (
+                "ftp://invented-user:invented-password@proxy:21/?key=invented-query",
+                "an unknown scheme",
+            ),
+            (
+                "ftp://invented-user:12/invented-password@proxy/?key=invented-query",
+                "a slash in the password",
+            ),
+            (
+                "http://invented-user:%zzinvented-password@proxy/?key=invented-query",
+                "a malformed escape",
+            ),
+            (
+                "http://invented-user:x/invented-password@proxy/?key=invented-query",
+                "not a URL",
+            ),
+        ] {
+            let text = ProxyEndpoint::parse(address)
+                .expect_err("refused")
+                .to_string();
+            for (secret, what) in [
+                ("invented-user", "the user name"),
+                ("invented-password", "the password"),
+                ("invented-query", "the content of the query"),
+            ] {
+                if text.contains(secret) {
+                    leaks.push(format!("{case}: the text holds {what}"));
+                }
+            }
+        }
+        assert!(leaks.is_empty(), "{leaks:#?}");
+    }
+
+    #[test]
+    fn the_debug_text_of_an_endpoint_masks_the_user_name_and_the_password() {
+        let with = endpoint("http://invented-user:invented-password@proxy:3128");
+        let text = format!("{with:?}");
+        assert!(
+            !text.contains("invented-user"),
+            "the text holds the user name"
+        );
+        assert!(
+            !text.contains("invented-password"),
+            "the text holds the password"
+        );
+        assert!(
+            text.contains(r#"username: Some("***"), password: Some("***")"#),
+            "the text does not say that both are present"
+        );
+        assert!(format!("{:?}", endpoint("http://p")).contains("username: None, password: None"));
     }
 
     #[test]

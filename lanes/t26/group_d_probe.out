@@ -1,0 +1,433 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"sync-normalize","path":"a","answer":"a"}
+{"kind":"sync-within","root":"/r/plugin","path":"a","answer":"/r/plugin/a"}
+{"kind":"sync-within","root":"/r/plugin/","path":"a","answer":"/r/plugin/a"}
+{"kind":"sync-within","root":"/","path":"a","answer":"/a"}
+{"kind":"sync-within","root":"rel/root","path":"a","answer":"/cwd/rel/root/a"}
+{"kind":"sync-within","root":"","path":"a","answer":"/cwd/a"}
+{"kind":"sync-within","root":"/r/../s","path":"a","answer":"/s/a"}
+{"kind":"sync-normalize","path":"a/b","answer":"a/b"}
+{"kind":"sync-within","root":"/r/plugin","path":"a/b","answer":"/r/plugin/a/b"}
+{"kind":"sync-within","root":"/r/plugin/","path":"a/b","answer":"/r/plugin/a/b"}
+{"kind":"sync-within","root":"/","path":"a/b","answer":"/a/b"}
+{"kind":"sync-within","root":"rel/root","path":"a/b","answer":"/cwd/rel/root/a/b"}
+{"kind":"sync-within","root":"","path":"a/b","answer":"/cwd/a/b"}
+{"kind":"sync-within","root":"/r/../s","path":"a/b","answer":"/s/a/b"}
+{"kind":"sync-normalize","path":"a/b/","answer":"a/b"}
+{"kind":"sync-within","root":"/r/plugin","path":"a/b/","answer":"/r/plugin/a/b"}
+{"kind":"sync-within","root":"/r/plugin/","path":"a/b/","answer":"/r/plugin/a/b"}
+{"kind":"sync-within","root":"/","path":"a/b/","answer":"/a/b"}
+{"kind":"sync-within","root":"rel/root","path":"a/b/","answer":"/cwd/rel/root/a/b"}
+{"kind":"sync-within","root":"","path":"a/b/","answer":"/cwd/a/b"}
+{"kind":"sync-within","root":"/r/../s","path":"a/b/","answer":"/s/a/b"}
+{"kind":"sync-normalize","path":"a/b//","answer":"a/b"}
+{"kind":"sync-within","root":"/r/plugin","path":"a/b//","answer":"/r/plugin/a/b"}
+{"kind":"sync-within","root":"/r/plugin/","path":"a/b//","answer":"/r/plugin/a/b"}
+{"kind":"sync-within","root":"/","path":"a/b//","answer":"/a/b"}
+{"kind":"sync-within","root":"rel/root","path":"a/b//","answer":"/cwd/rel/root/a/b"}
+{"kind":"sync-within","root":"","path":"a/b//","answer":"/cwd/a/b"}
+{"kind":"sync-within","root":"/r/../s","path":"a/b//","answer":"/s/a/b"}
+{"kind":"sync-normalize","path":"/a","error":"unsafe plugin sync path: /a"}
+{"kind":"sync-within","root":"/r/plugin","path":"/a","error":"unsafe plugin sync path: /a"}
+{"kind":"sync-within","root":"/r/plugin/","path":"/a","error":"unsafe plugin sync path: /a"}
+{"kind":"sync-within","root":"/","path":"/a","error":"unsafe plugin sync path: /a"}
+{"kind":"sync-within","root":"rel/root","path":"/a","error":"unsafe plugin sync path: /a"}
+{"kind":"sync-within","root":"","path":"/a","error":"unsafe plugin sync path: /a"}
+{"kind":"sync-within","root":"/r/../s","path":"/a","error":"unsafe plugin sync path: /a"}
+{"kind":"sync-normalize","path":"//a","error":"unsafe plugin sync path: //a"}
+{"kind":"sync-within","root":"/r/plugin","path":"//a","error":"unsafe plugin sync path: //a"}
+{"kind":"sync-within","root":"/r/plugin/","path":"//a","error":"unsafe plugin sync path: //a"}
+{"kind":"sync-within","root":"/","path":"//a","error":"unsafe plugin sync path: //a"}
+{"kind":"sync-within","root":"rel/root","path":"//a","error":"unsafe plugin sync path: //a"}
+{"kind":"sync-within","root":"","path":"//a","error":"unsafe plugin sync path: //a"}
+{"kind":"sync-within","root":"/r/../s","path":"//a","error":"unsafe plugin sync path: //a"}
+{"kind":"sync-normalize","path":"/","error":"unsafe plugin sync path: /"}
+{"kind":"sync-within","root":"/r/plugin","path":"/","error":"unsafe plugin sync path: /"}
+{"kind":"sync-within","root":"/r/plugin/","path":"/","error":"unsafe plugin sync path: /"}
+{"kind":"sync-within","root":"/","path":"/","error":"unsafe plugin sync path: /"}
+{"kind":"sync-within","root":"rel/root","path":"/","error":"unsafe plugin sync path: /"}
+{"kind":"sync-within","root":"","path":"/","error":"unsafe plugin sync path: /"}
+{"kind":"sync-within","root":"/r/../s","path":"/","error":"unsafe plugin sync path: /"}
+{"kind":"sync-normalize","path":"","error":"unsafe plugin sync path: "}
+{"kind":"sync-within","root":"/r/plugin","path":"","error":"unsafe plugin sync path: "}
+{"kind":"sync-within","root":"/r/plugin/","path":"","error":"unsafe plugin sync path: "}
+{"kind":"sync-within","root":"/","path":"","error":"unsafe plugin sync path: "}
+{"kind":"sync-within","root":"rel/root","path":"","error":"unsafe plugin sync path: "}
+{"kind":"sync-within","root":"","path":"","error":"unsafe plugin sync path: "}
+{"kind":"sync-within","root":"/r/../s","path":"","error":"unsafe plugin sync path: "}
+{"kind":"sync-normalize","path":".","error":"unsafe plugin sync path: ."}
+{"kind":"sync-within","root":"/r/plugin","path":".","error":"unsafe plugin sync path: ."}
+{"kind":"sync-within","root":"/r/plugin/","path":".","error":"unsafe plugin sync path: ."}
+{"kind":"sync-within","root":"/","path":".","error":"unsafe plugin sync path: ."}
+{"kind":"sync-within","root":"rel/root","path":".","error":"unsafe plugin sync path: ."}
+{"kind":"sync-within","root":"","path":".","error":"unsafe plugin sync path: ."}
+{"kind":"sync-within","root":"/r/../s","path":".","error":"unsafe plugin sync path: ."}
+{"kind":"sync-normalize","path":"..","error":"unsafe plugin sync path: .."}
+{"kind":"sync-within","root":"/r/plugin","path":"..","error":"unsafe plugin sync path: .."}
+{"kind":"sync-within","root":"/r/plugin/","path":"..","error":"unsafe plugin sync path: .."}
+{"kind":"sync-within","root":"/","path":"..","error":"unsafe plugin sync path: .."}
+{"kind":"sync-within","root":"rel/root","path":"..","error":"unsafe plugin sync path: .."}
+{"kind":"sync-within","root":"","path":"..","error":"unsafe plugin sync path: .."}
+{"kind":"sync-within","root":"/r/../s","path":"..","error":"unsafe plugin sync path: .."}
+{"kind":"sync-normalize","path":"a/..","error":"unsafe plugin sync path: a/.."}
+{"kind":"sync-within","root":"/r/plugin","path":"a/..","error":"unsafe plugin sync path: a/.."}
+{"kind":"sync-within","root":"/r/plugin/","path":"a/..","error":"unsafe plugin sync path: a/.."}
+{"kind":"sync-within","root":"/","path":"a/..","error":"unsafe plugin sync path: a/.."}
+{"kind":"sync-within","root":"rel/root","path":"a/..","error":"unsafe plugin sync path: a/.."}
+{"kind":"sync-within","root":"","path":"a/..","error":"unsafe plugin sync path: a/.."}
+{"kind":"sync-within","root":"/r/../s","path":"a/..","error":"unsafe plugin sync path: a/.."}
+{"kind":"sync-normalize","path":"a/./b","error":"unsafe plugin sync path: a/./b"}
+{"kind":"sync-within","root":"/r/plugin","path":"a/./b","error":"unsafe plugin sync path: a/./b"}
+{"kind":"sync-within","root":"/r/plugin/","path":"a/./b","error":"unsafe plugin sync path: a/./b"}
+{"kind":"sync-within","root":"/","path":"a/./b","error":"unsafe plugin sync path: a/./b"}
+{"kind":"sync-within","root":"rel/root","path":"a/./b","error":"unsafe plugin sync path: a/./b"}
+{"kind":"sync-within","root":"","path":"a/./b","error":"unsafe plugin sync path: a/./b"}
+{"kind":"sync-within","root":"/r/../s","path":"a/./b","error":"unsafe plugin sync path: a/./b"}
+{"kind":"sync-normalize","path":"a//b","error":"unsafe plugin sync path: a//b"}
+{"kind":"sync-within","root":"/r/plugin","path":"a//b","error":"unsafe plugin sync path: a//b"}
+{"kind":"sync-within","root":"/r/plugin/","path":"a//b","error":"unsafe plugin sync path: a//b"}
+{"kind":"sync-within","root":"/","path":"a//b","error":"unsafe plugin sync path: a//b"}
+{"kind":"sync-within","root":"rel/root","path":"a//b","error":"unsafe plugin sync path: a//b"}
+{"kind":"sync-within","root":"","path":"a//b","error":"unsafe plugin sync path: a//b"}
+{"kind":"sync-within","root":"/r/../s","path":"a//b","error":"unsafe plugin sync path: a//b"}
+{"kind":"sync-normalize","path":"../a","error":"unsafe plugin sync path: ../a"}
+{"kind":"sync-within","root":"/r/plugin","path":"../a","error":"unsafe plugin sync path: ../a"}
+{"kind":"sync-within","root":"/r/plugin/","path":"../a","error":"unsafe plugin sync path: ../a"}
+{"kind":"sync-within","root":"/","path":"../a","error":"unsafe plugin sync path: ../a"}
+{"kind":"sync-within","root":"rel/root","path":"../a","error":"unsafe plugin sync path: ../a"}
+{"kind":"sync-within","root":"","path":"../a","error":"unsafe plugin sync path: ../a"}
+{"kind":"sync-within","root":"/r/../s","path":"../a","error":"unsafe plugin sync path: ../a"}
+{"kind":"sync-normalize","path":"a/../..","error":"unsafe plugin sync path: a/../.."}
+{"kind":"sync-within","root":"/r/plugin","path":"a/../..","error":"unsafe plugin sync path: a/../.."}
+{"kind":"sync-within","root":"/r/plugin/","path":"a/../..","error":"unsafe plugin sync path: a/../.."}
+{"kind":"sync-within","root":"/","path":"a/../..","error":"unsafe plugin sync path: a/../.."}
+{"kind":"sync-within","root":"rel/root","path":"a/../..","error":"unsafe plugin sync path: a/../.."}
+{"kind":"sync-within","root":"","path":"a/../..","error":"unsafe plugin sync path: a/../.."}
+{"kind":"sync-within","root":"/r/../s","path":"a/../..","error":"unsafe plugin sync path: a/../.."}
+{"kind":"sync-normalize","path":"a\\b","error":"unsafe plugin sync path: a\\b"}
+{"kind":"sync-within","root":"/r/plugin","path":"a\\b","error":"unsafe plugin sync path: a\\b"}
+{"kind":"sync-within","root":"/r/plugin/","path":"a\\b","error":"unsafe plugin sync path: a\\b"}
+{"kind":"sync-within","root":"/","path":"a\\b","error":"unsafe plugin sync path: a\\b"}
+{"kind":"sync-within","root":"rel/root","path":"a\\b","error":"unsafe plugin sync path: a\\b"}
+{"kind":"sync-within","root":"","path":"a\\b","error":"unsafe plugin sync path: a\\b"}
+{"kind":"sync-within","root":"/r/../s","path":"a\\b","error":"unsafe plugin sync path: a\\b"}
+{"kind":"sync-normalize","path":"\\a","error":"unsafe plugin sync path: \\a"}
+{"kind":"sync-within","root":"/r/plugin","path":"\\a","error":"unsafe plugin sync path: \\a"}
+{"kind":"sync-within","root":"/r/plugin/","path":"\\a","error":"unsafe plugin sync path: \\a"}
+{"kind":"sync-within","root":"/","path":"\\a","error":"unsafe plugin sync path: \\a"}
+{"kind":"sync-within","root":"rel/root","path":"\\a","error":"unsafe plugin sync path: \\a"}
+{"kind":"sync-within","root":"","path":"\\a","error":"unsafe plugin sync path: \\a"}
+{"kind":"sync-within","root":"/r/../s","path":"\\a","error":"unsafe plugin sync path: \\a"}
+{"kind":"sync-normalize","path":"C:/a","error":"unsafe plugin sync path: C:/a"}
+{"kind":"sync-within","root":"/r/plugin","path":"C:/a","error":"unsafe plugin sync path: C:/a"}
+{"kind":"sync-within","root":"/r/plugin/","path":"C:/a","error":"unsafe plugin sync path: C:/a"}
+{"kind":"sync-within","root":"/","path":"C:/a","error":"unsafe plugin sync path: C:/a"}
+{"kind":"sync-within","root":"rel/root","path":"C:/a","error":"unsafe plugin sync path: C:/a"}
+{"kind":"sync-within","root":"","path":"C:/a","error":"unsafe plugin sync path: C:/a"}
+{"kind":"sync-within","root":"/r/../s","path":"C:/a","error":"unsafe plugin sync path: C:/a"}
+{"kind":"sync-normalize","path":"c:a","error":"unsafe plugin sync path: c:a"}
+{"kind":"sync-within","root":"/r/plugin","path":"c:a","error":"unsafe plugin sync path: c:a"}
+{"kind":"sync-within","root":"/r/plugin/","path":"c:a","error":"unsafe plugin sync path: c:a"}
+{"kind":"sync-within","root":"/","path":"c:a","error":"unsafe plugin sync path: c:a"}
+{"kind":"sync-within","root":"rel/root","path":"c:a","error":"unsafe plugin sync path: c:a"}
+{"kind":"sync-within","root":"","path":"c:a","error":"unsafe plugin sync path: c:a"}
+{"kind":"sync-within","root":"/r/../s","path":"c:a","error":"unsafe plugin sync path: c:a"}
+{"kind":"sync-normalize","path":"C:","error":"unsafe plugin sync path: C:"}
+{"kind":"sync-within","root":"/r/plugin","path":"C:","error":"unsafe plugin sync path: C:"}
+{"kind":"sync-within","root":"/r/plugin/","path":"C:","error":"unsafe plugin sync path: C:"}
+{"kind":"sync-within","root":"/","path":"C:","error":"unsafe plugin sync path: C:"}
+{"kind":"sync-within","root":"rel/root","path":"C:","error":"unsafe plugin sync path: C:"}
+{"kind":"sync-within","root":"","path":"C:","error":"unsafe plugin sync path: C:"}
+{"kind":"sync-within","root":"/r/../s","path":"C:","error":"unsafe plugin sync path: C:"}
+{"kind":"sync-normalize","path":"1:/a","answer":"1:/a"}
+{"kind":"sync-within","root":"/r/plugin","path":"1:/a","answer":"/r/plugin/1:/a"}
+{"kind":"sync-within","root":"/r/plugin/","path":"1:/a","answer":"/r/plugin/1:/a"}
+{"kind":"sync-within","root":"/","path":"1:/a","answer":"/1:/a"}
+{"kind":"sync-within","root":"rel/root","path":"1:/a","answer":"/cwd/rel/root/1:/a"}
+{"kind":"sync-within","root":"","path":"1:/a","answer":"/cwd/1:/a"}
+{"kind":"sync-within","root":"/r/../s","path":"1:/a","answer":"/s/1:/a"}
+{"kind":"sync-normalize","path":"...","answer":"..."}
+{"kind":"sync-within","root":"/r/plugin","path":"...","answer":"/r/plugin/..."}
+{"kind":"sync-within","root":"/r/plugin/","path":"...","answer":"/r/plugin/..."}
+{"kind":"sync-within","root":"/","path":"...","answer":"/..."}
+{"kind":"sync-within","root":"rel/root","path":"...","answer":"/cwd/rel/root/..."}
+{"kind":"sync-within","root":"","path":"...","answer":"/cwd/..."}
+{"kind":"sync-within","root":"/r/../s","path":"...","answer":"/s/..."}
+{"kind":"sync-normalize","path":"..a","answer":"..a"}
+{"kind":"sync-within","root":"/r/plugin","path":"..a","answer":"/r/plugin/..a"}
+{"kind":"sync-within","root":"/r/plugin/","path":"..a","answer":"/r/plugin/..a"}
+{"kind":"sync-within","root":"/","path":"..a","answer":"/..a"}
+{"kind":"sync-within","root":"rel/root","path":"..a","answer":"/cwd/rel/root/..a"}
+{"kind":"sync-within","root":"","path":"..a","answer":"/cwd/..a"}
+{"kind":"sync-within","root":"/r/../s","path":"..a","answer":"/s/..a"}
+{"kind":"sync-normalize","path":"a/..b","answer":"a/..b"}
+{"kind":"sync-within","root":"/r/plugin","path":"a/..b","answer":"/r/plugin/a/..b"}
+{"kind":"sync-within","root":"/r/plugin/","path":"a/..b","answer":"/r/plugin/a/..b"}
+{"kind":"sync-within","root":"/","path":"a/..b","answer":"/a/..b"}
+{"kind":"sync-within","root":"rel/root","path":"a/..b","answer":"/cwd/rel/root/a/..b"}
+{"kind":"sync-within","root":"","path":"a/..b","answer":"/cwd/a/..b"}
+{"kind":"sync-within","root":"/r/../s","path":"a/..b","answer":"/s/a/..b"}
+{"kind":"sync-normalize","path":" ","answer":" "}
+{"kind":"sync-within","root":"/r/plugin","path":" ","answer":"/r/plugin/ "}
+{"kind":"sync-within","root":"/r/plugin/","path":" ","answer":"/r/plugin/ "}
+{"kind":"sync-within","root":"/","path":" ","answer":"/ "}
+{"kind":"sync-within","root":"rel/root","path":" ","answer":"/cwd/rel/root/ "}
+{"kind":"sync-within","root":"","path":" ","answer":"/cwd/ "}
+{"kind":"sync-within","root":"/r/../s","path":" ","answer":"/s/ "}
+{"kind":"sync-normalize","path":" a","answer":" a"}
+{"kind":"sync-within","root":"/r/plugin","path":" a","answer":"/r/plugin/ a"}
+{"kind":"sync-within","root":"/r/plugin/","path":" a","answer":"/r/plugin/ a"}
+{"kind":"sync-within","root":"/","path":" a","answer":"/ a"}
+{"kind":"sync-within","root":"rel/root","path":" a","answer":"/cwd/rel/root/ a"}
+{"kind":"sync-within","root":"","path":" a","answer":"/cwd/ a"}
+{"kind":"sync-within","root":"/r/../s","path":" a","answer":"/s/ a"}
+{"kind":"sync-normalize","path":"a ","answer":"a "}
+{"kind":"sync-within","root":"/r/plugin","path":"a ","answer":"/r/plugin/a "}
+{"kind":"sync-within","root":"/r/plugin/","path":"a ","answer":"/r/plugin/a "}
+{"kind":"sync-within","root":"/","path":"a ","answer":"/a "}
+{"kind":"sync-within","root":"rel/root","path":"a ","answer":"/cwd/rel/root/a "}
+{"kind":"sync-within","root":"","path":"a ","answer":"/cwd/a "}
+{"kind":"sync-within","root":"/r/../s","path":"a ","answer":"/s/a "}
+{"kind":"sync-normalize","path":"a\nb","answer":"a\nb"}
+{"kind":"sync-within","root":"/r/plugin","path":"a\nb","answer":"/r/plugin/a\nb"}
+{"kind":"sync-within","root":"/r/plugin/","path":"a\nb","answer":"/r/plugin/a\nb"}
+{"kind":"sync-within","root":"/","path":"a\nb","answer":"/a\nb"}
+{"kind":"sync-within","root":"rel/root","path":"a\nb","answer":"/cwd/rel/root/a\nb"}
+{"kind":"sync-within","root":"","path":"a\nb","answer":"/cwd/a\nb"}
+{"kind":"sync-within","root":"/r/../s","path":"a\nb","answer":"/s/a\nb"}
+{"kind":"sync-normalize","path":"\u00e9/\u4e2d","answer":"\u00e9/\u4e2d"}
+{"kind":"sync-within","root":"/r/plugin","path":"\u00e9/\u4e2d","answer":"/r/plugin/\u00e9/\u4e2d"}
+{"kind":"sync-within","root":"/r/plugin/","path":"\u00e9/\u4e2d","answer":"/r/plugin/\u00e9/\u4e2d"}
+{"kind":"sync-within","root":"/","path":"\u00e9/\u4e2d","answer":"/\u00e9/\u4e2d"}
+{"kind":"sync-within","root":"rel/root","path":"\u00e9/\u4e2d","answer":"/cwd/rel/root/\u00e9/\u4e2d"}
+{"kind":"sync-within","root":"","path":"\u00e9/\u4e2d","answer":"/cwd/\u00e9/\u4e2d"}
+{"kind":"sync-within","root":"/r/../s","path":"\u00e9/\u4e2d","answer":"/s/\u00e9/\u4e2d"}
+{"kind":"sync-normalize","path":"a:b","error":"unsafe plugin sync path: a:b"}
+{"kind":"sync-within","root":"/r/plugin","path":"a:b","error":"unsafe plugin sync path: a:b"}
+{"kind":"sync-within","root":"/r/plugin/","path":"a:b","error":"unsafe plugin sync path: a:b"}
+{"kind":"sync-within","root":"/","path":"a:b","error":"unsafe plugin sync path: a:b"}
+{"kind":"sync-within","root":"rel/root","path":"a:b","error":"unsafe plugin sync path: a:b"}
+{"kind":"sync-within","root":"","path":"a:b","error":"unsafe plugin sync path: a:b"}
+{"kind":"sync-within","root":"/r/../s","path":"a:b","error":"unsafe plugin sync path: a:b"}
+{"kind":"sync-normalize","path":"~/a","answer":"~/a"}
+{"kind":"sync-within","root":"/r/plugin","path":"~/a","answer":"/r/plugin/~/a"}
+{"kind":"sync-within","root":"/r/plugin/","path":"~/a","answer":"/r/plugin/~/a"}
+{"kind":"sync-within","root":"/","path":"~/a","answer":"/~/a"}
+{"kind":"sync-within","root":"rel/root","path":"~/a","answer":"/cwd/rel/root/~/a"}
+{"kind":"sync-within","root":"","path":"~/a","answer":"/cwd/~/a"}
+{"kind":"sync-within","root":"/r/../s","path":"~/a","answer":"/s/~/a"}
+{"kind":"sync-normalize","path":"\ta","answer":"\ta"}
+{"kind":"sync-within","root":"/r/plugin","path":"\ta","answer":"/r/plugin/\ta"}
+{"kind":"sync-within","root":"/r/plugin/","path":"\ta","answer":"/r/plugin/\ta"}
+{"kind":"sync-within","root":"/","path":"\ta","answer":"/\ta"}
+{"kind":"sync-within","root":"rel/root","path":"\ta","answer":"/cwd/rel/root/\ta"}
+{"kind":"sync-within","root":"","path":"\ta","answer":"/cwd/\ta"}
+{"kind":"sync-within","root":"/r/../s","path":"\ta","answer":"/s/\ta"}
+{"kind":"sync-normalize","path":"a/b/c.txt","answer":"a/b/c.txt"}
+{"kind":"sync-within","root":"/r/plugin","path":"a/b/c.txt","answer":"/r/plugin/a/b/c.txt"}
+{"kind":"sync-within","root":"/r/plugin/","path":"a/b/c.txt","answer":"/r/plugin/a/b/c.txt"}
+{"kind":"sync-within","root":"/","path":"a/b/c.txt","answer":"/a/b/c.txt"}
+{"kind":"sync-within","root":"rel/root","path":"a/b/c.txt","answer":"/cwd/rel/root/a/b/c.txt"}
+{"kind":"sync-within","root":"","path":"a/b/c.txt","answer":"/cwd/a/b/c.txt"}
+{"kind":"sync-within","root":"/r/../s","path":"a/b/c.txt","answer":"/s/a/b/c.txt"}
+{"kind":"sync-normalize","path":"/a","label":"own label","error":"own label: /a"}
+{"kind":"sync-normalize","path":"/a","label":"","error":": /a"}
+{"kind":"sync-within","root":"/r","path":"..","label":"own label","error":"own label: .."}
+{"kind":"installed","raw":null,"answer":[]}
+{"kind":"installed","raw":"","answer":[]}
+{"kind":"installed","raw":"{","answer":[]}
+{"kind":"installed","raw":"[]","answer":[]}
+{"kind":"installed","raw":"null","answer":[]}
+{"kind":"installed","raw":"1","answer":[]}
+{"kind":"installed","raw":"{}","answer":[]}
+{"kind":"installed","raw":"{\"plugins\":{}}","answer":[]}
+{"kind":"installed","raw":"{\"plugins\":null}","answer":[]}
+{"kind":"installed","raw":"{\"plugins\":[]}","answer":[]}
+{"kind":"installed","raw":"\ufeff{\"plugins\":[{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\"/i/p\"}]}","answer":[]}
+{"kind":"installed","raw":" {\"plugins\":[{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\"/i/p\"}]}\n","answer":[{"defaultEnabled":false,"marketplace":"m","rootPath":"/i/p"}]}
+{"kind":"installed","raw":"{\"plugins\":[{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\"/i/p\"}]}","answer":[{"defaultEnabled":false,"marketplace":"m","rootPath":"/i/p"}]}
+{"kind":"installed","raw":"{\"plugins\":[{\"id\":\" p \",\"marketplace\":\"m\",\"installPath\":\"/i/p\"},{\"id\":\"p\",\"marketplace\":\"\\tm\\n\",\"installPath\":\"/i/p\"},{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\" /i/q \"}]}","answer":[{"defaultEnabled":false,"marketplace":"m","rootPath":"/i/p"},{"defaultEnabled":false,"marketplace":"m","rootPath":"/i/p"},{"defaultEnabled":false,"marketplace":"m","rootPath":"/i/q"}]}
+{"kind":"installed","raw":"{\"plugins\":[{\"id\":\"\",\"marketplace\":\"m\",\"installPath\":\"/i/p\"},{\"id\":\" \",\"marketplace\":\"m\",\"installPath\":\"/i/p\"},{\"id\":1,\"marketplace\":\"m\",\"installPath\":\"/i/p\"},{\"marketplace\":\"m\",\"installPath\":\"/i/p\"},{\"id\":null,\"marketplace\":\"m\",\"installPath\":\"/i/p\"},{\"id\":\"last\",\"marketplace\":\"m\",\"installPath\":\"/i/p\"}]}","answer":[{"defaultEnabled":false,"marketplace":"m","rootPath":"/i/p"}]}
+{"kind":"installed","raw":"{\"plugins\":[{\"id\":\"p\",\"marketplace\":\"\",\"installPath\":\"/i/p\"},{\"id\":\"p\",\"marketplace\":[\"m\"],\"installPath\":\"/i/p\"},{\"id\":\"p\",\"marketplace\":\"last\",\"installPath\":\"/i/p\"}]}","answer":[{"defaultEnabled":false,"marketplace":"last","rootPath":"/i/p"}]}
+{"kind":"installed","raw":"{\"plugins\":[{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\"\"},{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\"i/p\"},{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\"./i\"},{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\"~/i\"},{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\"C:\\\\i\"},{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\"/\"}]}","answer":[{"defaultEnabled":false,"marketplace":"m","rootPath":"/"}]}
+{"kind":"installed","raw":"{\"plugins\":[null,1,\"p\",[{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\"/i/p\"}],{},{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\"/i/p\",\"enabled\":true,\"version\":\"1\"}]}","answer":[{"defaultEnabled":false,"marketplace":"m","rootPath":"/i/p"}]}
+{"kind":"installed","raw":"{\"plugins\":[{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\"/i/p\"},{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\"/i/p\"}]}","answer":[{"defaultEnabled":false,"marketplace":"m","rootPath":"/i/p"},{"defaultEnabled":false,"marketplace":"m","rootPath":"/i/p"}]}
+{"kind":"installed","raw":"{\"plugins\":[],\"plugins\":[{\"id\":\"p\",\"marketplace\":\"m\",\"installPath\":\"/i/\\u00e9\"}]}","answer":[{"defaultEnabled":false,"marketplace":"m","rootPath":"/i/\u00e9"}]}
+{"kind":"agent-env","name":"proxy","answer":[]}
+{"kind":"agent-env","name":"proxy","value":"","answer":[]}
+{"kind":"agent-env","name":"proxy","value":"   ","answer":[]}
+{"kind":"agent-env","name":"proxy","value":"http://127.0.0.1:7890","answer":[["HTTP_PROXY","http://127.0.0.1:7890"],["HTTPS_PROXY","http://127.0.0.1:7890"],["ALL_PROXY","http://127.0.0.1:7890"],["ZCODE_HTTP_PROXY","http://127.0.0.1:7890"]]}
+{"kind":"agent-env","name":"proxy","value":"127.0.0.1:7890","answer":[["HTTP_PROXY","http://127.0.0.1:7890"],["HTTPS_PROXY","http://127.0.0.1:7890"],["ALL_PROXY","http://127.0.0.1:7890"],["ZCODE_HTTP_PROXY","http://127.0.0.1:7890"]]}
+{"kind":"agent-env","name":"proxy","value":"socks5://127.0.0.1:1080","answer":[["HTTP_PROXY","socks5://127.0.0.1:1080"],["HTTPS_PROXY","socks5://127.0.0.1:1080"],["ALL_PROXY","socks5://127.0.0.1:1080"],["ZCODE_HTTP_PROXY","socks5://127.0.0.1:1080"]]}
+{"kind":"agent-env","name":"proxy","value":" 127.0.0.1:1 ","answer":[["HTTP_PROXY","http://127.0.0.1:1"],["HTTPS_PROXY","http://127.0.0.1:1"],["ALL_PROXY","http://127.0.0.1:1"],["ZCODE_HTTP_PROXY","http://127.0.0.1:1"]]}
+{"kind":"agent-env","name":"proxy","value":"HTTPS://h:1","answer":[["HTTP_PROXY","HTTPS://h:1"],["HTTPS_PROXY","HTTPS://h:1"],["ALL_PROXY","HTTPS://h:1"],["ZCODE_HTTP_PROXY","HTTPS://h:1"]]}
+{"kind":"agent-env","name":"proxy","value":"h://","answer":[["HTTP_PROXY","h://"],["HTTPS_PROXY","h://"],["ALL_PROXY","h://"],["ZCODE_HTTP_PROXY","h://"]]}
+{"kind":"agent-env","name":"proxy","value":"h:/x","answer":[["HTTP_PROXY","http://h:/x"],["HTTPS_PROXY","http://h:/x"],["ALL_PROXY","http://h:/x"],["ZCODE_HTTP_PROXY","http://h:/x"]]}
+{"kind":"agent-env","name":"proxy","value":"1h://x","answer":[["HTTP_PROXY","http://1h://x"],["HTTPS_PROXY","http://1h://x"],["ALL_PROXY","http://1h://x"],["ZCODE_HTTP_PROXY","http://1h://x"]]}
+{"kind":"agent-env","name":"proxy","value":"a+b.c-d://x","answer":[["HTTP_PROXY","a+b.c-d://x"],["HTTPS_PROXY","a+b.c-d://x"],["ALL_PROXY","a+b.c-d://x"],["ZCODE_HTTP_PROXY","a+b.c-d://x"]]}
+{"kind":"agent-env","name":"proxy","value":"a_b://x","answer":[["HTTP_PROXY","http://a_b://x"],["HTTPS_PROXY","http://a_b://x"],["ALL_PROXY","http://a_b://x"],["ZCODE_HTTP_PROXY","http://a_b://x"]]}
+{"kind":"agent-env","name":"proxy","value":"://x","answer":[["HTTP_PROXY","http://://x"],["HTTPS_PROXY","http://://x"],["ALL_PROXY","http://://x"],["ZCODE_HTTP_PROXY","http://://x"]]}
+{"kind":"agent-env","name":"proxy","value":"user:invented@h:1","answer":[["HTTP_PROXY","http://user:invented@h:1"],["HTTPS_PROXY","http://user:invented@h:1"],["ALL_PROXY","http://user:invented@h:1"],["ZCODE_HTTP_PROXY","http://user:invented@h:1"]]}
+{"kind":"agent-env","name":"proxy","value":" localhost, 127.0.0.1 ,.example.com ","answer":[["HTTP_PROXY","http://localhost, 127.0.0.1 ,.example.com"],["HTTPS_PROXY","http://localhost, 127.0.0.1 ,.example.com"],["ALL_PROXY","http://localhost, 127.0.0.1 ,.example.com"],["ZCODE_HTTP_PROXY","http://localhost, 127.0.0.1 ,.example.com"]]}
+{"kind":"agent-env","name":"proxy","value":",","answer":[["HTTP_PROXY","http://,"],["HTTPS_PROXY","http://,"],["ALL_PROXY","http://,"],["ZCODE_HTTP_PROXY","http://,"]]}
+{"kind":"agent-env","name":"proxy","value":" , ,","answer":[["HTTP_PROXY","http://, ,"],["HTTPS_PROXY","http://, ,"],["ALL_PROXY","http://, ,"],["ZCODE_HTTP_PROXY","http://, ,"]]}
+{"kind":"agent-env","name":"proxy","value":"a,,b","answer":[["HTTP_PROXY","http://a,,b"],["HTTPS_PROXY","http://a,,b"],["ALL_PROXY","http://a,,b"],["ZCODE_HTTP_PROXY","http://a,,b"]]}
+{"kind":"agent-env","name":"proxy","value":"*","answer":[["HTTP_PROXY","http://*"],["HTTPS_PROXY","http://*"],["ALL_PROXY","http://*"],["ZCODE_HTTP_PROXY","http://*"]]}
+{"kind":"agent-env","name":"proxy","value":"\ufeffa\u00a0,b","answer":[["HTTP_PROXY","http://a\u00a0,b"],["HTTPS_PROXY","http://a\u00a0,b"],["ALL_PROXY","http://a\u00a0,b"],["ZCODE_HTTP_PROXY","http://a\u00a0,b"]]}
+{"kind":"agent-env","name":"proxy","value":"/c/root-ca.pem","answer":[["HTTP_PROXY","http:///c/root-ca.pem"],["HTTPS_PROXY","http:///c/root-ca.pem"],["ALL_PROXY","http:///c/root-ca.pem"],["ZCODE_HTTP_PROXY","http:///c/root-ca.pem"]]}
+{"kind":"agent-env","name":"proxy","value":" /c/root-ca.pem ","answer":[["HTTP_PROXY","http:///c/root-ca.pem"],["HTTPS_PROXY","http:///c/root-ca.pem"],["ALL_PROXY","http:///c/root-ca.pem"],["ZCODE_HTTP_PROXY","http:///c/root-ca.pem"]]}
+{"kind":"agent-env","name":"proxy","value":"https://origin.example","answer":[["HTTP_PROXY","https://origin.example"],["HTTPS_PROXY","https://origin.example"],["ALL_PROXY","https://origin.example"],["ZCODE_HTTP_PROXY","https://origin.example"]]}
+{"kind":"agent-env","name":"proxy","value":" remote:ssh:host:/repo ","answer":[["HTTP_PROXY","http://remote:ssh:host:/repo"],["HTTPS_PROXY","http://remote:ssh:host:/repo"],["ALL_PROXY","http://remote:ssh:host:/repo"],["ZCODE_HTTP_PROXY","http://remote:ssh:host:/repo"]]}
+{"kind":"agent-env","name":"caCert","answer":[]}
+{"kind":"agent-env","name":"caCert","value":"","answer":[]}
+{"kind":"agent-env","name":"caCert","value":"   ","answer":[]}
+{"kind":"agent-env","name":"caCert","value":"http://127.0.0.1:7890","answer":[["NODE_EXTRA_CA_CERTS","http://127.0.0.1:7890"],["ZCODE_AGENT_CA_CERT","http://127.0.0.1:7890"]]}
+{"kind":"agent-env","name":"caCert","value":"127.0.0.1:7890","answer":[["NODE_EXTRA_CA_CERTS","127.0.0.1:7890"],["ZCODE_AGENT_CA_CERT","127.0.0.1:7890"]]}
+{"kind":"agent-env","name":"caCert","value":"socks5://127.0.0.1:1080","answer":[["NODE_EXTRA_CA_CERTS","socks5://127.0.0.1:1080"],["ZCODE_AGENT_CA_CERT","socks5://127.0.0.1:1080"]]}
+{"kind":"agent-env","name":"caCert","value":" 127.0.0.1:1 ","answer":[["NODE_EXTRA_CA_CERTS","127.0.0.1:1"],["ZCODE_AGENT_CA_CERT","127.0.0.1:1"]]}
+{"kind":"agent-env","name":"caCert","value":"HTTPS://h:1","answer":[["NODE_EXTRA_CA_CERTS","HTTPS://h:1"],["ZCODE_AGENT_CA_CERT","HTTPS://h:1"]]}
+{"kind":"agent-env","name":"caCert","value":"h://","answer":[["NODE_EXTRA_CA_CERTS","h://"],["ZCODE_AGENT_CA_CERT","h://"]]}
+{"kind":"agent-env","name":"caCert","value":"h:/x","answer":[["NODE_EXTRA_CA_CERTS","h:/x"],["ZCODE_AGENT_CA_CERT","h:/x"]]}
+{"kind":"agent-env","name":"caCert","value":"1h://x","answer":[["NODE_EXTRA_CA_CERTS","1h://x"],["ZCODE_AGENT_CA_CERT","1h://x"]]}
+{"kind":"agent-env","name":"caCert","value":"a+b.c-d://x","answer":[["NODE_EXTRA_CA_CERTS","a+b.c-d://x"],["ZCODE_AGENT_CA_CERT","a+b.c-d://x"]]}
+{"kind":"agent-env","name":"caCert","value":"a_b://x","answer":[["NODE_EXTRA_CA_CERTS","a_b://x"],["ZCODE_AGENT_CA_CERT","a_b://x"]]}
+{"kind":"agent-env","name":"caCert","value":"://x","answer":[["NODE_EXTRA_CA_CERTS","://x"],["ZCODE_AGENT_CA_CERT","://x"]]}
+{"kind":"agent-env","name":"caCert","value":"user:invented@h:1","answer":[["NODE_EXTRA_CA_CERTS","user:invented@h:1"],["ZCODE_AGENT_CA_CERT","user:invented@h:1"]]}
+{"kind":"agent-env","name":"caCert","value":" localhost, 127.0.0.1 ,.example.com ","answer":[["NODE_EXTRA_CA_CERTS","localhost, 127.0.0.1 ,.example.com"],["ZCODE_AGENT_CA_CERT","localhost, 127.0.0.1 ,.example.com"]]}
+{"kind":"agent-env","name":"caCert","value":",","answer":[["NODE_EXTRA_CA_CERTS",","],["ZCODE_AGENT_CA_CERT",","]]}
+{"kind":"agent-env","name":"caCert","value":" , ,","answer":[["NODE_EXTRA_CA_CERTS",", ,"],["ZCODE_AGENT_CA_CERT",", ,"]]}
+{"kind":"agent-env","name":"caCert","value":"a,,b","answer":[["NODE_EXTRA_CA_CERTS","a,,b"],["ZCODE_AGENT_CA_CERT","a,,b"]]}
+{"kind":"agent-env","name":"caCert","value":"*","answer":[["NODE_EXTRA_CA_CERTS","*"],["ZCODE_AGENT_CA_CERT","*"]]}
+{"kind":"agent-env","name":"caCert","value":"\ufeffa\u00a0,b","answer":[["NODE_EXTRA_CA_CERTS","a\u00a0,b"],["ZCODE_AGENT_CA_CERT","a\u00a0,b"]]}
+{"kind":"agent-env","name":"caCert","value":"/c/root-ca.pem","answer":[["NODE_EXTRA_CA_CERTS","/c/root-ca.pem"],["ZCODE_AGENT_CA_CERT","/c/root-ca.pem"]]}
+{"kind":"agent-env","name":"caCert","value":" /c/root-ca.pem ","answer":[["NODE_EXTRA_CA_CERTS","/c/root-ca.pem"],["ZCODE_AGENT_CA_CERT","/c/root-ca.pem"]]}
+{"kind":"agent-env","name":"caCert","value":"https://origin.example","answer":[["NODE_EXTRA_CA_CERTS","https://origin.example"],["ZCODE_AGENT_CA_CERT","https://origin.example"]]}
+{"kind":"agent-env","name":"caCert","value":" remote:ssh:host:/repo ","answer":[["NODE_EXTRA_CA_CERTS","remote:ssh:host:/repo"],["ZCODE_AGENT_CA_CERT","remote:ssh:host:/repo"]]}
+{"kind":"agent-env","name":"noProxy","answer":[]}
+{"kind":"agent-env","name":"noProxy","value":"","answer":[]}
+{"kind":"agent-env","name":"noProxy","value":"   ","answer":[]}
+{"kind":"agent-env","name":"noProxy","value":"http://127.0.0.1:7890","answer":[["NO_PROXY","http://127.0.0.1:7890"],["no_proxy","http://127.0.0.1:7890"],["ZCODE_NO_PROXY","http://127.0.0.1:7890"]]}
+{"kind":"agent-env","name":"noProxy","value":"127.0.0.1:7890","answer":[["NO_PROXY","127.0.0.1:7890"],["no_proxy","127.0.0.1:7890"],["ZCODE_NO_PROXY","127.0.0.1:7890"]]}
+{"kind":"agent-env","name":"noProxy","value":"socks5://127.0.0.1:1080","answer":[["NO_PROXY","socks5://127.0.0.1:1080"],["no_proxy","socks5://127.0.0.1:1080"],["ZCODE_NO_PROXY","socks5://127.0.0.1:1080"]]}
+{"kind":"agent-env","name":"noProxy","value":" 127.0.0.1:1 ","answer":[["NO_PROXY","127.0.0.1:1"],["no_proxy","127.0.0.1:1"],["ZCODE_NO_PROXY","127.0.0.1:1"]]}
+{"kind":"agent-env","name":"noProxy","value":"HTTPS://h:1","answer":[["NO_PROXY","HTTPS://h:1"],["no_proxy","HTTPS://h:1"],["ZCODE_NO_PROXY","HTTPS://h:1"]]}
+{"kind":"agent-env","name":"noProxy","value":"h://","answer":[["NO_PROXY","h://"],["no_proxy","h://"],["ZCODE_NO_PROXY","h://"]]}
+{"kind":"agent-env","name":"noProxy","value":"h:/x","answer":[["NO_PROXY","h:/x"],["no_proxy","h:/x"],["ZCODE_NO_PROXY","h:/x"]]}
+{"kind":"agent-env","name":"noProxy","value":"1h://x","answer":[["NO_PROXY","1h://x"],["no_proxy","1h://x"],["ZCODE_NO_PROXY","1h://x"]]}
+{"kind":"agent-env","name":"noProxy","value":"a+b.c-d://x","answer":[["NO_PROXY","a+b.c-d://x"],["no_proxy","a+b.c-d://x"],["ZCODE_NO_PROXY","a+b.c-d://x"]]}
+{"kind":"agent-env","name":"noProxy","value":"a_b://x","answer":[["NO_PROXY","a_b://x"],["no_proxy","a_b://x"],["ZCODE_NO_PROXY","a_b://x"]]}
+{"kind":"agent-env","name":"noProxy","value":"://x","answer":[["NO_PROXY","://x"],["no_proxy","://x"],["ZCODE_NO_PROXY","://x"]]}
+{"kind":"agent-env","name":"noProxy","value":"user:invented@h:1","answer":[["NO_PROXY","user:invented@h:1"],["no_proxy","user:invented@h:1"],["ZCODE_NO_PROXY","user:invented@h:1"]]}
+{"kind":"agent-env","name":"noProxy","value":" localhost, 127.0.0.1 ,.example.com ","answer":[["NO_PROXY","localhost,127.0.0.1,.example.com"],["no_proxy","localhost,127.0.0.1,.example.com"],["ZCODE_NO_PROXY","localhost,127.0.0.1,.example.com"]]}
+{"kind":"agent-env","name":"noProxy","value":",","answer":[]}
+{"kind":"agent-env","name":"noProxy","value":" , ,","answer":[]}
+{"kind":"agent-env","name":"noProxy","value":"a,,b","answer":[["NO_PROXY","a,b"],["no_proxy","a,b"],["ZCODE_NO_PROXY","a,b"]]}
+{"kind":"agent-env","name":"noProxy","value":"*","answer":[["NO_PROXY","*"],["no_proxy","*"],["ZCODE_NO_PROXY","*"]]}
+{"kind":"agent-env","name":"noProxy","value":"\ufeffa\u00a0,b","answer":[["NO_PROXY","a,b"],["no_proxy","a,b"],["ZCODE_NO_PROXY","a,b"]]}
+{"kind":"agent-env","name":"noProxy","value":"/c/root-ca.pem","answer":[["NO_PROXY","/c/root-ca.pem"],["no_proxy","/c/root-ca.pem"],["ZCODE_NO_PROXY","/c/root-ca.pem"]]}
+{"kind":"agent-env","name":"noProxy","value":" /c/root-ca.pem ","answer":[["NO_PROXY","/c/root-ca.pem"],["no_proxy","/c/root-ca.pem"],["ZCODE_NO_PROXY","/c/root-ca.pem"]]}
+{"kind":"agent-env","name":"noProxy","value":"https://origin.example","answer":[["NO_PROXY","https://origin.example"],["no_proxy","https://origin.example"],["ZCODE_NO_PROXY","https://origin.example"]]}
+{"kind":"agent-env","name":"noProxy","value":" remote:ssh:host:/repo ","answer":[["NO_PROXY","remote:ssh:host:/repo"],["no_proxy","remote:ssh:host:/repo"],["ZCODE_NO_PROXY","remote:ssh:host:/repo"]]}
+{"kind":"agent-env","name":"endpointOrigin","answer":[]}
+{"kind":"agent-env","name":"endpointOrigin","value":"","answer":[]}
+{"kind":"agent-env","name":"endpointOrigin","value":"   ","answer":[]}
+{"kind":"agent-env","name":"endpointOrigin","value":"http://127.0.0.1:7890","answer":[["ZCODE_BASE_URL","http://127.0.0.1:7890"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"127.0.0.1:7890","answer":[["ZCODE_BASE_URL","127.0.0.1:7890"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"socks5://127.0.0.1:1080","answer":[["ZCODE_BASE_URL","socks5://127.0.0.1:1080"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":" 127.0.0.1:1 ","answer":[["ZCODE_BASE_URL","127.0.0.1:1"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"HTTPS://h:1","answer":[["ZCODE_BASE_URL","HTTPS://h:1"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"h://","answer":[["ZCODE_BASE_URL","h://"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"h:/x","answer":[["ZCODE_BASE_URL","h:/x"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"1h://x","answer":[["ZCODE_BASE_URL","1h://x"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"a+b.c-d://x","answer":[["ZCODE_BASE_URL","a+b.c-d://x"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"a_b://x","answer":[["ZCODE_BASE_URL","a_b://x"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"://x","answer":[["ZCODE_BASE_URL","://x"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"user:invented@h:1","answer":[["ZCODE_BASE_URL","user:invented@h:1"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":" localhost, 127.0.0.1 ,.example.com ","answer":[["ZCODE_BASE_URL","localhost, 127.0.0.1 ,.example.com"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":",","answer":[["ZCODE_BASE_URL",","]]}
+{"kind":"agent-env","name":"endpointOrigin","value":" , ,","answer":[["ZCODE_BASE_URL",", ,"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"a,,b","answer":[["ZCODE_BASE_URL","a,,b"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"*","answer":[["ZCODE_BASE_URL","*"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"\ufeffa\u00a0,b","answer":[["ZCODE_BASE_URL","a\u00a0,b"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"/c/root-ca.pem","answer":[["ZCODE_BASE_URL","/c/root-ca.pem"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":" /c/root-ca.pem ","answer":[["ZCODE_BASE_URL","/c/root-ca.pem"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":"https://origin.example","answer":[["ZCODE_BASE_URL","https://origin.example"]]}
+{"kind":"agent-env","name":"endpointOrigin","value":" remote:ssh:host:/repo ","answer":[["ZCODE_BASE_URL","remote:ssh:host:/repo"]]}
+{"kind":"agent-env","name":"workspaceIdentity","answer":[]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"","answer":[]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"   ","answer":[]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"http://127.0.0.1:7890","answer":[["ZCODE_WORKSPACE_IDENTITY","http://127.0.0.1:7890"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"127.0.0.1:7890","answer":[["ZCODE_WORKSPACE_IDENTITY","127.0.0.1:7890"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"socks5://127.0.0.1:1080","answer":[["ZCODE_WORKSPACE_IDENTITY","socks5://127.0.0.1:1080"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":" 127.0.0.1:1 ","answer":[["ZCODE_WORKSPACE_IDENTITY","127.0.0.1:1"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"HTTPS://h:1","answer":[["ZCODE_WORKSPACE_IDENTITY","HTTPS://h:1"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"h://","answer":[["ZCODE_WORKSPACE_IDENTITY","h://"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"h:/x","answer":[["ZCODE_WORKSPACE_IDENTITY","h:/x"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"1h://x","answer":[["ZCODE_WORKSPACE_IDENTITY","1h://x"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"a+b.c-d://x","answer":[["ZCODE_WORKSPACE_IDENTITY","a+b.c-d://x"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"a_b://x","answer":[["ZCODE_WORKSPACE_IDENTITY","a_b://x"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"://x","answer":[["ZCODE_WORKSPACE_IDENTITY","://x"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"user:invented@h:1","answer":[["ZCODE_WORKSPACE_IDENTITY","user:invented@h:1"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":" localhost, 127.0.0.1 ,.example.com ","answer":[["ZCODE_WORKSPACE_IDENTITY","localhost, 127.0.0.1 ,.example.com"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":",","answer":[["ZCODE_WORKSPACE_IDENTITY",","]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":" , ,","answer":[["ZCODE_WORKSPACE_IDENTITY",", ,"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"a,,b","answer":[["ZCODE_WORKSPACE_IDENTITY","a,,b"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"*","answer":[["ZCODE_WORKSPACE_IDENTITY","*"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"\ufeffa\u00a0,b","answer":[["ZCODE_WORKSPACE_IDENTITY","a\u00a0,b"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"/c/root-ca.pem","answer":[["ZCODE_WORKSPACE_IDENTITY","/c/root-ca.pem"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":" /c/root-ca.pem ","answer":[["ZCODE_WORKSPACE_IDENTITY","/c/root-ca.pem"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":"https://origin.example","answer":[["ZCODE_WORKSPACE_IDENTITY","https://origin.example"]]}
+{"kind":"agent-env","name":"workspaceIdentity","value":" remote:ssh:host:/repo ","answer":[["ZCODE_WORKSPACE_IDENTITY","remote:ssh:host:/repo"]]}
+{"kind":"agent-runtime-env","input":{},"answer":[]}
+{"kind":"agent-runtime-env","input":{"httpProxy":"http://127.0.0.1:7890","noProxy":"localhost,127.0.0.1","caCertPath":"/c/root-ca.pem"},"answer":[["HTTP_PROXY","http://127.0.0.1:7890"],["HTTPS_PROXY","http://127.0.0.1:7890"],["ALL_PROXY","http://127.0.0.1:7890"],["ZCODE_HTTP_PROXY","http://127.0.0.1:7890"],["NO_PROXY","localhost,127.0.0.1"],["no_proxy","localhost,127.0.0.1"],["ZCODE_NO_PROXY","localhost,127.0.0.1"],["NODE_EXTRA_CA_CERTS","/c/root-ca.pem"],["ZCODE_AGENT_CA_CERT","/c/root-ca.pem"]]}
+{"kind":"agent-runtime-env","input":{"httpProxy":"http://127.0.0.1:7890"},"answer":[["HTTP_PROXY","http://127.0.0.1:7890"],["HTTPS_PROXY","http://127.0.0.1:7890"],["ALL_PROXY","http://127.0.0.1:7890"],["ZCODE_HTTP_PROXY","http://127.0.0.1:7890"]]}
+{"kind":"agent-runtime-env","input":{"caCertPath":" /c/root-ca.pem "},"answer":[["NODE_EXTRA_CA_CERTS","/c/root-ca.pem"],["ZCODE_AGENT_CA_CERT","/c/root-ca.pem"]]}
+{"kind":"agent-runtime-env","input":{"noProxy":"a, b"},"answer":[["NO_PROXY","a,b"],["no_proxy","a,b"],["ZCODE_NO_PROXY","a,b"]]}
+{"kind":"agent-runtime-env","input":{"httpProxy":" ","noProxy":",","caCertPath":""},"answer":[]}
+{"kind":"client-platform","env":{},"platform":"linux","arch":"x64","target":"linux","releaseArch":"x86_64","client":"linux-x86_64"}
+{"kind":"client-platform","env":{},"platform":"darwin","arch":"arm64","target":"darwin","releaseArch":"aarch64","client":"darwin-aarch64"}
+{"kind":"client-platform","env":{},"platform":"win32","arch":"ia32","target":"windows","releaseArch":"ia32","client":"windows-ia32"}
+{"kind":"client-platform","env":{},"platform":"freebsd","arch":"riscv64","target":"freebsd","releaseArch":"riscv64","client":"freebsd-riscv64"}
+{"kind":"client-platform","env":{},"platform":"","arch":"","target":"","releaseArch":"","client":"-"}
+{"kind":"client-platform","env":{},"platform":"constructor","arch":"toString","target":"function Object() { [native code] }","releaseArch":"function toString() { [native code] }","client":"function Object() { [native code] }-function toString() { [native code] }"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":" own "},"platform":"linux","arch":"x64","target":"own","releaseArch":"x86_64","client":"own-x86_64"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":" own "},"platform":"darwin","arch":"arm64","target":"own","releaseArch":"aarch64","client":"own-aarch64"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":" own "},"platform":"win32","arch":"ia32","target":"own","releaseArch":"ia32","client":"own-ia32"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":" own "},"platform":"freebsd","arch":"riscv64","target":"own","releaseArch":"riscv64","client":"own-riscv64"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":" own "},"platform":"","arch":"","target":"own","releaseArch":"","client":"own-"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":" own "},"platform":"constructor","arch":"toString","target":"own","releaseArch":"function toString() { [native code] }","client":"own-function toString() { [native code] }"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_ARCH":"own"},"platform":"linux","arch":"x64","target":"linux","releaseArch":"own","client":"linux-own"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_ARCH":"own"},"platform":"darwin","arch":"arm64","target":"darwin","releaseArch":"own","client":"darwin-own"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_ARCH":"own"},"platform":"win32","arch":"ia32","target":"windows","releaseArch":"own","client":"windows-own"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_ARCH":"own"},"platform":"freebsd","arch":"riscv64","target":"freebsd","releaseArch":"own","client":"freebsd-own"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_ARCH":"own"},"platform":"","arch":"","target":"","releaseArch":"own","client":"-own"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_ARCH":"own"},"platform":"constructor","arch":"toString","target":"function Object() { [native code] }","releaseArch":"own","client":"function Object() { [native code] }-own"}
+{"kind":"client-platform","env":{"ZCODE_TEST_CLIENT_CONFIG_PLATFORM":"own-own"},"platform":"linux","arch":"x64","target":"linux","releaseArch":"x86_64","client":"own-own"}
+{"kind":"client-platform","env":{"ZCODE_TEST_CLIENT_CONFIG_PLATFORM":"own-own"},"platform":"darwin","arch":"arm64","target":"darwin","releaseArch":"aarch64","client":"own-own"}
+{"kind":"client-platform","env":{"ZCODE_TEST_CLIENT_CONFIG_PLATFORM":"own-own"},"platform":"win32","arch":"ia32","target":"windows","releaseArch":"ia32","client":"own-own"}
+{"kind":"client-platform","env":{"ZCODE_TEST_CLIENT_CONFIG_PLATFORM":"own-own"},"platform":"freebsd","arch":"riscv64","target":"freebsd","releaseArch":"riscv64","client":"own-own"}
+{"kind":"client-platform","env":{"ZCODE_TEST_CLIENT_CONFIG_PLATFORM":"own-own"},"platform":"","arch":"","target":"","releaseArch":"","client":"own-own"}
+{"kind":"client-platform","env":{"ZCODE_TEST_CLIENT_CONFIG_PLATFORM":"own-own"},"platform":"constructor","arch":"toString","target":"function Object() { [native code] }","releaseArch":"function toString() { [native code] }","client":"own-own"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":"","ZCODE_TEST_RELEASE_ARCH":"  ","ZCODE_TEST_CLIENT_CONFIG_PLATFORM":"\t"},"platform":"linux","arch":"x64","target":"linux","releaseArch":"x86_64","client":"linux-x86_64"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":"","ZCODE_TEST_RELEASE_ARCH":"  ","ZCODE_TEST_CLIENT_CONFIG_PLATFORM":"\t"},"platform":"darwin","arch":"arm64","target":"darwin","releaseArch":"aarch64","client":"darwin-aarch64"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":"","ZCODE_TEST_RELEASE_ARCH":"  ","ZCODE_TEST_CLIENT_CONFIG_PLATFORM":"\t"},"platform":"win32","arch":"ia32","target":"windows","releaseArch":"ia32","client":"windows-ia32"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":"","ZCODE_TEST_RELEASE_ARCH":"  ","ZCODE_TEST_CLIENT_CONFIG_PLATFORM":"\t"},"platform":"freebsd","arch":"riscv64","target":"freebsd","releaseArch":"riscv64","client":"freebsd-riscv64"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":"","ZCODE_TEST_RELEASE_ARCH":"  ","ZCODE_TEST_CLIENT_CONFIG_PLATFORM":"\t"},"platform":"","arch":"","target":"","releaseArch":"","client":"-"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":"","ZCODE_TEST_RELEASE_ARCH":"  ","ZCODE_TEST_CLIENT_CONFIG_PLATFORM":"\t"},"platform":"constructor","arch":"toString","target":"function Object() { [native code] }","releaseArch":"function toString() { [native code] }","client":"function Object() { [native code] }-function toString() { [native code] }"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":"t","ZCODE_TEST_RELEASE_ARCH":"a"},"platform":"linux","arch":"x64","target":"t","releaseArch":"a","client":"t-a"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":"t","ZCODE_TEST_RELEASE_ARCH":"a"},"platform":"darwin","arch":"arm64","target":"t","releaseArch":"a","client":"t-a"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":"t","ZCODE_TEST_RELEASE_ARCH":"a"},"platform":"win32","arch":"ia32","target":"t","releaseArch":"a","client":"t-a"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":"t","ZCODE_TEST_RELEASE_ARCH":"a"},"platform":"freebsd","arch":"riscv64","target":"t","releaseArch":"a","client":"t-a"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":"t","ZCODE_TEST_RELEASE_ARCH":"a"},"platform":"","arch":"","target":"t","releaseArch":"a","client":"t-a"}
+{"kind":"client-platform","env":{"ZCODE_TEST_RELEASE_TARGET":"t","ZCODE_TEST_RELEASE_ARCH":"a"},"platform":"constructor","arch":"toString","target":"t","releaseArch":"a","client":"t-a"}
+{"kind":"task-changes","perTurn":[],"whole":null}
+{"kind":"task-changes","changes":[],"perTurn":[],"whole":null}
+{"kind":"task-changes","changes":[{"turnIndex":0,"snapshots":[]}],"perTurn":[],"whole":null}
+{"kind":"task-changes","changes":[{"turnIndex":0,"snapshots":[]},{"turnIndex":1,"snapshots":[]}],"perTurn":[],"whole":null}
+{"kind":"task-changes","changes":[{"turnIndex":0,"snapshots":[{"path":"/repo/src/a.ts","beforeContent":"line1\nline2\n","afterContent":"line1\nline2\nline3\n","writeCount":1}]},{"turnIndex":1,"snapshots":[{"path":"/repo/src/a.ts","beforeContent":"line1\nline2\nline3\n","afterContent":"line0\nline1\nline2\nline3\n","writeCount":2},{"path":"/repo/src/b.ts","beforeContent":null,"afterContent":"new file\n","writeCount":1}]}],"perTurn":[[0,{"fileCount":1,"added":1,"removed":0,"files":[{"path":"/repo/src/a.ts","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0}]}],[1,{"fileCount":2,"added":2,"removed":0,"files":[{"path":"/repo/src/a.ts","added":1,"removed":0,"writeCount":2,"lastTurnIndex":1},{"path":"/repo/src/b.ts","added":1,"removed":0,"writeCount":1,"lastTurnIndex":1}]}]],"whole":{"fileCount":2,"added":3,"removed":0,"files":[{"path":"/repo/src/a.ts","added":2,"removed":0,"writeCount":3,"lastTurnIndex":1},{"path":"/repo/src/b.ts","added":1,"removed":0,"writeCount":1,"lastTurnIndex":1}]}}
+{"kind":"task-changes","changes":[{"turnIndex":0,"snapshots":[{"path":"/repo/src/a.ts","beforeContent":"same\n","afterContent":"changed\n","writeCount":1}]},{"turnIndex":1,"snapshots":[{"path":"/repo/src/a.ts","beforeContent":"changed\n","afterContent":"same\n","writeCount":1}]}],"perTurn":[[0,{"fileCount":1,"added":1,"removed":1,"files":[{"path":"/repo/src/a.ts","added":1,"removed":1,"writeCount":1,"lastTurnIndex":0}]}],[1,{"fileCount":1,"added":1,"removed":1,"files":[{"path":"/repo/src/a.ts","added":1,"removed":1,"writeCount":1,"lastTurnIndex":1}]}]],"whole":{"fileCount":1,"added":0,"removed":0,"files":[{"path":"/repo/src/a.ts","added":0,"removed":0,"writeCount":2,"lastTurnIndex":1}]}}
+{"kind":"task-changes","changes":[{"turnIndex":0,"snapshots":[{"path":"/repo/src/a.ts","beforeContent":"line1\n","afterContent":"line1\nline2\n","writeCount":1},{"path":"/repo/src/a.ts","beforeContent":"line1\nline2\n","afterContent":"line1\nline2\nline3\n","writeCount":1}]}],"perTurn":[[0,{"fileCount":1,"added":2,"removed":0,"files":[{"path":"/repo/src/a.ts","added":2,"removed":0,"writeCount":2,"lastTurnIndex":0}]}]],"whole":{"fileCount":1,"added":2,"removed":0,"files":[{"path":"/repo/src/a.ts","added":2,"removed":0,"writeCount":2,"lastTurnIndex":0}]}}
+{"kind":"task-changes","changes":[{"turnIndex":0,"snapshots":[{"path":"/repo/src/a.ts","beforeContent":"same\n","afterContent":"same\n","writeCount":1}]}],"perTurn":[[0,{"fileCount":1,"added":0,"removed":0,"files":[{"path":"/repo/src/a.ts","added":0,"removed":0,"writeCount":1,"lastTurnIndex":0}]}]],"whole":{"fileCount":1,"added":0,"removed":0,"files":[{"path":"/repo/src/a.ts","added":0,"removed":0,"writeCount":1,"lastTurnIndex":0}]}}
+{"kind":"task-changes","changes":[{"turnIndex":3,"snapshots":[{"path":"/repo/src/b.ts","beforeContent":"x\n","afterContent":"","writeCount":1}]},{"turnIndex":1,"snapshots":[]},{"turnIndex":2,"snapshots":[{"path":"/repo/src/a.ts","beforeContent":null,"afterContent":"","writeCount":1}]}],"perTurn":[[3,{"fileCount":1,"added":0,"removed":1,"files":[{"path":"/repo/src/b.ts","added":0,"removed":1,"writeCount":1,"lastTurnIndex":3}]}],[2,{"fileCount":1,"added":0,"removed":0,"files":[{"path":"/repo/src/a.ts","added":0,"removed":0,"writeCount":1,"lastTurnIndex":2}]}]],"whole":{"fileCount":2,"added":0,"removed":1,"files":[{"path":"/repo/src/a.ts","added":0,"removed":0,"writeCount":1,"lastTurnIndex":2},{"path":"/repo/src/b.ts","added":0,"removed":1,"writeCount":1,"lastTurnIndex":3}]}}
+{"kind":"task-changes","changes":[{"turnIndex":1,"snapshots":[{"path":"/repo/src/a.ts","beforeContent":null,"afterContent":"1\n","writeCount":1}]},{"turnIndex":0,"snapshots":[{"path":"/repo/src/a.ts","beforeContent":"1\n","afterContent":"1\n2\n","writeCount":1}]},{"turnIndex":1,"snapshots":[{"path":"/repo/src/b.ts","beforeContent":null,"afterContent":"1\n2\n3\n","writeCount":1}]}],"perTurn":[[1,{"fileCount":1,"added":3,"removed":0,"files":[{"path":"/repo/src/b.ts","added":3,"removed":0,"writeCount":1,"lastTurnIndex":1}]}],[0,{"fileCount":1,"added":1,"removed":0,"files":[{"path":"/repo/src/a.ts","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0}]}]],"whole":{"fileCount":2,"added":5,"removed":0,"files":[{"path":"/repo/src/a.ts","added":2,"removed":0,"writeCount":2,"lastTurnIndex":0},{"path":"/repo/src/b.ts","added":3,"removed":0,"writeCount":1,"lastTurnIndex":1}]}}
+{"kind":"task-changes","changes":[{"turnIndex":0,"snapshots":[{"path":"/b","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/B","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/a","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/A","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/a-b","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/a_b","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/ab","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/a/b","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/a.b","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/\u00e9","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/e","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/f","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/10","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/9","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":" ","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/a b","beforeContent":null,"afterContent":"1\n","writeCount":1},{"path":"/\u4e2d","beforeContent":null,"afterContent":"1\n","writeCount":1}]}],"perTurn":[[0,{"fileCount":18,"added":18,"removed":0,"files":[{"path":"","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":" ","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/10","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/9","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/a","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/A","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/a b","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/a_b","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/a-b","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/a.b","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/a/b","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/ab","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/b","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/B","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/e","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/\u00e9","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/f","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/\u4e2d","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0}]}]],"whole":{"fileCount":18,"added":18,"removed":0,"files":[{"path":"","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":" ","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/10","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/9","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/a","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/A","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/a b","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/a_b","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/a-b","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/a.b","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/a/b","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/ab","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/b","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/B","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/e","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/\u00e9","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/f","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0},{"path":"/\u4e2d","added":1,"removed":0,"writeCount":1,"lastTurnIndex":0}]}}

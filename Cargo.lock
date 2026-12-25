@@ -858,6 +858,8 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "zc-json",
+ "zc-libs",
  "zc-rt",
 ]
 
@@ -902,6 +904,7 @@ dependencies = [
  "libc",
  "miniz_oxide 0.8.9",
  "serde_json",
+ "zc-json",
  "zc-regex",
  "zc-rt",
 ]
@@ -989,6 +992,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "zc-rpc"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "zc-json",
+ "zc-regex",
+ "zc-rt",
+ "zc-schema",
+]
+
+[[package]]
 name = "zc-rt"
 version = "0.1.0"
 dependencies = [
@@ -1014,12 +1029,14 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "zc-cua",
  "zc-json",
  "zc-libs",
  "zc-net",
  "zc-provider",
  "zc-provider-node",
  "zc-regex",
+ "zc-rpc",
  "zc-rt",
  "zc-schema",
  "zc-shared",

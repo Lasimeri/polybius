@@ -2,10 +2,11 @@
 //! SQLite session store at startup and reading facts out of it.
 //!
 //! Differences from the TypeScript:
-//! - `asLocalSettingStore` asks the store itself (`SessionStorePort::local_setting_store`) where
-//!   the original looks for the two methods on the object.
-//! - `isClosableSessionStore` and `asInputHistoryStore` are the same kind of test and are NOT
-//!   PORTED yet: no part of the port that stands asks them.
+//! - `asLocalSettingStore` and `asInputHistoryStore` ask the store itself
+//!   (`SessionStorePort::local_setting_store` and `input_history_store`) where the original looks
+//!   for the two methods on the object. A store with one of the two cannot exist here.
+//! - `isClosableSessionStore` is the same kind of test and is NOT PORTED: the close of the session
+//!   facade takes a closure (`CreateSessionFacadeDeps::close_session_store`).
 //! - `readProjectPermissionMode`: a store of the port answers a mode, never a promise of one.
 //! - The home directory of `~/` is a parameter; the tests also hand in the clock.
 //!
@@ -21,6 +22,7 @@ use zc_adapters::storage::session_store::migration_runner::{
 };
 use zc_adapters::storage::session_store::session_store::SqliteSessionStoreOptions;
 use zc_adapters::storage::session_store::sqlite_session_store::SqliteSessionStore;
+use zc_contracts::interfaces::input_history_port::InputHistoryStorePort;
 use zc_contracts::interfaces::session_port::{CollaborationMode, PortError};
 use zc_contracts::interfaces::session_store_port::{
     LocalSettingStorePort, SESSION_ENTRY_MODEL_SELECTION, SessionStorePort,
@@ -32,6 +34,13 @@ use zc_rt::Clock;
 use zc_shared::highspeed::HIGHSPEED_PROVIDER_IDS;
 
 use crate::startup_logging::{StartupTimer, StartupTimerLogOptions};
+
+/// `asInputHistoryStore(store)`: the store itself when it keeps the input history, else none.
+pub fn as_input_history_store(
+    store: &Arc<dyn SessionStorePort>,
+) -> Option<Arc<dyn InputHistoryStorePort>> {
+    store.clone().input_history_store()
+}
 
 /// `asLocalSettingStore(store)`: the store itself when it keeps local settings, else none.
 pub fn as_local_setting_store(
@@ -385,6 +394,31 @@ pub(crate) mod tests {
                 assert_eq!(facts(own), facts(recorded), "{case}");
             }
         }
+    }
+
+    /// The row `sqlite` of lanes/t23/input_history_store_probe.ts: the store of the program is its
+    /// own store of the input history, the very same object.
+    #[test]
+    fn the_programs_store_keeps_the_input_history_as_the_original() {
+        let recorded = include_str!("../../../../lanes/t23/input_history_store_probe.out")
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).expect("a JSON row"))
+            .find(|row| row["case"] == "sqlite")
+            .expect("the row");
+        let (_, db_path, _) = prepare("input-history-store", &json!({}));
+        let store = open_startup_sqlite_session_store(&SqliteSessionStoreOptions {
+            db_path: Some(db_path),
+            ..SqliteSessionStoreOptions::default()
+        });
+        let store: Arc<dyn SessionStorePort> = Arc::new(store.expect("the store"));
+        let answer = match as_input_history_store(&store) {
+            None => "none",
+            Some(given) if std::ptr::addr_eq(Arc::as_ptr(&given), Arc::as_ptr(&store)) => {
+                "the store"
+            }
+            Some(_) => "another object",
+        };
+        assert_eq!(json!(answer), recorded["answer"]);
     }
 
     /// Expected values read from the source; the resume of a session end to end is recorded in

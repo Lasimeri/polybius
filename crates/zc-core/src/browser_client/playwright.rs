@@ -50,6 +50,8 @@ pub enum JsValue {
     /// The source text of a function.
     Function(String),
     Locator(Box<PlaywrightLocator>),
+    /// A `Uint8Array`: what a screenshot is.
+    Bytes(Vec<u8>),
 }
 
 impl From<bool> for JsValue {
@@ -105,6 +107,12 @@ impl Serialize for JsValue {
     }
 }
 
+/// `Array.from(bytes)`.
+fn numbers_of(bytes: &[u8]) -> Vec<JsValue> {
+    let numbers = bytes.iter().map(|byte| JsValue::Number(f64::from(*byte)));
+    numbers.collect()
+}
+
 impl JsValue {
     /// An object literal.
     pub fn object<const N: usize>(members: [(&str, JsValue); N]) -> JsValue {
@@ -139,6 +147,7 @@ impl JsValue {
         match self {
             JsValue::Object(members) => members.clone(),
             JsValue::Array(values) => indexed(values.clone()),
+            JsValue::Bytes(bytes) => indexed(numbers_of(bytes)),
             JsValue::String(text) => indexed(
                 zc_json::utf16::code_units(text)
                     .map(|unit| JsValue::String(String::from_utf16_lossy(&[unit])))
@@ -210,6 +219,7 @@ impl JsValue {
             JsValue::Object(_) | JsValue::Locator(_) => "[object Object]".to_string(),
             JsValue::RegExp { source, flags } => format!("/{source}/{flags}"),
             JsValue::Function(source) => source.clone(),
+            JsValue::Bytes(bytes) => JsValue::Array(numbers_of(bytes)).to_text(),
         }
     }
 
@@ -219,7 +229,9 @@ impl JsValue {
             JsValue::Null => 0.0,
             JsValue::Bool(value) => f64::from(u8::from(*value)),
             JsValue::Number(value) => *value,
-            JsValue::String(_) | JsValue::Array(_) => parse_js_number(&self.to_text()),
+            JsValue::String(_) | JsValue::Array(_) | JsValue::Bytes(_) => {
+                parse_js_number(&self.to_text())
+            }
             _ => f64::NAN,
         }
     }
@@ -251,6 +263,7 @@ impl JsValue {
                 Value::Object(js_ordered(json))
             }
             JsValue::RegExp { .. } | JsValue::Locator(_) => Value::Object(Map::new()),
+            JsValue::Bytes(_) => return JsValue::Object(self.own_members()).to_json(),
         })
     }
 
@@ -478,7 +491,8 @@ fn normalize_selections(input: &JsValue) -> Result<JsValue, BrowserClientError> 
             JsValue::Array(_)
             | JsValue::Object(_)
             | JsValue::RegExp { .. }
-            | JsValue::Locator(_) => {}
+            | JsValue::Locator(_)
+            | JsValue::Bytes(_) => {}
             _ => return fail("requires a string or { value?, label?, index? }"),
         }
         let text = |value: &JsValue| matches!(value, JsValue::Undefined | JsValue::String(_));
@@ -1844,6 +1858,58 @@ mod tests {
         assert!(api.shows("locator") && !api.shows("evaluate") && !api.shows("owner"));
         let locator = api.locator(&"a".into()).ok().unwrap();
         assert!(locator.first().shows("owner") && !locator.first().shows("evaluate"));
+    }
+
+    /// lanes/t18/js_value_bytes_probe.out: what node 26.15.0 makes of a `Uint8Array`; 24.14.0 is not
+    /// measured. That a selection of bytes passes for an object is read, not probed.
+    #[test]
+    fn bytes_answer_as_a_uint8_array_does() {
+        let mut wrong = Vec::new();
+        let mut count = 0;
+        for line in include_str!("../../../../lanes/t18/js_value_bytes_probe.out").lines() {
+            count += 1;
+            let row: Value = serde_json::from_str(line).unwrap();
+            let bytes = row["bytes"].as_array().unwrap().iter();
+            let bytes = bytes.map(|one| u8::try_from(one.as_u64().unwrap()).unwrap());
+            let value = JsValue::Bytes(bytes.collect());
+            let inside = JsValue::object([
+                ("a", value.clone()),
+                ("b", JsValue::Array(vec![value.clone()])),
+            ]);
+            let one = |name: &str, number| (name.to_string(), JsValue::Number(number));
+            let spread = JsValue::Object(vec![one("before", 1.0)]).spread(&value);
+            let spread = spread.spread(&JsValue::Object(vec![one("after", 2.0)]));
+            let entries = js_ordered(match spread.to_json() {
+                Maybe::Value(Value::Object(members)) => members,
+                _ => panic!("a spread is an object"),
+            });
+            let entries = entries.into_iter().map(|(key, value)| json!([key, value]));
+            let number = match value.to_number() {
+                number if number.is_nan() => json!("NaN"),
+                number => Value::Number(canonical(number).unwrap()),
+            };
+            let seen = [
+                ("text", json!(value.to_text())),
+                ("number", number),
+                ("truthy", json!(value.is_truthy())),
+                ("json", json!(value.quoted())),
+                ("json_inside", json!(inside.quoted())),
+                ("spread", entries.collect()),
+            ];
+            for (field, seen) in seen {
+                if row[field] != seen {
+                    wrong.push(format!("{} {field}: {seen}", row["name"]));
+                }
+            }
+        }
+        let refused = normalize_selections(&JsValue::Bytes(vec![1]))
+            .err()
+            .unwrap();
+        let wanted = "locator.selectOption requires value, label, or index for each selection";
+        if refused.message() != wanted {
+            wrong.push(format!("selection: {}", refused.message()));
+        }
+        assert_eq!((count, wrong), (4, Vec::<String>::new()));
     }
 
     /// Read, not probed: the owner is the API object of one tab.

@@ -1,0 +1,4 @@
+module	name	reason
+node:fs/promises	stat.added	property of a local value named stat (gitCliRepo.ts line 1407, gitCliHelpers.ts line 375: grep), not a name of the module
+node:fs/promises	stat.removed	property of a local value named stat (gitCliRepo.ts line 1408, gitCliHelpers.ts line 375: grep), not a name of the module
+node:fs/promises	stat.originalPath	property of a local value named stat (gitCliRepo.ts line 1405: grep), not a name of the module

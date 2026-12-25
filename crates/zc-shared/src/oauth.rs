@@ -186,8 +186,8 @@ pub struct OAuthLoginAttribution {
     pub utm_campaign: Option<String>,
 }
 
-/// The normalised token set.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The normalised token set. Its debug text says of each token only whether it is there.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OAuthTokenSet {
     /// The access token.
@@ -201,6 +201,18 @@ pub struct OAuthTokenSet {
     /// The ZCode JWT.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zcode_jwt_token: Option<String>,
+}
+
+impl std::fmt::Debug for OAuthTokenSet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use super::remote_target::presence;
+        f.debug_struct("OAuthTokenSet")
+            .field("access_token", &"present")
+            .field("refresh_token", &presence(&self.refresh_token))
+            .field("expires_at", &self.expires_at)
+            .field("zcode_jwt_token", &presence(&self.zcode_jwt_token))
+            .finish()
+    }
 }
 
 /// A signed-in user.
@@ -473,5 +485,35 @@ mod tests {
             serde_json::to_value(JwtExpirationResult::Valid { expires_at: 5.0 }).expect("ser"),
             json!({"kind": "valid", "expiresAt": 5.0})
         );
+    }
+
+    /// No original has this text: a failure names the case, never the invented secret.
+    #[test]
+    fn the_debug_text_of_a_token_set_holds_no_secret() {
+        let mut tokens = OAuthTokenSet {
+            access_token: "invented-access".to_string(),
+            refresh_token: Some("invented-refresh".to_string()),
+            expires_at: Some(5),
+            zcode_jwt_token: Some("invented-jwt".to_string()),
+        };
+        let all = format!("{tokens:?}");
+        tokens.refresh_token = None;
+        tokens.zcode_jwt_token = None;
+        let one = format!("{tokens:?}");
+        let expected_all = "OAuthTokenSet { access_token: \"present\", \
+                            refresh_token: \"present\", expires_at: Some(5), \
+                            zcode_jwt_token: \"present\" }";
+        let expected_one = "OAuthTokenSet { access_token: \"present\", \
+                            refresh_token: \"absent\", expires_at: Some(5), \
+                            zcode_jwt_token: \"absent\" }";
+        let cases = [
+            ("the access token", !all.contains("invented-access")),
+            ("the refresh token", !all.contains("invented-refresh")),
+            ("the JWT", !all.contains("invented-jwt")),
+            ("the whole text", all == expected_all),
+            ("two absent tokens", one == expected_one),
+        ];
+        let failed: Vec<&str> = cases.iter().filter(|c| !c.1).map(|c| c.0).collect();
+        assert!(failed.is_empty(), "failed: {failed:?}");
     }
 }

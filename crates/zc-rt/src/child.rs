@@ -8,7 +8,10 @@
 //!   threads, output beyond [`ChildSpec::max_output_bytes`] is dropped and flagged, a timeout or
 //!   a cancelled token kills the whole process tree (`SIGTERM`, then `SIGKILL` after 2 s) and the
 //!   output captured so far is still returned.
-//! * [`spawn_child`] starts a long-lived child and reports it as a stream of [`ChildEvent`]s.
+//! * [`spawn_child`] starts a long-lived child and reports it as a stream of [`ChildEvent`]s. It can
+//!   have more pipes than the three standard streams ([`ChildSpec::extra_pipe`]). No descriptor is
+//!   moved onto a fixed number: the child's end keeps the number it was made with, and the child
+//!   reads that number from its environment.
 //!
 //! Differences from the TypeScript code: the SIGTERM to SIGKILL delay is 2 s for every kill (the
 //! TypeScript code uses 750 ms for generic children and 1.5 s for bash); bash's "write the output
@@ -33,15 +36,60 @@ use crate::cancel::CancelToken;
 use crate::clock::Clock;
 use crate::error::{RtError, RtResult};
 use crate::mailbox::{Mailbox, Sender, mailbox};
-use crate::poll::{Interest, Waker, poll_fds, set_nonblocking};
+use crate::poll::{Interest, Waker, pipe_cloexec, poll_fds, set_nonblocking};
 use crate::registry::{Handle, Registry};
 
 /// Default for [`ChildSpec::max_output_bytes`]: 10 MiB per stream (`DEFAULT_INLINE_OUTPUT_BYTES`
 /// of the TypeScript adapters).
 pub const DEFAULT_MAX_OUTPUT_BYTES: usize = 10 * 1024 * 1024;
 
+/// The program and the directory print as they are; the arguments, the values of the environment
+/// and the input are named by their lengths, because each can hold a secret.
+impl std::fmt::Debug for ChildSpec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        struct Length(usize);
+        impl std::fmt::Debug for Length {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(f, "{} bytes", self.0)
+            }
+        }
+        struct Arguments<'a>(&'a [String]);
+        impl std::fmt::Debug for Arguments<'_> {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(f, "{} ", self.0.len())?;
+                let lengths = self.0.iter().map(|argument| Length(argument.len()));
+                f.debug_list().entries(lengths).finish()
+            }
+        }
+        struct Named<'a>(&'a [(String, String)]);
+        impl std::fmt::Debug for Named<'_> {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                let entries = self.0.iter();
+                let lengths = entries.map(|(name, value)| (name, Length(value.len())));
+                f.debug_map().entries(lengths).finish()
+            }
+        }
+        let input = self.stdin.as_ref().map(|input| Length(input.len()));
+        let stdin: &dyn std::fmt::Debug = match &input {
+            Some(length) => length,
+            None => &"absent",
+        };
+        f.debug_struct("ChildSpec")
+            .field("program", &self.program)
+            .field("args", &Arguments(&self.args))
+            .field("cwd", &self.cwd)
+            .field("env", &Named(&self.env))
+            .field("clear_env", &self.clear_env)
+            .field("stdin", stdin)
+            .field("new_process_group", &self.new_process_group)
+            .field("max_output_bytes", &self.max_output_bytes)
+            .field("extra_pipes", &self.extra_pipes)
+            .finish()
+    }
+}
+
 /// How a child is started.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ChildSpec {
     /// The program, looked up in `PATH` unless it contains a slash.
     pub program: String,
@@ -65,6 +113,18 @@ pub struct ChildSpec {
     /// bytes, the rest is read and dropped so that the child never blocks on a full pipe.
     /// [`spawn_child`] streams everything and ignores it.
     pub max_output_bytes: usize,
+    /// Pipes beside the three standard streams, each with the name of the environment variable in
+    /// which the child finds the number of its end; see [`ChildSpec::extra_pipe`].
+    pub extra_pipes: Vec<(String, PipeDirection)>,
+}
+
+/// Who writes into an extra pipe of a child.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PipeDirection {
+    /// The child writes, the parent reads.
+    ChildWrites,
+    /// The parent writes, the child reads.
+    ChildReads,
 }
 
 impl Default for ChildSpec {
@@ -78,6 +138,7 @@ impl Default for ChildSpec {
             stdin: None,
             new_process_group: true,
             max_output_bytes: DEFAULT_MAX_OUTPUT_BYTES,
+            extra_pipes: Vec::new(),
         }
     }
 }
@@ -145,6 +206,21 @@ impl ChildSpec {
     /// Sets the per-stream capture limit of [`run_child`].
     pub fn max_output(mut self, bytes: usize) -> ChildSpec {
         self.max_output_bytes = bytes;
+        self
+    }
+
+    /// Gives a child of [`spawn_child`] one more pipe. The child finds the number of its end in the
+    /// environment variable `env_name`; the parent takes the other end with
+    /// [`RunningChild::take_pipe`]. Both ends block.
+    ///
+    /// Starting the child fails with `InvalidInput` when the name is empty, holds `=` or NUL, stands
+    /// twice, or is also set by [`ChildSpec::env`].
+    pub fn extra_pipe(
+        mut self,
+        env_name: impl Into<String>,
+        direction: PipeDirection,
+    ) -> ChildSpec {
+        self.extra_pipes.push((env_name.into(), direction));
         self
     }
 }
@@ -401,6 +477,60 @@ struct Launched {
     stdin: Option<ChildStdin>,
     stdout: File,
     stderr: File,
+    /// The parent's ends of the extra pipes, by the names of their variables.
+    pipes: Vec<(String, File)>,
+}
+
+/// Refuses names of extra pipes that could not reach the child as they are.
+fn check_extra_pipes(spec: &ChildSpec) -> io::Result<()> {
+    let refused = |text: String| Err(io::Error::new(io::ErrorKind::InvalidInput, text));
+    for (index, (name, _)) in spec.extra_pipes.iter().enumerate() {
+        if name.is_empty() {
+            return refused("the name of an extra pipe is empty".to_string());
+        }
+        if name.contains(['=', '\0']) {
+            return refused(format!(
+                "the name {name:?} of an extra pipe holds '=' or NUL"
+            ));
+        }
+        if spec.extra_pipes[..index]
+            .iter()
+            .any(|(other, _)| other == name)
+        {
+            return refused(format!("two extra pipes have the name {name:?}"));
+        }
+        if spec.env.iter().any(|(key, _)| key == name) {
+            return refused(format!(
+                "the environment of the child sets the name {name:?} of an extra pipe"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Makes one extra pipe: the parent's end, then the child's. Both are close-on-exec, so neither
+/// leaks into a child that another thread starts meanwhile; the child's end keeps its number.
+///
+/// A child's end below 3 is refused (read, not probed): the standard library puts the child's
+/// standard streams onto 0, 1 and 2 with its own `dup2` before our closure runs, which would
+/// overwrite that end. By the coordinator's reading, not probed either, a Rust program opens the
+/// null device on a standard descriptor that it finds closed at its start, so only a program that
+/// closes one itself meets this.
+fn make_extra_pipe(direction: PipeDirection) -> io::Result<(OwnedFd, OwnedFd)> {
+    let (read, write) = pipe_cloexec().map_err(|err| match err {
+        RtError::Io(err) => err,
+        other => io::Error::other(other),
+    })?;
+    let (own_end, child_end) = match direction {
+        PipeDirection::ChildWrites => (read, write),
+        PipeDirection::ChildReads => (write, read),
+    };
+    if child_end.as_raw_fd() <= libc::STDERR_FILENO {
+        return Err(io::Error::other(
+            "an extra pipe got the number of a standard stream, one of which is closed",
+        ));
+    }
+    Ok((own_end, child_end))
 }
 
 fn launch(spec: &ChildSpec, pipe_stdin: bool) -> io::Result<Launched> {
@@ -410,6 +540,7 @@ fn launch(spec: &ChildSpec, pipe_stdin: bool) -> io::Result<Launched> {
             "empty program name",
         ));
     }
+    check_extra_pipes(spec)?;
     let mut command = Command::new(&spec.program);
     command.args(&spec.args);
     if let Some(dir) = &spec.cwd {
@@ -421,6 +552,14 @@ fn launch(spec: &ChildSpec, pipe_stdin: bool) -> io::Result<Launched> {
     for (key, value) in &spec.env {
         command.env(key, value);
     }
+    let mut pipes = Vec::new();
+    let mut child_ends = Vec::new();
+    for (name, direction) in &spec.extra_pipes {
+        let (own_end, child_end) = make_extra_pipe(*direction)?;
+        command.env(name, child_end.as_raw_fd().to_string());
+        child_ends.push(child_end);
+        pipes.push((name.clone(), File::from(own_end)));
+    }
     command
         .stdin(if pipe_stdin {
             Stdio::piped()
@@ -429,20 +568,30 @@ fn launch(spec: &ChildSpec, pipe_stdin: bool) -> io::Result<Launched> {
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if spec.new_process_group {
-        // SAFETY: the closure runs between fork and exec and calls only `setsid`, which is
-        // async-signal-safe, allocates nothing and touches no lock.
+    let new_session = spec.new_process_group;
+    if new_session || !child_ends.is_empty() {
+        let numbers: Vec<c_int> = child_ends.iter().map(AsRawFd::as_raw_fd).collect();
+        // SAFETY: the closure runs between fork and exec and calls only `setsid` and `fcntl`, which
+        // are async-signal-safe; it allocates nothing and touches no lock, for the list of numbers
+        // was built before the fork. `fcntl` clears the close-on-exec flag in the child alone.
         unsafe {
-            command.pre_exec(|| {
-                if libc::setsid() == -1 {
-                    Err(io::Error::last_os_error())
-                } else {
-                    Ok(())
+            command.pre_exec(move || {
+                if new_session && libc::setsid() == -1 {
+                    return Err(io::Error::last_os_error());
                 }
+                for number in &numbers {
+                    if libc::fcntl(*number, libc::F_SETFD, 0) == -1 {
+                        return Err(io::Error::last_os_error());
+                    }
+                }
+                Ok(())
             });
         }
     }
-    let mut child = command.spawn()?;
+    let spawned = command.spawn();
+    // The child has its own copies now. With these gone, a reader sees the end once the child is.
+    drop(child_ends);
+    let mut child = spawned?;
     let missing = || io::Error::other("the child's pipe is missing");
     let stdout = child.stdout.take().ok_or_else(missing);
     let stderr = child.stderr.take().ok_or_else(missing);
@@ -452,6 +601,7 @@ fn launch(spec: &ChildSpec, pipe_stdin: bool) -> io::Result<Launched> {
             stdout: File::from(OwnedFd::from(stdout)),
             stderr: File::from(OwnedFd::from(stderr)),
             child,
+            pipes,
         }),
         (Err(err), _) | (_, Err(err)) => {
             let _ = child.kill();
@@ -802,7 +952,8 @@ fn start_waiter(
 ///   holds them is then terminated, and as a last resort the pipes are abandoned.
 ///
 /// Errors: `Err(Io)` when the child cannot be started (program not found, bad directory), with
-/// the operating system's error.
+/// the operating system's error; `InvalidInput` for a spec with extra pipes, which only
+/// [`spawn_child`] can hand to its caller.
 pub fn run_child(
     spec: &ChildSpec,
     cancel: &CancelToken,
@@ -821,6 +972,12 @@ pub fn run_child_with(
     policy: &KillPolicy,
 ) -> RtResult<ChildOutput> {
     cancel.check()?;
+    if !spec.extra_pipes.is_empty() {
+        return Err(RtError::Io(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "run_child hands no extra pipe out; spawn_child does, through RunningChild::take_pipe",
+        )));
+    }
     let waker = Arc::new(Waker::new()?);
     let (ctl_tx, ctl_rx) = mailbox::<Ctl>();
     let launched = launch(spec, spec.stdin.is_some())?;
@@ -833,6 +990,7 @@ pub fn run_child_with(
         stdin,
         stdout,
         stderr,
+        ..
     } = launched;
 
     let started = (|| -> io::Result<_> {
@@ -962,6 +1120,7 @@ pub struct RunningChild {
     shared: Arc<Shared>,
     killer: ChildKiller,
     waker: Arc<Waker>,
+    pipes: Vec<(String, File)>,
 }
 
 /// Turns a chunk of one output stream into its event.
@@ -993,6 +1152,7 @@ pub fn spawn_child_with(spec: &ChildSpec, policy: &KillPolicy) -> RtResult<Runni
         stdin,
         stdout,
         stderr,
+        pipes,
     } = launched;
     let (kept_stdin, payload) = match (&spec.stdin, stdin) {
         (Some(data), Some(pipe)) => (None, Some((pipe, data.clone()))),
@@ -1054,6 +1214,7 @@ pub fn spawn_child_with(spec: &ChildSpec, policy: &KillPolicy) -> RtResult<Runni
         shared,
         killer: ChildKiller { pid, ctl: ctl_tx },
         waker,
+        pipes,
     })
 }
 
@@ -1076,6 +1237,18 @@ impl RunningChild {
     /// Closes the child's standard input (the child reads end of file).
     pub fn close_stdin(&mut self) {
         self.stdin = None;
+    }
+
+    /// Takes the parent's end of the extra pipe `env_name` (see [`ChildSpec::extra_pipe`]): `Some`
+    /// once, `None` afterwards and for a name that was not asked for. An end that nobody takes is
+    /// closed with this handle.
+    ///
+    /// A read on a taken pipe reaches its end only when every holder of the child's end is gone: the
+    /// child, and whatever it started and left alive, for everything the child starts inherits that
+    /// end. A reader therefore never waits on it without a limit of its own.
+    pub fn take_pipe(&mut self, env_name: &str) -> Option<File> {
+        let index = self.pipes.iter().position(|(name, _)| name == env_name)?;
+        Some(self.pipes.swap_remove(index).1)
     }
 
     /// The events of the child, in the order they happened per stream; `Exit` comes after the
@@ -1213,6 +1386,48 @@ mod tests {
     /// A script that runs `body`, then creates the file named by `$ZC_MARK`.
     fn marked(body: &str, marker: &std::path::Path) -> ChildSpec {
         ChildSpec::shell(body).env("ZC_MARK", marker.to_str().unwrap())
+    }
+
+    /// A failure names the case, never the invented secret.
+    #[test]
+    fn the_debug_text_of_a_spec_holds_no_secret() {
+        let spec = ChildSpec {
+            program: "run".into(),
+            args: vec!["--key=invented-argument".into(), "-v".into()],
+            cwd: Some("/w".into()),
+            env: vec![("TOKEN".into(), "invented-value".into())],
+            clear_env: true,
+            stdin: Some(b"invented-input".to_vec()),
+            new_process_group: true,
+            max_output_bytes: 7,
+            extra_pipes: vec![("PIPE_FD".into(), PipeDirection::ChildWrites)],
+        };
+        let text = format!("{spec:?}");
+        let without = format!(
+            "{:?}",
+            ChildSpec {
+                stdin: None,
+                ..spec
+            }
+        );
+        let whole = |stdin: &str| {
+            format!(
+                "ChildSpec {{ program: \"run\", args: 2 [23 bytes, 2 bytes], cwd: Some(\"/w\"), \
+                 env: {{\"TOKEN\": 14 bytes}}, clear_env: true, stdin: {stdin}, \
+                 new_process_group: true, max_output_bytes: 7, \
+                 extra_pipes: [(\"PIPE_FD\", ChildWrites)] }}"
+            )
+        };
+        let bytes = format!("{:?}", b"invented-input");
+        let cases = [
+            ("an argument", !text.contains("invented-argument")),
+            ("a variable", !text.contains("invented-value")),
+            ("the input", !text.contains(&bytes)),
+            ("the whole text", text == whole("14 bytes")),
+            ("no input", without == whole("\"absent\"")),
+        ];
+        let failed: Vec<&str> = cases.iter().filter(|c| !c.1).map(|c| c.0).collect();
+        assert!(failed.is_empty(), "failed: {failed:?}");
     }
 
     #[test]
@@ -1695,5 +1910,241 @@ mod tests {
         signal_process_tree(unsafe { libc::getpgrp() }, 0, true);
         signal_process_tree(i32::MAX - 1, libc::SIGTERM, true);
         assert!(!group_alive(i32::MAX - 1));
+    }
+
+    /// The hard limit of every wait on an extra pipe or on its child.
+    const LIMIT: Duration = Duration::from_secs(10);
+
+    /// Reads a pipe to its end, or gives `None` when the end does not come within the limit.
+    fn read_to_the_end(pipe: &mut File) -> Option<String> {
+        let until = Instant::now() + LIMIT;
+        let mut bytes = Vec::new();
+        let mut chunk = [0; 4096];
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            let ready = poll_fds(&[(pipe.as_raw_fd(), Interest::Read)], Some(left)).unwrap();
+            if ready.is_empty() {
+                return None;
+            }
+            match pipe.read(&mut chunk).unwrap() {
+                0 => return Some(String::from_utf8(bytes).unwrap()),
+                count => bytes.extend_from_slice(&chunk[..count]),
+            }
+        }
+    }
+
+    /// The next chunk of the child's standard output; its exit, or nothing within the limit, fails.
+    fn next_output(child: &RunningChild) -> String {
+        match child.events().recv_timeout(LIMIT, &CancelToken::new()) {
+            Ok(Some(ChildEvent::Stdout(chunk))) => String::from_utf8(chunk).unwrap(),
+            other => panic!("no output but {other:?}"),
+        }
+    }
+
+    /// What the child still writes to its standard output until it exits, or `None` when it does not
+    /// exit within the limit.
+    fn output_until_exit(child: &RunningChild) -> Option<String> {
+        let until = Instant::now() + LIMIT;
+        let mut out = Vec::new();
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            match child
+                .events()
+                .recv_timeout(left, &CancelToken::new())
+                .unwrap()?
+            {
+                ChildEvent::Stdout(chunk) => out.extend(chunk),
+                ChildEvent::Stderr(chunk) => panic!("{}", String::from_utf8_lossy(&chunk)),
+                ChildEvent::Exit { .. } => return Some(String::from_utf8(out).unwrap()),
+            }
+        }
+    }
+
+    /// The parent reads to the end while the child's handle lives: the parent's copy of the child's
+    /// end has fallen.
+    #[test]
+    fn a_child_writes_into_its_extra_pipe_and_the_parent_reads_to_the_end() {
+        let spec = ChildSpec::shell("printf 'through %s' it >\"/dev/fd/$OUT_FD\"")
+            .extra_pipe("OUT_FD", PipeDirection::ChildWrites);
+        let mut child = spawn_child(&spec).unwrap();
+        let mut pipe = child.take_pipe("OUT_FD").unwrap();
+        assert_eq!(read_to_the_end(&mut pipe).as_deref(), Some("through it"));
+    }
+
+    #[test]
+    fn a_child_reads_its_extra_pipe_to_the_end_once_the_parent_drops_it() {
+        let spec = ChildSpec::shell("cat <\"/dev/fd/$IN_FD\"; echo .")
+            .extra_pipe("IN_FD", PipeDirection::ChildReads);
+        let mut child = spawn_child(&spec).unwrap();
+        let mut pipe = child.take_pipe("IN_FD").unwrap();
+        pipe.write_all(b"to the child").unwrap();
+        drop(pipe);
+        assert_eq!(
+            output_until_exit(&child).as_deref(),
+            Some("to the child.\n")
+        );
+    }
+
+    /// The flags are the ones the kernel shows for each descriptor of the child itself.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn both_ends_of_a_child_are_open_and_block() {
+        let show = "while read -r key value; do [ \"$key\" != flags: ] || echo \"$value\"; done";
+        let spec = ChildSpec::shell(format!(
+            "for fd in \"$IN_FD\" \"$OUT_FD\"; do {show} <\"/proc/$$/fdinfo/$fd\"; done"
+        ))
+        .extra_pipe("OUT_FD", PipeDirection::ChildWrites)
+        .extra_pipe("IN_FD", PipeDirection::ChildReads);
+        let child = spawn_child(&spec).unwrap();
+        let shown = output_until_exit(&child).unwrap();
+        let of_interest = libc::O_ACCMODE | libc::O_NONBLOCK | libc::O_CLOEXEC;
+        let flags: Vec<c_int> = shown
+            .lines()
+            .map(|line| c_int::from_str_radix(line, 8).unwrap() & of_interest)
+            .collect();
+        assert_eq!(flags, [libc::O_RDONLY, libc::O_WRONLY]);
+    }
+
+    /// Both ends of a pipe show the same name in the table of descriptors. The numbers prove nothing:
+    /// one that fell free in the parent is given out again.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_second_child_holds_no_end_of_the_first_ones_pipe() {
+        let spec = ChildSpec::shell("echo \"$IN_FD\"; cat <\"/dev/fd/$IN_FD\"; echo end")
+            .extra_pipe("IN_FD", PipeDirection::ChildReads);
+        let mut first = spawn_child(&spec).unwrap();
+        let pipe = first.take_pipe("IN_FD").unwrap();
+        let name = std::fs::read_link(format!("/proc/self/fd/{}", pipe.as_raw_fd())).unwrap();
+        let number = first_number(&next_output(&first));
+        let held = std::fs::read_link(format!("/proc/{}/fd/{number}", first.pid())).unwrap();
+        assert_eq!(held, name, "the first child holds its end");
+
+        let second = spawn_child(&ChildSpec::shell(
+            "for fd in /proc/$$/fd/*; do readlink \"$fd\"; done; echo all; read -r line",
+        ))
+        .unwrap();
+        let mut table = String::new();
+        while !table.ends_with("all\n") {
+            table.push_str(&next_output(&second));
+        }
+        let name = name.to_str().unwrap();
+        assert!(name.starts_with("pipe:["), "{name}");
+        assert!(!table.contains(name), "{name} among\n{table}");
+        drop(pipe);
+        assert_eq!(output_until_exit(&first).as_deref(), Some("end\n"));
+        assert_eq!(second.try_wait(), None, "the second child still lives");
+    }
+
+    #[test]
+    fn a_wrong_name_of_an_extra_pipe_starts_nothing() {
+        let writes = PipeDirection::ChildWrites;
+        let spec = || ChildSpec::shell("exit 0");
+        let cases = [
+            (
+                spec().extra_pipe("", writes),
+                "the name of an extra pipe is empty",
+            ),
+            (
+                spec().extra_pipe("A=B", writes),
+                "the name \"A=B\" of an extra pipe holds '=' or NUL",
+            ),
+            (
+                spec().extra_pipe("A\0", writes),
+                "the name \"A\\0\" of an extra pipe holds '=' or NUL",
+            ),
+            (
+                spec()
+                    .extra_pipe("A", writes)
+                    .extra_pipe("A", PipeDirection::ChildReads),
+                "two extra pipes have the name \"A\"",
+            ),
+            (
+                spec().env("A", "1").extra_pipe("A", writes),
+                "the environment of the child sets the name \"A\" of an extra pipe",
+            ),
+        ];
+        let mut answers = Vec::new();
+        for (spec, text) in &cases {
+            let answer = match spawn_child(spec) {
+                Err(RtError::Io(err)) => (err.kind(), err.to_string()),
+                Err(other) => panic!("{other:?}"),
+                Ok(_) => (io::ErrorKind::Other, "started".to_string()),
+            };
+            answers.push((answer, (io::ErrorKind::InvalidInput, text.to_string())));
+        }
+        for (answer, wanted) in answers {
+            assert_eq!(answer, wanted);
+        }
+    }
+
+    #[test]
+    fn take_pipe_gives_each_name_once() {
+        let spec = ChildSpec::shell("exit 0")
+            .extra_pipe("ONE", PipeDirection::ChildWrites)
+            .extra_pipe("TWO", PipeDirection::ChildReads);
+        let mut child = spawn_child(&spec).unwrap();
+        let taken =
+            ["OTHER", "TWO", "TWO", "ONE", "ONE"].map(|name| child.take_pipe(name).is_some());
+        assert_eq!(taken, [false, true, false, true, false]);
+    }
+
+    #[test]
+    fn an_extra_pipe_works_without_a_session_of_the_childs_own() {
+        let spec = ChildSpec::shell("cat <\"/dev/fd/$IN_FD\"; echo .")
+            .extra_pipe("IN_FD", PipeDirection::ChildReads)
+            .process_group(false);
+        let mut child = spawn_child(&spec).unwrap();
+        // SAFETY: `getsid` takes a process id and touches no memory.
+        let sessions = unsafe { (libc::getsid(child.pid() as i32), libc::getsid(0)) };
+        assert_eq!(sessions.0, sessions.1);
+        let mut pipe = child.take_pipe("IN_FD").unwrap();
+        pipe.write_all(b"same session").unwrap();
+        drop(pipe);
+        assert_eq!(
+            output_until_exit(&child).as_deref(),
+            Some("same session.\n")
+        );
+    }
+
+    #[test]
+    fn run_child_refuses_extra_pipes() {
+        let spec = ChildSpec::shell("exit 0").extra_pipe("A", PipeDirection::ChildWrites);
+        let answer = run_child(&spec, &CancelToken::new(), None, &SystemClock::new());
+        let Err(RtError::Io(err)) = answer else {
+            panic!("it ran: {answer:?}");
+        };
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(
+            err.to_string(),
+            "run_child hands no extra pipe out; spawn_child does, through RunningChild::take_pipe"
+        );
+    }
+
+    #[test]
+    fn a_program_that_does_not_exist_is_reported_with_extra_pipes_too() {
+        let spec = ChildSpec::new("/nonexistent/program")
+            .extra_pipe("OUT_FD", PipeDirection::ChildWrites)
+            .extra_pipe("IN_FD", PipeDirection::ChildReads);
+        for _ in 0..200 {
+            let answer = spawn_child(&spec).map(drop);
+            assert!(
+                matches!(&answer, Err(RtError::Io(err)) if err.kind() == io::ErrorKind::NotFound),
+                "{answer:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn kill_tree_ends_a_child_that_waits_in_a_read_and_the_parents_read_ends() {
+        let spec = ChildSpec::shell("echo ready; cat <\"/dev/fd/$IN_FD\"")
+            .extra_pipe("OUT_FD", PipeDirection::ChildWrites)
+            .extra_pipe("IN_FD", PipeDirection::ChildReads);
+        let mut child = spawn_child_with(&spec, &fast()).unwrap();
+        let _held_open = child.take_pipe("IN_FD").unwrap();
+        let mut pipe = child.take_pipe("OUT_FD").unwrap();
+        assert_eq!(next_output(&child), "ready\n");
+        child.kill_tree();
+        assert_eq!(read_to_the_end(&mut pipe).as_deref(), Some(""));
+        assert_eq!(output_until_exit(&child).as_deref(), Some(""));
     }
 }

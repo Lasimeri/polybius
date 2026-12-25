@@ -1,0 +1,11 @@
+path	lines	screen_files_direct	screen_files_closure	areas_closure	use	banned_by_path	account_word_in_path
+packages/rpc/src/foundation.ts	260	1	152	15	value	no	no
+packages/rpc/src/channels.shared.ts	67	0	144	15	type-only	no	no
+packages/rpc/src/proxy-channel.ts	213	0	144	15	value	no	no
+packages/rpc/src/serialization.ts	291	0	86	13	value	no	no
+packages/services/src/coding-plan-subscription/codingPlanSubscription.ts	130	0	55	11	type-only	no	yes
+packages/shared/src/workspaceFileSearch.ts	272	0	25	7	value	no	no
+packages/services/src/usage-stats/usageStats.ts	43	0	24	8	type-only	no	no
+packages/zcode-cua/broker-ports.js	7	1	17	7	value	no	no
+packages/services/src/conversation-share/conversationShare.ts	494	1	12	5	type-only	no	yes
+packages/shared/src/workspaceFileEntriesCodec.ts	82	1	7	4	value	no	no

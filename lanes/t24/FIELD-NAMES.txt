@@ -1,0 +1,45 @@
+files 2530, types 9194, named fields 31723, distinct names 7209
+name=351 id=346 session_id=310 status=304 path=292 message=244 kind=243 text=218
+type_=214 reason=203 error=197 source=177 title=175 trace_context=172 content=158 description=157
+model=144 state=144 tool_call_id=137 code=133 mode=132 input=130 trace_id=130 workspace_path=128
+started_at=123 options=119 scope=118 tool_name=117 workspace_identity=116 task_id=115 enabled=112 run_id=112
+request_id=109 value=107 version=100 turn_id=99 truncated=98 phase=95 provider_id=95 tab_id=94
+result=92 message_id=88 label=84 timeout_ms=84 config=82 model_id=80 url=77 logger=75
+messages=75 trace=73 end=72 target=72 env=71 plugin_id=71 prompt=70 base=69
+working_directory=68 clock=67 headers=66 input_id=65 usage=65 args=64 created_at=64 duration_ms=64
+provider=64 snapshot=64 body=62 command=62 cwd=62 events=61 metadata=58 output=58
+summary=58 updated_at=58 limit=56 workspace=56 server_name=54 remote_session_id=53 data=52 abort_signal=51
+cancel=51 diagnostics=51 origin=51 pos=51 provider_metadata=51 key=49 meta=49 tools=49
+file_path=48 workspace_key=48 inner=47 selection=47 success=47 generation=46 pid=46 platform=46
+context=45 items=45 model_selection=45 ok=45 bytes=44 attempt=43 cause=43 entries=43
+media_type=43 parent_session_id=43 rows=43 height=42 ref_=42 site_id=42 size_bytes=42 timestamp=40
+completed_at=39 role=39 mime_type=38 ordinal=38 response=38 agent_id=37 event=37 extra=37
+payload=37 detail=36 offset=36 project_id=36 child_session_id=35 request=35 x=35 y=35
+action=34 operation_id=34 start=34 tokens=34 attachments=33 line=33 total_tokens=33 method=32
+now=32 revision=32 runtime=32 schema_version=32 signal=32 uri=32 outcome=31 provider_options=31
+stop_reason=31 base_url=30 filename=30 input_tokens=30 marketplace=30 reason_code=30 tool_calls=30 turn=30
+context_window=29 display=29 display_name=29 finish_reason=29 max_output_tokens=29 output_tokens=29 sequence=29 width=29
+files=28 locale=28 max_concurrency=28 part_id=28 plan_enabled=28 port=28 raw=28 target_id=28
+target_message_id=28 token=28 total=28 assistant_message_id=27 content_type=27 expires_at=27 index=27 agent_type=26
+from=26 host=26 parts=26 pending=26 retryable=26 script=26 side_effect_scope=26 source_command_id=26
+to=26 app_version=25 count=25 max_attempts=25 query_id=25 seen=25 task=25 time=25
+trigger=25 error_code=24 pattern=24 registry=24 store=24 time_created=24 home=23 plugin_name=23
+
+DISTINCT NAMES that hold one of: key url uri arg auth env header pass cred bearer sign cmd command endpoint proxy input param
+key: key=49 workspace_key=48 api_key=20 api_key_id=8 keys=8 key_prefix=5 mcp_key=5 api_key_management_url=4 event_key=4 private_key_path=4 app_key=3 frontmatter_keys=3 group_key=3 active_workspace_key=2 (69 names)
+url: url=77 base_url=30 data_url=8 resource_metadata_url=7 share_url=7 author_url=6 authorization_url=6 current_url=5 open_authorization_url=5 server_url=5 api_key_management_url=4 callback_url=4 download_url=4 connect_url=3 (57 names)
+uri: uri=32 artifact_uri=7 resource_uri=6 existing_artifact_uri=2 request_security_state=2 uri_template=2 base_uri_domains=1 redirect_uri=1 request_security=1 security_revision=1 workspace_hook_runtime_security=1 (11 names)
+arg: target=72 args=64 target_id=28 target_message_id=28 target_checkpoint_id=17 target_turn_id=12 arguments=10 argv=8 argument_hint=7 started_target=6 targets=6 target_task_id=5 arg=4 frontier_target=4 (89 names)
+auth: authorization_id=10 request_auth=8 author=7 author_url=6 authorization_url=6 oauth=6 auth=5 on_authorization_required=5 open_authorization_url=5 authority=4 authorization=4 active_oauth_provider=2 auth_base=2 auth_required=2 (47 names)
+env: env=71 env_info=11 environment_config_root=4 binary_env_var=3 envelope=3 process_env=3 allow_env_api_key=2 env_api_key=2 env_mode=2 env_overlay=2 environment_key=2 captured_user_proxy_env_fallback=1 clear_env=1 config_env=1 (29 names)
+header: headers=66 response_headers=14 header=11 request_headers=6 headers_applied=4 provider_runtime_headers_port=4 request_header_count=4 default_headers=3 response_header_count=3 defer_if_provider_runtime_headers_refresh=2 new_header=2 old_header=2 refresh_runtime_headers_before_attempt=2 diff_hunk_header=1 (27 names)
+pass: passed=6 password=4 pass_hash=2 password_credential_key=2 private_key_passphrase_credential_key=2 bypass_short_input_guard=1 pass_through_unsupported_files=1 passing=1 passthrough=1 private_key_passphrase=1 tool_env_passthrough=1 (11 names)
+cred: credential_store=8 total_credits=5 credits_usage=2 password_credential_key=2 private_key_passphrase_credential_key=2 average_daily_credits=1 average_daily_credits_trend=1 cached_input_credits_usage=1 credential_count=1 credential_field=1 credential_ref=1 credential_snapshots_loaded=1 credentials=1 credentials_file=1 (20 names)
+bearer: (0 names)
+sign: abort_signal=51 signal=32 signature=4 turn_abort_signal=4 repeated_tool_call_signature=2 signals=2 signature_repair_attempted=2 thought_signature=2 assign_ok=1 assignee_display=1 assignee_id=1 env_assignments=1 exit_signals=1 has_assignment_prefix=1 (24 names)
+cmd: cmd_or_ctrl=1 (1 names)
+command: command=62 source_command_id=26 commands=20 command_id=17 command_kind=9 slash_commands=9 command_fact=3 command_name=3 pending_commands=3 command_display=2 command_line=2 command_overrides=2 command_request_id=2 command_root_count=2 (59 names)
+endpoint: endpoint=11 endpoint_origin=5 endpoint_routing_port=5 zcode_endpoint_origin=3 provider_endpoint_routing_port=2 resolve_endpoint_origin=2 api_endpoint=1 endpoint_key=1 newer_endpoint=1 own_endpoint=1 resolve_endpoint_key=1 supported_endpoint_types=1 zcode_endpoint_urls=1 (13 names)
+proxy: no_proxy=11 http_proxy=10 no_proxy_matched=3 proxy=2 proxy_source=2 proxy_url=2 captured_no_proxy=1 captured_user_proxy_env_fallback=1 http_proxy_ca_cert_path=1 http_proxy_no_proxy=1 proxy_host=1 (11 names)
+input: input=130 input_id=65 input_tokens=30 pending_input_id=17 input_schema=11 input_presentation=9 input_format=7 modified_input=7 execution_input=6 input_hash=6 total_input_tokens=6 input_origin=5 pending_input_ids=5 tool_input=5 (106 names)
+param: params=8 param=1 parameter=1 supports_non_reasoning_parameters=1 (4 names)

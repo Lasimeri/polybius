@@ -6,6 +6,13 @@
 //!
 //! The model requests themselves go through zc-aisdk (`chat_agent`); no sampling parameter the
 //! user did not set is sent, so the server's own defaults apply.
+//!
+//! The refusals of the model list name the endpoint's address without its user name, its
+//! password and the content of its query. ON PURPOSE the refusal of a status shows up to 200
+//! characters of the answer: the user's own endpoint tells the user why it failed, on the
+//! offline notice of the screen and in the error of `polybius chat --check`; a search found no
+//! writer of either to a file. ON PURPOSE the error of [`parse_chunk`] shows up to 120
+//! characters of a chunk that is not JSON: its one caller outside tests drops that error.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,12 +36,34 @@ use zc_option_map::{
 use zc_rt::{CancelToken, Sender};
 
 use crate::chat_approval::ApprovalEvent;
-use crate::chat_config::{ReasoningRule, ScreenEndpoint};
+use crate::chat_config::{ReasoningRule, ScreenEndpoint, presence};
 use crate::chat_parts::{CompactionEntry, PartChange};
 use crate::chat_session::PROVIDER_ID;
 
-/// Where the requests go.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The length of a text that can hold a secret, for a debug text.
+struct Length(usize);
+
+impl std::fmt::Debug for Length {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} bytes", self.0)
+    }
+}
+
+/// The names of headers with the length of each value, for a debug text.
+struct HeaderLengths<'a>(&'a [(String, String)]);
+
+impl std::fmt::Debug for HeaderLengths<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let lengths = self.0.iter();
+        f.debug_map()
+            .entries(lengths.map(|(name, value)| (name, Length(value.len()))))
+            .finish()
+    }
+}
+
+/// Where the requests go. The debug text says of the API key only whether it is there, cuts the
+/// address and names the values of the headers by their lengths.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Endpoint {
     /// The API root without a trailing slash, for example `http://127.0.0.1:8080/v1`.
     pub base_url: String,
@@ -60,11 +89,29 @@ pub struct Endpoint {
     pub network: EndpointNetwork,
 }
 
+impl std::fmt::Debug for Endpoint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Endpoint")
+            .field(
+                "base_url",
+                &zc_net::url::address_for_message(&self.base_url),
+            )
+            .field("api_key", &presence(&self.api_key))
+            .field("provider_id", &self.provider_id)
+            .field("headers", &HeaderLengths(&self.headers))
+            .field("reasoning", &self.reasoning)
+            .field("max_output_tokens", &self.max_output_tokens)
+            .field("refusal", &self.refusal)
+            .field("network", &self.network)
+            .finish()
+    }
+}
+
 /// The network settings of the model requests from the loaded configuration (R-CFG-9). All
 /// empty without a configuration, so that the requests go out exactly as before: no idle limit
 /// on a stream (a long prompt can keep a server silent for minutes), no proxy, the bundled trust
-/// roots.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// roots. The debug text cuts the proxy's address and names the certificates by their length.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct EndpointNetwork {
     /// `modelStream.idleTimeoutMs`, only when a configuration layer sets it (the original's
     /// default of 600,000 ms is not applied: the screen had no idle limit before it read the
@@ -78,6 +125,25 @@ pub struct EndpointNetwork {
     /// The PEM text of `network.caCertFile` (also `ZCODE_AGENT_CA_CERT`), trusted besides the
     /// bundled roots.
     pub ca_certificates: Option<Vec<u8>>,
+}
+
+impl std::fmt::Debug for EndpointNetwork {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let http_proxy = self.http_proxy.as_deref();
+        let ca_certificates = self.ca_certificates.as_ref();
+        f.debug_struct("EndpointNetwork")
+            .field("idle_timeout_ms", &self.idle_timeout_ms)
+            .field(
+                "http_proxy",
+                &http_proxy.map(zc_net::url::address_for_message),
+            )
+            .field("no_proxy", &self.no_proxy)
+            .field(
+                "ca_certificates",
+                &ca_certificates.map(|pem| Length(pem.len())),
+            )
+            .finish()
+    }
 }
 
 impl EndpointNetwork {
@@ -638,26 +704,28 @@ pub fn fetch_models(endpoint: &Endpoint) -> Result<Vec<ModelInfo>, String> {
     let client = Client::new(ClientOptions::default());
     let cancel = CancelToken::new();
     let url = format!("{}/models", endpoint.base_url);
+    // The request has the whole address; the texts name it without its secrets.
+    let named = zc_net::url::address_for_message(&url);
     let response = fetch(
         &client,
         authorised(FetchRequest::get(&url), endpoint),
         &cancel,
     )
-    .map_err(|err| format!("cannot reach {url}: {err}"))?;
+    .map_err(|err| format!("cannot reach {named}: {err}"))?;
     let status = response.status;
     if status != 200 {
         let text = response.text().unwrap_or_default();
         return Err(format!(
-            "{url} answered HTTP {status}: {}",
+            "{named} answered HTTP {status}: {}",
             excerpt(&text, 200)
         ));
     }
     let body = response
         .json()
-        .map_err(|err| format!("{url} did not answer with JSON: {err}"))?;
+        .map_err(|err| format!("{named} did not answer with JSON: {err}"))?;
     let models = parse_models(&body);
     if models.is_empty() {
-        return Err(format!("{url} lists no model"));
+        return Err(format!("{named} lists no model"));
     }
     Ok(models)
 }
@@ -692,6 +760,106 @@ mod tests {
         assert_eq!(endpoint.api_key, None);
         assert_eq!(endpoint.host(), "127.0.0.1:8080");
         assert_eq!(Endpoint::new("localhost:1/v1", None).host(), "localhost:1");
+    }
+
+    #[test]
+    fn the_debug_texts_of_endpoints_hold_no_secret() {
+        let secret = "invented-secret-0123";
+        let address = format!("https://u:{secret}@example.com/v1?key={secret}");
+        let cut = "\"https://example.com/v1?...\"";
+        let headers = vec![("KEY".to_string(), secret.to_string())];
+        let network = EndpointNetwork {
+            http_proxy: Some(address.clone()),
+            ..EndpointNetwork::default()
+        };
+        let endpoint = |base_url: &str, api_key: Option<&str>| {
+            Endpoint::new(base_url, api_key.map(str::to_string))
+        };
+        let screen = |base_url: &str, api_key: Option<&str>| {
+            let screen = ScreenEndpoint {
+                provider_id: "p".to_string(),
+                model_id: None,
+                base_url: base_url.to_string(),
+                api_key: api_key.map(str::to_string),
+                api_type: zc_provider::config::provider_config::ProviderApiType::AnthropicMessages,
+                headers: headers.clone(),
+                context_window: None,
+                max_output_tokens: None,
+                reasoning: None,
+            };
+            format!("{screen:?}")
+        };
+        let cases = [
+            (
+                "Endpoint.base_url",
+                format!("{:?}", endpoint(&address, None)),
+                format!("base_url: {cut}, api_key: \"absent\""),
+            ),
+            (
+                "Endpoint.api_key",
+                format!("{:?}", endpoint("u", Some(secret))),
+                "base_url: \"u\", api_key: \"present\", provider_id: \"polybius\"".to_string(),
+            ),
+            (
+                "Endpoint.headers",
+                format!(
+                    "{:?}",
+                    Endpoint {
+                        headers: headers.clone(),
+                        ..endpoint("u", None)
+                    }
+                ),
+                "headers: {\"KEY\": 20 bytes}".to_string(),
+            ),
+            (
+                "EndpointNetwork.http_proxy",
+                format!("{network:?}"),
+                format!("http_proxy: Some({cut}), no_proxy: None"),
+            ),
+            (
+                "EndpointNetwork.ca_certificates",
+                format!(
+                    "{:?}",
+                    EndpointNetwork {
+                        ca_certificates: Some(secret.as_bytes().to_vec()),
+                        ..EndpointNetwork::default()
+                    }
+                ),
+                "ca_certificates: Some(20 bytes)".to_string(),
+            ),
+            (
+                "Endpoint, the holder of a network",
+                format!(
+                    "{:?}",
+                    Endpoint {
+                        network,
+                        ..endpoint("u", None)
+                    }
+                ),
+                format!("http_proxy: Some({cut})"),
+            ),
+            (
+                "ScreenEndpoint.base_url",
+                screen(&address, None),
+                format!("base_url: {cut}, api_key: \"absent\""),
+            ),
+            (
+                "ScreenEndpoint.api_key",
+                screen("u", Some(secret)),
+                "base_url: \"u\", api_key: \"present\"".to_string(),
+            ),
+        ];
+        let failed: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, part)| text.contains(secret) || !text.contains(part.as_str()))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(
+            failed.is_empty(),
+            "{} of {} cases failed: {failed:#?}",
+            failed.len(),
+            cases.len()
+        );
     }
 
     #[test]
@@ -764,6 +932,89 @@ mod tests {
         let ids: Vec<&str> = models.iter().map(|model| model.id.as_str()).collect();
         assert_eq!(ids, ["a", "b"]);
         assert!(parse_models(&json!({})).is_empty());
+    }
+
+    /// Answers one request on 127.0.0.1 with `status` and `body`; gives its port. Every wait has
+    /// a limit of ten seconds.
+    fn answer_once(status: u16, body: &'static str) -> (u16, thread::JoinHandle<()>) {
+        use std::io::{Read, Write};
+        use std::time::{Duration, Instant};
+        let limit = Duration::from_secs(10);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        listener.set_nonblocking(true).expect("a listener");
+        let port = listener.local_addr().expect("an address").port();
+        let server = thread::spawn(move || {
+            let begun = Instant::now();
+            let mut stream = loop {
+                match listener.accept() {
+                    Ok((stream, _)) => break stream,
+                    Err(_) if begun.elapsed() < limit => {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => return,
+                }
+            };
+            stream.set_nonblocking(false).expect("a blocking stream");
+            stream.set_read_timeout(Some(limit)).expect("a limit");
+            let (mut seen, mut buffer) = (Vec::new(), [0u8; 1024]);
+            while !seen.windows(4).any(|part| part == b"\r\n\r\n") {
+                match stream.read(&mut buffer) {
+                    Ok(count) if count > 0 => seen.extend_from_slice(&buffer[..count]),
+                    _ => return,
+                }
+            }
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        });
+        (port, server)
+    }
+
+    /// No refusal of the model list names a password or the content of a query of the endpoint's
+    /// address. The failure says which text leaked, never the text.
+    #[test]
+    fn no_refusal_of_the_model_list_names_a_password_or_a_query() {
+        let mut leaks = Vec::new();
+        let mut check = |what: &str, base_url: String, expected: &str| {
+            let refused = fetch_models(&Endpoint::new(&base_url, None)).err();
+            let text = refused.unwrap_or_else(|| panic!("{what}: a refusal"));
+            for (part, secret) in [
+                ("the password", "hidden-word"),
+                ("the query", "hidden-query"),
+            ] {
+                if text.contains(secret) {
+                    leaks.push(format!("{what} holds {part}"));
+                }
+            }
+            if !text.contains(expected) {
+                leaks.push(format!("{what} is another text"));
+            }
+        };
+        // A port nobody listens on: bound once and given back.
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = closed.local_addr().expect("an address").port();
+        drop(closed);
+        check(
+            "cannot reach",
+            format!("http://someone:hidden-word@127.0.0.1:{port}/v1?key=hidden-query"),
+            "cannot reach ",
+        );
+        for (what, status, body, expected) in [
+            ("answered HTTP", 503, "busy", " answered HTTP 503: busy"),
+            ("not JSON", 200, "busy", " did not answer with JSON: "),
+            ("no model", 200, "{}", " lists no model"),
+        ] {
+            let (port, server) = answer_once(status, body);
+            check(
+                what,
+                format!("http://127.0.0.1:{port}/v1?key=hidden-query"),
+                expected,
+            );
+            server.join().expect("the server ends");
+        }
+        assert!(leaks.is_empty(), "{}", leaks.join("; "));
     }
 
     #[test]

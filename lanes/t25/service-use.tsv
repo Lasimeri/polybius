@@ -1,0 +1,588 @@
+area	class	file	service	field	how
+Server	LOGIC	packages/client/src/messageport.ts	ISourceServerManagementService	sourceServerManagementService	field 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ITaskGroupService	taskGroupService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IProjectService	projectService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IRemoteProjectService	remoteProjectService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	WindowProjectDirectoryServices	windowProjectDirectory	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IFileService	fileService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IMediaPreviewService	mediaPreviewService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ICloudContentService	cloudContentService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IMarketingTouchService	marketingTouchService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IGitService	gitService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IGitCheckpointService	gitCheckpointService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ISystemService	systemService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ITerminalService	terminalService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ISettingService	settingService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IOnboardingRecordService	onboardingRecordService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ICredentialService	credentialService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IBroadcastService	broadcastService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IZCodeTaskService	zcodeTaskService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IWindowControllerService	windowControllerService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IZCodeAgentService	zcodeAgentService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IZCodeSessionService	zcodeSessionService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ICuaPermissionService	cuaPermissionService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IConversationShareService	conversationShareService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IBotsService	botsService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IFileWatcherService	fileWatcherService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IOAuthService	oauthService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IOrcaRouterService	orcaRouterService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IProviderSettingsService	providerSettingsService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IModelSelectionService	modelSelectionService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ISourceServerWorkspaceService	sourceServerWorkspaceService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ISourceServerManagementService	sourceServerManagementService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IUsageStatsService	usageStatsService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ICodingPlanSubscriptionService	codingPlanSubscriptionService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IClientConfigService	clientConfigService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IClientScenesService	clientScenesService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IOffPeakTaskService	offPeakTaskService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IHighspeedCardService	highspeedCardService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ISkillsService	skillsService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ISkillSyncService	skillSyncService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IMcpSyncService	mcpSyncService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IGenUiService	genUiService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IPluginUiBridgeService	pluginUiBridgeService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IPluginUiSamplingService	pluginUiSamplingService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IPluginUiAppToolsService	pluginUiAppToolsService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IPluginSyncService	pluginSyncService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IPluginsService	pluginsService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IPluginManagementService	pluginManagementService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ISubagentsService	subagentsService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ICommandsService	commandsService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IHooksService	hooksService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IMemoryService	memoryService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IOutputStyleService	outputStyleService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	ISettingsSyncService	settingsSyncService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IFeedbackService	feedbackService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IPromptAttachmentTransferService	promptAttachmentTransferService	field type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IProviderProvisioningTargetService	-	type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IWindowProjectService	-	type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IWindowRemoteProjectService	-	type 
+Server	LOGIC	packages/client/src/remoteServiceAccess.ts	IWindowProjectChangesService	-	type 
+Server	LOGIC	packages/client/src/websocket.ts	WindowProjectDirectoryServices	windowProjectDirectory	field 
+Automations	LOGIC	packages/desktop/src/host/automationModelSelection.ts	IModelSelectionService	modelSelectionService	field type 
+Remote	LOGIC	packages/desktop/src/host/connectDesktopSourceServer.ts	IZCodeAgentService	zcodeAgentService	field 
+Remote	LOGIC	packages/desktop/src/host/connectDesktopSourceServer.ts	IBotsService	botsService	type 
+Automations	LOGIC	packages/desktop/src/host/cronBotDelivery.ts	IBotsService	botsService	field 
+Workflows	LOGIC	packages/desktop/src/host/remoteDynamicWorkflowUserMode.ts	IZCodeAgentService	zcodeAgentService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteMediaPreviewProxy.ts	IFileService	fileService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteMediaPreviewProxy.ts	IMediaPreviewService	mediaPreviewService	type 
+Remote	LOGIC	packages/desktop/src/host/remoteProviderProvisioningService.ts	IProviderProvisioningTargetService	-	type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspacePreparation.ts	IFileService	fileService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	ITaskGroupService	taskGroupService	type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IProjectService	projectService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IRemoteProjectService	remoteProjectService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IFileService	fileService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IMediaPreviewService	mediaPreviewService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IGitService	gitService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IGitCheckpointService	gitCheckpointService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	ISystemService	systemService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	ITerminalService	terminalService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	ISettingService	settingService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IOnboardingRecordService	onboardingRecordService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	ICredentialService	credentialService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IBroadcastService	broadcastService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IZCodeTaskService	zcodeTaskService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IZCodeAgentService	zcodeAgentService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IZCodeSessionService	zcodeSessionService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IConversationShareService	conversationShareService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IBotsService	botsService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IFileWatcherService	fileWatcherService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IOAuthService	oauthService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IProviderSettingsService	providerSettingsService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IModelSelectionService	modelSelectionService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	ISourceServerWorkspaceService	sourceServerWorkspaceService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IUsageStatsService	usageStatsService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	ICodingPlanSubscriptionService	codingPlanSubscriptionService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IClientConfigService	clientConfigService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IClientScenesService	clientScenesService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	ISkillsService	skillsService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	ISkillSyncService	skillSyncService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IMcpSyncService	mcpSyncService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IGenUiService	genUiService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IPluginSyncService	pluginSyncService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IPluginsService	pluginsService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IPluginManagementService	pluginManagementService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	ISubagentsService	subagentsService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	ICommandsService	commandsService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IHooksService	hooksService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IMemoryService	memoryService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IOutputStyleService	outputStyleService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	ISettingsSyncService	settingsSyncService	field type 
+Remote	LOGIC	packages/desktop/src/host/remoteWorkspaceServiceCollection.ts	IPromptAttachmentTransferService	promptAttachmentTransferService	field type 
+Remote	LOGIC	packages/desktop/src/host/sourceServerConnectionManager.ts	IBroadcastService	broadcastService	field 
+Remote	LOGIC	packages/desktop/src/host/sourceServerDirectory.ts	ISettingService	settingService	field type 
+Remote	LOGIC	packages/desktop/src/host/sourceServerDirectory.ts	ICredentialService	credentialService	field type 
+Remote	LOGIC	packages/desktop/src/host/sourceServerManagementService.ts	IProjectService	projectService	field 
+Remote	LOGIC	packages/desktop/src/host/sourceServerManagementService.ts	ISourceServerWorkspaceService	sourceServerWorkspaceService	field 
+Remote	LOGIC	packages/desktop/src/host/sourceServerManagementService.ts	ISourceServerManagementService	sourceServerManagementService	type 
+Remote	LOGIC	packages/desktop/src/host/sourceServerMigrationCounts.ts	ISourceServerWorkspaceService	sourceServerWorkspaceService	field 
+Remote	ACCOUNT-TIED	packages/desktop/src/main/webRemoteControlManager.ts	WindowProjectDirectoryServices	windowProjectDirectory	field 
+Remote	ACCOUNT-TIED	packages/desktop/src/main/webRemoteControlRelayAuthStorageProvider.ts	ICredentialService	credentialService	field type 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IFileService	fileService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IMediaPreviewService	mediaPreviewService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IGitService	gitService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IGitCheckpointService	gitCheckpointService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	ISystemService	systemService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	ITerminalService	terminalService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IZCodeTaskService	zcodeTaskService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IZCodeAgentService	zcodeAgentService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IZCodeSessionService	zcodeSessionService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IConversationShareService	conversationShareService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IFileWatcherService	fileWatcherService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IProviderSettingsService	providerSettingsService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IModelSelectionService	modelSelectionService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	ISkillsService	skillsService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	ISkillSyncService	skillSyncService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IMcpSyncService	mcpSyncService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IGenUiService	genUiService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IPluginSyncService	pluginSyncService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IPluginsService	pluginsService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IPluginManagementService	pluginManagementService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	ICommandsService	commandsService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IHooksService	hooksService	field 
+Remote	LOGIC	packages/desktop/src/renderer/src/remoteWorkspaceSessionServices.ts	IPromptAttachmentTransferService	promptAttachmentTransferService	field 
+Server	LOGIC	packages/server/src/http.ts	IZCodeAgentService	zcodeAgentService	type 
+Server	LOGIC	packages/server/src/http.ts	IBotsService	botsService	field type 
+Server	LOGIC	packages/server/src/http.ts	IProviderProvisioningTargetService	-	type 
+Server	LOGIC	packages/server/src/stdio.ts	IZCodeAgentService	zcodeAgentService	type 
+Shell	SCREEN	packages/ui/src/App.tsx	IZCodeTaskService	zcodeTaskService	field 
+Shell	SCREEN	packages/ui/src/App.tsx	IZCodeAgentService	zcodeAgentService	field 
+Shell	SCREEN	packages/ui/src/App.tsx	IBotsService	botsService	field 
+Shell	SCREEN	packages/ui/src/App.tsx	IOffPeakTaskService	offPeakTaskService	field 
+Shell	SCREEN	packages/ui/src/App.tsx	IFeedbackService	feedbackService	field 
+Unknown	SCREEN	packages/ui/src/AssistantPreviewCards.tsx	IFileService	fileService	field 
+Bots	SCREEN	packages/ui/src/BotsDialog.tsx	IBotsService	botsService	field 
+Unknown	ACCOUNT-TIED	packages/ui/src/CodingPlanBillingDiscount.tsx	ICodingPlanSubscriptionService	codingPlanSubscriptionService	field type 
+Dialogs	SCREEN	packages/ui/src/DirectoryBrowser.tsx	IFileService	fileService	field 
+Dialogs	SCREEN	packages/ui/src/DirectoryBrowser.tsx	ISystemService	systemService	field 
+Header	SCREEN	packages/ui/src/GitActionMenu.tsx	IGitService	gitService	field 
+Side panes	SCREEN	packages/ui/src/GitPane.tsx	IGitService	gitService	field 
+Side panes	SCREEN	packages/ui/src/PreviewPane.tsx	IFileService	fileService	field 
+Side panes	SCREEN	packages/ui/src/PreviewPane.tsx	IMediaPreviewService	mediaPreviewService	field 
+Side panes	SCREEN	packages/ui/src/PreviewPane.tsx	IFileWatcherService	fileWatcherService	field 
+Remote	SCREEN	packages/ui/src/RemoteConnectionDialogContent.tsx	IZCodeAgentService	zcodeAgentService	type 
+Remote	SCREEN	packages/ui/src/RemoteConnectionDialogContent.tsx	ISkillSyncService	skillSyncService	type 
+Remote	SCREEN	packages/ui/src/RemoteConnectionDialogContent.tsx	IMcpSyncService	mcpSyncService	type 
+Remote	SCREEN	packages/ui/src/RemoteConnectionDialogContent.tsx	IPluginSyncService	pluginSyncService	type 
+Boot	SCREEN	packages/ui/src/Root.tsx	IProjectService	projectService	field 
+Boot	SCREEN	packages/ui/src/Root.tsx	IRemoteProjectService	remoteProjectService	field 
+Boot	SCREEN	packages/ui/src/Root.tsx	IFileService	fileService	field 
+Boot	SCREEN	packages/ui/src/Root.tsx	ISettingService	settingService	field 
+Boot	SCREEN	packages/ui/src/Root.tsx	IBroadcastService	broadcastService	field 
+Boot	SCREEN	packages/ui/src/Root.tsx	IZCodeAgentService	zcodeAgentService	field 
+Boot	SCREEN	packages/ui/src/Root.tsx	IBotsService	botsService	field 
+Boot	SCREEN	packages/ui/src/Root.tsx	IModelSelectionService	modelSelectionService	field hook
+Boot	SCREEN	packages/ui/src/Root.tsx	ISourceServerManagementService	sourceServerManagementService	field 
+Boot	SCREEN	packages/ui/src/Root.tsx	ICodingPlanSubscriptionService	codingPlanSubscriptionService	field 
+Boot	SCREEN	packages/ui/src/Root.tsx	IFeedbackService	feedbackService	field 
+Remote	SCREEN	packages/ui/src/SSHDialog.tsx	IZCodeAgentService	zcodeAgentService	field 
+Remote	SCREEN	packages/ui/src/SSHDialog.tsx	ISkillSyncService	skillSyncService	field 
+Remote	SCREEN	packages/ui/src/SSHDialog.tsx	IMcpSyncService	mcpSyncService	field 
+Remote	SCREEN	packages/ui/src/SSHDialog.tsx	IPluginSyncService	pluginSyncService	field 
+Settings	SCREEN	packages/ui/src/SettingsPage.tsx	ISystemService	systemService	field 
+Settings	SCREEN	packages/ui/src/SettingsPage.tsx	ISettingService	settingService	field 
+Settings	SCREEN	packages/ui/src/SettingsPage.tsx	IOnboardingRecordService	onboardingRecordService	field 
+Settings	SCREEN	packages/ui/src/SettingsPage.tsx	IMemoryService	memoryService	field 
+Tool calls	SCREEN	packages/ui/src/ToolCallBlocks/ToolCallBody.tsx	IFileService	fileService	field 
+Remote	ACCOUNT-TIED	packages/ui/src/WebRemoteControlTaskIndex.tsx	IZCodeTaskService	zcodeTaskService	field 
+Sidebar	SCREEN	packages/ui/src/WorkspaceArchivedTasksFlatSection.tsx	IZCodeTaskService	zcodeTaskService	field 
+Sidebar	SCREEN	packages/ui/src/WorkspaceGroupedTasksSection.tsx	IZCodeTaskService	zcodeTaskService	field 
+Header	SCREEN	packages/ui/src/WorkspaceHeaderSections.tsx	IZCodeTaskService	zcodeTaskService	field 
+Header	SCREEN	packages/ui/src/WorkspaceHeaderSections.tsx	IZCodeAgentService	zcodeAgentService	field 
+Header	SCREEN	packages/ui/src/WorkspaceHeaderSections.tsx	IZCodeSessionService	zcodeSessionService	field 
+Header	SCREEN	packages/ui/src/WorkspaceHeaderSections.tsx	ISkillsService	skillsService	field 
+Header	SCREEN	packages/ui/src/WorkspaceHeaderSections.tsx	ISkillSyncService	skillSyncService	field 
+Header	SCREEN	packages/ui/src/WorkspaceHeaderSections.tsx	IMcpSyncService	mcpSyncService	field 
+Header	SCREEN	packages/ui/src/WorkspaceHeaderSections.tsx	IPluginSyncService	pluginSyncService	field 
+Header	SCREEN	packages/ui/src/WorkspaceHeaderSections.tsx	ICommandsService	commandsService	field 
+Header	SCREEN	packages/ui/src/WorkspaceHeaderSections/WorkspaceContextPath.tsx	ISystemService	systemService	field 
+Sidebar	SCREEN	packages/ui/src/WorkspacePinnedTasksSection.tsx	IZCodeTaskService	zcodeTaskService	field 
+Sidebar	SCREEN	packages/ui/src/WorkspaceSidebarItem.tsx	IFileService	fileService	field 
+Sidebar	SCREEN	packages/ui/src/WorkspaceSidebarItem.tsx	IZCodeTaskService	zcodeTaskService	field 
+Sidebar	SCREEN	packages/ui/src/WorkspaceSidebarItem.tsx	IZCodeAgentService	zcodeAgentService	field 
+Sidebar	SCREEN	packages/ui/src/WorkspaceSidebarItem.tsx	IZCodeSessionService	zcodeSessionService	field 
+Sidebar	SCREEN	packages/ui/src/WorkspaceSidebarItem.tsx	ISkillsService	skillsService	field 
+Sidebar	SCREEN	packages/ui/src/WorkspaceSidebarItem.tsx	ISkillSyncService	skillSyncService	field 
+Sidebar	SCREEN	packages/ui/src/WorkspaceSidebarItem.tsx	IMcpSyncService	mcpSyncService	field 
+Sidebar	SCREEN	packages/ui/src/WorkspaceSidebarItem.tsx	IPluginSyncService	pluginSyncService	field 
+Sidebar	SCREEN	packages/ui/src/WorkspaceSidebarItem.tsx	ICommandsService	commandsService	field 
+Sidebar	SCREEN	packages/ui/src/WorkspaceTimelineTasksSection.tsx	IZCodeTaskService	zcodeTaskService	field 
+Shell	SCREEN	packages/ui/src/app-shell/WorkspaceShellLayout.tsx	IFileService	fileService	field 
+Shell	LOGIC	packages/ui/src/app-shell/useWorkspaceSessionReload.ts	IZCodeTaskService	zcodeTaskService	field 
+Shell	LOGIC	packages/ui/src/app-shell/useWorkspaceSessionReload.ts	IZCodeSessionService	zcodeSessionService	field 
+Shell	LOGIC	packages/ui/src/app-shell/useWorkspaceShellLifecycle.ts	IZCodeTaskService	zcodeTaskService	field 
+Shell	LOGIC	packages/ui/src/app-shell/useWorkspaceTaskNavigation.ts	IZCodeTaskService	zcodeTaskService	field 
+Dialogs	SCREEN	packages/ui/src/command-center/CommandCenterDialog.tsx	IFileService	fileService	field 
+Shared	SCREEN	packages/ui/src/components/ai-elements/markdown-image.tsx	IFileService	fileService	field 
+Chat	SCREEN	packages/ui/src/components/ai-elements/message.tsx	IFileService	fileService	field 
+Shared	ACCOUNT-TIED	packages/ui/src/components/marketing-touch/MarketingTouchProvider.tsx	ICloudContentService	cloudContentService	field 
+Shared	ACCOUNT-TIED	packages/ui/src/components/marketing-touch/MarketingTouchProvider.tsx	IMarketingTouchService	marketingTouchService	field 
+Shared	ACCOUNT-TIED	packages/ui/src/components/marketing-touch/MarketingTouchProvider.tsx	IProviderSettingsService	providerSettingsService	field 
+Shared	ACCOUNT-TIED	packages/ui/src/components/marketing-touch/MarketingTouchProvider.tsx	IUsageStatsService	usageStatsService	field 
+Shared	ACCOUNT-TIED	packages/ui/src/components/marketing-touch/MarketingTouchProvider.tsx	ICodingPlanSubscriptionService	codingPlanSubscriptionService	field 
+Shared	ACCOUNT-TIED	packages/ui/src/components/marketing-touch/marketingResources.ts	ICloudContentService	cloudContentService	type 
+Shared	ACCOUNT-TIED	packages/ui/src/components/marketing-touch/marketingTouchController.ts	IMarketingTouchService	marketingTouchService	type 
+Shared	ACCOUNT-TIED	packages/ui/src/components/marketing-touch/useMarketingTaskCompletionRefresh.ts	IZCodeAgentService	zcodeAgentService	field 
+Composer	LOGIC	packages/ui/src/cua-permission/CuaPermissionObservationAttachment.tsx	IZCodeAgentService	zcodeAgentService	field 
+Composer	LOGIC	packages/ui/src/cua-permission/CuaPermissionObservationAttachment.tsx	ICuaPermissionService	cuaPermissionService	field 
+Unknown	ACCOUNT-TIED	packages/ui/src/feedback/FeatureRequestDialog.tsx	IFeedbackService	feedbackService	field type 
+Unknown	ACCOUNT-TIED	packages/ui/src/feedback/FeedbackCenter.tsx	IFeedbackService	feedbackService	field type 
+Unknown	ACCOUNT-TIED	packages/ui/src/feedback/FeedbackProcessView.tsx	IFeedbackService	feedbackService	field type 
+Unknown	ACCOUNT-TIED	packages/ui/src/feedback/FeedbackSubmitForm.tsx	IFeedbackService	feedbackService	field type 
+Composer	ACCOUNT-TIED	packages/ui/src/feedback/FeedbackSupplementComposer.tsx	IFeedbackService	feedbackService	field type 
+Unknown	ACCOUNT-TIED	packages/ui/src/feedback/TicketDetail.tsx	IFeedbackService	feedbackService	field type 
+Unknown	ACCOUNT-TIED	packages/ui/src/feedback/TicketsView.tsx	IFeedbackService	feedbackService	field type 
+Unknown	ACCOUNT-TIED	packages/ui/src/feedback/feedbackSubmissionJob.ts	IFeedbackService	feedbackService	field type 
+Unknown	ACCOUNT-TIED	packages/ui/src/feedback/feedbackSubmitSubmission.ts	IFeedbackService	feedbackService	field type 
+Header	SCREEN	packages/ui/src/file-menu/FileSaveAsMenuItem.tsx	IFileService	fileService	field 
+Header	LOGIC	packages/ui/src/git-branch-switcher/switchAssist.ts	IGitService	gitService	field type 
+Side panes	SCREEN	packages/ui/src/git-graph/GitGraphDialog.tsx	IGitService	gitService	field 
+Unknown	ACCOUNT-TIED	packages/ui/src/highspeed/highspeedSavedTime.ts	IUsageStatsService	usageStatsService	field type 
+Shared	LOGIC	packages/ui/src/hooks/useActiveTaskSnapshotMeta.ts	IZCodeSessionService	zcodeSessionService	field hook
+Shared	LOGIC	packages/ui/src/hooks/useAppPanels.ts	IZCodeAgentService	zcodeAgentService	field 
+Shared	LOGIC	packages/ui/src/hooks/useAppPanels.ts	IZCodeSessionService	zcodeSessionService	field 
+Automations	LOGIC	packages/ui/src/hooks/useAutomationProjectOptions.ts	IProjectService	projectService	field 
+Automations	LOGIC	packages/ui/src/hooks/useAutomationProjectOptions.ts	IBroadcastService	broadcastService	field 
+Shared	LOGIC	packages/ui/src/hooks/useBackgroundBashOutput.ts	IZCodeAgentService	zcodeAgentService	hook
+Shared	LOGIC	packages/ui/src/hooks/useBotBoundGroups.ts	IBroadcastService	broadcastService	field 
+Shared	LOGIC	packages/ui/src/hooks/useBotBoundGroups.ts	IBotsService	botsService	field 
+Shared	LOGIC	packages/ui/src/hooks/useBotGroupMemberNames.ts	IBotsService	botsService	field 
+Shared	LOGIC	packages/ui/src/hooks/useBotGroupTask.ts	IBroadcastService	broadcastService	field 
+Shared	LOGIC	packages/ui/src/hooks/useBotGroupTask.ts	IBotsService	botsService	field 
+Shared	LOGIC	packages/ui/src/hooks/useBotPrivateDeliveryRetry.ts	IBotsService	botsService	field 
+Shared	LOGIC	packages/ui/src/hooks/useClaudeSessionMigration.ts	IZCodeTaskService	zcodeTaskService	field hook
+Shared	LOGIC	packages/ui/src/hooks/useClientScenesResource.ts	IClientScenesService	clientScenesService	field type 
+Shared	ACCOUNT-TIED	packages/ui/src/hooks/useCodingPlanQuotaResetUi.ts	IUsageStatsService	usageStatsService	field type 
+Shared	LOGIC	packages/ui/src/hooks/useCommands.ts	ICommandsService	commandsService	field type 
+Shared	LOGIC	packages/ui/src/hooks/useCredentials.ts	ICredentialService	credentialService	field 
+Shared	LOGIC	packages/ui/src/hooks/useCredentials.ts	IOAuthService	oauthService	field 
+Composer	LOGIC	packages/ui/src/hooks/useCuaComposerEntry.ts	ICuaPermissionService	cuaPermissionService	field 
+Composer	LOGIC	packages/ui/src/hooks/useCuaComposerEntry.ts	IPluginManagementService	pluginManagementService	field 
+Shared	LOGIC	packages/ui/src/hooks/useCuaPermissionStatus.ts	ICuaPermissionService	cuaPermissionService	field 
+Workflows	LOGIC	packages/ui/src/hooks/useDynamicWorkflowAvailability.ts	IZCodeAgentService	zcodeAgentService	field type 
+Workflows	LOGIC	packages/ui/src/hooks/useDynamicWorkflowAvailability.ts	ICodingPlanSubscriptionService	codingPlanSubscriptionService	field type 
+Shared	LOGIC	packages/ui/src/hooks/useEnsureWorkspaceMcpLoaded.ts	IMcpSyncService	mcpSyncService	field 
+Shared	LOGIC	packages/ui/src/hooks/useFileService.ts	IFileService	fileService	field 
+Shared	LOGIC	packages/ui/src/hooks/useFileWatcherService.ts	IFileService	fileService	field 
+Shared	LOGIC	packages/ui/src/hooks/useFileWatcherService.ts	IFileWatcherService	fileWatcherService	field 
+Shared	LOGIC	packages/ui/src/hooks/useGenUi.ts	IZCodeTaskService	zcodeTaskService	field 
+Shared	LOGIC	packages/ui/src/hooks/useGenUi.ts	IGenUiService	genUiService	field 
+Shared	LOGIC	packages/ui/src/hooks/useGitAutoRefresh.ts	ISystemService	systemService	field 
+Shared	LOGIC	packages/ui/src/hooks/useGitAutoRefresh.ts	IFileWatcherService	fileWatcherService	field 
+Header	LOGIC	packages/ui/src/hooks/useGitBranchSwitcher.ts	IGitService	gitService	field 
+Shared	LOGIC	packages/ui/src/hooks/useGitRepository.ts	IGitService	gitService	field 
+Sidebar	LOGIC	packages/ui/src/hooks/useGlobalTaskList.ts	IWindowControllerService	windowControllerService	field 
+Shared	LOGIC	packages/ui/src/hooks/useGroupedTaskView.ts	IZCodeTaskService	zcodeTaskService	field 
+Shared	LOGIC	packages/ui/src/hooks/useModelProviders.ts	IProviderSettingsService	providerSettingsService	field hook
+Shared	LOGIC	packages/ui/src/hooks/useModelSelectionView.ts	IModelSelectionService	modelSelectionService	field type hook
+Side panes	LOGIC	packages/ui/src/hooks/useModelTrajectory.ts	IZCodeTaskService	zcodeTaskService	field hook
+Shared	LOGIC	packages/ui/src/hooks/useOAuth.ts	IOAuthService	oauthService	field 
+Shared	ACCOUNT-TIED	packages/ui/src/hooks/useOffPeakEligibility.ts	ICodingPlanSubscriptionService	codingPlanSubscriptionService	field 
+Shared	ACCOUNT-TIED	packages/ui/src/hooks/useOffPeakEligibility.ts	IOffPeakTaskService	offPeakTaskService	field 
+Shared	ACCOUNT-TIED	packages/ui/src/hooks/useOffPeakTaskNotifications.ts	IOffPeakTaskService	offPeakTaskService	field type 
+Boot	LOGIC	packages/ui/src/hooks/useOnboardingRecordService.ts	IOnboardingRecordService	onboardingRecordService	field hook
+Shared	LOGIC	packages/ui/src/hooks/usePluginCreator.ts	ISkillsService	skillsService	field 
+Shared	LOGIC	packages/ui/src/hooks/usePluginReferenceCatalog.ts	IZCodeAgentService	zcodeAgentService	field 
+Shared	LOGIC	packages/ui/src/hooks/usePluginReferenceCatalog.ts	IPluginManagementService	pluginManagementService	field 
+Plugin store	LOGIC	packages/ui/src/hooks/usePluginStoreOrder.ts	IClientConfigService	clientConfigService	field 
+Shared	LOGIC	packages/ui/src/hooks/usePlugins.ts	IPluginsService	pluginsService	field 
+Shared	LOGIC	packages/ui/src/hooks/useProviderBalance.ts	IUsageStatsService	usageStatsService	field 
+Shared	LOGIC	packages/ui/src/hooks/useProviderSettingsView.ts	IProviderSettingsService	providerSettingsService	type hook
+Shared	LOGIC	packages/ui/src/hooks/useSessionDebug.ts	IZCodeAgentService	zcodeAgentService	field 
+Shared	LOGIC	packages/ui/src/hooks/useSessionSubagents.ts	IZCodeAgentService	zcodeAgentService	field 
+Shared	LOGIC	packages/ui/src/hooks/useSettingService.ts	ISettingService	settingService	field type 
+Shared	LOGIC	packages/ui/src/hooks/useSettingService.ts	IBroadcastService	broadcastService	field 
+Shared	LOGIC	packages/ui/src/hooks/useSettingService.ts	IZCodeAgentService	zcodeAgentService	field 
+Shared	LOGIC	packages/ui/src/hooks/useSettingService.ts	IBotsService	botsService	field 
+Shared	LOGIC	packages/ui/src/hooks/useSettingService.ts	ISourceServerManagementService	sourceServerManagementService	field 
+Shared	LOGIC	packages/ui/src/hooks/useSettingsSync.ts	IZCodeSessionService	zcodeSessionService	field hook
+Shared	LOGIC	packages/ui/src/hooks/useSettingsSync.ts	ISettingsSyncService	settingsSyncService	field 
+Shared	LOGIC	packages/ui/src/hooks/useSkills.ts	IZCodeAgentService	zcodeAgentService	field 
+Remote	LOGIC	packages/ui/src/hooks/useSourceServerDisplayNames.ts	ISourceServerManagementService	sourceServerManagementService	field 
+Remote	LOGIC	packages/ui/src/hooks/useSourceServerManagementSnapshot.ts	ISourceServerManagementService	sourceServerManagementService	type 
+Remote	LOGIC	packages/ui/src/hooks/useSourceServerOperationLogs.ts	ISourceServerManagementService	sourceServerManagementService	type 
+Remote	LOGIC	packages/ui/src/hooks/useSourceServerStatuses.ts	ISourceServerManagementService	sourceServerManagementService	field 
+Shared	ACCOUNT-TIED	packages/ui/src/hooks/useStartPlanEntitlement.ts	IUsageStatsService	usageStatsService	type 
+Shared	ACCOUNT-TIED	packages/ui/src/hooks/useStartPlanRecommendation.ts	ISettingService	settingService	field 
+Shared	ACCOUNT-TIED	packages/ui/src/hooks/useStartPlanRecommendation.ts	IUsageStatsService	usageStatsService	field 
+Shared	LOGIC	packages/ui/src/hooks/useSubagents.ts	ISubagentsService	subagentsService	field 
+Shared	LOGIC	packages/ui/src/hooks/useSystemService.ts	ISystemService	systemService	field 
+Shared	LOGIC	packages/ui/src/hooks/useTabPersistence.ts	ISettingService	settingService	field type 
+Shared	LOGIC	packages/ui/src/hooks/useTaskInteractionAutoResolutionSnooze.ts	IZCodeAgentService	zcodeAgentService	field 
+Shared	LOGIC	packages/ui/src/hooks/useTaskNativeSessionLogFile.ts	IZCodeTaskService	zcodeTaskService	field hook
+Shared	LOGIC	packages/ui/src/hooks/useTaskNotifications.ts	IZCodeAgentService	zcodeAgentService	field 
+Shared	LOGIC	packages/ui/src/hooks/useTaskSessionFilePath.ts	IZCodeTaskService	zcodeTaskService	field hook
+Side panes	LOGIC	packages/ui/src/hooks/useTerminalService.ts	ITerminalService	terminalService	field 
+Shared	LOGIC	packages/ui/src/hooks/useTokenRefresh.ts	IOAuthService	oauthService	field 
+Shared	LOGIC	packages/ui/src/hooks/useUsageEntitlement.ts	IUsageStatsService	usageStatsService	field type 
+Shared	LOGIC	packages/ui/src/hooks/useUsageStats.ts	IUsageStatsService	usageStatsService	field 
+Shared	LOGIC	packages/ui/src/hooks/useVulnerabilityReportUrl.ts	IClientConfigService	clientConfigService	field 
+Workflows	LOGIC	packages/ui/src/hooks/useWorkflowRunSave.ts	IZCodeAgentService	zcodeAgentService	field 
+Shared	LOGIC	packages/ui/src/hooks/useWorkspaceHomePath.ts	ISystemService	systemService	field 
+Shared	LOGIC	packages/ui/src/hooks/useWorkspaceProviderConfigFile.ts	IZCodeTaskService	zcodeTaskService	field type hook
+Sidebar	LOGIC	packages/ui/src/hooks/useWorkspaceTaskLists.ts	IZCodeTaskService	zcodeTaskService	field 
+Sidebar	LOGIC	packages/ui/src/hooks/useWorkspaceTaskLists.ts	IZCodeAgentService	zcodeAgentService	field 
+Shared	LOGIC	packages/ui/src/hooks/useZCodeAgentService.ts	IZCodeAgentService	zcodeAgentService	field type hook
+Shared	LOGIC	packages/ui/src/hooks/useZCodeSessionService.ts	IZCodeSessionService	zcodeSessionService	field type hook
+Shared	LOGIC	packages/ui/src/hooks/useZCodeTaskService.ts	IZCodeTaskService	zcodeTaskService	field type hook
+Shared	LOGIC	packages/ui/src/hooks/workspacePrepareRpc.ts	IZCodeSessionService	zcodeSessionService	field type 
+Shared	LOGIC	packages/ui/src/i18n/IntlProvider.tsx	ISettingService	settingService	field type 
+Shared	LOGIC	packages/ui/src/i18n/IntlProvider.tsx	IBroadcastService	broadcastService	field type 
+Sidebar	LOGIC	packages/ui/src/lib/archivedTaskDeletion.ts	IZCodeTaskService	zcodeTaskService	type 
+Shared	LOGIC	packages/ui/src/lib/assistantPreviewCardValidation.ts	IFileService	fileService	field 
+Shared	ACCOUNT-TIED	packages/ui/src/lib/codingPlanQuotaResetCoordinator.ts	IUsageStatsService	usageStatsService	type 
+Shared	LOGIC	packages/ui/src/lib/cuaPermissionStatusStore.ts	ICuaPermissionService	cuaPermissionService	type 
+Shared	LOGIC	packages/ui/src/lib/providerApiKeyPersistence.ts	IProviderSettingsService	providerSettingsService	field type 
+Shared	LOGIC	packages/ui/src/lib/providerDisplayOrderPersistence.ts	IProviderSettingsService	providerSettingsService	field type 
+Shared	LOGIC	packages/ui/src/lib/providerFamilyDomainMigration.ts	ISettingService	settingService	field 
+Shared	LOGIC	packages/ui/src/lib/providerFamilyDomainMigration.ts	IOAuthService	oauthService	field 
+Shared	LOGIC	packages/ui/src/lib/providerFamilyDomainMigration.ts	IModelSelectionService	modelSelectionService	field 
+Shared	LOGIC	packages/ui/src/lib/providerFamilyDomainSettings.ts	ISettingService	settingService	field type 
+Shared	LOGIC	packages/ui/src/lib/providerPersonalPersistence.ts	IProviderSettingsService	providerSettingsService	field type 
+Shared	LOGIC	packages/ui/src/lib/providerPersonalSave.ts	IProviderSettingsService	providerSettingsService	field type 
+Shared	LOGIC	packages/ui/src/lib/providerSettingsSnapshot.ts	IProviderSettingsService	providerSettingsService	type 
+Remote	LOGIC	packages/ui/src/lib/remotePluginSyncRefresh.ts	IZCodeAgentService	zcodeAgentService	field type 
+Remote	LOGIC	packages/ui/src/lib/remotePluginSyncRefresh.ts	IZCodeSessionService	zcodeSessionService	field type 
+Remote	LOGIC	packages/ui/src/lib/remotePluginSyncRefresh.ts	ISkillsService	skillsService	field type 
+Remote	LOGIC	packages/ui/src/lib/remotePluginSyncRefresh.ts	IMcpSyncService	mcpSyncService	field type 
+Remote	LOGIC	packages/ui/src/lib/remotePluginSyncRefresh.ts	ICommandsService	commandsService	field type 
+Shared	LOGIC	packages/ui/src/lib/skillStoreRefresh.ts	ISkillsService	skillsService	field type 
+Sidebar	LOGIC	packages/ui/src/lib/taskListMembershipSets.ts	IZCodeTaskService	zcodeTaskService	type 
+Shared	LOGIC	packages/ui/src/lib/taskStatusUnreadSync.ts	IZCodeTaskService	zcodeTaskService	type 
+Shared	LOGIC	packages/ui/src/lib/usageEntitlementRefreshPolicy.ts	IUsageStatsService	usageStatsService	field type 
+Shared	LOGIC	packages/ui/src/lib/workspaceRemovalSafety.ts	IFileService	fileService	field type 
+Shared	LOGIC	packages/ui/src/lib/workspaceRuntimeRelease.ts	IZCodeTaskService	zcodeTaskService	field type 
+Shared	LOGIC	packages/ui/src/lib/zcodeDraftSkillInvalidation.ts	IZCodeSessionService	zcodeSessionService	field type 
+Shared	LOGIC	packages/ui/src/lib/zcodeSessionRestore.ts	IZCodeTaskService	zcodeTaskService	field type 
+Shared	LOGIC	packages/ui/src/lib/zcodeSessionRestore.ts	IZCodeSessionService	zcodeSessionService	field type 
+Boot	SCREEN	packages/ui/src/login/LoginApiKeyForm.tsx	ISettingService	settingService	field 
+Boot	SCREEN	packages/ui/src/login/LoginApiKeyForm.tsx	IProviderSettingsService	providerSettingsService	field 
+Boot	SCREEN	packages/ui/src/login/LoginApiKeyForm.tsx	IModelSelectionService	modelSelectionService	field 
+Composer	LOGIC	packages/ui/src/mentions/providers/fileMentionProvider.ts	IProjectService	projectService	field 
+Composer	LOGIC	packages/ui/src/mentions/providers/fileMentionProvider.ts	IFileService	fileService	field 
+Composer	LOGIC	packages/ui/src/mentions/providers/fileMentionProvider.ts	IBroadcastService	broadcastService	field 
+Composer	LOGIC	packages/ui/src/mentions/providers/sessionsMentionProvider.ts	IProjectService	projectService	field 
+Composer	LOGIC	packages/ui/src/mentions/providers/sessionsMentionProvider.ts	IBroadcastService	broadcastService	field 
+Boot	SCREEN	packages/ui/src/onboarding/OccupationOnboarding.tsx	IOnboardingRecordService	onboardingRecordService	hook
+Boot	SCREEN	packages/ui/src/onboarding/OnboardingDialog.tsx	ISettingsSyncService	settingsSyncService	field 
+Boot	LOGIC	packages/ui/src/onboarding/useOnboardingAgentsFileMigration.ts	ISettingsSyncService	settingsSyncService	field 
+Boot	LOGIC	packages/ui/src/onboarding/useOnboardingTrigger.ts	IOnboardingRecordService	onboardingRecordService	hook
+Tool calls	ACCOUNT-TIED	packages/ui/src/plugin-ui/app/pluginUiResourceSubscriptions.ts	IPluginUiBridgeService	pluginUiBridgeService	type 
+Remote	SCREEN	packages/ui/src/project-sidebar/ChatRemoteFolderSelection.tsx	IProjectService	projectService	type 
+Remote	SCREEN	packages/ui/src/project-sidebar/ChatRemoteFolderSelection.tsx	IRemoteProjectService	remoteProjectService	type 
+Remote	SCREEN	packages/ui/src/project-sidebar/ChatRemoteFolderSelection.tsx	ISourceServerManagementService	sourceServerManagementService	field 
+Sidebar	SCREEN	packages/ui/src/project-sidebar/ProjectCreation.tsx	IProjectService	projectService	type 
+Sidebar	SCREEN	packages/ui/src/project-sidebar/ProjectCreation.tsx	IRemoteProjectService	remoteProjectService	type 
+Sidebar	SCREEN	packages/ui/src/project-sidebar/ProjectCreation.tsx	ISourceServerManagementService	sourceServerManagementService	field 
+Sidebar	SCREEN	packages/ui/src/project-sidebar/ProjectEditor.tsx	IProjectService	projectService	type 
+Sidebar	SCREEN	packages/ui/src/project-sidebar/ProjectEditor.tsx	IRemoteProjectService	remoteProjectService	type 
+Sidebar	SCREEN	packages/ui/src/project-sidebar/ProjectSidebarNode.tsx	IProjectService	projectService	type 
+Sidebar	SCREEN	packages/ui/src/project-sidebar/ProjectSidebarNode.tsx	IRemoteProjectService	remoteProjectService	type 
+Remote	SCREEN	packages/ui/src/project-sidebar/RemoteConnectionProgressSection.tsx	ISourceServerManagementService	sourceServerManagementService	field 
+Remote	SCREEN	packages/ui/src/project-sidebar/RemoteProjectList.tsx	IProjectService	projectService	type 
+Remote	SCREEN	packages/ui/src/project-sidebar/RemoteProjectList.tsx	IRemoteProjectService	remoteProjectService	type 
+Sidebar	SCREEN	packages/ui/src/project-sidebar/TaskGroupedView.tsx	IZCodeTaskService	zcodeTaskService	field 
+Sidebar	SCREEN	packages/ui/src/project-sidebar/TaskGroupedView.tsx	IWindowControllerService	windowControllerService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/contract.example.ts	IProjectService	projectService	type 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/project-file-navigation.ts	IRemoteProjectService	remoteProjectService	type 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/project-tree-reader.ts	IProjectService	projectService	field type 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/project-tree-reader.ts	IRemoteProjectService	remoteProjectService	field type 
+Remote	LOGIC	packages/ui/src/project-sidebar/remote-navigation.ts	IProjectService	projectService	field type 
+Remote	LOGIC	packages/ui/src/project-sidebar/remote-navigation.ts	IRemoteProjectService	remoteProjectService	type 
+Remote	LOGIC	packages/ui/src/project-sidebar/remote-project-connection.ts	IRemoteProjectService	remoteProjectService	type 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/task-mutation.ts	IZCodeTaskService	zcodeTaskService	type 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/task-mutation.ts	IWindowControllerService	windowControllerService	type 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useArchiveManagement.ts	IZCodeTaskService	zcodeTaskService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useArchiveManagement.ts	IWindowControllerService	windowControllerService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectDirectoryServices.ts	IProjectService	projectService	type 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectDirectoryServices.ts	IFileService	fileService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectDirectoryServices.ts	ISystemService	systemService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectFileTree.ts	IRemoteProjectService	remoteProjectService	type 
+Remote	SCREEN	packages/ui/src/project-sidebar/useProjectRemoteSync.tsx	IZCodeAgentService	zcodeAgentService	field 
+Remote	SCREEN	packages/ui/src/project-sidebar/useProjectRemoteSync.tsx	IZCodeSessionService	zcodeSessionService	field 
+Remote	SCREEN	packages/ui/src/project-sidebar/useProjectRemoteSync.tsx	ISkillsService	skillsService	field 
+Remote	SCREEN	packages/ui/src/project-sidebar/useProjectRemoteSync.tsx	ISkillSyncService	skillSyncService	field 
+Remote	SCREEN	packages/ui/src/project-sidebar/useProjectRemoteSync.tsx	IMcpSyncService	mcpSyncService	field 
+Remote	SCREEN	packages/ui/src/project-sidebar/useProjectRemoteSync.tsx	IPluginSyncService	pluginSyncService	field 
+Remote	SCREEN	packages/ui/src/project-sidebar/useProjectRemoteSync.tsx	ICommandsService	commandsService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectTaskActions.ts	IZCodeTaskService	zcodeTaskService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectTaskActions.ts	IWindowControllerService	windowControllerService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectTaskNavigation.ts	IRemoteProjectService	remoteProjectService	type 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectTree.ts	IProjectService	projectService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectTree.ts	IRemoteProjectService	remoteProjectService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectTree.ts	WindowProjectDirectoryServices	windowProjectDirectory	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectTree.ts	IBroadcastService	broadcastService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectTree.ts	IZCodeTaskService	zcodeTaskService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectTree.ts	IWindowControllerService	windowControllerService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectUnreadSignals.ts	IZCodeTaskService	zcodeTaskService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useProjectUnreadSignals.ts	IWindowControllerService	windowControllerService	field 
+Remote	LOGIC	packages/ui/src/project-sidebar/useRemoteBoundaryAcknowledgement.ts	ISettingService	settingService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useTaskGroups.ts	ITaskGroupService	taskGroupService	field 
+Sidebar	LOGIC	packages/ui/src/project-sidebar/useTaskGroups.ts	IBroadcastService	broadcastService	field 
+Unknown	LOGIC	packages/ui/src/request-security-edition/claim.ts	ICodingPlanSubscriptionService	codingPlanSubscriptionService	type 
+Unknown	ACCOUNT-TIED	packages/ui/src/rewards/RewardsWebview.tsx	ICredentialService	credentialService	field 
+Unknown	ACCOUNT-TIED	packages/ui/src/rewards/RewardsWebview.tsx	IOAuthService	oauthService	field 
+Boot	SCREEN	packages/ui/src/root/RootWorkspaceContent.tsx	IFeedbackService	feedbackService	type 
+Boot	LOGIC	packages/ui/src/root/accountConnectionLossSuggestion.ts	ISettingService	settingService	field 
+Boot	LOGIC	packages/ui/src/root/accountConnectionLossSuggestion.ts	IProviderSettingsService	providerSettingsService	field 
+Boot	LOGIC	packages/ui/src/root/accountConnectionLossSuggestion.ts	IUsageStatsService	usageStatsService	field 
+Boot	LOGIC	packages/ui/src/root/oauthProviderFamilySelectionRefresh.ts	ISettingService	settingService	field 
+Boot	LOGIC	packages/ui/src/root/oauthProviderFamilySelectionRefresh.ts	IProviderSettingsService	providerSettingsService	field 
+Boot	LOGIC	packages/ui/src/root/oauthProviderFamilySelectionRefresh.ts	IUsageStatsService	usageStatsService	field 
+Boot	LOGIC	packages/ui/src/root/oauthTeamPricing.ts	ICodingPlanSubscriptionService	codingPlanSubscriptionService	field 
+Boot	LOGIC	packages/ui/src/root/useAccountConnectionLossNotification.ts	IProviderSettingsService	providerSettingsService	field 
+Boot	LOGIC	packages/ui/src/root/useBotBroadcastEffects.ts	IBroadcastService	broadcastService	field 
+Boot	LOGIC	packages/ui/src/root/useConversationWorkspaceActions.ts	IFileService	fileService	field 
+Remote	LOGIC	packages/ui/src/root/useRemoteWorkspaceHistory.ts	IFileService	fileService	field 
+Remote	LOGIC	packages/ui/src/root/useRemoteWorkspaceHistory.ts	ISettingService	settingService	field 
+Remote	LOGIC	packages/ui/src/root/useRemoteWorkspaceHistory.ts	ICredentialService	credentialService	field 
+Boot	LOGIC	packages/ui/src/root/useRootOAuthEffects.ts	ISettingService	settingService	field 
+Boot	LOGIC	packages/ui/src/root/useRootOAuthEffects.ts	IBroadcastService	broadcastService	field 
+Boot	LOGIC	packages/ui/src/root/useRootOAuthEffects.ts	IOAuthService	oauthService	field 
+Boot	LOGIC	packages/ui/src/root/useRootPlatformEffects.ts	IConversationShareService	conversationShareService	field 
+Boot	LOGIC	packages/ui/src/root/useRootProviderSettingsSnapshot.ts	IProviderSettingsService	providerSettingsService	field 
+Boot	LOGIC	packages/ui/src/root/useRootProviderStateRefresh.ts	IProviderSettingsService	providerSettingsService	field 
+Boot	LOGIC	packages/ui/src/root/useRootWorkspaceActions.ts	ITaskGroupService	taskGroupService	field 
+Boot	LOGIC	packages/ui/src/root/useRootWorkspaceActions.ts	IProjectService	projectService	field 
+Boot	LOGIC	packages/ui/src/root/useRootWorkspaceActions.ts	IFileService	fileService	field 
+Boot	LOGIC	packages/ui/src/root/useRootWorkspaceActions.ts	ISettingService	settingService	field 
+Boot	LOGIC	packages/ui/src/root/useRootWorkspaceActions.ts	IOAuthService	oauthService	field 
+Boot	LOGIC	packages/ui/src/root/useRootWorkspaceActions.ts	IModelSelectionService	modelSelectionService	field 
+Automations	SCREEN	packages/ui/src/settings/AutomationEditView.tsx	IModelSelectionService	modelSelectionService	field hook
+Automations	SCREEN	packages/ui/src/settings/AutomationsSection.tsx	IZCodeAgentService	zcodeAgentService	field 
+Automations	SCREEN	packages/ui/src/settings/AutomationsSection.tsx	IClientScenesService	clientScenesService	field 
+Automations	SCREEN	packages/ui/src/settings/AutomationsSection.tsx	IOffPeakTaskService	offPeakTaskService	field 
+Settings	SCREEN	packages/ui/src/settings/BrowserSettingsSection.tsx	IZCodeSessionService	zcodeSessionService	field hook
+Settings	SCREEN	packages/ui/src/settings/BrowserSettingsSection.tsx	ISkillsService	skillsService	field 
+Settings	SCREEN	packages/ui/src/settings/BrowserSettingsSection.tsx	IPluginManagementService	pluginManagementService	field 
+Settings	SCREEN	packages/ui/src/settings/CommandsSection.tsx	IPluginManagementService	pluginManagementService	field 
+Settings	SCREEN	packages/ui/src/settings/CommandsSection.tsx	ICommandsService	commandsService	field 
+Settings	SCREEN	packages/ui/src/settings/CommandsSection.tsx	ISettingsSyncService	settingsSyncService	field 
+Settings	SCREEN	packages/ui/src/settings/ComputerUseSection.tsx	ICuaPermissionService	cuaPermissionService	field 
+Settings	SCREEN	packages/ui/src/settings/ComputerUseSection.tsx	IPluginManagementService	pluginManagementService	field 
+Settings	SCREEN	packages/ui/src/settings/ExternalAgentImportDialog.tsx	ISettingsSyncService	settingsSyncService	field type 
+Settings	SCREEN	packages/ui/src/settings/HooksSection.tsx	IZCodeSessionService	zcodeSessionService	field hook
+Settings	SCREEN	packages/ui/src/settings/HooksSection.tsx	IPluginManagementService	pluginManagementService	field 
+Settings	SCREEN	packages/ui/src/settings/HooksSection.tsx	IHooksService	hooksService	field 
+Settings	SCREEN	packages/ui/src/settings/McpSettingsSection.tsx	IMcpSyncService	mcpSyncService	field type 
+Settings	SCREEN	packages/ui/src/settings/McpSettingsSection.tsx	IPluginManagementService	pluginManagementService	field 
+Settings	SCREEN	packages/ui/src/settings/McpSettingsSection.tsx	ISettingsSyncService	settingsSyncService	field 
+Settings	SCREEN	packages/ui/src/settings/MemorySettingsSection.tsx	IMemoryService	memoryService	field type 
+Settings	SCREEN	packages/ui/src/settings/ModelProviderSection.tsx	ICredentialService	credentialService	field 
+Settings	SCREEN	packages/ui/src/settings/ModelProviderSection.tsx	IOAuthService	oauthService	field 
+Settings	SCREEN	packages/ui/src/settings/ModelProviderSection.tsx	IModelSelectionService	modelSelectionService	field 
+Plugin store	SCREEN	packages/ui/src/settings/PluginStorePage.tsx	IZCodeSessionService	zcodeSessionService	field hook
+Plugin store	SCREEN	packages/ui/src/settings/PluginStorePage.tsx	ISkillsService	skillsService	field 
+Plugin store	SCREEN	packages/ui/src/settings/PluginStorePage.tsx	IPluginManagementService	pluginManagementService	field 
+Settings	SCREEN	packages/ui/src/settings/PluginsSection.tsx	IZCodeAgentService	zcodeAgentService	field 
+Settings	SCREEN	packages/ui/src/settings/PluginsSection.tsx	IPluginSyncService	pluginSyncService	field 
+Settings	SCREEN	packages/ui/src/settings/PluginsSection.tsx	IPluginManagementService	pluginManagementService	field 
+Settings	SCREEN	packages/ui/src/settings/ProactiveSuggestionsSetting.tsx	IOnboardingRecordService	onboardingRecordService	field hook
+Remote	SCREEN	packages/ui/src/settings/RemoteMcpSyncDialog.tsx	IMcpSyncService	mcpSyncService	type 
+Remote	SCREEN	packages/ui/src/settings/RemotePluginSyncDialog.tsx	IZCodeAgentService	zcodeAgentService	type 
+Remote	SCREEN	packages/ui/src/settings/RemotePluginSyncDialog.tsx	IPluginSyncService	pluginSyncService	type 
+Remote	SCREEN	packages/ui/src/settings/RemoteSkillSyncDialog.tsx	ISkillSyncService	skillSyncService	type 
+Remote	SCREEN	packages/ui/src/settings/RemoteSyncActions.tsx	IZCodeAgentService	zcodeAgentService	type 
+Remote	SCREEN	packages/ui/src/settings/RemoteSyncActions.tsx	ISkillSyncService	skillSyncService	type 
+Remote	SCREEN	packages/ui/src/settings/RemoteSyncActions.tsx	IMcpSyncService	mcpSyncService	type 
+Remote	SCREEN	packages/ui/src/settings/RemoteSyncActions.tsx	IPluginSyncService	pluginSyncService	type 
+Settings	SCREEN	packages/ui/src/settings/SkillsSection.tsx	IZCodeSessionService	zcodeSessionService	field hook
+Settings	SCREEN	packages/ui/src/settings/SkillsSection.tsx	ISkillsService	skillsService	field 
+Settings	SCREEN	packages/ui/src/settings/SkillsSection.tsx	ISkillSyncService	skillSyncService	field 
+Settings	SCREEN	packages/ui/src/settings/SkillsSection.tsx	IPluginManagementService	pluginManagementService	field 
+Settings	SCREEN	packages/ui/src/settings/SkillsSection.tsx	ISettingsSyncService	settingsSyncService	field 
+Settings	SCREEN	packages/ui/src/settings/SubagentsSection.tsx	IModelSelectionService	modelSelectionService	field hook
+Settings	SCREEN	packages/ui/src/settings/SubagentsSection.tsx	IPluginManagementService	pluginManagementService	field 
+Settings	SCREEN	packages/ui/src/settings/SubagentsSection.tsx	ISubagentsService	subagentsService	field 
+Settings	SCREEN	packages/ui/src/settings/WorkspaceFileSearchSection.tsx	IFileService	fileService	field 
+Settings	SCREEN	packages/ui/src/settings/model-provider-section/InlineEditableProviderCard.tsx	IProviderSettingsService	providerSettingsService	field 
+Settings	SCREEN	packages/ui/src/settings/model-provider-section/OrcaRouterModelSelector.tsx	IOrcaRouterService	orcaRouterService	field 
+Settings	SCREEN	packages/ui/src/settings/model-provider-section/OrcaRouterProviderFields.tsx	IOrcaRouterService	orcaRouterService	field type 
+Settings	SCREEN	packages/ui/src/settings/model-provider-section/ProviderCardSections.tsx	IProviderSettingsService	providerSettingsService	field 
+Settings	ACCOUNT-TIED	packages/ui/src/settings/model-provider-section/useEnterpriseCodingPlanProducts.ts	ICodingPlanSubscriptionService	codingPlanSubscriptionService	field 
+Settings	ACCOUNT-TIED	packages/ui/src/settings/model-provider-section/useStartPlanPreview.ts	ICodingPlanSubscriptionService	codingPlanSubscriptionService	field 
+Workflows	SCREEN	packages/ui/src/settings/saved-workflows/SavedWorkflowDetailView.tsx	IZCodeAgentService	zcodeAgentService	type 
+Workflows	SCREEN	packages/ui/src/settings/saved-workflows/SavedWorkflowProjectGroup.tsx	IZCodeAgentService	zcodeAgentService	field 
+Workflows	SCREEN	packages/ui/src/settings/saved-workflows/SavedWorkflowProjectGroup.tsx	IFileWatcherService	fileWatcherService	field 
+Workflows	LOGIC	packages/ui/src/settings/saved-workflows/useSavedWorkflowGlobalGroup.ts	IZCodeAgentService	zcodeAgentService	field 
+Workflows	LOGIC	packages/ui/src/settings/saved-workflows/useSavedWorkflowGlobalGroup.ts	IFileWatcherService	fileWatcherService	field 
+Workflows	LOGIC	packages/ui/src/settings/saved-workflows/useSavedWorkflowsDirectoryWatch.ts	IFileWatcherService	fileWatcherService	field type 
+Automations	LOGIC	packages/ui/src/settings/useAutomationTemplates.ts	IClientScenesService	clientScenesService	field type 
+Settings	LOGIC	packages/ui/src/settings/usePluginUninstall.ts	IPluginManagementService	pluginManagementService	type 
+Settings	LOGIC	packages/ui/src/settings/useWorkspaceHookInlineTrust.ts	IHooksService	hooksService	field type 
+Remote	SCREEN	packages/ui/src/source-server-settings/EditConnectionProfileDialog.tsx	ISourceServerManagementService	sourceServerManagementService	type 
+Remote	LOGIC	packages/ui/src/source-server-settings/useSourceServerSettings.ts	ISourceServerManagementService	sourceServerManagementService	field 
+Shared	SCREEN	packages/ui/src/store/StoreProvider.tsx	IBroadcastService	broadcastService	field type 
+Automations	LOGIC	packages/ui/src/store/automationManagementStore.ts	IZCodeAgentService	zcodeAgentService	type 
+Shared	ACCOUNT-TIED	packages/ui/src/store/codingPlanQuotaResetState.ts	IBroadcastService	broadcastService	field type 
+Shared	LOGIC	packages/ui/src/store/commandsStore.ts	ICommandsService	commandsService	field type 
+Workflows	LOGIC	packages/ui/src/store/dynamicWorkflowAvailabilityStore.ts	ICodingPlanSubscriptionService	codingPlanSubscriptionService	type 
+Shared	LOGIC	packages/ui/src/store/hooksStore.ts	IHooksService	hooksService	field type 
+Shared	LOGIC	packages/ui/src/store/index.ts	IBroadcastService	broadcastService	field type 
+Shared	ACCOUNT-TIED	packages/ui/src/store/offPeakTaskStore.ts	ICodingPlanSubscriptionService	codingPlanSubscriptionService	field type 
+Shared	ACCOUNT-TIED	packages/ui/src/store/offPeakTaskStore.ts	IOffPeakTaskService	offPeakTaskService	field type 
+Shared	LOGIC	packages/ui/src/store/pluginManagementStore.ts	IPluginManagementService	pluginManagementService	type 
+Shared	LOGIC	packages/ui/src/store/pluginManagementStoreEnabled.ts	IPluginManagementService	pluginManagementService	type 
+Shared	LOGIC	packages/ui/src/store/pluginManagementStoreLoading.ts	IPluginManagementService	pluginManagementService	type 
+Plugin store	LOGIC	packages/ui/src/store/pluginStore.ts	IPluginsService	pluginsService	field type 
+Remote	LOGIC	packages/ui/src/store/remotePinnedTaskStore.ts	IZCodeTaskService	zcodeTaskService	field type 
+Remote	LOGIC	packages/ui/src/store/remoteTimelineTaskStore.ts	IZCodeTaskService	zcodeTaskService	field type 
+Remote	LOGIC	packages/ui/src/store/remoteWorkspaceSessionStore.ts	IZCodeAgentService	zcodeAgentService	field 
+Workflows	LOGIC	packages/ui/src/store/savedWorkflowStore.ts	IZCodeAgentService	zcodeAgentService	type 
+Shared	LOGIC	packages/ui/src/store/skillStore.ts	ISkillsService	skillsService	field type 
+Remote	LOGIC	packages/ui/src/store/sourceServerDisplayNameRegistry.ts	ISourceServerManagementService	sourceServerManagementService	type 
+Remote	LOGIC	packages/ui/src/store/sourceServerStatusRegistry.ts	ISourceServerManagementService	sourceServerManagementService	type 
+Shared	LOGIC	packages/ui/src/store/subagentsContextStore.ts	ISubagentsService	subagentsService	field type 
+Shared	LOGIC	packages/ui/src/store/subagentsStore.ts	ISubagentsService	subagentsService	field type 
+Side panes	SCREEN	packages/ui/src/terminal/TerminalSession.tsx	ITerminalService	terminalService	field 
+Unknown	LOGIC	packages/ui/src/test-actions.ts	IZCodeTaskService	zcodeTaskService	type 
+Unknown	LOGIC	packages/ui/src/test-actions.ts	IZCodeAgentService	zcodeAgentService	type 
+Unknown	LOGIC	packages/ui/src/test-actions.ts	IBotsService	botsService	type 
+Composer	SCREEN	packages/ui/src/v4/ConversationComposer.tsx	IBroadcastService	broadcastService	field 
+Chat	SCREEN	packages/ui/src/v4/ConversationDraftSuggestedPromptsContainer.tsx	IOnboardingRecordService	onboardingRecordService	field hook
+Chat	SCREEN	packages/ui/src/v4/ConversationDraftSuggestedPromptsContainer.tsx	IZCodeSessionService	zcodeSessionService	field 
+Chat	SCREEN	packages/ui/src/v4/ConversationDraftSuggestedPromptsContainer.tsx	IClientScenesService	clientScenesService	field 
+Chat	SCREEN	packages/ui/src/v4/ConversationDraftSuggestedPromptsContainer.tsx	IPluginManagementService	pluginManagementService	field 
+Chat	ACCOUNT-TIED	packages/ui/src/v4/OffPeakNewTaskEntry.tsx	IClientScenesService	clientScenesService	field 
+Chat	SCREEN	packages/ui/src/v4/SessionPane.tsx	ITaskGroupService	taskGroupService	field 
+Chat	SCREEN	packages/ui/src/v4/SessionPane.tsx	IProjectService	projectService	field 
+Chat	SCREEN	packages/ui/src/v4/SessionPane.tsx	IZCodeTaskService	zcodeTaskService	field 
+Chat	SCREEN	packages/ui/src/v4/SessionPane.tsx	IZCodeSessionService	zcodeSessionService	field 
+Chat	SCREEN	packages/ui/src/v4/SessionPane.tsx	IConversationShareService	conversationShareService	field 
+Chat	SCREEN	packages/ui/src/v4/SessionPane.tsx	IModelSelectionService	modelSelectionService	field 
+Chat	SCREEN	packages/ui/src/v4/SessionPane.tsx	IUsageStatsService	usageStatsService	field 
+Chat	SCREEN	packages/ui/src/v4/V4ConversationContext.tsx	IZCodeAgentService	zcodeAgentService	field 
+Chat	SCREEN	packages/ui/src/v4/WorkbenchPane.tsx	IZCodeAgentService	zcodeAgentService	field 
+Chat	LOGIC	packages/ui/src/v4/agentConversationTransport.ts	IZCodeAgentService	zcodeAgentService	type 
+Workflows	LOGIC	packages/ui/src/v4/agentConversationTransportWorkflowRuns.ts	IZCodeAgentService	zcodeAgentService	type 
+Chat	LOGIC	packages/ui/src/v4/agentSessionsIndexTransport.ts	IZCodeAgentService	zcodeAgentService	type 
+Chat	LOGIC	packages/ui/src/v4/agentV4ConnectionHandshake.ts	IZCodeAgentService	zcodeAgentService	type 
+Composer	LOGIC	packages/ui/src/v4/composer/useComposerAttachments.ts	IPromptAttachmentTransferService	promptAttachmentTransferService	field type 
+Composer	LOGIC	packages/ui/src/v4/composer/useDraftConfigControl.ts	IZCodeSessionService	zcodeSessionService	field hook
+Composer	LOGIC	packages/ui/src/v4/composer/useDraftConfigControl.ts	IModelSelectionService	modelSelectionService	field type hook
+Composer	LOGIC	packages/ui/src/v4/composer/useDraftModelReadinessGate.ts	IModelSelectionService	modelSelectionService	field type 
+Chat	LOGIC	packages/ui/src/v4/sessionsIndexRegistry.ts	IZCodeAgentService	zcodeAgentService	type 
+Chat	LOGIC	packages/ui/src/v4/useDraftSuggestedPromptItems.ts	IClientScenesService	clientScenesService	field type 
+Chat	LOGIC	packages/ui/src/v4/useSessionsIndex.ts	IZCodeAgentService	zcodeAgentService	field 
+Side panes	LOGIC	packages/ui/src/v4/useTreemappingConversationMessage.ts	IZCodeAgentService	zcodeAgentService	field 
+Chat	ACCOUNT-TIED	packages/ui/src/v4/useV4SessionQuotaBanner.ts	IUsageStatsService	usageStatsService	field type 
+Chat	LOGIC	packages/ui/src/v4/useWorkspaceSessionsIndexItems.ts	IZCodeAgentService	zcodeAgentService	field 
+Sidebar	LOGIC	packages/ui/src/v4/windowControllerTaskListRegistry.ts	IWindowControllerService	windowControllerService	type 
+Chat	LOGIC	packages/ui/src/v4/workspaceConnectionRegistry.ts	IZCodeAgentService	zcodeAgentService	type 
+Remote	ACCOUNT-TIED	packages/ui/src/web-remote-control/contract.ts	IOAuthService	oauthService	type 
+Shared	LOGIC	packages/ui/src/workspace-config-catalog/useConfigWorkspaceServices.ts	ISourceServerWorkspaceService	sourceServerWorkspaceService	field 
+Shared	LOGIC	packages/ui/src/workspace-config-catalog/useConfigWorkspaceTargets.ts	IProjectService	projectService	field 
+Shared	LOGIC	packages/ui/src/workspace-config-catalog/useConfigWorkspaceTargets.ts	IRemoteProjectService	remoteProjectService	field 
+Shared	LOGIC	packages/ui/src/workspace-config-catalog/useConfigWorkspaceTargets.ts	IBroadcastService	broadcastService	field 
+Sidebar	LOGIC	packages/ui/src/workspace-file-search/fetchWorkspaceFileEntries.ts	IFileService	fileService	field type 
+Sidebar	LOGIC	packages/ui/src/workspace-file-tree/gitStatus.ts	IGitService	gitService	field type 
+Sidebar	LOGIC	packages/ui/src/workspace-file-tree/useWorkspaceFileSearchIndex.ts	IFileService	fileService	field 
+Sidebar	LOGIC	packages/ui/src/workspace-file-tree/useWorkspaceFileTreeData.ts	IFileService	fileService	field 
+Sidebar	LOGIC	packages/ui/src/workspace-file-tree/useWorkspaceFileTreeData.ts	IGitService	gitService	field 
+Sidebar	LOGIC	packages/ui/src/workspace-file-tree/useWorkspaceFileTreeData.ts	IFileWatcherService	fileWatcherService	field 
+Sidebar	LOGIC	packages/ui/src/workspace-file-tree/useWorkspaceFileTreeWatchers.ts	IFileWatcherService	fileWatcherService	field type 
+Server	LOGIC	packages/zcode-server-cli/src/server-core/core.ts	IZCodeAgentService	zcodeAgentService	type 
+Server	LOGIC	packages/zcode-server-cli/src/server-core/http.ts	IZCodeAgentService	zcodeAgentService	type 
+Server	LOGIC	packages/zcode-server-cli/src/server-core/http.ts	IConversationShareService	conversationShareService	type 
+Server	LOGIC	packages/zcode-server-cli/src/server-core/http.ts	IProviderProvisioningTargetService	-	type 
+Server	LOGIC	packages/zcode-server-cli/src/server-core/taskActivityTracker.ts	IZCodeAgentService	zcodeAgentService	type 

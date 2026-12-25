@@ -215,6 +215,14 @@ impl AiSdkModelAdapter {
             .store(enabled, Ordering::SeqCst);
     }
 
+    /// The switch as it stands. The original has no such reader; its caller is the test of the app
+    /// factory (`ZCodeAppModel` in crates/zc-bootstrap/src/app/create_app.rs).
+    pub fn model_io_full_retention_enabled(&self) -> bool {
+        self.shared
+            .model_io_full_retention_enabled
+            .load(Ordering::SeqCst)
+    }
+
     /// `addStatusSink`.
     pub fn add_status_sink(&self, sink: Arc<dyn ModelStatusSink>) {
         let mut slot = self
@@ -908,6 +916,19 @@ HITS	1"#;
             assert_eq!(got, want, "line {index} differs from the original");
         }
         assert_eq!(lines.len(), expected.len(), "line count: {lines:#?}");
+    }
+
+    #[test]
+    fn the_retention_switch_is_read_as_it_was_set() {
+        let adapter = AiSdkModelAdapter::new(AiSdkModelAdapterOptions {
+            env: Some(EnvRecord::new()),
+            ..Default::default()
+        });
+        assert!(!adapter.model_io_full_retention_enabled(), "by default");
+        adapter.set_model_io_full_retention_enabled(true);
+        assert!(adapter.model_io_full_retention_enabled(), "switched on");
+        adapter.set_model_io_full_retention_enabled(false);
+        assert!(!adapter.model_io_full_retention_enabled(), "switched off");
     }
 
     #[test]

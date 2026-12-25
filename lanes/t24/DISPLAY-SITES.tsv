@@ -1,0 +1,88 @@
+file	line	names	verdict	lane
+crates/polybius/src/chat.rs	2927	base_url	SHOWN	t18
+crates/polybius/src/chat_client.rs	640	base_url	NOT	t18
+crates/polybius/src/chat_client.rs	646	url	FORMATS	t18
+crates/polybius/src/chat_client.rs	651	url	FORMATS	t18
+crates/polybius/src/chat_client.rs	657	url	FORMATS	t18
+crates/polybius/src/chat_client.rs	660	url	FORMATS	t18
+crates/polybius/src/chat_mcp.rs	488	url	SHOWN	t23
+crates/polybius/src/main.rs	101	url	SHOWN	t23
+crates/xksm/src/harness.rs	1749	session_token	NOT	no lane
+crates/xksm/src/harness.rs	1755	harness_token,session_token	NOT	no lane
+crates/xksm/src/harness.rs	1760	harness_token,session_token	NOT	no lane
+crates/zc-adapters/src/browser/page_command.rs	283	url	FORMATS	t18
+crates/zc-adapters/src/mcp/http_transport.rs	256	token	NOT	no lane
+crates/zc-adapters/src/mcp/oauth_interactive.rs	1114	endpoint	NOT	no lane
+crates/zc-adapters/src/mcp/oauth_refresh.rs	704	secret	NOT	t23
+crates/zc-adapters/src/mcp/oauth_refresh.rs	705	credentials	NOT	t23
+crates/zc-adapters/src/model/model_execution.rs	805	api_key	NOT	no lane
+crates/zc-adapters/src/plugins/github_archive_source.rs	120	url	FORMATS	t23
+crates/zc-adapters/src/plugins/marketplace.rs	552	url	NOT	t23
+crates/zc-adapters/src/plugins/marketplace.rs	1078	current_url	FORMATS	t23
+crates/zc-adapters/src/plugins/marketplace.rs	1101	url	FORMATS	t23
+crates/zc-adapters/src/plugins/marketplace.rs	2505	url	FORMATS	t23
+crates/zc-adapters/src/plugins/zip_source.rs	241	current_url	FORMATS	t23
+crates/zc-adapters/src/plugins/zip_source.rs	270	url	FORMATS	t23
+crates/zc-adapters/src/storage/index.rs	276	uri	not-read	t23
+crates/zc-adapters/src/storage/index.rs	373	uri	NOT	t23
+crates/zc-adapters/src/storage/index.rs	821	uri	not-read	t23
+crates/zc-adapters/src/storage/index.rs	827	uri	not-read	t23
+crates/zc-adapters/src/storage/index.rs	834	uri	not-read	t23
+crates/zc-adapters/src/storage/index.rs	850	uri	not-read	t23
+crates/zc-adapters/src/storage/index.rs	853	uri	not-read	t23
+crates/zc-adapters/src/storage/index.rs	865	uri	not-read	t23
+crates/zc-aisdk/src/anthropic_messages.rs	1695	base_url	not-read	no lane
+crates/zc-aisdk/src/anthropic_provider.rs	114	token	not-read	t23
+crates/zc-aisdk/src/compat_chat.rs	310	base_url	not-read	no lane
+crates/zc-aisdk/src/openai_responses.rs	958	base_url	not-read	no lane
+crates/zc-bootstrap/src/session_transcript.rs	218	url	NOT	t18
+crates/zc-contracts/src/model/index.rs	1477	uri	not-read	t23
+crates/zc-core/src/memory/recall/content.rs	56	header	not-read	no lane
+crates/zc-core/src/runtime/helpers/conversation.rs	239	current_url	not-read	no lane
+crates/zc-core/src/tool/handlers/list_workflow_runs.rs	193	header	not-read	no lane
+crates/zc-core/src/tool/handlers/list_workflow_runs.rs	197	header	not-read	no lane
+crates/zc-core/src/tool/handlers/node_repl_model_content.rs	27	error_header	not-read	no lane
+crates/zc-core/src/tool/handlers/submit_result.rs	267	header	not-read	no lane
+crates/zc-core/src/tool/handlers/webfetch.rs	130	original_url	SHOWN	no lane
+crates/zc-core/src/tool/handlers/webfetch.rs	131	redirect_url	SHOWN	no lane
+crates/zc-core/src/tool/handlers/webfetch.rs	135	redirect_url	SHOWN	no lane
+crates/zc-core/src/tool/handlers/websearch_results.rs	114	url	not-read	no lane
+crates/zc-json/src/js_parse.rs	123	token	not-read	t23
+crates/zc-libs/src/cron.rs	315	token	not-read	no lane
+crates/zc-libs/src/cron.rs	389	token	not-read	no lane
+crates/zc-libs/src/cron.rs	406	token	not-read	no lane
+crates/zc-libs/src/cron.rs	438	token	not-read	no lane
+crates/zc-libs/src/cron.rs	473	token	not-read	no lane
+crates/zc-libs/src/cron.rs	507	token	not-read	no lane
+crates/zc-libs/src/cron.rs	512	token	not-read	no lane
+crates/zc-libs/src/cron.rs	517	token	not-read	no lane
+crates/zc-libs/src/fsx.rs	645	token	not-read	t26
+crates/zc-libs/src/fsx.rs	647	token	not-read	t26
+crates/zc-libs/src/semver.rs	684	token	not-read	no lane
+crates/zc-libs/src/yaml.rs	1284	header	not-read	no lane
+crates/zc-libs/src/yaml.rs	1288	header	not-read	no lane
+crates/zc-net/src/client.rs	503	url	FORMATS	no lane
+crates/zc-net/src/client.rs	509	url	FORMATS	no lane
+crates/zc-net/src/client.rs	513	url	FORMATS	no lane
+crates/zc-net/src/proxy.rs	61	password	not-read	no lane
+crates/zc-net/src/proxy.rs	677	ENV_HTTP_PROXY	NOT	no lane
+crates/zc-provider/src/model_listing.rs	149	api_key	not-read	no lane
+crates/zc-provider/src/model_listing.rs	177	api_key	not-read	no lane
+crates/zc-shared/src/intranet_defaults.rs	95	INTRANET_ASSET_BASE_URL	not-read	no lane
+crates/zc-shared/src/official_platform_policy.rs	224	ZCODIUM_ISSUES_URL	not-read	no lane
+crates/zc-shared/src/official_platform_policy.rs	244	ZCODIUM_ISSUES_URL	not-read	no lane
+crates/zc-shared/src/official_platform_policy.rs	279	ZCODIUM_ISSUES_URL	not-read	no lane
+crates/zc-shared/src/official_platform_policy.rs	481	ZCODIUM_ISSUES_URL	not-read	no lane
+crates/zc-shared/src/official_platform_policy.rs	485	ZCODIUM_ISSUES_URL	not-read	no lane
+crates/zc-shared/src/official_platform_policy.rs	489	ZCODIUM_ISSUES_URL	not-read	no lane
+crates/zc-shared/src/project_access_token_client.rs	549	login_token	not-read	no lane
+crates/zc-shared/src/project_access_token_client.rs	842	login_token	not-read	no lane
+crates/zc-shared/src/remote_environment_key.rs	43	url	NOT	no lane
+crates/zc-shared/src/rewards_bridge.rs	61	url	NOT	no lane
+crates/zc-term/src/markdown.rs	687	url	not-read	no lane
+crates/zc-term/src/markdown.rs	744	url	not-read	no lane
+crates/zc-term/src/markdown_spans.rs	1057	dest_url	not-read	t18
+crates/zc-tui/src/app_file_mentions.rs	428	token	not-read	t18
+crates/zc-tui/src/app_question_panel.rs	75	header	not-read	t18
+crates/zc-tui/src/app_question_panel.rs	89	header	not-read	t18
+crates/zc-tui/src/app_sidebar_api.rs	126	url	not-read	t18

@@ -173,9 +173,30 @@ enum Repr {
     Live(Box<Live>),
 }
 
+/// What runs when nothing more of a body will come: once, in the order in which it was added, and
+/// at the latest when the body is dropped. It alone has a `Drop`, so a [`Body`] stays movable.
+#[derive(Default)]
+struct BodyEnd(Vec<Box<dyn FnOnce() + Send>>);
+
+impl BodyEnd {
+    fn run(&mut self) {
+        for done in std::mem::take(&mut self.0) {
+            done();
+        }
+    }
+}
+
+impl Drop for BodyEnd {
+    fn drop(&mut self) {
+        self.run();
+    }
+}
+
 /// The reader of a response body.
 pub struct Body {
     repr: Repr,
+    // Behind `repr`: the connection of a dropped body is closed before `end` runs.
+    end: BodyEnd,
 }
 
 impl fmt::Debug for Body {
@@ -191,9 +212,16 @@ impl fmt::Debug for Body {
 }
 
 impl Body {
+    fn new(repr: Repr) -> Body {
+        Body {
+            repr,
+            end: BodyEnd::default(),
+        }
+    }
+
     /// A body without content.
     pub fn empty() -> Body {
-        Body { repr: Repr::Empty }
+        Body::new(Repr::Empty)
     }
 
     /// A body that is already in memory.
@@ -201,9 +229,7 @@ impl Body {
         if data.is_empty() {
             return Body::empty();
         }
-        Body {
-            repr: Repr::Memory { data, pos: 0 },
-        }
+        Body::new(Repr::Memory { data, pos: 0 })
     }
 
     pub(crate) fn live(parts: LiveParts) -> Body {
@@ -212,22 +238,30 @@ impl Body {
             Framing::Chunked => (LiveFraming::Chunked(ChunkDecoder::new()), None),
             Framing::UntilClose | Framing::NoBody => (LiveFraming::UntilClose, None),
         };
-        Body {
-            repr: Repr::Live(Box::new(Live {
-                conn: Some(parts.conn),
-                framing,
-                ctl: parts.ctl,
-                link: parts.link,
-                timers: parts.timers,
-                keep_alive: parts.keep_alive,
-                release: parts.release,
-                rejected: parts.rejected,
-                limits: parts.limits,
-                content_length,
-                done: false,
-                trailers: None,
-            })),
+        Body::new(Repr::Live(Box::new(Live {
+            conn: Some(parts.conn),
+            framing,
+            ctl: parts.ctl,
+            link: parts.link,
+            timers: parts.timers,
+            keep_alive: parts.keep_alive,
+            release: parts.release,
+            rejected: parts.rejected,
+            limits: parts.limits,
+            content_length,
+            done: false,
+            trailers: None,
+        })))
+    }
+
+    /// Adds `done` to what runs at the end of this body (`FetchResponse::on_body_end`). Only a
+    /// live body that is not finished has bytes to come: for every other one `done` runs now.
+    pub(crate) fn on_end(mut self, done: impl FnOnce() + Send + 'static) -> Body {
+        self.end.0.push(Box::new(done));
+        if !matches!(&self.repr, Repr::Live(live) if !live.done) {
+            self.end.run();
         }
+        self
     }
 
     /// The length announced by `Content-Length`, when the body has one.
@@ -281,6 +315,9 @@ impl Body {
                 if result.is_err() {
                     live.abort();
                 }
+                if live.done {
+                    self.end.run();
+                }
                 result
             }
         }
@@ -330,6 +367,7 @@ impl Body {
             && !live.done
         {
             live.abort();
+            self.end.run();
         }
     }
 

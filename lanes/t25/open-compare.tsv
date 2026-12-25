@@ -1,0 +1,5 @@
+file	where	ledger_class	in_audit_population
+crates/zc-adapters/src/browser/playwright_command.rs	audit only	PORT	1
+crates/zc-services/src/descriptors.rs	register only	PORT	0
+crates/zc-dwf/src/projections.rs	register only	JS	0
+crates/zc-dwf/src/runtime/index.rs	register only	JS	0

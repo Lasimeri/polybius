@@ -9,13 +9,29 @@
 //! Validation (token names, no control characters in values) is not done on insertion: the
 //! request writer calls [`Headers::validate`], so a value built from untrusted text can never
 //! reach the wire with a line break in it.
+//!
+//! The debug text holds no value: a value can be an authorization or a cookie.
+
+use std::fmt;
 
 use crate::error::NetError;
 
 /// An ordered, case-insensitive multimap of header fields.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Headers {
     entries: Vec<(String, String)>,
+}
+
+/// The names in their order, and for each value its length in bytes, never the value.
+impl fmt::Debug for Headers {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Headers ")?;
+        let mut map = f.debug_map();
+        for (name, value) in &self.entries {
+            map.entry(name, &format_args!("{} bytes", value.len()));
+        }
+        map.finish()
+    }
 }
 
 impl Headers {
@@ -302,6 +318,29 @@ mod tests {
         let names: Vec<&str> = headers.iter().map(|(name, _)| name).collect();
         assert_eq!(names, ["Content-Type", "X-Multi", "x-multi", "Accept"]);
         assert_eq!(headers.len(), 4);
+    }
+
+    #[test]
+    fn the_debug_text_names_the_fields_and_holds_no_value() {
+        let headers = Headers::from_pairs([
+            ("Authorization", "Bearer invented-token"),
+            ("cookie", "sid=invented-session"),
+            ("Accept", "*/*"),
+        ]);
+        let text = format!("{headers:?}");
+        assert!(
+            !text.contains("invented-token"),
+            "the text holds the authorization"
+        );
+        assert!(
+            !text.contains("invented-session"),
+            "the text holds the cookie"
+        );
+        assert!(
+            text == r#"Headers {"Authorization": 21 bytes, "cookie": 20 bytes, "Accept": 3 bytes}"#,
+            "the text is not the names in their order with the lengths of the values"
+        );
+        assert_eq!(format!("{:?}", Headers::new()), "Headers {}");
     }
 
     #[test]

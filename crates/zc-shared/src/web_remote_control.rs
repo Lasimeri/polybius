@@ -667,9 +667,12 @@ pub fn matches_web_remote_control_route_path(pathname: &str, route_path: &str) -
 }
 
 /// The error of an invalid base URL (`new URL` throws `TypeError: Invalid URL`).
+///
+/// RECORDED DEVIATION: the error names the address without its user name, its password and the
+/// content of its query (`zc_net::url::address_for_message`); the original holds it whole.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidUrlError {
-    /// The rejected input.
+    /// The rejected input, cut for a message.
     pub input: String,
 }
 
@@ -754,8 +757,9 @@ pub fn build_web_remote_control_external_qr_url(
     options: &BuildWebRemoteControlExternalQrUrlOptions,
 ) -> Result<String, InvalidUrlError> {
     let base = &options.base_url;
+    // Cut where it is built: the field only names the address, in the text and in the debug text.
     let invalid = || InvalidUrlError {
-        input: base.clone(),
+        input: zc_net::url::address_for_message(base),
     };
     let colon = scheme_end(base).ok_or_else(invalid)?;
     let (before_fragment, fragment) = match base.split_once('#') {
@@ -2737,6 +2741,43 @@ mod tests {
             resolve_web_remote_control_workspace_key("/workspace/app", Some("   ")),
             "/workspace/app"
         );
+    }
+
+    /// The refusal of a base URL names it without a password and without the content of its query,
+    /// in its text and in its debug text. The failure says what leaked, never the text.
+    #[test]
+    fn the_refusal_of_a_base_url_names_no_password_and_no_query() {
+        let refused =
+            build_web_remote_control_external_qr_url(&BuildWebRemoteControlExternalQrUrlOptions {
+                // Without a scheme: what this builder refuses.
+                base_url: "//someone:hidden-word@relay.test/remote?key=hidden-query".to_string(),
+                params: WebRemoteControlExternalQrParams {
+                    device_sid: None,
+                    device_mid: None,
+                    device_name: None,
+                    app_version: None,
+                },
+            })
+            .err();
+        let Some(error) = refused else {
+            panic!("the address is refused");
+        };
+        let mut leaks = Vec::new();
+        for (kind, text) in [
+            ("text", error.to_string()),
+            ("debug text", format!("{error:?}")),
+        ] {
+            for (what, secret) in [
+                ("the user name", "someone"),
+                ("the password", "hidden-word"),
+                ("the query", "hidden-query"),
+            ] {
+                if text.contains(secret) {
+                    leaks.push(format!("the {kind} holds {what}"));
+                }
+            }
+        }
+        assert!(leaks.is_empty(), "{}", leaks.join("; "));
     }
 
     #[test]

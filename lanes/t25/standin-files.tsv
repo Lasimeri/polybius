@@ -1,0 +1,25 @@
+rust	names_new	names(n:line)
+crates/zc-adapters/src/fs/index.rs	19	1:362 3:274 4:169 5:131 8:142 10:501 11:343 12:533 13:704 14:430 16:279 17:877 19:460 21:447 24:508 29:444 61:305 96:875 101:450 
+crates/zc-core/src/tool/handlers/saved_workflows/store.rs	7	15:87 20:237 27:406 33:409 44:544 49:591 73:296 
+crates/zc-adapters/src/exec/bash_shell_provider.rs	4	28:287 99:287 100:228 107:86 
+crates/zc-adapters/src/plugins/marketplace.rs	4	2:958 9:2602 30:2315 34:2315 
+crates/zc-adapters/src/workflow/index.rs	3	6:445 39:304 74:391 
+crates/zc-services/src/data_root/migration.rs	3	38:175 41:122 51:191 
+crates/zc-adapters/src/context/index.rs	2	40:131 53:131 
+crates/zc-adapters/src/exec/shell_init_snapshot.rs	2	7:221 22:424 
+crates/zc-adapters/src/fs/text_range_reader.rs	2	47:121 112:31 
+crates/zc-services/src/paths.rs	2	23:390 32:276 
+crates/zc-adapters/src/auth/credential_cipher.rs	1	54:183 
+crates/zc-adapters/src/exec/bash_startup_script.rs	1	43:144 
+crates/zc-adapters/src/exec/output_collector.rs	1	71:196 
+crates/zc-adapters/src/logging/retention.rs	1	104:99 
+crates/zc-adapters/src/mcp/oauth_credentials.rs	1	93:503 
+crates/zc-adapters/src/model/runner_debug.rs	1	48:840 
+crates/zc-adapters/src/storage/session_store/migration_runner.rs	1	26:234 
+crates/zc-bootstrap/src/app/node_repl_browser_broker.rs	1	70:589 
+crates/zc-bootstrap/src/plugins.rs	1	88:1514 
+crates/zc-bootstrap/src/zcode_protocol/subagent_session_query.rs	1	45:648 
+crates/zc-cli/src/clipboard_text.rs	1	31:130 
+crates/zc-cli/src/plugins_command_shared.rs	1	56:324 
+crates/zc-core/src/memory/dream.rs	1	52:201 
+crates/zc-core/src/tool/handlers/bash_git_runtime_safety.rs	1	72:161 

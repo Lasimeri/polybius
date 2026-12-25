@@ -153,8 +153,22 @@ pub struct ModelExecutionOffPeak {
     pub provider_error_code: String,
 }
 
-/// The per-execution request credentials.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// The names of headers with the length of each value, for a debug text.
+pub(super) struct HeaderLengths<'a>(pub(super) &'a BTreeMap<String, String>);
+
+impl std::fmt::Debug for HeaderLengths<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut map = f.debug_map();
+        for (name, value) in self.0 {
+            map.entry(name, &format_args!("{} bytes", value.len()));
+        }
+        map.finish()
+    }
+}
+
+/// The per-execution request credentials. Their debug text says of the API key only whether it
+/// is there, and names the values of the headers by their lengths.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelExecutionRequestAuth {
     /// The API key.
@@ -169,6 +183,17 @@ pub struct ModelExecutionRequestAuth {
     /// Extra request headers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headers: Option<BTreeMap<String, String>>,
+}
+
+impl std::fmt::Debug for ModelExecutionRequestAuth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModelExecutionRequestAuth")
+            .field("api_key", &super::remote_target::presence(&self.api_key))
+            .field("api_key_id", &self.api_key_id)
+            .field("account_scope", &self.account_scope)
+            .field("headers", &self.headers.as_ref().map(HeaderLengths))
+            .finish()
+    }
 }
 
 /// The literal `foregroundModel: "submission"`.
@@ -294,5 +319,46 @@ mod tests {
         for bad in [bad_scope, no_rules, wrong_scope] {
             assert!(!model_execution_schema().safe_parse(&bad).success);
         }
+    }
+
+    /// No original has this text: a failure names the case, never the invented secret.
+    #[test]
+    fn the_debug_texts_of_an_execution_auth_hold_no_secret() {
+        let auth = ModelExecutionRequestAuth {
+            api_key: Some("invented-key".to_string()),
+            api_key_id: Some("key-id".to_string()),
+            account_scope: Some("scope".to_string()),
+            headers: Some(BTreeMap::from([(
+                "x-invented".to_string(),
+                "invented-header".to_string(),
+            )])),
+        };
+        let bare = format!("{auth:?}");
+        let execution = ModelExecution {
+            memory_extraction: None,
+            selection_scope: ModelExecutionSelectionScope::Execution,
+            off_peak: None,
+            request_auth: Some(auth),
+            subagents: None,
+            selection_fallback: None,
+        };
+        let held = format!("{execution:?}");
+        let none = format!("{:?}", ModelExecutionRequestAuth::default());
+        let expected = "ModelExecutionRequestAuth { api_key: \"present\", \
+                        api_key_id: Some(\"key-id\"), account_scope: Some(\"scope\"), \
+                        headers: Some({\"x-invented\": 15 bytes}) }";
+        let cases = [
+            ("the key", !bare.contains("invented-key")),
+            ("a header's value", !bare.contains("invented-header")),
+            ("the key in its holder", !held.contains("invented-key")),
+            (
+                "the header in its holder",
+                !held.contains("invented-header"),
+            ),
+            ("the whole text", bare == expected),
+            ("an absent key", none.contains("api_key: \"absent\"")),
+        ];
+        let failed: Vec<&str> = cases.iter().filter(|c| !c.1).map(|c| c.0).collect();
+        assert!(failed.is_empty(), "failed: {failed:?}");
     }
 }

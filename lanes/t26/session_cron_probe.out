@@ -1,0 +1,197 @@
+{"kind":"meta","rows":196}
+{"kind":"expr","group":"five","input":"* * * * *","valid":true}
+{"kind":"expr","group":"five","input":"*/5 * * * *","valid":true}
+{"kind":"expr","group":"five","input":"0 9 * * 1-5","valid":true}
+{"kind":"expr","group":"five","input":"0 0 1 1 *","valid":true}
+{"kind":"expr","group":"five","input":"59 23 31 12 7","valid":true}
+{"kind":"expr","group":"five","input":"0 0 * * 0","valid":true}
+{"kind":"expr","group":"five","input":"60 * * * *","valid":false}
+{"kind":"expr","group":"five","input":"* 24 * * *","valid":false}
+{"kind":"expr","group":"five","input":"* * 0 * *","valid":false}
+{"kind":"expr","group":"five","input":"* * 32 * *","valid":false}
+{"kind":"expr","group":"five","input":"* * * 0 *","valid":false}
+{"kind":"expr","group":"five","input":"* * * 13 *","valid":false}
+{"kind":"expr","group":"five","input":"* * * * 8","valid":false}
+{"kind":"expr","group":"five","input":"5-1 * * * *","valid":false}
+{"kind":"expr","group":"five","input":"1,2,3 * * * *","valid":true}
+{"kind":"expr","group":"five","input":"1,,2 * * * *","valid":false}
+{"kind":"expr","group":"five","input":"*/0 * * * *","valid":false}
+{"kind":"expr","group":"five","input":"*/60 * * * *","valid":true}
+{"kind":"expr","group":"five","input":"*/61 * * * *","valid":false}
+{"kind":"expr","group":"five","input":"5/10 * * * *","valid":false}
+{"kind":"expr","group":"five","input":"1-10/3 * * * *","valid":true}
+{"kind":"expr","group":"five","input":"-1 * * * *","valid":false}
+{"kind":"expr","group":"five","input":"1.5 * * * *","valid":false}
+{"kind":"expr","group":"five","input":"a * * * *","valid":false}
+{"kind":"expr","group":"five","input":"0 0 31 2 *","valid":true}
+{"kind":"expr","group":"five","input":"0 0 30 2 *","valid":true}
+{"kind":"expr","group":"names","input":"0 0 * JAN *","valid":true}
+{"kind":"expr","group":"names","input":"0 0 * jan-mar *","valid":true}
+{"kind":"expr","group":"names","input":"0 0 * * MON","valid":true}
+{"kind":"expr","group":"names","input":"0 0 * * mon-fri","valid":true}
+{"kind":"expr","group":"names","input":"0 0 * * SUN","valid":true}
+{"kind":"expr","group":"names","input":"0 0 * * monday","valid":false}
+{"kind":"expr","group":"names","input":"0 0 * january *","valid":false}
+{"kind":"expr","group":"names","input":"0 0 * foo *","valid":false}
+{"kind":"expr","group":"marks","input":"0 0 L * *","valid":true}
+{"kind":"expr","group":"marks","input":"0 0 * * L","valid":false}
+{"kind":"expr","group":"marks","input":"0 0 * * 5L","valid":true}
+{"kind":"expr","group":"marks","input":"0 0 * * 5#2","valid":true}
+{"kind":"expr","group":"marks","input":"0 0 * * 5#6","valid":false}
+{"kind":"expr","group":"marks","input":"0 0 * * 5#0","valid":false}
+{"kind":"expr","group":"marks","input":"0 0 * * MON#1","valid":true}
+{"kind":"expr","group":"marks","input":"0 0 * * MON#L","valid":true}
+{"kind":"expr","group":"marks","input":"0 0 15W * *","valid":true}
+{"kind":"expr","group":"marks","input":"0 0 W * *","valid":false}
+{"kind":"expr","group":"marks","input":"0 0 LW * *","valid":true}
+{"kind":"expr","group":"marks","input":"0 0 L-3 * *","valid":false}
+{"kind":"expr","group":"marks","input":"? ? * * *","valid":true}
+{"kind":"expr","group":"marks","input":"0 0 ? * *","valid":true}
+{"kind":"expr","group":"marks","input":"0 0 1 * +MON","valid":true}
+{"kind":"expr","group":"marks","input":"0 0 1 * +1","valid":true}
+{"kind":"expr","group":"six","input":"0 * * * * *","valid":true}
+{"kind":"expr","group":"six","input":"*/10 * * * * *","valid":true}
+{"kind":"expr","group":"six","input":"59 59 23 31 12 7","valid":true}
+{"kind":"expr","group":"six","input":"60 * * * * *","valid":false}
+{"kind":"expr","group":"six","input":"0 0 0 * * MON-FRI","valid":true}
+{"kind":"expr","group":"six","input":"0 0 0 L * *","valid":true}
+{"kind":"expr","group":"seven","input":"0 0 0 1 1 * 2030","valid":true}
+{"kind":"expr","group":"seven","input":"0 0 0 1 1 * *","valid":true}
+{"kind":"expr","group":"seven","input":"0 0 0 1 1 * 2030-2035","valid":true}
+{"kind":"expr","group":"seven","input":"0 0 0 1 1 * */2","valid":false}
+{"kind":"expr","group":"seven","input":"0 0 0 1 1 * 0","valid":false}
+{"kind":"expr","group":"seven","input":"0 0 0 1 1 * 1","valid":true}
+{"kind":"expr","group":"seven","input":"0 0 0 1 1 * 9999","valid":true}
+{"kind":"expr","group":"seven","input":"0 0 0 1 1 * 10000","valid":false}
+{"kind":"expr","group":"seven","input":"0 0 0 1 1 * 1999","valid":true}
+{"kind":"expr","group":"seven","input":"0 0 0 1 1 * 2030,2031","valid":true}
+{"kind":"expr","group":"counts","input":"","valid":false}
+{"kind":"expr","group":"counts","input":" ","valid":false}
+{"kind":"expr","group":"counts","input":"*","valid":false}
+{"kind":"expr","group":"counts","input":"* *","valid":false}
+{"kind":"expr","group":"counts","input":"* * *","valid":false}
+{"kind":"expr","group":"counts","input":"* * * *","valid":false}
+{"kind":"expr","group":"counts","input":"* * * * * * * *","valid":false}
+{"kind":"expr","group":"at","input":"@yearly","valid":true}
+{"kind":"expr","group":"at","input":"@annually","valid":true}
+{"kind":"expr","group":"at","input":"@monthly","valid":true}
+{"kind":"expr","group":"at","input":"@weekly","valid":true}
+{"kind":"expr","group":"at","input":"@daily","valid":true}
+{"kind":"expr","group":"at","input":"@midnight","valid":true}
+{"kind":"expr","group":"at","input":"@hourly","valid":true}
+{"kind":"expr","group":"at","input":"@reboot","valid":false}
+{"kind":"expr","group":"at","input":"@DAILY","valid":true}
+{"kind":"expr","group":"at","input":" @daily ","valid":true}
+{"kind":"expr","group":"at","input":"@minutely","valid":false}
+{"kind":"expr","group":"at","input":"@every 5m","valid":false}
+{"kind":"expr","group":"at","input":"@","valid":false}
+{"kind":"expr","group":"iso","input":"2030-01-01T00:00:00","valid":true}
+{"kind":"expr","group":"iso","input":"2030-01-01T00:00:00Z","valid":true}
+{"kind":"expr","group":"iso","input":"2030-01-01 00:00:00","valid":true}
+{"kind":"expr","group":"iso","input":"2030-01-01","valid":false}
+{"kind":"expr","group":"iso","input":"2030-01-01T00:00","valid":true}
+{"kind":"expr","group":"iso","input":"2030-13-01T00:00:00","valid":false}
+{"kind":"expr","group":"iso","input":"2030-02-30T00:00:00","valid":true}
+{"kind":"expr","group":"iso","input":"2030-01-01T25:00:00","valid":false}
+{"kind":"expr","group":"iso","input":"2030-01-01T00:00:00+02:00","valid":true}
+{"kind":"expr","group":"iso","input":"2020-01-01T00:00:00","valid":true}
+{"kind":"expr","group":"iso","input":"2030-01-01T00:00:00.000Z","valid":true}
+{"kind":"expr","group":"iso","input":"2030-1-1T0:0:0","valid":false}
+{"kind":"expr","group":"iso","input":"20300101T000000","valid":false}
+{"kind":"expr","group":"spaces","input":"  * * * * *  ","valid":true}
+{"kind":"expr","group":"spaces","input":"*  *  *  *  *","valid":true}
+{"kind":"expr","group":"spaces","input":"*\t*\t*\t*\t*","valid":true}
+{"kind":"expr","group":"spaces","input":"* * * * *\n","valid":true}
+{"kind":"expr","group":"spaces","input":"*\n* * * *","valid":true}
+{"kind":"expr","group":"spaces","input":"*\u00a0* * * *","valid":true}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000},"error":null}
+{"kind":"rule","input":{"unit":"minute","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000},"error":null}
+{"kind":"rule","input":{"unit":"hourly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000},"error":null}
+{"kind":"rule","input":{"unit":"yearly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000},"error":null}
+{"kind":"rule","input":{"unit":"second","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aunit \u4e0d\u53d7\u652f\u6301"}
+{"kind":"rule","input":{"unit":"","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aunit \u4e0d\u53d7\u652f\u6301"}
+{"kind":"rule","input":{"unit":"Daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aunit \u4e0d\u53d7\u652f\u6301"}
+{"kind":"rule","input":{"unit":"daily","interval":0,"hour":9,"minute":30,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1ainterval \u5fc5\u987b\u662f\u6b63\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":2,"hour":9,"minute":30,"anchorAt":1767258000000},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1200,"hour":9,"minute":30,"anchorAt":1767258000000},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1201,"hour":9,"minute":30,"anchorAt":1767258000000},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":100000,"hour":9,"minute":30,"anchorAt":1767258000000},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":-1,"hour":9,"minute":30,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1ainterval \u5fc5\u987b\u662f\u6b63\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":1.5,"hour":9,"minute":30,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1ainterval \u5fc5\u987b\u662f\u6b63\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":"1","hour":9,"minute":30,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1ainterval \u5fc5\u987b\u662f\u6b63\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":null,"hour":9,"minute":30,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1ainterval \u5fc5\u987b\u662f\u6b63\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":0,"minute":30,"anchorAt":1767258000000},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":23,"minute":30,"anchorAt":1767258000000},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":24,"minute":30,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1ahour \u5fc5\u987b\u662f 0-23 \u7684\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":-1,"minute":30,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1ahour \u5fc5\u987b\u662f 0-23 \u7684\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9.5,"minute":30,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1ahour \u5fc5\u987b\u662f 0-23 \u7684\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":null,"minute":30,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1ahour \u5fc5\u987b\u662f 0-23 \u7684\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":0,"anchorAt":1767258000000},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":59,"anchorAt":1767258000000},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":60,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aminute \u5fc5\u987b\u662f 0-59 \u7684\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":-1,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aminute \u5fc5\u987b\u662f 0-59 \u7684\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":0.5,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aminute \u5fc5\u987b\u662f 0-59 \u7684\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":null,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aminute \u5fc5\u987b\u662f 0-59 \u7684\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1.5},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":0},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":-5},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":null},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthlyMode":"date"},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthlyMode":"weekday"},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthlyMode":"other"},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthlyMode \u4e0d\u53d7\u652f\u6301"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aweekdays \u5fc5\u987b\u662f 0-6 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[0]},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[6]},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[7]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aweekdays \u5fc5\u987b\u662f 0-6 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[-1]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aweekdays \u5fc5\u987b\u662f 0-6 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[1,1]},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[1,9]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aweekdays \u5fc5\u987b\u662f 0-6 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[1.5]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aweekdays \u5fc5\u987b\u662f 0-6 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":null},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"months":[]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonths \u5fc5\u987b\u662f 1-12 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"months":[1]},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"months":[12]},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"months":[0]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonths \u5fc5\u987b\u662f 1-12 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"months":[13]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonths \u5fc5\u987b\u662f 1-12 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"months":[3,3]},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"months":null},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthDays":[]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthDays \u5fc5\u987b\u662f 1-31 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthDays":[1]},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthDays":[31]},"error":null}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthDays":[0]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthDays \u5fc5\u987b\u662f 1-31 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthDays":[32]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthDays \u5fc5\u987b\u662f 1-31 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthDays":[2.5]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthDays \u5fc5\u987b\u662f 1-31 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthDays":null},"error":null}
+{"kind":"rule","input":{"unit":"weekly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aweekly \u89c4\u5219\u5fc5\u987b\u5305\u542b\u6709\u6548\u7684 weekdays"}
+{"kind":"rule","input":{"unit":"weekly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aweekdays \u5fc5\u987b\u662f 0-6 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"weekly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[1,3]},"error":null}
+{"kind":"rule","input":{"unit":"monthly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthly date \u89c4\u5219\u5fc5\u987b\u5305\u542b\u6709\u6548\u7684 monthDays"}
+{"kind":"rule","input":{"unit":"monthly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthDays":[1]},"error":null}
+{"kind":"rule","input":{"unit":"monthly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthDays":[]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthly date \u89c4\u5219\u5fc5\u987b\u5305\u542b\u6709\u6548\u7684 monthDays"}
+{"kind":"rule","input":{"unit":"monthly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[1]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthly date \u89c4\u5219\u5fc5\u987b\u5305\u542b\u6709\u6548\u7684 monthDays"}
+{"kind":"rule","input":{"unit":"monthly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthlyMode":"date"},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthly date \u89c4\u5219\u5fc5\u987b\u5305\u542b\u6709\u6548\u7684 monthDays"}
+{"kind":"rule","input":{"unit":"monthly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthlyMode":"date","monthDays":[15]},"error":null}
+{"kind":"rule","input":{"unit":"monthly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthlyMode":"date","weekdays":[1]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthly date \u89c4\u5219\u5fc5\u987b\u5305\u542b\u6709\u6548\u7684 monthDays"}
+{"kind":"rule","input":{"unit":"monthly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthlyMode":"weekday"},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthly weekday \u89c4\u5219\u5fc5\u987b\u5305\u542b\u6709\u6548\u7684 weekdays"}
+{"kind":"rule","input":{"unit":"monthly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthlyMode":"weekday","weekdays":[1]},"error":null}
+{"kind":"rule","input":{"unit":"monthly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthlyMode":"weekday","weekdays":[1,2]},"error":null}
+{"kind":"rule","input":{"unit":"monthly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"monthlyMode":"weekday","monthDays":[1]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthly weekday \u89c4\u5219\u5fc5\u987b\u5305\u542b\u6709\u6548\u7684 weekdays"}
+{"kind":"rule","input":{"unit":"monthly","interval":1200,"hour":9,"minute":30,"anchorAt":1767258000000,"monthDays":[1]},"error":null}
+{"kind":"rule","input":{"unit":"monthly","interval":1201,"hour":9,"minute":30,"anchorAt":1767258000000,"monthDays":[1]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthly interval \u4e0d\u80fd\u8d85\u8fc7 1200"}
+{"kind":"rule","input":{"unit":"minute","interval":1201,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[1]},"error":null}
+{"kind":"rule","input":{"unit":"hourly","interval":1201,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[1]},"error":null}
+{"kind":"rule","input":{"unit":"weekly","interval":1201,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[1]},"error":null}
+{"kind":"rule","input":{"unit":"yearly","interval":1201,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[1]},"error":null}
+{"kind":"rule","input":{"unit":"yearly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"months":[2],"monthDays":[30]},"error":null}
+{"kind":"rule","input":{"unit":"yearly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"months":[13]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonths \u5fc5\u987b\u662f 1-12 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"x","interval":0,"hour":24,"minute":60,"anchorAt":1767258000000,"monthlyMode":"x","weekdays":[],"months":[],"monthDays":[]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aunit \u4e0d\u53d7\u652f\u6301"}
+{"kind":"rule","input":{"unit":"daily","interval":0,"hour":24,"minute":60,"anchorAt":1767258000000,"weekdays":[],"months":[],"monthDays":[]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1ainterval \u5fc5\u987b\u662f\u6b63\u6574\u6570"}
+{"kind":"rule","input":{"unit":"monthly","interval":1201,"hour":24,"minute":60,"anchorAt":1767258000000,"weekdays":[],"months":[],"monthDays":[]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthly interval \u4e0d\u80fd\u8d85\u8fc7 1200"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":24,"minute":60,"anchorAt":1767258000000,"weekdays":[],"months":[],"monthDays":[]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1ahour \u5fc5\u987b\u662f 0-23 \u7684\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":60,"anchorAt":1767258000000,"weekdays":[],"months":[],"monthDays":[]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aminute \u5fc5\u987b\u662f 0-59 \u7684\u6574\u6570"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"weekdays":[],"months":[],"monthDays":[]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aweekdays \u5fc5\u987b\u662f 0-6 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"daily","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"months":[],"monthDays":[]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonths \u5fc5\u987b\u662f 1-12 \u7684\u975e\u7a7a\u6574\u6570\u6570\u7ec4"}
+{"kind":"rule","input":{"unit":"monthly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"months":[],"monthDays":[]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1amonthly date \u89c4\u5219\u5fc5\u987b\u5305\u542b\u6709\u6548\u7684 monthDays"}
+{"kind":"rule","input":{"unit":"weekly","interval":1,"hour":9,"minute":30,"anchorAt":1767258000000,"months":[],"monthDays":[]},"name":"InvalidAutomationScheduleRuleError","error":"\u975e\u6cd5\u7684\u5b9a\u65f6\u4efb\u52a1\u8c03\u5ea6\u89c4\u5219\uff1aweekly \u89c4\u5219\u5fc5\u987b\u5305\u542b\u6709\u6548\u7684 weekdays"}

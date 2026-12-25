@@ -103,6 +103,21 @@ pub fn turn_model_state_delete(runtime: &AgentRuntime) {
         .remove(&key);
 }
 
+/// Whether the maps hold an entry under this address (for the test of the runtime's `Drop`).
+#[cfg(test)]
+pub(crate) fn turn_model_state_holds(address: usize) -> [bool; 2] {
+    [
+        selection_admissions()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains_key(&address),
+        published_selections()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains_key(&address),
+    ]
+}
+
 /// `captureHighspeedFallbackSelection(runtime, execution)`: pins the old session candidate
 /// first, then admits the user's selection; when the declared target fails, the original
 /// session model is still there to fall back to.

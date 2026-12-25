@@ -455,3 +455,46 @@ pub const TID_VIRTUAL_PROJECT_ROW: &str = "virtual-project-row";
 pub const TID_VIRTUAL_PROJECT_TASKS: &str = "virtual-project-tasks";
 pub const TID_VIRTUAL_PROJECT_TOGGLE: &str = "virtual-project-toggle";
 pub const TID_VIRTUAL_PROJECT_UNREAD: &str = "virtual-project-unread";
+
+/// The test id of a dynamic element: its base with a suffix, such as `file-tree-item-/home/user`.
+pub fn test_id(base: &str, suffix: &str) -> String {
+    format!("{base}-{suffix}")
+}
+
+/// The test id of an action on a project's row. With `context`, `create-task` and the actions
+/// that begin with `files-` get `context-` before their id.
+pub fn virtual_project_action_test_id(action_id: &str, context: bool) -> String {
+    let scoped = context && (action_id.starts_with("files-") || action_id == "create-task");
+    let scope = if scoped { "context-" } else { "" };
+    format!("{TID_VIRTUAL_PROJECT_ACTION_PREFIX}-{scope}{action_id}")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    use super::*;
+
+    /// The rows of lanes/t23/test_ids_probe.ts; no context given is `false`.
+    #[test]
+    fn test_ids_match_the_rows() {
+        let rows = include_str!("../../../lanes/t23/test_ids_probe.out");
+        let mut failed = Vec::new();
+        let mut count = 0;
+        for line in rows.lines() {
+            let row: Value = serde_json::from_str(line).expect("a row");
+            let first = row["args"][0].as_str().expect("a text");
+            let answer = if row["fn"] == "testId" {
+                test_id(first, row["args"][1].as_str().expect("a text"))
+            } else {
+                virtual_project_action_test_id(first, row["args"][1].as_bool().unwrap_or(false))
+            };
+            count += 1;
+            if row["answer"] != answer.as_str() {
+                failed.push(row["args"].to_string());
+            }
+        }
+        assert!(failed.is_empty(), "failed: {failed:?}");
+        assert_eq!(count, 10);
+    }
+}

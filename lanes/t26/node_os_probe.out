@@ -1,0 +1,4 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"platform","type":"string","pattern":"^(aix|darwin|freebsd|linux|openbsd|sunos|win32)$","matches":true,"equals":{"process.platform":true}}
+{"kind":"arch","type":"string","pattern":"^(arm|arm64|ia32|loong64|mips|mipsel|ppc64|riscv64|s390x|x64)$","matches":true,"equals":{"process.arch":true}}
+{"kind":"release","type":"string","pattern":"^[0-9]+\\.[0-9]+\\.[0-9]+[ -~]*$","matches":true,"equals":{"the kernel's file without its line end":true}}

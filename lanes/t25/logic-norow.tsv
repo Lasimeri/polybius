@@ -1,0 +1,95 @@
+kind	lines	page_uses	area	path
+UNCLEAR	63	0	Server	packages/client/src/messageport.ts
+UNCLEAR	323	0	Server	packages/client/src/remoteServiceAccess.ts
+UNCLEAR	266	0	Bots	packages/desktop/src/host/botsBridgeServer.ts
+UNCLEAR	164	0	Remote	packages/desktop/src/host/serverRemoteDuplexTransport.ts
+UNCLEAR	1460	0	Remote	packages/desktop/src/host/sourceServerConnectionManager.ts
+UNCLEAR	1486	0	Remote	packages/desktop/src/host/sourceServerDirectory.ts
+UNCLEAR	366	0	Remote	packages/desktop/src/host/sourceServerManagementService.ts
+UNCLEAR	129	0	Remote	packages/desktop/src/host/sourceServerOperationLogs.ts
+UNCLEAR	44	1	Remote	packages/desktop/src/renderer/src/remoteWorkspaceServicePortBridge.ts
+UNCLEAR	480	0	Server	packages/server/src/http.ts
+UNCLEAR	62	0	Remote	packages/server/src/remote/closeEvent.ts
+UNCLEAR	409	0	Remote	packages/server/src/remote/connect.ts
+UNCLEAR	655	0	Remote	packages/server/src/remote/ssh-backend.ts
+UNCLEAR	56	0	Remote	packages/server/src/remote/stdio-socket.ts
+UNCLEAR	109	0	Server	packages/server/src/stdio.ts
+UNCLEAR	42	0	Side panes	packages/ui/src/ModelTrajectoryExpansion.ts
+UNCLEAR	183	0	Side panes	packages/ui/src/ModelTrajectorySearch.ts
+UNCLEAR	111	1	Dialogs	packages/ui/src/command-center/commandCenterSearchHistory.ts
+UNCLEAR	201	1	Shell	packages/ui/src/global-notice/globalNoticeStore.ts
+UNCLEAR	58	1	Shared	packages/ui/src/hooks/clientScenesVisibilityRecovery.ts
+UNCLEAR	97	0	Workflows	packages/ui/src/hooks/useWorkflowRunNodeResult.ts
+UNCLEAR	94	1	Composer	packages/ui/src/lib/chatComposerDraftStorage.ts
+UNCLEAR	288	2	Shared	packages/ui/src/lib/codeCommentContext.ts
+UNCLEAR	242	1	Composer	packages/ui/src/lib/composerRecent.ts
+UNCLEAR	275	1	Chat	packages/ui/src/lib/conversationSelectionReference.ts
+UNCLEAR	145	1	Shared	packages/ui/src/lib/cuaPermissionStatusCache.ts
+UNCLEAR	38	1	Side panes	packages/ui/src/lib/developerToolsPreference.ts
+UNCLEAR	25	1	Shared	packages/ui/src/lib/documentHiddenMotionPause.ts
+UNCLEAR	36	1	Shared	packages/ui/src/lib/editorPreference.ts
+UNCLEAR	227	2	Shared	packages/ui/src/lib/keyboardShortcuts.ts
+UNCLEAR	107	0	Shared	packages/ui/src/lib/mcpStatusProbe.ts
+UNCLEAR	153	2	Shared	packages/ui/src/lib/mermaidRenderBudget.ts
+UNCLEAR	205	2	Shared	packages/ui/src/lib/officeFilePreview.ts
+UNCLEAR	66	1	Shared	packages/ui/src/lib/promptHistoryStorage.ts
+UNCLEAR	197	1	Shared	packages/ui/src/lib/shikiHighlighter.ts
+UNCLEAR	129	1	Sidebar	packages/ui/src/lib/sidebarPurposeSectionPreferences.ts
+UNCLEAR	107	1	Shared	packages/ui/src/lib/taskOrderPreference.ts
+UNCLEAR	86	1	Shared	packages/ui/src/lib/usageEntitlementCache.ts
+UNCLEAR	84	1	Shared	packages/ui/src/lib/workspaceExpansionPreference.ts
+UNCLEAR	165	2	Shared	packages/ui/src/lib/workspaceFileDrag.ts
+UNCLEAR	54	1	Shared	packages/ui/src/lib/zcodeProviderPreference.ts
+UNCLEAR	137	2	Composer	packages/ui/src/mentions/nodes/mentionIconDom.ts
+UNCLEAR	102	1	Composer	packages/ui/src/mentions/nodes/promptMentionDecoration.ts
+UNCLEAR	6	0	Composer	packages/ui/src/project-sidebar/ComposerSubmissionPendingContext.ts
+UNCLEAR	11	0	Sidebar	packages/ui/src/project-sidebar/ProjectTaskListContext.ts
+UNCLEAR	443	2	Sidebar	packages/ui/src/project-sidebar/grouped/drag.ts
+UNCLEAR	32	1	Boot	packages/ui/src/root/zcodeJwtInvalidRestartMarker.ts
+UNCLEAR	558	3	Shared	packages/ui/src/store/index.ts
+UNCLEAR	183	3	Shared	packages/ui/src/store/mcpStoreHelpers.ts
+UNCLEAR	54	1	Side panes	packages/ui/src/store/modelTrajectoryStore.ts
+UNCLEAR	268	1	Shared	packages/ui/src/store/skillStore.ts
+UNCLEAR	411	1	Shared	packages/ui/src/store/subagentsStore.ts
+UNCLEAR	53	1	Shared	packages/ui/src/store/zcodeSessionStore.ts
+UNCLEAR	99	0	Shared	packages/ui/src/store/zcodeSessionStoreNavigation.ts
+UNCLEAR	164	2	Side panes	packages/ui/src/terminal/sidePaneTerminalSessionRegistry.ts
+UNCLEAR	212	0	Composer	packages/ui/src/v4/attachmentUploadTransaction.ts
+UNCLEAR	72	2	Chat	packages/ui/src/v4/commandFactory.ts
+UNCLEAR	419	1	Composer	packages/ui/src/v4/composer/composerDraftStore.ts
+UNCLEAR	209	6	Chat	packages/ui/src/v4/conversationFindHighlightDom.ts
+UNCLEAR	282	3	Chat	packages/ui/src/v4/paneLayoutPersistence.ts
+UNCLEAR	563	1	Chat	packages/ui/src/v4/pendingCommandRegistry.ts
+UNCLEAR	846	2	Chat	packages/ui/src/v4/workbenchGroupStore.ts
+UNCLEAR	67	2	Sidebar	packages/ui/src/workspace-file-tree/helpers.ts
+UNCLEAR	163	0	Server	packages/zcode-server-cli/src/runtime/releaseDownload.ts
+UNCLEAR	329	0	Server	packages/zcode-server-cli/src/server-core/http.ts
+UNCLEAR	113	0	Server	packages/zcode-server-cli/src/server-core/taskActivityTracker.ts
+BROWSER-BOUND	133	6	Side panes	packages/ui/src/ModelTrajectorySearchHighlight.ts
+BROWSER-BOUND	101	4	Workflows	packages/ui/src/components/workflow-timeline/use-timeline-viewport.ts
+BROWSER-BOUND	178	6	Workflows	packages/ui/src/components/workflow-timeline/workflow-face-motion.ts
+BROWSER-BOUND	48	2	Shared	packages/ui/src/hooks/useBotGroupMemberNames.ts
+BROWSER-BOUND	40	4	Side panes	packages/ui/src/hooks/useDeveloperToolsVisibility.ts
+BROWSER-BOUND	59	14	Shared	packages/ui/src/hooks/useTextSelection.ts
+BROWSER-BOUND	78	3	Shared	packages/ui/src/lib/browserEnvironment.ts
+BROWSER-BOUND	45	3	Shared	packages/ui/src/lib/cuaPlatform.ts
+BROWSER-BOUND	27	4	Shared	packages/ui/src/lib/e2eStoreBridgeBootstrap.ts
+BROWSER-BOUND	107	5	Shared	packages/ui/src/lib/mobileTextInput.ts
+BROWSER-BOUND	17	2	Shared	packages/ui/src/lib/pickerFocus.ts
+BROWSER-BOUND	45	3	Plugin store	packages/ui/src/lib/pluginStoreNavigation.ts
+BROWSER-BOUND	466	33	Shared	packages/ui/src/lib/settingsNavigation.ts
+BROWSER-BOUND	47	2	Shared	packages/ui/src/lib/taskNotificationPreferences.ts
+BROWSER-BOUND	41	3	Shared	packages/ui/src/lib/uiFontSize.ts
+BROWSER-BOUND	39	3	Shared	packages/ui/src/lib/workspacePathNavigation.ts
+BROWSER-BOUND	115	12	Composer	packages/ui/src/prompt-editor/usePromptEditorDragState.ts
+BROWSER-BOUND	130	4	Resources	packages/ui/src/resource-manager/storage/useStorageUsage.ts
+BROWSER-BOUND	32	2	Workflows	packages/ui/src/settings/saved-workflows/automationsPageTabMemory.ts
+BROWSER-BOUND	63	2	Settings	packages/ui/src/settings/useShortcutKeySearch.ts
+BROWSER-BOUND	25	2	Side panes	packages/ui/src/side-pane-full-view/anchorPreference.ts
+BROWSER-BOUND	89	3	Composer	packages/ui/src/store/composerAttachmentUploadStore.ts
+BROWSER-BOUND	103	5	Side panes	packages/ui/src/terminal/terminalTheme.ts
+BROWSER-BOUND	109	12	Shared	packages/ui/src/useTheme.ts
+BROWSER-BOUND	1141	10	Composer	packages/ui/src/v4/composer/useComposerAttachments.ts
+BROWSER-BOUND	65	6	Composer	packages/ui/src/v4/composer/usePrimaryFollowupModifier.ts
+BROWSER-BOUND	62	3	Chat	packages/ui/src/v4/workbenchPointerPositionTracker.ts
+BROWSER-BOUND	25	6	Sidebar	packages/ui/src/workspace-file-tree/useWorkspaceFileTreeRowDragState.ts

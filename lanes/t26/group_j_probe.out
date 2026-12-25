@@ -1,0 +1,259 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"api-key","value":"","answer":""}
+{"kind":"api-key","value":"   ","answer":""}
+{"kind":"api-key","value":"plain-key","answer":"plain-key"}
+{"kind":"api-key","value":"  plain-key  ","answer":"plain-key"}
+{"kind":"api-key","value":"Bearer plain-key","answer":"plain-key"}
+{"kind":"api-key","value":"bearer\tplain-key","answer":"plain-key"}
+{"kind":"api-key","value":"BEARER   plain-key","answer":"plain-key"}
+{"kind":"api-key","value":"Bearer","answer":"Bearer"}
+{"kind":"api-key","value":"Bearer ","answer":"Bearer"}
+{"kind":"api-key","value":"Bearerplain","answer":"Bearerplain"}
+{"kind":"api-key","value":"Bearer Bearer plain-key","answer":"Bearer"}
+{"kind":"api-key","value":"\u00a0Bearer\u3000plain-key\ufeff","answer":"plain-key"}
+{"kind":"api-key","value":"abcdefgh.ijklmnop","answer":"abcdefgh.ijklmnop"}
+{"kind":"api-key","value":"abcdefg.ijklmnop","answer":"abcdefg.ijklmnop"}
+{"kind":"api-key","value":"abcdefgh.ijklmno","answer":"abcdefgh.ijklmno"}
+{"kind":"api-key","value":"abcdefgh.ijklmnop.qrstuvwx","answer":"abcdefgh.ijklmnop"}
+{"kind":"api-key","value":"abc.abcdefgh.ijklmnop","answer":"abcdefgh.ijklmnop"}
+{"kind":"api-key","value":"my key is abcdefgh.ijklmnop, keep it","answer":"abcdefgh.ijklmnop"}
+{"kind":"api-key","value":"Bearer abcdefgh.ijklmnop\u5907\u6ce8","answer":"abcdefgh.ijklmnop"}
+{"kind":"api-key","value":"\u5907\u6ce8abcdefgh.ijklmnop","answer":"abcdefgh.ijklmnop"}
+{"kind":"api-key","value":"plain-key\u5907\u6ce8","answer":"plain-key"}
+{"kind":"api-key","value":"\u5907\u6ce8plain-key","answer":""}
+{"kind":"api-key","value":"plain key","answer":"plain"}
+{"kind":"api-key","value":"plain\nkey","answer":"plain"}
+{"kind":"api-key","value":"a!\"#$%&'()*+,/:;<=>?@[]^`{|}~z","answer":"a!\"#$%&'()*+,/:;<=>?@[]^`{|}~z"}
+{"kind":"api-key","value":"plain\u007fkey","answer":"plain"}
+{"kind":"api-key","value":"plain\u00e9key","answer":"plain"}
+{"kind":"api-key","value":"\u0001plain","answer":""}
+{"kind":"api-key","value":"ab_cd-ef.gh_ij-kl","answer":"ab_cd-ef.gh_ij-kl"}
+{"kind":"api-key","value":"x abcdefgh. abcdefgh.ijklmnop","answer":"abcdefgh.ijklmnop"}
+{"kind":"net-error","error":{"code":"UND_ERR_CONNECT_TIMEOUT"},"codes":["UND_ERR_CONNECT_TIMEOUT"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"code":"UND_ERR_CONNECT_ERROR"},"codes":["UND_ERR_CONNECT_ERROR"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"code":"ENOTFOUND"},"codes":["ENOTFOUND"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"code":"ETIMEDOUT"},"codes":["ETIMEDOUT"],"failure":true,"retryable":false}
+{"kind":"net-error","error":{"code":"ENETUNREACH"},"codes":["ENETUNREACH"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"code":"EHOSTUNREACH"},"codes":["EHOSTUNREACH"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"code":"ECONNREFUSED"},"codes":["ECONNREFUSED"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"code":"ECONNRESET"},"codes":["ECONNRESET"],"failure":true,"retryable":false}
+{"kind":"net-error","error":{"code":"UND_ERR_HEADERS_TIMEOUT"},"codes":["UND_ERR_HEADERS_TIMEOUT"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"code":"UND_ERR_BODY_TIMEOUT"},"codes":["UND_ERR_BODY_TIMEOUT"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"code":"UND_ERR_SOCKET"},"codes":["UND_ERR_SOCKET"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"code":"EPIPE"},"codes":["EPIPE"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"code":"ECONNABORTED"},"codes":["ECONNABORTED"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"code":"ABORT_ERR"},"codes":["ABORT_ERR"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"code":"ERR_INVALID_URL"},"codes":["ERR_INVALID_URL"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"code":"CERT_HAS_EXPIRED"},"codes":["CERT_HAS_EXPIRED"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"code":"econnreset"},"codes":["econnreset"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"code":""},"codes":[""],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"UND_ERR_CONNECT_TIMEOUT","message":"the cause"}},"codes":["UND_ERR_CONNECT_TIMEOUT"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"UND_ERR_CONNECT_ERROR","message":"the cause"}},"codes":["UND_ERR_CONNECT_ERROR"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"ENOTFOUND","message":"the cause"}},"codes":["ENOTFOUND"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"ETIMEDOUT","message":"the cause"}},"codes":["ETIMEDOUT"],"failure":true,"retryable":false}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"ENETUNREACH","message":"the cause"}},"codes":["ENETUNREACH"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"EHOSTUNREACH","message":"the cause"}},"codes":["EHOSTUNREACH"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"ECONNREFUSED","message":"the cause"}},"codes":["ECONNREFUSED"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"ECONNRESET","message":"the cause"}},"codes":["ECONNRESET"],"failure":true,"retryable":false}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"UND_ERR_HEADERS_TIMEOUT","message":"the cause"}},"codes":["UND_ERR_HEADERS_TIMEOUT"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"UND_ERR_BODY_TIMEOUT","message":"the cause"}},"codes":["UND_ERR_BODY_TIMEOUT"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"UND_ERR_SOCKET","message":"the cause"}},"codes":["UND_ERR_SOCKET"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"EPIPE","message":"the cause"}},"codes":["EPIPE"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"ECONNABORTED","message":"the cause"}},"codes":["ECONNABORTED"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"ABORT_ERR","message":"the cause"}},"codes":["ABORT_ERR"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"ERR_INVALID_URL","message":"the cause"}},"codes":["ERR_INVALID_URL"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"CERT_HAS_EXPIRED","message":"the cause"}},"codes":["CERT_HAS_EXPIRED"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"econnreset","message":"the cause"}},"codes":["econnreset"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"message":"fetch failed","cause":{"code":"","message":"the cause"}},"codes":[""],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"code":"ETIMEDOUT","message":"connect ETIMEDOUT 127.0.0.1:443"},"codes":["ETIMEDOUT"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"code":"ETIMEDOUT","message":"CONNECT etimedout"},"codes":["ETIMEDOUT"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"code":"ETIMEDOUT","message":"All connection attempts timed out"},"codes":["ETIMEDOUT"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"code":"ETIMEDOUT","message":"read ETIMEDOUT"},"codes":["ETIMEDOUT"],"failure":true,"retryable":false}
+{"kind":"net-error","error":{"code":"ETIMEDOUT","message":"connect  ETIMEDOUT"},"codes":["ETIMEDOUT"],"failure":true,"retryable":false}
+{"kind":"net-error","error":{"message":"connect ETIMEDOUT 127.0.0.1:443"},"codes":[],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"message":"connection attempts timed out","cause":{"code":"ETIMEDOUT"}},"codes":["ETIMEDOUT"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"code":"ETIMEDOUT","message":"Client network socket disconnected before secure TLS connection was established"},"codes":["ETIMEDOUT"],"failure":true,"retryable":false}
+{"kind":"net-error","error":{"code":"ECONNRESET","message":"Client network socket disconnected before secure TLS connection was established"},"codes":["ECONNRESET"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"code":"ECONNRESET","message":"CLIENT NETWORK SOCKET DISCONNECTED BEFORE SECURE TLS CONNECTION WAS ESTABLISHED"},"codes":["ECONNRESET"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"code":"ECONNRESET","message":"read ECONNRESET"},"codes":["ECONNRESET"],"failure":true,"retryable":false}
+{"kind":"net-error","error":{"code":"ECONNRESET","message":"connect ETIMEDOUT"},"codes":["ECONNRESET"],"failure":true,"retryable":false}
+{"kind":"net-error","error":{"errors":[{"code":"ENETUNREACH"},{"code":"ETIMEDOUT"},{"code":"ENETUNREACH"}]},"codes":["ENETUNREACH","ETIMEDOUT"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"code":"EPIPE","errors":[{"cause":{"errors":[{"code":"ECONNREFUSED"}]}}]},"codes":["ECONNREFUSED","EPIPE"],"failure":true,"retryable":true}
+{"kind":"net-error","error":{"code":"b","cause":{"code":"B","cause":{"code":"a","cause":{"code":"_"}}}},"codes":["B","_","a","b"],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"code":1,"message":2},"codes":[],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"code":null,"cause":null},"codes":[],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"cause":"ECONNRESET"},"codes":[],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"errors":"ECONNRESET"},"codes":[],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"errors":{"code":"ECONNRESET"}},"codes":[],"failure":false,"retryable":false}
+{"kind":"net-error","error":{"errors":["ECONNRESET",null,1]},"codes":[],"failure":false,"retryable":false}
+{"kind":"net-error","error":{},"codes":[],"failure":false,"retryable":false}
+{"kind":"net-error","error":[],"codes":[],"failure":false,"retryable":false}
+{"kind":"net-error","error":[{"code":"ECONNRESET"}],"codes":[],"failure":false,"retryable":false}
+{"kind":"net-error","error":null,"codes":[],"failure":false,"retryable":false}
+{"kind":"net-error","error":"ECONNRESET","codes":[],"failure":false,"retryable":false}
+{"kind":"net-error","error":1,"codes":[],"failure":false,"retryable":false}
+{"kind":"net-error","error":true,"codes":[],"failure":false,"retryable":false}
+{"kind":"net-error","looped":true,"error":{"code":"EPIPE","cause":{"code":"ECONNRESET","message":"Client network socket disconnected before secure TLS connection was established"}},"codes":["ECONNRESET","EPIPE"],"failure":true,"retryable":true}
+{"kind":"schema","name":"text","input":"a","value":"a"}
+{"kind":"schema","name":"text","input":"  a  ","value":"a"}
+{"kind":"schema","name":"text","input":"","issues":[{"code":"too_small","path":[],"message":"Too small: expected string to have >=1 characters"}]}
+{"kind":"schema","name":"text","input":"   ","issues":[{"code":"too_small","path":[],"message":"Too small: expected string to have >=1 characters"}]}
+{"kind":"schema","name":"text","input":"\u3000a\ufeff","value":"a"}
+{"kind":"schema","name":"text","input":1,"issues":[{"code":"invalid_type","path":[],"message":"Invalid input: expected string, received number"}]}
+{"kind":"schema","name":"text","input":null,"issues":[{"code":"invalid_type","path":[],"message":"Invalid input: expected string, received null"}]}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user"},"value":{"kind":"ssh","host":"host.example","username":"user"}}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":" host.example ","username":"user"},"value":{"kind":"ssh","host":"host.example","username":"user"}}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":" ","username":"user"},"issues":[{"code":"too_small","path":["host"],"message":"Too small: expected string to have >=1 characters"}]}
+{"kind":"schema","name":"target","input":{"kind":"ssh"},"issues":[{"code":"invalid_type","path":["host"],"message":"Invalid input: expected string, received undefined"},{"code":"invalid_type","path":["username"],"message":"Invalid input: expected string, received undefined"}]}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","port":1},"value":{"kind":"ssh","host":"host.example","username":"user","port":1}}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","port":65535},"value":{"kind":"ssh","host":"host.example","username":"user","port":65535}}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","port":0},"issues":[{"code":"too_small","path":["port"],"message":"Too small: expected number to be >=1"}]}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","port":65536},"issues":[{"code":"too_big","path":["port"],"message":"Too big: expected number to be <=65535"}]}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","port":22.5},"issues":[{"code":"invalid_type","path":["port"],"message":"Invalid input: expected int, received number"}]}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","port":"22"},"issues":[{"code":"invalid_type","path":["port"],"message":"Invalid input: expected number, received string"}]}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","sshConfigAlias":"","privateKeyPath":" key "},"value":{"kind":"ssh","host":"host.example","username":"user","sshConfigAlias":"","privateKeyPath":" key "}}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","passwordCredentialKey":""},"issues":[{"code":"too_small","path":["passwordCredentialKey"],"message":"Too small: expected string to have >=1 characters"}]}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","privateKeyPassphraseCredentialKey":" ref "},"value":{"kind":"ssh","host":"host.example","username":"user","privateKeyPassphraseCredentialKey":"ref"}}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","assetInstallMode":"remote-download"},"value":{"kind":"ssh","host":"host.example","username":"user","assetInstallMode":"remote-download"}}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","assetInstallMode":"local-download-upload"},"value":{"kind":"ssh","host":"host.example","username":"user","assetInstallMode":"local-download-upload"}}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","assetInstallMode":"other"},"issues":[{"code":"invalid_value","path":["assetInstallMode"],"message":"Invalid option: expected one of \"local-download-upload\"|\"remote-download\""}]}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","resourcePackages":{}},"value":{"kind":"ssh","host":"host.example","username":"user","resourcePackages":{}}}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","resourcePackages":{"selectedPackageIds":["","a"]}},"value":{"kind":"ssh","host":"host.example","username":"user","resourcePackages":{"selectedPackageIds":["","a"]}}}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","resourcePackages":{"selectedPackageIds":[1]}},"issues":[{"code":"invalid_type","path":["resourcePackages","selectedPackageIds",0],"message":"Invalid input: expected string, received number"}]}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","resourcePackages":{"other":1}},"issues":[{"code":"unrecognized_keys","path":["resourcePackages"],"message":"Unrecognized key: \"other\""}]}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","other":1,"another":2},"issues":[{"code":"unrecognized_keys","path":[],"message":"Unrecognized keys: \"other\", \"another\""}]}
+{"kind":"schema","name":"target","input":{"kind":"ssh","host":"host.example","username":"user","port":null},"issues":[{"code":"invalid_type","path":["port"],"message":"Invalid input: expected number, received null"}]}
+{"kind":"schema","name":"target","input":{"kind":"wsl"},"value":{"kind":"wsl"}}
+{"kind":"schema","name":"target","input":{"kind":"wsl","distro":" Debian ","user":"user"},"value":{"kind":"wsl","distro":"Debian","user":"user"}}
+{"kind":"schema","name":"target","input":{"kind":"wsl","distro":""},"issues":[{"code":"too_small","path":["distro"],"message":"Too small: expected string to have >=1 characters"}]}
+{"kind":"schema","name":"target","input":{"kind":"wsl","host":"a"},"issues":[{"code":"unrecognized_keys","path":[],"message":"Unrecognized key: \"host\""}]}
+{"kind":"schema","name":"target","input":{"kind":"docker","container":" box "},"value":{"kind":"docker","container":"box"}}
+{"kind":"schema","name":"target","input":{"kind":"docker"},"issues":[{"code":"invalid_type","path":["container"],"message":"Invalid input: expected string, received undefined"}]}
+{"kind":"schema","name":"target","input":{"kind":"docker","container":""},"issues":[{"code":"too_small","path":["container"],"message":"Too small: expected string to have >=1 characters"}]}
+{"kind":"schema","name":"target","input":{"kind":"server","url":"http://127.0.0.1:8080/path"},"value":{"kind":"server","url":"http://127.0.0.1:8080/path"}}
+{"kind":"schema","name":"target","input":{"kind":"server","url":" http://127.0.0.1 "},"value":{"kind":"server","url":"http://127.0.0.1"}}
+{"kind":"schema","name":"target","input":{"kind":"server","url":"ws://127.0.0.1"},"value":{"kind":"server","url":"ws://127.0.0.1"}}
+{"kind":"schema","name":"target","input":{"kind":"server","url":"127.0.0.1:8080"},"issues":[{"code":"invalid_format","path":["url"],"message":"Invalid URL"}]}
+{"kind":"schema","name":"target","input":{"kind":"server","url":""},"issues":[{"code":"invalid_format","path":["url"],"message":"Invalid URL"}]}
+{"kind":"schema","name":"target","input":{"kind":"server","url":"not a url"},"issues":[{"code":"invalid_format","path":["url"],"message":"Invalid URL"}]}
+{"kind":"schema","name":"target","input":{"kind":"server"},"issues":[{"code":"invalid_type","path":["url"],"message":"Invalid input: expected string, received undefined"}]}
+{"kind":"schema","name":"target","input":{"kind":"server","url":"http://127.0.0.1","name":" n ","workspacePath":"/w","serverId":"id","tokenCredentialKey":"ref"},"value":{"kind":"server","url":"http://127.0.0.1","name":"n","workspacePath":"/w","serverId":"id","tokenCredentialKey":"ref"}}
+{"kind":"schema","name":"target","input":{"kind":"server","url":"http://127.0.0.1","name":""},"issues":[{"code":"too_small","path":["name"],"message":"Too small: expected string to have >=1 characters"}]}
+{"kind":"schema","name":"target","input":{"kind":"other"},"issues":[{"code":"invalid_union","path":["kind"],"message":"Invalid discriminator value. Expected 'ssh' | 'wsl' | 'docker' | 'server'"}]}
+{"kind":"schema","name":"target","input":{"host":"a"},"issues":[{"code":"invalid_union","path":["kind"],"message":"Invalid discriminator value. Expected 'ssh' | 'wsl' | 'docker' | 'server'"}]}
+{"kind":"schema","name":"target","input":{},"issues":[{"code":"invalid_union","path":["kind"],"message":"Invalid discriminator value. Expected 'ssh' | 'wsl' | 'docker' | 'server'"}]}
+{"kind":"schema","name":"target","input":[],"issues":[{"code":"invalid_type","path":[],"message":"Invalid input: expected object, received array"}]}
+{"kind":"schema","name":"target","input":null,"issues":[{"code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"kind":"schema","name":"target","input":"ssh","issues":[{"code":"invalid_type","path":[],"message":"Invalid input: expected object, received string"}]}
+{"kind":"schema","name":"root","input":{"rootPath":"/a","position":0,"isPrimary":true},"value":{"rootPath":"/a","position":0,"isPrimary":true}}
+{"kind":"schema","name":"root","input":{"rootPath":" /a ","position":3,"isPrimary":false},"value":{"rootPath":"/a","position":3,"isPrimary":false}}
+{"kind":"schema","name":"root","input":{"rootPath":"","position":0,"isPrimary":true},"issues":[{"code":"too_small","path":["rootPath"],"message":"Too small: expected string to have >=1 characters"}]}
+{"kind":"schema","name":"root","input":{"rootPath":"/a","position":-1,"isPrimary":true},"issues":[{"code":"too_small","path":["position"],"message":"Too small: expected number to be >=0"}]}
+{"kind":"schema","name":"root","input":{"rootPath":"/a","position":1.5,"isPrimary":true},"issues":[{"code":"invalid_type","path":["position"],"message":"Invalid input: expected int, received number"}]}
+{"kind":"schema","name":"root","input":{"rootPath":"/a","position":"0","isPrimary":true},"issues":[{"code":"invalid_type","path":["position"],"message":"Invalid input: expected number, received string"}]}
+{"kind":"schema","name":"root","input":{"rootPath":"/a","position":0,"isPrimary":1},"issues":[{"code":"invalid_type","path":["isPrimary"],"message":"Invalid input: expected boolean, received number"}]}
+{"kind":"schema","name":"root","input":{"rootPath":"/a"},"issues":[{"code":"invalid_type","path":["position"],"message":"Invalid input: expected number, received undefined"},{"code":"invalid_type","path":["isPrimary"],"message":"Invalid input: expected boolean, received undefined"}]}
+{"kind":"schema","name":"root","input":{"rootPath":"/a","position":0,"isPrimary":true,"other":1},"issues":[{"code":"unrecognized_keys","path":[],"message":"Unrecognized key: \"other\""}]}
+{"kind":"schema","name":"root","input":null,"issues":[{"code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"kind":"schema","name":"cache","input":{"projectId":"project","name":"name","roots":[]},"value":{"projectId":"project","name":"name","roots":[]}}
+{"kind":"schema","name":"cache","input":{"projectId":"project","name":"name","roots":[{"rootPath":"/a","position":0,"isPrimary":true}]},"value":{"projectId":"project","name":"name","roots":[{"rootPath":"/a","position":0,"isPrimary":true}]}}
+{"kind":"schema","name":"cache","input":{"projectId":"project","name":"name","roots":[{"rootPath":"/a","position":0,"isPrimary":false}]},"issues":[{"code":"custom","path":[],"message":"remote-project.invalid-roots"}]}
+{"kind":"schema","name":"cache","input":{"projectId":"project","name":"name","roots":[{"rootPath":"/a","position":0,"isPrimary":true},{"rootPath":"/b","position":1,"isPrimary":false}]},"value":{"projectId":"project","name":"name","roots":[{"rootPath":"/a","position":0,"isPrimary":true},{"rootPath":"/b","position":1,"isPrimary":false}]}}
+{"kind":"schema","name":"cache","input":{"projectId":"project","name":"name","roots":[{"rootPath":"/a","position":0,"isPrimary":true},{"rootPath":"/b","position":1,"isPrimary":true}]},"issues":[{"code":"custom","path":[],"message":"remote-project.invalid-roots"}]}
+{"kind":"schema","name":"cache","input":{"projectId":"project","name":"name","roots":[{"rootPath":"/a","position":0,"isPrimary":true},{"rootPath":"/a","position":1,"isPrimary":false}]},"issues":[{"code":"custom","path":[],"message":"remote-project.invalid-roots"}]}
+{"kind":"schema","name":"cache","input":{"projectId":"project","name":"name","roots":[{"rootPath":"/a","position":0,"isPrimary":true},{"rootPath":" /a ","position":1,"isPrimary":false}]},"issues":[{"code":"custom","path":[],"message":"remote-project.invalid-roots"}]}
+{"kind":"schema","name":"cache","input":{"projectId":"project","name":"name","roots":[{"rootPath":"","position":0,"isPrimary":false}]},"issues":[{"code":"too_small","path":["roots",0,"rootPath"],"message":"Too small: expected string to have >=1 characters"},{"code":"custom","path":[],"message":"remote-project.invalid-roots"}]}
+{"kind":"schema","name":"cache","input":{"projectId":"project","name":" ","roots":[]},"issues":[{"code":"too_small","path":["name"],"message":"Too small: expected string to have >=1 characters"}]}
+{"kind":"schema","name":"cache","input":{"projectId":"project","name":"name","roots":[{"rootPath":"/a","position":0,"isPrimary":false}],"other":1},"issues":[{"code":"unrecognized_keys","path":[],"message":"Unrecognized key: \"other\""},{"code":"custom","path":[],"message":"remote-project.invalid-roots"}]}
+{"kind":"schema","name":"cache","input":{"projectId":"project","name":"name"},"issues":[{"code":"invalid_type","path":["roots"],"message":"Invalid input: expected array, received undefined"}]}
+{"kind":"schema","name":"cache","input":null,"issues":[{"code":"invalid_type","path":[],"message":"Invalid input: expected object, received null"}]}
+{"kind":"carrier","input":{},"error":null}
+{"kind":"carrier","input":{"intervalUnit":"hour"},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1aintervalUnit \u4e0e interval \u5fc5\u987b\u540c\u65f6\u63d0\u4ea4\u6216\u540c\u65f6\u7701\u7565"}}
+{"kind":"carrier","input":{"interval":1},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1aintervalUnit \u4e0e interval \u5fc5\u987b\u540c\u65f6\u63d0\u4ea4\u6216\u540c\u65f6\u7701\u7565"}}
+{"kind":"carrier","input":{"interval":0},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1aintervalUnit \u4e0e interval \u5fc5\u987b\u540c\u65f6\u63d0\u4ea4\u6216\u540c\u65f6\u7701\u7565"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":1},"error":null}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":200},"error":null}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":201},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1ainterval \u5fc5\u987b\u662f 1-200 \u7684\u6574\u6570"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":0},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1ainterval \u5fc5\u987b\u662f 1-200 \u7684\u6574\u6570"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":-1},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1ainterval \u5fc5\u987b\u662f 1-200 \u7684\u6574\u6570"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":1.5},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1ainterval \u5fc5\u987b\u662f 1-200 \u7684\u6574\u6570"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":"NaN"},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1ainterval \u5fc5\u987b\u662f 1-200 \u7684\u6574\u6570"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":"Infinity"},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1ainterval \u5fc5\u987b\u662f 1-200 \u7684\u6574\u6570"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":1,"relativeDelayMinutes":0},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1aintervalUnit \u662f\u5468\u671f carrier\uff0c\u4e0d\u80fd\u4e0e\u4e00\u6b21\u6027 relativeDelayMinutes \u540c\u65f6\u63d0\u4ea4"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":1,"relativeDelayMinutes":5,"scheduleRule":{"unit":"hour","interval":2,"hour":0,"minute":0,"anchorAt":0}},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1aintervalUnit \u662f\u5468\u671f carrier\uff0c\u4e0d\u80fd\u4e0e\u4e00\u6b21\u6027 relativeDelayMinutes \u540c\u65f6\u63d0\u4ea4"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":1,"scheduleRule":{"unit":"hour","interval":2,"hour":0,"minute":0,"anchorAt":0}},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1aintervalUnit carrier \u4e0d\u80fd\u4e0e\u76f4\u4f20 scheduleRule \u540c\u65f6\u63d0\u4ea4"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":1,"scheduleRule":null},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1aintervalUnit carrier \u4e0d\u80fd\u4e0e\u76f4\u4f20 scheduleRule \u540c\u65f6\u63d0\u4ea4"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":1,"scheduleRule":null,"recurring":false},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1aintervalUnit carrier \u4e0d\u80fd\u4e0e\u76f4\u4f20 scheduleRule \u540c\u65f6\u63d0\u4ea4"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":1,"recurring":false},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1aintervalUnit carrier \u5fc5\u987b\u4f7f\u7528 recurring=true"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":1,"recurring":true},"error":null}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":1,"recurring":false,"maxRuns":1},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1aintervalUnit carrier \u5fc5\u987b\u4f7f\u7528 recurring=true"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":1,"maxRuns":0},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1aintervalUnit carrier \u4e0d\u80fd\u4e0e\u6709\u9650 maxRuns \u540c\u65f6\u63d0\u4ea4"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":1,"maxRuns":"NaN"},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1aintervalUnit carrier \u4e0d\u80fd\u4e0e\u6709\u9650 maxRuns \u540c\u65f6\u63d0\u4ea4"}}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":1,"maxRuns":null},"error":null}
+{"kind":"carrier","input":{"intervalUnit":"hour","interval":300,"relativeDelayMinutes":5},"error":{"name":"InvalidAutomationIntervalCarrierError","message":"\u975e\u6cd5\u7684\u81ea\u5b9a\u4e49\u91cd\u590d\u5165\u53c2\uff1ainterval \u5fc5\u987b\u662f 1-200 \u7684\u6574\u6570"}}
+{"kind":"carrier","input":{"scheduleRule":{"unit":"hour","interval":2,"hour":0,"minute":0,"anchorAt":0},"relativeDelayMinutes":5,"recurring":false,"maxRuns":3},"error":null}
+{"kind":"carrier","input":{"scheduleRule":null,"maxRuns":1},"error":null}
+{"kind":"force","params":{},"answer":{"recurring":true,"maxRuns":null}}
+{"kind":"force","params":{"title":"title","recurring":false,"maxRuns":3},"answer":{"title":"title","recurring":true,"maxRuns":null}}
+{"kind":"force","params":{"maxRuns":null,"recurring":true},"answer":{"maxRuns":null,"recurring":true}}
+{"kind":"force","params":{"intervalUnit":"day","interval":3,"scheduleRule":null,"endAt":null,"prompt":"prompt"},"answer":{"intervalUnit":"day","interval":3,"scheduleRule":null,"endAt":null,"prompt":"prompt","recurring":true,"maxRuns":null}}
+{"kind":"filter-paths","paths":["meta.mode","meta.model","meta.provider","messages[].model"]}
+{"kind":"filter","input":{"id":"task","meta":{"a":1,"mode":"m","model":"x","provider":"p","b":2,"c":3},"messages":[{"id":1,"model":"x","text":"t","end":true},{"model":null},"model",[{"model":"x"}],null],"tail":0},"paths":["meta.mode","meta.model","meta.provider","messages[].model"],"text":"{\"id\":\"task\",\"meta\":{\"a\":1,\"b\":2,\"c\":3},\"messages\":[{\"id\":1,\"text\":\"t\",\"end\":true},{},\"model\",[{\"model\":\"x\"}],null],\"tail\":0}","untouched":true}
+{"kind":"filter","input":{"meta":null,"messages":{}},"paths":["meta.mode","meta.model","meta.provider","messages[].model"],"text":"{\"meta\":null,\"messages\":{}}","untouched":true}
+{"kind":"filter","input":{"meta":[1],"messages":"model"},"paths":["meta.mode","meta.model","meta.provider","messages[].model"],"text":"{\"meta\":[1],\"messages\":\"model\"}","untouched":true}
+{"kind":"filter","input":[{"id":"task","meta":{"a":1,"mode":"m","model":"x","provider":"p","b":2,"c":3},"messages":[{"id":1,"model":"x","text":"t","end":true},{"model":null},"model",[{"model":"x"}],null],"tail":0}],"paths":["meta.mode","meta.model","meta.provider","messages[].model"],"text":"[{\"id\":\"task\",\"meta\":{\"a\":1,\"mode\":\"m\",\"model\":\"x\",\"provider\":\"p\",\"b\":2,\"c\":3},\"messages\":[{\"id\":1,\"model\":\"x\",\"text\":\"t\",\"end\":true},{\"model\":null},\"model\",[{\"model\":\"x\"}],null],\"tail\":0}]","untouched":true}
+{"kind":"filter","input":null,"paths":["meta.mode","meta.model","meta.provider","messages[].model"],"text":"null","untouched":true}
+{"kind":"filter","input":"text","paths":["meta.mode","meta.model","meta.provider","messages[].model"],"text":"\"text\"","untouched":true}
+{"kind":"filter","input":1,"paths":["meta.mode","meta.model","meta.provider","messages[].model"],"text":"1","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":[],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":[""],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["a"],"text":"{\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["b"],"text":"{\"a\":1,\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["b.c"],"text":"{\"a\":1,\"b\":{\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["b.c[].d"],"text":"{\"a\":1,\"b\":{\"c\":[{\"e\":2,\"f\":3},{}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["b.c[]"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["b.c.d"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["b.c.0"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["b[].g"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":[".h"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["[]"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["[].h"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["i[]"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["j[].k"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["j[][].k"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["j[].[]"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["a.x"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["x.y"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["b."],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["b..g"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["b.g."],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["b.toString"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["b.c[].x"],"text":"{\"a\":1,\"b\":{\"c\":[{\"d\":1,\"e\":2,\"f\":3},{\"d\":4}],\"g\":5},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"filter","input":{"a":1,"b":{"c":[{"d":1,"e":2,"f":3},{"d":4}],"g":5},"":{"h":6},"i[]":7,"j":[[{"k":8}]],"l":9},"paths":["a","b.c[].e","b.g","a"],"text":"{\"b\":{\"c\":[{\"d\":1,\"f\":3},{\"d\":4}]},\"\":{\"h\":6},\"i[]\":7,\"j\":[[{\"k\":8}]],\"l\":9}","untouched":true}
+{"kind":"mcp-scope","servers":null,"workspace":"SCRATCH","same":true,"answer":null}
+{"kind":"mcp-scope","servers":[],"workspace":"SCRATCH","same":true,"answer":[]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","/fixture/desktop"],"env":[]}],"workspace":"SCRATCH","same":false,"answer":[{"name":"filesystem","command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","/fixture/desktop","SCRATCH"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","SCRATCH"],"env":[]}],"workspace":"SCRATCH","same":true,"answer":[{"name":"filesystem","command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","SCRATCH"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","SCRATCH/"],"env":[]}],"workspace":"SCRATCH","same":true,"answer":[{"name":"filesystem","command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","SCRATCH/"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["-y","@modelcontextprotocol/server-filesystem"," SCRATCH//// "],"env":[]}],"workspace":"SCRATCH","same":true,"answer":[{"name":"filesystem","command":"npx","args":["-y","@modelcontextprotocol/server-filesystem"," SCRATCH//// "],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","SCRATCH/x/.."],"env":[]}],"workspace":"SCRATCH","same":true,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","SCRATCH/x/.."],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","SCRATCH\\"],"env":[]}],"workspace":"SCRATCH","same":true,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","SCRATCH\\"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","SCRATCH/x"],"env":[]}],"workspace":"SCRATCH","same":false,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","SCRATCH/x","SCRATCH"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem"],"env":[]}],"workspace":"SCRATCH/","same":false,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","SCRATCH/"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","SCRATCH"],"env":[]}],"workspace":"\u3000SCRATCH/./ ","same":true,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","SCRATCH"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem"],"env":[]}],"workspace":"  SCRATCH\ufeff","same":false,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","SCRATCH"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem@1.0.0"],"env":[]}],"workspace":"SCRATCH","same":false,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem@1.0.0","SCRATCH"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["other"],"env":[]}],"workspace":"SCRATCH","same":true,"answer":[{"name":"filesystem","command":"npx","args":["other"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":[],"env":[]}],"workspace":"SCRATCH","same":true,"answer":[{"name":"filesystem","command":"npx","args":[],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"Filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem"],"env":[]}],"workspace":"SCRATCH","same":true,"answer":[{"name":"Filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","type":"http","url":"http://127.0.0.1/mcp","headers":[]}],"workspace":"SCRATCH","same":true,"answer":[{"name":"filesystem","type":"http","url":"http://127.0.0.1/mcp","headers":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","type":"http","url":"http://127.0.0.1/mcp","headers":[]},{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem"],"env":[]},{"name":"other","command":"npx","args":["other"],"env":[]},{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","SCRATCH"],"env":[]}],"workspace":"SCRATCH","same":false,"answer":[{"name":"filesystem","type":"http","url":"http://127.0.0.1/mcp","headers":[]},{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","SCRATCH"],"env":[]},{"name":"other","command":"npx","args":["other"],"env":[]},{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","SCRATCH"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem"],"env":[{"name":"NAME","value":"value"}],"timeoutMs":5}],"workspace":"SCRATCH","same":false,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","SCRATCH"],"env":[{"name":"NAME","value":"value"}],"timeoutMs":5}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem"],"env":[]}],"workspace":"","same":true,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem"],"env":[]}],"workspace":"  ","same":true,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem"],"env":[]}],"workspace":"SCRATCH/missing","same":true,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem"],"env":[]}],"workspace":"SCRATCH\u0000x","same":true,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","/"],"env":[]}],"workspace":"/","same":true,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","/"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem",""],"env":[]}],"workspace":"/","same":false,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","","/"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","./"],"env":[]}],"workspace":".","same":true,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem","./"],"env":[]}]}
+{"kind":"mcp-scope","servers":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem",""],"env":[]}],"workspace":".","same":true,"answer":[{"name":"filesystem","command":"npx","args":["@modelcontextprotocol/server-filesystem",""],"env":[]}]}

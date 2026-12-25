@@ -1,0 +1,50 @@
+{"kind":"meta","engine":"bun","file":"packages/rpc/src/foundation.ts"}
+{"kind":"case","name":"test-to-disposable-once","trace":["fn"]}
+{"kind":"case","name":"test-store-disposes-all","trace":["1","2"]}
+{"kind":"case","name":"test-store-add-after-dispose","trace":["fn","added"]}
+{"kind":"case","name":"test-emitter-multiple-listeners","trace":["a:1","b:1"]}
+{"kind":"case","name":"test-emitter-unsubscribe","trace":["a:1"]}
+{"kind":"case","name":"test-emitter-fire-after-dispose","trace":[]}
+{"kind":"case","name":"test-emitter-hooks","trace":["first","one","two","one left","last"]}
+{"kind":"case","name":"test-event-once","trace":["a:1"]}
+{"kind":"case","name":"test-event-to-promise","trace":["first","made","last","value:1"]}
+{"kind":"case","name":"test-event-filter","trace":["a:3","a:5"]}
+{"kind":"case","name":"test-event-map","trace":["val:1","val:2"]}
+{"kind":"case","name":"test-relay-switch","trace":["a:1","a:3"]}
+{"kind":"case","name":"test-multiplexer","trace":["a:1","a:2"]}
+{"kind":"case","name":"test-cancel-once","trace":["cancelled"]}
+{"kind":"case","name":"disposable-throws","trace":["fn","one:throws RangeError","two:ok"]}
+{"kind":"case","name":"store-same-item-twice","trace":["item"]}
+{"kind":"case","name":"store-add-answers-the-item","trace":["same:true"]}
+{"kind":"case","name":"store-item-throws","trace":["1","2","one:throws RangeError","two:ok"]}
+{"kind":"case","name":"store-add-during-dispose","trace":["1 begins","late","1 ends","2"]}
+{"kind":"case","name":"ignored-handle-keeps-listener","trace":["a:1","a:2"]}
+{"kind":"case","name":"order-after-removal","trace":["a:1","b:1","b:2","a:2"]}
+{"kind":"case","name":"same-listener-twice","trace":["first","a:1","last","last","end"]}
+{"kind":"case","name":"stale-handle-removes-the-same-listener","trace":["first","last","first","a:1","last"]}
+{"kind":"case","name":"listener-removes-itself","trace":["first","a:1","b:1","b:2"]}
+{"kind":"case","name":"only-listener-removes-itself","trace":["first","a begins:1","last","a ends:1"]}
+{"kind":"case","name":"listener-removes-a-later-one","trace":["a:1","b:1","a:2"]}
+{"kind":"case","name":"listener-adds-another","trace":["a:1","b:1","a:2","b:2","new:2"]}
+{"kind":"case","name":"listener-fires-again","trace":["a:1","a:2","b:2","b:1"]}
+{"kind":"case","name":"listener-disposes-the-emitter","trace":["first","a:1","b:1"]}
+{"kind":"case","name":"listener-throws","trace":["a:1","b:1","fire 1:throws RangeError","a:2","b:2","c:2","fire 2:ok"]}
+{"kind":"case","name":"first-again-after-last","trace":["first","last","first","last"]}
+{"kind":"case","name":"handle-disposed-twice","trace":["first","last","end"]}
+{"kind":"case","name":"handle-after-emitter-dispose","trace":["first","emitter disposed","last","one","last","two"]}
+{"kind":"case","name":"listen-after-emitter-dispose","trace":["end"]}
+{"kind":"case","name":"first-hook-fires","trace":["first","a:7","end"]}
+{"kind":"case","name":"first-hook-throws","trace":["first","one:throws RangeError","two:ok","a:1","b:1"]}
+{"kind":"case","name":"none","trace":["end"]}
+{"kind":"case","name":"once-order-and-hooks","trace":["first","last","a:1","fired","end"]}
+{"kind":"case","name":"once-disposed-before-the-fire","trace":["first","last"]}
+{"kind":"case","name":"once-listener-fires-again","trace":["a:1"]}
+{"kind":"case","name":"once-fired-while-subscribing","trace":["first","subscribe:throws ReferenceError","fire:ok"]}
+{"kind":"case","name":"filter-and-map-pass-the-handle","trace":["first","a:10","a:30","last"]}
+{"kind":"case","name":"relay-hooks-of-the-inputs","trace":["one first","one last","two first","a:1","two last","disposed","one first"]}
+{"kind":"case","name":"multiplexer-hooks-of-the-sources","trace":["one first","two first","one last","a:2","two last","disposed","three first"]}
+{"kind":"case","name":"multiplexer-disposed-twice","trace":["source","source"]}
+{"kind":"case","name":"token-none","trace":["requested:false"]}
+{"kind":"case","name":"token-after-cancel","trace":["requested:false","called, requested:false","requested:false","same:true"]}
+{"kind":"case","name":"token-first-asked-after-cancel","trace":["requested:false"]}
+{"kind":"case","name":"source-disposed-then-cancelled","trace":["end"]}

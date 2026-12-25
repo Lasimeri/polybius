@@ -1,0 +1,41 @@
+area	path	lines	port_module	basis	note
+Chat	packages/ui/src/v4/SessionPane.tsx	4858	crates/zc-tui/src/app_view.rs	BY NAMES	whole session screen
+Chat	packages/ui/src/v4/ConversationRowView.tsx	2323	crates/zc-tui/src/app_transcript_components.rs	BY NAMES	one transcript row
+Chat	packages/ui/src/v4/ConversationStatusPanel.tsx	2228	crates/zc-tui/src/app_sidebar.rs	READ	partly: the panel also has git summary, goal, plans, background work
+Chat	packages/ui/src/v4/ConversationTimeline.tsx	2208	crates/zc-tui/src/app_transcript_components.rs	BY NAMES	transcript list
+Chat	packages/ui/src/v4/ConversationTurnGroup.tsx	1757	crates/zc-tui/src/app_transcript_components.rs	READ	partly: turn grouping with automation cards and share dialog
+Chat	packages/ui/src/components/ai-elements/message.tsx	1670	crates/zc-tui/src/app_markdown.rs	BY NAMES	message body
+Chat	packages/ui/src/v4/ConversationDraftSuggestedPromptsContainer.tsx	732	none	READ	suggested prompts with plugin install flow
+Chat	packages/ui/src/v4/WorkbenchPane.tsx	643	none	READ	split-pane shell (focus, drop preview)
+Chat	packages/ui/src/v4/V4WorkspaceChatArea.tsx	612	none	READ	split workbench host
+Chat	packages/ui/src/v4/V4InteractionDialogs.tsx	441	crates/zc-tui/src/app_approval_panel.rs	READ	hosts permission, elicitation and user-input dialogs; also app-question-panel.tsx
+Composer	packages/ui/src/v4/ConversationComposer.tsx	2272	crates/zc-tui/src/app_input_pane.rs	BY NAMES	composer
+Composer	packages/ui/src/LexicalChatInput.tsx	1526	crates/zc-tui/src/app_input.rs	BY NAMES	text input
+Composer	packages/ui/src/v4/composer/V4ComposerToolbar.tsx	1175	crates/zc-tui/src/app_input_status.rs	BY NAMES	toolbar against status line
+Composer	packages/ui/src/chat-input-toolbar/contextUsage.tsx	1024	crates/zc-tui/src/app_input_status.rs	READ	partly: the port file names context usage (grep); coding-plan parts are account code
+Composer	packages/ui/src/mentions/MentionPlugin.tsx	747	crates/zc-tui/src/app_file_mentions.rs	BY NAMES	mentions; the port name covers files only
+Composer	packages/ui/src/ModelConfigSelect.tsx	667	crates/zc-tui/src/app_model_suggestion_panel.rs	READ	model picker
+Composer	packages/ui/src/project-sidebar/ProjectComposerMenu.tsx	588	none	READ	project and remote-workspace picker
+Composer	packages/ui/src/chat-input-toolbar/display.tsx	498	crates/zc-tui/src/app_mode_suggestion_panel.rs	READ	mode and thought-level selects; also app-effort-suggestion-panel.tsx
+Composer	packages/ui/src/prompt-editor/ChatPromptEditor.tsx	495	crates/zc-tui/src/app_input.rs	BY NAMES	prompt editor
+Composer	packages/ui/src/SlashCommandPlugin.tsx	461	crates/zc-tui/src/app_keyboard_suggestions.rs	BY NAMES	slash command suggestions
+Dialogs	packages/ui/src/ElicitationDialog.tsx	1165	crates/zc-tui/src/app_question_panel.rs	BY NAMES	question to the user
+Dialogs	packages/ui/src/command-center/CommandCenterDialog.tsx	1072	none	READ	palette over commands, tasks and files
+Dialogs	packages/ui/src/PermissionDialog.tsx	1036	crates/zc-tui/src/app_approval_panel.rs	BY NAMES	permission
+Dialogs	packages/ui/src/TaskSearchDialog.tsx	417	crates/zc-tui/src/app_selection_panel.rs	READ	partly: port panel holds a resume list (grep), no full-text snippet search seen
+Dialogs	packages/ui/src/DirectoryBrowser.tsx	404	none	READ	server directory browser for the web client
+Dialogs	packages/ui/src/quickpick/TaskFindDialog.tsx	389	none	READ	find in conversation and changes
+Dialogs	packages/ui/src/ConfirmDialog.tsx	209	none	BY NAMES	generic confirm host
+Dialogs	packages/ui/src/quickpick/QuickPickCommandDialog.tsx	111	none	BY NAMES	command palette
+Dialogs	packages/ui/src/quickpick/HighlightedMatchText.tsx	98	none	BY NAMES	match highlight helper
+Dialogs	packages/ui/src/resource-manager/storage/StorageCleanConfirmDialog.tsx	88	none	BY NAMES	storage clean-up
+Tool calls	packages/ui/src/ToolCallBlocks/renderers/cua.tsx	504	crates/zc-tui/src/app_tool_components.rs	BY NAMES	generic only: no cua tool name in app-tool-transcript (grep)
+Tool calls	packages/ui/src/ToolCallBlocks/renderers/explore.tsx	490	crates/zc-tui/src/app_tool_components.rs	BY NAMES	generic only
+Tool calls	packages/ui/src/ToolCallBlocks/renderers/edit.tsx	480	crates/zc-tui/src/app_tool_diff_display.rs	BY NAMES	edit diff; also app-shiki-diff-view.tsx
+Tool calls	packages/ui/src/ToolCallBlocks/renderers/list-models.tsx	429	crates/zc-tui/src/app_tool_components.rs	BY NAMES	generic only
+Tool calls	packages/ui/src/ToolCallBlocks/renderers/agent.tsx	413	crates/zc-tui/src/app_subagents.rs	BY NAMES	agent tool call
+Tool calls	packages/ui/src/ToolCallBlocks/renderers/node-repl.tsx	405	crates/zc-tui/src/app_tool_components.rs	BY NAMES	generic only
+Tool calls	packages/ui/src/ToolCallBlocks/renderers/execute.tsx	392	crates/zc-tui/src/app_tool_components.rs	BY NAMES	shell command block
+Tool calls	packages/ui/src/ToolCallBlocks/renderers/mcp.tsx	364	crates/zc-tui/src/app_tool_components.rs	BY NAMES	generic only
+Tool calls	packages/ui/src/ToolCallBlocks/ToolLayout.tsx	363	crates/zc-tui/src/app_tool_components.rs	READ	collapsible tool row
+Tool calls	packages/ui/src/ToolCallBlocks/renderers/changes-group.tsx	319	none	READ	group of edited files with chips; app-sidebar-modified-files.tsx lists files elsewhere

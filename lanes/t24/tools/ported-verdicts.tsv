@@ -1,0 +1,2 @@
+ts_path	name	verdict	rust_place	lane	rests_on	why
+packages/rpc/src/foundation.ts	CancellationToken	FOLDED	crates/zc-rpc/src/foundation.rs l.546 struct CancellationToken, l.553 fn none	-	read: Rust lines 543-582; original lines 220-254	the original has an interface and a namespace of one name (l.223, l.228) whose only value is None; Rust has one struct and None is its associated fn none; the tool does not let a struct serve a namespace (it counts the case in nowhere_but_other_kind_in_file)

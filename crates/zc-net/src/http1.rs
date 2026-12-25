@@ -564,8 +564,11 @@ pub fn encode_request(
         )));
     }
     if target.is_empty() || target.bytes().any(|byte| byte <= b' ' || byte == 0x7f) {
+        // RECORDED DEVIATION: the text is the port's own (the original's was not read); it leaves
+        // the content of the query out, because no error text may carry a key or a token.
         return Err(NetError::Protocol(format!(
-            "invalid request target: {target:?}"
+            "invalid request target: {:?}",
+            crate::url::cut_at_query(target)
         )));
     }
     headers.validate()?;
@@ -1464,6 +1467,24 @@ mod tests {
             encode_request("POST", "/", &chunked, b"x"),
             Err(NetError::Unsupported(_))
         ));
+    }
+
+    #[test]
+    fn the_refusal_of_a_target_leaves_its_query_out() {
+        let host = Headers::from_pairs([("Host", "h")]);
+        let cases = [
+            ("/a b?token=elderflower", "\"/a b?...\""),
+            ("/a?token=elderflower x", "\"/a?...\""),
+            ("/a b#elderflower", "\"/a b#...\""),
+            ("/a b", "\"/a b\""),
+            ("", "\"\""),
+        ];
+        for (target, shown) in cases {
+            let refused = encode_request("GET", target, &host, b"");
+            let text = refused.expect_err("the target is refused").to_string();
+            assert!(!text.contains("elderflower"), "the text holds the query");
+            assert!(text.ends_with(&format!("invalid request target: {shown}")));
+        }
     }
 
     fn head_with(status: u16, minor: u8, fields: &[(&str, &str)]) -> ResponseHead {

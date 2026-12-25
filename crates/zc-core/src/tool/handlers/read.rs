@@ -1,12 +1,18 @@
 //! Port of `apps/zcode-cli/packages/core/src/tool/handlers/read.ts`: the Read tool (entry,
 //! handler, input checks, model content).
 //!
-//! Not ported yet (lanes/t1/STATUS.md): images, videos and PDF documents (`read-image.ts`,
-//! `read-video.ts`, `read-pdf.ts` and the image processor port). A path with an image or video
-//! extension fails with a tool error that says so, instead of being read as text; PDF files are
-//! read as text, which is what the TypeScript does for a model without PDF input. A finished
-//! text or unchanged read hands its read-file state to the context's
+//! Images, videos and PDF files go to `read_image.rs`, `read_video.rs` and `read_pdf.rs`, a PDF
+//! file only when the model takes PDF input (else it is read as text, as in the TypeScript).
+//! What they need of the host: an image and a range of PDF pages the image processor port, a range
+//! of PDF pages also the PDF document port; without it the call fails with the original's text.
+//! Proven by lanes/t23/read_media_probe.out (42 cases, node 26.15.0; 24.14.0, which the original
+//! pins, is not measured).
+//!
+//! A finished text or unchanged read hands its read-file state to the context's
 //! `record_read_file_state_metadata` (none: nothing is recorded, as in the TypeScript).
+//!
+//! Difference: a file-system error that the original lets through as itself is wrapped in a
+//! `tool_execution_failed` `CoreError` with the same message, the port's error as its cause.
 
 use std::sync::Arc;
 
@@ -14,8 +20,8 @@ use serde_json::{Map, Value, json};
 use zc_contracts::errors::index::{CoreErrorType, CreateCoreErrorOptions, create_core_error};
 use zc_contracts::interfaces::file_system_port::{
     FileSystemErrorCode, FileSystemListDirectoryRequest, FileSystemNodeKind,
-    FileSystemOperationOptions, FileSystemReadTextRangeResult, FileSystemRevision,
-    FileSystemStatRequest, FileSystemStatResult,
+    FileSystemOperationOptions, FileSystemPortError, FileSystemReadTextRangeResult,
+    FileSystemRevision, FileSystemStatRequest, FileSystemStatResult,
 };
 use zc_contracts::interfaces::session_port::RiskLevel;
 use zc_contracts::model::index::ModelMessageContent;
@@ -33,9 +39,13 @@ use zc_contracts::tools::read::{
 use zc_contracts::tools::read_pdf::get_read_pdf_pages_validation_failure;
 use zc_contracts::tracing::tracer::TraceContext;
 
+use crate::runtime::helpers::attachment_video::infer_video_mime_from_path;
+use crate::tool::handlers::read_image::{infer_image_mime_from_path, read_image_file};
+use crate::tool::handlers::read_pdf;
 use crate::tool::handlers::read_text::{
     ReadTextError, ReadTextFileForModelOptions, format_read_text_output, read_text_file_for_model,
 };
+use crate::tool::handlers::read_video::read_video_file;
 use crate::tool::path_normalization::{
     ToolPathPlatform, posix_basename, posix_dirname, posix_extname,
 };
@@ -90,12 +100,43 @@ fn format_read_output(output: &ReadOutput, raw: &Value) -> ModelMessageContent {
     match output {
         ReadOutput::Text(text) => ModelMessageContent::Text(format_read_text_output(text)),
         ReadOutput::FileUnchanged(_) => ModelMessageContent::Text(FILE_UNCHANGED_STUB.to_string()),
-        ReadOutput::Image(_)
-        | ReadOutput::Video(_)
-        | ReadOutput::Pdf(_)
-        | ReadOutput::Parts(_)
-        | ReadOutput::Notebook(_) => ModelMessageContent::Text(stringify_read_output_fallback(raw)),
+        // A hint about the size would make the model's content depend on whether the image was
+        // scaled: only the media block goes to the model, the dimensions stay in the output.
+        ReadOutput::Image(image) => media_block(
+            "image",
+            json!(image.mime_type),
+            &image.base64,
+            image.original_size,
+        ),
+        // As the image: the adapter's tool result projection moves the block behind the result for
+        // a provider whose tool results take no video.
+        ReadOutput::Video(video) => media_block(
+            "video",
+            json!(video.mime_type),
+            &video.base64,
+            video.original_size,
+        ),
+        ReadOutput::Pdf(pdf) => read_pdf::format_read_pdf_output(pdf),
+        ReadOutput::Parts(parts) => read_pdf::format_read_pdf_pages_output(parts),
+        ReadOutput::Notebook(_) => ModelMessageContent::Text(stringify_read_output_fallback(raw)),
     }
+}
+
+/// `formatReadImageOutput(output)` and `formatReadVideoOutput(output)`: one inline media block.
+fn media_block(kind: &str, mime_type: Value, base64: &str, size_bytes: i64) -> ModelMessageContent {
+    let media_type = mime_type.as_str().unwrap_or_default();
+    read_pdf::content_blocks(json!([{
+        "type": kind,
+        "mediaType": media_type,
+        "dataUrl": format!("data:{media_type};base64,{base64}"),
+        "source": {
+            "id": format!("read-{kind}"),
+            "kind": "inline",
+            "mimeType": media_type,
+            "placeholder": format!("Read {kind}"),
+            "sizeBytes": size_bytes,
+        },
+    }]))
 }
 
 fn stringify_read_output_fallback(output: &Value) -> String {
@@ -123,7 +164,7 @@ pub fn read_handler(input: &Value, context: &ToolExecutionContext) -> Result<Val
         file_path,
         offset,
         limit,
-        pages: _,
+        pages,
     } = parse_read_input(input)?;
     let Some(file_system_port) = context.file_system_port.clone() else {
         let mut error_context = Map::new();
@@ -149,14 +190,28 @@ pub fn read_handler(input: &Value, context: &ToolExecutionContext) -> Result<Val
         workspace_root: &context.workspace_root,
     })?;
 
-    if let Some(kind) = unported_media_kind(&file_path) {
-        let mut error_context = Map::new();
-        error_context.insert("code".to_string(), Value::from("read_media_unavailable"));
-        error_context.insert("filePath".to_string(), Value::from(file_path.clone()));
-        return Err(tool_failed(
-            format!("Reading {kind} files is not available in this build of ZCode."),
-            error_context,
-        ));
+    let caught = |error: ToolError| map_reader_error(error, &file_path, context);
+    if let Some(mime_type) = infer_image_mime_from_path(&file_path) {
+        let image = read_image_file(&file_path, mime_type, context).map_err(caught)?;
+        return output_value(&ReadOutput::Image(image));
+    }
+    if let Some(mime_type) = infer_video_mime_from_path(&file_path) {
+        let video = read_video_file(&file_path, mime_type, context).map_err(caught)?;
+        return output_value(&ReadOutput::Video(video));
+    }
+    let model = context.model.as_ref().and_then(|port| port.model());
+    let supports_pdf = model.is_some_and(|model| model.properties().input_format.supports_pdf);
+    if supports_pdf && read_pdf::is_pdf_path(&file_path) {
+        let answer = read_pdf::read_pdf_file(&file_path, pages.as_deref(), context);
+        return match answer.map_err(caught)? {
+            Ok(output) => output_value(&output),
+            // An expected refusal is the handler's value; the call runner makes the error of it.
+            Err(failure) => Ok(json!({
+                "result": failure.result,
+                "errorCode": failure.error_code,
+                "message": failure.message,
+            })),
+        };
     }
 
     let trace = create_read_trace(context);
@@ -227,7 +282,14 @@ pub fn read_handler(input: &Value, context: &ToolExecutionContext) -> Result<Val
             },
         );
     }
-    let mut value = serde_json::to_value(ReadOutput::Text(output)).map_err(|error| {
+    let value = output_value(&ReadOutput::Text(output))?;
+    record_read_file_state_metadata(context, &value, input);
+    Ok(value)
+}
+
+/// The output as the handler answers it.
+fn output_value(output: &ReadOutput) -> Result<Value, ToolError> {
+    let mut value = serde_json::to_value(output).map_err(|error| {
         tool_failed(
             format!("Read output is not serializable: {error}"),
             Map::new(),
@@ -243,7 +305,6 @@ pub fn read_handler(input: &Value, context: &ToolExecutionContext) -> Result<Val
         ordered.append(map);
         *map = ordered;
     }
-    record_read_file_state_metadata(context, &value, input);
     Ok(value)
 }
 
@@ -266,16 +327,18 @@ fn record_read_file_state_metadata(context: &ToolExecutionContext, output: &Valu
     }
 }
 
-fn unported_media_kind(file_path: &str) -> Option<&'static str> {
-    let lower = file_path.to_lowercase();
-    let image = [".jpg", ".jpeg", ".png", ".gif", ".webp"];
-    let video = [".mp4", ".mov", ".webm", ".mkv", ".m4v", ".avi"];
-    if image.iter().any(|ext| lower.ends_with(ext)) {
-        Some("image")
-    } else if video.iter().any(|ext| lower.ends_with(ext)) {
-        Some("video")
-    } else {
-        None
+/// The handler's `catch` for a media reader: a file-system error that the reader only passed on
+/// (wrapped as the cause, without a context of its own) is named as for a text file, so a missing
+/// image has the text of a missing file. Every other error stays as it is.
+fn map_reader_error(
+    error: ToolError,
+    file_path: &str,
+    context: &ToolExecutionContext,
+) -> ToolError {
+    let cause = error.cause.as_ref().filter(|_| error.context.is_none());
+    match cause.and_then(|cause| cause.downcast_ref::<FileSystemPortError>()) {
+        Some(port_error) => map_file_system_error(port_error.clone(), file_path, context),
+        None => error,
     }
 }
 
@@ -729,5 +792,388 @@ mod tests {
         assert_eq!(levenshtein_distance("kitten", "sitting"), 3);
         assert_eq!(levenshtein_distance("", "abc"), 3);
         assert_eq!(levenshtein_distance("same", "same"), 0);
+    }
+}
+
+#[cfg(test)]
+mod media_tests {
+    use std::sync::Mutex;
+
+    use serde::de::DeserializeOwned;
+    use zc_contracts::interfaces::file_system_port::*;
+    use zc_contracts::interfaces::image_processor_port::{
+        ImagePrepareForModelRequest, ImagePrepareForModelResult, ImageProcessorErrorDetails,
+        ImageProcessorFailure, ImageProcessorPort, ImageResizeRequest, ImageResizeResult,
+        create_image_processor_error,
+    };
+    use zc_contracts::interfaces::pdf_document_port::{
+        PdfDocumentPageCountRequest, PdfDocumentPort, PdfDocumentPortError,
+        PdfDocumentRenderPagesRequest, PdfDocumentRenderedPage,
+    };
+    use zc_rt::CancelToken;
+
+    use super::*;
+    use crate::tool::types::ToolModelPort;
+    use crate::tool::types::test_model::SessionModelPort;
+
+    /// The three ports as lanes/t23/read_media_probe.mjs has them: they answer from the row.
+    struct Ports {
+        row: Value,
+        asked: Mutex<Vec<Value>>,
+    }
+
+    fn typed<T: DeserializeOwned>(value: Value) -> T {
+        serde_json::from_value(value).expect("the row holds a value of the contract")
+    }
+
+    impl Ports {
+        fn ask(&self, name: &str, request: Value) {
+            let mut call = json!({ "name": name });
+            for (key, value) in request.as_object().expect("a request is an object") {
+                if key != "trace" {
+                    call[key.as_str()] = value.clone();
+                }
+            }
+            self.asked.lock().unwrap().push(call);
+        }
+
+        fn failure(code: &Value, path: &str) -> FileSystemPortError {
+            FileSystemPortError {
+                code: typed(code.clone()),
+                path: Some(path.to_string()),
+                message: format!("fs {}: {path}", code.as_str().unwrap()),
+                cause: None,
+            }
+        }
+
+        fn file(&self, path: &str) -> Result<&Value, FileSystemPortError> {
+            self.row["files"]
+                .get(path)
+                .ok_or_else(|| Ports::failure(&json!("not_found"), path))
+        }
+
+        fn pdf_failure(&self) -> Result<(), PdfDocumentPortError> {
+            match self.row["pdf"].get("error") {
+                Some(code) => Err(PdfDocumentPortError::new(
+                    typed(code.clone()),
+                    "pdf refused",
+                )),
+                None => Ok(()),
+            }
+        }
+    }
+
+    macro_rules! refused {
+        ($name:ident, $asked:literal, $request:ty, $result:ty) => {
+            fn $name(
+                &self,
+                request: &$request,
+                _options: &FileSystemOperationOptions,
+                _cancel: &CancelToken,
+            ) -> Result<$result, FileSystemPortError> {
+                self.ask($asked, serde_json::to_value(request).unwrap());
+                Err(Ports::failure(&json!("invalid_path"), &request.path))
+            }
+        };
+    }
+
+    impl FileSystemPort for Ports {
+        refused!(
+            create_directory,
+            "createDirectory",
+            FileSystemCreateDirectoryRequest,
+            FileSystemCreateDirectoryResult
+        );
+        refused!(
+            read_text_file,
+            "readTextFile",
+            FileSystemReadTextRequest,
+            FileSystemReadTextResult
+        );
+        refused!(
+            read_text_file_range,
+            "readTextFileRange",
+            FileSystemReadTextRangeRequest,
+            FileSystemReadTextRangeResult
+        );
+        refused!(
+            write_text_file,
+            "writeTextFile",
+            FileSystemWriteTextRequest,
+            FileSystemWriteTextResult
+        );
+        refused!(
+            remove_file,
+            "removeFile",
+            FileSystemRemoveFileRequest,
+            FileSystemRemoveFileResult
+        );
+        refused!(
+            search_files,
+            "searchFiles",
+            FileSystemSearchFilesRequest,
+            FileSystemSearchFilesResult
+        );
+        refused!(
+            search_text,
+            "searchText",
+            FileSystemSearchTextRequest,
+            FileSystemSearchTextResult
+        );
+
+        fn stat(
+            &self,
+            request: &FileSystemStatRequest,
+            _options: &FileSystemOperationOptions,
+            _cancel: &CancelToken,
+        ) -> Result<FileSystemStatResult, FileSystemPortError> {
+            self.ask("stat", serde_json::to_value(request).unwrap());
+            let file = self.file(&request.path)?;
+            let length = file["text"].as_str().unwrap().len() as i64;
+            Ok(FileSystemStatResult {
+                path: request.path.clone(),
+                kind: typed(file.get("kind").cloned().unwrap_or(json!("file"))),
+                size_bytes: file.get("size").and_then(Value::as_i64).unwrap_or(length),
+                mtime_ms: Some(1.0),
+                revision: None,
+            })
+        }
+
+        fn read_binary_file(
+            &self,
+            request: &FileSystemReadBytesRequest,
+            _options: &FileSystemOperationOptions,
+            _cancel: &CancelToken,
+        ) -> Result<FileSystemReadBytesResult, FileSystemPortError> {
+            self.ask("readBinaryFile", serde_json::to_value(request).unwrap());
+            let file = self.file(&request.path)?;
+            if let Some(code) = file.get("error") {
+                return Err(Ports::failure(code, &request.path));
+            }
+            let content = file["text"].as_str().unwrap().as_bytes().to_vec();
+            Ok(FileSystemReadBytesResult {
+                path: request.path.clone(),
+                bytes_read: content.len() as i64,
+                size_bytes: content.len() as i64,
+                content,
+                revision: None,
+            })
+        }
+
+        fn list_directory(
+            &self,
+            request: &FileSystemListDirectoryRequest,
+            _options: &FileSystemOperationOptions,
+            _cancel: &CancelToken,
+        ) -> Result<FileSystemListDirectoryResult, FileSystemPortError> {
+            self.ask("listDirectory", serde_json::to_value(request).unwrap());
+            let entries: Vec<FileSystemListDirectoryEntry> = self.row["files"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(|path| FileSystemListDirectoryEntry {
+                    kind: FileSystemNodeKind::File,
+                    name: posix_basename(path, None),
+                    path: path.clone(),
+                })
+                .collect();
+            Ok(FileSystemListDirectoryResult {
+                duration_ms: 0,
+                num_entries: entries.len() as i64,
+                entries,
+                path: request.path.clone(),
+            })
+        }
+    }
+
+    impl ImageProcessorPort for Ports {
+        fn resize_to_fit(
+            &self,
+            _request: &ImageResizeRequest,
+            _cancel: &CancelToken,
+        ) -> Result<ImageResizeResult, ImageProcessorFailure> {
+            unreachable!("Read never resizes")
+        }
+
+        fn prepare_for_model(
+            &self,
+            request: &ImagePrepareForModelRequest,
+            _cancel: &CancelToken,
+        ) -> Result<ImagePrepareForModelResult, ImageProcessorFailure> {
+            self.ask(
+                "prepareForModel",
+                json!({
+                    "maxBase64Bytes": request.max_base64_bytes,
+                    "maxDimension": request.max_dimension, "maxRawBytes": request.max_raw_bytes,
+                    "maxTokens": request.max_tokens, "mediaType": request.media_type,
+                    "tokenToBase64CharRatio": request.token_to_base64_char_ratio,
+                    "data": request.data,
+                }),
+            );
+            let image = &self.row["image"];
+            if let Some(code) = image.get("error") {
+                return Err(create_image_processor_error(ImageProcessorErrorDetails {
+                    code: typed(code.clone()),
+                    message: "image refused".to_string(),
+                    cause: None,
+                })
+                .into());
+            }
+            Ok(ImagePrepareForModelResult {
+                data: vec![1, 2, 3],
+                media_type: image
+                    .get("mediaType")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&request.media_type)
+                    .to_string(),
+                original_width: Some(40),
+                original_height: Some(30),
+                width: Some(20),
+                height: Some(15),
+                resized: true,
+                compressed: true,
+                original_size_bytes: request.data.len() as i64,
+                strategy: typed(json!("resized")),
+                transformed_size_bytes: 3,
+            })
+        }
+    }
+
+    impl PdfDocumentPort for Ports {
+        fn get_page_count(
+            &self,
+            request: &PdfDocumentPageCountRequest,
+            _cancel: &CancelToken,
+        ) -> Result<Option<i64>, PdfDocumentPortError> {
+            self.ask("getPageCount", json!({ "filePath": request.file_path }));
+            self.pdf_failure()?;
+            Ok(self.row["pdf"].get("count").and_then(Value::as_i64))
+        }
+
+        fn render_pages(
+            &self,
+            request: &PdfDocumentRenderPagesRequest,
+            _cancel: &CancelToken,
+        ) -> Result<Vec<PdfDocumentRenderedPage>, PdfDocumentPortError> {
+            self.ask(
+                "renderPages",
+                json!({ "filePath": request.file_path, "firstPage": request.first_page,
+                    "lastPage": request.last_page }),
+            );
+            self.pdf_failure()?;
+            let pages = self.row["pdf"]["pages"].as_array().unwrap();
+            Ok(pages
+                .iter()
+                .map(|page| PdfDocumentRenderedPage {
+                    data: typed(page["data"].clone()),
+                    media_type: typed(page["mediaType"].clone()),
+                    page_number: page["pageNumber"].as_i64().unwrap(),
+                })
+                .collect())
+        }
+    }
+
+    /// What differs between the row and the port, by the row's own field names.
+    fn differences(row: &Value) -> Vec<String> {
+        let ports = Arc::new(Ports {
+            row: row.clone(),
+            asked: Mutex::new(Vec::new()),
+        });
+        let mut context =
+            ToolExecutionContext::new("call-1", "session-1", "/w", "/w", CancelToken::new());
+        context.file_system_port = Some(ports.clone());
+        if row.get("image").is_some() {
+            context.image_processor_port = Some(ports.clone());
+        }
+        if row.get("pdf").is_some() {
+            context.pdf_document_port = Some(ports.clone());
+        }
+        if let Some(model) = row["model"].as_object() {
+            let port = SessionModelPort::with_properties(|properties| {
+                properties.input_format.supports_pdf = model["supportsPdf"] == true;
+                properties.input_format.supports_image = model["supportsImage"] == true;
+            });
+            context.model = Some(Arc::new(port) as Arc<dyn ToolModelPort>);
+        }
+        let text = zc_json::stringify::to_string;
+        let mut wrong = Vec::new();
+        let mut compare = |field: &str, port: Value| {
+            let original = row.get(field).cloned().unwrap_or(Value::Null);
+            if text(&port) != text(&original) {
+                wrong.push(format!("{}.{field}: {}", row["name"], text(&port)));
+            }
+        };
+        let answer = (read_tool_entry().handler)(&row["input"], &context);
+        match answer {
+            Ok(output) => {
+                let content = format_read_model_content(&output);
+                let content = serde_json::to_value(content).unwrap();
+                // As values, not as text, where the order of a contract struct's keys is not the
+                // original's: `sizeBytes` before `placeholder` in a block's `source`, and
+                // `pageNumber` last in a page of the output.
+                let same = content == row["content"];
+                compare(
+                    "content",
+                    if same {
+                        row["content"].clone()
+                    } else {
+                        content
+                    },
+                );
+                let same = output["type"] == "parts" && output == row["output"];
+                compare("output", if same { row["output"].clone() } else { output });
+            }
+            Err(error) => {
+                // An error of a port or of the input's schema passes through the original as
+                // itself, without type and context; here it is wrapped.
+                let raw = row["thrown"]["type"].is_null();
+                let type_ = if raw {
+                    Value::Null
+                } else {
+                    json!(error.type_.as_str())
+                };
+                let context = error.context.filter(|context| !(raw && context.is_empty()));
+                compare(
+                    "thrown",
+                    json!({ "type": type_, "message": error.message, "context": context }),
+                );
+            }
+        }
+        // The original prepares all pages at once, the port one after the other: a refusal of the
+        // first page ends the port's calls (the header of read_pdf.rs).
+        let one_by_one = row["name"] == "pdf-pages-refused-by-the-processor";
+        if !one_by_one && *ports.asked.lock().unwrap() != *row["asked"].as_array().unwrap() {
+            let asked = Value::Array(ports.asked.lock().unwrap().clone());
+            wrong.push(format!("{}.asked: {}", row["name"], text(&asked)));
+        }
+        wrong
+    }
+
+    /// lanes/t23/read_media_probe.out: the original's handler and model content on 42 cases
+    /// (node 26.15.0; 24.14.0, which the original pins, is not measured).
+    #[test]
+    fn images_videos_and_pdf_files_are_read_as_the_original_reads_them() {
+        let record = include_str!("../../../../../lanes/t23/read_media_probe.out");
+        let rows: Vec<Value> = record
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("a row is JSON"))
+            .filter(|row: &Value| row["type"] == "read")
+            .collect();
+        let wrong: Vec<Vec<String>> = rows
+            .iter()
+            .map(differences)
+            .filter(|wrong| !wrong.is_empty())
+            .collect();
+        assert_eq!(rows.len(), 42);
+        let first: Vec<String> = wrong
+            .iter()
+            .map(|wrong| wrong[0].chars().take(220).collect())
+            .collect();
+        assert!(
+            wrong.is_empty(),
+            "{} of 42 differ:\n{}",
+            wrong.len(),
+            first.join("\n")
+        );
     }
 }

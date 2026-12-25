@@ -3,12 +3,13 @@
 //!
 //! Ported: `stringifyOutputForModel`, `stringifyModelContentForSerialization`,
 //! `isEmptyModelContent`, `fitContentWithSuffix` (with `fitStringToBytes`).
-//! Not ported (no tool of the port produces what they handle, and the screen runs no hooks):
-//! `projectToolReferenceContent` (ToolSearch's `tool_reference` blocks), the official CUA frame
-//! projection (`projectOfficialCuaStructuredContent`, `OfficialCuaFrameContractError`), and the
-//! hook appenders (`appendHookToStringContent`, `appendHookToPersistedArtifactPreview`,
-//! `appendHookWithoutReorderingStructuredContent`, `projectHookAugmentedModelContent`,
-//! `isPersistedArtifactPreview`).
+//! Ported elsewhere: `appendHookToStringContent` and `projectHookAugmentedModelContent` stand
+//! inside `append_hook_additional_contexts` of `super::result_serialization`.
+//! Still open: `projectToolReferenceContent` (ToolSearch's `tool_reference` blocks), the official
+//! CUA frame projection (`projectOfficialCuaStructuredContent`,
+//! `OfficialCuaFrameContractError`), `appendHookToPersistedArtifactPreview`,
+//! `appendHookWithoutReorderingStructuredContent` and `isPersistedArtifactPreview`: a search of
+//! this crate found no function of these names; code under another name was not looked for.
 
 use serde_json::Value;
 use zc_contracts::model::index::{

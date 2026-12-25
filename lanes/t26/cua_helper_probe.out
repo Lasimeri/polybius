@@ -1,0 +1,204 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"constant","name":"DEV_CUA_HELPER_BUNDLE_ID","value":"dev.zcode.cua-helper.dev"}
+{"kind":"constant","name":"DEV_HELPER_APP_NAME","value":"ZCode Computer Use Dev.app"}
+{"kind":"constant","name":"HELPER_APP_NAME","value":"ZCode Computer Use.app"}
+{"kind":"constant","name":"HELPER_BUNDLE_ID","value":"dev.zcode.cua-helper"}
+{"kind":"constant","name":"HELPER_DISPLAY_NAME","value":"ZCode Computer Use"}
+{"kind":"constant","name":"BROKER_SOCKET_ENV","value":"ZCODE_CUA_PERMISSION_BROKER_SOCKET"}
+{"kind":"constant","name":"BROKER_UNAVAILABLE_ENV","value":"ZCODE_CUA_PERMISSION_BROKER_UNAVAILABLE"}
+{"kind":"constant","name":"HELPER_ADDON_ENV","value":"ZCODE_CUA_HELPER_ADDON"}
+{"kind":"constant","name":"WINDOWS_DEV_CONTROL_PROTOCOL","value":"zcode-cua-windows-dev/v1"}
+{"kind":"error","name":"BrokerError","args":[],"is":false,"error":{"name":"BrokerError","message":"Computer Use broker is unavailable.","code":"unavailable"}}
+{"kind":"error","name":"BrokerError","args":["text"],"is":false,"error":{"name":"BrokerError","message":"text","code":"unavailable"}}
+{"kind":"error","name":"BrokerError","args":[""],"is":false,"error":{"name":"BrokerError","message":"","code":"unavailable"}}
+{"kind":"error","name":"BrokerError","args":["text",{"code":"own"}],"is":false,"error":{"name":"BrokerError","message":"text","code":"own"}}
+{"kind":"error","name":"BrokerError","args":["text",{"code":""}],"is":false,"error":{"name":"BrokerError","message":"text","code":""}}
+{"kind":"error","name":"BrokerError","args":["text",{"code":"own","details":{"a":1}}],"is":false,"error":{"name":"BrokerError","message":"text","code":"own","details":{"a":1}}}
+{"kind":"error","name":"BrokerError","args":["text",{"details":null}],"is":false,"error":{"name":"BrokerError","message":"text","code":"unavailable","details":null}}
+{"kind":"error","name":"CuaHelperError","args":[],"is":true,"error":{"name":"CuaHelperError","message":"Computer Use Helper is unavailable.","code":"helper_unavailable"}}
+{"kind":"error","name":"CuaHelperError","args":["text"],"is":true,"error":{"name":"CuaHelperError","message":"text","code":"helper_unavailable"}}
+{"kind":"error","name":"CuaHelperError","args":[""],"is":true,"error":{"name":"CuaHelperError","message":"","code":"helper_unavailable"}}
+{"kind":"error","name":"CuaHelperError","args":["text",{"code":"own"}],"is":true,"error":{"name":"CuaHelperError","message":"text","code":"own"}}
+{"kind":"error","name":"CuaHelperError","args":["text",{"code":""}],"is":true,"error":{"name":"CuaHelperError","message":"text","code":""}}
+{"kind":"error","name":"CuaHelperError","args":["text",{"code":"own","details":{"a":1}}],"is":true,"error":{"name":"CuaHelperError","message":"text","code":"own"}}
+{"kind":"error","name":"CuaHelperError","args":["text",{"details":null}],"is":true,"error":{"name":"CuaHelperError","message":"text","code":"helper_unavailable"}}
+{"kind":"error","name":"Error","args":["text"],"is":false,"error":{"name":"Error","message":"text"}}
+{"kind":"factory","name":"notAuthorized","args":[],"error":{"name":"BrokerError","message":"not_authorized","code":"not_authorized"}}
+{"kind":"factory","name":"notAuthorized","args":["text"],"error":{"name":"BrokerError","message":"text","code":"not_authorized"}}
+{"kind":"factory","name":"notAuthorized","args":["",[1]],"error":{"name":"BrokerError","message":"","code":"not_authorized","details":[1]}}
+{"kind":"factory","name":"notSelectable","args":[],"error":{"name":"BrokerError","message":"not_selectable","code":"not_selectable"}}
+{"kind":"factory","name":"notSelectable","args":["text"],"error":{"name":"BrokerError","message":"text","code":"not_selectable"}}
+{"kind":"factory","name":"notSelectable","args":["",[1]],"error":{"name":"BrokerError","message":"","code":"not_selectable","details":[1]}}
+{"kind":"factory","name":"notSettable","args":[],"error":{"name":"BrokerError","message":"not_settable","code":"not_settable"}}
+{"kind":"factory","name":"notSettable","args":["text"],"error":{"name":"BrokerError","message":"text","code":"not_settable"}}
+{"kind":"factory","name":"notSettable","args":["",[1]],"error":{"name":"BrokerError","message":"","code":"not_settable","details":[1]}}
+{"kind":"factory","name":"elementUnavailable","args":[],"error":{"name":"BrokerError","message":"element_unavailable","code":"element_unavailable"}}
+{"kind":"factory","name":"elementUnavailable","args":["text"],"error":{"name":"BrokerError","message":"text","code":"element_unavailable"}}
+{"kind":"factory","name":"elementUnavailable","args":["",[1]],"error":{"name":"BrokerError","message":"","code":"element_unavailable","details":[1]}}
+{"kind":"factory","name":"actionUnavailable","args":[],"error":{"name":"BrokerError","message":"action_unavailable","code":"action_unavailable"}}
+{"kind":"factory","name":"actionUnavailable","args":["text"],"error":{"name":"BrokerError","message":"text","code":"action_unavailable"}}
+{"kind":"factory","name":"actionUnavailable","args":["",[1]],"error":{"name":"BrokerError","message":"","code":"action_unavailable","details":[1]}}
+{"kind":"factory","name":"foregroundRequired","args":[],"error":{"name":"BrokerError","message":"foreground_required","code":"foreground_required"}}
+{"kind":"factory","name":"foregroundRequired","args":["text"],"error":{"name":"BrokerError","message":"text","code":"foreground_required"}}
+{"kind":"factory","name":"foregroundRequired","args":["",[1]],"error":{"name":"BrokerError","message":"","code":"foreground_required","details":[1]}}
+{"kind":"broker","name":"callBrokerMethod","args":[{"socketPath":"/s","method":"click"}],"error":{"name":"BrokerError","message":"Computer Use is not available in this build.","code":"unavailable"}}
+{"kind":"broker","name":"probeHelperHealth","args":["/s",{}],"answer":{"bundleId":null,"pid":null}}
+{"kind":"broker","name":"dispatchRequest","args":[{},{"method":"click"}],"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}
+{"kind":"broker","name":"handleRequestLine","args":[{},"{}"],"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}
+{"kind":"broker","name":"parseRequestLine","args":[""]}
+{"kind":"broker","name":"parseRequestLine","args":["{}"]}
+{"kind":"broker","name":"parseRequestLine","args":["{\"method\":\"click\"}"]}
+{"kind":"broker","name":"isBrokerMethod","args":[""],"answer":false}
+{"kind":"broker","name":"isReadOnlyBrokerMethod","args":[""],"answer":false}
+{"kind":"broker","name":"isBrokerMethod","args":["click"],"answer":false}
+{"kind":"broker","name":"isReadOnlyBrokerMethod","args":["click"],"answer":false}
+{"kind":"broker","name":"isBrokerMethod","args":["health"],"answer":false}
+{"kind":"broker","name":"isReadOnlyBrokerMethod","args":["health"],"answer":false}
+{"kind":"response","name":"okResponse","args":[],"line":"{\"ok\":true}\n"}
+{"kind":"response","name":"okResponse","args":[null],"line":"{\"ok\":true,\"result\":null}\n"}
+{"kind":"response","name":"okResponse","args":[1.5],"line":"{\"ok\":true,\"result\":1.5}\n"}
+{"kind":"response","name":"okResponse","args":[1e+21],"line":"{\"ok\":true,\"result\":1e+21}\n"}
+{"kind":"response","name":"okResponse","args":[{"7":"x","z":1,"a":[null,true]}],"line":"{\"ok\":true,\"result\":{\"7\":\"x\",\"z\":1,\"a\":[null,true]}}\n"}
+{"kind":"response","name":"okResponse","args":["\u2028\u00e4\"\\\n\u0001"],"line":"{\"ok\":true,\"result\":\"\u2028\u00e4\\\"\\\\\\n\\u0001\"}\n"}
+{"kind":"response","name":"errorResponse","args":["text"],"line":"{\"ok\":false,\"error\":{\"message\":\"text\"}}\n"}
+{"kind":"response","name":"errorResponse","args":["",{"code":"own"}],"line":"{\"ok\":false,\"error\":{\"message\":\"\",\"code\":\"own\"}}\n"}
+{"kind":"response","name":"errorResponse","args":["text",{"code":""}],"line":"{\"ok\":false,\"error\":{\"message\":\"text\"}}\n"}
+{"kind":"response","name":"errorResponseFromException","args":["text"],"line":"{\"ok\":false,\"error\":{\"message\":\"text\"}}\n"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{},"answer":"/tmp/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{},"answer":"/tmp/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{},"options":{},"answer":"/tmp/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{},"options":{},"answer":"/tmp/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{},"options":{"dir":"/own"},"answer":"/own/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{},"options":{"dir":"/own"},"answer":"/own/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{},"options":{"dir":"/own//a/../b/"},"answer":"/own/b/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{},"options":{"dir":"/own//a/../b/"},"answer":"/own/b/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{},"options":{"dir":""},"answer":"zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{},"options":{"dir":""},"answer":"zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{},"options":{"env":{}},"answer":"/tmp/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{},"options":{"env":{}},"answer":"/tmp/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{},"options":{"env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"}},"answer":"/tmp/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{},"options":{"env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"}},"answer":"/named.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{},"options":{"dir":"/own","env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":" /spaced "}},"answer":"/own/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{},"options":{"dir":"/own","env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":" /spaced "}},"answer":" /spaced "}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{},"options":{"dir":"/own","env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":" \ufeff"}},"answer":"/own/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{},"options":{"dir":"/own","env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":" \ufeff"}},"answer":"/own/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"answer":"/work/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"answer":"/work/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{},"answer":"/work/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{},"answer":"/work/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{"dir":"/own"},"answer":"/own/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{"dir":"/own"},"answer":"/own/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{"dir":"/own//a/../b/"},"answer":"/own/b/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{"dir":"/own//a/../b/"},"answer":"/own/b/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{"dir":""},"answer":"zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{"dir":""},"answer":"zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{"env":{}},"answer":"/work/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{"env":{}},"answer":"/work/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{"env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"}},"answer":"/work/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{"env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"}},"answer":"/named.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{"dir":"/own","env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":" /spaced "}},"answer":"/own/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{"dir":"/own","env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":" /spaced "}},"answer":" /spaced "}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{"dir":"/own","env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":" \ufeff"}},"answer":"/own/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work/"},"options":{"dir":"/own","env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":" \ufeff"}},"answer":"/own/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"answer":"/work/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"answer":"/named.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{},"answer":"/work/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{},"answer":"/named.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{"dir":"/own"},"answer":"/own/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{"dir":"/own"},"answer":"/named.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{"dir":"/own//a/../b/"},"answer":"/own/b/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{"dir":"/own//a/../b/"},"answer":"/named.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{"dir":""},"answer":"zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{"dir":""},"answer":"/named.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{"env":{}},"answer":"/work/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{"env":{}},"answer":"/work/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{"env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"}},"answer":"/work/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{"env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"}},"answer":"/named.sock"}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{"dir":"/own","env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":" /spaced "}},"answer":"/own/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{"dir":"/own","env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":" /spaced "}},"answer":" /spaced "}
+{"kind":"socket","name":"mintBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{"dir":"/own","env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":" \ufeff"}},"answer":"/own/zcode-cua-broker-UUID.sock"}
+{"kind":"socket","name":"resolveBrokerSocketPath","processEnv":{"TMPDIR":"/work","ZCODE_CUA_PERMISSION_BROKER_SOCKET":"/named.sock"},"options":{"dir":"/own","env":{"ZCODE_CUA_PERMISSION_BROKER_SOCKET":" \ufeff"}},"answer":"/own/zcode-cua-broker-UUID.sock"}
+{"kind":"server","name":"buildHelperOpenArgs","args":[{"app":"/a"},7],"answer":[]}
+{"kind":"server","name":"resolveHelperPermissionSubjectIdentity","args":["/a"],"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}
+{"kind":"server","name":"isCuaLocalDevelopmentRuntime","args":[{},true],"answer":false}
+{"kind":"server","name":"cuaBrokerRefreshMarkerPath","args":["/s"]}
+{"kind":"server","name":"publishCuaBrokerRefreshMarker","args":["/s",{}],"answer":{}}
+{"kind":"server","name":"loadRealNativeAddon","args":[],"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}
+{"kind":"server","name":"resolvePackagedNativeAddonPath","args":[]}
+{"kind":"server","name":"resolveInTreeAddonPath","args":[]}
+{"kind":"server","name":"createAxReadOnlyMethods","args":[{}],"answer":{}}
+{"kind":"server","name":"roleToKind","args":["button"]}
+{"kind":"server","name":"isOfficialCuaPluginEnabledForWorkspace","args":[{}],"answer":false}
+{"kind":"server","name":"waitForCuaHelperStartup","args":["handle",5],"answer":"handle"}
+{"kind":"server","name":"isPotentialZCodeCuaAgentMcpServer","args":[{"name":"computer-use"}],"answer":false}
+{"kind":"server","name":"isScreenCaptureProbeSuccess","args":[{"ok":true}],"answer":false}
+{"kind":"server","name":"markCuaProductHelperAgentEnvUnavailable","args":[{}]}
+{"kind":"server","name":"hasCuaProductHelperAgentEnvUnavailable","args":[{}],"answer":false}
+{"kind":"server","name":"clearCuaProductHelperAgentEnvUnavailable","args":[{}]}
+{"kind":"server","name":"reapOrphanedHelpers","args":[{}]}
+{"kind":"server","name":"requestHelperAccessibilityPermissionViaLaunchServices","args":[],"answer":{"ok":false,"reason":"Computer Use is not available in this build."}}
+{"kind":"server","name":"requestHelperScreenRecordingPermissionViaLaunchServices","args":[],"answer":{"ok":false,"reason":"Computer Use is not available in this build."}}
+{"kind":"server","name":"resolveHelperAppName","args":[{}],"answer":"ZCode Computer Use.app"}
+{"kind":"server","name":"resolveCuaHelperInstallRoot","args":[{}],"answer":null}
+{"kind":"server","name":"standaloneHelperCandidatePaths","args":[{}],"answer":[]}
+{"kind":"server","name":"injectPermissionBrokerAgentMcpServers","args":[[{"name":"a","command":"b"},{}],{}],"answer":[{"name":"a","command":"b"},{}]}
+{"kind":"server","name":"injectPermissionBrokerAgentMcpServers","args":[]}
+{"kind":"server","name":"ROLE_TO_KIND","args":[],"answer":{}}
+{"kind":"verifier","name":"readExecutableArchs","args":["/a"],"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}
+{"kind":"verifier","name":"verifyCodeSignature","args":["/a"],"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}
+{"kind":"verifier","name":"verifyTeamIdentifier","args":["/a"],"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}
+{"kind":"own-installer","name":"ensureInstalled","args":["/a"],"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}
+{"kind":"own-installer","name":"verifyInstalled","args":["/a"],"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}
+{"kind":"host-member","name":"running","answer":false}
+{"kind":"host-member","name":"socketPath","answer":null}
+{"kind":"host-member","name":"pluginAuthority","answer":null}
+{"kind":"host-member","name":"reservedTransport"}
+{"kind":"host-member","name":"restartAfterCurrentStartPreservingTransport"}
+{"kind":"host","name":"start","args":[],"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}
+{"kind":"host","name":"stop","args":[]}
+{"kind":"host","name":"restart","args":[],"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}
+{"kind":"host","name":"restartAfterCurrentStart","args":[],"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}
+{"kind":"host","name":"waitForTransport","args":[],"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}
+{"kind":"host","name":"checkHealth","args":[],"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}
+{"kind":"host","name":"queryScreenCaptureProbe","args":[],"answer":{"ok":false,"reason":"Computer Use is not available in this build."}}
+{"kind":"host","name":"queryScreenRecordingPreflight","args":[]}
+{"kind":"host","name":"queryPermissionStatus","args":[],"answer":{}}
+{"kind":"resolver","name":"resolveMcpServers","args":[[{"name":"a","command":"b"},{}],{}],"answer":[{"name":"a","command":"b"},{}]}
+{"kind":"resolver","name":"resolveMcpServers","args":[]}
+{"kind":"resolver","name":"restart","args":[],"error":{"name":"Error","message":"Computer Use is not available in this build."}}
+{"kind":"resolver","name":"restartAfterPermissionGrant","args":["id"],"error":{"name":"Error","message":"Computer Use is not available in this build."}}
+{"kind":"lifecycle","disposer":"works","steps":[{"op":"acquire","create":"a"},{"op":"acquire","create":"b"},{"op":"dispose"}],"lines":[{"answer":"a","created":1,"calls":[],"peek":"a","disposed":false},{"answer":"b","created":1,"calls":[],"peek":"b","disposed":false},{"created":0,"calls":["b"],"peek":"b","disposed":true}]}
+{"kind":"lifecycle","disposer":"works","steps":[{"op":"acquire","create":"a"},{"op":"acquire"},{"op":"dispose"}],"lines":[{"answer":"a","created":1,"calls":[],"peek":"a","disposed":false},{"created":1,"calls":[],"disposed":false},{"created":0,"calls":[null],"disposed":true}]}
+{"kind":"lifecycle","disposer":"works","steps":[{"op":"acquire","create":"a"},{"op":"acquire","create":"b","admitted":false},{"op":"dispose","managed":"c"}],"lines":[{"answer":"a","created":1,"calls":[],"peek":"a","disposed":false},{"created":0,"calls":[],"peek":"a","disposed":false},{"created":0,"calls":["c"],"peek":"a","disposed":true}]}
+{"kind":"lifecycle","disposer":"works","steps":[{"op":"acquire","create":"a","admitted":true},{"op":"dispose"},{"op":"dispose"},{"op":"acquire","create":"b"}],"lines":[{"answer":"a","created":1,"calls":[],"peek":"a","disposed":false},{"created":0,"calls":["a"],"peek":"a","disposed":true},{"created":0,"calls":["a"],"peek":"a","disposed":true},{"answer":"b","created":1,"calls":[],"peek":"b","disposed":true}]}
+{"kind":"lifecycle","disposer":"works","steps":[{"op":"dispose"}],"lines":[{"created":0,"calls":[null],"disposed":true}]}
+{"kind":"lifecycle","disposer":"absent","steps":[{"op":"acquire","create":"a"},{"op":"dispose"}],"lines":[{"answer":"a","created":1,"calls":[],"peek":"a","disposed":false},{"created":0,"calls":[],"peek":"a","disposed":true}]}
+{"kind":"lifecycle","disposer":"fails","steps":[{"op":"acquire","create":"a"},{"op":"dispose"}],"lines":[{"answer":"a","created":1,"calls":[],"peek":"a","disposed":false},{"error":{"name":"Error","message":"the disposer failed"},"created":0,"calls":["a"],"peek":"a","disposed":true}]}
+{"kind":"arch","raw":"x86_64","answer":"x64"}
+{"kind":"arch","raw":"X86_64","answer":"x64"}
+{"kind":"arch","raw":" amd64\n","answer":"x64"}
+{"kind":"arch","raw":"x64","answer":"x64"}
+{"kind":"arch","raw":"AMD64","answer":"x64"}
+{"kind":"arch","raw":"arm64","answer":"arm64"}
+{"kind":"arch","raw":"aarch64","answer":"arm64"}
+{"kind":"arch","raw":"AArch64 ","answer":"arm64"}
+{"kind":"arch","raw":"arm64e","answer":"arm64e"}
+{"kind":"arch","raw":" i386 ","answer":"i386"}
+{"kind":"arch","raw":"PPC","answer":"PPC"}
+{"kind":"arch","raw":"","answer":""}
+{"kind":"arch","raw":"  ","answer":""}
+{"kind":"arch","raw":"\ufeffx64\u00a0","answer":"x64"}
+{"kind":"arch","raw":"\u0085x64","answer":"\u0085x64"}
+{"kind":"arch","raw":"x86-64","answer":"x86-64"}
+{"kind":"arch","raw":"x86_64 arm64","answer":"x86_64 arm64"}
+{"kind":"archs","archs":[],"answer":[]}
+{"kind":"archs","archs":["x86_64","arm64"],"answer":["x64","arm64"]}
+{"kind":"archs","archs":["x86_64","x64","amd64"],"answer":["x64"]}
+{"kind":"archs","archs":["arm64",""," ","aarch64","arm64e"],"answer":["arm64","arm64e"]}
+{"kind":"archs","archs":["PPC","ppc","PPC "],"answer":["PPC","ppc"]}
+{"kind":"archs","archs":["x86_64","X86_64"," amd64\n","x64","AMD64","arm64","aarch64","AArch64 ","arm64e"," i386 ","PPC","","  ","\ufeffx64\u00a0","\u0085x64","x86-64","x86_64 arm64"],"answer":["x64","arm64","arm64e","i386","PPC","\u0085x64","x86-64","x86_64 arm64"]}
+{"kind":"installer","given":{"env":{"A":"b"},"bundledAppPath":"/bundled","plan":{"step":1},"dependencies":["readExecutableArchs"]},"keepsSignature":true,"installed":"/installed","read":{"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}},"asked":[],"unasked":{"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}}
+{"kind":"installer","archs":["x86_64","arm64"],"given":{"env":{"A":"b"},"bundledAppPath":"/bundled","plan":{"step":1},"dependencies":["readExecutableArchs","verifyCodeSignature"]},"keepsSignature":true,"installed":"/installed","read":{"answer":["x64","arm64"]},"asked":["/a"],"unasked":{"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}}
+{"kind":"installer","archs":["x86_64","x64","amd64"],"given":{"env":{"A":"b"},"bundledAppPath":"/bundled","plan":{"step":1},"dependencies":["readExecutableArchs","verifyCodeSignature"]},"keepsSignature":true,"installed":"/installed","read":{"answer":["x64"]},"asked":["/a"],"unasked":{"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}}
+{"kind":"installer","archs":["arm64",""," ","aarch64","arm64e"],"given":{"env":{"A":"b"},"bundledAppPath":"/bundled","plan":{"step":1},"dependencies":["readExecutableArchs","verifyCodeSignature"]},"keepsSignature":true,"installed":"/installed","read":{"answer":["arm64","arm64e"]},"asked":["/a"],"unasked":{"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}}
+{"kind":"installer","archs":"fails","given":{"env":{"A":"b"},"bundledAppPath":"/bundled","plan":{"step":1},"dependencies":["readExecutableArchs","verifyCodeSignature"]},"keepsSignature":true,"installed":"/installed","read":{"error":{"name":"Error","message":"the reader failed"}},"asked":["/a"],"unasked":{"error":{"name":"CuaHelperError","message":"Computer Use is not available in this build.","code":"helper_unavailable"}}}

@@ -22,6 +22,8 @@ zc-provider = { path = "../zc-provider" }
 zc-provider-node = { path = "../zc-provider-node" }
 zc-libs = { path = "../zc-libs" }
 zc-net = { path = "../zc-net" }
+zc-rpc = { path = "../zc-rpc" }
+zc-cua = { path = "../zc-cua" }
 rusqlite.workspace = true
 libc.workspace = true
 ring.workspace = true

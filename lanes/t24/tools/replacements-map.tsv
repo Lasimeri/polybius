@@ -1,0 +1,34 @@
+# module	port_file	public_names (at most 8)	verdict	missing (of the names the services take) or note
+chokidar			NONE FOUND	a file watcher; no watcher or inotify in the foundation crates
+croner	crates/zc-libs/src/cron.rs	Cron, CronError, parse, next_after, previous_before, is_valid	STANDS
+ignore	crates/zc-libs/src/ignore.rs	Ignore, IgnoreOptions, add, ignores, test, filter	STANDS
+node-forge			NONE FOUND	pki and md (certificate making); tls.rs only consumes certificates
+node-pty	crates/zc-rt/src/pty.rs	Pty, spawn, read, write, resize, kill, try_wait	STANDS
+node:buffer	crates/zc-libs/src/codec.rs	base64_encode, base64_decode_lenient, base64url_encode, hex_encode, hex_decode	PARTLY	no Buffer type (Vec of bytes in Rust)
+node:child_process	crates/zc-rt/src/child.rs	ChildSpec, run_child, spawn_child, RunningChild, ChildOutput, ChildEvent, ChildKiller, signal_process_tree	PARTLY	fork (a child with the Node IPC channel); found by the check of 10 STANDS rows
+node:crypto	crates/zc-libs/src/ids.rs	random_bytes, random_hex, uuid_v4, uuid_v7	PARTLY	createHash (the port calls the ring crate directly, no module); timingSafeEqual is timing_safe_equal in zc-libs/src/timing_safe.rs
+node:fs	crates/zc-libs/src/fsx.rs	atomic_write, atomic_write_text, read_if_exists, read_to_string_if_exists, with_file_lock, home_dir	PARTLY	existsSync, statSync, mkdirSync, rmSync, chmodSync and the other plain calls (Rust std fs); watch; streams
+node:fs/promises	crates/zc-libs/src/fsx.rs	atomic_write, atomic_write_text, read_if_exists, read_to_string_if_exists, with_atomic_file_lock	PARTLY	mkdir, readdir, stat, lstat, rm, rename, cp and the other plain calls (Rust std fs); glob is zc-libs/src/glob.rs
+node:http	crates/zc-net/src/server.rs	Server, Handler, IncomingRequest, ResponseWriter, ServerLimits, bind, serve	STANDS	the client call request is zc-net/src/client.rs
+node:https	crates/zc-net/src/client.rs	Client, ClientOptions, Request, Response, send	STANDS
+node:module			NONE FOUND	createRequire (loading a JavaScript module at run time)
+node:net	crates/zc-net/src/server.rs	bind, local_addr	PARTLY	Socket and raw connections (Rust std net)
+node:os	crates/zc-libs/src/fsx.rs	home_dir	PARTLY	tmpdir, platform, arch, release, type, version, cpus (node_platform exists in zc-adapters, not a foundation crate)
+node:path	crates/zc-core/src/tool/path_normalization.rs	posix_normalize, posix_resolve, posix_relative, posix_dirname, posix_basename, posix_extname, posix_is_absolute	PARTLY	join, sep, delimiter, win32 (Rust std path); NOTE zc-core is not a foundation crate and zc-services does not depend on it
+node:readline			NONE FOUND	createInterface (Rust std BufRead lines; no module of the port)
+node:sqlite	crates/zc-shared/src/sqlite_migrations/contract.rs	SqliteConnection, SqlValue, SqlRow	PARTLY	no DatabaseSync module in the foundation crates; zc-services depends on rusqlite itself; SqliteDb is in zc-adapters, on which it does not depend
+node:stream			NONE FOUND	Readable (Rust std io Read)
+node:stream/promises			NONE FOUND	pipeline (Rust std io copy)
+node:string_decoder	crates/zc-libs/src/encoding.rs	Decoder, decoder, write, end, decode_utf8_lossy	STANDS
+node:timers/promises	crates/zc-rt/src/ctx.rs	Ctx, sleep, with_deadline, with_cancel	STANDS
+node:tls	crates/zc-net/src/tls.rs	TlsConfig, TlsStream, connect	PARTLY	rootCertificates (the root set is used inside; no list is handed out)
+node:url	crates/zc-net/src/url.rs	Url, from_file_path, to_file_path, parse	STANDS
+node:util			NONE FOUND	isDeepStrictEqual, promisify (in Rust: equality of values; no promises to make)
+node:zlib			NONE FOUND	gzip, gunzip, createGunzip (only a raw deflate inside zc-libs/src/zip.rs, not public)
+smol-toml	crates/zc-libs/src/toml.rs	parse, stringify, TomlError	STANDS
+undici	crates/zc-net/src/fetch.rs	fetch, FetchRequest, FetchResponse, FetchBody, RedirectMode	STANDS	Agent and ProxyAgent: zc-net/src/client.rs and proxy.rs
+vitest			NONE FOUND	a test helper among the sources (afterEach); Rust has its own test harness
+yaml	crates/zc-libs/src/yaml.rs	parse, stringify, parse_document, Document, Node, stringify_with	STANDS
+yauzl	crates/zc-libs/src/zip.rs	ZipArchive, ZipEntry, open, from_bytes, read_entry, open_entry	STANDS
+yazl	crates/zc-libs/src/zip.rs	ZipWriter, EntryOptions, EndOptions	STANDS
+zod	crates/zc-schema/src/schema.rs	Schema, Node, string, number, literal, enum_, lazy, custom	STANDS	parse and safe_parse are in zc-schema/src/zod3.rs and parse.rs

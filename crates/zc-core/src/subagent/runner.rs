@@ -1,13 +1,14 @@
-//! Port of `apps/zcode-cli/packages/core/src/subagent/runner.ts`, in part: what SendMessage to a
-//! local agent answers (`sendMessageToLocalAgent`'s texts and records): the pending message made
-//! from the request (`createRuntimeTaskPendingMessage`), the success for each delivery
+//! Port of `apps/zcode-cli/packages/core/src/subagent/runner.ts`: what SendMessage to a local
+//! agent answers (`sendMessageToLocalAgent`'s texts and records): the pending message made from
+//! the request (`createRuntimeTaskPendingMessage`), the success for each delivery
 //! (`createSendMessageSuccess`) and the failure (`createSendMessageFailure`) with the refusal
-//! texts; and the tools a profile's launch allows (`resolveAllowedTools`, BRIEF-17).
+//! texts; the tools a profile's launch allows (`resolveAllowedTools`, BRIEF-17); and the runner
+//! itself: launch, run, start and stop (`launch_inner`, `run_inner`, `start_inner`,
+//! `stop_task_inner`), the delivery to a running agent, the resume of an ended one, the watchdog,
+//! the background run with its completion and its files.
 //!
-//! Not ported here: the runner itself (the port's launch, run, start, task lookups, stop, the
-//! delivery to a running agent, the resume of an ended one, the background completion and its
-//! files, the watchdog). The chat screen runs subagents without a ported `AgentRuntime`; its port
-//! (`polybius::chat_subagent::ScreenSubagentPort`) does that work with these records.
+//! Not checked: whether every function of the original's file is here, and whether the chat
+//! screen's own port (`polybius::chat_subagent::ScreenSubagentPort`) is still used.
 //!
 //! Every expected value in the tests is pinned by lanes/t3/message_texts_probe.ts (`send.*`) and
 //! lanes/t3/send_message_probe.ts (`R.sendResult`).

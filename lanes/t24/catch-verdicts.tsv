@@ -1,0 +1,33 @@
+bootstrap/src/app/create-app.ts:475	LOGGED_ONLY	logger.warn "Session model selection restore failed", line 479
+bootstrap/src/app/dynamic-workflow-run-launch.ts:478	PASSED_ON	line 482 rethrows everything but session-not-found: our error goes on; not walked further
+bootstrap/src/app/dynamic-workflow-run-reconcile.ts:73	LOGGED_ONLY	logger.warn, line 75; returns
+bootstrap/src/app/workflow-driver-transcript.ts:118	LOGGED_ONLY	logger.warn, line 124
+bootstrap/src/app/workflow-driver-transcript.ts:80	LOGGED_ONLY	logger.warn, line 82; returns undefined
+bootstrap/src/zcode-protocol/interaction-broker.ts:701	LOGGED_ONLY	logger.warn, line 717; returns undefined
+bootstrap/src/zcode-protocol/server-operations.ts:3824	LOGGED_ONLY	logger.warn, line 3836; returns []
+bootstrap/src/zcode-protocol-v4/assistant-feedback-persistence.ts:66	SWALLOWED	line 68 throws AggregateError with a fixed message (the text stays in errors[])
+bootstrap/src/zcode-protocol/v4-bridge.ts:1561	LOGGED_ONLY	logger.warn, line 1588; returns []
+bootstrap/src/zcode-protocol/v4-bridge.ts:628	LOGGED_ONLY	.catch at line 653: logger.warn
+bootstrap/src/zcode-protocol-v4/commands/handlers/selection-side-session.ts:64	LOGGED_ONLY	logger.warn, line 70
+bootstrap/src/zcode-protocol-v4/commands/handlers/session-mgmt.ts:123	LOGGED_ONLY	logger.warn, line 131
+bootstrap/src/zcode-protocol-v4/highspeed-metrics-persistence.ts:124	SWALLOWED	line 126 throws AggregateError with a fixed message
+bootstrap/src/zcode-protocol-v4/highspeed-metrics-persistence.ts:175	SWALLOWED	the same pattern as line 124 (assigned by the pattern, not read)
+bootstrap/src/zcode-protocol-v4/v4-gateway.ts:3010	LOGGED_ONLY	.catch: host.onError("v4.hydrate"), line 3011; returns no events
+core/src/workflow/expert/runtime.ts:66	SHOWN	.catch at line 70: appendEvent run_failed with message = the error text (the run's event log)
+cli/src/tui-command.ts:99	SHOWN	line 120 stderr.write("Error: " + message)
+core/src/runtime/helpers/persisted-remote-session-path-repair.ts:117	SWALLOWED	line 192 hands it to options.onPersistenceFailure and returns the session (callback not followed)
+core/src/runtime/helpers/project-memory-dream.ts:114	LOGGED_ONLY	telemetry.finishFailed, line 175
+core/src/runtime/methods/bash-shell-snapshot.ts:74	LOGGED_ONLY	logger.warn, line 93; returns read_failed
+core/src/runtime/methods/dynamic-workflow-run-start.ts:236	LOGGED_ONLY	logger.error, line 268
+core/src/runtime/methods/rewind.ts:75	SHOWN	line 156 createTurnFailureError, line 157 turn outcome event; the cause is the primary frame of the payload
+core/src/runtime/methods/turn.ts:639	SHOWN	line 985 createTurnFailureError: the turn failure payload carries the cause's message
+core/src/runtime/methods/turn.ts:881	SHOWN	the same catch (line 964)
+core/src/runtime/methods/turn.ts:949	SHOWN	the same catch (line 964)
+core/src/runtime/methods/workspace-checkpoint-persistence.ts:109	LOGGED_ONLY	logger.warn, line 114
+core/src/runtime/methods/workspace-checkpoint-persistence.ts:180	LOGGED_ONLY	the same pattern as line 109 (assigned by the pattern, not read)
+core/src/tool/executor/permission-flow.ts:65	SWALLOWED	line 71 "Failed to load project permission rules"; the text stays only in error.detail (UI), the model reads error.message
+core/src/tool/executor/permission-rules-persistence.ts:94	SWALLOWED	line 98 "Failed to persist project permission update"; same as above
+core/src/tool/handlers/read-session-context.ts:75	TO_THE_MODEL	the same try and catch as line 67 (messages of the session)
+core/src/tool/handlers/read-session-context.ts:67	TO_THE_MODEL	line 90 error: errorToMessage(error); session-context/read-session-context.ts:108 writes "Error: ..." into the tool result
+dynamic-workflow/src/engine/scheduler.ts:422	SHOWN	line 432 WorkflowError "Failed to create the subagent session: {cause, 300 chars}" on the node (journal, run view)
+tui/src/app-subagents.ts:97	SHOWN	line 110 setError(String(cause))

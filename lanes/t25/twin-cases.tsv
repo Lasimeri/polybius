@@ -1,0 +1,25 @@
+function	writing	empty	slashes ///	trailing a/b/	relative a/b	root /..	other
+join	zc-core deps.rs join	.	/	a/b/	a/b	/	-
+join	zc-adapters roots.rs join, join_all	.	/	a/b/	a/b	/	-
+join	zc-services paths.rs join	.	/	a/b/	a/b	/	-
+join	zc-provider-node join_path	.	/	a/b/	a/b	/	-
+join	zc-shared workspace_hook_config join_path	.	/	a/b	a/b	/	drops every trailing slash
+resolve	zc-core path_normalization posix_resolve, base /w	/w	/	/w/a/b	/w/a/b	/	a relative base is taken as under /, not under the cwd
+resolve	zc-core deps.rs resolve_path, base /w	/w	/	/w/a/b	/w/a/b	/	a relative base is under the cwd
+resolve	zc-adapters roots.rs resolve_path, base /w	/w	/	/w/a/b	/w/a/b	/	a relative base is under the cwd
+resolve	zc-shared workspace_hook_config resolve_path, base /w	/w	/	/w/a/b	/w/a/b	/	a relative base is under the cwd
+resolve	zc-adapters context resolve, one Path	cwd	/	cwd/a/b	cwd/a/b	/	one argument only
+dirname	zc-adapters roots.rs dirname	.	/	a	a	/	//a gives //; a//b gives a/
+dirname	zc-core path_normalization posix_dirname	.	/	a	a	/	//a gives /; a//b gives a
+dirname	zc-shared workspace_hook_config dirname	.	/	a	a	/	//a gives /; a//b gives a/
+dirname	zc-adapters migration_runner parent_dir	(empty)	///	a	a	/	DIFFERS on the first two
+dirname	zc-adapters context dirname (Path)	(empty)	///	a	a	/	a bare name gives an empty path, not .
+basename	zc-core deps.rs basename	(empty)	(empty)	b	b	..	-
+basename	zc-adapters roots.rs basename	(empty)	(empty)	b	b	..	-
+basename	zc-core path_normalization posix_basename	(empty)	(empty)	b	b	..	has the extension argument
+basename	zc-shared workspace_hook_config basename	(empty)	(empty)	b	b	..	-
+basename	zc-adapters migration_runner base_name	(empty)	(empty)	b	b	(empty)	DIFFERS on /..
+normalize	zc-core path_normalization posix_normalize	.	/	a/b/	a/b	/	-
+normalize	zc-core deps.rs normalize	.	/	a/b/	a/b	/	private
+normalize	zc-provider-node normalize_path	.	/	a/b/	a/b	/	-
+normalize	zc-shared workspace_hook_config normalize_path	.	/	a/b	a/b	/	drops every trailing slash

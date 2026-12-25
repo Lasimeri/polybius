@@ -1,0 +1,29 @@
+crate	port_crates_it_depends_on
+polybius	zc-term zc-net zc-rt zc-json zc-regex zc-schema zc-libs zc-aisdk zc-shared zc-contracts zc-core zc-adapters zc-bootstrap zc-cli zc-provider zc-provider-node zc-option-map zc-tui xksm
+xksm	-
+zc-adapters	zc-rt zc-json zc-schema zc-regex zc-shared zc-contracts zc-option-map zc-provider zc-dwf zc-cua zc-libs zc-net zc-aisdk
+zc-aisdk	zc-rt zc-json zc-schema zc-net
+zc-allow	-
+zc-bootstrap	zc-rt zc-json zc-schema zc-regex zc-shared zc-contracts zc-provider zc-provider-node zc-adapters zc-core zc-i18n zc-dwf zc-libs zc-net
+zc-cli	zc-rt zc-json zc-schema zc-regex zc-shared zc-contracts zc-shared-types zc-provider-node zc-adapters zc-core zc-i18n zc-bootstrap zc-services zc-tui zc-term zc-libs
+zc-contracts	zc-rt zc-json zc-schema zc-regex zc-shared
+zc-core	zc-rt zc-json zc-schema zc-regex zc-shared zc-contracts zc-shared-types zc-dwf zc-cua zc-libs zc-net
+zc-cua	zc-rt
+zc-dwf	zc-rt zc-json zc-schema zc-regex
+zc-i18n	zc-rt zc-json zc-schema zc-regex zc-contracts
+zc-json	-
+zc-libs	zc-rt zc-regex
+zc-net	zc-rt zc-json
+zc-node-repl-host	zc-rt zc-json zc-schema zc-regex zc-shared zc-contracts zc-cua zc-libs zc-core
+zc-option-map	zc-rt zc-json zc-schema zc-regex
+zc-provider	zc-rt zc-json zc-schema zc-regex zc-shared zc-option-map zc-net
+zc-provider-node	zc-rt zc-json zc-schema zc-regex zc-shared zc-provider zc-libs zc-net
+zc-regex	-
+zc-rt	-
+zc-schema	zc-json zc-regex
+zc-services	zc-rt zc-json zc-schema zc-regex zc-shared zc-provider zc-provider-node zc-libs zc-net
+zc-shared	zc-rt zc-json zc-schema zc-regex zc-option-map zc-libs zc-net
+zc-shared-types	-
+zc-term	zc-rt
+zc-testkit	zc-rt zc-json zc-net
+zc-tui	zc-rt zc-json zc-schema zc-regex zc-libs zc-shared zc-contracts zc-i18n zc-term

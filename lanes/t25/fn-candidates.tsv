@@ -1,0 +1,161 @@
+family	how	crate	file	line	fn_lines	vis	in_test	signature	doc
+os.release	name	polybius	crates/polybius/src/chat_agent.rs	619	5	private	-	fn release(&mut self) {	The first request goes out (or the turn ends without the guard): the held writes are
+os.homedir	doc	polybius	crates/polybius/src/chat_config.rs	518	17	private	-	fn data_base_dir(	`readExternalEnvVar(env, "ZCODE_DATA_BASE_DIR") ?? homedir()`, its deprecation as a notice;
+os.homedir	doc	polybius	crates/polybius/src/chat_config.rs	787	3	pub	-	pub fn load_without_home(inputs: &ScreenConfigInputs) -> ScreenConfig {	[`ScreenConfig::load`] for a process without any home directory (no `HOME`, no passwd
+os.homedir	name	polybius	crates/polybius/src/chat_config.rs	1040	3	pub	-	pub fn home_dir(&self) -> Option<&str> {	The home directory, `None` after [`ScreenConfig::load_without_home`].
+path.resolve	name	polybius	crates/polybius/src/chat_config.rs	1133	7	private	-	fn resolve(&self, path: &str) -> String {	`resolvePath(path)` with the screen's working directory as the process directory: `~/`
+os.homedir	name	polybius	crates/polybius/src/chat_home.rs	34	5	pub	-	pub fn home_dir() -> Option<PathBuf> {	The home directory of the user (`HOME`).
+os.homedir	doc	polybius	crates/polybius/src/chat_mcp.rs	1906	55	private	test	fn a_process_without_a_home_reads_no_user_file() {	R-CFG-22 (seventeenth brief part 2): a process without any home directory loads with
+os.homedir	doc	polybius	crates/polybius/src/chat_store.rs	235	11	pub	-	pub fn configured_session_db_path(	The session database path of the screen's loaded configuration (R-CFG-15):
+os.platform	both	zc-adapters	crates/zc-adapters/src/auth/credential_cipher.rs	133	7	pub	-	pub fn node_platform() -> &'static str {	The Node name of this build's OS (`process.platform`).
+path.resolve	doc	zc-adapters	crates/zc-adapters/src/auth/shared_credentials.rs	510	22	private	-	fn resolve_user_path(value: &str, home: &str) -> String {	`resolveUserPath`: `~` and `~/...` against `home`, else `path.resolve` (absolute against the
+path.relative	both	zc-adapters	crates/zc-adapters/src/commands/index.rs	405	12	private	-	fn relative(from: &Path, to: &Path) -> String {	node's `path.relative` of two resolved paths.
+path.dirname	both	zc-adapters	crates/zc-adapters/src/commands/roots.rs	212	4	private	-	fn dirname(path: &Path) -> PathBuf {	node's `path.dirname` of a resolved path.
+path.resolve	name	zc-adapters	crates/zc-adapters/src/config/file_config_adapter.rs	148	6	pub	-	pub fn resolve_path(path: &str, home: &str) -> String {	`resolvePath`: `~/` expands to `home`; anything else is resolved to an absolute path.
+os.platform	both	zc-adapters	crates/zc-adapters/src/context/index.rs	145	7	private	-	fn node_platform() -> &'static str {	`process.platform`.
+os.arch	both	zc-adapters	crates/zc-adapters/src/context/index.rs	154	8	private	-	fn node_arch() -> &'static str {	`os.arch()`.
+os.release	both	zc-adapters	crates/zc-adapters/src/context/index.rs	164	5	private	-	fn os_release() -> String {	`os.release()`.
+path.dirname	both	zc-adapters	crates/zc-adapters/src/context/index.rs	447	4	private	-	fn dirname(path: &Path) -> PathBuf {	node's `path.dirname` of an absolute, normalized path: the parent, the root for the root.
+path.resolve	both	zc-adapters	crates/zc-adapters/src/context/index.rs	454	24	pub	-	pub fn resolve(path: impl AsRef<Path>) -> PathBuf {	node's `path.resolve` of one path: absolute (against the current directory) and normalized
+os.homedir	name	zc-adapters	crates/zc-adapters/src/device/cli_device_mid.rs	76	3	private	-	fn home_dir() -> PathBuf {	
+path.resolve	doc	zc-adapters	crates/zc-adapters/src/device/cli_device_mid.rs	247	20	private	-	fn resolve_user_path(value: &str) -> PathBuf {	`~`, `~/...` and `path.resolve` of anything else.
+path.join	both	zc-adapters	crates/zc-adapters/src/exec/bash_shell_provider.rs	243	26	private	-	fn join_path(dir: &str, name: &str) -> String {	`path.join(dir, name)` for POSIX paths: an empty part is skipped, `.` and `..` are folded, a
+path.resolve	name	zc-adapters	crates/zc-adapters/src/exec/bash_shell_provider.rs	325	26	private	test	fn resolve(	
+os.platform	name	zc-adapters	crates/zc-adapters/src/exec/node_execution_adapter_base.rs	337	6	crate	-	pub(crate) fn platform(&self) -> String {	The Node platform name.
+path.resolve	name	zc-adapters	crates/zc-adapters/src/exec/node_execution_adapter_lifecycle.rs	91	4	private	-	fn resolve(&self, outcome: BashBackgroundLifecycleResult) {	
+fs.mkdtemp	doc	zc-adapters	crates/zc-adapters/src/exec/node_execution_adapter_run.rs	116	35	private	-	fn get_bash_temp_root(&self) -> io::Result<String> {	`mkdtemp(<bash temp dir>/zcode-bash-)`, made once per adapter.
+path.normalize	both	zc-adapters	crates/zc-adapters/src/fs/index.rs	512	18	private	-	fn posix_normalize(path: &str) -> String {	Node's `path.posix.normalize` for an absolute path.
+path.basename	name	zc-adapters	crates/zc-adapters/src/fs/index.rs	726	3	private	-	fn base_name(path: &str) -> &str {	
+path.dirname	name	zc-adapters	crates/zc-adapters/src/fs/index.rs	730	7	private	-	fn dir_name(path: &str) -> String {	
+path.extname	name	zc-adapters	crates/zc-adapters/src/fs/index.rs	1155	8	private	-	fn extension_of(path: &str) -> String {	
+path.join	name	zc-adapters	crates/zc-adapters/src/mcp/network.rs	178	4	private	-	fn path_join(left: &str, right: &str, win: bool) -> String {	
+path.normalize	doc	zc-adapters	crates/zc-adapters/src/mcp/network.rs	184	30	private	-	fn path_normalize(path: &str, win: bool) -> String {	`path.posix.normalize` (and the separator handling of `path.win32.normalize`).
+path.normalize	name	zc-adapters	crates/zc-adapters/src/mcp/oauth_credentials.rs	677	14	private	test	fn normalize(value: &mut Value) {	Integer-valued floats in their integer form (the probe prints JavaScript numbers).
+os.release	name	zc-adapters	crates/zc-adapters/src/mcp/oauth_lease.rs	44	3	pub	-	pub fn release(self) {	
+path.basename	doc	zc-adapters	crates/zc-adapters/src/mcp/oauth_lease.rs	53	6	pub	-	pub fn resolve_authorization_lease_path(credentials_file_path: &str, key_prefix: &str) -> String {	The lease file path.
+path.dirname	doc	zc-adapters	crates/zc-adapters/src/mcp/oauth_lease.rs	61	7	crate	-	pub(crate) fn sibling_path(file_path: &str, name: &str) -> String {	`join(dirname(file), name)`.
+path.basename	doc	zc-adapters	crates/zc-adapters/src/mcp/oauth_refresh.rs	467	6	pub	-	pub fn resolve_refresh_lock_path(credentials_file_path: &str, key_prefix: &str) -> String {	The refresh lock path.
+os.release	name	zc-adapters	crates/zc-adapters/src/mcp/pool.rs	564	14	private	-	fn release(&self, server_name: &str) {	
+os.arch	both	zc-adapters	crates/zc-adapters/src/mcp/telemetry.rs	174	15	private	-	fn node_arch() -> ZCodeMcpTelemetryArch {	`process.arch` of this process.
+os.platform	both	zc-adapters	crates/zc-adapters/src/mcp/telemetry.rs	191	8	private	-	fn node_platform() -> ZCodeMcpTelemetryPlatform {	`process.platform` of this process.
+path.resolve	name	zc-adapters	crates/zc-adapters/src/model/endpoint_routing_edition/index.rs	24	12	private	-	fn resolve(	
+os.release	name	zc-adapters	crates/zc-adapters/src/model/request_admission.rs	33	8	pub	-	pub fn release(&self) {	Returns the slot; idempotent (called both in the attempt's cleanup and before a backoff
+os.platform	both	zc-adapters	crates/zc-adapters/src/network/subprocess_env.rs	53	7	crate	-	pub(crate) fn node_platform() -> &'static str {	`process.platform` of this process.
+fs.mkdtemp	both	zc-adapters	crates/zc-adapters/src/pdf/index.rs	248	21	private	-	fn make_temp_dir(root: &Path, prefix: &str) -> std::io::Result<PathBuf> {	`mkdtemp(join(root, prefix))`.
+os.release	name	zc-adapters	crates/zc-adapters/src/plugins/atomic_directory.rs	496	5	private	-	fn release(&self) {	
+fs.rm	doc	zc-adapters	crates/zc-adapters/src/plugins/atomic_directory.rs	581	8	private	-	fn remove_file(path: &str) -> Result<(), PluginError> {	`rm(path, { force: true })`: a directory is refused.
+fs.cp	doc	zc-adapters	crates/zc-adapters/src/plugins/atomic_directory.rs	591	27	private	-	fn copy_path(source: &str, target: &str) -> Result<(), PluginError> {	`cp(source, target, { force: true, recursive: true })` into a place that does not exist yet.
+path.relative	both	zc-adapters	crates/zc-adapters/src/plugins/helpers.rs	148	15	pub	-	pub fn relative(from: &str, to: &str) -> String {	`path.relative(from, to)` for absolute POSIX paths. Outside this crate the request of a
+fs.rm	both	zc-adapters	crates/zc-adapters/src/plugins/helpers.rs	186	13	pub	-	pub fn remove_path(path: &str) -> Result<(), PluginError> {	`rm(path, { force: true, recursive: true })`: a missing path is no error, a link is removed
+fs.mkdtemp	both	zc-adapters	crates/zc-adapters/src/plugins/helpers.rs	201	13	pub	-	pub fn make_temporary_directory(prefix: &str) -> Result<String, PluginError> {	`mkdtemp(prefix)`: a new directory `<prefix>XXXXXX`, open to this user only.
+path.relative	name	zc-adapters	crates/zc-adapters/src/skills/index.rs	734	3	private	test	fn relative(root: &str, value: &impl serde::Serialize) -> String {	
+os.homedir	both	zc-adapters	crates/zc-adapters/src/skills/roots.rs	190	6	pub	-	pub fn home_dir() -> String {	`os.homedir()`: `HOME`, else `/`.
+path.resolve	both	zc-adapters	crates/zc-adapters/src/skills/roots.rs	205	10	pub	-	pub fn resolve_path(base: &str, path: &str) -> String {	`path.resolve(base, path)` for POSIX paths: the process's working directory stands in front
+path.join	both	zc-adapters	crates/zc-adapters/src/skills/roots.rs	237	3	pub	-	pub fn join(base: &str, name: &str) -> String {	`path.join(base, name)` for POSIX paths.
+path.join	doc	zc-adapters	crates/zc-adapters/src/skills/roots.rs	243	17	private	-	fn join_all(parts: &[&str]) -> String {	`path.join(...parts)` for POSIX paths: empty parts are skipped, a trailing separator stays,
+path.dirname	both	zc-adapters	crates/zc-adapters/src/skills/roots.rs	263	9	pub	-	pub fn dirname(path: &str) -> String {	`path.dirname(path)` for POSIX paths. Doubled separators stay as node leaves them: `//a`
+path.basename	both	zc-adapters	crates/zc-adapters/src/skills/roots.rs	274	7	pub	-	pub fn basename(path: &str) -> String {	`path.basename(path)`.
+path.dirname	doc	zc-adapters	crates/zc-adapters/src/skills/roots.rs	290	44	private	test	fn paths_resolve_as_node_resolves_them() {	Node's answers for `join`, `dirname`, `basename` and `resolve`
+path.basename	doc	zc-adapters	crates/zc-adapters/src/skills/roots.rs	290	44	private	test	fn paths_resolve_as_node_resolves_them() {	Node's answers for `join`, `dirname`, `basename` and `resolve`
+path.normalize	name	zc-adapters	crates/zc-adapters/src/storage/fs_fault_injection.rs	156	3	private	-	fn normalize_path(path: &str) -> String {	
+path.dirname	both	zc-adapters	crates/zc-adapters/src/storage/session_store/migration_runner.rs	472	7	private	-	fn parent_dir(path: &str) -> String {	`dirname` of Node (`"."` for a bare file name).
+path.basename	both	zc-adapters	crates/zc-adapters/src/storage/session_store/migration_runner.rs	481	6	private	-	fn base_name(path: &str) -> String {	`basename` of Node.
+path.dirname	name	zc-adapters	crates/zc-adapters/src/storage/session_store/sqlite_session_store.rs	322	6	private	-	fn parent_dir(path: &str) -> &Path {	
+path.resolve	both	zc-adapters	crates/zc-adapters/src/storage/workspace_hook_trust_store.rs	187	18	private	-	fn resolve_path(base: Option<&Path>, path: &Path) -> PathBuf {	`path.resolve(...segments)`: an absolute, normalized path.
+path.normalize	doc	zc-adapters	crates/zc-adapters/src/workflow/index.rs	460	13	private	-	fn normalize_relative_path(value: &str) -> Result<String, PortError> {	`normalizeRelativePath`: node's `normalize`; an absolute path or one that leaves the run
+path.join	both	zc-adapters	crates/zc-adapters/src/workflow/index.rs	546	3	private	-	fn join(base: &Path, relative: &str) -> String {	node's `path.join(base, relative)` for a normalized relative path.
+path.normalize	both	zc-adapters	crates/zc-adapters/src/workflow/index.rs	552	32	private	-	fn normalize(path: &str) -> String {	node's posix `path.normalize`: `.` dropped, `..` folded (kept at the start of a relative
+path.extname	both	zc-adapters	crates/zc-adapters/src/workflow/index.rs	586	7	private	-	fn extname(name: &str) -> &str {	node's `path.extname`.
+fs.rm	doc	zc-bootstrap	crates/zc-bootstrap/src/app/node_repl_browser_broker.rs	190	11	private	-	fn remove_socket(path: &str) -> Result<(), NodeReplBrowserBrokerError> {	`rm(path, { force: true })`.
+path.basename	doc	zc-bootstrap	crates/zc-bootstrap/src/app/workspace_hook_review_request.rs	133	7	private	-	fn display_path(base_dir: &str, canonical_path: &str) -> String {	`relative(baseDir, canonicalPath) || basename(canonicalPath)`.
+path.resolve	both	zc-bootstrap	crates/zc-bootstrap/src/workspace_hook_trust_cli.rs	422	15	crate	-	pub(crate) fn resolve(path: &str) -> String {	`path.resolve(path)`.
+path.resolve	both	zc-cli	crates/zc-cli/src/cwd.rs	16	18	pub	-	pub fn resolve_path(base: &str, path: &str) -> String {	`path.resolve(base, path)` for absolute or relative `path` (`.` and `..` collapsed).
+path.resolve	name	zc-contracts	crates/zc-contracts/src/interfaces/provider_endpoint_routing_port.rs	35	22	private	-	fn resolve(	
+os.release	name	zc-contracts	crates/zc-contracts/src/model/index.rs	104	1	private	-	fn release(&self);	Releases the ticket.
+path.resolve	name	zc-contracts	crates/zc-contracts/src/model/invocation_context.rs	166	30	private	-	fn resolve(	The authentication of one attempt, or `None`.
+os.arch	both	zc-core	crates/zc-core/src/environment.rs	18	11	private	-	fn node_arch(arch: &str) -> &str {	Node's `process.arch` name of a Rust `std::env::consts::ARCH`.
+os.platform	both	zc-core	crates/zc-core/src/environment.rs	31	8	private	-	fn node_platform(os: &str) -> &str {	Node's `process.platform` name of a Rust `std::env::consts::OS`.
+fs.mkdtemp	name	zc-core	crates/zc-core/src/hooks/configured_runner_input.rs	179	18	private	-	fn make_temp_dir(temp_root: &Path) -> io::Result<PathBuf> {	
+path.resolve	name	zc-core	crates/zc-core/src/hooks/workspace_hook_review_flow.rs	324	40	pub	-	pub fn resolve(	`resolve(target, decisionValue)`: settles the current generation with the decision when
+path.basename	both	zc-core	crates/zc-core/src/runtime/deps.rs	40	10	pub	-	pub fn basename(path: &str) -> String {	`basename(path)` of `node:path` (POSIX, no extension argument): the last segment, trailing
+path.normalize	name	zc-core	crates/zc-core/src/runtime/deps.rs	72	26	private	-	fn normalize(path: &str) -> String {	`normalize(path)` of `node:path` (POSIX).
+path.join	both	zc-core	crates/zc-core/src/runtime/deps.rs	101	12	pub	-	pub fn join(paths: &[&str]) -> String {	`join(...paths)` of `node:path` (POSIX): the non-empty segments joined with `/`, then
+path.resolve	both	zc-core	crates/zc-core/src/runtime/deps.rs	117	30	pub	-	pub fn resolve_path(paths: &[&str]) -> String {	`resolve(...paths)` of `node:path` (POSIX): from the right until a path is absolute, the
+path.basename	doc	zc-core	crates/zc-core/src/runtime/helpers/attachments.rs	85	63	pub	-	pub fn summarize_turn_attachments_for_event(	An attachment to the light display facts of the TurnStarted event (`TurnAttachmentMeta`).
+path.join	both	zc-core	crates/zc-core/src/runtime/helpers/plan_file_continuity.rs	226	28	private	-	fn join_path(parts: &[&str]) -> String {	`path.join(...parts)` for POSIX paths: empty parts are skipped, `.` and `..` are folded, a
+os.release	name	zc-core	crates/zc-core/src/runtime/methods/residency.rs	25	4	private	-	fn release(runtime: &AgentRuntime) {	
+os.release	name	zc-core	crates/zc-core/src/runtime/methods/streaming_tool_coordinator.rs	1360	5	private	test	fn release(&self, name: &str) {	
+os.release	name	zc-core	crates/zc-core/src/runtime/methods/title_generation_sidecar.rs	42	5	pub	-	pub fn release(&self) {	`release()`.
+os.release	name	zc-core	crates/zc-core/src/runtime/off_peak/model_binding.rs	22	1	private	-	fn release(&self);	`release()`.
+path.resolve	name	zc-core	crates/zc-core/src/runtime/types.rs	2374	14	pub	-	pub fn resolve(&self, value: T) -> bool {	Settles the promise; true when this call settled it, false when it was already settled
+path.relative	doc	zc-core	crates/zc-core/src/subagent/computer_use_policy.rs	196	8	private	-	fn is_path_within(root_path: &str, candidate_path: &str) -> bool {	`isPathWithin`: `path.relative(root, candidate)` (POSIX, both resolved against the working
+path.relative	both	zc-core	crates/zc-core/src/subagent/computer_use_policy.rs	206	15	private	-	fn posix_relative(from: &str, to: &str) -> String {	`path.relative` of two resolved POSIX paths.
+path.resolve	both	zc-core	crates/zc-core/src/subagent/profile.rs	407	20	private	-	fn resolve_path(path: &Path) -> PathBuf {	`path.resolve`: absolute against the process's directory, `.` and `..` folded, without
+path.join	both	zc-core	crates/zc-core/src/subagent/runner.rs	1645	27	private	-	fn join_path(base: &str, parts: &[&str]) -> String {	`path.join(base, ...parts)` for POSIX paths: empty parts are skipped, `.` and `..` are
+path.dirname	name	zc-core	crates/zc-core/src/subagent/runner.rs	1673	6	private	-	fn dirname(path: &str) -> String {	
+path.dirname	both	zc-core	crates/zc-core/src/tool/handlers/bash_git_runtime_safety.rs	151	7	private	-	fn dirname(path: &Path) -> PathBuf {	`path.dirname` (the parent, or the path itself at a root).
+path.basename	doc	zc-core	crates/zc-core/src/tool/handlers/fill_workflow_hole.rs	128	11	private	-	fn basename_without(path: &str, extension: &str) -> String {	`path.basename(p, ext)`.
+path.basename	both	zc-core	crates/zc-core/src/tool/handlers/read_pdf.rs	435	6	private	-	fn basename(path: &str) -> &str {	`basename(path)` (POSIX).
+os.homedir	both	zc-core	crates/zc-core/src/tool/handlers/saved_workflows/store.rs	46	6	private	-	fn home_dir() -> String {	`os.homedir()`.
+path.join	both	zc-core	crates/zc-core/src/tool/handlers/saved_workflows/store.rs	55	26	private	-	fn join(dir: &str, name: &str) -> String {	`path.join(dir, name)` for POSIX paths: an empty part is skipped, `.` and `..` are folded, a
+path.isAbsolute	both	zc-core	crates/zc-core/src/tool/path_normalization.rs	27	3	pub	-	pub fn posix_is_absolute(path: &str) -> bool {	True for a POSIX absolute path (`path.posix.isAbsolute`).
+path.normalize	both	zc-core	crates/zc-core/src/tool/path_normalization.rs	33	22	pub	-	pub fn posix_normalize(path: &str) -> String {	`path.posix.normalize`: `.` and `..` segments resolved, repeated separators collapsed, a
+path.resolve	both	zc-core	crates/zc-core/src/tool/path_normalization.rs	58	9	pub	-	pub fn posix_resolve(base: &str, path: &str) -> String {	`path.posix.resolve(base, path)`: `path` itself when absolute, else joined onto `base`;
+path.dirname	both	zc-core	crates/zc-core/src/tool/path_normalization.rs	88	21	pub	-	pub fn posix_dirname(path: &str) -> String {	`path.posix.dirname`.
+path.basename	both	zc-core	crates/zc-core/src/tool/path_normalization.rs	111	13	pub	-	pub fn posix_basename(path: &str, ext: Option<&str>) -> String {	`path.posix.basename(path, ext)`.
+path.extname	both	zc-core	crates/zc-core/src/tool/path_normalization.rs	126	7	pub	-	pub fn posix_extname(path: &str) -> String {	`path.posix.extname`: from the last `.` of the base name, except a leading dot.
+path.relative	both	zc-core	crates/zc-core/src/tool/path_normalization.rs	135	17	pub	-	pub fn posix_relative(from: &str, to: &str) -> String {	`path.posix.relative(from, to)` for absolute paths.
+path.resolve	name	zc-core	crates/zc-core/src/tool/path_policy.rs	120	8	private	test	fn resolve(input: &str) -> Result<String, ToolError> {	
+path.resolve	name	zc-json	crates/zc-json/src/utf16.rs	28	9	private	-	fn resolve(len: usize, index: i64) -> usize {	Resolves a JavaScript `slice` index (negative counts from the end, clamped to `0..=len`).
+os.homedir	both	zc-libs	crates/zc-libs/src/fsx.rs	234	6	pub	-	pub fn home_dir() -> Option<PathBuf> {	The user's home directory like `os.homedir()`: `$HOME` when set and non-empty, otherwise the
+os.release	name	zc-libs	crates/zc-libs/src/fsx.rs	717	3	pub	-	pub fn release(mut self) {	Releases the lock now.
+path.dirname	name	zc-libs	crates/zc-libs/src/fsx.rs	905	6	private	-	fn parent_dir(path: &Path) -> PathBuf {	
+path.basename	both	zc-libs	crates/zc-libs/src/glob.rs	424	4	private	-	fn node_basename(path: &str) -> &str {	Node's `path.basename` for `/` separated paths: trailing slashes do not count.
+path.resolve	name	zc-net	crates/zc-net/src/dns.rs	25	8	pub	-	pub fn resolve(	Resolves `host` to socket addresses with port `port`.
+path.resolve	name	zc-net	crates/zc-net/src/proxy.rs	650	51	pub	-	pub fn resolve<I, K, V>(	The general form: settings win over the environment; `captured_user_proxy_fallback`
+path.join	name	zc-net	crates/zc-net/src/url.rs	866	3	pub	-	pub fn join(&self, relative: &str) -> Result<Url, UrlError> {	Resolves `relative` against this URL (`new URL(relative, this)`).
+fs.rm	doc	zc-node-repl-host	crates/zc-node-repl-host/src/cua_broker.rs	156	12	private	-	fn remove_socket(path: &str) -> Result<(), NodeReplCuaBrokerError> {	`rm(path, { force: true })`.
+path.resolve	name	zc-provider	crates/zc-provider/src/config/model_config.rs	765	76	pub	-	pub fn resolve(	The configuration that the matching rules produce, overlaid in order.
+path.resolve	name	zc-provider	crates/zc-provider/src/resolver.rs	392	231	pub	-	pub fn resolve(	Overlays the layers.
+os.platform	both	zc-provider-node	crates/zc-provider-node/src/zcode_builtin_cache_paths.rs	22	7	private	-	fn node_platform(os: &str) -> &str {	The Node name of an operating system (`process.platform`), from a Rust `std::env::consts::OS`.
+os.arch	both	zc-provider-node	crates/zc-provider-node/src/zcode_builtin_cache_paths.rs	31	11	private	-	fn node_arch(arch: &str) -> &str {	The Node name of a CPU architecture (`process.arch`), from a Rust `std::env::consts::ARCH`.
+path.join	both	zc-provider-node	crates/zc-provider-node/src/zcode_builtin_cache_paths.rs	142	11	crate	-	pub(crate) fn join_path(parts: &[&str]) -> String {	`path.join(...parts)` of Node on a POSIX system: the non-empty parts joined with `/`, then
+path.normalize	both	zc-provider-node	crates/zc-provider-node/src/zcode_builtin_cache_paths.rs	155	34	crate	-	pub(crate) fn normalize_path(path: &str) -> String {	`path.posix.normalize`.
+path.resolve	both	zc-provider-node	crates/zc-provider-node/src/zcode_builtin_provider_config_source.rs	93	9	private	-	fn resolve_path(path: &str) -> String {	`path.resolve(path)`: an absolute, normalized path.
+os.release	name	zc-provider-node	crates/zc-provider-node/src/zcode_builtin_release.rs	151	13	private	test	fn release(revision: i64, providers: Value) -> Value {	
+path.resolve	name	zc-rt	crates/zc-rt/src/latch.rs	250	4	pub	-	pub fn resolve(&self, value: T) {	Resolves the promise with `value`, like calling the `resolve` function of a JavaScript
+path.join	name	zc-rt	crates/zc-rt/src/registry.rs	326	5	pub	-	pub fn join(self) -> thread::Result<T> {	Waits for the thread to end and returns what its closure returned, or the panic payload
+path.join	doc	zc-schema	crates/zc-schema/src/issue.rs	195	11	pub	-	pub fn path_string(&self) -> String {	The path rendered like `issue.path.join(".")`, or `<root>` when empty.
+path.relative	name	zc-schema	crates/zc-schema/src/json_schema.rs	1156	10	private	-	fn relative_path(path_a: &[String], path_b: &[String]) -> String {	`getRelativePath(pathA, pathB)`.
+path.join	doc	zc-schema	crates/zc-schema/src/zod3.rs	200	7	pub	-	pub fn path_string(&self) -> String {	The path joined with dots (`issue.path.join(".")`), or `<root>` when empty.
+path.resolve	name	zc-services	crates/zc-services/src/data_root/migration.rs	58	13	private	-	fn resolve(path: &str) -> String {	
+fs.cp	name	zc-services	crates/zc-services/src/data_root/migration.rs	152	30	private	-	fn copy_tree(	
+path.join	both	zc-services	crates/zc-services/src/data_root/ownership.rs	27	26	super	-	pub(super) fn join(directory: &str, name: &str) -> String {	`path.join(directory, name)` for POSIX paths: an empty part is skipped, `.` and `..` are folded,
+path.join	both	zc-services	crates/zc-services/src/paths.rs	102	27	private	-	fn join(directory: &str, parts: &[&str]) -> String {	`path.join(directory, ...parts)` for POSIX paths: empty parts are skipped, `.` and `..` are
+path.isAbsolute	name	zc-shared	crates/zc-shared/src/conversation_preview_artifacts.rs	409	3	private	-	fn is_absolute_path(path: &str) -> bool {	
+path.resolve	name	zc-shared	crates/zc-shared/src/force_update.rs	216	9	private	test	fn resolve(current: &str, minimal: Option<&str>) -> Option<ForceUpdateRequirement> {	
+os.release	name	zc-shared	crates/zc-shared/src/node/atomic_file_lock.rs	28	3	pub	-	pub fn release(self) {	Releases the lock: only this writer's owner file is removed, never a later writer's.
+path.normalize	name	zc-shared	crates/zc-shared/src/node/gen_ui_paths.rs	16	13	private	-	fn normalize(path: &Path) -> PathBuf {	
+path.join	both	zc-shared	crates/zc-shared/src/node/official_plugin_cache.rs	26	26	private	-	fn join(directory: &str, name: &str) -> String {	`path.join(directory, name)` for POSIX paths: an empty part is skipped, `.` and `..` are folded,
+path.resolve	name	zc-shared	crates/zc-shared/src/project_access_token.rs	405	52	pub	-	pub fn resolve(	The token of the scope: the cached one before its refresh time, otherwise a new one from
+path.resolve	name	zc-shared	crates/zc-shared/src/project_access_token_client.rs	464	42	pub	-	pub fn resolve(	The project access token of the account, issuing one when needed.
+fs.cp	name	zc-shared	crates/zc-shared/src/project_names.rs	253	15	private	-	fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {	
+path.join	both	zc-shared	crates/zc-shared/src/sqlite_migrations/backup.rs	61	26	private	-	fn join(directory: &str, name: &str) -> String {	`path.join(directory, name)` for POSIX paths: an empty part is skipped, `.` and `..` are folded,
+path.join	both	zc-shared	crates/zc-shared/src/sqlite_migrations/backup_volumes.rs	84	3	private	-	fn join(root: &str, name: &str) -> String {	`path.join(root, name)` for an absolute root.
+path.join	both	zc-shared	crates/zc-shared/src/sqlite_migrations/restore.rs	37	26	private	-	fn join(directory: &str, name: &str) -> String {	`path.join(directory, name)` for POSIX paths: an empty part is skipped, `.` and `..` are folded,
+path.normalize	both	zc-shared	crates/zc-shared/src/workspace_hook_config.rs	751	23	private	-	fn normalize_path(path: &str) -> String {	`path.normalize` for POSIX paths, without the trailing slash.
+path.join	both	zc-shared	crates/zc-shared/src/workspace_hook_config.rs	776	12	private	-	fn join_path(segments: &[&str]) -> String {	`path.join` for POSIX paths.
+path.resolve	both	zc-shared	crates/zc-shared/src/workspace_hook_config.rs	791	18	crate	-	pub(crate) fn resolve_path(segments: &[&str]) -> String {	`path.resolve` for POSIX paths: the segments from the last absolute one on, against the
+path.dirname	both	zc-shared	crates/zc-shared/src/workspace_hook_config.rs	811	9	private	-	fn dirname(path: &str) -> String {	`path.dirname` of a normalized POSIX path.
+path.basename	both	zc-shared	crates/zc-shared/src/workspace_hook_config.rs	822	7	crate	-	pub(crate) fn basename(path: &str) -> String {	`path.basename` of a POSIX path.
+path.relative	both	zc-shared	crates/zc-shared/src/workspace_hook_digest.rs	488	15	private	-	fn relative_path(from: &str, to: &str) -> String {	`path.relative` of two resolved POSIX paths.
+path.dirname	name	zc-shared	crates/zc-shared/src/workspace_hook_mutation.rs	113	9	private	-	fn dirname(path: &str) -> String {	
+path.normalize	name	zc-shared	crates/zc-shared/src/zcode_endpoint.rs	350	7	private	-	fn normalize_path(path: &str) -> String {	
+path.resolve	name	zc-shared	crates/zc-shared/src/zcode_endpoint.rs	648	12	private	test	fn resolve(	
+os.release	name	zc-shared	crates/zc-shared/src/zcode_protocol_v4/wire_assembler.rs	756	13	private	-	fn release(&mut self, key: &str, assembly: &FragmentAssembly) {	
+path.normalize	name	zc-testkit	crates/zc-testkit/src/golden.rs	193	3	pub	-	pub fn normalize(text: &str) -> String {	The comparison form of a text: CRLF as LF, and no newlines at the end.
+path.basename	both	zc-tui	crates/zc-tui/src/app_shiki_highlighter.rs	146	4	private	-	fn basename(path: &str) -> &str {	`path.basename`.
+path.extname	doc	zc-tui	crates/zc-tui/src/app_shiki_highlighter.rs	152	6	private	-	fn extension(basename: &str) -> &str {	`path.extname` of a name without a slash, without its dot.
+path.normalize	both	zc-tui	crates/zc-tui/src/app_tool_path_display.rs	63	16	private	-	fn normalize(path: &str) -> String {	`path.posix.normalize`.
+path.resolve	both	zc-tui	crates/zc-tui/src/app_tool_path_display.rs	81	8	private	-	fn resolve(base: &str, path: &str) -> String {	`path.posix.resolve(base, path)` with an absolute `base`.
+path.relative	both	zc-tui	crates/zc-tui/src/app_tool_path_display.rs	91	12	private	-	fn relative(from: &str, to: &str) -> String {	`path.posix.relative` for two resolved absolute paths.

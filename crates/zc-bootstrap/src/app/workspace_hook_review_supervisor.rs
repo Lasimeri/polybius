@@ -35,6 +35,9 @@ pub struct SuperviseWorkspaceHookReviewFlowInput<'a> {
     pub session_id: &'a str,
     /// `telemetry`.
     pub telemetry: &'a WorkspaceHookReviewTelemetry,
+    /// The port's own: returns once the host has been told of the review whose timeout is to be
+    /// told, or fails when that wait is cancelled. In the original one thread does both.
+    pub announced: &'a (dyn Fn() -> Result<(), RuntimeError> + Sync),
 }
 
 /// `superviseWorkspaceHookReviewFlow(input)`: watches one review until it is over. It follows the
@@ -65,6 +68,7 @@ pub fn supervise_workspace_hook_review_flow(
                 }
             }
             Some(reason @ WorkspaceHookReasonCode::InteractionTimeout) => {
+                (input.announced)()?;
                 input.telemetry.timeout(flow.request());
                 let settled = WorkspaceHookReviewSettledPayload {
                     interaction_id: flow.request().interaction_id.clone(),
@@ -181,7 +185,7 @@ mod tests {
         match step["do"].as_str().expect("a step") {
             "supersede" => {
                 let next = registry.supersede(&target("from"), &requests[index("to")]);
-                next.expect("the next flow");
+                assert!(next.expect("an answer").is_some(), "one was pending");
             }
             "resolve" => {
                 let decision = json!({ "action": "trust_selected", "reviewItemIds": ["item-0"] });
@@ -223,6 +227,7 @@ mod tests {
             registry: &registry,
             session_id: row["sessionId"].as_str().expect("a session"),
             telemetry: &telemetry,
+            announced: &|| Ok(()),
         };
         let cancel = CancelToken::new();
         let end = std::thread::scope(|scope| {

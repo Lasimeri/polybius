@@ -1,0 +1,10 @@
+why	path	kind	lines	importers
+over10	packages/rpc/src/channels.shared.ts	CHANNEL	67	13
+over10	packages/rpc/src/foundation.ts	FEATURE	260	56
+over10	packages/services/src/credential/credential.ts	TYPES-ONLY	19	14
+sixth	packages/rpc/src/buffer.ts	FEATURE	88	6
+sixth	packages/services/src/bigmodel/codingPlanEntitlement.ts	FEATURE	139	1
+sixth	packages/services/src/coding-plan-subscription/bigmodelCodingPlanSubscriptionProvider.ts	FEATURE	1570	1
+sixth	packages/services/src/credential/credentialService.ts	FEATURE	168	2
+sixth	packages/services/src/oauth/repo/oauthCredentialRepo.ts	FEATURE	471	1
+sixth	packages/shared/src/workspaceFileEntriesCodec.ts	FEATURE	82	6

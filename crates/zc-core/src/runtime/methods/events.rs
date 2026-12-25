@@ -4,18 +4,11 @@
 //! ledger, the goal verification timeline), the event sinks, and the session's first
 //! persistence.
 //!
-//! Compiles: `create_event`, `notify_event_sinks`, `is_session_persisted`. Gated in place, each
-//! with its `WAITS ON:` line: `append_event` and its aggregate log (WAITS ON
-//! `record_tool_usage_from_event`, methods/usage_observability.rs, lane t5 part 5, skeleton;
-//! and `persist_durable_session_event`); `persist_durable_session_event` and its helpers (WAITS
-//! ON `persist_workspace_checkpoint_entry`, `persist_workspace_file_rewind_entry`,
-//! methods/workspace_checkpoint_persistence.rs, lane t2, not ported there, request R-T5-11; and
-//! `persist_assistant_timeline_part_for_session`, methods/timeline_persistence.rs);
-//! `ensure_session_persisted` / `persist_session` (WAITS ON `persist_runtime_model_selection`,
-//! methods/turn_model.rs; `get_session_model_selection`, methods/config.rs, lane t4, written
-//! over its own host trait; `append_event` above); the two process-wide maps and
-//! `session_event_state_delete` (their writers are the gated functions; the caller is
-//! `AgentRuntime`'s gated `Drop`).
+//! Nothing in this file is gated any more: `append_event` records the tool usage of an event,
+//! `persist_durable_session_event` calls the writers of the checkpoint and rewind entries and of
+//! the assistant timeline, `ensure_session_persisted` and `persist_session` read and save the
+//! session's model selection, and `AgentRuntime` calls [`session_event_state_delete`]. Not
+//! checked: whether every function of the original's file is here.
 //!
 //! Mapping (lanes/t5/STATUS.md section 2): `this` is `runtime: &AgentRuntime`; a synchronous
 //! stretch is one lock, released before every port call, every sink and every call of another
@@ -169,6 +162,21 @@ pub fn session_event_state_delete(runtime: &AgentRuntime) {
         .lock()
         .unwrap_or_else(|p| p.into_inner())
         .remove(&key);
+}
+
+/// Whether the maps hold an entry under this address (for the test of the runtime's `Drop`).
+#[cfg(test)]
+pub(crate) fn session_event_state_holds(address: usize) -> [bool; 2] {
+    [
+        session_event_append_aggregates()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains_key(&address),
+        pending_session_persistence()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains_key(&address),
+    ]
 }
 
 fn now_ms() -> i64 {

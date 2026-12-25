@@ -1,0 +1,213 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"constant","chunk":4000000,"cap":1000}
+{"kind":"pack","entries":[],"answer":""}
+{"kind":"pack","entries":[{"name":"a","path":"/r/a","relativePath":"a","type":"file"}],"answer":"file\ta"}
+{"kind":"pack","entries":[{"name":"b.ts","path":"/r/a/b.ts","relativePath":"a/b.ts","type":"file"},{"name":"a","path":"/r/a","relativePath":"a","type":"directory"}],"answer":"file\ta/b.ts\ndirectory\ta"}
+{"kind":"pack","entries":[{"name":"t\tb","path":"/r/t\tb","relativePath":"t\tb","type":"file"},{"name":"n\nb","path":"/r/n\nb","relativePath":"n\nb","type":"directory"},{"name":"b\\b","path":"/r/b\\b","relativePath":"b\\b","type":"file"},{"name":"\\t","path":"/r/\\t","relativePath":"\\t","type":"directory"},{"name":"\\\\n","path":"/r/\\\\n","relativePath":"\\\\n","type":"file"},{"name":"r\rb","path":"/r/r\rb","relativePath":"r\rb","type":"directory"}],"answer":"file\tt\\tb\ndirectory\tn\\nb\nfile\tb\\\\b\ndirectory\t\\\\t\nfile\t\\\\\\\\n\ndirectory\tr\rb"}
+{"kind":"pack","entries":[{"name":"","path":"/r/","relativePath":"","type":"file"},{"name":"\ud801\udc00","path":"/r/\u00e4/\ud801\udc00","relativePath":"\u00e4/\ud801\udc00","type":"directory"}],"answer":"file\t\ndirectory\t\u00e4/\ud801\udc00"}
+{"kind":"unpack","packed":"","root":"/r","answer":[]}
+{"kind":"unpack","packed":"file\ta/b.ts\ndirectory\ta\nfile\tc","root":"/r","answer":[{"name":"b.ts","path":"/r/a/b.ts","relativePath":"a/b.ts","type":"file"},{"name":"a","path":"/r/a","relativePath":"a","type":"directory"},{"name":"c","path":"/r/c","relativePath":"c","type":"file"}]}
+{"kind":"unpack","packed":"file\ta/b.ts\ndirectory\ta\nfile\tc","root":"/r/","answer":[{"name":"b.ts","path":"/r/a/b.ts","relativePath":"a/b.ts","type":"file"},{"name":"a","path":"/r/a","relativePath":"a","type":"directory"},{"name":"c","path":"/r/c","relativePath":"c","type":"file"}]}
+{"kind":"unpack","packed":"file\ta/b.ts\ndirectory\ta\nfile\tc","root":"","answer":[{"name":"b.ts","path":"/a/b.ts","relativePath":"a/b.ts","type":"file"},{"name":"a","path":"/a","relativePath":"a","type":"directory"},{"name":"c","path":"/c","relativePath":"c","type":"file"}]}
+{"kind":"unpack","packed":"file\ta/b.ts\ndirectory\ta\nfile\tc","root":"C:\\w","answer":[{"name":"b.ts","path":"C:\\w\\a\\b.ts","relativePath":"a/b.ts","type":"file"},{"name":"a","path":"C:\\w\\a","relativePath":"a","type":"directory"},{"name":"c","path":"C:\\w\\c","relativePath":"c","type":"file"}]}
+{"kind":"unpack","packed":"file\ta/b.ts\ndirectory\ta\nfile\tc","root":"C:\\w\\","answer":[{"name":"b.ts","path":"C:\\w\\a\\b.ts","relativePath":"a/b.ts","type":"file"},{"name":"a","path":"C:\\w\\a","relativePath":"a","type":"directory"},{"name":"c","path":"C:\\w\\c","relativePath":"c","type":"file"}]}
+{"kind":"unpack","packed":"file\ta/b.ts\ndirectory\ta\nfile\tc","root":"C:\\w/","answer":[{"name":"b.ts","path":"C:\\w/a\\b.ts","relativePath":"a/b.ts","type":"file"},{"name":"a","path":"C:\\w/a","relativePath":"a","type":"directory"},{"name":"c","path":"C:\\w/c","relativePath":"c","type":"file"}]}
+{"kind":"unpack","packed":"file\ta/b.ts\ndirectory\ta\nfile\tc","root":"C:/w","answer":[{"name":"b.ts","path":"C:/w/a/b.ts","relativePath":"a/b.ts","type":"file"},{"name":"a","path":"C:/w/a","relativePath":"a","type":"directory"},{"name":"c","path":"C:/w/c","relativePath":"c","type":"file"}]}
+{"kind":"unpack","packed":"\n\nfile\ta\n","root":"/r","answer":[{"name":"a","path":"/r/a","relativePath":"a","type":"file"}]}
+{"kind":"unpack","packed":"no tab\nfile\ta","root":"/r","answer":[{"name":"a","path":"/r/a","relativePath":"a","type":"file"}]}
+{"kind":"unpack","packed":"link\ta\n\tb\nDirectory\tc\nfile\t","root":"/r","answer":[{"name":"a","path":"/r/a","relativePath":"a","type":"file"},{"name":"b","path":"/r/b","relativePath":"b","type":"file"},{"name":"c","path":"/r/c","relativePath":"c","type":"file"},{"name":"","path":"/r/","relativePath":"","type":"file"}]}
+{"kind":"unpack","packed":"file\ta\tb","root":"/r","answer":[{"name":"a\tb","path":"/r/a\tb","relativePath":"a\tb","type":"file"}]}
+{"kind":"unpack","packed":"file\ta/\nfile\t/b\nfile\ta//b","root":"/r","answer":[{"name":"","path":"/r/a/","relativePath":"a/","type":"file"},{"name":"b","path":"/r//b","relativePath":"/b","type":"file"},{"name":"b","path":"/r/a//b","relativePath":"a//b","type":"file"}]}
+{"kind":"unpack","packed":"file\tt\\tb\nfile\tn\\nb\nfile\tb\\\\b\nfile\t\\\\t\nfile\t\\\\\\n","root":"/r","answer":[{"name":"t\tb","path":"/r/t\tb","relativePath":"t\tb","type":"file"},{"name":"n\nb","path":"/r/n\nb","relativePath":"n\nb","type":"file"},{"name":"b\\b","path":"/r/b\\b","relativePath":"b\\b","type":"file"},{"name":"\\t","path":"/r/\\t","relativePath":"\\t","type":"file"},{"name":"\\\n","path":"/r/\\\n","relativePath":"\\\n","type":"file"}]}
+{"kind":"unpack","packed":"file\tx\\qy\nfile\tend\\\nfile\t\\\\\\","root":"/r","answer":[{"name":"xqy","path":"/r/xqy","relativePath":"xqy","type":"file"},{"name":"end\\","path":"/r/end\\","relativePath":"end\\","type":"file"},{"name":"\\\\","path":"/r/\\\\","relativePath":"\\\\","type":"file"}]}
+{"kind":"unpack","packed":"file\ta\\\rb\nfile\ta\\\u2028b\nfile\ta\\\u2029b\nfile\ta\\\u0085b","root":"/r","answer":[{"name":"a\\\rb","path":"/r/a\\\rb","relativePath":"a\\\rb","type":"file"},{"name":"a\\\u2028b","path":"/r/a\\\u2028b","relativePath":"a\\\u2028b","type":"file"},{"name":"a\\\u2029b","path":"/r/a\\\u2029b","relativePath":"a\\\u2029b","type":"file"},{"name":"a\u0085b","path":"/r/a\u0085b","relativePath":"a\u0085b","type":"file"}]}
+{"kind":"unpack","packed":"file\ta\\\ud801\udc00b\nfile\t\u00e4/\ud801\udc00","root":"/r","answer":[{"name":"a\ud801\udc00b","path":"/r/a\ud801\udc00b","relativePath":"a\ud801\udc00b","type":"file"},{"name":"\ud801\udc00","path":"/r/\u00e4/\ud801\udc00","relativePath":"\u00e4/\ud801\udc00","type":"file"}]}
+{"kind":"unpack","packed":"file\ta\\nb/c\\td","root":"C:\\w","answer":[{"name":"c\td","path":"C:\\w\\a\nb\\c\td","relativePath":"a\nb/c\td","type":"file"}]}
+{"kind":"unpack","packed":"file\ta\r\nfile\tb","root":"/r","answer":[{"name":"a\r","path":"/r/a\r","relativePath":"a\r","type":"file"},{"name":"b","path":"/r/b","relativePath":"b","type":"file"}]}
+{"kind":"has-query","query":"","answer":false}
+{"kind":"has-query","query":" ","answer":false}
+{"kind":"has-query","query":"\t\n","answer":false}
+{"kind":"has-query","query":"\ufeff\u00a0","answer":false}
+{"kind":"has-query","query":"\u0085","answer":true}
+{"kind":"has-query","query":"a","answer":true}
+{"kind":"has-query","query":" a ","answer":true}
+{"kind":"score","text":"","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null]}
+{"kind":"score","text":"  ","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null]}
+{"kind":"score","text":"abc","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,0,0,2,102,202,null,null,null,null,null,null,null,null,null,null,null,null,null,null]}
+{"kind":"score","text":" ABC ","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,0,0,2,102,202,null,null,null,null,null,null,null,null,null,null,null,null,null,null]}
+{"kind":"score","text":"xabc","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,101,101,101,103,204,null,null,null,null,null,null,null,null,null,null,null,null,null,null]}
+{"kind":"score","text":"a-b-c","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,204,204,4,104,206,null,null,null,null,null,null,null,null,null,null,null,null,null,null]}
+{"kind":"score","text":"aabbcc","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,205,205,5,104,207,4,null,null,null,null,null,null,null,null,null,null,null,null,null]}
+{"kind":"score","text":"cba","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,null,null,102,2,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null]}
+{"kind":"score","text":"abcabc","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,3,3,5,102,205,206,null,null,null,null,null,null,null,null,null,null,null,null,101]}
+{"kind":"score","text":"\u00c4bc","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,null,null,null,102,null,null,null,2,202,null,null,null,null,null,null,null,null,null,null]}
+{"kind":"score","text":"x\u00c4bc","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,null,null,null,103,null,null,null,101,204,null,null,null,null,null,null,null,null,null,null]}
+{"kind":"score","text":"\ud801\udc00abc","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,102,102,102,104,206,null,null,null,null,3,205,null,null,null,null,null,null,null,null]}
+{"kind":"score","text":"a\ud801\udc00b\ud801\udc00c","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,208,208,6,106,210,null,null,null,null,101,104,206,null,null,null,null,null,null,null]}
+{"kind":"score","text":"\ud801\udc00\ud801\udc00","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,null,null,null,null,null,null,null,null,null,2,null,0,null,null,null,null,null,null,null]}
+{"kind":"score","text":"I\u0307x","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,null,null,null,null,null,null,null,null,null,null,null,null,1,1,null,null,null,null,null]}
+{"kind":"score","text":"\u0130x","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,null,null,null,null,null,null,null,null,null,null,null,null,1,1,null,null,null,null,null]}
+{"kind":"score","text":"\u03a3\u03a3","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,null,null,null,null,null,null,null,null,null,null,null,null,null,null,1,101,null,null,null]}
+{"kind":"score","text":"a \u03a3","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,null,null,2,null,null,null,null,null,null,null,null,null,null,null,102,null,null,null,null]}
+{"kind":"score","text":"\ufeffabc\u00a0","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,0,0,2,102,202,null,null,null,null,null,null,null,null,null,null,null,null,null,null]}
+{"kind":"score","text":"\u0085abc","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,101,101,101,103,204,null,null,null,null,null,null,null,null,null,null,null,null,null,null]}
+{"kind":"score","text":"stra\u00dfe","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,null,null,103,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null]}
+{"kind":"score","text":"\u212ab","queries":[""," ","abc"," AbC ","a","c","ac","aa","abcd","\u00e4","\u00e4c","\ud801\udc28","\ud801\udc28c","\ud801\udc28\ud801\udc28","i\u0307","\u0130","\u03c3","\u03c2","ss","k","bca"],"answers":[0,0,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,1,null]}
+{"kind":"map","entries":[{"name":"index.ts","path":"/r/src/index.ts","relativePath":"src/index.ts","type":"file"},{"name":"src","path":"/r/src","relativePath":"src","type":"directory"},{"name":"index.ts","path":"/r/src/main/index.ts","relativePath":"src/main/index.ts","type":"file"},{"name":"index.md","path":"/r/docs/index.md","relativePath":"docs/index.md","type":"file"},{"name":"index.js","path":"/r/node_modules/x/index.js","relativePath":"node_modules/x/index.js","type":"file"},{"name":"docs","path":"/r/docs","relativePath":"docs","type":"directory"},{"name":"README.md","path":"/r/README.md","relativePath":"README.md","type":"file"},{"name":"In Dex.TXT ","path":"/r/ spaced /In Dex.TXT ","relativePath":" spaced /In Dex.TXT ","type":"file"},{"name":"x","path":"/r/a/i/n/d/e/x","relativePath":"a/i/n/d/e/x","type":"file"},{"name":"\ud801\udc00index","path":"/r/\u00c4/\ud801\udc00index","relativePath":"\u00c4/\ud801\udc00index","type":"file"},{"name":"index.ts","path":"/r/src/index.ts","relativePath":"src/index.ts","type":"file"},{"name":"index","path":"/r/index","relativePath":"index","type":"directory"},{"name":"other","path":"/else/where/index","relativePath":"zz","type":"file"},{"name":"","path":"","relativePath":"","type":"file"}],"answer":[{"id":"src/index.ts","name":"index.ts","path":"/r/src/index.ts","relativePath":"src/index.ts","type":"file","lowercaseName":"index.ts","lowercaseRelativePath":"src/index.ts","lowercasePath":"/r/src/index.ts"},{"id":"src","name":"src","path":"/r/src","relativePath":"src","type":"directory","lowercaseName":"src","lowercaseRelativePath":"src","lowercasePath":"/r/src"},{"id":"src/main/index.ts","name":"index.ts","path":"/r/src/main/index.ts","relativePath":"src/main/index.ts","type":"file","lowercaseName":"index.ts","lowercaseRelativePath":"src/main/index.ts","lowercasePath":"/r/src/main/index.ts"},{"id":"docs/index.md","name":"index.md","path":"/r/docs/index.md","relativePath":"docs/index.md","type":"file","lowercaseName":"index.md","lowercaseRelativePath":"docs/index.md","lowercasePath":"/r/docs/index.md"},{"id":"node_modules/x/index.js","name":"index.js","path":"/r/node_modules/x/index.js","relativePath":"node_modules/x/index.js","type":"file","lowercaseName":"index.js","lowercaseRelativePath":"node_modules/x/index.js","lowercasePath":"/r/node_modules/x/index.js"},{"id":"docs","name":"docs","path":"/r/docs","relativePath":"docs","type":"directory","lowercaseName":"docs","lowercaseRelativePath":"docs","lowercasePath":"/r/docs"},{"id":"README.md","name":"README.md","path":"/r/README.md","relativePath":"README.md","type":"file","lowercaseName":"readme.md","lowercaseRelativePath":"readme.md","lowercasePath":"/r/readme.md"},{"id":" spaced /In Dex.TXT ","name":"In Dex.TXT ","path":"/r/ spaced /In Dex.TXT ","relativePath":" spaced /In Dex.TXT ","type":"file","lowercaseName":"in dex.txt","lowercaseRelativePath":"spaced /in dex.txt","lowercasePath":"/r/ spaced /in dex.txt"},{"id":"a/i/n/d/e/x","name":"x","path":"/r/a/i/n/d/e/x","relativePath":"a/i/n/d/e/x","type":"file","lowercaseName":"x","lowercaseRelativePath":"a/i/n/d/e/x","lowercasePath":"/r/a/i/n/d/e/x"},{"id":"\u00c4/\ud801\udc00index","name":"\ud801\udc00index","path":"/r/\u00c4/\ud801\udc00index","relativePath":"\u00c4/\ud801\udc00index","type":"file","lowercaseName":"\ud801\udc28index","lowercaseRelativePath":"\u00e4/\ud801\udc28index","lowercasePath":"/r/\u00e4/\ud801\udc28index"},{"id":"src/index.ts","name":"index.ts","path":"/r/src/index.ts","relativePath":"src/index.ts","type":"file","lowercaseName":"index.ts","lowercaseRelativePath":"src/index.ts","lowercasePath":"/r/src/index.ts"},{"id":"index","name":"index","path":"/r/index","relativePath":"index","type":"directory","lowercaseName":"index","lowercaseRelativePath":"index","lowercasePath":"/r/index"},{"id":"zz","name":"other","path":"/else/where/index","relativePath":"zz","type":"file","lowercaseName":"other","lowercaseRelativePath":"zz","lowercasePath":"/else/where/index"},{"id":"","name":"","path":"","relativePath":"","type":"file","lowercaseName":"","lowercaseRelativePath":"","lowercasePath":""}]}
+{"kind":"candidate-score","query":"","answers":[0,0,0,0,0,0,0,0,0,0,0,0,0,0]}
+{"kind":"candidate-score","query":" ","answers":[0,0,0,0,0,0,0,0,0,0,0,0,0,0]}
+{"kind":"candidate-score","query":"index","answers":[3,null,3,3,3,null,null,206,237,102,3,0,412,null]}
+{"kind":"candidate-score","query":" INDEX ","answers":[3,null,3,3,3,null,null,206,237,102,3,0,412,null]}
+{"kind":"candidate-score","query":"src","answers":[34,0,39,null,null,null,null,null,null,null,34,null,null,null]}
+{"kind":"candidate-score","query":"src/i","answers":[32,null,239,null,null,null,null,null,null,null,32,null,null,null]}
+{"kind":"candidate-score","query":"/r/","answers":[312,303,317,313,323,304,309,319,311,309,312,305,523,null]}
+{"kind":"candidate-score","query":"idx","answers":[207,null,207,207,207,null,null,210,241,208,207,204,528,null]}
+{"kind":"candidate-score","query":"else","answers":[null,null,null,null,259,null,null,null,null,null,null,null,401,null]}
+{"kind":"candidate-score","query":"md","answers":[null,null,250,106,252,null,107,null,null,null,null,null,null,null]}
+{"kind":"candidate-score","query":"zz","answers":[null,null,null,null,null,null,null,null,null,null,null,null,25,null]}
+{"kind":"candidate-score","query":"xyz","answers":[null,null,null,null,null,null,null,null,null,null,null,null,null,null]}
+{"kind":"candidate-score","query":"\ud801\udc28","answers":[null,null,null,null,null,null,null,null,null,5,null,null,null,null]}
+{"kind":"candidate-score","query":"\u00e4","answers":[null,null,null,null,null,null,null,null,null,33,null,null,null,null]}
+{"kind":"candidate-score","query":"s","answers":[36,2,41,128,107,103,null,42,null,null,36,null,403,null]}
+{"kind":"candidate-score","query":"e","answers":[103,null,103,103,103,null,101,104,133,105,103,103,103,null]}
+{"kind":"filter","query":"","answer":[0,2,3,4,6,7,8,9,10,12,13,1,5,11]}
+{"kind":"filter","query":"","limit":0,"answer":[]}
+{"kind":"filter","query":"","limit":1,"answer":[0]}
+{"kind":"filter","query":"","limit":2,"answer":[0,2]}
+{"kind":"filter","query":"","limit":3,"answer":[0,2,3]}
+{"kind":"filter","query":"","limit":3,"requireQuery":true,"answer":[]}
+{"kind":"filter","query":"","limit":1.5,"answer":[0]}
+{"kind":"filter","query":"","limit":0.5,"answer":[]}
+{"kind":"filter","query":"","limit":2.5,"answer":[0,2]}
+{"kind":"filter","query":"","limit":5,"answer":[0,2,3,4,6]}
+{"kind":"filter","query":"","limit":-1,"answer":[]}
+{"kind":"filter","query":"","limit":-0.5,"answer":[]}
+{"kind":"filter","query":"","limit":1000,"answer":[0,2,3,4,6,7,8,9,10,12,13,1,5,11]}
+{"kind":"filter","query":"","limit":"NaN","answer":[0,2,3,4,6,7,8,9,10,12,13,1,5,11]}
+{"kind":"filter","query":"","limit":"Infinity","answer":[0,2,3,4,6,7,8,9,10,12,13,1,5,11]}
+{"kind":"filter","query":"","limit":"-Infinity","answer":[0,2,3,4,6,7,8,9,10,12,13,1,5,11]}
+{"kind":"filter","query":" index ","answer":[11,0,2,3,4,10,9,7,8,12]}
+{"kind":"filter","query":" index ","limit":0,"answer":[]}
+{"kind":"filter","query":" index ","limit":1,"answer":[11]}
+{"kind":"filter","query":" index ","limit":2,"answer":[11,0]}
+{"kind":"filter","query":" index ","limit":3,"answer":[11,0,2]}
+{"kind":"filter","query":" index ","limit":3,"requireQuery":true,"answer":[11,0,2]}
+{"kind":"filter","query":" index ","limit":1.5,"answer":[11,0]}
+{"kind":"filter","query":" index ","limit":0.5,"answer":[11]}
+{"kind":"filter","query":" index ","limit":2.5,"answer":[11,0,2]}
+{"kind":"filter","query":" index ","limit":5,"answer":[11,0,2,3,4]}
+{"kind":"filter","query":" index ","limit":-1,"answer":[]}
+{"kind":"filter","query":" index ","limit":-0.5,"answer":[]}
+{"kind":"filter","query":" index ","limit":1000,"answer":[11,0,2,3,4,10,9,7,8,12]}
+{"kind":"filter","query":" index ","limit":"NaN","answer":[]}
+{"kind":"filter","query":" index ","limit":"Infinity","answer":[11,0,2,3,4,10,9,7,8,12]}
+{"kind":"filter","query":" index ","limit":"-Infinity","answer":[]}
+{"kind":"filter","query":"s","answer":[1,0,10,2,7,5,4,3,12]}
+{"kind":"filter","query":"s","limit":0,"answer":[]}
+{"kind":"filter","query":"s","limit":1,"answer":[1]}
+{"kind":"filter","query":"s","limit":2,"answer":[1,0]}
+{"kind":"filter","query":"s","limit":3,"answer":[1,0,10]}
+{"kind":"filter","query":"s","limit":3,"requireQuery":true,"answer":[1,0,10]}
+{"kind":"filter","query":"s","limit":1.5,"answer":[1,10]}
+{"kind":"filter","query":"s","limit":0.5,"answer":[1]}
+{"kind":"filter","query":"s","limit":2.5,"answer":[1,0,10]}
+{"kind":"filter","query":"s","limit":5,"answer":[1,0,10,2,7]}
+{"kind":"filter","query":"s","limit":-1,"answer":[]}
+{"kind":"filter","query":"s","limit":-0.5,"answer":[]}
+{"kind":"filter","query":"s","limit":1000,"answer":[1,0,10,2,7,5,4,3,12]}
+{"kind":"filter","query":"s","limit":"NaN","answer":[]}
+{"kind":"filter","query":"s","limit":"Infinity","answer":[1,0,10,2,7,5,4,3,12]}
+{"kind":"filter","query":"s","limit":"-Infinity","answer":[]}
+{"kind":"filter","query":"xyz","answer":[]}
+{"kind":"filter","query":"xyz","limit":0,"answer":[]}
+{"kind":"filter","query":"xyz","limit":1,"answer":[]}
+{"kind":"filter","query":"xyz","limit":2,"answer":[]}
+{"kind":"filter","query":"xyz","limit":3,"answer":[]}
+{"kind":"filter","query":"xyz","limit":3,"requireQuery":true,"answer":[]}
+{"kind":"filter","query":"xyz","limit":1.5,"answer":[]}
+{"kind":"filter","query":"xyz","limit":0.5,"answer":[]}
+{"kind":"filter","query":"xyz","limit":2.5,"answer":[]}
+{"kind":"filter","query":"xyz","limit":5,"answer":[]}
+{"kind":"filter","query":"xyz","limit":-1,"answer":[]}
+{"kind":"filter","query":"xyz","limit":-0.5,"answer":[]}
+{"kind":"filter","query":"xyz","limit":1000,"answer":[]}
+{"kind":"filter","query":"xyz","limit":"NaN","answer":[]}
+{"kind":"filter","query":"xyz","limit":"Infinity","answer":[]}
+{"kind":"filter","query":"xyz","limit":"-Infinity","answer":[]}
+{"kind":"filter","query":"s","answer":[1,0,10,2,7,5,4,3,12]}
+{"kind":"build","count":0,"units":0,"made":0,"asOneBatch":true,"hash":2166136261}
+{"kind":"build","count":1,"units":21,"made":1,"asOneBatch":true,"hash":4259459185}
+{"kind":"build","count":3000,"units":77821,"made":3000,"asOneBatch":true,"hash":2775353007}
+{"kind":"search","count":3000,"query":"","limit":0,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":3000,"query":"","limit":1,"found":1,"first":[{"name":"ab cf3918.ts","path":"/r/d1/ab cf3918.ts","relativePath":"d1/ab cf3918.ts","type":"file"}],"hash":881189427}
+{"kind":"search","count":3000,"query":"","limit":1.5,"found":1,"first":[{"name":"ab cf3918.ts","path":"/r/d1/ab cf3918.ts","relativePath":"d1/ab cf3918.ts","type":"file"}],"hash":881189427}
+{"kind":"search","count":3000,"query":"","limit":20,"found":20,"first":[{"name":"ab cf3918.ts","path":"/r/d1/ab cf3918.ts","relativePath":"d1/ab cf3918.ts","type":"file"},{"name":"ab cab cf3835.ts","path":"/r/d2/ab cab cf3835.ts","relativePath":"d2/ab cab cf3835.ts","type":"file"},{"name":"ab cab cab cf3752.ts","path":"/r/d3/ab cab cab cf3752.ts","relativePath":"d3/ab cab cab cf3752.ts","type":"file"}],"hash":1882428649}
+{"kind":"search","count":3000,"query":"","limit":1000,"found":1000,"first":[{"name":"ab cf3918.ts","path":"/r/d1/ab cf3918.ts","relativePath":"d1/ab cf3918.ts","type":"file"},{"name":"ab cab cf3835.ts","path":"/r/d2/ab cab cf3835.ts","relativePath":"d2/ab cab cf3835.ts","type":"file"},{"name":"ab cab cab cf3752.ts","path":"/r/d3/ab cab cab cf3752.ts","relativePath":"d3/ab cab cab cf3752.ts","type":"file"}],"hash":2664464448}
+{"kind":"search","count":3000,"query":"","limit":"Infinity","found":3000,"first":[{"name":"ab cf3918.ts","path":"/r/d1/ab cf3918.ts","relativePath":"d1/ab cf3918.ts","type":"file"},{"name":"ab cab cf3835.ts","path":"/r/d2/ab cab cf3835.ts","relativePath":"d2/ab cab cf3835.ts","type":"file"},{"name":"ab cab cab cf3752.ts","path":"/r/d3/ab cab cab cf3752.ts","relativePath":"d3/ab cab cab cf3752.ts","type":"file"}],"hash":395961328}
+{"kind":"search","count":3000,"query":"f12","limit":0,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":3000,"query":"f12","limit":1,"found":1,"first":[{"name":"f127.ts","path":"/r/d0/f127.ts","relativePath":"d0/f127.ts","type":"file"}],"hash":1897010418}
+{"kind":"search","count":3000,"query":"f12","limit":1.5,"found":2,"first":[{"name":"f127.ts","path":"/r/d0/f127.ts","relativePath":"d0/f127.ts","type":"file"},{"name":"f1213.ts","path":"/r/d0/f1213.ts","relativePath":"d0/f1213.ts","type":"file"}],"hash":2209020694}
+{"kind":"search","count":3000,"query":"f12","limit":20,"found":20,"first":[{"name":"f127.ts","path":"/r/d0/f127.ts","relativePath":"d0/f127.ts","type":"file"},{"name":"f1213.ts","path":"/r/d0/f1213.ts","relativePath":"d0/f1213.ts","type":"file"},{"name":"f1298.ts","path":"/r/d6/f1298.ts","relativePath":"d6/f1298.ts","type":"file"}],"hash":776074444}
+{"kind":"search","count":3000,"query":"f12","limit":1000,"found":261,"first":[{"name":"f127.ts","path":"/r/d0/f127.ts","relativePath":"d0/f127.ts","type":"file"},{"name":"f1213.ts","path":"/r/d0/f1213.ts","relativePath":"d0/f1213.ts","type":"file"},{"name":"f1298.ts","path":"/r/d6/f1298.ts","relativePath":"d6/f1298.ts","type":"file"}],"hash":834649847}
+{"kind":"search","count":3000,"query":"f12","limit":"Infinity","found":261,"first":[{"name":"f127.ts","path":"/r/d0/f127.ts","relativePath":"d0/f127.ts","type":"file"},{"name":"f1213.ts","path":"/r/d0/f1213.ts","relativePath":"d0/f1213.ts","type":"file"},{"name":"f1298.ts","path":"/r/d6/f1298.ts","relativePath":"d6/f1298.ts","type":"file"}],"hash":834649847}
+{"kind":"search","count":3000,"query":"ABF3","limit":0,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":3000,"query":"ABF3","limit":1,"found":1,"first":[{"name":"ab cf34.ts","path":"/r/d5/ab cf34.ts","relativePath":"d5/ab cf34.ts","type":"file"}],"hash":1058340621}
+{"kind":"search","count":3000,"query":"ABF3","limit":1.5,"found":2,"first":[{"name":"ab cf34.ts","path":"/r/d5/ab cf34.ts","relativePath":"d5/ab cf34.ts","type":"file"},{"name":"ab cf33.ts","path":"/r/d0/ab cf33.ts","relativePath":"d0/ab cf33.ts","type":"file"}],"hash":4038617016}
+{"kind":"search","count":3000,"query":"ABF3","limit":20,"found":20,"first":[{"name":"ab cf34.ts","path":"/r/d5/ab cf34.ts","relativePath":"d5/ab cf34.ts","type":"file"},{"name":"ab cf33.ts","path":"/r/d0/ab cf33.ts","relativePath":"d0/ab cf33.ts","type":"file"},{"name":"ab cf300.ts","path":"/r/d11/ab cf300.ts","relativePath":"d11/ab cf300.ts","type":"file"}],"hash":3746594729}
+{"kind":"search","count":3000,"query":"ABF3","limit":1000,"found":1000,"first":[{"name":"ab cf34.ts","path":"/r/d5/ab cf34.ts","relativePath":"d5/ab cf34.ts","type":"file"},{"name":"ab cf33.ts","path":"/r/d0/ab cf33.ts","relativePath":"d0/ab cf33.ts","type":"file"},{"name":"ab cf300.ts","path":"/r/d11/ab cf300.ts","relativePath":"d11/ab cf300.ts","type":"file"}],"hash":3857971826}
+{"kind":"search","count":3000,"query":"ABF3","limit":"Infinity","found":1096,"first":[{"name":"ab cf34.ts","path":"/r/d5/ab cf34.ts","relativePath":"d5/ab cf34.ts","type":"file"},{"name":"ab cf33.ts","path":"/r/d0/ab cf33.ts","relativePath":"d0/ab cf33.ts","type":"file"},{"name":"ab cf300.ts","path":"/r/d11/ab cf300.ts","relativePath":"d11/ab cf300.ts","type":"file"}],"hash":3029186273}
+{"kind":"search","count":3000,"query":"\u00c4","limit":0,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":3000,"query":"\u00c4","limit":1,"found":1,"first":[{"name":"f0\u00e4\n.ts","path":"/r/d0/f0\u00e4\n.ts","relativePath":"d0/f0\u00e4\n.ts","type":"directory"}],"hash":1105789462}
+{"kind":"search","count":3000,"query":"\u00c4","limit":1.5,"found":2,"first":[{"name":"f0\u00e4\n.ts","path":"/r/d0/f0\u00e4\n.ts","relativePath":"d0/f0\u00e4\n.ts","type":"directory"},{"name":"f53\u00e4\n.ts","path":"/r/d8/f53\u00e4\n.ts","relativePath":"d8/f53\u00e4\n.ts","type":"directory"}],"hash":2668600815}
+{"kind":"search","count":3000,"query":"\u00c4","limit":20,"found":20,"first":[{"name":"f0\u00e4\n.ts","path":"/r/d0/f0\u00e4\n.ts","relativePath":"d0/f0\u00e4\n.ts","type":"directory"},{"name":"f53\u00e4\n.ts","path":"/r/d8/f53\u00e4\n.ts","relativePath":"d8/f53\u00e4\n.ts","type":"directory"},{"name":"f617\u00e4\n.ts","path":"/r/d5/f617\u00e4\n.ts","relativePath":"d5/f617\u00e4\n.ts","type":"file"}],"hash":388523056}
+{"kind":"search","count":3000,"query":"\u00c4","limit":1000,"found":273,"first":[{"name":"f0\u00e4\n.ts","path":"/r/d0/f0\u00e4\n.ts","relativePath":"d0/f0\u00e4\n.ts","type":"directory"},{"name":"f53\u00e4\n.ts","path":"/r/d8/f53\u00e4\n.ts","relativePath":"d8/f53\u00e4\n.ts","type":"directory"},{"name":"f617\u00e4\n.ts","path":"/r/d5/f617\u00e4\n.ts","relativePath":"d5/f617\u00e4\n.ts","type":"file"}],"hash":1453449709}
+{"kind":"search","count":3000,"query":"\u00c4","limit":"Infinity","found":273,"first":[{"name":"f0\u00e4\n.ts","path":"/r/d0/f0\u00e4\n.ts","relativePath":"d0/f0\u00e4\n.ts","type":"directory"},{"name":"f53\u00e4\n.ts","path":"/r/d8/f53\u00e4\n.ts","relativePath":"d8/f53\u00e4\n.ts","type":"directory"},{"name":"f617\u00e4\n.ts","path":"/r/d5/f617\u00e4\n.ts","relativePath":"d5/f617\u00e4\n.ts","type":"file"}],"hash":1453449709}
+{"kind":"search","count":3000,"query":"d1/","limit":0,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":3000,"query":"d1/","limit":1,"found":1,"first":[{"name":"f84.ts","path":"/r/d1/f84.ts","relativePath":"d1/f84.ts","type":"file"}],"hash":1940627048}
+{"kind":"search","count":3000,"query":"d1/","limit":1.5,"found":2,"first":[{"name":"f84.ts","path":"/r/d1/f84.ts","relativePath":"d1/f84.ts","type":"file"},{"name":"f681.ts","path":"/r/d1/f681.ts","relativePath":"d1/f681.ts","type":"file"}],"hash":1246005866}
+{"kind":"search","count":3000,"query":"d1/","limit":20,"found":20,"first":[{"name":"f84.ts","path":"/r/d1/f84.ts","relativePath":"d1/f84.ts","type":"file"},{"name":"f681.ts","path":"/r/d1/f681.ts","relativePath":"d1/f681.ts","type":"file"},{"name":"f500.ts","path":"/r/d1/f500.ts","relativePath":"d1/f500.ts","type":"file"}],"hash":1397295828}
+{"kind":"search","count":3000,"query":"d1/","limit":1000,"found":921,"first":[{"name":"f84.ts","path":"/r/d1/f84.ts","relativePath":"d1/f84.ts","type":"file"},{"name":"f681.ts","path":"/r/d1/f681.ts","relativePath":"d1/f681.ts","type":"file"},{"name":"f500.ts","path":"/r/d1/f500.ts","relativePath":"d1/f500.ts","type":"file"}],"hash":447320548}
+{"kind":"search","count":3000,"query":"d1/","limit":"Infinity","found":921,"first":[{"name":"f84.ts","path":"/r/d1/f84.ts","relativePath":"d1/f84.ts","type":"file"},{"name":"f681.ts","path":"/r/d1/f681.ts","relativePath":"d1/f681.ts","type":"file"},{"name":"f500.ts","path":"/r/d1/f500.ts","relativePath":"d1/f500.ts","type":"file"}],"hash":447320548}
+{"kind":"search","count":3000,"query":"zzz","limit":0,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":3000,"query":"zzz","limit":1,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":3000,"query":"zzz","limit":1.5,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":3000,"query":"zzz","limit":20,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":3000,"query":"zzz","limit":1000,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":3000,"query":"zzz","limit":"Infinity","found":0,"first":[],"hash":2166136261}
+{"kind":"build","count":12000,"units":311290,"made":12000,"asOneBatch":true,"hash":3522827039}
+{"kind":"search","count":12000,"query":"","limit":0,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":12000,"query":"","limit":1,"found":1,"first":[{"name":"ab cf3918.ts","path":"/r/d1/ab cf3918.ts","relativePath":"d1/ab cf3918.ts","type":"file"}],"hash":881189427}
+{"kind":"search","count":12000,"query":"","limit":1.5,"found":1,"first":[{"name":"ab cf3918.ts","path":"/r/d1/ab cf3918.ts","relativePath":"d1/ab cf3918.ts","type":"file"}],"hash":881189427}
+{"kind":"search","count":12000,"query":"","limit":20,"found":20,"first":[{"name":"ab cf3918.ts","path":"/r/d1/ab cf3918.ts","relativePath":"d1/ab cf3918.ts","type":"file"},{"name":"ab cab cf3835.ts","path":"/r/d2/ab cab cf3835.ts","relativePath":"d2/ab cab cf3835.ts","type":"file"},{"name":"ab cab cab cf3752.ts","path":"/r/d3/ab cab cab cf3752.ts","relativePath":"d3/ab cab cab cf3752.ts","type":"file"}],"hash":1882428649}
+{"kind":"search","count":12000,"query":"","limit":1000,"found":1000,"first":[{"name":"ab cf3918.ts","path":"/r/d1/ab cf3918.ts","relativePath":"d1/ab cf3918.ts","type":"file"},{"name":"ab cab cf3835.ts","path":"/r/d2/ab cab cf3835.ts","relativePath":"d2/ab cab cf3835.ts","type":"file"},{"name":"ab cab cab cf3752.ts","path":"/r/d3/ab cab cab cf3752.ts","relativePath":"d3/ab cab cab cf3752.ts","type":"file"}],"hash":2664464448}
+{"kind":"search","count":12000,"query":"","limit":"Infinity","found":12000,"first":[{"name":"ab cf3918.ts","path":"/r/d1/ab cf3918.ts","relativePath":"d1/ab cf3918.ts","type":"file"},{"name":"ab cab cf3835.ts","path":"/r/d2/ab cab cf3835.ts","relativePath":"d2/ab cab cf3835.ts","type":"file"},{"name":"ab cab cab cf3752.ts","path":"/r/d3/ab cab cab cf3752.ts","relativePath":"d3/ab cab cab cf3752.ts","type":"file"}],"hash":2856107042}
+{"kind":"search","count":12000,"query":"f12","limit":0,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":12000,"query":"f12","limit":1,"found":1,"first":[{"name":"f127.ts","path":"/r/d0/f127.ts","relativePath":"d0/f127.ts","type":"file"}],"hash":1897010418}
+{"kind":"search","count":12000,"query":"f12","limit":1.5,"found":2,"first":[{"name":"f127.ts","path":"/r/d0/f127.ts","relativePath":"d0/f127.ts","type":"file"},{"name":"f126.ts","path":"/r/d8/f126.ts","relativePath":"d8/f126.ts","type":"file"}],"hash":2463475628}
+{"kind":"search","count":12000,"query":"f12","limit":20,"found":20,"first":[{"name":"f127.ts","path":"/r/d0/f127.ts","relativePath":"d0/f127.ts","type":"file"},{"name":"f126.ts","path":"/r/d8/f126.ts","relativePath":"d8/f126.ts","type":"file"},{"name":"f124.ts","path":"/r/d11/f124.ts","relativePath":"d11/f124.ts","type":"file"}],"hash":4077458799}
+{"kind":"search","count":12000,"query":"f12","limit":1000,"found":1000,"first":[{"name":"f127.ts","path":"/r/d0/f127.ts","relativePath":"d0/f127.ts","type":"file"},{"name":"f126.ts","path":"/r/d8/f126.ts","relativePath":"d8/f126.ts","type":"file"},{"name":"f124.ts","path":"/r/d11/f124.ts","relativePath":"d11/f124.ts","type":"file"}],"hash":770416216}
+{"kind":"search","count":12000,"query":"f12","limit":"Infinity","found":1065,"first":[{"name":"f127.ts","path":"/r/d0/f127.ts","relativePath":"d0/f127.ts","type":"file"},{"name":"f126.ts","path":"/r/d8/f126.ts","relativePath":"d8/f126.ts","type":"file"},{"name":"f124.ts","path":"/r/d11/f124.ts","relativePath":"d11/f124.ts","type":"file"}],"hash":3261625128}
+{"kind":"search","count":12000,"query":"ABF3","limit":0,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":12000,"query":"ABF3","limit":1,"found":1,"first":[{"name":"ab cf34.ts","path":"/r/d5/ab cf34.ts","relativePath":"d5/ab cf34.ts","type":"file"}],"hash":1058340621}
+{"kind":"search","count":12000,"query":"ABF3","limit":1.5,"found":2,"first":[{"name":"ab cf34.ts","path":"/r/d5/ab cf34.ts","relativePath":"d5/ab cf34.ts","type":"file"},{"name":"ab cf33.ts","path":"/r/d0/ab cf33.ts","relativePath":"d0/ab cf33.ts","type":"file"}],"hash":4038617016}
+{"kind":"search","count":12000,"query":"ABF3","limit":20,"found":20,"first":[{"name":"ab cf34.ts","path":"/r/d5/ab cf34.ts","relativePath":"d5/ab cf34.ts","type":"file"},{"name":"ab cf33.ts","path":"/r/d0/ab cf33.ts","relativePath":"d0/ab cf33.ts","type":"file"},{"name":"ab cf32.ts","path":"/r/d8/ab cf32.ts","relativePath":"d8/ab cf32.ts","type":"file"}],"hash":1010598476}
+{"kind":"search","count":12000,"query":"ABF3","limit":1000,"found":1000,"first":[{"name":"ab cf34.ts","path":"/r/d5/ab cf34.ts","relativePath":"d5/ab cf34.ts","type":"file"},{"name":"ab cf33.ts","path":"/r/d0/ab cf33.ts","relativePath":"d0/ab cf33.ts","type":"file"},{"name":"ab cf32.ts","path":"/r/d8/ab cf32.ts","relativePath":"d8/ab cf32.ts","type":"file"}],"hash":1431168394}
+{"kind":"search","count":12000,"query":"ABF3","limit":"Infinity","found":4347,"first":[{"name":"ab cf34.ts","path":"/r/d5/ab cf34.ts","relativePath":"d5/ab cf34.ts","type":"file"},{"name":"ab cf33.ts","path":"/r/d0/ab cf33.ts","relativePath":"d0/ab cf33.ts","type":"file"},{"name":"ab cf32.ts","path":"/r/d8/ab cf32.ts","relativePath":"d8/ab cf32.ts","type":"file"}],"hash":2898123635}
+{"kind":"search","count":12000,"query":"\u00c4","limit":0,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":12000,"query":"\u00c4","limit":1,"found":1,"first":[{"name":"f0\u00e4\n.ts","path":"/r/d0/f0\u00e4\n.ts","relativePath":"d0/f0\u00e4\n.ts","type":"directory"}],"hash":1105789462}
+{"kind":"search","count":12000,"query":"\u00c4","limit":1.5,"found":2,"first":[{"name":"f0\u00e4\n.ts","path":"/r/d0/f0\u00e4\n.ts","relativePath":"d0/f0\u00e4\n.ts","type":"directory"},{"name":"f53\u00e4\n.ts","path":"/r/d8/f53\u00e4\n.ts","relativePath":"d8/f53\u00e4\n.ts","type":"directory"}],"hash":2668600815}
+{"kind":"search","count":12000,"query":"\u00c4","limit":20,"found":20,"first":[{"name":"f0\u00e4\n.ts","path":"/r/d0/f0\u00e4\n.ts","relativePath":"d0/f0\u00e4\n.ts","type":"directory"},{"name":"f53\u00e4\n.ts","path":"/r/d8/f53\u00e4\n.ts","relativePath":"d8/f53\u00e4\n.ts","type":"directory"},{"name":"f19\u00e4\n.ts","path":"/r/d0/f19\u00e4\n.ts","relativePath":"d0/f19\u00e4\n.ts","type":"file"}],"hash":162976984}
+{"kind":"search","count":12000,"query":"\u00c4","limit":1000,"found":1000,"first":[{"name":"f0\u00e4\n.ts","path":"/r/d0/f0\u00e4\n.ts","relativePath":"d0/f0\u00e4\n.ts","type":"directory"},{"name":"f53\u00e4\n.ts","path":"/r/d8/f53\u00e4\n.ts","relativePath":"d8/f53\u00e4\n.ts","type":"directory"},{"name":"f19\u00e4\n.ts","path":"/r/d0/f19\u00e4\n.ts","relativePath":"d0/f19\u00e4\n.ts","type":"file"}],"hash":4284444311}
+{"kind":"search","count":12000,"query":"\u00c4","limit":"Infinity","found":1091,"first":[{"name":"f0\u00e4\n.ts","path":"/r/d0/f0\u00e4\n.ts","relativePath":"d0/f0\u00e4\n.ts","type":"directory"},{"name":"f53\u00e4\n.ts","path":"/r/d8/f53\u00e4\n.ts","relativePath":"d8/f53\u00e4\n.ts","type":"directory"},{"name":"f19\u00e4\n.ts","path":"/r/d0/f19\u00e4\n.ts","relativePath":"d0/f19\u00e4\n.ts","type":"file"}],"hash":3364195753}
+{"kind":"search","count":12000,"query":"d1/","limit":0,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":12000,"query":"d1/","limit":1,"found":1,"first":[{"name":"f84.ts","path":"/r/d1/f84.ts","relativePath":"d1/f84.ts","type":"file"}],"hash":1940627048}
+{"kind":"search","count":12000,"query":"d1/","limit":1.5,"found":2,"first":[{"name":"f84.ts","path":"/r/d1/f84.ts","relativePath":"d1/f84.ts","type":"file"},{"name":"f30.ts","path":"/r/d1/f30.ts","relativePath":"d1/f30.ts","type":"file"}],"hash":1406593096}
+{"kind":"search","count":12000,"query":"d1/","limit":20,"found":20,"first":[{"name":"f84.ts","path":"/r/d1/f84.ts","relativePath":"d1/f84.ts","type":"file"},{"name":"f30.ts","path":"/r/d1/f30.ts","relativePath":"d1/f30.ts","type":"file"},{"name":"f49.ts","path":"/r/d1/f49.ts","relativePath":"d1/f49.ts","type":"file"}],"hash":1240718477}
+{"kind":"search","count":12000,"query":"d1/","limit":1000,"found":1000,"first":[{"name":"f84.ts","path":"/r/d1/f84.ts","relativePath":"d1/f84.ts","type":"file"},{"name":"f30.ts","path":"/r/d1/f30.ts","relativePath":"d1/f30.ts","type":"file"},{"name":"f49.ts","path":"/r/d1/f49.ts","relativePath":"d1/f49.ts","type":"file"}],"hash":145985989}
+{"kind":"search","count":12000,"query":"d1/","limit":"Infinity","found":3692,"first":[{"name":"f84.ts","path":"/r/d1/f84.ts","relativePath":"d1/f84.ts","type":"file"},{"name":"f30.ts","path":"/r/d1/f30.ts","relativePath":"d1/f30.ts","type":"file"},{"name":"f49.ts","path":"/r/d1/f49.ts","relativePath":"d1/f49.ts","type":"file"}],"hash":3753469453}
+{"kind":"search","count":12000,"query":"zzz","limit":0,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":12000,"query":"zzz","limit":1,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":12000,"query":"zzz","limit":1.5,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":12000,"query":"zzz","limit":20,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":12000,"query":"zzz","limit":1000,"found":0,"first":[],"hash":2166136261}
+{"kind":"search","count":12000,"query":"zzz","limit":"Infinity","found":0,"first":[],"hash":2166136261}

@@ -1,0 +1,13 @@
+path	new_area	verdict	reason
+packages/desktop/scripts/powershell-command.mjs	Shell	ok	PowerShell argument helper used by the desktop shell
+packages/desktop/src/main/chromeCookieManager.ts	Side panes	ok	cookie import for the embedded browser
+packages/desktop/src/main/chromeProfileDiscovery.ts	Side panes	ok	Chrome profile discovery for the embedded browser
+packages/desktop/src/main/desktopHostProcess.ts	Shell	ok	main to host process lifecycle
+packages/desktop/src/main/file-open-apps/contract.ts	Shell	ok	native open-with contract of the desktop shell
+packages/ui/src/AssistantCodeCommentCards.tsx	Chat	ok	cards in the assistant's answer
+packages/ui/src/DesktopWindowFrame.tsx	Shell	ok	window frame
+packages/ui/src/TaskRenameDialog.tsx	Sidebar	ok	rename dialog of the task list
+packages/ui/src/conversation-workspace-target/contract.ts	Shared	ok	generic workspace resolution contract
+packages/ui/src/feedback/feedbackMeta.ts	Chat	wrong	labels of feedback tickets, a feedback feature; one importer decided it
+packages/ui/src/highspeed/highspeedOutputFooter.ts	Chat	ok	footer mark on transcript turns
+packages/ui/src/request-security-edition/claim.ts	Shared	unclear	stub of a subscription verification claim; one importer

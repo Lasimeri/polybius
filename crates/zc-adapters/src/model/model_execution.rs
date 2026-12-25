@@ -40,6 +40,7 @@ use zc_contracts::model::index::{ModelId, ModelProviderId};
 use zc_contracts::model::invocation_context::ModelRequestAuth;
 use zc_net::fetch::{FetchBody, FetchRequest as NetFetchRequest, RedirectMode};
 use zc_net::headers::Headers;
+use zc_net::url::address_for_message;
 use zc_option_map::option_maps::{
     CompiledModelOptionMaps, ModelOptionMapSpec, ModelOptionMapSpecs, ModelOptionValues,
     compile_model_option_maps,
@@ -60,8 +61,8 @@ use super::provider_endpoint_routing_fetch::{
     CreateProviderEndpointRoutingFetchOptions, create_provider_endpoint_routing_fetch,
 };
 use super::request_security::{
-    CreateExecutionOptions, ModelRequestSecurityPort, ModelRequestSecurityState,
-    ProtectTransportInput, ProtectTransportProviderConfig,
+    CreateExecutionOptions, HeaderLengths, ModelRequestSecurityPort, ModelRequestSecurityState,
+    ProtectTransportInput, ProtectTransportProviderConfig, presence,
 };
 use super::request_security_edition::index::create_model_request_security_state;
 use crate::network::proxy_fetch::{
@@ -93,8 +94,9 @@ impl AiSdkProviderKind {
 /// `EnvRecord`.
 pub type EnvRecord = zc_shared::runtime_env::EnvRecord;
 
-/// `AiSdkProviderConfig`.
-#[derive(Debug, Clone)]
+/// `AiSdkProviderConfig`. Its debug text says of the API key only whether it is there, cuts the
+/// address and names the values of the headers by their lengths.
+#[derive(Clone)]
 struct AiSdkProviderConfig {
     access: ProviderAccessConfig,
     kind: AiSdkProviderKind,
@@ -103,6 +105,20 @@ struct AiSdkProviderConfig {
     headers: Option<HeaderRecord>,
     provider_options: Option<Map<String, Value>>,
     name: Option<String>,
+}
+
+impl std::fmt::Debug for AiSdkProviderConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AiSdkProviderConfig")
+            .field("access", &self.access)
+            .field("kind", &self.kind)
+            .field("api_key", &presence(&self.api_key))
+            .field("base_url", &address_for_message(&self.base_url))
+            .field("headers", &self.headers.as_deref().map(HeaderLengths))
+            .field("provider_options", &self.provider_options)
+            .field("name", &self.name)
+            .finish()
+    }
 }
 
 /// `AiSdkModelExecutionConfig`.
@@ -130,8 +146,9 @@ pub struct AiSdkModelExecutionOptions {
     pub transport: Option<NetworkFetch>,
 }
 
-/// `AiSdkNetworkConfig`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// `AiSdkNetworkConfig`. Its debug text cuts the proxy's address: a user name and a password can
+/// stand in it.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct AiSdkNetworkConfig {
     /// `caCertFile`.
     pub ca_cert_file: Option<String>,
@@ -139,6 +156,17 @@ pub struct AiSdkNetworkConfig {
     pub http_proxy: Option<String>,
     /// `noProxy`.
     pub no_proxy: Option<String>,
+}
+
+impl std::fmt::Debug for AiSdkNetworkConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let http_proxy = self.http_proxy.as_deref().map(address_for_message);
+        f.debug_struct("AiSdkNetworkConfig")
+            .field("ca_cert_file", &self.ca_cert_file)
+            .field("http_proxy", &http_proxy)
+            .field("no_proxy", &self.no_proxy)
+            .finish()
+    }
 }
 
 /// `AiSdkResolvedModel`.
@@ -1809,6 +1837,130 @@ mod tests {
             provider_options: None,
             name: None,
         }
+    }
+
+    #[test]
+    fn the_debug_texts_of_provider_configurations_hold_no_secret() {
+        let secret = "invented-secret-0123";
+        let address = format!("https://u:{secret}@example.com/v1?key={secret}");
+        let cut = "\"https://example.com/v1?...\"";
+        let headers = Some(vec![("KEY".to_string(), secret.to_string())]);
+        let plain = || provider_config(AiSdkProviderKind::OpenAI, "https://example.com".into());
+        let keyed = AiSdkProviderConfig {
+            api_key: Some(secret.to_string()),
+            ..plain()
+        };
+        let access = plain().access;
+        let transport = |base_url: &str, api_key: Option<&str>, headers: Option<HeaderRecord>| {
+            format!(
+                "{:?}",
+                ProtectTransportProviderConfig {
+                    access: access.clone(),
+                    base_url: base_url.to_string(),
+                    api_key: api_key.map(str::to_string),
+                    headers,
+                }
+            )
+        };
+        let keyed_access = {
+            use zc_provider::config::provider_config::{
+                ApiKeyAccessConfig, ApiKeyAccessConfigInput,
+            };
+            ProviderAccessConfig::ApiKey(ApiKeyAccessConfig::new(ApiKeyAccessConfigInput {
+                api_key: zc_json::Maybe::Value(secret.to_string()),
+                ..ApiKeyAccessConfigInput::default()
+            }))
+        };
+        let cases = [
+            (
+                "AiSdkProviderConfig.access",
+                format!(
+                    "{:?}",
+                    AiSdkProviderConfig {
+                        access: keyed_access,
+                        ..plain()
+                    }
+                ),
+                "type_: ApiKey, api_key: \"present\"".to_string(),
+            ),
+            (
+                "AiSdkProviderConfig.api_key",
+                format!("{keyed:?}"),
+                "kind: OpenAI, api_key: \"present\"".to_string(),
+            ),
+            (
+                "AiSdkProviderConfig.base_url",
+                format!(
+                    "{:?}",
+                    AiSdkProviderConfig {
+                        base_url: address.clone(),
+                        ..plain()
+                    }
+                ),
+                format!("base_url: {cut}"),
+            ),
+            (
+                "AiSdkProviderConfig.headers",
+                format!(
+                    "{:?}",
+                    AiSdkProviderConfig {
+                        headers: headers.clone(),
+                        ..plain()
+                    }
+                ),
+                "headers: Some({\"KEY\": 20 bytes})".to_string(),
+            ),
+            (
+                "AiSdkModelSnapshot, the holder",
+                format!(
+                    "{:?}",
+                    AiSdkModelSnapshot {
+                        supports_json_schema_output: false,
+                        provider_config: keyed,
+                        provider_id: "p".into(),
+                        model_id: "m".into(),
+                    }
+                ),
+                "api_key: \"present\"".to_string(),
+            ),
+            (
+                "ProtectTransportProviderConfig.api_key",
+                transport("u", Some(secret), None),
+                "base_url: \"u\", api_key: \"present\", headers: None".to_string(),
+            ),
+            (
+                "ProtectTransportProviderConfig.base_url",
+                transport(&address, None, None),
+                format!("base_url: {cut}, api_key: \"absent\""),
+            ),
+            (
+                "ProtectTransportProviderConfig.headers",
+                transport("u", None, headers),
+                "headers: Some({\"KEY\": 20 bytes})".to_string(),
+            ),
+            (
+                "AiSdkNetworkConfig.http_proxy",
+                format!(
+                    "{:?}",
+                    AiSdkNetworkConfig {
+                        http_proxy: Some(address.clone()),
+                        ..AiSdkNetworkConfig::default()
+                    }
+                ),
+                format!("ca_cert_file: None, http_proxy: Some({cut}), no_proxy: None"),
+            ),
+        ];
+        let failed: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, part)| text.contains(secret) || !text.contains(part.as_str()))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(
+            failed.is_empty(),
+            "{} of {} cases failed: {failed:#?}",
+            failed.len(),
+            cases.len()
+        );
     }
 
     /// The stream parts of one `do_stream` call as `type` / text pairs.

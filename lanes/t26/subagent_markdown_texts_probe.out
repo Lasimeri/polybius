@@ -1,0 +1,811 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"text","field":"name","value":"plain","form":"original","text":"\"plain\"","read":"plain","whole":true,"runtime":"plain"}
+{"kind":"text","field":"name","value":"plain","form":"single","text":"'plain'","read":"plain","whole":true,"runtime":"plain"}
+{"kind":"text","field":"name","value":"plain","form":"plain","text":"plain","read":"plain","whole":true,"runtime":"plain"}
+{"kind":"text","field":"name","value":"plain","form":"double","text":"\"plain\"","read":"plain","whole":true,"runtime":"plain"}
+{"kind":"text","field":"name","value":"plain","form":"quoted-key","text":"\"plain\"","read":"plain","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"say \"hi\"","form":"original","text":"\"say \\\"hi\\\"\"","read":"say \\\"hi\\\"","whole":true,"runtime":"say \\\"hi\\\""}
+{"kind":"text","field":"name","value":"say \"hi\"","form":"single","text":"'say \"hi\"'","read":"say \"hi\"","whole":true,"runtime":"say \"hi\""}
+{"kind":"text","field":"name","value":"say \"hi\"","form":"plain","text":"say \"hi\"","read":"say \"hi\"","whole":true,"runtime":"say \"hi\""}
+{"kind":"text","field":"name","value":"say \"hi\"","form":"double","text":"\"say \"hi\"\"","read":"say \"hi\"","whole":false,"runtime":"say \"hi\""}
+{"kind":"text","field":"name","value":"say \"hi\"","form":"quoted-key","text":"\"say \\\"hi\\\"\"","read":"say \"hi\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"\"hi\"","form":"original","text":"\"\\\"hi\\\"\"","read":"\\\"hi\\\"","whole":true,"runtime":"\\\"hi\\\""}
+{"kind":"text","field":"name","value":"\"hi\"","form":"single","text":"'\"hi\"'","read":"\"hi\"","whole":true,"runtime":"\"hi\""}
+{"kind":"text","field":"name","value":"\"hi\"","form":"plain","text":"\"hi\"","read":"hi","whole":true,"runtime":"hi"}
+{"kind":"text","field":"name","value":"\"hi\"","form":"double","text":"\"\"hi\"\"","read":"\"hi\"","whole":false,"runtime":"\"hi\""}
+{"kind":"text","field":"name","value":"\"hi\"","form":"quoted-key","text":"\"\\\"hi\\\"\"","read":"\"hi\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"\"","form":"original","text":"\"\\\"\"","read":"\\\"","whole":true,"runtime":"\\\""}
+{"kind":"text","field":"name","value":"\"","form":"single","text":"'\"'","read":"\"","whole":true,"runtime":"\""}
+{"kind":"text","field":"name","value":"\"","form":"plain","text":"\"","read":null,"whole":false,"runtime":""}
+{"kind":"text","field":"name","value":"\"","form":"double","text":"\"\"\"","read":"\"","whole":false,"runtime":"\""}
+{"kind":"text","field":"name","value":"\"","form":"quoted-key","text":"\"\\\"\"","read":"\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"it's","form":"original","text":"\"it's\"","read":"it's","whole":true,"runtime":"it's"}
+{"kind":"text","field":"name","value":"it's","form":"single","text":"'it's'","read":"it's","whole":false,"runtime":"it's"}
+{"kind":"text","field":"name","value":"it's","form":"plain","text":"it's","read":"it's","whole":true,"runtime":"it's"}
+{"kind":"text","field":"name","value":"it's","form":"double","text":"\"it's\"","read":"it's","whole":true,"runtime":"it's"}
+{"kind":"text","field":"name","value":"it's","form":"quoted-key","text":"\"it's\"","read":"it's","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"'hi'","form":"original","text":"\"'hi'\"","read":"'hi'","whole":true,"runtime":"'hi'"}
+{"kind":"text","field":"name","value":"'hi'","form":"single","text":"''hi''","read":"'hi'","whole":false,"runtime":"'hi'"}
+{"kind":"text","field":"name","value":"'hi'","form":"plain","text":"'hi'","read":"hi","whole":true,"runtime":"hi"}
+{"kind":"text","field":"name","value":"'hi'","form":"double","text":"\"'hi'\"","read":"'hi'","whole":true,"runtime":"'hi'"}
+{"kind":"text","field":"name","value":"'hi'","form":"quoted-key","text":"\"'hi'\"","read":"'hi'","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"'","form":"original","text":"\"'\"","read":"'","whole":true,"runtime":"'"}
+{"kind":"text","field":"name","value":"'","form":"single","text":"'''","read":"'","whole":false,"runtime":"'"}
+{"kind":"text","field":"name","value":"'","form":"plain","text":"'","read":null,"whole":false,"runtime":""}
+{"kind":"text","field":"name","value":"'","form":"double","text":"\"'\"","read":"'","whole":true,"runtime":"'"}
+{"kind":"text","field":"name","value":"'","form":"quoted-key","text":"\"'\"","read":"'","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"it's \"hi\"","form":"original","text":"\"it's \\\"hi\\\"\"","read":"it's \\\"hi\\\"","whole":true,"runtime":"it's \\\"hi\\\""}
+{"kind":"text","field":"name","value":"it's \"hi\"","form":"single","text":"'it's \"hi\"'","read":"it's \"hi\"","whole":false,"runtime":"it's \"hi\""}
+{"kind":"text","field":"name","value":"it's \"hi\"","form":"plain","text":"it's \"hi\"","read":"it's \"hi\"","whole":true,"runtime":"it's \"hi\""}
+{"kind":"text","field":"name","value":"it's \"hi\"","form":"double","text":"\"it's \"hi\"\"","read":"it's \"hi\"","whole":false,"runtime":"it's \"hi\""}
+{"kind":"text","field":"name","value":"it's \"hi\"","form":"quoted-key","text":"\"it's \\\"hi\\\"\"","read":"it's \"hi\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"\"a\" 'b'","form":"original","text":"\"\\\"a\\\" 'b'\"","read":"\\\"a\\\" 'b'","whole":true,"runtime":"\\\"a\\\" 'b'"}
+{"kind":"text","field":"name","value":"\"a\" 'b'","form":"single","text":"'\"a\" 'b''","read":"\"a\" 'b'","whole":false,"runtime":"\"a\" 'b'"}
+{"kind":"text","field":"name","value":"\"a\" 'b'","form":"plain","text":"\"a\" 'b'","read":"\"a\" 'b'","whole":false,"runtime":"\"a\" 'b'"}
+{"kind":"text","field":"name","value":"\"a\" 'b'","form":"double","text":"\"\"a\" 'b'\"","read":"\"a\" 'b'","whole":false,"runtime":"\"a\" 'b'"}
+{"kind":"text","field":"name","value":"\"a\" 'b'","form":"quoted-key","text":"\"\\\"a\\\" 'b'\"","read":"\"a\" 'b'","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"'a' \"b\"","form":"original","text":"\"'a' \\\"b\\\"\"","read":"'a' \\\"b\\\"","whole":true,"runtime":"'a' \\\"b\\\""}
+{"kind":"text","field":"name","value":"'a' \"b\"","form":"single","text":"''a' \"b\"'","read":"'a' \"b\"","whole":false,"runtime":"'a' \"b\""}
+{"kind":"text","field":"name","value":"'a' \"b\"","form":"plain","text":"'a' \"b\"","read":"'a' \"b\"","whole":false,"runtime":"'a' \"b\""}
+{"kind":"text","field":"name","value":"'a' \"b\"","form":"double","text":"\"'a' \"b\"\"","read":"'a' \"b\"","whole":false,"runtime":"'a' \"b\""}
+{"kind":"text","field":"name","value":"'a' \"b\"","form":"quoted-key","text":"\"'a' \\\"b\\\"\"","read":"'a' \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\\b","form":"original","text":"\"a\\\\b\"","read":"a\\\\b","whole":true,"runtime":"a\\\\b"}
+{"kind":"text","field":"name","value":"a\\b","form":"single","text":"'a\\b'","read":"a\\b","whole":true,"runtime":"a\\b"}
+{"kind":"text","field":"name","value":"a\\b","form":"plain","text":"a\\b","read":"a\\b","whole":true,"runtime":"a\\b"}
+{"kind":"text","field":"name","value":"a\\b","form":"double","text":"\"a\\b\"","read":"a\\b","whole":true,"runtime":"a\\b"}
+{"kind":"text","field":"name","value":"a\\b","form":"quoted-key","text":"\"a\\\\b\"","read":"a\\b","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"C:\\new","form":"original","text":"\"C:\\\\new\"","read":"C:\\\\new","whole":true,"runtime":"C:\\\\new"}
+{"kind":"text","field":"name","value":"C:\\new","form":"single","text":"'C:\\new'","read":"C:\\new","whole":true,"runtime":"C:\\new"}
+{"kind":"text","field":"name","value":"C:\\new","form":"plain","text":"C:\\new","read":"C:\\new","whole":true,"runtime":"C:\\new"}
+{"kind":"text","field":"name","value":"C:\\new","form":"double","text":"\"C:\\new\"","read":"C:\\new","whole":true,"runtime":"C:\\new"}
+{"kind":"text","field":"name","value":"C:\\new","form":"quoted-key","text":"\"C:\\\\new\"","read":"C:\\new","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\\","form":"original","text":"\"a\\\\\"","read":"a\\\\","whole":true,"runtime":"a\\\\"}
+{"kind":"text","field":"name","value":"a\\","form":"single","text":"'a\\'","read":"a\\","whole":true,"runtime":"a\\"}
+{"kind":"text","field":"name","value":"a\\","form":"plain","text":"a\\","read":"a\\","whole":true,"runtime":"a\\"}
+{"kind":"text","field":"name","value":"a\\","form":"double","text":"\"a\\\"","read":"a\\","whole":true,"runtime":"a\\"}
+{"kind":"text","field":"name","value":"a\\","form":"quoted-key","text":"\"a\\\\\"","read":"a\\","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"\\","form":"original","text":"\"\\\\\"","read":"\\\\","whole":true,"runtime":"\\\\"}
+{"kind":"text","field":"name","value":"\\","form":"single","text":"'\\'","read":"\\","whole":true,"runtime":"\\"}
+{"kind":"text","field":"name","value":"\\","form":"plain","text":"\\","read":"\\","whole":true,"runtime":"\\"}
+{"kind":"text","field":"name","value":"\\","form":"double","text":"\"\\\"","read":"\\","whole":true,"runtime":"\\"}
+{"kind":"text","field":"name","value":"\\","form":"quoted-key","text":"\"\\\\\"","read":"\\","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"\\\"","form":"original","text":"\"\\\\\\\"\"","read":"\\\\\\\"","whole":true,"runtime":"\\\\\\\""}
+{"kind":"text","field":"name","value":"\\\"","form":"single","text":"'\\\"'","read":"\\\"","whole":true,"runtime":"\\\""}
+{"kind":"text","field":"name","value":"\\\"","form":"plain","text":"\\\"","read":"\\\"","whole":true,"runtime":"\\\""}
+{"kind":"text","field":"name","value":"\\\"","form":"double","text":"\"\\\"\"","read":"\\\"","whole":true,"runtime":"\\\""}
+{"kind":"text","field":"name","value":"\\\"","form":"quoted-key","text":"\"\\\\\\\"\"","read":"\\\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\\\"b","form":"original","text":"\"a\\\\\\\"b\"","read":"a\\\\\\\"b","whole":true,"runtime":"a\\\\\\\"b"}
+{"kind":"text","field":"name","value":"a\\\"b","form":"single","text":"'a\\\"b'","read":"a\\\"b","whole":true,"runtime":"a\\\"b"}
+{"kind":"text","field":"name","value":"a\\\"b","form":"plain","text":"a\\\"b","read":"a\\\"b","whole":true,"runtime":"a\\\"b"}
+{"kind":"text","field":"name","value":"a\\\"b","form":"double","text":"\"a\\\"b\"","read":"a\\\"b","whole":true,"runtime":"a\\\"b"}
+{"kind":"text","field":"name","value":"a\\\"b","form":"quoted-key","text":"\"a\\\\\\\"b\"","read":"a\\\"b","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\\'b","form":"original","text":"\"a\\\\'b\"","read":"a\\\\'b","whole":true,"runtime":"a\\\\'b"}
+{"kind":"text","field":"name","value":"a\\'b","form":"single","text":"'a\\'b'","read":"a\\'b","whole":false,"runtime":"a\\'b"}
+{"kind":"text","field":"name","value":"a\\'b","form":"plain","text":"a\\'b","read":"a\\'b","whole":true,"runtime":"a\\'b"}
+{"kind":"text","field":"name","value":"a\\'b","form":"double","text":"\"a\\'b\"","read":"a\\'b","whole":false,"runtime":"a\\'b"}
+{"kind":"text","field":"name","value":"a\\'b","form":"quoted-key","text":"\"a\\\\'b\"","read":"a\\'b","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a \"b\" # c","form":"original","text":"\"a \\\"b\\\" # c\"","read":"a \\\"b\\\" # c","whole":true,"runtime":"a \\\"b\\\" # c"}
+{"kind":"text","field":"name","value":"a \"b\" # c","form":"single","text":"'a \"b\" # c'","read":"a \"b\" # c","whole":true,"runtime":"a \"b\" # c"}
+{"kind":"text","field":"name","value":"a \"b\" # c","form":"plain","text":"a \"b\" # c","read":"a \"b\"","whole":true,"runtime":"a \"b\""}
+{"kind":"text","field":"name","value":"a \"b\" # c","form":"double","text":"\"a \"b\" # c\"","read":"a \"b\" # c","whole":false,"runtime":"a \"b\" # c"}
+{"kind":"text","field":"name","value":"a \"b\" # c","form":"quoted-key","text":"\"a \\\"b\\\" # c\"","read":"a \"b\" # c","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"it's # c","form":"original","text":"\"it's # c\"","read":"it's # c","whole":true,"runtime":"it's # c"}
+{"kind":"text","field":"name","value":"it's # c","form":"single","text":"'it's # c'","read":"'it's","whole":false,"runtime":"'it's"}
+{"kind":"text","field":"name","value":"it's # c","form":"plain","text":"it's # c","read":"it's # c","whole":true,"runtime":"it's # c"}
+{"kind":"text","field":"name","value":"it's # c","form":"double","text":"\"it's # c\"","read":"it's # c","whole":true,"runtime":"it's # c"}
+{"kind":"text","field":"name","value":"it's # c","form":"quoted-key","text":"\"it's # c\"","read":"it's # c","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"\"it's\" # c","form":"original","text":"\"\\\"it's\\\" # c\"","read":"\\\"it's\\\" # c","whole":true,"runtime":"\\\"it's\\\" # c"}
+{"kind":"text","field":"name","value":"\"it's\" # c","form":"single","text":"'\"it's\" # c'","read":"\"it's\" # c","whole":false,"runtime":"\"it's\" # c"}
+{"kind":"text","field":"name","value":"\"it's\" # c","form":"plain","text":"\"it's\" # c","read":"it's","whole":true,"runtime":"it's"}
+{"kind":"text","field":"name","value":"\"it's\" # c","form":"double","text":"\"\"it's\" # c\"","read":"\"it's\" # c","whole":false,"runtime":"\"it's\" # c"}
+{"kind":"text","field":"name","value":"\"it's\" # c","form":"quoted-key","text":"\"\\\"it's\\\" # c\"","read":"\"it's\" # c","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a: \"b\"","form":"original","text":"\"a: \\\"b\\\"\"","read":"a: \\\"b\\\"","whole":true,"runtime":"a: \\\"b\\\""}
+{"kind":"text","field":"name","value":"a: \"b\"","form":"single","text":"'a: \"b\"'","read":"a: \"b\"","whole":true,"runtime":"a: \"b\""}
+{"kind":"text","field":"name","value":"a: \"b\"","form":"plain","text":"a: \"b\"","read":"a: \"b\"","whole":false,"runtime":"a: \"b\""}
+{"kind":"text","field":"name","value":"a: \"b\"","form":"double","text":"\"a: \"b\"\"","read":"a: \"b\"","whole":false,"runtime":"a: \"b\""}
+{"kind":"text","field":"name","value":"a: \"b\"","form":"quoted-key","text":"\"a: \\\"b\\\"\"","read":"a: \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a: it's \"b\"","form":"original","text":"\"a: it's \\\"b\\\"\"","read":"a: it's \\\"b\\\"","whole":true,"runtime":"a: it's \\\"b\\\""}
+{"kind":"text","field":"name","value":"a: it's \"b\"","form":"single","text":"'a: it's \"b\"'","read":"a: it's \"b\"","whole":false,"runtime":"a: it's \"b\""}
+{"kind":"text","field":"name","value":"a: it's \"b\"","form":"plain","text":"a: it's \"b\"","read":"a: it's \"b\"","whole":false,"runtime":"a: it's \"b\""}
+{"kind":"text","field":"name","value":"a: it's \"b\"","form":"double","text":"\"a: it's \"b\"\"","read":"a: it's \"b\"","whole":false,"runtime":"a: it's \"b\""}
+{"kind":"text","field":"name","value":"a: it's \"b\"","form":"quoted-key","text":"\"a: it's \\\"b\\\"\"","read":"a: it's \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"# \"a\"","form":"original","text":"\"# \\\"a\\\"\"","read":"# \\\"a\\\"","whole":true,"runtime":"# \\\"a\\\""}
+{"kind":"text","field":"name","value":"# \"a\"","form":"single","text":"'# \"a\"'","read":"# \"a\"","whole":true,"runtime":"# \"a\""}
+{"kind":"text","field":"name","value":"# \"a\"","form":"plain","text":"# \"a\"","read":"# \"a\"","whole":true,"runtime":"# \"a\""}
+{"kind":"text","field":"name","value":"# \"a\"","form":"double","text":"\"# \"a\"\"","read":"# \"a\"","whole":false,"runtime":"# \"a\""}
+{"kind":"text","field":"name","value":"# \"a\"","form":"quoted-key","text":"\"# \\\"a\\\"\"","read":"# \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"- \"a\"","form":"original","text":"\"- \\\"a\\\"\"","read":"- \\\"a\\\"","whole":true,"runtime":"- \\\"a\\\""}
+{"kind":"text","field":"name","value":"- \"a\"","form":"single","text":"'- \"a\"'","read":"- \"a\"","whole":true,"runtime":"- \"a\""}
+{"kind":"text","field":"name","value":"- \"a\"","form":"plain","text":"- \"a\"","read":"- \"a\"","whole":false,"runtime":"- \"a\""}
+{"kind":"text","field":"name","value":"- \"a\"","form":"double","text":"\"- \"a\"\"","read":"- \"a\"","whole":false,"runtime":"- \"a\""}
+{"kind":"text","field":"name","value":"- \"a\"","form":"quoted-key","text":"\"- \\\"a\\\"\"","read":"- \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"[\"a\"]","form":"original","text":"\"[\\\"a\\\"]\"","read":"[\\\"a\\\"]","whole":true,"runtime":"[\\\"a\\\"]"}
+{"kind":"text","field":"name","value":"[\"a\"]","form":"single","text":"'[\"a\"]'","read":"[\"a\"]","whole":true,"runtime":"[\"a\"]"}
+{"kind":"text","field":"name","value":"[\"a\"]","form":"plain","text":"[\"a\"]","read":null,"whole":false,"runtime":["a"]}
+{"kind":"text","field":"name","value":"[\"a\"]","form":"double","text":"\"[\"a\"]\"","read":"[\"a\"]","whole":false,"runtime":"[\"a\"]"}
+{"kind":"text","field":"name","value":"[\"a\"]","form":"quoted-key","text":"\"[\\\"a\\\"]\"","read":"[\"a\"]","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"{\"a\": 1}","form":"original","text":"\"{\\\"a\\\": 1}\"","read":"{\\\"a\\\": 1}","whole":true,"runtime":"{\\\"a\\\": 1}"}
+{"kind":"text","field":"name","value":"{\"a\": 1}","form":"single","text":"'{\"a\": 1}'","read":"{\"a\": 1}","whole":true,"runtime":"{\"a\": 1}"}
+{"kind":"text","field":"name","value":"{\"a\": 1}","form":"plain","text":"{\"a\": 1}","read":null,"whole":false,"runtime":{"a":1}}
+{"kind":"text","field":"name","value":"{\"a\": 1}","form":"double","text":"\"{\"a\": 1}\"","read":"{\"a\": 1}","whole":false,"runtime":"{\"a\": 1}"}
+{"kind":"text","field":"name","value":"{\"a\": 1}","form":"quoted-key","text":"\"{\\\"a\\\": 1}\"","read":"{\"a\": 1}","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"[a\\b]","form":"original","text":"\"[a\\\\b]\"","read":"[a\\\\b]","whole":true,"runtime":"[a\\\\b]"}
+{"kind":"text","field":"name","value":"[a\\b]","form":"single","text":"'[a\\b]'","read":"[a\\b]","whole":true,"runtime":"[a\\b]"}
+{"kind":"text","field":"name","value":"[a\\b]","form":"plain","text":"[a\\b]","read":null,"whole":false,"runtime":["a\\b"]}
+{"kind":"text","field":"name","value":"[a\\b]","form":"double","text":"\"[a\\b]\"","read":"[a\\b]","whole":true,"runtime":"[a\\b]"}
+{"kind":"text","field":"name","value":"[a\\b]","form":"quoted-key","text":"\"[a\\\\b]\"","read":"[a\\b]","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"*\"a\"","form":"original","text":"\"*\\\"a\\\"\"","read":"*\\\"a\\\"","whole":true,"runtime":"*\\\"a\\\""}
+{"kind":"text","field":"name","value":"*\"a\"","form":"single","text":"'*\"a\"'","read":"*\"a\"","whole":true,"runtime":"*\"a\""}
+{"kind":"text","field":"name","value":"*\"a\"","form":"plain","text":"*\"a\"","read":"*\"a\"","whole":false,"runtime":"*\"a\""}
+{"kind":"text","field":"name","value":"*\"a\"","form":"double","text":"\"*\"a\"\"","read":"*\"a\"","whole":false,"runtime":"*\"a\""}
+{"kind":"text","field":"name","value":"*\"a\"","form":"quoted-key","text":"\"*\\\"a\\\"\"","read":"*\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a \"b\":","form":"original","text":"\"a \\\"b\\\":\"","read":"a \\\"b\\\":","whole":true,"runtime":"a \\\"b\\\":"}
+{"kind":"text","field":"name","value":"a \"b\":","form":"single","text":"'a \"b\":'","read":"a \"b\":","whole":true,"runtime":"a \"b\":"}
+{"kind":"text","field":"name","value":"a \"b\":","form":"plain","text":"a \"b\":","read":"a \"b\":","whole":false,"runtime":"a \"b\":"}
+{"kind":"text","field":"name","value":"a \"b\":","form":"double","text":"\"a \"b\":\"","read":"a \"b\":","whole":false,"runtime":"a \"b\":"}
+{"kind":"text","field":"name","value":"a \"b\":","form":"quoted-key","text":"\"a \\\"b\\\":\"","read":"a \"b\":","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"@\"a\"","form":"original","text":"\"@\\\"a\\\"\"","read":"@\\\"a\\\"","whole":true,"runtime":"@\\\"a\\\""}
+{"kind":"text","field":"name","value":"@\"a\"","form":"single","text":"'@\"a\"'","read":"@\"a\"","whole":true,"runtime":"@\"a\""}
+{"kind":"text","field":"name","value":"@\"a\"","form":"plain","text":"@\"a\"","read":"@\"a\"","whole":false,"runtime":"@\"a\""}
+{"kind":"text","field":"name","value":"@\"a\"","form":"double","text":"\"@\"a\"\"","read":"@\"a\"","whole":false,"runtime":"@\"a\""}
+{"kind":"text","field":"name","value":"@\"a\"","form":"quoted-key","text":"\"@\\\"a\\\"\"","read":"@\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"`\"a\"`","form":"original","text":"\"`\\\"a\\\"`\"","read":"`\\\"a\\\"`","whole":true,"runtime":"`\\\"a\\\"`"}
+{"kind":"text","field":"name","value":"`\"a\"`","form":"single","text":"'`\"a\"`'","read":"`\"a\"`","whole":true,"runtime":"`\"a\"`"}
+{"kind":"text","field":"name","value":"`\"a\"`","form":"plain","text":"`\"a\"`","read":"`\"a\"`","whole":false,"runtime":"`\"a\"`"}
+{"kind":"text","field":"name","value":"`\"a\"`","form":"double","text":"\"`\"a\"`\"","read":"`\"a\"`","whole":false,"runtime":"`\"a\"`"}
+{"kind":"text","field":"name","value":"`\"a\"`","form":"quoted-key","text":"\"`\\\"a\\\"`\"","read":"`\"a\"`","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"%\"a\"","form":"original","text":"\"%\\\"a\\\"\"","read":"%\\\"a\\\"","whole":true,"runtime":"%\\\"a\\\""}
+{"kind":"text","field":"name","value":"%\"a\"","form":"single","text":"'%\"a\"'","read":"%\"a\"","whole":true,"runtime":"%\"a\""}
+{"kind":"text","field":"name","value":"%\"a\"","form":"plain","text":"%\"a\"","read":"%\"a\"","whole":false,"runtime":"%\"a\""}
+{"kind":"text","field":"name","value":"%\"a\"","form":"double","text":"\"%\"a\"\"","read":"%\"a\"","whole":false,"runtime":"%\"a\""}
+{"kind":"text","field":"name","value":"%\"a\"","form":"quoted-key","text":"\"%\\\"a\\\"\"","read":"%\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"&a \"b\"","form":"original","text":"\"&a \\\"b\\\"\"","read":"&a \\\"b\\\"","whole":true,"runtime":"&a \\\"b\\\""}
+{"kind":"text","field":"name","value":"&a \"b\"","form":"single","text":"'&a \"b\"'","read":"&a \"b\"","whole":true,"runtime":"&a \"b\""}
+{"kind":"text","field":"name","value":"&a \"b\"","form":"plain","text":"&a \"b\"","read":"&a \"b\"","whole":true,"runtime":"&a \"b\""}
+{"kind":"text","field":"name","value":"&a \"b\"","form":"double","text":"\"&a \"b\"\"","read":"&a \"b\"","whole":false,"runtime":"&a \"b\""}
+{"kind":"text","field":"name","value":"&a \"b\"","form":"quoted-key","text":"\"&a \\\"b\\\"\"","read":"&a \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"!\"a\"","form":"original","text":"\"!\\\"a\\\"\"","read":"!\\\"a\\\"","whole":true,"runtime":"!\\\"a\\\""}
+{"kind":"text","field":"name","value":"!\"a\"","form":"single","text":"'!\"a\"'","read":"!\"a\"","whole":true,"runtime":"!\"a\""}
+{"kind":"text","field":"name","value":"!\"a\"","form":"plain","text":"!\"a\"","read":"!\"a\"","whole":false,"runtime":"!\"a\""}
+{"kind":"text","field":"name","value":"!\"a\"","form":"double","text":"\"!\"a\"\"","read":"!\"a\"","whole":false,"runtime":"!\"a\""}
+{"kind":"text","field":"name","value":"!\"a\"","form":"quoted-key","text":"\"!\\\"a\\\"\"","read":"!\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"| \"a\"","form":"original","text":"\"| \\\"a\\\"\"","read":"| \\\"a\\\"","whole":true,"runtime":"| \\\"a\\\""}
+{"kind":"text","field":"name","value":"| \"a\"","form":"single","text":"'| \"a\"'","read":"| \"a\"","whole":true,"runtime":"| \"a\""}
+{"kind":"text","field":"name","value":"| \"a\"","form":"plain","text":"| \"a\"","read":"| \"a\"","whole":false,"runtime":"| \"a\""}
+{"kind":"text","field":"name","value":"| \"a\"","form":"double","text":"\"| \"a\"\"","read":"| \"a\"","whole":false,"runtime":"| \"a\""}
+{"kind":"text","field":"name","value":"| \"a\"","form":"quoted-key","text":"\"| \\\"a\\\"\"","read":"| \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"> \"a\"","form":"original","text":"\"> \\\"a\\\"\"","read":"> \\\"a\\\"","whole":true,"runtime":"> \\\"a\\\""}
+{"kind":"text","field":"name","value":"> \"a\"","form":"single","text":"'> \"a\"'","read":"> \"a\"","whole":true,"runtime":"> \"a\""}
+{"kind":"text","field":"name","value":"> \"a\"","form":"plain","text":"> \"a\"","read":"> \"a\"","whole":false,"runtime":"> \"a\""}
+{"kind":"text","field":"name","value":"> \"a\"","form":"double","text":"\"> \"a\"\"","read":"> \"a\"","whole":false,"runtime":"> \"a\""}
+{"kind":"text","field":"name","value":"> \"a\"","form":"quoted-key","text":"\"> \\\"a\\\"\"","read":"> \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"? \"a\"","form":"original","text":"\"? \\\"a\\\"\"","read":"? \\\"a\\\"","whole":true,"runtime":"? \\\"a\\\""}
+{"kind":"text","field":"name","value":"? \"a\"","form":"single","text":"'? \"a\"'","read":"? \"a\"","whole":true,"runtime":"? \"a\""}
+{"kind":"text","field":"name","value":"? \"a\"","form":"plain","text":"? \"a\"","read":"? \"a\"","whole":false,"runtime":"? \"a\""}
+{"kind":"text","field":"name","value":"? \"a\"","form":"double","text":"\"? \"a\"\"","read":"? \"a\"","whole":false,"runtime":"? \"a\""}
+{"kind":"text","field":"name","value":"? \"a\"","form":"quoted-key","text":"\"? \\\"a\\\"\"","read":"? \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":", \"a\"","form":"original","text":"\", \\\"a\\\"\"","read":", \\\"a\\\"","whole":true,"runtime":", \\\"a\\\""}
+{"kind":"text","field":"name","value":", \"a\"","form":"single","text":"', \"a\"'","read":", \"a\"","whole":true,"runtime":", \"a\""}
+{"kind":"text","field":"name","value":", \"a\"","form":"plain","text":", \"a\"","read":", \"a\"","whole":false,"runtime":", \"a\""}
+{"kind":"text","field":"name","value":", \"a\"","form":"double","text":"\", \"a\"\"","read":", \"a\"","whole":false,"runtime":", \"a\""}
+{"kind":"text","field":"name","value":", \"a\"","form":"quoted-key","text":"\", \\\"a\\\"\"","read":", \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a, \"b\"","form":"original","text":"\"a, \\\"b\\\"\"","read":"a, \\\"b\\\"","whole":true,"runtime":"a, \\\"b\\\""}
+{"kind":"text","field":"name","value":"a, \"b\"","form":"single","text":"'a, \"b\"'","read":"a, \"b\"","whole":true,"runtime":"a, \"b\""}
+{"kind":"text","field":"name","value":"a, \"b\"","form":"plain","text":"a, \"b\"","read":"a, \"b\"","whole":true,"runtime":"a, \"b\""}
+{"kind":"text","field":"name","value":"a, \"b\"","form":"double","text":"\"a, \"b\"\"","read":"a, \"b\"","whole":false,"runtime":"a, \"b\""}
+{"kind":"text","field":"name","value":"a, \"b\"","form":"quoted-key","text":"\"a, \\\"b\\\"\"","read":"a, \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\nb","form":"original","text":"\"a\\nb\"","read":"a\\nb","whole":true,"runtime":"a\\nb"}
+{"kind":"text","field":"name","value":"a\nb","form":"single","text":"'a\nb'","read":"'a","whole":false,"runtime":"'a"}
+{"kind":"text","field":"name","value":"a\nb","form":"plain","text":"a\nb","read":"a","whole":false,"runtime":"a"}
+{"kind":"text","field":"name","value":"a\nb","form":"double","text":"\"a\nb\"","read":"\"a","whole":false,"runtime":"\"a"}
+{"kind":"text","field":"name","value":"a\nb","form":"quoted-key","text":"\"a\\nb\"","read":"a\nb","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"say \"hi\"\nthen","form":"original","text":"\"say \\\"hi\\\"\\nthen\"","read":"say \\\"hi\\\"\\nthen","whole":true,"runtime":"say \\\"hi\\\"\\nthen"}
+{"kind":"text","field":"name","value":"say \"hi\"\nthen","form":"single","text":"'say \"hi\"\nthen'","read":"'say \"hi\"","whole":false,"runtime":"'say \"hi\""}
+{"kind":"text","field":"name","value":"say \"hi\"\nthen","form":"plain","text":"say \"hi\"\nthen","read":"say \"hi\"","whole":false,"runtime":"say \"hi\""}
+{"kind":"text","field":"name","value":"say \"hi\"\nthen","form":"double","text":"\"say \"hi\"\nthen\"","read":"say \"hi","whole":false,"runtime":"say \"hi"}
+{"kind":"text","field":"name","value":"say \"hi\"\nthen","form":"quoted-key","text":"\"say \\\"hi\\\"\\nthen\"","read":"say \"hi\"\nthen","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"it's\n\"b\"","form":"original","text":"\"it's\\n\\\"b\\\"\"","read":"it's\\n\\\"b\\\"","whole":true,"runtime":"it's\\n\\\"b\\\""}
+{"kind":"text","field":"name","value":"it's\n\"b\"","form":"single","text":"'it's\n\"b\"'","read":"'it's","whole":false,"runtime":"'it's"}
+{"kind":"text","field":"name","value":"it's\n\"b\"","form":"plain","text":"it's\n\"b\"","read":"it's","whole":false,"runtime":"it's"}
+{"kind":"text","field":"name","value":"it's\n\"b\"","form":"double","text":"\"it's\n\"b\"\"","read":"\"it's","whole":false,"runtime":"\"it's"}
+{"kind":"text","field":"name","value":"it's\n\"b\"","form":"quoted-key","text":"\"it's\\n\\\"b\\\"\"","read":"it's\n\"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\n---\nb","form":"original","text":"\"a\\n---\\nb\"","read":"a\\n---\\nb","whole":true,"runtime":"a\\n---\\nb"}
+{"kind":"text","field":"name","value":"a\n---\nb","form":"single","text":"'a\n---\nb'","read":null,"whole":false,"runtime":"'a"}
+{"kind":"text","field":"name","value":"a\n---\nb","form":"plain","text":"a\n---\nb","read":null,"whole":false,"runtime":"a"}
+{"kind":"text","field":"name","value":"a\n---\nb","form":"double","text":"\"a\n---\nb\"","read":null,"whole":false,"runtime":"\"a"}
+{"kind":"text","field":"name","value":"a\n---\nb","form":"quoted-key","text":"\"a\\n---\\nb\"","read":"a\n---\nb","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\n","form":"original","text":"\"a\\n\"","read":"a\\n","whole":true,"runtime":"a\\n"}
+{"kind":"text","field":"name","value":"a\n","form":"single","text":"'a\n'","read":"'a","whole":false,"runtime":"'a"}
+{"kind":"text","field":"name","value":"a\n","form":"plain","text":"a\n","read":"a","whole":true,"runtime":"a"}
+{"kind":"text","field":"name","value":"a\n","form":"double","text":"\"a\n\"","read":"\"a","whole":false,"runtime":"\"a"}
+{"kind":"text","field":"name","value":"a\n","form":"quoted-key","text":"\"a\\n\"","read":"a","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\rb","form":"original","text":"\"a\\rb\"","read":"a\\rb","whole":true,"runtime":"a\\rb"}
+{"kind":"text","field":"name","value":"a\rb","form":"single","text":"'a\rb'","read":"a\rb","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\rb","form":"plain","text":"a\rb","read":"a\rb","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\rb","form":"double","text":"\"a\rb\"","read":"a\rb","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\rb","form":"quoted-key","text":"\"a\\rb\"","read":"a\rb","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\r\nb","form":"original","text":"\"a\\r\\nb\"","read":"a\\r\\nb","whole":true,"runtime":"a\\r\\nb"}
+{"kind":"text","field":"name","value":"a\r\nb","form":"single","text":"'a\r\nb'","read":"'a","whole":false,"runtime":"'a"}
+{"kind":"text","field":"name","value":"a\r\nb","form":"plain","text":"a\r\nb","read":"a","whole":false,"runtime":"a"}
+{"kind":"text","field":"name","value":"a\r\nb","form":"double","text":"\"a\r\nb\"","read":"\"a","whole":false,"runtime":"\"a"}
+{"kind":"text","field":"name","value":"a\r\nb","form":"quoted-key","text":"\"a\\r\\nb\"","read":"a\r\nb","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\\nb","form":"original","text":"\"a\\\\nb\"","read":"a\\\\nb","whole":true,"runtime":"a\\\\nb"}
+{"kind":"text","field":"name","value":"a\\nb","form":"single","text":"'a\\nb'","read":"a\\nb","whole":true,"runtime":"a\\nb"}
+{"kind":"text","field":"name","value":"a\\nb","form":"plain","text":"a\\nb","read":"a\\nb","whole":true,"runtime":"a\\nb"}
+{"kind":"text","field":"name","value":"a\\nb","form":"double","text":"\"a\\nb\"","read":"a\\nb","whole":true,"runtime":"a\\nb"}
+{"kind":"text","field":"name","value":"a\\nb","form":"quoted-key","text":"\"a\\\\nb\"","read":"a\\nb","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\\n\nb","form":"original","text":"\"a\\\\n\\nb\"","read":"a\\\\n\\nb","whole":true,"runtime":"a\\\\n\\nb"}
+{"kind":"text","field":"name","value":"a\\n\nb","form":"single","text":"'a\\n\nb'","read":"'a\\n","whole":false,"runtime":"'a\\n"}
+{"kind":"text","field":"name","value":"a\\n\nb","form":"plain","text":"a\\n\nb","read":"a\\n","whole":false,"runtime":"a\\n"}
+{"kind":"text","field":"name","value":"a\\n\nb","form":"double","text":"\"a\\n\nb\"","read":"\"a\\n","whole":false,"runtime":"\"a\\n"}
+{"kind":"text","field":"name","value":"a\\n\nb","form":"quoted-key","text":"\"a\\\\n\\nb\"","read":"a\\n\nb","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\tb \"c\"","form":"original","text":"\"a\tb \\\"c\\\"\"","read":"a\tb \\\"c\\\"","whole":true,"runtime":"a\tb \\\"c\\\""}
+{"kind":"text","field":"name","value":"a\tb \"c\"","form":"single","text":"'a\tb \"c\"'","read":"a\tb \"c\"","whole":true,"runtime":"a\tb \"c\""}
+{"kind":"text","field":"name","value":"a\tb \"c\"","form":"plain","text":"a\tb \"c\"","read":"a\tb \"c\"","whole":true,"runtime":"a\tb \"c\""}
+{"kind":"text","field":"name","value":"a\tb \"c\"","form":"double","text":"\"a\tb \"c\"\"","read":"a\tb \"c\"","whole":false,"runtime":"a\tb \"c\""}
+{"kind":"text","field":"name","value":"a\tb \"c\"","form":"quoted-key","text":"\"a\tb \\\"c\\\"\"","read":"a\tb \"c\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\u2028\"b\"","form":"original","text":"\"a\u2028\\\"b\\\"\"","read":"a\u2028\"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\u2028\"b\"","form":"single","text":"'a\u2028\"b\"'","read":"a\u2028\"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\u2028\"b\"","form":"plain","text":"a\u2028\"b\"","read":"a\u2028\"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"a\u2028\"b\"","form":"double","text":"\"a\u2028\"b\"\"","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"name","value":"a\u2028\"b\"","form":"quoted-key","text":"\"a\u2028\\\"b\\\"\"","read":"a\u2028\"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"\u00e9 \"\u4e2d\"","form":"original","text":"\"\u00e9 \\\"\u4e2d\\\"\"","read":"\u00e9 \\\"\u4e2d\\\"","whole":true,"runtime":"\u00e9 \\\"\u4e2d\\\""}
+{"kind":"text","field":"name","value":"\u00e9 \"\u4e2d\"","form":"single","text":"'\u00e9 \"\u4e2d\"'","read":"\u00e9 \"\u4e2d\"","whole":true,"runtime":"\u00e9 \"\u4e2d\""}
+{"kind":"text","field":"name","value":"\u00e9 \"\u4e2d\"","form":"plain","text":"\u00e9 \"\u4e2d\"","read":"\u00e9 \"\u4e2d\"","whole":true,"runtime":"\u00e9 \"\u4e2d\""}
+{"kind":"text","field":"name","value":"\u00e9 \"\u4e2d\"","form":"double","text":"\"\u00e9 \"\u4e2d\"\"","read":"\u00e9 \"\u4e2d\"","whole":false,"runtime":"\u00e9 \"\u4e2d\""}
+{"kind":"text","field":"name","value":"\u00e9 \"\u4e2d\"","form":"quoted-key","text":"\"\u00e9 \\\"\u4e2d\\\"\"","read":"\u00e9 \"\u4e2d\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":" \"a\"","form":"original","text":"\" \\\"a\\\"\"","read":"\\\"a\\\"","whole":true,"runtime":" \\\"a\\\""}
+{"kind":"text","field":"name","value":" \"a\"","form":"single","text":"' \"a\"'","read":"\"a\"","whole":true,"runtime":" \"a\""}
+{"kind":"text","field":"name","value":" \"a\"","form":"plain","text":" \"a\"","read":"a","whole":true,"runtime":"a"}
+{"kind":"text","field":"name","value":" \"a\"","form":"double","text":"\" \"a\"\"","read":"\"a\"","whole":false,"runtime":" \"a\""}
+{"kind":"text","field":"name","value":" \"a\"","form":"quoted-key","text":"\" \\\"a\\\"\"","read":"\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"\"a\" ","form":"original","text":"\"\\\"a\\\" \"","read":"\\\"a\\\"","whole":true,"runtime":"\\\"a\\\" "}
+{"kind":"text","field":"name","value":"\"a\" ","form":"single","text":"'\"a\" '","read":"\"a\"","whole":true,"runtime":"\"a\" "}
+{"kind":"text","field":"name","value":"\"a\" ","form":"plain","text":"\"a\" ","read":"a","whole":true,"runtime":"a"}
+{"kind":"text","field":"name","value":"\"a\" ","form":"double","text":"\"\"a\" \"","read":"\"a\"","whole":false,"runtime":"\"a\" "}
+{"kind":"text","field":"name","value":"\"a\" ","form":"quoted-key","text":"\"\\\"a\\\" \"","read":"\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"name","value":"","form":"original","text":"\"\"","read":null,"whole":false,"runtime":""}
+{"kind":"text","field":"name","value":"","form":"single","text":"''","read":null,"whole":false,"runtime":""}
+{"kind":"text","field":"name","value":"","form":"plain","text":"","read":null,"whole":false,"runtime":[]}
+{"kind":"text","field":"name","value":"","form":"double","text":"\"\"","read":null,"whole":false,"runtime":""}
+{"kind":"text","field":"name","value":"","form":"quoted-key","text":"\"\"","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"description","value":"plain","form":"original","text":"\"plain\"","read":"plain","whole":true,"runtime":"plain"}
+{"kind":"text","field":"description","value":"plain","form":"single","text":"'plain'","read":"plain","whole":true,"runtime":"plain"}
+{"kind":"text","field":"description","value":"plain","form":"plain","text":"plain","read":"plain","whole":true,"runtime":"plain"}
+{"kind":"text","field":"description","value":"plain","form":"double","text":"\"plain\"","read":"plain","whole":true,"runtime":"plain"}
+{"kind":"text","field":"description","value":"plain","form":"quoted-key","text":"\"plain\"","read":"plain","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"say \"hi\"","form":"original","text":"\"say \\\"hi\\\"\"","read":"say \\\"hi\\\"","whole":true,"runtime":"say \\\"hi\\\""}
+{"kind":"text","field":"description","value":"say \"hi\"","form":"single","text":"'say \"hi\"'","read":"say \"hi\"","whole":true,"runtime":"say \"hi\""}
+{"kind":"text","field":"description","value":"say \"hi\"","form":"plain","text":"say \"hi\"","read":"say \"hi\"","whole":true,"runtime":"say \"hi\""}
+{"kind":"text","field":"description","value":"say \"hi\"","form":"double","text":"\"say \"hi\"\"","read":"say \"hi\"","whole":false,"runtime":"say \"hi\""}
+{"kind":"text","field":"description","value":"say \"hi\"","form":"quoted-key","text":"\"say \\\"hi\\\"\"","read":"say \"hi\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"\"hi\"","form":"original","text":"\"\\\"hi\\\"\"","read":"\\\"hi\\\"","whole":true,"runtime":"\\\"hi\\\""}
+{"kind":"text","field":"description","value":"\"hi\"","form":"single","text":"'\"hi\"'","read":"\"hi\"","whole":true,"runtime":"\"hi\""}
+{"kind":"text","field":"description","value":"\"hi\"","form":"plain","text":"\"hi\"","read":"hi","whole":true,"runtime":"hi"}
+{"kind":"text","field":"description","value":"\"hi\"","form":"double","text":"\"\"hi\"\"","read":"\"hi\"","whole":false,"runtime":"\"hi\""}
+{"kind":"text","field":"description","value":"\"hi\"","form":"quoted-key","text":"\"\\\"hi\\\"\"","read":"\"hi\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"\"","form":"original","text":"\"\\\"\"","read":"\\\"","whole":true,"runtime":"\\\""}
+{"kind":"text","field":"description","value":"\"","form":"single","text":"'\"'","read":"\"","whole":true,"runtime":"\""}
+{"kind":"text","field":"description","value":"\"","form":"plain","text":"\"","read":null,"whole":false,"runtime":""}
+{"kind":"text","field":"description","value":"\"","form":"double","text":"\"\"\"","read":"\"","whole":false,"runtime":"\""}
+{"kind":"text","field":"description","value":"\"","form":"quoted-key","text":"\"\\\"\"","read":"\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"it's","form":"original","text":"\"it's\"","read":"it's","whole":true,"runtime":"it's"}
+{"kind":"text","field":"description","value":"it's","form":"single","text":"'it's'","read":"it's","whole":false,"runtime":"it's"}
+{"kind":"text","field":"description","value":"it's","form":"plain","text":"it's","read":"it's","whole":true,"runtime":"it's"}
+{"kind":"text","field":"description","value":"it's","form":"double","text":"\"it's\"","read":"it's","whole":true,"runtime":"it's"}
+{"kind":"text","field":"description","value":"it's","form":"quoted-key","text":"\"it's\"","read":"it's","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"'hi'","form":"original","text":"\"'hi'\"","read":"'hi'","whole":true,"runtime":"'hi'"}
+{"kind":"text","field":"description","value":"'hi'","form":"single","text":"''hi''","read":"'hi'","whole":false,"runtime":"'hi'"}
+{"kind":"text","field":"description","value":"'hi'","form":"plain","text":"'hi'","read":"hi","whole":true,"runtime":"hi"}
+{"kind":"text","field":"description","value":"'hi'","form":"double","text":"\"'hi'\"","read":"'hi'","whole":true,"runtime":"'hi'"}
+{"kind":"text","field":"description","value":"'hi'","form":"quoted-key","text":"\"'hi'\"","read":"'hi'","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"'","form":"original","text":"\"'\"","read":"'","whole":true,"runtime":"'"}
+{"kind":"text","field":"description","value":"'","form":"single","text":"'''","read":"'","whole":false,"runtime":"'"}
+{"kind":"text","field":"description","value":"'","form":"plain","text":"'","read":null,"whole":false,"runtime":""}
+{"kind":"text","field":"description","value":"'","form":"double","text":"\"'\"","read":"'","whole":true,"runtime":"'"}
+{"kind":"text","field":"description","value":"'","form":"quoted-key","text":"\"'\"","read":"'","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"it's \"hi\"","form":"original","text":"\"it's \\\"hi\\\"\"","read":"it's \\\"hi\\\"","whole":true,"runtime":"it's \\\"hi\\\""}
+{"kind":"text","field":"description","value":"it's \"hi\"","form":"single","text":"'it's \"hi\"'","read":"it's \"hi\"","whole":false,"runtime":"it's \"hi\""}
+{"kind":"text","field":"description","value":"it's \"hi\"","form":"plain","text":"it's \"hi\"","read":"it's \"hi\"","whole":true,"runtime":"it's \"hi\""}
+{"kind":"text","field":"description","value":"it's \"hi\"","form":"double","text":"\"it's \"hi\"\"","read":"it's \"hi\"","whole":false,"runtime":"it's \"hi\""}
+{"kind":"text","field":"description","value":"it's \"hi\"","form":"quoted-key","text":"\"it's \\\"hi\\\"\"","read":"it's \"hi\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"\"a\" 'b'","form":"original","text":"\"\\\"a\\\" 'b'\"","read":"\\\"a\\\" 'b'","whole":true,"runtime":"\\\"a\\\" 'b'"}
+{"kind":"text","field":"description","value":"\"a\" 'b'","form":"single","text":"'\"a\" 'b''","read":"\"a\" 'b'","whole":false,"runtime":"\"a\" 'b'"}
+{"kind":"text","field":"description","value":"\"a\" 'b'","form":"plain","text":"\"a\" 'b'","read":"\"a\" 'b'","whole":false,"runtime":"\"a\" 'b'"}
+{"kind":"text","field":"description","value":"\"a\" 'b'","form":"double","text":"\"\"a\" 'b'\"","read":"\"a\" 'b'","whole":false,"runtime":"\"a\" 'b'"}
+{"kind":"text","field":"description","value":"\"a\" 'b'","form":"quoted-key","text":"\"\\\"a\\\" 'b'\"","read":"\"a\" 'b'","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"'a' \"b\"","form":"original","text":"\"'a' \\\"b\\\"\"","read":"'a' \\\"b\\\"","whole":true,"runtime":"'a' \\\"b\\\""}
+{"kind":"text","field":"description","value":"'a' \"b\"","form":"single","text":"''a' \"b\"'","read":"'a' \"b\"","whole":false,"runtime":"'a' \"b\""}
+{"kind":"text","field":"description","value":"'a' \"b\"","form":"plain","text":"'a' \"b\"","read":"'a' \"b\"","whole":false,"runtime":"'a' \"b\""}
+{"kind":"text","field":"description","value":"'a' \"b\"","form":"double","text":"\"'a' \"b\"\"","read":"'a' \"b\"","whole":false,"runtime":"'a' \"b\""}
+{"kind":"text","field":"description","value":"'a' \"b\"","form":"quoted-key","text":"\"'a' \\\"b\\\"\"","read":"'a' \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\\b","form":"original","text":"\"a\\\\b\"","read":"a\\\\b","whole":true,"runtime":"a\\\\b"}
+{"kind":"text","field":"description","value":"a\\b","form":"single","text":"'a\\b'","read":"a\\b","whole":true,"runtime":"a\\b"}
+{"kind":"text","field":"description","value":"a\\b","form":"plain","text":"a\\b","read":"a\\b","whole":true,"runtime":"a\\b"}
+{"kind":"text","field":"description","value":"a\\b","form":"double","text":"\"a\\b\"","read":"a\\b","whole":true,"runtime":"a\\b"}
+{"kind":"text","field":"description","value":"a\\b","form":"quoted-key","text":"\"a\\\\b\"","read":"a\\b","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"C:\\new","form":"original","text":"\"C:\\\\new\"","read":"C:\\\new","whole":true,"runtime":"C:\\\\new"}
+{"kind":"text","field":"description","value":"C:\\new","form":"single","text":"'C:\\new'","read":"C:\new","whole":true,"runtime":"C:\\new"}
+{"kind":"text","field":"description","value":"C:\\new","form":"plain","text":"C:\\new","read":"C:\new","whole":true,"runtime":"C:\\new"}
+{"kind":"text","field":"description","value":"C:\\new","form":"double","text":"\"C:\\new\"","read":"C:\new","whole":true,"runtime":"C:\\new"}
+{"kind":"text","field":"description","value":"C:\\new","form":"quoted-key","text":"\"C:\\\\new\"","read":"C:\new","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\\","form":"original","text":"\"a\\\\\"","read":"a\\\\","whole":true,"runtime":"a\\\\"}
+{"kind":"text","field":"description","value":"a\\","form":"single","text":"'a\\'","read":"a\\","whole":true,"runtime":"a\\"}
+{"kind":"text","field":"description","value":"a\\","form":"plain","text":"a\\","read":"a\\","whole":true,"runtime":"a\\"}
+{"kind":"text","field":"description","value":"a\\","form":"double","text":"\"a\\\"","read":"a\\","whole":false,"runtime":"a\\"}
+{"kind":"text","field":"description","value":"a\\","form":"quoted-key","text":"\"a\\\\\"","read":"a\\","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"\\","form":"original","text":"\"\\\\\"","read":"\\\\","whole":true,"runtime":"\\\\"}
+{"kind":"text","field":"description","value":"\\","form":"single","text":"'\\'","read":"\\","whole":true,"runtime":"\\"}
+{"kind":"text","field":"description","value":"\\","form":"plain","text":"\\","read":"\\","whole":true,"runtime":"\\"}
+{"kind":"text","field":"description","value":"\\","form":"double","text":"\"\\\"","read":"\\","whole":false,"runtime":"\\"}
+{"kind":"text","field":"description","value":"\\","form":"quoted-key","text":"\"\\\\\"","read":"\\","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"\\\"","form":"original","text":"\"\\\\\\\"\"","read":"\\\\\\\"","whole":true,"runtime":"\\\\\\\""}
+{"kind":"text","field":"description","value":"\\\"","form":"single","text":"'\\\"'","read":"\\\"","whole":true,"runtime":"\\\""}
+{"kind":"text","field":"description","value":"\\\"","form":"plain","text":"\\\"","read":"\\\"","whole":true,"runtime":"\\\""}
+{"kind":"text","field":"description","value":"\\\"","form":"double","text":"\"\\\"\"","read":"\\\"","whole":true,"runtime":"\\\""}
+{"kind":"text","field":"description","value":"\\\"","form":"quoted-key","text":"\"\\\\\\\"\"","read":"\\\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\\\"b","form":"original","text":"\"a\\\\\\\"b\"","read":"a\\\\\\\"b","whole":true,"runtime":"a\\\\\\\"b"}
+{"kind":"text","field":"description","value":"a\\\"b","form":"single","text":"'a\\\"b'","read":"a\\\"b","whole":true,"runtime":"a\\\"b"}
+{"kind":"text","field":"description","value":"a\\\"b","form":"plain","text":"a\\\"b","read":"a\\\"b","whole":true,"runtime":"a\\\"b"}
+{"kind":"text","field":"description","value":"a\\\"b","form":"double","text":"\"a\\\"b\"","read":"a\\\"b","whole":true,"runtime":"a\\\"b"}
+{"kind":"text","field":"description","value":"a\\\"b","form":"quoted-key","text":"\"a\\\\\\\"b\"","read":"a\\\"b","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\\'b","form":"original","text":"\"a\\\\'b\"","read":"a\\\\'b","whole":true,"runtime":"a\\\\'b"}
+{"kind":"text","field":"description","value":"a\\'b","form":"single","text":"'a\\'b'","read":"a\\'b","whole":false,"runtime":"a\\'b"}
+{"kind":"text","field":"description","value":"a\\'b","form":"plain","text":"a\\'b","read":"a\\'b","whole":true,"runtime":"a\\'b"}
+{"kind":"text","field":"description","value":"a\\'b","form":"double","text":"\"a\\'b\"","read":"a\\'b","whole":false,"runtime":"a\\'b"}
+{"kind":"text","field":"description","value":"a\\'b","form":"quoted-key","text":"\"a\\\\'b\"","read":"a\\'b","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a \"b\" # c","form":"original","text":"\"a \\\"b\\\" # c\"","read":"a \\\"b\\\" # c","whole":true,"runtime":"a \\\"b\\\" # c"}
+{"kind":"text","field":"description","value":"a \"b\" # c","form":"single","text":"'a \"b\" # c'","read":"a \"b\" # c","whole":true,"runtime":"a \"b\" # c"}
+{"kind":"text","field":"description","value":"a \"b\" # c","form":"plain","text":"a \"b\" # c","read":"a \"b\"","whole":true,"runtime":"a \"b\""}
+{"kind":"text","field":"description","value":"a \"b\" # c","form":"double","text":"\"a \"b\" # c\"","read":"a \"b\" # c","whole":false,"runtime":"a \"b\" # c"}
+{"kind":"text","field":"description","value":"a \"b\" # c","form":"quoted-key","text":"\"a \\\"b\\\" # c\"","read":"a \"b\" # c","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"it's # c","form":"original","text":"\"it's # c\"","read":"it's # c","whole":true,"runtime":"it's # c"}
+{"kind":"text","field":"description","value":"it's # c","form":"single","text":"'it's # c'","read":"'it's","whole":false,"runtime":"'it's"}
+{"kind":"text","field":"description","value":"it's # c","form":"plain","text":"it's # c","read":"it's # c","whole":true,"runtime":"it's # c"}
+{"kind":"text","field":"description","value":"it's # c","form":"double","text":"\"it's # c\"","read":"it's # c","whole":true,"runtime":"it's # c"}
+{"kind":"text","field":"description","value":"it's # c","form":"quoted-key","text":"\"it's # c\"","read":"it's # c","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"\"it's\" # c","form":"original","text":"\"\\\"it's\\\" # c\"","read":"\\\"it's\\\" # c","whole":true,"runtime":"\\\"it's\\\" # c"}
+{"kind":"text","field":"description","value":"\"it's\" # c","form":"single","text":"'\"it's\" # c'","read":"\"it's\" # c","whole":false,"runtime":"\"it's\" # c"}
+{"kind":"text","field":"description","value":"\"it's\" # c","form":"plain","text":"\"it's\" # c","read":"it's","whole":true,"runtime":"it's"}
+{"kind":"text","field":"description","value":"\"it's\" # c","form":"double","text":"\"\"it's\" # c\"","read":"\"it's\" # c","whole":false,"runtime":"\"it's\" # c"}
+{"kind":"text","field":"description","value":"\"it's\" # c","form":"quoted-key","text":"\"\\\"it's\\\" # c\"","read":"\"it's\" # c","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a: \"b\"","form":"original","text":"\"a: \\\"b\\\"\"","read":"a: \\\"b\\\"","whole":true,"runtime":"a: \\\"b\\\""}
+{"kind":"text","field":"description","value":"a: \"b\"","form":"single","text":"'a: \"b\"'","read":"a: \"b\"","whole":true,"runtime":"a: \"b\""}
+{"kind":"text","field":"description","value":"a: \"b\"","form":"plain","text":"a: \"b\"","read":"a: \"b\"","whole":false,"runtime":"a: \"b\""}
+{"kind":"text","field":"description","value":"a: \"b\"","form":"double","text":"\"a: \"b\"\"","read":"a: \"b\"","whole":false,"runtime":"a: \"b\""}
+{"kind":"text","field":"description","value":"a: \"b\"","form":"quoted-key","text":"\"a: \\\"b\\\"\"","read":"a: \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a: it's \"b\"","form":"original","text":"\"a: it's \\\"b\\\"\"","read":"a: it's \\\"b\\\"","whole":true,"runtime":"a: it's \\\"b\\\""}
+{"kind":"text","field":"description","value":"a: it's \"b\"","form":"single","text":"'a: it's \"b\"'","read":"a: it's \"b\"","whole":false,"runtime":"a: it's \"b\""}
+{"kind":"text","field":"description","value":"a: it's \"b\"","form":"plain","text":"a: it's \"b\"","read":"a: it's \"b\"","whole":false,"runtime":"a: it's \"b\""}
+{"kind":"text","field":"description","value":"a: it's \"b\"","form":"double","text":"\"a: it's \"b\"\"","read":"a: it's \"b\"","whole":false,"runtime":"a: it's \"b\""}
+{"kind":"text","field":"description","value":"a: it's \"b\"","form":"quoted-key","text":"\"a: it's \\\"b\\\"\"","read":"a: it's \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"# \"a\"","form":"original","text":"\"# \\\"a\\\"\"","read":"# \\\"a\\\"","whole":true,"runtime":"# \\\"a\\\""}
+{"kind":"text","field":"description","value":"# \"a\"","form":"single","text":"'# \"a\"'","read":"# \"a\"","whole":true,"runtime":"# \"a\""}
+{"kind":"text","field":"description","value":"# \"a\"","form":"plain","text":"# \"a\"","read":"# \"a\"","whole":true,"runtime":"# \"a\""}
+{"kind":"text","field":"description","value":"# \"a\"","form":"double","text":"\"# \"a\"\"","read":"# \"a\"","whole":false,"runtime":"# \"a\""}
+{"kind":"text","field":"description","value":"# \"a\"","form":"quoted-key","text":"\"# \\\"a\\\"\"","read":"# \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"- \"a\"","form":"original","text":"\"- \\\"a\\\"\"","read":"- \\\"a\\\"","whole":true,"runtime":"- \\\"a\\\""}
+{"kind":"text","field":"description","value":"- \"a\"","form":"single","text":"'- \"a\"'","read":"- \"a\"","whole":true,"runtime":"- \"a\""}
+{"kind":"text","field":"description","value":"- \"a\"","form":"plain","text":"- \"a\"","read":"- \"a\"","whole":false,"runtime":"- \"a\""}
+{"kind":"text","field":"description","value":"- \"a\"","form":"double","text":"\"- \"a\"\"","read":"- \"a\"","whole":false,"runtime":"- \"a\""}
+{"kind":"text","field":"description","value":"- \"a\"","form":"quoted-key","text":"\"- \\\"a\\\"\"","read":"- \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"[\"a\"]","form":"original","text":"\"[\\\"a\\\"]\"","read":"[\\\"a\\\"]","whole":true,"runtime":"[\\\"a\\\"]"}
+{"kind":"text","field":"description","value":"[\"a\"]","form":"single","text":"'[\"a\"]'","read":"[\"a\"]","whole":true,"runtime":"[\"a\"]"}
+{"kind":"text","field":"description","value":"[\"a\"]","form":"plain","text":"[\"a\"]","read":null,"whole":false,"runtime":["a"]}
+{"kind":"text","field":"description","value":"[\"a\"]","form":"double","text":"\"[\"a\"]\"","read":"[\"a\"]","whole":false,"runtime":"[\"a\"]"}
+{"kind":"text","field":"description","value":"[\"a\"]","form":"quoted-key","text":"\"[\\\"a\\\"]\"","read":"[\"a\"]","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"{\"a\": 1}","form":"original","text":"\"{\\\"a\\\": 1}\"","read":"{\\\"a\\\": 1}","whole":true,"runtime":"{\\\"a\\\": 1}"}
+{"kind":"text","field":"description","value":"{\"a\": 1}","form":"single","text":"'{\"a\": 1}'","read":"{\"a\": 1}","whole":true,"runtime":"{\"a\": 1}"}
+{"kind":"text","field":"description","value":"{\"a\": 1}","form":"plain","text":"{\"a\": 1}","read":null,"whole":false,"runtime":{"a":1}}
+{"kind":"text","field":"description","value":"{\"a\": 1}","form":"double","text":"\"{\"a\": 1}\"","read":"{\"a\": 1}","whole":false,"runtime":"{\"a\": 1}"}
+{"kind":"text","field":"description","value":"{\"a\": 1}","form":"quoted-key","text":"\"{\\\"a\\\": 1}\"","read":"{\"a\": 1}","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"[a\\b]","form":"original","text":"\"[a\\\\b]\"","read":"[a\\\\b]","whole":true,"runtime":"[a\\\\b]"}
+{"kind":"text","field":"description","value":"[a\\b]","form":"single","text":"'[a\\b]'","read":"[a\\b]","whole":true,"runtime":"[a\\b]"}
+{"kind":"text","field":"description","value":"[a\\b]","form":"plain","text":"[a\\b]","read":null,"whole":false,"runtime":["a\\b"]}
+{"kind":"text","field":"description","value":"[a\\b]","form":"double","text":"\"[a\\b]\"","read":"[a\\b]","whole":true,"runtime":"[a\\b]"}
+{"kind":"text","field":"description","value":"[a\\b]","form":"quoted-key","text":"\"[a\\\\b]\"","read":"[a\\b]","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"*\"a\"","form":"original","text":"\"*\\\"a\\\"\"","read":"*\\\"a\\\"","whole":true,"runtime":"*\\\"a\\\""}
+{"kind":"text","field":"description","value":"*\"a\"","form":"single","text":"'*\"a\"'","read":"*\"a\"","whole":true,"runtime":"*\"a\""}
+{"kind":"text","field":"description","value":"*\"a\"","form":"plain","text":"*\"a\"","read":"*\"a\"","whole":false,"runtime":"*\"a\""}
+{"kind":"text","field":"description","value":"*\"a\"","form":"double","text":"\"*\"a\"\"","read":"*\"a\"","whole":false,"runtime":"*\"a\""}
+{"kind":"text","field":"description","value":"*\"a\"","form":"quoted-key","text":"\"*\\\"a\\\"\"","read":"*\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a \"b\":","form":"original","text":"\"a \\\"b\\\":\"","read":"a \\\"b\\\":","whole":true,"runtime":"a \\\"b\\\":"}
+{"kind":"text","field":"description","value":"a \"b\":","form":"single","text":"'a \"b\":'","read":"a \"b\":","whole":true,"runtime":"a \"b\":"}
+{"kind":"text","field":"description","value":"a \"b\":","form":"plain","text":"a \"b\":","read":"a \"b\":","whole":false,"runtime":"a \"b\":"}
+{"kind":"text","field":"description","value":"a \"b\":","form":"double","text":"\"a \"b\":\"","read":"a \"b\":","whole":false,"runtime":"a \"b\":"}
+{"kind":"text","field":"description","value":"a \"b\":","form":"quoted-key","text":"\"a \\\"b\\\":\"","read":"a \"b\":","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"@\"a\"","form":"original","text":"\"@\\\"a\\\"\"","read":"@\\\"a\\\"","whole":true,"runtime":"@\\\"a\\\""}
+{"kind":"text","field":"description","value":"@\"a\"","form":"single","text":"'@\"a\"'","read":"@\"a\"","whole":true,"runtime":"@\"a\""}
+{"kind":"text","field":"description","value":"@\"a\"","form":"plain","text":"@\"a\"","read":"@\"a\"","whole":false,"runtime":"@\"a\""}
+{"kind":"text","field":"description","value":"@\"a\"","form":"double","text":"\"@\"a\"\"","read":"@\"a\"","whole":false,"runtime":"@\"a\""}
+{"kind":"text","field":"description","value":"@\"a\"","form":"quoted-key","text":"\"@\\\"a\\\"\"","read":"@\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"`\"a\"`","form":"original","text":"\"`\\\"a\\\"`\"","read":"`\\\"a\\\"`","whole":true,"runtime":"`\\\"a\\\"`"}
+{"kind":"text","field":"description","value":"`\"a\"`","form":"single","text":"'`\"a\"`'","read":"`\"a\"`","whole":true,"runtime":"`\"a\"`"}
+{"kind":"text","field":"description","value":"`\"a\"`","form":"plain","text":"`\"a\"`","read":"`\"a\"`","whole":false,"runtime":"`\"a\"`"}
+{"kind":"text","field":"description","value":"`\"a\"`","form":"double","text":"\"`\"a\"`\"","read":"`\"a\"`","whole":false,"runtime":"`\"a\"`"}
+{"kind":"text","field":"description","value":"`\"a\"`","form":"quoted-key","text":"\"`\\\"a\\\"`\"","read":"`\"a\"`","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"%\"a\"","form":"original","text":"\"%\\\"a\\\"\"","read":"%\\\"a\\\"","whole":true,"runtime":"%\\\"a\\\""}
+{"kind":"text","field":"description","value":"%\"a\"","form":"single","text":"'%\"a\"'","read":"%\"a\"","whole":true,"runtime":"%\"a\""}
+{"kind":"text","field":"description","value":"%\"a\"","form":"plain","text":"%\"a\"","read":"%\"a\"","whole":false,"runtime":"%\"a\""}
+{"kind":"text","field":"description","value":"%\"a\"","form":"double","text":"\"%\"a\"\"","read":"%\"a\"","whole":false,"runtime":"%\"a\""}
+{"kind":"text","field":"description","value":"%\"a\"","form":"quoted-key","text":"\"%\\\"a\\\"\"","read":"%\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"&a \"b\"","form":"original","text":"\"&a \\\"b\\\"\"","read":"&a \\\"b\\\"","whole":true,"runtime":"&a \\\"b\\\""}
+{"kind":"text","field":"description","value":"&a \"b\"","form":"single","text":"'&a \"b\"'","read":"&a \"b\"","whole":true,"runtime":"&a \"b\""}
+{"kind":"text","field":"description","value":"&a \"b\"","form":"plain","text":"&a \"b\"","read":"&a \"b\"","whole":true,"runtime":"&a \"b\""}
+{"kind":"text","field":"description","value":"&a \"b\"","form":"double","text":"\"&a \"b\"\"","read":"&a \"b\"","whole":false,"runtime":"&a \"b\""}
+{"kind":"text","field":"description","value":"&a \"b\"","form":"quoted-key","text":"\"&a \\\"b\\\"\"","read":"&a \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"!\"a\"","form":"original","text":"\"!\\\"a\\\"\"","read":"!\\\"a\\\"","whole":true,"runtime":"!\\\"a\\\""}
+{"kind":"text","field":"description","value":"!\"a\"","form":"single","text":"'!\"a\"'","read":"!\"a\"","whole":true,"runtime":"!\"a\""}
+{"kind":"text","field":"description","value":"!\"a\"","form":"plain","text":"!\"a\"","read":"!\"a\"","whole":false,"runtime":"!\"a\""}
+{"kind":"text","field":"description","value":"!\"a\"","form":"double","text":"\"!\"a\"\"","read":"!\"a\"","whole":false,"runtime":"!\"a\""}
+{"kind":"text","field":"description","value":"!\"a\"","form":"quoted-key","text":"\"!\\\"a\\\"\"","read":"!\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"| \"a\"","form":"original","text":"\"| \\\"a\\\"\"","read":"| \\\"a\\\"","whole":true,"runtime":"| \\\"a\\\""}
+{"kind":"text","field":"description","value":"| \"a\"","form":"single","text":"'| \"a\"'","read":"| \"a\"","whole":true,"runtime":"| \"a\""}
+{"kind":"text","field":"description","value":"| \"a\"","form":"plain","text":"| \"a\"","read":"| \"a\"","whole":false,"runtime":"| \"a\""}
+{"kind":"text","field":"description","value":"| \"a\"","form":"double","text":"\"| \"a\"\"","read":"| \"a\"","whole":false,"runtime":"| \"a\""}
+{"kind":"text","field":"description","value":"| \"a\"","form":"quoted-key","text":"\"| \\\"a\\\"\"","read":"| \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"> \"a\"","form":"original","text":"\"> \\\"a\\\"\"","read":"> \\\"a\\\"","whole":true,"runtime":"> \\\"a\\\""}
+{"kind":"text","field":"description","value":"> \"a\"","form":"single","text":"'> \"a\"'","read":"> \"a\"","whole":true,"runtime":"> \"a\""}
+{"kind":"text","field":"description","value":"> \"a\"","form":"plain","text":"> \"a\"","read":"> \"a\"","whole":false,"runtime":"> \"a\""}
+{"kind":"text","field":"description","value":"> \"a\"","form":"double","text":"\"> \"a\"\"","read":"> \"a\"","whole":false,"runtime":"> \"a\""}
+{"kind":"text","field":"description","value":"> \"a\"","form":"quoted-key","text":"\"> \\\"a\\\"\"","read":"> \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"? \"a\"","form":"original","text":"\"? \\\"a\\\"\"","read":"? \\\"a\\\"","whole":true,"runtime":"? \\\"a\\\""}
+{"kind":"text","field":"description","value":"? \"a\"","form":"single","text":"'? \"a\"'","read":"? \"a\"","whole":true,"runtime":"? \"a\""}
+{"kind":"text","field":"description","value":"? \"a\"","form":"plain","text":"? \"a\"","read":"? \"a\"","whole":false,"runtime":"? \"a\""}
+{"kind":"text","field":"description","value":"? \"a\"","form":"double","text":"\"? \"a\"\"","read":"? \"a\"","whole":false,"runtime":"? \"a\""}
+{"kind":"text","field":"description","value":"? \"a\"","form":"quoted-key","text":"\"? \\\"a\\\"\"","read":"? \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":", \"a\"","form":"original","text":"\", \\\"a\\\"\"","read":", \\\"a\\\"","whole":true,"runtime":", \\\"a\\\""}
+{"kind":"text","field":"description","value":", \"a\"","form":"single","text":"', \"a\"'","read":", \"a\"","whole":true,"runtime":", \"a\""}
+{"kind":"text","field":"description","value":", \"a\"","form":"plain","text":", \"a\"","read":", \"a\"","whole":false,"runtime":", \"a\""}
+{"kind":"text","field":"description","value":", \"a\"","form":"double","text":"\", \"a\"\"","read":", \"a\"","whole":false,"runtime":", \"a\""}
+{"kind":"text","field":"description","value":", \"a\"","form":"quoted-key","text":"\", \\\"a\\\"\"","read":", \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a, \"b\"","form":"original","text":"\"a, \\\"b\\\"\"","read":"a, \\\"b\\\"","whole":true,"runtime":"a, \\\"b\\\""}
+{"kind":"text","field":"description","value":"a, \"b\"","form":"single","text":"'a, \"b\"'","read":"a, \"b\"","whole":true,"runtime":"a, \"b\""}
+{"kind":"text","field":"description","value":"a, \"b\"","form":"plain","text":"a, \"b\"","read":"a, \"b\"","whole":true,"runtime":"a, \"b\""}
+{"kind":"text","field":"description","value":"a, \"b\"","form":"double","text":"\"a, \"b\"\"","read":"a, \"b\"","whole":false,"runtime":"a, \"b\""}
+{"kind":"text","field":"description","value":"a, \"b\"","form":"quoted-key","text":"\"a, \\\"b\\\"\"","read":"a, \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\nb","form":"original","text":"\"a\\nb\"","read":"a\nb","whole":true,"runtime":"a\\nb"}
+{"kind":"text","field":"description","value":"a\nb","form":"single","text":"'a\\nb'","read":"a\nb","whole":true,"runtime":"a\\nb"}
+{"kind":"text","field":"description","value":"a\nb","form":"plain","text":"a\\nb","read":"a\nb","whole":true,"runtime":"a\\nb"}
+{"kind":"text","field":"description","value":"a\nb","form":"double","text":"\"a\\nb\"","read":"a\nb","whole":true,"runtime":"a\\nb"}
+{"kind":"text","field":"description","value":"a\nb","form":"quoted-key","text":"\"a\\nb\"","read":"a\nb","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"say \"hi\"\nthen","form":"original","text":"\"say \\\"hi\\\"\\nthen\"","read":"say \\\"hi\\\"\nthen","whole":true,"runtime":"say \\\"hi\\\"\\nthen"}
+{"kind":"text","field":"description","value":"say \"hi\"\nthen","form":"single","text":"'say \"hi\"\\nthen'","read":"say \"hi\"\nthen","whole":true,"runtime":"say \"hi\"\\nthen"}
+{"kind":"text","field":"description","value":"say \"hi\"\nthen","form":"plain","text":"say \"hi\"\\nthen","read":"say \"hi\"\nthen","whole":true,"runtime":"say \"hi\"\\nthen"}
+{"kind":"text","field":"description","value":"say \"hi\"\nthen","form":"double","text":"\"say \"hi\"\\nthen\"","read":"say \"hi\"\nthen","whole":false,"runtime":"say \"hi\"\\nthen"}
+{"kind":"text","field":"description","value":"say \"hi\"\nthen","form":"quoted-key","text":"\"say \\\"hi\\\"\\nthen\"","read":"say \"hi\"\nthen","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"it's\n\"b\"","form":"original","text":"\"it's\\n\\\"b\\\"\"","read":"it's\n\\\"b\\\"","whole":true,"runtime":"it's\\n\\\"b\\\""}
+{"kind":"text","field":"description","value":"it's\n\"b\"","form":"single","text":"'it's\\n\"b\"'","read":"it's\n\"b\"","whole":false,"runtime":"it's\\n\"b\""}
+{"kind":"text","field":"description","value":"it's\n\"b\"","form":"plain","text":"it's\\n\"b\"","read":"it's\n\"b\"","whole":true,"runtime":"it's\\n\"b\""}
+{"kind":"text","field":"description","value":"it's\n\"b\"","form":"double","text":"\"it's\\n\"b\"\"","read":"it's\n\"b\"","whole":false,"runtime":"it's\\n\"b\""}
+{"kind":"text","field":"description","value":"it's\n\"b\"","form":"quoted-key","text":"\"it's\\n\\\"b\\\"\"","read":"it's\n\"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\n---\nb","form":"original","text":"\"a\\n---\\nb\"","read":"a\n---\nb","whole":true,"runtime":"a\\n---\\nb"}
+{"kind":"text","field":"description","value":"a\n---\nb","form":"single","text":"'a\\n---\\nb'","read":"a\n---\nb","whole":true,"runtime":"a\\n---\\nb"}
+{"kind":"text","field":"description","value":"a\n---\nb","form":"plain","text":"a\\n---\\nb","read":"a\n---\nb","whole":true,"runtime":"a\\n---\\nb"}
+{"kind":"text","field":"description","value":"a\n---\nb","form":"double","text":"\"a\\n---\\nb\"","read":"a\n---\nb","whole":true,"runtime":"a\\n---\\nb"}
+{"kind":"text","field":"description","value":"a\n---\nb","form":"quoted-key","text":"\"a\\n---\\nb\"","read":"a\n---\nb","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\n","form":"original","text":"\"a\\n\"","read":"a\n","whole":true,"runtime":"a\\n"}
+{"kind":"text","field":"description","value":"a\n","form":"single","text":"'a\\n'","read":"a\n","whole":true,"runtime":"a\\n"}
+{"kind":"text","field":"description","value":"a\n","form":"plain","text":"a\\n","read":"a\n","whole":true,"runtime":"a\\n"}
+{"kind":"text","field":"description","value":"a\n","form":"double","text":"\"a\\n\"","read":"a\n","whole":true,"runtime":"a\\n"}
+{"kind":"text","field":"description","value":"a\n","form":"quoted-key","text":"\"a\\n\"","read":"a","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\rb","form":"original","text":"\"a\\rb\"","read":"a\\rb","whole":true,"runtime":"a\\rb"}
+{"kind":"text","field":"description","value":"a\rb","form":"single","text":"'a\rb'","read":"a\rb","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\rb","form":"plain","text":"a\rb","read":"a\rb","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\rb","form":"double","text":"\"a\rb\"","read":"a\rb","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\rb","form":"quoted-key","text":"\"a\\rb\"","read":"a\rb","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\r\nb","form":"original","text":"\"a\\r\\nb\"","read":"a\\r\nb","whole":true,"runtime":"a\\r\\nb"}
+{"kind":"text","field":"description","value":"a\r\nb","form":"single","text":"'a\r\\nb'","read":"a\r\nb","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\r\nb","form":"plain","text":"a\r\\nb","read":"a\r\nb","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\r\nb","form":"double","text":"\"a\r\\nb\"","read":"a\r\nb","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\r\nb","form":"quoted-key","text":"\"a\\r\\nb\"","read":"a\r\nb","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\\nb","form":"original","text":"\"a\\\\nb\"","read":"a\\\nb","whole":true,"runtime":"a\\\\nb"}
+{"kind":"text","field":"description","value":"a\\nb","form":"single","text":"'a\\nb'","read":"a\nb","whole":true,"runtime":"a\\nb"}
+{"kind":"text","field":"description","value":"a\\nb","form":"plain","text":"a\\nb","read":"a\nb","whole":true,"runtime":"a\\nb"}
+{"kind":"text","field":"description","value":"a\\nb","form":"double","text":"\"a\\nb\"","read":"a\nb","whole":true,"runtime":"a\\nb"}
+{"kind":"text","field":"description","value":"a\\nb","form":"quoted-key","text":"\"a\\\\nb\"","read":"a\nb","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\\n\nb","form":"original","text":"\"a\\\\n\\nb\"","read":"a\\\n\nb","whole":true,"runtime":"a\\\\n\\nb"}
+{"kind":"text","field":"description","value":"a\\n\nb","form":"single","text":"'a\\n\\nb'","read":"a\n\nb","whole":true,"runtime":"a\\n\\nb"}
+{"kind":"text","field":"description","value":"a\\n\nb","form":"plain","text":"a\\n\\nb","read":"a\n\nb","whole":true,"runtime":"a\\n\\nb"}
+{"kind":"text","field":"description","value":"a\\n\nb","form":"double","text":"\"a\\n\\nb\"","read":"a\n\nb","whole":true,"runtime":"a\\n\\nb"}
+{"kind":"text","field":"description","value":"a\\n\nb","form":"quoted-key","text":"\"a\\\\n\\nb\"","read":"a\n\nb","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\tb \"c\"","form":"original","text":"\"a\tb \\\"c\\\"\"","read":"a\tb \\\"c\\\"","whole":true,"runtime":"a\tb \\\"c\\\""}
+{"kind":"text","field":"description","value":"a\tb \"c\"","form":"single","text":"'a\tb \"c\"'","read":"a\tb \"c\"","whole":true,"runtime":"a\tb \"c\""}
+{"kind":"text","field":"description","value":"a\tb \"c\"","form":"plain","text":"a\tb \"c\"","read":"a\tb \"c\"","whole":true,"runtime":"a\tb \"c\""}
+{"kind":"text","field":"description","value":"a\tb \"c\"","form":"double","text":"\"a\tb \"c\"\"","read":"a\tb \"c\"","whole":false,"runtime":"a\tb \"c\""}
+{"kind":"text","field":"description","value":"a\tb \"c\"","form":"quoted-key","text":"\"a\tb \\\"c\\\"\"","read":"a\tb \"c\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\u2028\"b\"","form":"original","text":"\"a\u2028\\\"b\\\"\"","read":"a\u2028\"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\u2028\"b\"","form":"single","text":"'a\u2028\"b\"'","read":"a\u2028\"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\u2028\"b\"","form":"plain","text":"a\u2028\"b\"","read":"a\u2028\"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"a\u2028\"b\"","form":"double","text":"\"a\u2028\"b\"\"","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"description","value":"a\u2028\"b\"","form":"quoted-key","text":"\"a\u2028\\\"b\\\"\"","read":"a\u2028\"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"\u00e9 \"\u4e2d\"","form":"original","text":"\"\u00e9 \\\"\u4e2d\\\"\"","read":"\u00e9 \\\"\u4e2d\\\"","whole":true,"runtime":"\u00e9 \\\"\u4e2d\\\""}
+{"kind":"text","field":"description","value":"\u00e9 \"\u4e2d\"","form":"single","text":"'\u00e9 \"\u4e2d\"'","read":"\u00e9 \"\u4e2d\"","whole":true,"runtime":"\u00e9 \"\u4e2d\""}
+{"kind":"text","field":"description","value":"\u00e9 \"\u4e2d\"","form":"plain","text":"\u00e9 \"\u4e2d\"","read":"\u00e9 \"\u4e2d\"","whole":true,"runtime":"\u00e9 \"\u4e2d\""}
+{"kind":"text","field":"description","value":"\u00e9 \"\u4e2d\"","form":"double","text":"\"\u00e9 \"\u4e2d\"\"","read":"\u00e9 \"\u4e2d\"","whole":false,"runtime":"\u00e9 \"\u4e2d\""}
+{"kind":"text","field":"description","value":"\u00e9 \"\u4e2d\"","form":"quoted-key","text":"\"\u00e9 \\\"\u4e2d\\\"\"","read":"\u00e9 \"\u4e2d\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":" \"a\"","form":"original","text":"\" \\\"a\\\"\"","read":"\\\"a\\\"","whole":true,"runtime":" \\\"a\\\""}
+{"kind":"text","field":"description","value":" \"a\"","form":"single","text":"' \"a\"'","read":"\"a\"","whole":true,"runtime":" \"a\""}
+{"kind":"text","field":"description","value":" \"a\"","form":"plain","text":" \"a\"","read":"a","whole":true,"runtime":"a"}
+{"kind":"text","field":"description","value":" \"a\"","form":"double","text":"\" \"a\"\"","read":"\"a\"","whole":false,"runtime":" \"a\""}
+{"kind":"text","field":"description","value":" \"a\"","form":"quoted-key","text":"\" \\\"a\\\"\"","read":"\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"\"a\" ","form":"original","text":"\"\\\"a\\\" \"","read":"\\\"a\\\"","whole":true,"runtime":"\\\"a\\\" "}
+{"kind":"text","field":"description","value":"\"a\" ","form":"single","text":"'\"a\" '","read":"\"a\"","whole":true,"runtime":"\"a\" "}
+{"kind":"text","field":"description","value":"\"a\" ","form":"plain","text":"\"a\" ","read":"a","whole":true,"runtime":"a"}
+{"kind":"text","field":"description","value":"\"a\" ","form":"double","text":"\"\"a\" \"","read":"\"a\"","whole":false,"runtime":"\"a\" "}
+{"kind":"text","field":"description","value":"\"a\" ","form":"quoted-key","text":"\"\\\"a\\\" \"","read":"\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"description","value":"","form":"original","text":"\"\"","read":null,"whole":false,"runtime":""}
+{"kind":"text","field":"description","value":"","form":"single","text":"''","read":null,"whole":false,"runtime":""}
+{"kind":"text","field":"description","value":"","form":"plain","text":"","read":null,"whole":false,"runtime":[]}
+{"kind":"text","field":"description","value":"","form":"double","text":"\"\"","read":null,"whole":false,"runtime":""}
+{"kind":"text","field":"description","value":"","form":"quoted-key","text":"\"\"","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"plain","form":"original","text":"plain","read":"plain","whole":true,"runtime":"plain"}
+{"kind":"text","field":"skills","value":"plain","form":"single","text":"'plain'","read":"plain","whole":true,"runtime":"plain"}
+{"kind":"text","field":"skills","value":"plain","form":"plain","text":"plain","read":"plain","whole":true,"runtime":"plain"}
+{"kind":"text","field":"skills","value":"plain","form":"double","text":"\"plain\"","read":"plain","whole":true,"runtime":"plain"}
+{"kind":"text","field":"skills","value":"plain","form":"quoted-key","text":"\"plain\"","read":"plain","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"say \"hi\"","form":"original","text":"\"say \\\"hi\\\"\"","read":"say \\\"hi\\\"","whole":true,"runtime":"say \\\"hi\\\""}
+{"kind":"text","field":"skills","value":"say \"hi\"","form":"single","text":"'say \"hi\"'","read":"say \"hi\"","whole":true,"runtime":"say \"hi\""}
+{"kind":"text","field":"skills","value":"say \"hi\"","form":"plain","text":"say \"hi\"","read":"say \"hi\"","whole":true,"runtime":"say \"hi\""}
+{"kind":"text","field":"skills","value":"say \"hi\"","form":"double","text":"\"say \"hi\"\"","read":"say \"hi\"","whole":false,"runtime":"say \"hi\""}
+{"kind":"text","field":"skills","value":"say \"hi\"","form":"quoted-key","text":"\"say \\\"hi\\\"\"","read":"say \"hi\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"\"hi\"","form":"original","text":"\"\\\"hi\\\"\"","read":"\\\"hi\\\"","whole":true,"runtime":"\\\"hi\\\""}
+{"kind":"text","field":"skills","value":"\"hi\"","form":"single","text":"'\"hi\"'","read":"\"hi\"","whole":true,"runtime":"\"hi\""}
+{"kind":"text","field":"skills","value":"\"hi\"","form":"plain","text":"\"hi\"","read":"hi","whole":true,"runtime":"hi"}
+{"kind":"text","field":"skills","value":"\"hi\"","form":"double","text":"\"\"hi\"\"","read":"\"hi\"","whole":false,"runtime":"\"hi\""}
+{"kind":"text","field":"skills","value":"\"hi\"","form":"quoted-key","text":"\"\\\"hi\\\"\"","read":"\"hi\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"\"","form":"original","text":"\"\\\"\"","read":"\\\"","whole":true,"runtime":"\\\""}
+{"kind":"text","field":"skills","value":"\"","form":"single","text":"'\"'","read":"\"","whole":true,"runtime":"\""}
+{"kind":"text","field":"skills","value":"\"","form":"plain","text":"\"","read":null,"whole":false,"runtime":""}
+{"kind":"text","field":"skills","value":"\"","form":"double","text":"\"\"\"","read":"\"","whole":false,"runtime":"\""}
+{"kind":"text","field":"skills","value":"\"","form":"quoted-key","text":"\"\\\"\"","read":"\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"it's","form":"original","text":"\"it's\"","read":"it's","whole":true,"runtime":"it's"}
+{"kind":"text","field":"skills","value":"it's","form":"single","text":"'it's'","read":"it's","whole":false,"runtime":"it's"}
+{"kind":"text","field":"skills","value":"it's","form":"plain","text":"it's","read":"it's","whole":true,"runtime":"it's"}
+{"kind":"text","field":"skills","value":"it's","form":"double","text":"\"it's\"","read":"it's","whole":true,"runtime":"it's"}
+{"kind":"text","field":"skills","value":"it's","form":"quoted-key","text":"\"it's\"","read":"it's","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"'hi'","form":"original","text":"\"'hi'\"","read":"'hi'","whole":true,"runtime":"'hi'"}
+{"kind":"text","field":"skills","value":"'hi'","form":"single","text":"''hi''","read":"'hi'","whole":false,"runtime":"'hi'"}
+{"kind":"text","field":"skills","value":"'hi'","form":"plain","text":"'hi'","read":"hi","whole":true,"runtime":"hi"}
+{"kind":"text","field":"skills","value":"'hi'","form":"double","text":"\"'hi'\"","read":"'hi'","whole":true,"runtime":"'hi'"}
+{"kind":"text","field":"skills","value":"'hi'","form":"quoted-key","text":"\"'hi'\"","read":"'hi'","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"'","form":"original","text":"\"'\"","read":"'","whole":true,"runtime":"'"}
+{"kind":"text","field":"skills","value":"'","form":"single","text":"'''","read":"'","whole":false,"runtime":"'"}
+{"kind":"text","field":"skills","value":"'","form":"plain","text":"'","read":null,"whole":false,"runtime":""}
+{"kind":"text","field":"skills","value":"'","form":"double","text":"\"'\"","read":"'","whole":true,"runtime":"'"}
+{"kind":"text","field":"skills","value":"'","form":"quoted-key","text":"\"'\"","read":"'","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"it's \"hi\"","form":"original","text":"\"it's \\\"hi\\\"\"","read":"it's \\\"hi\\\"","whole":true,"runtime":"it's \\\"hi\\\""}
+{"kind":"text","field":"skills","value":"it's \"hi\"","form":"single","text":"'it's \"hi\"'","read":"it's \"hi\"","whole":false,"runtime":"it's \"hi\""}
+{"kind":"text","field":"skills","value":"it's \"hi\"","form":"plain","text":"it's \"hi\"","read":"it's \"hi\"","whole":true,"runtime":"it's \"hi\""}
+{"kind":"text","field":"skills","value":"it's \"hi\"","form":"double","text":"\"it's \"hi\"\"","read":"it's \"hi\"","whole":false,"runtime":"it's \"hi\""}
+{"kind":"text","field":"skills","value":"it's \"hi\"","form":"quoted-key","text":"\"it's \\\"hi\\\"\"","read":"it's \"hi\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"\"a\" 'b'","form":"original","text":"\"\\\"a\\\" 'b'\"","read":"\\\"a\\\" 'b'","whole":true,"runtime":"\\\"a\\\" 'b'"}
+{"kind":"text","field":"skills","value":"\"a\" 'b'","form":"single","text":"'\"a\" 'b''","read":"\"a\" 'b'","whole":false,"runtime":"\"a\" 'b'"}
+{"kind":"text","field":"skills","value":"\"a\" 'b'","form":"plain","text":"\"a\" 'b'","read":"\"a\" 'b'","whole":false,"runtime":"\"a\" 'b'"}
+{"kind":"text","field":"skills","value":"\"a\" 'b'","form":"double","text":"\"\"a\" 'b'\"","read":"\"a\" 'b'","whole":false,"runtime":"\"a\" 'b'"}
+{"kind":"text","field":"skills","value":"\"a\" 'b'","form":"quoted-key","text":"\"\\\"a\\\" 'b'\"","read":"\"a\" 'b'","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"'a' \"b\"","form":"original","text":"\"'a' \\\"b\\\"\"","read":"'a' \\\"b\\\"","whole":true,"runtime":"'a' \\\"b\\\""}
+{"kind":"text","field":"skills","value":"'a' \"b\"","form":"single","text":"''a' \"b\"'","read":"'a' \"b\"","whole":false,"runtime":"'a' \"b\""}
+{"kind":"text","field":"skills","value":"'a' \"b\"","form":"plain","text":"'a' \"b\"","read":"'a' \"b\"","whole":false,"runtime":"'a' \"b\""}
+{"kind":"text","field":"skills","value":"'a' \"b\"","form":"double","text":"\"'a' \"b\"\"","read":"'a' \"b\"","whole":false,"runtime":"'a' \"b\""}
+{"kind":"text","field":"skills","value":"'a' \"b\"","form":"quoted-key","text":"\"'a' \\\"b\\\"\"","read":"'a' \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\\b","form":"original","text":"\"a\\\\b\"","read":"a\\\\b","whole":true,"runtime":"a\\\\b"}
+{"kind":"text","field":"skills","value":"a\\b","form":"single","text":"'a\\b'","read":"a\\b","whole":true,"runtime":"a\\b"}
+{"kind":"text","field":"skills","value":"a\\b","form":"plain","text":"a\\b","read":"a\\b","whole":true,"runtime":"a\\b"}
+{"kind":"text","field":"skills","value":"a\\b","form":"double","text":"\"a\\b\"","read":"a\\b","whole":true,"runtime":"a\\b"}
+{"kind":"text","field":"skills","value":"a\\b","form":"quoted-key","text":"\"a\\\\b\"","read":"a\\b","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"C:\\new","form":"original","text":"\"C:\\\\new\"","read":"C:\\\\new","whole":true,"runtime":"C:\\\\new"}
+{"kind":"text","field":"skills","value":"C:\\new","form":"single","text":"'C:\\new'","read":"C:\\new","whole":true,"runtime":"C:\\new"}
+{"kind":"text","field":"skills","value":"C:\\new","form":"plain","text":"C:\\new","read":"C:\\new","whole":true,"runtime":"C:\\new"}
+{"kind":"text","field":"skills","value":"C:\\new","form":"double","text":"\"C:\\new\"","read":"C:\\new","whole":true,"runtime":"C:\\new"}
+{"kind":"text","field":"skills","value":"C:\\new","form":"quoted-key","text":"\"C:\\\\new\"","read":"C:\\new","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\\","form":"original","text":"\"a\\\\\"","read":"a\\\\","whole":true,"runtime":"a\\\\"}
+{"kind":"text","field":"skills","value":"a\\","form":"single","text":"'a\\'","read":"a\\","whole":true,"runtime":"a\\"}
+{"kind":"text","field":"skills","value":"a\\","form":"plain","text":"a\\","read":"a\\","whole":true,"runtime":"a\\"}
+{"kind":"text","field":"skills","value":"a\\","form":"double","text":"\"a\\\"","read":"a\\","whole":false,"runtime":"a\\"}
+{"kind":"text","field":"skills","value":"a\\","form":"quoted-key","text":"\"a\\\\\"","read":"a\\","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"\\","form":"original","text":"\"\\\\\"","read":"\\\\","whole":true,"runtime":"\\\\"}
+{"kind":"text","field":"skills","value":"\\","form":"single","text":"'\\'","read":"\\","whole":true,"runtime":"\\"}
+{"kind":"text","field":"skills","value":"\\","form":"plain","text":"\\","read":"\\","whole":true,"runtime":"\\"}
+{"kind":"text","field":"skills","value":"\\","form":"double","text":"\"\\\"","read":"\\","whole":false,"runtime":"\\"}
+{"kind":"text","field":"skills","value":"\\","form":"quoted-key","text":"\"\\\\\"","read":"\\","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"\\\"","form":"original","text":"\"\\\\\\\"\"","read":"\\\\\\\"","whole":true,"runtime":"\\\\\\\""}
+{"kind":"text","field":"skills","value":"\\\"","form":"single","text":"'\\\"'","read":"\\\"","whole":true,"runtime":"\\\""}
+{"kind":"text","field":"skills","value":"\\\"","form":"plain","text":"\\\"","read":"\\\"","whole":true,"runtime":"\\\""}
+{"kind":"text","field":"skills","value":"\\\"","form":"double","text":"\"\\\"\"","read":"\\\"","whole":true,"runtime":"\\\""}
+{"kind":"text","field":"skills","value":"\\\"","form":"quoted-key","text":"\"\\\\\\\"\"","read":"\\\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\\\"b","form":"original","text":"\"a\\\\\\\"b\"","read":"a\\\\\\\"b","whole":true,"runtime":"a\\\\\\\"b"}
+{"kind":"text","field":"skills","value":"a\\\"b","form":"single","text":"'a\\\"b'","read":"a\\\"b","whole":true,"runtime":"a\\\"b"}
+{"kind":"text","field":"skills","value":"a\\\"b","form":"plain","text":"a\\\"b","read":"a\\\"b","whole":true,"runtime":"a\\\"b"}
+{"kind":"text","field":"skills","value":"a\\\"b","form":"double","text":"\"a\\\"b\"","read":"a\\\"b","whole":true,"runtime":"a\\\"b"}
+{"kind":"text","field":"skills","value":"a\\\"b","form":"quoted-key","text":"\"a\\\\\\\"b\"","read":"a\\\"b","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\\'b","form":"original","text":"\"a\\\\'b\"","read":"a\\\\'b","whole":true,"runtime":"a\\\\'b"}
+{"kind":"text","field":"skills","value":"a\\'b","form":"single","text":"'a\\'b'","read":"a\\'b","whole":false,"runtime":"a\\'b"}
+{"kind":"text","field":"skills","value":"a\\'b","form":"plain","text":"a\\'b","read":"a\\'b","whole":true,"runtime":"a\\'b"}
+{"kind":"text","field":"skills","value":"a\\'b","form":"double","text":"\"a\\'b\"","read":"a\\'b","whole":false,"runtime":"a\\'b"}
+{"kind":"text","field":"skills","value":"a\\'b","form":"quoted-key","text":"\"a\\\\'b\"","read":"a\\'b","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a \"b\" # c","form":"original","text":"\"a \\\"b\\\" # c\"","read":"a \\\"b\\\" # c","whole":true,"runtime":"a \\\"b\\\" # c"}
+{"kind":"text","field":"skills","value":"a \"b\" # c","form":"single","text":"'a \"b\" # c'","read":"a \"b\" # c","whole":true,"runtime":"a \"b\" # c"}
+{"kind":"text","field":"skills","value":"a \"b\" # c","form":"plain","text":"a \"b\" # c","read":"a \"b\"","whole":true,"runtime":"a \"b\""}
+{"kind":"text","field":"skills","value":"a \"b\" # c","form":"double","text":"\"a \"b\" # c\"","read":"a \"b\" # c","whole":false,"runtime":"a \"b\" # c"}
+{"kind":"text","field":"skills","value":"a \"b\" # c","form":"quoted-key","text":"\"a \\\"b\\\" # c\"","read":"a \"b\" # c","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"it's # c","form":"original","text":"\"it's # c\"","read":"it's # c","whole":true,"runtime":"it's # c"}
+{"kind":"text","field":"skills","value":"it's # c","form":"single","text":"'it's # c'","read":"'it's","whole":false,"runtime":"'it's"}
+{"kind":"text","field":"skills","value":"it's # c","form":"plain","text":"it's # c","read":"it's # c","whole":true,"runtime":"it's # c"}
+{"kind":"text","field":"skills","value":"it's # c","form":"double","text":"\"it's # c\"","read":"it's # c","whole":true,"runtime":"it's # c"}
+{"kind":"text","field":"skills","value":"it's # c","form":"quoted-key","text":"\"it's # c\"","read":"it's # c","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"\"it's\" # c","form":"original","text":"\"\\\"it's\\\" # c\"","read":"\\\"it's\\\" # c","whole":true,"runtime":"\\\"it's\\\" # c"}
+{"kind":"text","field":"skills","value":"\"it's\" # c","form":"single","text":"'\"it's\" # c'","read":"\"it's\" # c","whole":false,"runtime":"\"it's\" # c"}
+{"kind":"text","field":"skills","value":"\"it's\" # c","form":"plain","text":"\"it's\" # c","read":"it's","whole":true,"runtime":"it's"}
+{"kind":"text","field":"skills","value":"\"it's\" # c","form":"double","text":"\"\"it's\" # c\"","read":"\"it's\" # c","whole":false,"runtime":"\"it's\" # c"}
+{"kind":"text","field":"skills","value":"\"it's\" # c","form":"quoted-key","text":"\"\\\"it's\\\" # c\"","read":"\"it's\" # c","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a: \"b\"","form":"original","text":"\"a: \\\"b\\\"\"","read":"a: \\\"b\\\"","whole":true,"runtime":"a: \\\"b\\\""}
+{"kind":"text","field":"skills","value":"a: \"b\"","form":"single","text":"'a: \"b\"'","read":"a: \"b\"","whole":true,"runtime":"a: \"b\""}
+{"kind":"text","field":"skills","value":"a: \"b\"","form":"plain","text":"a: \"b\"","read":"a: \"b\"","whole":true,"runtime":"a: \"b\""}
+{"kind":"text","field":"skills","value":"a: \"b\"","form":"double","text":"\"a: \"b\"\"","read":"a: \"b\"","whole":false,"runtime":"a: \"b\""}
+{"kind":"text","field":"skills","value":"a: \"b\"","form":"quoted-key","text":"\"a: \\\"b\\\"\"","read":"a: \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a: it's \"b\"","form":"original","text":"\"a: it's \\\"b\\\"\"","read":"a: it's \\\"b\\\"","whole":true,"runtime":"a: it's \\\"b\\\""}
+{"kind":"text","field":"skills","value":"a: it's \"b\"","form":"single","text":"'a: it's \"b\"'","read":"a: it's \"b\"","whole":false,"runtime":"a: it's \"b\""}
+{"kind":"text","field":"skills","value":"a: it's \"b\"","form":"plain","text":"a: it's \"b\"","read":"a: it's \"b\"","whole":true,"runtime":"a: it's \"b\""}
+{"kind":"text","field":"skills","value":"a: it's \"b\"","form":"double","text":"\"a: it's \"b\"\"","read":"a: it's \"b\"","whole":false,"runtime":"a: it's \"b\""}
+{"kind":"text","field":"skills","value":"a: it's \"b\"","form":"quoted-key","text":"\"a: it's \\\"b\\\"\"","read":"a: it's \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"# \"a\"","form":"original","text":"\"# \\\"a\\\"\"","read":"# \\\"a\\\"","whole":true,"runtime":"# \\\"a\\\""}
+{"kind":"text","field":"skills","value":"# \"a\"","form":"single","text":"'# \"a\"'","read":"# \"a\"","whole":true,"runtime":"# \"a\""}
+{"kind":"text","field":"skills","value":"# \"a\"","form":"plain","text":"# \"a\"","read":"# \"a\"","whole":true,"runtime":"# \"a\""}
+{"kind":"text","field":"skills","value":"# \"a\"","form":"double","text":"\"# \"a\"\"","read":"# \"a\"","whole":false,"runtime":"# \"a\""}
+{"kind":"text","field":"skills","value":"# \"a\"","form":"quoted-key","text":"\"# \\\"a\\\"\"","read":"# \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"- \"a\"","form":"original","text":"\"- \\\"a\\\"\"","read":"- \\\"a\\\"","whole":true,"runtime":"- \\\"a\\\""}
+{"kind":"text","field":"skills","value":"- \"a\"","form":"single","text":"'- \"a\"'","read":"- \"a\"","whole":true,"runtime":"- \"a\""}
+{"kind":"text","field":"skills","value":"- \"a\"","form":"plain","text":"- \"a\"","read":"- \"a\"","whole":true,"runtime":"- \"a\""}
+{"kind":"text","field":"skills","value":"- \"a\"","form":"double","text":"\"- \"a\"\"","read":"- \"a\"","whole":false,"runtime":"- \"a\""}
+{"kind":"text","field":"skills","value":"- \"a\"","form":"quoted-key","text":"\"- \\\"a\\\"\"","read":"- \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"[\"a\"]","form":"original","text":"\"[\\\"a\\\"]\"","read":"[\\\"a\\\"]","whole":true,"runtime":"[\\\"a\\\"]"}
+{"kind":"text","field":"skills","value":"[\"a\"]","form":"single","text":"'[\"a\"]'","read":"[\"a\"]","whole":true,"runtime":"[\"a\"]"}
+{"kind":"text","field":"skills","value":"[\"a\"]","form":"plain","text":"[\"a\"]","read":null,"whole":true,"runtime":["a"]}
+{"kind":"text","field":"skills","value":"[\"a\"]","form":"double","text":"\"[\"a\"]\"","read":"[\"a\"]","whole":false,"runtime":"[\"a\"]"}
+{"kind":"text","field":"skills","value":"[\"a\"]","form":"quoted-key","text":"\"[\\\"a\\\"]\"","read":"[\"a\"]","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"{\"a\": 1}","form":"original","text":"\"{\\\"a\\\": 1}\"","read":"{\\\"a\\\": 1}","whole":true,"runtime":"{\\\"a\\\": 1}"}
+{"kind":"text","field":"skills","value":"{\"a\": 1}","form":"single","text":"'{\"a\": 1}'","read":"{\"a\": 1}","whole":true,"runtime":"{\"a\": 1}"}
+{"kind":"text","field":"skills","value":"{\"a\": 1}","form":"plain","text":"{\"a\": 1}","read":null,"whole":true,"runtime":{"a":1}}
+{"kind":"text","field":"skills","value":"{\"a\": 1}","form":"double","text":"\"{\"a\": 1}\"","read":"{\"a\": 1}","whole":false,"runtime":"{\"a\": 1}"}
+{"kind":"text","field":"skills","value":"{\"a\": 1}","form":"quoted-key","text":"\"{\\\"a\\\": 1}\"","read":"{\"a\": 1}","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"[a\\b]","form":"original","text":"\"[a\\\\b]\"","read":"[a\\\\b]","whole":true,"runtime":"[a\\\\b]"}
+{"kind":"text","field":"skills","value":"[a\\b]","form":"single","text":"'[a\\b]'","read":"[a\\b]","whole":true,"runtime":"[a\\b]"}
+{"kind":"text","field":"skills","value":"[a\\b]","form":"plain","text":"[a\\b]","read":null,"whole":true,"runtime":["a\\b"]}
+{"kind":"text","field":"skills","value":"[a\\b]","form":"double","text":"\"[a\\b]\"","read":"[a\\b]","whole":true,"runtime":"[a\\b]"}
+{"kind":"text","field":"skills","value":"[a\\b]","form":"quoted-key","text":"\"[a\\\\b]\"","read":"[a\\b]","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"*\"a\"","form":"original","text":"\"*\\\"a\\\"\"","read":"*\\\"a\\\"","whole":true,"runtime":"*\\\"a\\\""}
+{"kind":"text","field":"skills","value":"*\"a\"","form":"single","text":"'*\"a\"'","read":"*\"a\"","whole":true,"runtime":"*\"a\""}
+{"kind":"text","field":"skills","value":"*\"a\"","form":"plain","text":"*\"a\"","read":"*\"a\"","whole":false,"runtime":"*\"a\""}
+{"kind":"text","field":"skills","value":"*\"a\"","form":"double","text":"\"*\"a\"\"","read":"*\"a\"","whole":false,"runtime":"*\"a\""}
+{"kind":"text","field":"skills","value":"*\"a\"","form":"quoted-key","text":"\"*\\\"a\\\"\"","read":"*\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a \"b\":","form":"original","text":"\"a \\\"b\\\":\"","read":"a \\\"b\\\":","whole":true,"runtime":"a \\\"b\\\":"}
+{"kind":"text","field":"skills","value":"a \"b\":","form":"single","text":"'a \"b\":'","read":"a \"b\":","whole":true,"runtime":"a \"b\":"}
+{"kind":"text","field":"skills","value":"a \"b\":","form":"plain","text":"a \"b\":","read":"a \"b\":","whole":true,"runtime":"a \"b\":"}
+{"kind":"text","field":"skills","value":"a \"b\":","form":"double","text":"\"a \"b\":\"","read":"a \"b\":","whole":false,"runtime":"a \"b\":"}
+{"kind":"text","field":"skills","value":"a \"b\":","form":"quoted-key","text":"\"a \\\"b\\\":\"","read":"a \"b\":","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"@\"a\"","form":"original","text":"\"@\\\"a\\\"\"","read":"@\\\"a\\\"","whole":true,"runtime":"@\\\"a\\\""}
+{"kind":"text","field":"skills","value":"@\"a\"","form":"single","text":"'@\"a\"'","read":"@\"a\"","whole":true,"runtime":"@\"a\""}
+{"kind":"text","field":"skills","value":"@\"a\"","form":"plain","text":"@\"a\"","read":"@\"a\"","whole":false,"runtime":"@\"a\""}
+{"kind":"text","field":"skills","value":"@\"a\"","form":"double","text":"\"@\"a\"\"","read":"@\"a\"","whole":false,"runtime":"@\"a\""}
+{"kind":"text","field":"skills","value":"@\"a\"","form":"quoted-key","text":"\"@\\\"a\\\"\"","read":"@\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"`\"a\"`","form":"original","text":"\"`\\\"a\\\"`\"","read":"`\\\"a\\\"`","whole":true,"runtime":"`\\\"a\\\"`"}
+{"kind":"text","field":"skills","value":"`\"a\"`","form":"single","text":"'`\"a\"`'","read":"`\"a\"`","whole":true,"runtime":"`\"a\"`"}
+{"kind":"text","field":"skills","value":"`\"a\"`","form":"plain","text":"`\"a\"`","read":"`\"a\"`","whole":false,"runtime":"`\"a\"`"}
+{"kind":"text","field":"skills","value":"`\"a\"`","form":"double","text":"\"`\"a\"`\"","read":"`\"a\"`","whole":false,"runtime":"`\"a\"`"}
+{"kind":"text","field":"skills","value":"`\"a\"`","form":"quoted-key","text":"\"`\\\"a\\\"`\"","read":"`\"a\"`","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"%\"a\"","form":"original","text":"\"%\\\"a\\\"\"","read":"%\\\"a\\\"","whole":true,"runtime":"%\\\"a\\\""}
+{"kind":"text","field":"skills","value":"%\"a\"","form":"single","text":"'%\"a\"'","read":"%\"a\"","whole":true,"runtime":"%\"a\""}
+{"kind":"text","field":"skills","value":"%\"a\"","form":"plain","text":"%\"a\"","read":"%\"a\"","whole":false,"runtime":"%\"a\""}
+{"kind":"text","field":"skills","value":"%\"a\"","form":"double","text":"\"%\"a\"\"","read":"%\"a\"","whole":false,"runtime":"%\"a\""}
+{"kind":"text","field":"skills","value":"%\"a\"","form":"quoted-key","text":"\"%\\\"a\\\"\"","read":"%\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"&a \"b\"","form":"original","text":"\"&a \\\"b\\\"\"","read":"&a \\\"b\\\"","whole":true,"runtime":"&a \\\"b\\\""}
+{"kind":"text","field":"skills","value":"&a \"b\"","form":"single","text":"'&a \"b\"'","read":"&a \"b\"","whole":true,"runtime":"&a \"b\""}
+{"kind":"text","field":"skills","value":"&a \"b\"","form":"plain","text":"&a \"b\"","read":"&a \"b\"","whole":true,"runtime":"&a \"b\""}
+{"kind":"text","field":"skills","value":"&a \"b\"","form":"double","text":"\"&a \"b\"\"","read":"&a \"b\"","whole":false,"runtime":"&a \"b\""}
+{"kind":"text","field":"skills","value":"&a \"b\"","form":"quoted-key","text":"\"&a \\\"b\\\"\"","read":"&a \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"!\"a\"","form":"original","text":"\"!\\\"a\\\"\"","read":"!\\\"a\\\"","whole":true,"runtime":"!\\\"a\\\""}
+{"kind":"text","field":"skills","value":"!\"a\"","form":"single","text":"'!\"a\"'","read":"!\"a\"","whole":true,"runtime":"!\"a\""}
+{"kind":"text","field":"skills","value":"!\"a\"","form":"plain","text":"!\"a\"","read":"!\"a\"","whole":false,"runtime":"!\"a\""}
+{"kind":"text","field":"skills","value":"!\"a\"","form":"double","text":"\"!\"a\"\"","read":"!\"a\"","whole":false,"runtime":"!\"a\""}
+{"kind":"text","field":"skills","value":"!\"a\"","form":"quoted-key","text":"\"!\\\"a\\\"\"","read":"!\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"| \"a\"","form":"original","text":"\"| \\\"a\\\"\"","read":"| \\\"a\\\"","whole":true,"runtime":"| \\\"a\\\""}
+{"kind":"text","field":"skills","value":"| \"a\"","form":"single","text":"'| \"a\"'","read":"| \"a\"","whole":true,"runtime":"| \"a\""}
+{"kind":"text","field":"skills","value":"| \"a\"","form":"plain","text":"| \"a\"","read":"| \"a\"","whole":false,"runtime":"| \"a\""}
+{"kind":"text","field":"skills","value":"| \"a\"","form":"double","text":"\"| \"a\"\"","read":"| \"a\"","whole":false,"runtime":"| \"a\""}
+{"kind":"text","field":"skills","value":"| \"a\"","form":"quoted-key","text":"\"| \\\"a\\\"\"","read":"| \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"> \"a\"","form":"original","text":"\"> \\\"a\\\"\"","read":"> \\\"a\\\"","whole":true,"runtime":"> \\\"a\\\""}
+{"kind":"text","field":"skills","value":"> \"a\"","form":"single","text":"'> \"a\"'","read":"> \"a\"","whole":true,"runtime":"> \"a\""}
+{"kind":"text","field":"skills","value":"> \"a\"","form":"plain","text":"> \"a\"","read":"> \"a\"","whole":false,"runtime":"> \"a\""}
+{"kind":"text","field":"skills","value":"> \"a\"","form":"double","text":"\"> \"a\"\"","read":"> \"a\"","whole":false,"runtime":"> \"a\""}
+{"kind":"text","field":"skills","value":"> \"a\"","form":"quoted-key","text":"\"> \\\"a\\\"\"","read":"> \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"? \"a\"","form":"original","text":"\"? \\\"a\\\"\"","read":"? \\\"a\\\"","whole":true,"runtime":"? \\\"a\\\""}
+{"kind":"text","field":"skills","value":"? \"a\"","form":"single","text":"'? \"a\"'","read":"? \"a\"","whole":true,"runtime":"? \"a\""}
+{"kind":"text","field":"skills","value":"? \"a\"","form":"plain","text":"? \"a\"","read":"? \"a\"","whole":true,"runtime":"? \"a\""}
+{"kind":"text","field":"skills","value":"? \"a\"","form":"double","text":"\"? \"a\"\"","read":"? \"a\"","whole":false,"runtime":"? \"a\""}
+{"kind":"text","field":"skills","value":"? \"a\"","form":"quoted-key","text":"\"? \\\"a\\\"\"","read":"? \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":", \"a\"","form":"original","text":"\", \\\"a\\\"\"","read":", \\\"a\\\"","whole":true,"runtime":", \\\"a\\\""}
+{"kind":"text","field":"skills","value":", \"a\"","form":"single","text":"', \"a\"'","read":", \"a\"","whole":true,"runtime":", \"a\""}
+{"kind":"text","field":"skills","value":", \"a\"","form":"plain","text":", \"a\"","read":", \"a\"","whole":false,"runtime":", \"a\""}
+{"kind":"text","field":"skills","value":", \"a\"","form":"double","text":"\", \"a\"\"","read":", \"a\"","whole":false,"runtime":", \"a\""}
+{"kind":"text","field":"skills","value":", \"a\"","form":"quoted-key","text":"\", \\\"a\\\"\"","read":", \"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a, \"b\"","form":"original","text":"\"a, \\\"b\\\"\"","read":"a, \\\"b\\\"","whole":true,"runtime":"a, \\\"b\\\""}
+{"kind":"text","field":"skills","value":"a, \"b\"","form":"single","text":"'a, \"b\"'","read":"a, \"b\"","whole":true,"runtime":"a, \"b\""}
+{"kind":"text","field":"skills","value":"a, \"b\"","form":"plain","text":"a, \"b\"","read":"a, \"b\"","whole":true,"runtime":"a, \"b\""}
+{"kind":"text","field":"skills","value":"a, \"b\"","form":"double","text":"\"a, \"b\"\"","read":"a, \"b\"","whole":false,"runtime":"a, \"b\""}
+{"kind":"text","field":"skills","value":"a, \"b\"","form":"quoted-key","text":"\"a, \\\"b\\\"\"","read":"a, \"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\nb","form":"original","text":"a\nb","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\nb","form":"single","text":"'a\nb'","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\nb","form":"plain","text":"a\nb","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\nb","form":"double","text":"\"a\nb\"","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\nb","form":"quoted-key","text":"\"a\\nb\"","read":"a\nb","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"say \"hi\"\nthen","form":"original","text":"\"say \\\"hi\\\"\\nthen\"","read":"say \\\"hi\\\"\\nthen","whole":true,"runtime":"say \\\"hi\\\"\\nthen"}
+{"kind":"text","field":"skills","value":"say \"hi\"\nthen","form":"single","text":"'say \"hi\"\nthen'","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"say \"hi\"\nthen","form":"plain","text":"say \"hi\"\nthen","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"say \"hi\"\nthen","form":"double","text":"\"say \"hi\"\nthen\"","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"say \"hi\"\nthen","form":"quoted-key","text":"\"say \\\"hi\\\"\\nthen\"","read":"say \"hi\"\nthen","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"it's\n\"b\"","form":"original","text":"\"it's\\n\\\"b\\\"\"","read":"it's\\n\\\"b\\\"","whole":true,"runtime":"it's\\n\\\"b\\\""}
+{"kind":"text","field":"skills","value":"it's\n\"b\"","form":"single","text":"'it's\n\"b\"'","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"it's\n\"b\"","form":"plain","text":"it's\n\"b\"","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"it's\n\"b\"","form":"double","text":"\"it's\n\"b\"\"","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"it's\n\"b\"","form":"quoted-key","text":"\"it's\\n\\\"b\\\"\"","read":"it's\n\"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\n---\nb","form":"original","text":"a\n---\nb","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\n---\nb","form":"single","text":"'a\n---\nb'","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\n---\nb","form":"plain","text":"a\n---\nb","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\n---\nb","form":"double","text":"\"a\n---\nb\"","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\n---\nb","form":"quoted-key","text":"\"a\\n---\\nb\"","read":"a\n---\nb","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\n","form":"original","text":"\"a\\n\"","read":"a\\n","whole":true,"runtime":"a\\n"}
+{"kind":"text","field":"skills","value":"a\n","form":"single","text":"'a\n'","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\n","form":"plain","text":"a\n","read":"a","whole":true,"runtime":"a"}
+{"kind":"text","field":"skills","value":"a\n","form":"double","text":"\"a\n\"","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\n","form":"quoted-key","text":"\"a\\n\"","read":"a","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\rb","form":"original","text":"a\rb","read":null,"whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\rb","form":"single","text":"'a\rb'","read":null,"whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\rb","form":"plain","text":"a\rb","read":null,"whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\rb","form":"double","text":"\"a\rb\"","read":null,"whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\rb","form":"quoted-key","text":"\"a\\rb\"","read":"a\rb","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\r\nb","form":"original","text":"a\r\nb","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\r\nb","form":"single","text":"'a\r\nb'","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\r\nb","form":"plain","text":"a\r\nb","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\r\nb","form":"double","text":"\"a\r\nb\"","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\r\nb","form":"quoted-key","text":"\"a\\r\\nb\"","read":"a\r\nb","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\\nb","form":"original","text":"\"a\\\\nb\"","read":"a\\\\nb","whole":true,"runtime":"a\\\\nb"}
+{"kind":"text","field":"skills","value":"a\\nb","form":"single","text":"'a\\nb'","read":"a\\nb","whole":true,"runtime":"a\\nb"}
+{"kind":"text","field":"skills","value":"a\\nb","form":"plain","text":"a\\nb","read":"a\\nb","whole":true,"runtime":"a\\nb"}
+{"kind":"text","field":"skills","value":"a\\nb","form":"double","text":"\"a\\nb\"","read":"a\\nb","whole":true,"runtime":"a\\nb"}
+{"kind":"text","field":"skills","value":"a\\nb","form":"quoted-key","text":"\"a\\\\nb\"","read":"a\\nb","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\\n\nb","form":"original","text":"\"a\\\\n\\nb\"","read":"a\\\\n\\nb","whole":true,"runtime":"a\\\\n\\nb"}
+{"kind":"text","field":"skills","value":"a\\n\nb","form":"single","text":"'a\\n\nb'","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\\n\nb","form":"plain","text":"a\\n\nb","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\\n\nb","form":"double","text":"\"a\\n\nb\"","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\\n\nb","form":"quoted-key","text":"\"a\\\\n\\nb\"","read":"a\\n\nb","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\tb \"c\"","form":"original","text":"\"a\tb \\\"c\\\"\"","read":"a\tb \\\"c\\\"","whole":true,"runtime":"a\tb \\\"c\\\""}
+{"kind":"text","field":"skills","value":"a\tb \"c\"","form":"single","text":"'a\tb \"c\"'","read":"a\tb \"c\"","whole":true,"runtime":"a\tb \"c\""}
+{"kind":"text","field":"skills","value":"a\tb \"c\"","form":"plain","text":"a\tb \"c\"","read":"a\tb \"c\"","whole":true,"runtime":"a\tb \"c\""}
+{"kind":"text","field":"skills","value":"a\tb \"c\"","form":"double","text":"\"a\tb \"c\"\"","read":"a\tb \"c\"","whole":false,"runtime":"a\tb \"c\""}
+{"kind":"text","field":"skills","value":"a\tb \"c\"","form":"quoted-key","text":"\"a\tb \\\"c\\\"\"","read":"a\tb \"c\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\u2028\"b\"","form":"original","text":"\"a\u2028\\\"b\\\"\"","read":null,"whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\u2028\"b\"","form":"single","text":"'a\u2028\"b\"'","read":null,"whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\u2028\"b\"","form":"plain","text":"a\u2028\"b\"","read":null,"whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"a\u2028\"b\"","form":"double","text":"\"a\u2028\"b\"\"","read":null,"whole":false,"runtime":null}
+{"kind":"text","field":"skills","value":"a\u2028\"b\"","form":"quoted-key","text":"\"a\u2028\\\"b\\\"\"","read":"a\u2028\"b\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"\u00e9 \"\u4e2d\"","form":"original","text":"\"\u00e9 \\\"\u4e2d\\\"\"","read":"\u00e9 \\\"\u4e2d\\\"","whole":true,"runtime":"\u00e9 \\\"\u4e2d\\\""}
+{"kind":"text","field":"skills","value":"\u00e9 \"\u4e2d\"","form":"single","text":"'\u00e9 \"\u4e2d\"'","read":"\u00e9 \"\u4e2d\"","whole":true,"runtime":"\u00e9 \"\u4e2d\""}
+{"kind":"text","field":"skills","value":"\u00e9 \"\u4e2d\"","form":"plain","text":"\u00e9 \"\u4e2d\"","read":"\u00e9 \"\u4e2d\"","whole":true,"runtime":"\u00e9 \"\u4e2d\""}
+{"kind":"text","field":"skills","value":"\u00e9 \"\u4e2d\"","form":"double","text":"\"\u00e9 \"\u4e2d\"\"","read":"\u00e9 \"\u4e2d\"","whole":false,"runtime":"\u00e9 \"\u4e2d\""}
+{"kind":"text","field":"skills","value":"\u00e9 \"\u4e2d\"","form":"quoted-key","text":"\"\u00e9 \\\"\u4e2d\\\"\"","read":"\u00e9 \"\u4e2d\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":" \"a\"","form":"original","text":"\" \\\"a\\\"\"","read":"\\\"a\\\"","whole":true,"runtime":" \\\"a\\\""}
+{"kind":"text","field":"skills","value":" \"a\"","form":"single","text":"' \"a\"'","read":"\"a\"","whole":true,"runtime":" \"a\""}
+{"kind":"text","field":"skills","value":" \"a\"","form":"plain","text":" \"a\"","read":"a","whole":true,"runtime":"a"}
+{"kind":"text","field":"skills","value":" \"a\"","form":"double","text":"\" \"a\"\"","read":"\"a\"","whole":false,"runtime":" \"a\""}
+{"kind":"text","field":"skills","value":" \"a\"","form":"quoted-key","text":"\" \\\"a\\\"\"","read":"\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"\"a\" ","form":"original","text":"\"\\\"a\\\" \"","read":"\\\"a\\\"","whole":true,"runtime":"\\\"a\\\" "}
+{"kind":"text","field":"skills","value":"\"a\" ","form":"single","text":"'\"a\" '","read":"\"a\"","whole":true,"runtime":"\"a\" "}
+{"kind":"text","field":"skills","value":"\"a\" ","form":"plain","text":"\"a\" ","read":"a","whole":true,"runtime":"a"}
+{"kind":"text","field":"skills","value":"\"a\" ","form":"double","text":"\"\"a\" \"","read":"\"a\"","whole":false,"runtime":"\"a\" "}
+{"kind":"text","field":"skills","value":"\"a\" ","form":"quoted-key","text":"\"\\\"a\\\" \"","read":"\"a\"","whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"","form":"original","text":"\"\"","read":null,"whole":true,"runtime":""}
+{"kind":"text","field":"skills","value":"","form":"single","text":"''","read":null,"whole":true,"runtime":""}
+{"kind":"text","field":"skills","value":"","form":"plain","text":"","read":null,"whole":true,"runtime":null}
+{"kind":"text","field":"skills","value":"","form":"double","text":"\"\"","read":null,"whole":true,"runtime":""}
+{"kind":"text","field":"skills","value":"","form":"quoted-key","text":"\"\"","read":null,"whole":true,"runtime":null}

@@ -1,0 +1,389 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"sync-normalize","path":"a","answer":"a"}
+{"kind":"sync-within","root":"/r/skill","path":"a","answer":"/r/skill/a"}
+{"kind":"sync-within","root":"/r/skill/","path":"a","answer":"/r/skill/a"}
+{"kind":"sync-within","root":"/","path":"a","answer":"/a"}
+{"kind":"sync-within","root":"rel/root","path":"a","answer":"/cwd/rel/root/a"}
+{"kind":"sync-within","root":"","path":"a","answer":"/cwd/a"}
+{"kind":"sync-within","root":"/r/../s","path":"a","answer":"/s/a"}
+{"kind":"sync-normalize","path":"a/b","answer":"a/b"}
+{"kind":"sync-within","root":"/r/skill","path":"a/b","answer":"/r/skill/a/b"}
+{"kind":"sync-within","root":"/r/skill/","path":"a/b","answer":"/r/skill/a/b"}
+{"kind":"sync-within","root":"/","path":"a/b","answer":"/a/b"}
+{"kind":"sync-within","root":"rel/root","path":"a/b","answer":"/cwd/rel/root/a/b"}
+{"kind":"sync-within","root":"","path":"a/b","answer":"/cwd/a/b"}
+{"kind":"sync-within","root":"/r/../s","path":"a/b","answer":"/s/a/b"}
+{"kind":"sync-normalize","path":"a/b/","answer":"a/b"}
+{"kind":"sync-within","root":"/r/skill","path":"a/b/","answer":"/r/skill/a/b"}
+{"kind":"sync-within","root":"/r/skill/","path":"a/b/","answer":"/r/skill/a/b"}
+{"kind":"sync-within","root":"/","path":"a/b/","answer":"/a/b"}
+{"kind":"sync-within","root":"rel/root","path":"a/b/","answer":"/cwd/rel/root/a/b"}
+{"kind":"sync-within","root":"","path":"a/b/","answer":"/cwd/a/b"}
+{"kind":"sync-within","root":"/r/../s","path":"a/b/","answer":"/s/a/b"}
+{"kind":"sync-normalize","path":"a/b//","answer":"a/b"}
+{"kind":"sync-within","root":"/r/skill","path":"a/b//","answer":"/r/skill/a/b"}
+{"kind":"sync-within","root":"/r/skill/","path":"a/b//","answer":"/r/skill/a/b"}
+{"kind":"sync-within","root":"/","path":"a/b//","answer":"/a/b"}
+{"kind":"sync-within","root":"rel/root","path":"a/b//","answer":"/cwd/rel/root/a/b"}
+{"kind":"sync-within","root":"","path":"a/b//","answer":"/cwd/a/b"}
+{"kind":"sync-within","root":"/r/../s","path":"a/b//","answer":"/s/a/b"}
+{"kind":"sync-normalize","path":"/a","error":"unsafe skill sync path: /a"}
+{"kind":"sync-within","root":"/r/skill","path":"/a","error":"unsafe skill sync path: /a"}
+{"kind":"sync-within","root":"/r/skill/","path":"/a","error":"unsafe skill sync path: /a"}
+{"kind":"sync-within","root":"/","path":"/a","error":"unsafe skill sync path: /a"}
+{"kind":"sync-within","root":"rel/root","path":"/a","error":"unsafe skill sync path: /a"}
+{"kind":"sync-within","root":"","path":"/a","error":"unsafe skill sync path: /a"}
+{"kind":"sync-within","root":"/r/../s","path":"/a","error":"unsafe skill sync path: /a"}
+{"kind":"sync-normalize","path":"//a","error":"unsafe skill sync path: //a"}
+{"kind":"sync-within","root":"/r/skill","path":"//a","error":"unsafe skill sync path: //a"}
+{"kind":"sync-within","root":"/r/skill/","path":"//a","error":"unsafe skill sync path: //a"}
+{"kind":"sync-within","root":"/","path":"//a","error":"unsafe skill sync path: //a"}
+{"kind":"sync-within","root":"rel/root","path":"//a","error":"unsafe skill sync path: //a"}
+{"kind":"sync-within","root":"","path":"//a","error":"unsafe skill sync path: //a"}
+{"kind":"sync-within","root":"/r/../s","path":"//a","error":"unsafe skill sync path: //a"}
+{"kind":"sync-normalize","path":"/","error":"unsafe skill sync path: /"}
+{"kind":"sync-within","root":"/r/skill","path":"/","error":"unsafe skill sync path: /"}
+{"kind":"sync-within","root":"/r/skill/","path":"/","error":"unsafe skill sync path: /"}
+{"kind":"sync-within","root":"/","path":"/","error":"unsafe skill sync path: /"}
+{"kind":"sync-within","root":"rel/root","path":"/","error":"unsafe skill sync path: /"}
+{"kind":"sync-within","root":"","path":"/","error":"unsafe skill sync path: /"}
+{"kind":"sync-within","root":"/r/../s","path":"/","error":"unsafe skill sync path: /"}
+{"kind":"sync-normalize","path":"","error":"unsafe skill sync path: "}
+{"kind":"sync-within","root":"/r/skill","path":"","error":"unsafe skill sync path: "}
+{"kind":"sync-within","root":"/r/skill/","path":"","error":"unsafe skill sync path: "}
+{"kind":"sync-within","root":"/","path":"","error":"unsafe skill sync path: "}
+{"kind":"sync-within","root":"rel/root","path":"","error":"unsafe skill sync path: "}
+{"kind":"sync-within","root":"","path":"","error":"unsafe skill sync path: "}
+{"kind":"sync-within","root":"/r/../s","path":"","error":"unsafe skill sync path: "}
+{"kind":"sync-normalize","path":".","error":"unsafe skill sync path: ."}
+{"kind":"sync-within","root":"/r/skill","path":".","error":"unsafe skill sync path: ."}
+{"kind":"sync-within","root":"/r/skill/","path":".","error":"unsafe skill sync path: ."}
+{"kind":"sync-within","root":"/","path":".","error":"unsafe skill sync path: ."}
+{"kind":"sync-within","root":"rel/root","path":".","error":"unsafe skill sync path: ."}
+{"kind":"sync-within","root":"","path":".","error":"unsafe skill sync path: ."}
+{"kind":"sync-within","root":"/r/../s","path":".","error":"unsafe skill sync path: ."}
+{"kind":"sync-normalize","path":"..","error":"unsafe skill sync path: .."}
+{"kind":"sync-within","root":"/r/skill","path":"..","error":"unsafe skill sync path: .."}
+{"kind":"sync-within","root":"/r/skill/","path":"..","error":"unsafe skill sync path: .."}
+{"kind":"sync-within","root":"/","path":"..","error":"unsafe skill sync path: .."}
+{"kind":"sync-within","root":"rel/root","path":"..","error":"unsafe skill sync path: .."}
+{"kind":"sync-within","root":"","path":"..","error":"unsafe skill sync path: .."}
+{"kind":"sync-within","root":"/r/../s","path":"..","error":"unsafe skill sync path: .."}
+{"kind":"sync-normalize","path":"a/..","error":"unsafe skill sync path: a/.."}
+{"kind":"sync-within","root":"/r/skill","path":"a/..","error":"unsafe skill sync path: a/.."}
+{"kind":"sync-within","root":"/r/skill/","path":"a/..","error":"unsafe skill sync path: a/.."}
+{"kind":"sync-within","root":"/","path":"a/..","error":"unsafe skill sync path: a/.."}
+{"kind":"sync-within","root":"rel/root","path":"a/..","error":"unsafe skill sync path: a/.."}
+{"kind":"sync-within","root":"","path":"a/..","error":"unsafe skill sync path: a/.."}
+{"kind":"sync-within","root":"/r/../s","path":"a/..","error":"unsafe skill sync path: a/.."}
+{"kind":"sync-normalize","path":"a/./b","error":"unsafe skill sync path: a/./b"}
+{"kind":"sync-within","root":"/r/skill","path":"a/./b","error":"unsafe skill sync path: a/./b"}
+{"kind":"sync-within","root":"/r/skill/","path":"a/./b","error":"unsafe skill sync path: a/./b"}
+{"kind":"sync-within","root":"/","path":"a/./b","error":"unsafe skill sync path: a/./b"}
+{"kind":"sync-within","root":"rel/root","path":"a/./b","error":"unsafe skill sync path: a/./b"}
+{"kind":"sync-within","root":"","path":"a/./b","error":"unsafe skill sync path: a/./b"}
+{"kind":"sync-within","root":"/r/../s","path":"a/./b","error":"unsafe skill sync path: a/./b"}
+{"kind":"sync-normalize","path":"a//b","error":"unsafe skill sync path: a//b"}
+{"kind":"sync-within","root":"/r/skill","path":"a//b","error":"unsafe skill sync path: a//b"}
+{"kind":"sync-within","root":"/r/skill/","path":"a//b","error":"unsafe skill sync path: a//b"}
+{"kind":"sync-within","root":"/","path":"a//b","error":"unsafe skill sync path: a//b"}
+{"kind":"sync-within","root":"rel/root","path":"a//b","error":"unsafe skill sync path: a//b"}
+{"kind":"sync-within","root":"","path":"a//b","error":"unsafe skill sync path: a//b"}
+{"kind":"sync-within","root":"/r/../s","path":"a//b","error":"unsafe skill sync path: a//b"}
+{"kind":"sync-normalize","path":"../a","error":"unsafe skill sync path: ../a"}
+{"kind":"sync-within","root":"/r/skill","path":"../a","error":"unsafe skill sync path: ../a"}
+{"kind":"sync-within","root":"/r/skill/","path":"../a","error":"unsafe skill sync path: ../a"}
+{"kind":"sync-within","root":"/","path":"../a","error":"unsafe skill sync path: ../a"}
+{"kind":"sync-within","root":"rel/root","path":"../a","error":"unsafe skill sync path: ../a"}
+{"kind":"sync-within","root":"","path":"../a","error":"unsafe skill sync path: ../a"}
+{"kind":"sync-within","root":"/r/../s","path":"../a","error":"unsafe skill sync path: ../a"}
+{"kind":"sync-normalize","path":"a/../..","error":"unsafe skill sync path: a/../.."}
+{"kind":"sync-within","root":"/r/skill","path":"a/../..","error":"unsafe skill sync path: a/../.."}
+{"kind":"sync-within","root":"/r/skill/","path":"a/../..","error":"unsafe skill sync path: a/../.."}
+{"kind":"sync-within","root":"/","path":"a/../..","error":"unsafe skill sync path: a/../.."}
+{"kind":"sync-within","root":"rel/root","path":"a/../..","error":"unsafe skill sync path: a/../.."}
+{"kind":"sync-within","root":"","path":"a/../..","error":"unsafe skill sync path: a/../.."}
+{"kind":"sync-within","root":"/r/../s","path":"a/../..","error":"unsafe skill sync path: a/../.."}
+{"kind":"sync-normalize","path":"a\\b","error":"unsafe skill sync path: a\\b"}
+{"kind":"sync-within","root":"/r/skill","path":"a\\b","error":"unsafe skill sync path: a\\b"}
+{"kind":"sync-within","root":"/r/skill/","path":"a\\b","error":"unsafe skill sync path: a\\b"}
+{"kind":"sync-within","root":"/","path":"a\\b","error":"unsafe skill sync path: a\\b"}
+{"kind":"sync-within","root":"rel/root","path":"a\\b","error":"unsafe skill sync path: a\\b"}
+{"kind":"sync-within","root":"","path":"a\\b","error":"unsafe skill sync path: a\\b"}
+{"kind":"sync-within","root":"/r/../s","path":"a\\b","error":"unsafe skill sync path: a\\b"}
+{"kind":"sync-normalize","path":"\\a","error":"unsafe skill sync path: \\a"}
+{"kind":"sync-within","root":"/r/skill","path":"\\a","error":"unsafe skill sync path: \\a"}
+{"kind":"sync-within","root":"/r/skill/","path":"\\a","error":"unsafe skill sync path: \\a"}
+{"kind":"sync-within","root":"/","path":"\\a","error":"unsafe skill sync path: \\a"}
+{"kind":"sync-within","root":"rel/root","path":"\\a","error":"unsafe skill sync path: \\a"}
+{"kind":"sync-within","root":"","path":"\\a","error":"unsafe skill sync path: \\a"}
+{"kind":"sync-within","root":"/r/../s","path":"\\a","error":"unsafe skill sync path: \\a"}
+{"kind":"sync-normalize","path":"C:/a","error":"unsafe skill sync path: C:/a"}
+{"kind":"sync-within","root":"/r/skill","path":"C:/a","error":"unsafe skill sync path: C:/a"}
+{"kind":"sync-within","root":"/r/skill/","path":"C:/a","error":"unsafe skill sync path: C:/a"}
+{"kind":"sync-within","root":"/","path":"C:/a","error":"unsafe skill sync path: C:/a"}
+{"kind":"sync-within","root":"rel/root","path":"C:/a","error":"unsafe skill sync path: C:/a"}
+{"kind":"sync-within","root":"","path":"C:/a","error":"unsafe skill sync path: C:/a"}
+{"kind":"sync-within","root":"/r/../s","path":"C:/a","error":"unsafe skill sync path: C:/a"}
+{"kind":"sync-normalize","path":"c:a","error":"unsafe skill sync path: c:a"}
+{"kind":"sync-within","root":"/r/skill","path":"c:a","error":"unsafe skill sync path: c:a"}
+{"kind":"sync-within","root":"/r/skill/","path":"c:a","error":"unsafe skill sync path: c:a"}
+{"kind":"sync-within","root":"/","path":"c:a","error":"unsafe skill sync path: c:a"}
+{"kind":"sync-within","root":"rel/root","path":"c:a","error":"unsafe skill sync path: c:a"}
+{"kind":"sync-within","root":"","path":"c:a","error":"unsafe skill sync path: c:a"}
+{"kind":"sync-within","root":"/r/../s","path":"c:a","error":"unsafe skill sync path: c:a"}
+{"kind":"sync-normalize","path":"C:","error":"unsafe skill sync path: C:"}
+{"kind":"sync-within","root":"/r/skill","path":"C:","error":"unsafe skill sync path: C:"}
+{"kind":"sync-within","root":"/r/skill/","path":"C:","error":"unsafe skill sync path: C:"}
+{"kind":"sync-within","root":"/","path":"C:","error":"unsafe skill sync path: C:"}
+{"kind":"sync-within","root":"rel/root","path":"C:","error":"unsafe skill sync path: C:"}
+{"kind":"sync-within","root":"","path":"C:","error":"unsafe skill sync path: C:"}
+{"kind":"sync-within","root":"/r/../s","path":"C:","error":"unsafe skill sync path: C:"}
+{"kind":"sync-normalize","path":"1:/a","answer":"1:/a"}
+{"kind":"sync-within","root":"/r/skill","path":"1:/a","answer":"/r/skill/1:/a"}
+{"kind":"sync-within","root":"/r/skill/","path":"1:/a","answer":"/r/skill/1:/a"}
+{"kind":"sync-within","root":"/","path":"1:/a","answer":"/1:/a"}
+{"kind":"sync-within","root":"rel/root","path":"1:/a","answer":"/cwd/rel/root/1:/a"}
+{"kind":"sync-within","root":"","path":"1:/a","answer":"/cwd/1:/a"}
+{"kind":"sync-within","root":"/r/../s","path":"1:/a","answer":"/s/1:/a"}
+{"kind":"sync-normalize","path":"...","answer":"..."}
+{"kind":"sync-within","root":"/r/skill","path":"...","answer":"/r/skill/..."}
+{"kind":"sync-within","root":"/r/skill/","path":"...","answer":"/r/skill/..."}
+{"kind":"sync-within","root":"/","path":"...","answer":"/..."}
+{"kind":"sync-within","root":"rel/root","path":"...","answer":"/cwd/rel/root/..."}
+{"kind":"sync-within","root":"","path":"...","answer":"/cwd/..."}
+{"kind":"sync-within","root":"/r/../s","path":"...","answer":"/s/..."}
+{"kind":"sync-normalize","path":"..a","answer":"..a"}
+{"kind":"sync-within","root":"/r/skill","path":"..a","answer":"/r/skill/..a"}
+{"kind":"sync-within","root":"/r/skill/","path":"..a","answer":"/r/skill/..a"}
+{"kind":"sync-within","root":"/","path":"..a","answer":"/..a"}
+{"kind":"sync-within","root":"rel/root","path":"..a","answer":"/cwd/rel/root/..a"}
+{"kind":"sync-within","root":"","path":"..a","answer":"/cwd/..a"}
+{"kind":"sync-within","root":"/r/../s","path":"..a","answer":"/s/..a"}
+{"kind":"sync-normalize","path":"a/..b","answer":"a/..b"}
+{"kind":"sync-within","root":"/r/skill","path":"a/..b","answer":"/r/skill/a/..b"}
+{"kind":"sync-within","root":"/r/skill/","path":"a/..b","answer":"/r/skill/a/..b"}
+{"kind":"sync-within","root":"/","path":"a/..b","answer":"/a/..b"}
+{"kind":"sync-within","root":"rel/root","path":"a/..b","answer":"/cwd/rel/root/a/..b"}
+{"kind":"sync-within","root":"","path":"a/..b","answer":"/cwd/a/..b"}
+{"kind":"sync-within","root":"/r/../s","path":"a/..b","answer":"/s/a/..b"}
+{"kind":"sync-normalize","path":" ","answer":" "}
+{"kind":"sync-within","root":"/r/skill","path":" ","answer":"/r/skill/ "}
+{"kind":"sync-within","root":"/r/skill/","path":" ","answer":"/r/skill/ "}
+{"kind":"sync-within","root":"/","path":" ","answer":"/ "}
+{"kind":"sync-within","root":"rel/root","path":" ","answer":"/cwd/rel/root/ "}
+{"kind":"sync-within","root":"","path":" ","answer":"/cwd/ "}
+{"kind":"sync-within","root":"/r/../s","path":" ","answer":"/s/ "}
+{"kind":"sync-normalize","path":"a ","answer":"a "}
+{"kind":"sync-within","root":"/r/skill","path":"a ","answer":"/r/skill/a "}
+{"kind":"sync-within","root":"/r/skill/","path":"a ","answer":"/r/skill/a "}
+{"kind":"sync-within","root":"/","path":"a ","answer":"/a "}
+{"kind":"sync-within","root":"rel/root","path":"a ","answer":"/cwd/rel/root/a "}
+{"kind":"sync-within","root":"","path":"a ","answer":"/cwd/a "}
+{"kind":"sync-within","root":"/r/../s","path":"a ","answer":"/s/a "}
+{"kind":"sync-normalize","path":"a\nb","answer":"a\nb"}
+{"kind":"sync-within","root":"/r/skill","path":"a\nb","answer":"/r/skill/a\nb"}
+{"kind":"sync-within","root":"/r/skill/","path":"a\nb","answer":"/r/skill/a\nb"}
+{"kind":"sync-within","root":"/","path":"a\nb","answer":"/a\nb"}
+{"kind":"sync-within","root":"rel/root","path":"a\nb","answer":"/cwd/rel/root/a\nb"}
+{"kind":"sync-within","root":"","path":"a\nb","answer":"/cwd/a\nb"}
+{"kind":"sync-within","root":"/r/../s","path":"a\nb","answer":"/s/a\nb"}
+{"kind":"sync-normalize","path":"\u00e9/\u4e2d","answer":"\u00e9/\u4e2d"}
+{"kind":"sync-within","root":"/r/skill","path":"\u00e9/\u4e2d","answer":"/r/skill/\u00e9/\u4e2d"}
+{"kind":"sync-within","root":"/r/skill/","path":"\u00e9/\u4e2d","answer":"/r/skill/\u00e9/\u4e2d"}
+{"kind":"sync-within","root":"/","path":"\u00e9/\u4e2d","answer":"/\u00e9/\u4e2d"}
+{"kind":"sync-within","root":"rel/root","path":"\u00e9/\u4e2d","answer":"/cwd/rel/root/\u00e9/\u4e2d"}
+{"kind":"sync-within","root":"","path":"\u00e9/\u4e2d","answer":"/cwd/\u00e9/\u4e2d"}
+{"kind":"sync-within","root":"/r/../s","path":"\u00e9/\u4e2d","answer":"/s/\u00e9/\u4e2d"}
+{"kind":"sync-normalize","path":"a:b","error":"unsafe skill sync path: a:b"}
+{"kind":"sync-within","root":"/r/skill","path":"a:b","error":"unsafe skill sync path: a:b"}
+{"kind":"sync-within","root":"/r/skill/","path":"a:b","error":"unsafe skill sync path: a:b"}
+{"kind":"sync-within","root":"/","path":"a:b","error":"unsafe skill sync path: a:b"}
+{"kind":"sync-within","root":"rel/root","path":"a:b","error":"unsafe skill sync path: a:b"}
+{"kind":"sync-within","root":"","path":"a:b","error":"unsafe skill sync path: a:b"}
+{"kind":"sync-within","root":"/r/../s","path":"a:b","error":"unsafe skill sync path: a:b"}
+{"kind":"sync-normalize","path":"~/a","answer":"~/a"}
+{"kind":"sync-within","root":"/r/skill","path":"~/a","answer":"/r/skill/~/a"}
+{"kind":"sync-within","root":"/r/skill/","path":"~/a","answer":"/r/skill/~/a"}
+{"kind":"sync-within","root":"/","path":"~/a","answer":"/~/a"}
+{"kind":"sync-within","root":"rel/root","path":"~/a","answer":"/cwd/rel/root/~/a"}
+{"kind":"sync-within","root":"","path":"~/a","answer":"/cwd/~/a"}
+{"kind":"sync-within","root":"/r/../s","path":"~/a","answer":"/s/~/a"}
+{"kind":"sync-normalize","path":"SKILL.md","answer":"SKILL.md"}
+{"kind":"sync-within","root":"/r/skill","path":"SKILL.md","answer":"/r/skill/SKILL.md"}
+{"kind":"sync-within","root":"/r/skill/","path":"SKILL.md","answer":"/r/skill/SKILL.md"}
+{"kind":"sync-within","root":"/","path":"SKILL.md","answer":"/SKILL.md"}
+{"kind":"sync-within","root":"rel/root","path":"SKILL.md","answer":"/cwd/rel/root/SKILL.md"}
+{"kind":"sync-within","root":"","path":"SKILL.md","answer":"/cwd/SKILL.md"}
+{"kind":"sync-within","root":"/r/../s","path":"SKILL.md","answer":"/s/SKILL.md"}
+{"kind":"sync-normalize","path":"a/b/c.txt","answer":"a/b/c.txt"}
+{"kind":"sync-within","root":"/r/skill","path":"a/b/c.txt","answer":"/r/skill/a/b/c.txt"}
+{"kind":"sync-within","root":"/r/skill/","path":"a/b/c.txt","answer":"/r/skill/a/b/c.txt"}
+{"kind":"sync-within","root":"/","path":"a/b/c.txt","answer":"/a/b/c.txt"}
+{"kind":"sync-within","root":"rel/root","path":"a/b/c.txt","answer":"/cwd/rel/root/a/b/c.txt"}
+{"kind":"sync-within","root":"","path":"a/b/c.txt","answer":"/cwd/a/b/c.txt"}
+{"kind":"sync-within","root":"/r/../s","path":"a/b/c.txt","answer":"/s/a/b/c.txt"}
+{"kind":"sync-normalize","path":"/a","label":"own label","error":"own label: /a"}
+{"kind":"sync-within","root":"/r","path":"..","label":"own label","error":"own label: .."}
+{"kind":"sync-normalize","path":"/a","label":"","error":": /a"}
+{"kind":"sync-within","root":"/r","path":"..","label":"","error":": .."}
+{"kind":"size-limit","data":{"actualBytes":11,"maxBytes":10,"phase":"selected-content"},"name":"SkillSyncSizeLimitError","code":"SKILL_SYNC_SIZE_LIMIT_EXCEEDED","message":"skill sync size limit exceeded: 11/10 (selected-content)","text":"SkillSyncSizeLimitError: skill sync size limit exceeded: 11/10 (selected-content)","same":true}
+{"kind":"size-limit","data":{"actualBytes":52428801,"maxBytes":52428800,"phase":"archive"},"name":"SkillSyncSizeLimitError","code":"SKILL_SYNC_SIZE_LIMIT_EXCEEDED","message":"skill sync size limit exceeded: 52428801/52428800 (archive)","text":"SkillSyncSizeLimitError: skill sync size limit exceeded: 52428801/52428800 (archive)","same":true}
+{"kind":"size-limit","data":{"actualBytes":9007199254740991,"maxBytes":0,"phase":"extracted-content"},"name":"SkillSyncSizeLimitError","code":"SKILL_SYNC_SIZE_LIMIT_EXCEEDED","message":"skill sync size limit exceeded: 9007199254740991/0 (extracted-content)","text":"SkillSyncSizeLimitError: skill sync size limit exceeded: 9007199254740991/0 (extracted-content)","same":true}
+{"kind":"size-limit","data":{"actualBytes":0,"maxBytes":0,"phase":"archive"},"name":"SkillSyncSizeLimitError","code":"SKILL_SYNC_SIZE_LIMIT_EXCEEDED","message":"skill sync size limit exceeded: 0/0 (archive)","text":"SkillSyncSizeLimitError: skill sync size limit exceeded: 0/0 (archive)","same":true}
+{"kind":"tool-names","automation":["CronCreate","CronUpdate","CronDelete"],"offPeak":["OffPeakCreate"]}
+{"kind":"denylist","name":"automation","answer":["CronCreate","CronUpdate","CronDelete"]}
+{"kind":"denylist","name":"offPeak","answer":["OffPeakCreate"]}
+{"kind":"denylist","name":"automation","current":[],"answer":["CronCreate","CronUpdate","CronDelete"]}
+{"kind":"denylist","name":"offPeak","current":[],"answer":["OffPeakCreate"]}
+{"kind":"denylist","name":"automation","current":["Bash"],"answer":["Bash","CronCreate","CronUpdate","CronDelete"]}
+{"kind":"denylist","name":"offPeak","current":["Bash"],"answer":["Bash","OffPeakCreate"]}
+{"kind":"denylist","name":"automation","current":["CronDelete","Bash"],"answer":["CronDelete","Bash","CronCreate","CronUpdate"]}
+{"kind":"denylist","name":"offPeak","current":["CronDelete","Bash"],"answer":["CronDelete","Bash","OffPeakCreate"]}
+{"kind":"denylist","name":"automation","current":["Bash","Bash","CronCreate"],"answer":["Bash","CronCreate","CronUpdate","CronDelete"]}
+{"kind":"denylist","name":"offPeak","current":["Bash","Bash","CronCreate"],"answer":["Bash","CronCreate","OffPeakCreate"]}
+{"kind":"denylist","name":"automation","current":["OffPeakCreate"],"answer":["OffPeakCreate","CronCreate","CronUpdate","CronDelete"]}
+{"kind":"denylist","name":"offPeak","current":["OffPeakCreate"],"answer":["OffPeakCreate"]}
+{"kind":"denylist","name":"automation","current":["CronCreate","CronUpdate","CronDelete"],"answer":["CronCreate","CronUpdate","CronDelete"]}
+{"kind":"denylist","name":"offPeak","current":["CronCreate","CronUpdate","CronDelete"],"answer":["CronCreate","CronUpdate","CronDelete","OffPeakCreate"]}
+{"kind":"denylist","name":"automation","current":["cronCreate"," CronCreate",""],"answer":["cronCreate"," CronCreate","","CronCreate","CronUpdate","CronDelete"]}
+{"kind":"denylist","name":"offPeak","current":["cronCreate"," CronCreate",""],"answer":["cronCreate"," CronCreate","","OffPeakCreate"]}
+{"kind":"denylist","name":"automation","current":["b","a","OffPeakCreate","b"],"answer":["b","a","OffPeakCreate","CronCreate","CronUpdate","CronDelete"]}
+{"kind":"denylist","name":"offPeak","current":["b","a","OffPeakCreate","b"],"answer":["b","a","OffPeakCreate"]}
+{"kind":"unsupported","constant":"ZCODE_AGENT_MCP_STATUS_MODE_UNSUPPORTED","name":"ZCodeAgentMcpStatusModeUnsupportedError","code":"ZCODE_AGENT_MCP_STATUS_MODE_UNSUPPORTED","message":"The connected ZCode Agent does not support MCP status-only refresh","text":"ZCodeAgentMcpStatusModeUnsupportedError: The connected ZCode Agent does not support MCP status-only refresh","itself":true,"absent":false}
+{"kind":"is-unsupported","value":null,"answer":false}
+{"kind":"is-unsupported","value":true,"answer":false}
+{"kind":"is-unsupported","value":1,"answer":false}
+{"kind":"is-unsupported","value":"","answer":false}
+{"kind":"is-unsupported","value":"ZCODE_AGENT_MCP_STATUS_MODE_UNSUPPORTED","answer":false}
+{"kind":"is-unsupported","value":{},"answer":false}
+{"kind":"is-unsupported","value":[],"answer":false}
+{"kind":"is-unsupported","value":["ZCODE_AGENT_MCP_STATUS_MODE_UNSUPPORTED"],"answer":false}
+{"kind":"is-unsupported","value":{"code":"ZCODE_AGENT_MCP_STATUS_MODE_UNSUPPORTED"},"answer":true}
+{"kind":"is-unsupported","value":{"code":"ZCODE_AGENT_MCP_STATUS_MODE_UNSUPPORTED","message":"m"},"answer":true}
+{"kind":"is-unsupported","value":{"code":null},"answer":false}
+{"kind":"is-unsupported","value":{"code":["ZCODE_AGENT_MCP_STATUS_MODE_UNSUPPORTED"]},"answer":false}
+{"kind":"is-unsupported","value":{"code":"OTHER"},"answer":false}
+{"kind":"is-unsupported","value":{"code":"zcode_agent_mcp_status_mode_unsupported"},"answer":false}
+{"kind":"is-unsupported","value":{"code":"ZCODE_AGENT_MCP_STATUS_MODE_UNSUPPORTED "},"answer":false}
+{"kind":"is-unsupported","value":{"error":{"code":"ZCODE_AGENT_MCP_STATUS_MODE_UNSUPPORTED"}},"answer":false}
+{"kind":"surface","facts":{},"answer":null}
+{"kind":"surface","facts":{"desktopContextPromptEnabled":true},"answer":null}
+{"kind":"surface","facts":{"desktopContextPromptEnabled":false},"answer":null}
+{"kind":"surface","facts":{"serviceAuthorityMode":"desktop-local"},"answer":null}
+{"kind":"surface","facts":{"serviceAuthorityMode":"desktop-local","desktopContextPromptEnabled":true},"answer":null}
+{"kind":"surface","facts":{"serviceAuthorityMode":"desktop-local","desktopContextPromptEnabled":false},"answer":null}
+{"kind":"surface","facts":{"serviceAuthorityMode":"desktop-attached-remote"},"answer":"desktop"}
+{"kind":"surface","facts":{"serviceAuthorityMode":"desktop-attached-remote","desktopContextPromptEnabled":true},"answer":"desktop"}
+{"kind":"surface","facts":{"serviceAuthorityMode":"desktop-attached-remote","desktopContextPromptEnabled":false},"answer":null}
+{"kind":"surface","facts":{"serviceAuthorityMode":"standalone-server"},"answer":null}
+{"kind":"surface","facts":{"serviceAuthorityMode":"standalone-server","desktopContextPromptEnabled":true},"answer":null}
+{"kind":"surface","facts":{"serviceAuthorityMode":"standalone-server","desktopContextPromptEnabled":false},"answer":null}
+{"kind":"surface","facts":{"runtimeSurface":"desktop_local_host"},"answer":"desktop"}
+{"kind":"surface","facts":{"runtimeSurface":"desktop_local_host","desktopContextPromptEnabled":true},"answer":"desktop"}
+{"kind":"surface","facts":{"runtimeSurface":"desktop_local_host","desktopContextPromptEnabled":false},"answer":null}
+{"kind":"surface","facts":{"runtimeSurface":"desktop_local_host","serviceAuthorityMode":"desktop-local"},"answer":"desktop"}
+{"kind":"surface","facts":{"runtimeSurface":"desktop_local_host","serviceAuthorityMode":"desktop-local","desktopContextPromptEnabled":true},"answer":"desktop"}
+{"kind":"surface","facts":{"runtimeSurface":"desktop_local_host","serviceAuthorityMode":"desktop-local","desktopContextPromptEnabled":false},"answer":null}
+{"kind":"surface","facts":{"runtimeSurface":"desktop_local_host","serviceAuthorityMode":"desktop-attached-remote"},"answer":"desktop"}
+{"kind":"surface","facts":{"runtimeSurface":"desktop_local_host","serviceAuthorityMode":"desktop-attached-remote","desktopContextPromptEnabled":true},"answer":"desktop"}
+{"kind":"surface","facts":{"runtimeSurface":"desktop_local_host","serviceAuthorityMode":"desktop-attached-remote","desktopContextPromptEnabled":false},"answer":null}
+{"kind":"surface","facts":{"runtimeSurface":"desktop_local_host","serviceAuthorityMode":"standalone-server"},"answer":"desktop"}
+{"kind":"surface","facts":{"runtimeSurface":"desktop_local_host","serviceAuthorityMode":"standalone-server","desktopContextPromptEnabled":true},"answer":"desktop"}
+{"kind":"surface","facts":{"runtimeSurface":"desktop_local_host","serviceAuthorityMode":"standalone-server","desktopContextPromptEnabled":false},"answer":null}
+{"kind":"surface","facts":{"runtimeSurface":"remote_workspace_host"},"answer":null}
+{"kind":"surface","facts":{"runtimeSurface":"remote_workspace_host","desktopContextPromptEnabled":true},"answer":null}
+{"kind":"surface","facts":{"runtimeSurface":"remote_workspace_host","desktopContextPromptEnabled":false},"answer":null}
+{"kind":"surface","facts":{"runtimeSurface":"remote_workspace_host","serviceAuthorityMode":"desktop-local"},"answer":null}
+{"kind":"surface","facts":{"runtimeSurface":"remote_workspace_host","serviceAuthorityMode":"desktop-local","desktopContextPromptEnabled":true},"answer":null}
+{"kind":"surface","facts":{"runtimeSurface":"remote_workspace_host","serviceAuthorityMode":"desktop-local","desktopContextPromptEnabled":false},"answer":null}
+{"kind":"surface","facts":{"runtimeSurface":"remote_workspace_host","serviceAuthorityMode":"desktop-attached-remote"},"answer":"desktop"}
+{"kind":"surface","facts":{"runtimeSurface":"remote_workspace_host","serviceAuthorityMode":"desktop-attached-remote","desktopContextPromptEnabled":true},"answer":"desktop"}
+{"kind":"surface","facts":{"runtimeSurface":"remote_workspace_host","serviceAuthorityMode":"desktop-attached-remote","desktopContextPromptEnabled":false},"answer":null}
+{"kind":"surface","facts":{"runtimeSurface":"remote_workspace_host","serviceAuthorityMode":"standalone-server"},"answer":null}
+{"kind":"surface","facts":{"runtimeSurface":"remote_workspace_host","serviceAuthorityMode":"standalone-server","desktopContextPromptEnabled":true},"answer":null}
+{"kind":"surface","facts":{"runtimeSurface":"remote_workspace_host","serviceAuthorityMode":"standalone-server","desktopContextPromptEnabled":false},"answer":null}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/dir","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/dir","spawnFallbackCwd":"","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/dir","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/dir","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/dir","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/dir/","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/none/","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/dir","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"SCRATCH/dir","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/file","answer":{"cwd":"SCRATCH/file","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/file","spawnFallbackCwd":"","answer":{"cwd":"SCRATCH/file","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/file","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"SCRATCH/other","usedFallback":true,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/file","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"SCRATCH/file","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/file","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"SCRATCH/file","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/dir/","answer":{"cwd":"SCRATCH/file","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"","answer":{"cwd":"SCRATCH/file","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"SCRATCH/file","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"SCRATCH/file","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"SCRATCH/file","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/none/","answer":{"cwd":"SCRATCH/file","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"","answer":{"cwd":"SCRATCH/file","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"SCRATCH/file","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"SCRATCH/file","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"SCRATCH/file","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/file/child","answer":{"cwd":"SCRATCH/file/child","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/file/child","spawnFallbackCwd":"","answer":{"cwd":"SCRATCH/file/child","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/file/child","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"SCRATCH/other","usedFallback":true,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/file/child","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"SCRATCH/file/child","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/file/child","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"SCRATCH/file/child","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/dir/","answer":{"cwd":"SCRATCH/file/child","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"","answer":{"cwd":"SCRATCH/file/child","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"SCRATCH/file/child","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"SCRATCH/file/child","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"SCRATCH/file/child","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/none/","answer":{"cwd":"SCRATCH/file/child","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"","answer":{"cwd":"SCRATCH/file/child","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"SCRATCH/file/child","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"SCRATCH/file/child","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/file/child","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"SCRATCH/file/child","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/none","answer":{"cwd":"SCRATCH/none","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/none","spawnFallbackCwd":"","answer":{"cwd":"SCRATCH/none","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/none","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"SCRATCH/other","usedFallback":true,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/none","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"SCRATCH/none","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/none","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"SCRATCH/none","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/dir/","answer":{"cwd":"SCRATCH/none","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"","answer":{"cwd":"SCRATCH/none","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"SCRATCH/none","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"SCRATCH/none","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"SCRATCH/none","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/none/","answer":{"cwd":"SCRATCH/none","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"","answer":{"cwd":"SCRATCH/none","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"SCRATCH/none","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"SCRATCH/none","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"SCRATCH/none","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"SCRATCH/none","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"","answer":{"cwd":"","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"","spawnFallbackCwd":"","answer":{"cwd":"","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"SCRATCH/other","usedFallback":true,"cwdExists":true}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"SCRATCH/dir/","answer":{"cwd":"","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"","answer":{"cwd":"","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"SCRATCH/dir/","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"SCRATCH/none/","answer":{"cwd":"","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"","answer":{"cwd":"","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/other","answer":{"cwd":"","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/file","answer":{"cwd":"","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-cwd","requestedCwd":"","workspacePath":"SCRATCH/none/","spawnFallbackCwd":"SCRATCH/none","answer":{"cwd":"","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-probe","requested":"directory","fallback":"directory","asked":["/old"],"answer":{"cwd":"/old","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-probe","requested":"directory","fallback":"other","asked":["/old"],"answer":{"cwd":"/old","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-probe","requested":"directory","fallback":"denied","asked":["/old"],"answer":{"cwd":"/old","usedFallback":false,"cwdExists":true}}
+{"kind":"spawn-probe","requested":"other","fallback":"directory","asked":["/old","/fallback"],"answer":{"cwd":"/fallback","usedFallback":true,"cwdExists":true}}
+{"kind":"spawn-probe","requested":"other","fallback":"other","asked":["/old","/fallback"],"answer":{"cwd":"/old","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-probe","requested":"other","fallback":"denied","asked":["/old","/fallback"],"answer":{"cwd":"/old","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-probe","requested":"denied","fallback":"directory","asked":["/old","/fallback"],"answer":{"cwd":"/fallback","usedFallback":true,"cwdExists":true}}
+{"kind":"spawn-probe","requested":"denied","fallback":"other","asked":["/old","/fallback"],"answer":{"cwd":"/old","usedFallback":false,"cwdExists":false}}
+{"kind":"spawn-probe","requested":"denied","fallback":"denied","asked":["/old","/fallback"],"answer":{"cwd":"/old","usedFallback":false,"cwdExists":false}}

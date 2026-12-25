@@ -11,13 +11,14 @@
 //! - `PreparedChildSpawn.spawnOptions` is reduced to what a child of `zc_rt::child` takes: the
 //!   working directory and the whole environment.
 //! - `InternalExecutionRunOptions` is [`RunHooks`]: of its members a Bash run uses
-//!   `bashLifecycle.isBackgrounded` and `bashLifecycle.onExit`. NOT PORTED (they act on piped
-//!   generic executions only, which the screen never sends to the background):
-//!   `onPersistedLimit`, `shouldStopOnPersistedLimit`, `sharePersistedOutputLimitAcrossStreams`,
-//!   `shouldRetainExecutionAfterRootExit`; `bashLifecycle.onBackgrounded` (it restarts the
-//!   output-limit watchdog, which here runs for the whole run anyway); `preparedBashOutput` and
-//!   `onOutputEncodingResolved` (the run prepares its own file; the legacy encoding is Windows
-//!   only).
+//!   `bashLifecycle.isBackgrounded` and `bashLifecycle.onExit`. `onPersistedLimit` stands outside
+//!   this type, as `on_persisted_limit` of `output_collector`, handed on by
+//!   `node_execution_adapter_base`. Not found under exec/ by a search for their names (they act
+//!   on piped generic executions only): `shouldStopOnPersistedLimit`,
+//!   `sharePersistedOutputLimitAcrossStreams`, `shouldRetainExecutionAfterRootExit`;
+//!   `bashLifecycle.onBackgrounded` (it restarts the output-limit watchdog, which here runs for
+//!   the whole run anyway); `preparedBashOutput` and `onOutputEncodingResolved` (the run prepares
+//!   its own file; the legacy encoding is Windows only).
 //! - `BackgroundTaskRecord` keeps its snapshot behind a lock and its completion as a latch.
 
 use std::sync::{Arc, Mutex};

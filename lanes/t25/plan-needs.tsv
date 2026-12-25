@@ -1,0 +1,19 @@
+place|line|can_move|calls_that_zc_libs_lacks
+zc-adapters:plugins/helpers.rs|186|after a change|PluginError (zc-adapters: moving it as it is would make a circle); return io::Result
+zc-adapters:plugins/helpers.rs|201|after a change|PluginError (as above); its ids::random_hex and libc are in zc-libs already
+zc-adapters:plugins/helpers.rs|148|yes|resolve_path of skills/roots.rs, which moves with it
+zc-adapters:skills/roots.rs|205|yes|fold_segments and process_cwd of its own file
+zc-adapters:skills/roots.rs|237|yes|join_all and fold_segments of its own file
+zc-adapters:skills/roots.rs|243|yes|fold_segments of its own file
+zc-core:runtime/deps.rs|101|yes|private normalize and normalize_segments of its own file
+zc-core:runtime/deps.rs|117|yes|private normalize_segments of its own file
+zc-core:runtime/deps.rs|72|yes|private normalize_segments of its own file
+zc-core:tool/path_normalization.rs|33|yes|private normalize_segments of its own file
+zc-core:tool/path_normalization.rs|58|yes|private normalize_segments of its own file
+zc-core:tool/path_normalization.rs|126|yes|posix_basename of its own file
+zc-core:tool/path_normalization.rs|135|yes|posix_resolve of its own file
+zc-provider-node:zcode_builtin_cache_paths.rs|142|yes|normalize_path of its own file
+zc-shared:workspace_hook_config.rs|776|yes|normalize_path of its own file
+zc-shared:workspace_hook_config.rs|791|yes|normalize_path of its own file
+zc-adapters:device/cli_device_mid.rs|76|yes|nothing: it calls the library's fsx::home_dir
+zc-libs:fsx.rs|234|already there|-

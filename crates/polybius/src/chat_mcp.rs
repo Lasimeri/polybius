@@ -415,6 +415,7 @@ impl McpSession {
             client_name: "polybius".to_string(),
             client_version: client_version.to_string(),
             env,
+            network: None,
             working_directory: Some(directory.to_string()),
         });
         let declared = if servers.enabled {

@@ -1,0 +1,227 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"command-order","answer":["help","status","new","workspace","model","mode","thoughtLevel","reply","bind"]}
+{"kind":"workspace-ref","path":"/w/one","key":"/w/one","label":"one","answer":{"id":"/w/one","label":"one","workspacePath":"/w/one"}}
+{"kind":"workspace-ref","path":"/w/one","identity":"","key":"/w/one","label":"one","answer":{"id":"/w/one","label":"one","workspacePath":"/w/one","workspaceIdentity":""}}
+{"kind":"workspace-ref","path":"/w/one","identity":"  ","key":"/w/one","label":"one","answer":{"id":"/w/one","label":"one","workspacePath":"/w/one","workspaceIdentity":"  "}}
+{"kind":"workspace-ref","path":"/w/one","identity":"id-1","key":"id-1","label":"one","answer":{"id":"id-1","label":"one","workspacePath":"/w/one","workspaceIdentity":"id-1"}}
+{"kind":"workspace-ref","path":"/w/one","identity":" id-1 ","key":"id-1","label":"one","answer":{"id":"id-1","label":"one","workspacePath":"/w/one","workspaceIdentity":" id-1 "}}
+{"kind":"workspace-ref","path":"/w/one","identity":"\ufeffid\u00a0","key":"id","label":"one","answer":{"id":"id","label":"one","workspacePath":"/w/one","workspaceIdentity":"\ufeffid\u00a0"}}
+{"kind":"workspace-ref","path":"/w/one/","key":"/w/one/","label":"one","answer":{"id":"/w/one/","label":"one","workspacePath":"/w/one/"}}
+{"kind":"workspace-ref","path":"/w/one/","identity":"","key":"/w/one/","label":"one","answer":{"id":"/w/one/","label":"one","workspacePath":"/w/one/","workspaceIdentity":""}}
+{"kind":"workspace-ref","path":"/w/one/","identity":"  ","key":"/w/one/","label":"one","answer":{"id":"/w/one/","label":"one","workspacePath":"/w/one/","workspaceIdentity":"  "}}
+{"kind":"workspace-ref","path":"/w/one/","identity":"id-1","key":"id-1","label":"one","answer":{"id":"id-1","label":"one","workspacePath":"/w/one/","workspaceIdentity":"id-1"}}
+{"kind":"workspace-ref","path":"/w/one/","identity":" id-1 ","key":"id-1","label":"one","answer":{"id":"id-1","label":"one","workspacePath":"/w/one/","workspaceIdentity":" id-1 "}}
+{"kind":"workspace-ref","path":"/w/one/","identity":"\ufeffid\u00a0","key":"id","label":"one","answer":{"id":"id","label":"one","workspacePath":"/w/one/","workspaceIdentity":"\ufeffid\u00a0"}}
+{"kind":"workspace-ref","path":"C:\\w\\two","key":"C:\\w\\two","label":"two","answer":{"id":"C:\\w\\two","label":"two","workspacePath":"C:\\w\\two"}}
+{"kind":"workspace-ref","path":"C:\\w\\two","identity":"","key":"C:\\w\\two","label":"two","answer":{"id":"C:\\w\\two","label":"two","workspacePath":"C:\\w\\two","workspaceIdentity":""}}
+{"kind":"workspace-ref","path":"C:\\w\\two","identity":"  ","key":"C:\\w\\two","label":"two","answer":{"id":"C:\\w\\two","label":"two","workspacePath":"C:\\w\\two","workspaceIdentity":"  "}}
+{"kind":"workspace-ref","path":"C:\\w\\two","identity":"id-1","key":"id-1","label":"two","answer":{"id":"id-1","label":"two","workspacePath":"C:\\w\\two","workspaceIdentity":"id-1"}}
+{"kind":"workspace-ref","path":"C:\\w\\two","identity":" id-1 ","key":"id-1","label":"two","answer":{"id":"id-1","label":"two","workspacePath":"C:\\w\\two","workspaceIdentity":" id-1 "}}
+{"kind":"workspace-ref","path":"C:\\w\\two","identity":"\ufeffid\u00a0","key":"id","label":"two","answer":{"id":"id","label":"two","workspacePath":"C:\\w\\two","workspaceIdentity":"\ufeffid\u00a0"}}
+{"kind":"workspace-ref","path":"C:\\w\\two\\","key":"C:\\w\\two\\","label":"two","answer":{"id":"C:\\w\\two\\","label":"two","workspacePath":"C:\\w\\two\\"}}
+{"kind":"workspace-ref","path":"C:\\w\\two\\","identity":"","key":"C:\\w\\two\\","label":"two","answer":{"id":"C:\\w\\two\\","label":"two","workspacePath":"C:\\w\\two\\","workspaceIdentity":""}}
+{"kind":"workspace-ref","path":"C:\\w\\two\\","identity":"  ","key":"C:\\w\\two\\","label":"two","answer":{"id":"C:\\w\\two\\","label":"two","workspacePath":"C:\\w\\two\\","workspaceIdentity":"  "}}
+{"kind":"workspace-ref","path":"C:\\w\\two\\","identity":"id-1","key":"id-1","label":"two","answer":{"id":"id-1","label":"two","workspacePath":"C:\\w\\two\\","workspaceIdentity":"id-1"}}
+{"kind":"workspace-ref","path":"C:\\w\\two\\","identity":" id-1 ","key":"id-1","label":"two","answer":{"id":"id-1","label":"two","workspacePath":"C:\\w\\two\\","workspaceIdentity":" id-1 "}}
+{"kind":"workspace-ref","path":"C:\\w\\two\\","identity":"\ufeffid\u00a0","key":"id","label":"two","answer":{"id":"id","label":"two","workspacePath":"C:\\w\\two\\","workspaceIdentity":"\ufeffid\u00a0"}}
+{"kind":"workspace-ref","path":"a","key":"a","label":"a","answer":{"id":"a","label":"a","workspacePath":"a"}}
+{"kind":"workspace-ref","path":"a","identity":"","key":"a","label":"a","answer":{"id":"a","label":"a","workspacePath":"a","workspaceIdentity":""}}
+{"kind":"workspace-ref","path":"a","identity":"  ","key":"a","label":"a","answer":{"id":"a","label":"a","workspacePath":"a","workspaceIdentity":"  "}}
+{"kind":"workspace-ref","path":"a","identity":"id-1","key":"id-1","label":"a","answer":{"id":"id-1","label":"a","workspacePath":"a","workspaceIdentity":"id-1"}}
+{"kind":"workspace-ref","path":"a","identity":" id-1 ","key":"id-1","label":"a","answer":{"id":"id-1","label":"a","workspacePath":"a","workspaceIdentity":" id-1 "}}
+{"kind":"workspace-ref","path":"a","identity":"\ufeffid\u00a0","key":"id","label":"a","answer":{"id":"id","label":"a","workspacePath":"a","workspaceIdentity":"\ufeffid\u00a0"}}
+{"kind":"workspace-ref","path":"","key":"","label":"","answer":{"id":"","label":"","workspacePath":""}}
+{"kind":"workspace-ref","path":"","identity":"","key":"","label":"","answer":{"id":"","label":"","workspacePath":"","workspaceIdentity":""}}
+{"kind":"workspace-ref","path":"","identity":"  ","key":"","label":"","answer":{"id":"","label":"","workspacePath":"","workspaceIdentity":"  "}}
+{"kind":"workspace-ref","path":"","identity":"id-1","key":"id-1","label":"","answer":{"id":"id-1","label":"","workspacePath":"","workspaceIdentity":"id-1"}}
+{"kind":"workspace-ref","path":"","identity":" id-1 ","key":"id-1","label":"","answer":{"id":"id-1","label":"","workspacePath":"","workspaceIdentity":" id-1 "}}
+{"kind":"workspace-ref","path":"","identity":"\ufeffid\u00a0","key":"id","label":"","answer":{"id":"id","label":"","workspacePath":"","workspaceIdentity":"\ufeffid\u00a0"}}
+{"kind":"workspace-ref","path":"/","key":"/","label":"/","answer":{"id":"/","label":"/","workspacePath":"/"}}
+{"kind":"workspace-ref","path":"/","identity":"","key":"/","label":"/","answer":{"id":"/","label":"/","workspacePath":"/","workspaceIdentity":""}}
+{"kind":"workspace-ref","path":"/","identity":"  ","key":"/","label":"/","answer":{"id":"/","label":"/","workspacePath":"/","workspaceIdentity":"  "}}
+{"kind":"workspace-ref","path":"/","identity":"id-1","key":"id-1","label":"/","answer":{"id":"id-1","label":"/","workspacePath":"/","workspaceIdentity":"id-1"}}
+{"kind":"workspace-ref","path":"/","identity":" id-1 ","key":"id-1","label":"/","answer":{"id":"id-1","label":"/","workspacePath":"/","workspaceIdentity":" id-1 "}}
+{"kind":"workspace-ref","path":"/","identity":"\ufeffid\u00a0","key":"id","label":"/","answer":{"id":"id","label":"/","workspacePath":"/","workspaceIdentity":"\ufeffid\u00a0"}}
+{"kind":"workspace-ref","path":"\\","key":"\\","label":"\\","answer":{"id":"\\","label":"\\","workspacePath":"\\"}}
+{"kind":"workspace-ref","path":"\\","identity":"","key":"\\","label":"\\","answer":{"id":"\\","label":"\\","workspacePath":"\\","workspaceIdentity":""}}
+{"kind":"workspace-ref","path":"\\","identity":"  ","key":"\\","label":"\\","answer":{"id":"\\","label":"\\","workspacePath":"\\","workspaceIdentity":"  "}}
+{"kind":"workspace-ref","path":"\\","identity":"id-1","key":"id-1","label":"\\","answer":{"id":"id-1","label":"\\","workspacePath":"\\","workspaceIdentity":"id-1"}}
+{"kind":"workspace-ref","path":"\\","identity":" id-1 ","key":"id-1","label":"\\","answer":{"id":"id-1","label":"\\","workspacePath":"\\","workspaceIdentity":" id-1 "}}
+{"kind":"workspace-ref","path":"\\","identity":"\ufeffid\u00a0","key":"id","label":"\\","answer":{"id":"id","label":"\\","workspacePath":"\\","workspaceIdentity":"\ufeffid\u00a0"}}
+{"kind":"workspace-ref","path":"/w/ b ","key":"/w/ b ","label":" b ","answer":{"id":"/w/ b ","label":" b ","workspacePath":"/w/ b "}}
+{"kind":"workspace-ref","path":"/w/ b ","identity":"","key":"/w/ b ","label":" b ","answer":{"id":"/w/ b ","label":" b ","workspacePath":"/w/ b ","workspaceIdentity":""}}
+{"kind":"workspace-ref","path":"/w/ b ","identity":"  ","key":"/w/ b ","label":" b ","answer":{"id":"/w/ b ","label":" b ","workspacePath":"/w/ b ","workspaceIdentity":"  "}}
+{"kind":"workspace-ref","path":"/w/ b ","identity":"id-1","key":"id-1","label":" b ","answer":{"id":"id-1","label":" b ","workspacePath":"/w/ b ","workspaceIdentity":"id-1"}}
+{"kind":"workspace-ref","path":"/w/ b ","identity":" id-1 ","key":"id-1","label":" b ","answer":{"id":"id-1","label":" b ","workspacePath":"/w/ b ","workspaceIdentity":" id-1 "}}
+{"kind":"workspace-ref","path":"/w/ b ","identity":"\ufeffid\u00a0","key":"id","label":" b ","answer":{"id":"id","label":" b ","workspacePath":"/w/ b ","workspaceIdentity":"\ufeffid\u00a0"}}
+{"kind":"workspace-ref","path":"/w//c","key":"/w//c","label":"c","answer":{"id":"/w//c","label":"c","workspacePath":"/w//c"}}
+{"kind":"workspace-ref","path":"/w//c","identity":"","key":"/w//c","label":"c","answer":{"id":"/w//c","label":"c","workspacePath":"/w//c","workspaceIdentity":""}}
+{"kind":"workspace-ref","path":"/w//c","identity":"  ","key":"/w//c","label":"c","answer":{"id":"/w//c","label":"c","workspacePath":"/w//c","workspaceIdentity":"  "}}
+{"kind":"workspace-ref","path":"/w//c","identity":"id-1","key":"id-1","label":"c","answer":{"id":"id-1","label":"c","workspacePath":"/w//c","workspaceIdentity":"id-1"}}
+{"kind":"workspace-ref","path":"/w//c","identity":" id-1 ","key":"id-1","label":"c","answer":{"id":"id-1","label":"c","workspacePath":"/w//c","workspaceIdentity":" id-1 "}}
+{"kind":"workspace-ref","path":"/w//c","identity":"\ufeffid\u00a0","key":"id","label":"c","answer":{"id":"id","label":"c","workspacePath":"/w//c","workspaceIdentity":"\ufeffid\u00a0"}}
+{"kind":"refs","refs":[{"id":"p1","label":"One","workspacePath":"/w/one"},{"id":"id-2","label":"Two","workspacePath":"/w/two","workspaceIdentity":"id-2"},{"id":"p3","label":"Same","workspacePath":"/w/three","rootPaths":["/r/a","/r/b"]},{"id":"p4","label":"same","workspacePath":"/w/four","workspaceIdentity":"id-4","rootPaths":["/r/c"]},{"id":"p5","label":"\u00c4RGER","workspacePath":"/w/five","workspaceIdentity":"","rootPaths":["/r/b","/r/d"]},{"id":"7up","label":" Seven ","workspacePath":"/w/one","workspaceIdentity":" id-7 "}]}
+{"kind":"allowed","allowed":[],"normalized":["*"],"configured":["*"],"configuredWithout":["*"],"is":[["p1",true],["*",true],["",true],["id-2",true],["none",true]],"filtered":["p1","id-2","p3","p4","p5","7up"],"first":"p1"}
+{"kind":"allowed","allowed":["*"],"normalized":["*"],"configured":["*"],"configuredWithout":["*"],"is":[["p1",true],["*",true],["",true],["id-2",true],["none",true]],"filtered":["p1","id-2","p3","p4","p5","7up"],"first":"p1"}
+{"kind":"allowed","allowed":["p1"],"normalized":["p1"],"configured":["p1"],"configuredWithout":["p1"],"is":[["p1",true],["*",false],["",false],["id-2",false],["none",false]],"filtered":["p1"],"first":"p1"}
+{"kind":"allowed","allowed":["p1","p1"],"normalized":["p1"],"configured":["p1"],"configuredWithout":["p1"],"is":[["p1",true],["*",false],["",false],["id-2",false],["none",false]],"filtered":["p1"],"first":"p1"}
+{"kind":"allowed","allowed":[" p1 ","id-2",""],"normalized":["p1","id-2"],"configured":["p1","id-2"],"configuredWithout":["p1","id-2"],"is":[["p1",false],["*",false],["",true],["id-2",true],["none",false]],"filtered":["id-2"],"first":"id-2"}
+{"kind":"allowed","allowed":[""," "],"normalized":["*"],"configured":["*"],"configuredWithout":["*"],"is":[["p1",false],["*",false],["",true],["id-2",false],["none",false]],"filtered":[],"first":null}
+{"kind":"allowed","allowed":["p1","*"],"normalized":["*"],"configured":["*"],"configuredWithout":["*"],"is":[["p1",true],["*",true],["",true],["id-2",true],["none",true]],"filtered":["p1","id-2","p3","p4","p5","7up"],"first":"p1"}
+{"kind":"allowed","allowed":[" * "],"normalized":["*"],"configured":["*"],"configuredWithout":["*"],"is":[["p1",false],["*",false],["",false],["id-2",false],["none",false]],"filtered":[],"first":null}
+{"kind":"allowed","allowed":["p3","p5","p4"],"normalized":["p3","p5","p4"],"configured":["p3","p5","p4"],"configuredWithout":["p3","p5","p4"],"is":[["p1",false],["*",false],["",false],["id-2",false],["none",false]],"filtered":["p3","p4","p5"],"first":"p3"}
+{"kind":"allowed","allowed":["none"],"normalized":["none"],"configured":["none"],"configuredWithout":["none"],"is":[["p1",false],["*",false],["",false],["id-2",false],["none",true]],"filtered":[],"first":null}
+{"kind":"allowed","allowed":["/r/a","/r/b","/r/c","/r/d"],"normalized":["/r/a","/r/b","/r/c","/r/d"],"configured":["p3","/r/b","/r/c","p5"],"configuredWithout":["/r/a","/r/b","/r/c","/r/d"],"is":[["p1",false],["*",false],["",false],["id-2",false],["none",false]],"filtered":[],"first":null}
+{"kind":"allowed","allowed":["/w/one","/w/two"],"normalized":["/w/one","/w/two"],"configured":["/w/one","id-2"],"configuredWithout":["/w/one","/w/two"],"is":[["p1",false],["*",false],["",false],["id-2",false],["none",false]],"filtered":[],"first":null}
+{"kind":"allowed","allowed":["id-4","p4","id-7"," id-7 "],"normalized":["id-4","p4","id-7"],"configured":["p4","id-7"],"configuredWithout":["id-4","p4","id-7"],"is":[["p1",false],["*",false],["",false],["id-2",false],["none",false]],"filtered":["p4"],"first":"p4"}
+{"kind":"allowed","allowed":["P1"],"normalized":["P1"],"configured":["P1"],"configuredWithout":["P1"],"is":[["p1",false],["*",false],["",false],["id-2",false],["none",false]],"filtered":[],"first":null}
+{"kind":"allowed","allowed":["id-2","/w/two"],"normalized":["id-2","/w/two"],"configured":["id-2"],"configuredWithout":["id-2","/w/two"],"is":[["p1",false],["*",false],["",false],["id-2",true],["none",false]],"filtered":["id-2"],"first":"id-2"}
+{"kind":"resolve","value":"1","allowed":[],"answer":"p1"}
+{"kind":"resolve","value":"1","allowed":["p1","id-2","p4"],"answer":"p1"}
+{"kind":"resolve","value":" 2 ","allowed":[],"answer":"id-2"}
+{"kind":"resolve","value":" 2 ","allowed":["p1","id-2","p4"],"answer":"id-2"}
+{"kind":"resolve","value":"6","allowed":[],"answer":"7up"}
+{"kind":"resolve","value":"6","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"7","allowed":[],"answer":null}
+{"kind":"resolve","value":"7","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"0","allowed":[],"answer":null}
+{"kind":"resolve","value":"0","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"-1","allowed":[],"answer":null}
+{"kind":"resolve","value":"-1","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"+3","allowed":[],"answer":"p3"}
+{"kind":"resolve","value":"+3","allowed":["p1","id-2","p4"],"answer":"p4"}
+{"kind":"resolve","value":"2abc","allowed":[],"answer":"id-2"}
+{"kind":"resolve","value":"2abc","allowed":["p1","id-2","p4"],"answer":"id-2"}
+{"kind":"resolve","value":"7up","allowed":[],"answer":null}
+{"kind":"resolve","value":"7up","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"1.9","allowed":[],"answer":"p1"}
+{"kind":"resolve","value":"1.9","allowed":["p1","id-2","p4"],"answer":"p1"}
+{"kind":"resolve","value":"0x2","allowed":[],"answer":null}
+{"kind":"resolve","value":"0x2","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"1e1","allowed":[],"answer":"p1"}
+{"kind":"resolve","value":"1e1","allowed":["p1","id-2","p4"],"answer":"p1"}
+{"kind":"resolve","value":"99999999999999999999","allowed":[],"answer":null}
+{"kind":"resolve","value":"99999999999999999999","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"","allowed":[],"answer":null}
+{"kind":"resolve","value":"","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":" ","allowed":[],"answer":null}
+{"kind":"resolve","value":" ","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"p1","allowed":[],"answer":"p1"}
+{"kind":"resolve","value":"p1","allowed":["p1","id-2","p4"],"answer":"p1"}
+{"kind":"resolve","value":"P1","allowed":[],"answer":null}
+{"kind":"resolve","value":"P1","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"id-2","allowed":[],"answer":"id-2"}
+{"kind":"resolve","value":"id-2","allowed":["p1","id-2","p4"],"answer":"id-2"}
+{"kind":"resolve","value":"one","allowed":[],"answer":"p1"}
+{"kind":"resolve","value":"one","allowed":["p1","id-2","p4"],"answer":"p1"}
+{"kind":"resolve","value":"ONE","allowed":[],"answer":"p1"}
+{"kind":"resolve","value":"ONE","allowed":["p1","id-2","p4"],"answer":"p1"}
+{"kind":"resolve","value":" two ","allowed":[],"answer":"id-2"}
+{"kind":"resolve","value":" two ","allowed":["p1","id-2","p4"],"answer":"id-2"}
+{"kind":"resolve","value":"same","allowed":[],"answer":null}
+{"kind":"resolve","value":"same","allowed":["p1","id-2","p4"],"answer":"p4"}
+{"kind":"resolve","value":"SAME","allowed":[],"answer":null}
+{"kind":"resolve","value":"SAME","allowed":["p1","id-2","p4"],"answer":"p4"}
+{"kind":"resolve","value":"\u00e4rger","allowed":[],"answer":"p5"}
+{"kind":"resolve","value":"\u00e4rger","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"\u00c4rger","allowed":[],"answer":"p5"}
+{"kind":"resolve","value":"\u00c4rger","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"seven","allowed":[],"answer":"7up"}
+{"kind":"resolve","value":"seven","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":" Seven ","allowed":[],"answer":"7up"}
+{"kind":"resolve","value":" Seven ","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"/w/one","allowed":[],"answer":null}
+{"kind":"resolve","value":"/w/one","allowed":["p1","id-2","p4"],"answer":"p1"}
+{"kind":"resolve","value":"/w/two","allowed":[],"answer":"id-2"}
+{"kind":"resolve","value":"/w/two","allowed":["p1","id-2","p4"],"answer":"id-2"}
+{"kind":"resolve","value":"/W/two","allowed":[],"answer":null}
+{"kind":"resolve","value":"/W/two","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"id-4","allowed":[],"answer":"p4"}
+{"kind":"resolve","value":"id-4","allowed":["p1","id-2","p4"],"answer":"p4"}
+{"kind":"resolve","value":"id-7","allowed":[],"answer":"7up"}
+{"kind":"resolve","value":"id-7","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":" id-7 ","allowed":[],"answer":"7up"}
+{"kind":"resolve","value":" id-7 ","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"/r/a","allowed":[],"answer":null}
+{"kind":"resolve","value":"/r/a","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"none","allowed":[],"answer":null}
+{"kind":"resolve","value":"none","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"resolve","value":"\u0661","allowed":[],"answer":null}
+{"kind":"resolve","value":"\u0661","allowed":["p1","id-2","p4"],"answer":null}
+{"kind":"parse","content":"","path":"/c/do.md","answer":{"name":"/do","prompt":"","content":"","filePath":"/c/do.md"}}
+{"kind":"parse","content":"Do it.","path":"/c/do.md","answer":{"name":"/do","prompt":"Do it.","content":"Do it.","filePath":"/c/do.md"}}
+{"kind":"parse","content":"  Do it.\n\n","path":"/c/do.md","answer":{"name":"/do","prompt":"Do it.","content":"  Do it.\n\n","filePath":"/c/do.md"}}
+{"kind":"parse","content":"---\ndescription: Says it\nargument-hint: [name]\nmodel: m1\n---\n\nDo it.\n","path":"/c/do.md","answer":{"name":"/do","prompt":"Do it.","content":"\nDo it.\n","filePath":"/c/do.md","description":"Says it","argumentHint":"[name]"}}
+{"kind":"parse","content":"---\r\ndescription: Says it\r\nargument-hint: [name]\r\nmodel: m1\r\n---\r\n\r\nDo it.\r\n","path":"/c/do.md","answer":{"name":"/do","prompt":"Do it.","content":"\r\nDo it.\r\n","filePath":"/c/do.md","description":"Says it","argumentHint":"[name]"}}
+{"kind":"parse","content":"text first\n---\ndescription: a\n---\nrest","path":"/c/do.md","answer":{"name":"/do","prompt":"rest","content":"rest","filePath":"/c/do.md","description":"a"}}
+{"kind":"parse","content":"---\ndescription: a\nno end","path":"/c/do.md","answer":{"name":"/do","prompt":"---\ndescription: a\nno end","content":"---\ndescription: a\nno end","filePath":"/c/do.md"}}
+{"kind":"parse","content":"---\n---\nrest","path":"/c/do.md","answer":{"name":"/do","prompt":"rest","content":"rest","filePath":"/c/do.md"}}
+{"kind":"parse","content":"---\n---\n---\nrest","path":"/c/do.md","answer":{"name":"/do","prompt":"---\nrest","content":"---\nrest","filePath":"/c/do.md"}}
+{"kind":"parse","content":" --- \ndescription: a\n\t---\t\nrest","path":"/c/do.md","answer":{"name":"/do","prompt":"rest","content":"rest","filePath":"/c/do.md","description":"a"}}
+{"kind":"parse","content":"---\ndescription:\n  one\n\ttwo  \n\nthree\n  four\n---\nx","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"/c/do.md","description":"one two four"}}
+{"kind":"parse","content":"---\ndescription: a: b:c\n---\nx","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"/c/do.md","description":"a: b:c"}}
+{"kind":"parse","content":"---\nDescription: A\nARGUMENT-HINT: B\n---\nx","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"/c/do.md","description":"A","argumentHint":"B"}}
+{"kind":"parse","content":"---\ndescription : a\nargument-hint\t: b\n---\nx","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"/c/do.md","description":"a","argumentHint":"b"}}
+{"kind":"parse","content":"---\ndescription: a\ndescription: b\n---\nx","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"/c/do.md","description":"a"}}
+{"kind":"parse","content":"---\nother:\n  description: a\n---\nx","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"/c/do.md"}}
+{"kind":"parse","content":"---\n description: a\n---\nx","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"/c/do.md"}}
+{"kind":"parse","content":"---\ndescription:\nargument-hint: b\n---\nx","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"/c/do.md","argumentHint":"b"}}
+{"kind":"parse","content":"---\ndescription: a\n# note\n  b\nother: c\n  d\n---\nx","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"/c/do.md","description":"a b"}}
+{"kind":"parse","content":"---\ndescription: \"quoted\"\n---\nx","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"/c/do.md","description":"\"quoted\""}}
+{"kind":"parse","content":"---\nd\u00e9: a\ndescription: \u00a0b\ufeff\n---\nx","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"/c/do.md","description":"b"}}
+{"kind":"parse","content":"\ufeff---\ndescription: a\n---\nx","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"/c/do.md","description":"a"}}
+{"kind":"parse","content":"---\n\u00a0description: a\n---\nx","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"/c/do.md","description":"a"}}
+{"kind":"parse","content":"---\r\ndescription: a\r\n  b\r\n---\r\nx\r\n","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x\r\n","filePath":"/c/do.md","description":"a b"}}
+{"kind":"parse","content":"---\n: a\ndescription: b\n---\nx","path":"/c/do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"/c/do.md","description":"b"}}
+{"kind":"parse","content":"x","path":"","answer":{"name":"/","prompt":"x","content":"x","filePath":""}}
+{"kind":"parse","content":"x","path":"do","answer":{"name":"/do","prompt":"x","content":"x","filePath":"do"}}
+{"kind":"parse","content":"x","path":"do.MD","answer":{"name":"/do","prompt":"x","content":"x","filePath":"do.MD"}}
+{"kind":"parse","content":"x","path":"do.md.md","answer":{"name":"/do.md","prompt":"x","content":"x","filePath":"do.md.md"}}
+{"kind":"parse","content":"x","path":"/c/","answer":{"name":"/","prompt":"x","content":"x","filePath":"/c/"}}
+{"kind":"parse","content":"x","path":"C:\\c\\do.md","answer":{"name":"/do","prompt":"x","content":"x","filePath":"C:\\c\\do.md"}}
+{"kind":"parse","content":"x","path":"/c\\/do.txt","answer":{"name":"/do.txt","prompt":"x","content":"x","filePath":"/c\\/do.txt"}}
+{"kind":"parse","content":"x","path":".md","answer":{"name":"/","prompt":"x","content":"x","filePath":".md"}}
+{"kind":"parse","content":"x","path":"/c/a b.md","answer":{"name":"/a b","prompt":"x","content":"x","filePath":"/c/a b.md"}}
+{"kind":"parse","content":"x","path":"/c/do.md\n","answer":{"name":"/do.md\n","prompt":"x","content":"x","filePath":"/c/do.md\n"}}
+{"kind":"generate","config":{"name":"/do","prompt":"Do it."},"answer":"Do it."}
+{"kind":"generate","config":{"name":"/do","prompt":"Do it."},"existing":"","answer":"Do it."}
+{"kind":"generate","config":{"name":"/do","prompt":"Do it."},"existing":"---\ndescription: Says it\nargument-hint: [name]\nmodel: m1\n---\n\nDo it.\n","answer":"---\nmodel: m1\n---\n\nDo it."}
+{"kind":"generate","config":{"name":"/do","prompt":"Do it."},"existing":"---\ndescription:\n  one\n\ttwo  \n\nthree\n  four\n---\nx","answer":"Do it."}
+{"kind":"generate","config":{"name":"/do","prompt":"Do it."},"existing":"---\nother:\n  description: a\n---\nx","answer":"---\nother:\n  description: a\n---\n\nDo it."}
+{"kind":"generate","config":{"name":"/do","prompt":"Do it."},"existing":"---\ndescription: a\n# note\n  b\nother: c\n  d\n---\nx","answer":"---\nother: c\n  d\n---\n\nDo it."}
+{"kind":"generate","config":{"name":"/do","prompt":"Do it."},"existing":"---\r\ndescription: Says it\r\nargument-hint: [name]\r\nmodel: m1\r\n---\r\n\r\nDo it.\r\n","answer":"---\nmodel: m1\r\n---\n\nDo it."}
+{"kind":"generate","config":{"name":"/do","prompt":""},"answer":""}
+{"kind":"generate","config":{"name":"/do","prompt":""},"existing":"","answer":""}
+{"kind":"generate","config":{"name":"/do","prompt":""},"existing":"---\ndescription: Says it\nargument-hint: [name]\nmodel: m1\n---\n\nDo it.\n","answer":"---\nmodel: m1\n---\n\n"}
+{"kind":"generate","config":{"name":"/do","prompt":""},"existing":"---\ndescription:\n  one\n\ttwo  \n\nthree\n  four\n---\nx","answer":""}
+{"kind":"generate","config":{"name":"/do","prompt":""},"existing":"---\nother:\n  description: a\n---\nx","answer":"---\nother:\n  description: a\n---\n\n"}
+{"kind":"generate","config":{"name":"/do","prompt":""},"existing":"---\ndescription: a\n# note\n  b\nother: c\n  d\n---\nx","answer":"---\nother: c\n  d\n---\n\n"}
+{"kind":"generate","config":{"name":"/do","prompt":""},"existing":"---\r\ndescription: Says it\r\nargument-hint: [name]\r\nmodel: m1\r\n---\r\n\r\nDo it.\r\n","answer":"---\nmodel: m1\r\n---\n\n"}
+{"kind":"generate","config":{"name":"/do","prompt":"Do it.\n","description":" Says it "},"answer":"---\ndescription: Says it\n---\n\nDo it.\n"}
+{"kind":"generate","config":{"name":"/do","prompt":"Do it.\n","description":" Says it "},"existing":"","answer":"---\ndescription: Says it\n---\n\nDo it.\n"}
+{"kind":"generate","config":{"name":"/do","prompt":"Do it.\n","description":" Says it "},"existing":"---\ndescription: Says it\nargument-hint: [name]\nmodel: m1\n---\n\nDo it.\n","answer":"---\nmodel: m1\ndescription: Says it\n---\n\nDo it.\n"}
+{"kind":"generate","config":{"name":"/do","prompt":"Do it.\n","description":" Says it "},"existing":"---\ndescription:\n  one\n\ttwo  \n\nthree\n  four\n---\nx","answer":"---\ndescription: Says it\n---\n\nDo it.\n"}
+{"kind":"generate","config":{"name":"/do","prompt":"Do it.\n","description":" Says it "},"existing":"---\nother:\n  description: a\n---\nx","answer":"---\nother:\n  description: a\ndescription: Says it\n---\n\nDo it.\n"}
+{"kind":"generate","config":{"name":"/do","prompt":"Do it.\n","description":" Says it "},"existing":"---\ndescription: a\n# note\n  b\nother: c\n  d\n---\nx","answer":"---\nother: c\n  d\ndescription: Says it\n---\n\nDo it.\n"}
+{"kind":"generate","config":{"name":"/do","prompt":"Do it.\n","description":" Says it "},"existing":"---\r\ndescription: Says it\r\nargument-hint: [name]\r\nmodel: m1\r\n---\r\n\r\nDo it.\r\n","answer":"---\nmodel: m1\r\ndescription: Says it\n---\n\nDo it.\n"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","argumentHint":"[name]\n"},"answer":"---\nargument-hint: [name]\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","argumentHint":"[name]\n"},"existing":"","answer":"---\nargument-hint: [name]\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","argumentHint":"[name]\n"},"existing":"---\ndescription: Says it\nargument-hint: [name]\nmodel: m1\n---\n\nDo it.\n","answer":"---\nmodel: m1\nargument-hint: [name]\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","argumentHint":"[name]\n"},"existing":"---\ndescription:\n  one\n\ttwo  \n\nthree\n  four\n---\nx","answer":"---\nargument-hint: [name]\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","argumentHint":"[name]\n"},"existing":"---\nother:\n  description: a\n---\nx","answer":"---\nother:\n  description: a\nargument-hint: [name]\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","argumentHint":"[name]\n"},"existing":"---\ndescription: a\n# note\n  b\nother: c\n  d\n---\nx","answer":"---\nother: c\n  d\nargument-hint: [name]\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","argumentHint":"[name]\n"},"existing":"---\r\ndescription: Says it\r\nargument-hint: [name]\r\nmodel: m1\r\n---\r\n\r\nDo it.\r\n","answer":"---\nmodel: m1\r\nargument-hint: [name]\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","description":"a\nb","argumentHint":"h"},"answer":"---\ndescription: a\nb\nargument-hint: h\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","description":"a\nb","argumentHint":"h"},"existing":"","answer":"---\ndescription: a\nb\nargument-hint: h\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","description":"a\nb","argumentHint":"h"},"existing":"---\ndescription: Says it\nargument-hint: [name]\nmodel: m1\n---\n\nDo it.\n","answer":"---\nmodel: m1\ndescription: a\nb\nargument-hint: h\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","description":"a\nb","argumentHint":"h"},"existing":"---\ndescription:\n  one\n\ttwo  \n\nthree\n  four\n---\nx","answer":"---\ndescription: a\nb\nargument-hint: h\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","description":"a\nb","argumentHint":"h"},"existing":"---\nother:\n  description: a\n---\nx","answer":"---\nother:\n  description: a\ndescription: a\nb\nargument-hint: h\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","description":"a\nb","argumentHint":"h"},"existing":"---\ndescription: a\n# note\n  b\nother: c\n  d\n---\nx","answer":"---\nother: c\n  d\ndescription: a\nb\nargument-hint: h\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","description":"a\nb","argumentHint":"h"},"existing":"---\r\ndescription: Says it\r\nargument-hint: [name]\r\nmodel: m1\r\n---\r\n\r\nDo it.\r\n","answer":"---\nmodel: m1\r\ndescription: a\nb\nargument-hint: h\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","description":" ","argumentHint":""},"answer":"x"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","description":" ","argumentHint":""},"existing":"","answer":"x"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","description":" ","argumentHint":""},"existing":"---\ndescription: Says it\nargument-hint: [name]\nmodel: m1\n---\n\nDo it.\n","answer":"---\nmodel: m1\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","description":" ","argumentHint":""},"existing":"---\ndescription:\n  one\n\ttwo  \n\nthree\n  four\n---\nx","answer":"x"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","description":" ","argumentHint":""},"existing":"---\nother:\n  description: a\n---\nx","answer":"---\nother:\n  description: a\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","description":" ","argumentHint":""},"existing":"---\ndescription: a\n# note\n  b\nother: c\n  d\n---\nx","answer":"---\nother: c\n  d\n---\n\nx"}
+{"kind":"generate","config":{"name":"/do","prompt":"x","description":" ","argumentHint":""},"existing":"---\r\ndescription: Says it\r\nargument-hint: [name]\r\nmodel: m1\r\n---\r\n\r\nDo it.\r\n","answer":"---\nmodel: m1\r\n---\n\nx"}

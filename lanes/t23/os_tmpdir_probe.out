@@ -1,0 +1,64 @@
+{"type":"meta","node":"26.15.0","notMeasured":"24.14.0","os":"linux"}
+{"type":"tmpdir","env":{},"answer":"/tmp"}
+{"type":"tmpdir","env":{"TEMP":""},"answer":"/tmp"}
+{"type":"tmpdir","env":{"TEMP":"/v/3"},"answer":"/v/3"}
+{"type":"tmpdir","env":{"TMP":""},"answer":"/tmp"}
+{"type":"tmpdir","env":{"TMP":"","TEMP":""},"answer":"/tmp"}
+{"type":"tmpdir","env":{"TMP":"","TEMP":"/v/3"},"answer":"/v/3"}
+{"type":"tmpdir","env":{"TMP":"/v/2"},"answer":"/v/2"}
+{"type":"tmpdir","env":{"TMP":"/v/2","TEMP":""},"answer":"/v/2"}
+{"type":"tmpdir","env":{"TMP":"/v/2","TEMP":"/v/3"},"answer":"/v/2"}
+{"type":"tmpdir","env":{"TMPDIR":""},"answer":"/tmp"}
+{"type":"tmpdir","env":{"TMPDIR":"","TEMP":""},"answer":"/tmp"}
+{"type":"tmpdir","env":{"TMPDIR":"","TEMP":"/v/3"},"answer":"/v/3"}
+{"type":"tmpdir","env":{"TMPDIR":"","TMP":""},"answer":"/tmp"}
+{"type":"tmpdir","env":{"TMPDIR":"","TMP":"","TEMP":""},"answer":"/tmp"}
+{"type":"tmpdir","env":{"TMPDIR":"","TMP":"","TEMP":"/v/3"},"answer":"/v/3"}
+{"type":"tmpdir","env":{"TMPDIR":"","TMP":"/v/2"},"answer":"/v/2"}
+{"type":"tmpdir","env":{"TMPDIR":"","TMP":"/v/2","TEMP":""},"answer":"/v/2"}
+{"type":"tmpdir","env":{"TMPDIR":"","TMP":"/v/2","TEMP":"/v/3"},"answer":"/v/2"}
+{"type":"tmpdir","env":{"TMPDIR":"/v/1"},"answer":"/v/1"}
+{"type":"tmpdir","env":{"TMPDIR":"/v/1","TEMP":""},"answer":"/v/1"}
+{"type":"tmpdir","env":{"TMPDIR":"/v/1","TEMP":"/v/3"},"answer":"/v/1"}
+{"type":"tmpdir","env":{"TMPDIR":"/v/1","TMP":""},"answer":"/v/1"}
+{"type":"tmpdir","env":{"TMPDIR":"/v/1","TMP":"","TEMP":""},"answer":"/v/1"}
+{"type":"tmpdir","env":{"TMPDIR":"/v/1","TMP":"","TEMP":"/v/3"},"answer":"/v/1"}
+{"type":"tmpdir","env":{"TMPDIR":"/v/1","TMP":"/v/2"},"answer":"/v/1"}
+{"type":"tmpdir","env":{"TMPDIR":"/v/1","TMP":"/v/2","TEMP":""},"answer":"/v/1"}
+{"type":"tmpdir","env":{"TMPDIR":"/v/1","TMP":"/v/2","TEMP":"/v/3"},"answer":"/v/1"}
+{"type":"tmpdir","env":{"TMPDIR":"/v/one/"},"answer":"/v/one"}
+{"type":"tmpdir","env":{"TMPDIR":"/v/one//"},"answer":"/v/one/"}
+{"type":"tmpdir","env":{"TMPDIR":"/"},"answer":"/"}
+{"type":"tmpdir","env":{"TMPDIR":"//"},"answer":"/"}
+{"type":"tmpdir","env":{"TMPDIR":"///"},"answer":"//"}
+{"type":"tmpdir","env":{"TMPDIR":"v"},"answer":"v"}
+{"type":"tmpdir","env":{"TMPDIR":"v/"},"answer":"v"}
+{"type":"tmpdir","env":{"TMPDIR":"./"},"answer":"."}
+{"type":"tmpdir","env":{"TMPDIR":" "},"answer":" "}
+{"type":"tmpdir","env":{"TMPDIR":"/v/a b/"},"answer":"/v/a b"}
+{"type":"tmpdir","env":{"TMPDIR":"/v/\u00e9/"},"answer":"/v/\u00e9"}
+{"type":"tmpdir","env":{"TMPDIR":"\\v\\"},"answer":"\\v\\"}
+{"type":"tmpdir","env":{"TMP":"/v/one/"},"answer":"/v/one"}
+{"type":"tmpdir","env":{"TMP":"/v/one//"},"answer":"/v/one/"}
+{"type":"tmpdir","env":{"TMP":"/"},"answer":"/"}
+{"type":"tmpdir","env":{"TMP":"//"},"answer":"/"}
+{"type":"tmpdir","env":{"TMP":"///"},"answer":"//"}
+{"type":"tmpdir","env":{"TMP":"v"},"answer":"v"}
+{"type":"tmpdir","env":{"TMP":"v/"},"answer":"v"}
+{"type":"tmpdir","env":{"TMP":"./"},"answer":"."}
+{"type":"tmpdir","env":{"TMP":" "},"answer":" "}
+{"type":"tmpdir","env":{"TMP":"/v/a b/"},"answer":"/v/a b"}
+{"type":"tmpdir","env":{"TMP":"/v/\u00e9/"},"answer":"/v/\u00e9"}
+{"type":"tmpdir","env":{"TMP":"\\v\\"},"answer":"\\v\\"}
+{"type":"tmpdir","env":{"TEMP":"/v/one/"},"answer":"/v/one"}
+{"type":"tmpdir","env":{"TEMP":"/v/one//"},"answer":"/v/one/"}
+{"type":"tmpdir","env":{"TEMP":"/"},"answer":"/"}
+{"type":"tmpdir","env":{"TEMP":"//"},"answer":"/"}
+{"type":"tmpdir","env":{"TEMP":"///"},"answer":"//"}
+{"type":"tmpdir","env":{"TEMP":"v"},"answer":"v"}
+{"type":"tmpdir","env":{"TEMP":"v/"},"answer":"v"}
+{"type":"tmpdir","env":{"TEMP":"./"},"answer":"."}
+{"type":"tmpdir","env":{"TEMP":" "},"answer":" "}
+{"type":"tmpdir","env":{"TEMP":"/v/a b/"},"answer":"/v/a b"}
+{"type":"tmpdir","env":{"TEMP":"/v/\u00e9/"},"answer":"/v/\u00e9"}
+{"type":"tmpdir","env":{"TEMP":"\\v\\"},"answer":"\\v\\"}

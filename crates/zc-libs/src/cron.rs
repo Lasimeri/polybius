@@ -8,15 +8,32 @@
 //! `03:30`), a wall-clock time that occurs twice fires at its first occurrence, and an hourly
 //! job skips the repeated hour, exactly as croner does.
 //!
+//! A text whose first colon stands behind something is a DATE for croner and never a pattern: it
+//! goes to the engine's `Date.parse` (here `zc_json::date::parse_date`), and its one run is that
+//! instant, to the second. A date without a zone is in the zone of the call. A day up to 31 that
+//! its month does not have rolls over into the next month.
+//!
+//! croner reads a weekday with a mark and nothing behind it (`5#`) as every such weekday; so does
+//! this module, because it is croner's behaviour.
+//!
 //! Differences from `croner`:
 //! - Not ported: options (`timezone` is the `tz` argument, `startAt`, `stopAt`, `interval`,
 //!   `maxRuns`, `utcOffset`, `dayOffset`, `mode`, `alternativeWeekdays`, `sloppyRanges`,
-//!   `legacyMode`/`domAndDow`), the scheduling parts (`schedule`, `pause`, `trigger`, ...),
-//!   ISO 8601 "run once" patterns and `nextRuns`/`previousRuns` for several runs (call
-//!   `next_after` again with the previous result, as the callers do).
+//!   `legacyMode`/`domAndDow`), the scheduling parts (`schedule`, `pause`, `trigger`, ...) and
+//!   `nextRuns`/`previousRuns` for several runs (call `next_after` again with the previous
+//!   result, as the callers do).
+//! - Dates with slashes (`1/2/2030 10:00`, `2030/01/02 10:00`), which node takes, are refused:
+//!   they wait on `zc_json::date::parse_date`.
+//! - `0 0 1 * +5#L` exceeds the depth of croner's own recursion when its next run is asked; here
+//!   it has an answer, which no row can prove.
 //! - Errors are `CronError` with croner's message text.
+//!
+//! The dates and the marks are proven by lanes/t26/cron_date_probe.out: 54 `date` and 19 `nth`
+//! rows of croner under node 26.15.0; 24.14.0, which the original pins, is not measured.
 
 use std::fmt;
+
+use zc_json::date::{parse_date, parse_date_local};
 
 use crate::tz::{Civil, Tz, days_in_month, weekday};
 
@@ -172,6 +189,12 @@ fn parse_int_prefix(text: &str) -> Option<i64> {
     }
 }
 
+/// Whether croner takes the text for a date and not for a pattern: its first colon stands behind
+/// something.
+fn is_date(pattern: &str) -> bool {
+    pattern.find(':').is_some_and(|index| index > 0)
+}
+
 fn is_js_space(c: char) -> bool {
     matches!(
         c,
@@ -211,6 +234,12 @@ impl Cron {
     /// (`@daily`), names (`JAN`, `MON`) and the modifiers `L`, `W`, `#`, `+`, `?`.
     pub fn parse(pattern: &str) -> Result<Cron, CronError> {
         let mut cron = Cron::empty(pattern);
+        if is_date(pattern) {
+            return match parse_date(pattern) {
+                Some(_) => Ok(cron),
+                None => err("Invalid ISO8601 passed to timezone parser.".into()),
+            };
+        }
         let mut text = pattern.to_string();
         if text.contains('@') {
             text = handle_nicknames(&text)?
@@ -347,6 +376,13 @@ impl Cron {
             let mut split = token.split('#');
             let base = split.next().unwrap_or("").to_string();
             let nth = split.next().unwrap_or("");
+            if nth.eq_ignore_ascii_case("L") {
+                return Ok((base, Some(Nth::Last)));
+            }
+            // croner reads a mark with nothing behind it as every such weekday.
+            if nth.is_empty() {
+                return Ok((base, None));
+            }
             let parsed = nth
                 .parse::<u32>()
                 .ok()
@@ -607,9 +643,25 @@ impl Cron {
         }
     }
 
+    /// The instant of a pattern that is a date. A date without a zone is in `tz`; croner drops the
+    /// milliseconds and keeps the wall clock, so an hour that occurs twice is its first occurrence.
+    fn date_in(&self, tz: &Tz) -> Option<i64> {
+        let offset = |wall_ms| {
+            wall_ms
+                - tz.local_to_utc(&Civil::from_wall_ms(wall_ms))
+                    .resolve_like_js()
+        };
+        let mut date = CronDate::from_ms(parse_date_local(&self.pattern, &offset)?, tz);
+        date.ms = 0;
+        Some(date.to_ms(tz))
+    }
+
     /// The next run strictly after `from_ms`, as croner's `nextRun(new Date(from_ms))` in
     /// the zone `tz`. `None` when there is none (before year 3000 for open-ended patterns).
     pub fn next_after(&self, from_ms: i64, tz: &Tz) -> Option<i64> {
+        if is_date(&self.pattern) {
+            return self.date_in(tz).filter(|&date| date > from_ms);
+        }
         let mut date = CronDate::from_ms(from_ms, tz);
         date.second += 1;
         date.ms = 0;
@@ -620,6 +672,9 @@ impl Cron {
 
     /// The last run strictly before `from_ms`, as croner's `previousRuns(1, new Date(from_ms))`.
     pub fn previous_before(&self, from_ms: i64, tz: &Tz) -> Option<i64> {
+        if is_date(&self.pattern) {
+            return self.date_in(tz).filter(|&date| date < from_ms);
+        }
         let mut date = CronDate::from_ms(from_ms, tz);
         date.second -= 1;
         date.ms = 0;
@@ -1364,6 +1419,100 @@ mod tests {
             message,
             "CronPattern: invalid configuration format ('* * * *'), exactly five, six, or seven space separated parts are required."
         );
+    }
+
+    /// Rows of croner 10.0.1 (node 26.15.0; 24.14.0, which the original pins, is not measured).
+    const RECORD: &str = include_str!("../../../lanes/t26/cron_date_probe.out");
+
+    fn rows(kind: &str) -> Vec<serde_json::Value> {
+        RECORD
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("a row is JSON"))
+            .filter(|row| row["kind"] == kind)
+            .collect()
+    }
+
+    /// The error text of a row without the name of its class.
+    fn message(row: &serde_json::Value) -> Option<&str> {
+        row["error"]
+            .as_str()
+            .and_then(|text| text.split_once(": "))
+            .map(|(_, message)| message)
+    }
+
+    #[test]
+    fn a_text_with_a_colon_is_the_date_that_croner_reads() {
+        let rows = rows("date");
+        assert_eq!(rows.len(), 54);
+        let mut waiting = 0;
+        let mut differ = Vec::new();
+        for row in &rows {
+            let input = row["input"].as_str().expect("a text");
+            let tz = zone(row["zone"].as_str().expect("a zone"));
+            let cron = match Cron::parse(input) {
+                Ok(cron) => cron,
+                // Node takes both; they wait on `zc_json::date::parse_date`.
+                Err(_) if ["1/2/2030 10:00", "2030/01/02 10:00"].contains(&input) => {
+                    assert_eq!(row["valid"], true, "{input}");
+                    waiting += 1;
+                    continue;
+                }
+                Err(error) => {
+                    if Some(error.0.as_str()) != message(row) {
+                        differ.push(format!("{input:?} refused: {error}"));
+                    }
+                    continue;
+                }
+            };
+            if row["valid"] != true {
+                differ.push(format!("{input:?} accepted"));
+                continue;
+            }
+            for run in row["runs"].as_array().expect("runs") {
+                let from = run["from"].as_i64().expect("an instant");
+                let next = cron.next_after(from, &tz);
+                let previous = cron.previous_before(from, &tz);
+                if next != run["next"].as_i64() || previous != run["previous"].as_i64() {
+                    differ.push(format!("{input:?} from {from}: {next:?} {previous:?}"));
+                }
+            }
+        }
+        assert!(differ.is_empty(), "{}", differ.join("\n"));
+        assert_eq!(waiting, 2);
+    }
+
+    #[test]
+    fn a_weekday_with_a_mark_runs_as_in_croner() {
+        let rows = rows("nth");
+        assert_eq!(rows.len(), 19);
+        let mut differ = Vec::new();
+        for row in &rows {
+            let input = row["input"].as_str().expect("a text");
+            // croner takes this one and then exceeds the depth of its own recursion.
+            if message(row) == Some("Maximum call stack size exceeded") {
+                assert_eq!(input, "0 0 1 * +5#L");
+                continue;
+            }
+            match Cron::parse(input) {
+                Err(error) => {
+                    if Some(error.0.as_str()) != message(row) {
+                        differ.push(format!("{input:?} refused: {error}"));
+                    }
+                }
+                Ok(_) if row["valid"] != true => differ.push(format!("{input:?} accepted")),
+                Ok(_) => {
+                    let from = row["from"].as_i64().expect("an instant");
+                    let next = next_runs(input, "UTC", from, 4);
+                    let previous = previous_runs(input, "UTC", from, 2);
+                    if serde_json::json!(next) != row["next"]
+                        || serde_json::json!(previous) != row["previous"]
+                    {
+                        differ.push(format!("{input:?}: {next:?} {previous:?}"));
+                    }
+                }
+            }
+        }
+        assert!(differ.is_empty(), "{}", differ.join("\n"));
     }
 
     #[test]

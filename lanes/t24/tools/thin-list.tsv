@@ -1,0 +1,12 @@
+packages/shared/src/coding-plan-subscription.ts
+apps/zcode-cli/packages/core/src/tool/executor/result-display.ts
+apps/zcode-cli/packages/core/src/tool/handlers/bash-readonly-policy-flags-text.ts
+apps/zcode-cli/packages/core/src/tool/handlers/bash-readonly-policy-flags-process.ts
+apps/zcode-cli/packages/core/src/runtime/off-peak/runtime.ts
+packages/shared/src/node/atomicFileLock.ts
+apps/zcode-cli/packages/core/src/tool/handlers/bash-readonly-policy-flags-git.ts
+apps/zcode-cli/packages/core/src/runtime/off-peak/lifecycle.ts
+apps/zcode-cli/packages/adapters/src/mcp/windows-job-object.ts
+apps/zcode-cli/packages/core/src/tool/handlers/bash-readonly-policy-flags-file.ts
+apps/zcode-cli/packages/contracts/src/tools/json-schema.ts
+packages/shared/src/uuid.ts

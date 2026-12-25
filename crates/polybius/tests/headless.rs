@@ -310,6 +310,23 @@ fn answer(stream: &mut TcpStream, script: &Mutex<Script>) -> Option<()> {
     };
     let (kind, events) = if body["tools"].as_array().is_none_or(Vec::is_empty) {
         ("aux", text("Probe title"))
+    } else if all.contains("READIMAGE") {
+        // The picture may stand in a message behind the tool's, so any tool message counts.
+        match messages.iter().find(|message| message["role"] == "tool") {
+            Some(result) => {
+                let seen = all.contains(&format!("data:image/png;base64,{DOT_PNG}"));
+                let said = result["content"].to_string();
+                let said = utf16::slice(&said, 0, 90);
+                (
+                    "after-image",
+                    text(&format!("Image: {seen}. Tool said: {said}")),
+                )
+            }
+            None => {
+                let arguments = json!({"file_path": format!("{project}/dot.png")});
+                ("main-tool", call("Read", arguments))
+            }
+        }
     } else if last["role"] == "tool" {
         let plain = last_text.replace(&project, "PROJECT");
         let cut = utf16::slice(&plain, 0, 60);
@@ -429,6 +446,12 @@ impl Place {
         });
         if case.starts_with("hooks-on-") {
             config["hooks"] = json!({"enabled": true});
+        }
+        if case == "read-image" {
+            // An id whose built-in rule takes image input: for any other the adapter leaves the
+            // picture out of the request and says so.
+            config["provider"]["local"]["models"] = json!({"glm-5.3-flash": {}});
+            config["model"] = json!("local/glm-5.3-flash");
         }
         std::fs::write(cli.join("config.json"), config.to_string()).expect("the user file");
         Place { dir }
@@ -665,6 +688,23 @@ fn untrusted_project_hooks() {
 
 /// `/goal`: two commands without a goal, then the whole life of one in one session (the record's
 /// `headless_goal_probe.out`, written by `headless_probe.ts goal`).
+/// A PNG of one pixel, base64.
+const DOT_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+/// The model asks to read a picture of the project, and the next request carries it: the program
+/// hands the image processor to the core. No record: the original's program was not run on it
+/// (its handler was, lanes/t23/read_media_probe.out).
+#[test]
+fn a_picture_that_the_model_reads_reaches_the_model() {
+    let server = Server::start();
+    let place = Place::new("read-image", 0, &server);
+    let bytes = zc_libs::codec::base64_decode_lenient(DOT_PNG);
+    std::fs::write(place.dir.join("project/dot.png"), bytes).expect("the picture");
+    let argv = ["-p", "READIMAGE"].map(str::to_string);
+    let row = place.run(&server, &argv);
+    assert!(row.stdout.starts_with("Image: true."), "{}", row.stdout);
+}
+
 #[test]
 fn goal_command() {
     let server = Server::start();

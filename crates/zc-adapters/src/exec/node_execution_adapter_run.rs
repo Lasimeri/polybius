@@ -444,6 +444,7 @@ impl NodeExecutionAdapterBase {
             stdin: Some(stdin),
             new_process_group: context.platform != "win32",
             max_output_bytes: zc_rt::child::DEFAULT_MAX_OUTPUT_BYTES,
+            extra_pipes: Vec::new(),
         };
         let policy = if file.is_some() {
             KillPolicy {

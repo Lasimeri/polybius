@@ -1,0 +1,97 @@
+crate	rust_file	line	function	text	words
+zc-adapters	crates/zc-adapters/src/mcp/index.rs	1079	resolve_authorization_code_oauth_config	/// The official authentication branch is not ported (decision of the project).	not ported
+zc-adapters	crates/zc-adapters/src/mcp/index.rs	1969	-	/// The stand-in server (POSIX sh, newline-delimited JSON-RPC): arguments `<log> <set> [<delay s>]`. It logs its spawn and every line it reads to `<log>` (`<pid>\t...`), and	stand-in
+zc-adapters	crates/zc-adapters/src/mcp/index.rs	2019	scratch	/// A scratch directory beside the test executable holding the stand-in.	stand-in
+zc-adapters	crates/zc-adapters/src/mcp/index.rs	2047	spawned	/// The pids that the stand-in logged as started.	stand-in
+zc-adapters	crates/zc-adapters/src/mcp/index.rs	2066	await_log	/// stand-in logs a line when it reads it, after the client has moved on.	stand-in
+zc-adapters	crates/zc-adapters/src/mcp/index.rs	2111	servers_connect_call_crash_reconnect_and_stop	/// D2 of the design against the stand-in: statuses and texts of every kind of server, the handshake on the wire, calls, progress, the timeout's cancel, a crash and the reconnect, an unknown tool, `tools/list_changed`, disconnect, close; at the end the process table holds no process of any server's group.	stand-in
+zc-adapters	crates/zc-adapters/src/model/model_execution.rs	523	resolve_snapshot	// apiKeyId belongs to the zhipu-account access only (not ported, docs/PORTING.md section 7): no id reaches the routing fetch.	not ported
+zc-adapters	crates/zc-adapters/src/model/model_execution.rs	777	apply_model_request_auth	// stripping of static authentication headers is an account feature (not ported): the static headers stay.	not ported
+zc-adapters	crates/zc-adapters/src/model/runner.rs	115	-	/// `requestDependencies` (only the account request auth reads it; not ported).	not ported
+zc-adapters	crates/zc-adapters/src/model/runner.rs	255	create_model	// An account access is not carried: the account features are not ported.	not ported,not carried
+zc-adapters	crates/zc-adapters/src/model/runner_diagnostics.rs	332	synthetic_finish_source	/// The `{ type: "finish", finishReason, rawFinishReason }` stand-in of a missing finish chunk.	stand-in,missing
+zc-adapters	crates/zc-adapters/src/model/runner_generate.rs	267	run	// The account request retry is not ported: it never adds attempts.	not ported
+zc-adapters	crates/zc-adapters/src/model/runner_generate.rs	696	attempt_catch	// account request auth, which is not ported; no such value reaches here.	not ported
+zc-adapters	crates/zc-adapters/src/model/runner_generate.rs	700	attempt_catch	// features, which are not ported: the classification stands as it is.	not ported
+zc-adapters	crates/zc-adapters/src/model/runner_generate.rs	732	attempt_catch	// The account request retry is not ported: it never claims a failure.	not ported
+zc-adapters	crates/zc-adapters/src/model/runner_options.rs	37	should_include_stream_response_body	/// (not ported), so it never holds.	not ported
+zc-adapters	crates/zc-adapters/src/model/runner_stream.rs	482	run	// The account request retry is not ported: it never adds attempts.	not ported
+zc-adapters	crates/zc-adapters/src/model/runner_stream.rs	1208	attempt_catch	// account request auth refresh, which is not ported; no such value reaches here.	not ported
+zc-adapters	crates/zc-adapters/src/model/runner_stream.rs	1218	attempt_catch	// features, which are not ported: the classification stands as it is.	not ported
+zc-adapters	crates/zc-adapters/src/model/runner_stream.rs	1249	attempt_catch	// The account request retry is not ported: it never claims a failure.	not ported
+zc-adapters	crates/zc-adapters/src/model/runner_stream.rs	1556	handle_stream_error_event	// The account project-token recovery is not ported: it never claims an error.	not ported
+zc-adapters	crates/zc-adapters/src/model/runner_stream.rs	1572	handle_stream_error_event	// The off-peak decision belongs to the account features, which are not ported.	not ported
+zc-bootstrap	crates/zc-bootstrap/src/app/create_app.rs	716	fail_zcode_app_startup	/// 1. `providerModelRuntime?.dispose()` (line 1291): NOT PORTED, it comes with lines 541 to 570.	not ported
+zc-bootstrap	crates/zc-bootstrap/src/app/create_app.rs	802	-	/// caller: skill_command_overrides.rs and app/bundled_skills.rs are not ported.	not ported
+zc-bootstrap	crates/zc-bootstrap/src/app/create_app.rs	877	assemble_agent_runtime_deps	// WAITS ON: crates/zc-bootstrap/src/app/workflow_concurrency_governor.rs (getWorkflowConcurrencyGovernor().observer()); without it no admission gate.	waits on
+zc-bootstrap	crates/zc-bootstrap/src/app/create_app.rs	880	assemble_agent_runtime_deps	// docs/PORTING.md section 7: the off-peak lifecycle callback is not ported.	not ported
+zc-bootstrap	crates/zc-bootstrap/src/app/create_app.rs	882	assemble_agent_runtime_deps	// WAITS ON: crates/zc-bootstrap/src/app/script_workflow_runtime.rs (createScriptWorkflowBridge(...).workflowPort); without it no workflow tools.	waits on
+zc-bootstrap	crates/zc-bootstrap/src/app/create_app.rs	885	assemble_agent_runtime_deps	// WAITS ON: crates/zc-bootstrap/src/app/dynamic_workflow_run_service.rs (createDynamicWorkflowRunService); without it CreateWorkflow keeps its diagnostic.	waits on
+zc-bootstrap	crates/zc-bootstrap/src/app/create_app.rs	888	assemble_agent_runtime_deps	// WAITS ON: crates/zc-bootstrap/src/app/dynamic_workflow_snippet_service.rs (createDynamicWorkflowSnippetService); without it no workflow snippets.	waits on
+zc-bootstrap	crates/zc-bootstrap/src/app/create_app.rs	891	assemble_agent_runtime_deps	// WAITS ON: crates/zc-bootstrap/src/app/model_catalog_port.rs (createModelCatalogPort); without it model names in workflow runs are not resolved.	waits on
+zc-bootstrap	crates/zc-bootstrap/src/app/create_app.rs	897	assemble_agent_runtime_deps	// docs/PORTING.md section 7: the off-peak port is an account feature, not ported.	not ported
+zc-bootstrap	crates/zc-bootstrap/src/app/provider_registry_model_runtime.rs	188	create_registry_model	// docs/PORTING.md section 7: requestDependencies (off-peak, highspeed) are not ported.	not ported
+zc-cli	crates/zc-cli/src/bootstrap_loader.rs	84	-	/// A logger that keeps nothing (the original logs to its log file; not ported here).	not ported
+zc-cli	crates/zc-cli/src/prompt_command.rs	104	-	/// The end of the message of a part that is not ported yet.	not ported
+zc-contracts	crates/zc-contracts/src/events/session_events.rs	906	-	/// The stand-in key of oversized args. The ellipsis lies outside `SAVED_WORKFLOW_NAME_PATTERN`,	stand-in
+zc-core	crates/zc-core/src/agent/read_file_state_hydrator.rs	212	record	/// range Read's offset and limit), with stand-in times.	stand-in
+zc-core	crates/zc-core/src/hooks/workspace_hook_runtime_admission.rs	633	create_workspace_hook_runtime_admission	// SessionStart guard cases) are not ported: the configured callback writes its stdin transcript under the system temporary directory, which tests here must not touch.	not ported
+zc-core	crates/zc-core/src/hooks/workspace_hook_runtime_admission.rs	785	-	/// here never reach it; the cases that do run a hook are not ported, because the configured callback writes its stdin transcript under the system temporary directory.	not ported
+zc-core	crates/zc-core/src/index.rs	64	-	// WAITS ON: crates/zc-core/src/browser_client/index.rs (skeleton)	skeleton,waits on
+zc-core	crates/zc-core/src/index.rs	67	-	// WAITS ON: crates/zc-core/src/repl/node_repl_session.rs (skeleton)	skeleton,waits on
+zc-core	crates/zc-core/src/mcp/index.rs	72	-	/// `RegisterMcpToolsOptions` (the official CUA and plugin fields are not ported).	not ported
+zc-core	crates/zc-core/src/mcp/index.rs	322	create_mcp_tool_entry	/// `createMcpToolEntry` for an ordinary server (see the module text for what is not ported).	not ported
+zc-core	crates/zc-core/src/mcp/index.rs	1117	serialized_results_equal_the_probe_rows	/// `T1.req2.toolMsg` / `T1.rows.part` of the probe: the stand-in's results as the model and the row read them, the image as its stored text (decision O4), the budget.	stand-in
+zc-core	crates/zc-core/src/runtime/agent_runtime.rs	194	new	/// throws (a context builder given in `deps` whose `build()` fails). WAITS ON (module	waits on
+zc-core	crates/zc-core/src/runtime/agent_runtime.rs	478	close_browser_session	/// `closeBrowserSession()`. WAITS ON `dispose_node_repl_session`	waits on
+zc-core	crates/zc-core/src/runtime/helpers/compact_selection.rs	475	-	/// truncation retry's logger is not ported (PORTING section 7, telemetry).	not ported
+zc-core	crates/zc-core/src/runtime/helpers/project_memory_dream.rs	210	execute_project_memory_dream	// its `setResultType` / `finishCompleted` / `finishFailed` calls are not ported.	not ported
+zc-core	crates/zc-core/src/runtime/helpers/runtime_tools.rs	475	runtime_tool_executor_options	// PORTING.md section 7: telemetry is not ported.	not ported
+zc-core	crates/zc-core/src/runtime/methods/browser_turn_screenshot.rs	38	-	/// the constant out of `crate/mcp/image_normalization` (its header: "not ported"), so the original's value stands here, beside its only runtime use.	not ported
+zc-core	crates/zc-core/src/runtime/methods/compact_active.rs	703	-	/// The `agentTelemetry.compaction` wrapper is not ported (PORTING section 7: no telemetry), so the exported function calls the implementation directly.	not ported
+zc-core	crates/zc-core/src/runtime/methods/compact_summary_model_request.rs	172	is_model_context_exceeded_marker	/// `isModelContextExceededMarker` (model-errors.ts; that file is not ported and not lane t2's, so the rule is here).	not ported
+zc-core	crates/zc-core/src/runtime/methods/config.rs	916	the_project_id_does_not_follow_the_working_directory	// `crate/tool/handlers/index/built_in_tools` (lane t7). WAITS ON: the entries of	waits on
+zc-core	crates/zc-core/src/runtime/methods/hooks.rs	307	truncate_for_hook	// Tests of the runtime functions (run_*_hooks, inject_*): WAITS ON: AgentRuntime/new.	waits on
+zc-core	crates/zc-core/src/runtime/methods/runtime_command_active_loop.rs	29	-	// WAITS ON: persist_subagent_message_command (lane t12), see the arm below.	waits on
+zc-core	crates/zc-core/src/runtime/methods/runtime_command_active_loop.rs	63	drain_pending_runtime_commands_for_active_loop	// WHILE GATED (R-T10-12): the `SubagentMessage` arm below WAITS ON subagent_messages/on_runtime/persist_subagent_message_command; until it lands a subagent reply is not removed here and stays queued for the outer drain. This	waits on,GATED
+zc-core	crates/zc-core/src/runtime/methods/runtime_command_active_loop.rs	96	drain_pending_runtime_commands_for_active_loop	// WAITS ON: crate/runtime/methods/subagent_messages/on_runtime/ persist_subagent_message_command (lane t12). Absent: a subagent reply never	waits on
+zc-core	crates/zc-core/src/runtime/methods/session_fork.rs	96	is_highspeed_provider_id	/// `isHighspeedProviderId(providerId)` of `@zcode/shared` (not ported in zc-shared): true for one of the `HIGHSPEED_PROVIDER_IDS` values.	not ported
+zc-core	crates/zc-core/src/runtime/methods/subagent.rs	567	run_explore_agent	// Off-peak branch (child binding, its model override, its release) not ported: R-T5-21.	not ported
+zc-core	crates/zc-core/src/runtime/methods/subagent.rs	572	run_explore_agent_child	/// binding, an off-peak feature: not ported, R-T5-21).	not ported
+zc-core	crates/zc-core/src/runtime/methods/subagent.rs	880	run_explore_agent_child	// Telemetry is not ported (agentTelemetry, its causation and causation mode).	not ported
+zc-core	crates/zc-core/src/runtime/methods/subagent.rs	1007	run_explore_agent_child	// Telemetry is not ported (agentTelemetry, agentTelemetryCausation, agentTelemetryCausationMode).	not ported
+zc-core	crates/zc-core/src/runtime/methods/subagent.rs	1162	run_explore_agent_child	// The off-peak child binding's temporary selection is not ported: R-T5-21.	not ported
+zc-core	crates/zc-core/src/runtime/methods/subagent.rs	1389	create_subagent_override_model_factory	// The off-peak model binding's wrapper is not ported: R-T5-21.	not ported
+zc-core	crates/zc-core/src/runtime/methods/title_generation_sidecar.rs	406	retain_title_model_context	// Ruling R-T5-21: the off-peak branch of the original is not ported.	not ported
+zc-core	crates/zc-core/src/runtime/methods/title_generation_sidecar.rs	423	-	/// The options of `generateTitleCandidate` (`causation` not ported, module text).	not ported
+zc-core	crates/zc-core/src/runtime/methods/turn.rs	546	execute_turn_command	// `prepareOffPeakTurn(options)`: off-peak is not ported (project decision); the options pass through unchanged.	not ported
+zc-core	crates/zc-core/src/runtime/methods/turn.rs	664	execute_turn_command	// `agentTelemetry.turn(...)` and its `run` / `finish*` calls: telemetry is not ported.	not ported
+zc-core	crates/zc-core/src/runtime/methods/turn.rs	721	execute_turn_command	// `offPeakTurn.release(outcome)`: off-peak is not ported (project decision).	not ported
+zc-core	crates/zc-core/src/runtime/methods/turn_execution_fallback.rs	497	apply_execution_selection_fallback	// Test of `apply_execution_selection_fallback`: WAITS ON: AgentRuntime/new.	waits on
+zc-core	crates/zc-core/src/runtime/methods/turn_loop.rs	176	run_regular_turn_loop	// `refreshOffPeakTurnAfterTakeover(this, state)` is not ported (ruling R-T5-21).	not ported
+zc-core	crates/zc-core/src/runtime/methods/turn_model_step.rs	962	run_model_backed_turn_step_impl	// (WAITS ON: crate/runtime/methods/compact/reactive_compact_after_context_exceeded).	waits on
+zc-core	crates/zc-core/src/runtime/methods/turn_model_step.rs	1091	handle_model_request_failure	// The off-peak takeover branch of the original is not ported (ruling R-T5-21).	not ported
+zc-core	crates/zc-core/src/runtime/methods/turn_step_finish.rs	73	persist_tool_model_step_finish	// Test of `persist_tool_model_step_finish`: WAITS ON: AgentRuntime/new (over the runtime; the original is two pass-through persists with no value of its own to pin beyond the part shape above).	waits on
+zc-core	crates/zc-core/src/runtime/methods/workspace_checkpoint_persistence.rs	485	-	/// WAITS ON: AgentRuntime/new (agent_runtime.rs, gated; fixture `test_support/test_runtime`).	waits on
+zc-core	crates/zc-core/src/runtime/methods/workspace_generate_text.rs	257	generate_workspace_text	/// `generateWorkspaceText(input, options?)` (the operation telemetry is not ported; see the file comment).	not ported
+zc-core	crates/zc-core/src/runtime/off_peak/lifecycle.rs	31	-	/// Agent. The state only (behaviour not ported, see the module text).	not ported
+zc-core	crates/zc-core/src/runtime/off_peak/model_binding.rs	69	provider_error_code	// lifecycle.rs module text), so neither method exists in the port and no stand-in is written.	stand-in
+zc-core	crates/zc-core/src/runtime_task/notification.rs	295	format_local_workflow_task_notification	// The provider-stop block is not ported (module text): the plain error line for every run.	not ported
+zc-core	crates/zc-core/src/tool/executor/result_display.rs	30	create_tool_result_display	// createBashResultDisplay: not ported yet (see the module text).	not ported
+zc-core	crates/zc-core/src/tool/executor/result_serialization.rs	269	-	/// are not ported for the same reason as above (no ported tool produces them), and an artifact preview cannot occur because no artifact is written.	not ported
+zc-core	crates/zc-core/src/tool/executor/telemetry.rs	28	run_tool_call_with_telemetry	// cancel/failure finish read these; telemetry is not ported.	not ported
+zc-core	crates/zc-core/src/tool/handlers/guarded/command.rs	172	match_invocation	// matchRobocopyDelete (Windows) is not ported.	not ported
+zc-core	crates/zc-core/src/tool/handlers/index.rs	166	-	/// `includeOffPeak`. `Some(true)` adds nothing: the two off-peak entries are not ported	not ported
+zc-core	crates/zc-core/src/tool/handlers/node_repl.rs	37	-	// WAITS ON: crates/zc-core/src/repl/node_repl_session.rs (`NodeReplSession`). While absent no	waits on
+zc-core	crates/zc-core/src/tool/handlers/node_repl.rs	60	-	// WAITS ON: crates/zc-core/src/repl/node_repl_session.rs (only `build_injected_globals` calls it). While absent it is not compiled.	waits on
+zc-core	crates/zc-core/src/tool/handlers/node_repl.rs	107	is_browser_surface_side_effect	// WAITS ON: crates/zc-core/src/repl/node_repl_session.rs (only `build_injected_globals` calls it). While absent it is not compiled.	waits on
+zc-core	crates/zc-core/src/tool/handlers/node_repl.rs	132	is_auto_screenshot_trigger_command	// WAITS ON: crates/zc-core/src/browser_client/index.rs (`setup_browser_runtime`, `BrowserRuntimeTransport`) and crates/zc-core/src/repl/node_repl_session.rs. While absent no	waits on
+zc-core	crates/zc-core/src/tool/handlers/node_repl.rs	268	build_injected_globals	// WAITS ON: crates/zc-core/src/repl/node_repl_session.rs (`NodeReplSession/new`, `NodeReplSessionOptions`). While absent no session is created.	waits on
+zc-core	crates/zc-core/src/tool/handlers/node_repl.rs	315	get_session	// WAITS ON: crates/zc-core/src/repl/node_repl_session.rs (`dispose`). While absent there is no	waits on
+zc-core	crates/zc-core/src/tool/handlers/node_repl.rs	335	dispose_node_repl_session	// WAITS ON: crates/zc-core/src/repl/node_repl_session.rs (`NodeReplRunResult`). While absent no	waits on
+zc-core	crates/zc-core/src/tool/handlers/node_repl.rs	399	persist_browser_screenshot_paths	// WAITS ON: crates/zc-core/src/repl/node_repl_session.rs (only `persist_browser_screenshot_paths` calls it). While absent it is not compiled.	waits on
+zc-core	crates/zc-core/src/tool/handlers/node_repl.rs	420	extension_for_image_mime_type	// WAITS ON: crates/zc-core/src/repl/node_repl_session.rs (`NodeReplSession/run`, `NodeReplRunOptions`). While absent `js_handler_unavailable` stands in for it.	waits on
+zc-core	crates/zc-core/src/tool/handlers/read_session_context.rs	48	-	/// The error of a session the store has: the transcript and topic readers are not ported.	not ported
+zc-shared	crates/zc-shared/src/node/subagent_markdown_migration.rs	263	fixture	// mocked file system and are not ported).	not ported
+zc-shared	crates/zc-shared/src/protocol.rs	872	-	/// migration. (The TypeScript keeps a TODO to replace this marker with a settings schema	todo
+zc-shared	crates/zc-shared/src/zcode_protocol_v4/workflow_runs_reducer.rs	1026	-	/// describe block ("per-event reduction", 17 cases); the other blocks are listed as not ported in lanes/q1/STATUS.md.	not ported

@@ -14,6 +14,9 @@
 //! host names are lowercased and punycoded but not run through the UTS 46 mapping table (no
 //! NFC, no soft-hyphen removal, no full-width folding); Windows drive-letter rules of `file:`
 //! URLs are not implemented (Linux only).
+//!
+//! Error texts, log lines and debug texts name an address without its secrets:
+//! [`Url::href_for_message`] for a parsed one, [`address_for_message`] for a text.
 
 use std::fmt;
 use std::net::Ipv6Addr;
@@ -55,8 +58,46 @@ impl UrlErrorKind {
     }
 }
 
+/// `text` up to its first `?` or `#`; of what follows only that sign and three dots stay.
+pub(crate) fn cut_at_query(text: &str) -> String {
+    match text.find(['?', '#']) {
+        Some(cut) => format!("{}...", &text[..=cut]),
+        None => text.to_string(),
+    }
+}
+
+/// An address that did not parse (or was not parsed), for an error text or a log line: cut as text,
+/// without user name and password and without the content of its query and fragment. Where an `@`
+/// stands outside what can be told as the authority, more is cut: only the scheme stays, and
+/// nothing where that part may be a user name. A parsed address has [`Url::href_for_message`].
+pub fn address_for_message(text: &str) -> String {
+    let text = text.trim();
+    let Some(at) = text.rfind('@') else {
+        return cut_at_query(text);
+    };
+    let (scheme, rest) = split_scheme(text).unwrap_or(("", text));
+    let prefix = &text[..text.len() - rest.len()];
+    if let Some(authority) = rest.strip_prefix("//") {
+        let start = prefix.len() + 2;
+        let end = authority
+            .find(['/', '\\', '?', '#'])
+            .map_or(text.len(), |length| start + length);
+        if at < end {
+            return cut_at_query(&format!("{prefix}//{}", &text[at + 1..]));
+        }
+    }
+    if rest.starts_with("//") || is_special_scheme(&scheme.to_ascii_lowercase()) {
+        format!("{prefix}...")
+    } else {
+        "...".to_string()
+    }
+}
+
 /// A URL parse failure (the port of the `TypeError: Invalid URL` that `new URL` throws).
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// RECORDED DEVIATION: its text and its debug text name the input through
+/// [`address_for_message`], because no error text may carry a password, a key or a token.
+#[derive(Clone, PartialEq, Eq)]
 pub struct UrlError {
     kind: UrlErrorKind,
     input: String,
@@ -75,7 +116,7 @@ impl UrlError {
         self.kind
     }
 
-    /// The text that was being parsed.
+    /// The text that was being parsed, whole: for a message use [`address_for_message`].
     pub fn input(&self) -> &str {
         &self.input
     }
@@ -83,7 +124,17 @@ impl UrlError {
 
 impl fmt::Display for UrlError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Invalid URL: {} ({})", self.input, self.kind.text())
+        let input = address_for_message(&self.input);
+        write!(f, "Invalid URL: {input} ({})", self.kind.text())
+    }
+}
+
+impl fmt::Debug for UrlError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UrlError")
+            .field("kind", &self.kind)
+            .field("input", &address_for_message(&self.input))
+            .finish()
     }
 }
 
@@ -95,8 +146,9 @@ impl From<UrlError> for NetError {
     }
 }
 
-/// A parsed, normalized URL. Equality and hashing compare the normalized form.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// A parsed, normalized URL. Equality and hashing compare the normalized form. Its debug text is
+/// [`Url::href_for_message`]: every type that holds a `Url` and derives `Debug` prints that.
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Url {
     scheme: String,
     username: String,
@@ -996,6 +1048,36 @@ impl Url {
         }
     }
 
+    /// The address for an error text or a log line: scheme, host, port and path. The user name and
+    /// the password are left out; a query or a fragment with content is only marked (`?...`,
+    /// `#...`), because either can carry a token. An opaque address with an `@` is not named at
+    /// all: `user:password@host` parses as one, with the user name as its scheme. For the
+    /// address itself use [`Url::href`].
+    pub fn href_for_message(&self) -> String {
+        if self.opaque && self.path.contains('@') {
+            return "...".to_string();
+        }
+        let mark = |part: Option<&str>| {
+            part.filter(|text| !text.is_empty())
+                .map(|_| "...".to_string())
+        };
+        let shown = Url {
+            username: String::new(),
+            password: String::new(),
+            query: mark(self.query()),
+            fragment: mark(self.fragment()),
+            ..self.clone()
+        };
+        shown.href()
+    }
+
+    /// This address without its host, which the parser gives for no `http` address.
+    #[cfg(test)]
+    pub(crate) fn without_host(mut self) -> Url {
+        self.host = None;
+        self
+    }
+
     fn serialize(&self, with_fragment: bool) -> String {
         let mut out = String::with_capacity(48 + self.path.len());
         out.push_str(&self.scheme);
@@ -1133,6 +1215,14 @@ impl Url {
 impl fmt::Display for Url {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.href())
+    }
+}
+
+impl fmt::Debug for Url {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Url")
+            .field(&self.href_for_message())
+            .finish()
     }
 }
 
@@ -2085,6 +2175,103 @@ mod tests {
             "http://a/b".parse::<Url>().unwrap(),
             Url::parse("http://a/b").unwrap()
         );
+    }
+
+    /// The invented secrets of the tests below that `text` holds, by what they are.
+    fn held(text: &str) -> Vec<&'static str> {
+        [
+            ("visitor", "the user name"),
+            ("goose", "the password"),
+            ("berry", "the end of the password"),
+            ("elderflower", "the query"),
+        ]
+        .into_iter()
+        .filter(|(secret, _)| text.contains(secret))
+        .map(|(_, name)| name)
+        .collect()
+    }
+
+    #[test]
+    fn the_debug_text_of_an_address_holds_no_secret() {
+        let cases = [
+            (
+                "http://visitor:gooseberry@h:8080/p?token=elderflower#elderflower",
+                "Url(\"http://h:8080/p?...#...\")",
+            ),
+            ("http://h/p?#", "Url(\"http://h/p\")"),
+            ("mailto:visitor", "Url(\"mailto:visitor\")"),
+            // Without slashes the user name is read as the scheme: nothing is named.
+            ("visitor:gooseberry@h:80/p", "Url(\"...\")"),
+        ];
+        let mut wrong = Vec::new();
+        for (index, (input, shown)) in cases.into_iter().enumerate() {
+            let text = format!("{:?}", Url::parse(input).unwrap());
+            if text != shown {
+                wrong.push(format!("case {index} holds {}", held(&text).join(", ")));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("; "));
+    }
+
+    #[test]
+    fn the_error_of_an_address_holds_no_secret() {
+        use UrlErrorKind::*;
+        let cases = [
+            (
+                "http://visitor:gooseberry@h:99999/p?token=elderflower",
+                InvalidPort,
+                "http://h:99999/p?...",
+            ),
+            (
+                "http://visitor:gooseberry@a b/p#elderflower",
+                InvalidHost,
+                "http://a b/p#...",
+            ),
+            ("http://visitor:gooseberry@%zz/", InvalidHost, "http://%zz/"),
+            (
+                "http://visitor:gooseberry@1.2.3.256/",
+                InvalidIpv4,
+                "http://1.2.3.256/",
+            ),
+            (
+                "http://visitor:gooseberry@[::1/",
+                InvalidIpv6,
+                "http://[::1/",
+            ),
+            ("http://visitor:gooseberry@/p", EmptyHost, "http:///p"),
+            (
+                "//visitor:gooseberry@h/p?elderflower",
+                RelativeWithoutBase,
+                "//h/p?...",
+            ),
+            (
+                " http://visitor:goose@berry@h:99999/",
+                InvalidPort,
+                "http://h:99999/",
+            ),
+            // The `@` stands outside what the parser takes for the authority: cut all but the
+            // scheme, and all where no scheme can be told.
+            ("http://visitor:goose/berry@h/", InvalidPort, "http:..."),
+            ("http://visitor:goose?berry@h/", InvalidPort, "http:..."),
+            ("http:visitor:gooseberry@h:99999/", InvalidPort, "http:..."),
+            ("/visitor:gooseberry@h", RelativeWithoutBase, "..."),
+            // Nothing to cut.
+            ("http://h:99999/p", InvalidPort, "http://h:99999/p"),
+        ];
+        let mut wrong = Vec::new();
+        for (index, (input, kind, shown)) in cases.into_iter().enumerate() {
+            let error = Url::parse(input).unwrap_err();
+            assert_eq!(error.kind(), kind, "case {index}");
+            if error.to_string() != format!("Invalid URL: {shown} ({})", kind.text()) {
+                let names = held(&error.to_string()).join(", ");
+                wrong.push(format!("the text of case {index} holds {names}"));
+            }
+            let names = held(&format!("{error:?}")).join(", ");
+            if !names.is_empty() {
+                wrong.push(format!("the debug text of case {index} holds {names}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("; "));
     }
 
     #[test]

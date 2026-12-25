@@ -1,0 +1,12 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"control","platform":"win32","answer":[{"dialect":"cmd","id":"cmd:C:\\invented\\cmd.exe","label":"CMD","path":"C:\\invented\\cmd.exe","source":"system"},{"dialect":"git-bash","id":"git-bash:C:\\Program Files\\Git\\bin\\bash.exe","label":"Git Bash","path":"C:\\Program Files\\Git\\bin\\bash.exe","source":"system"}],"calls":1}
+{"kind":"platform","platform":"aix","answer":[],"calls":0}
+{"kind":"platform","platform":"android","answer":[],"calls":0}
+{"kind":"platform","platform":"cygwin","answer":[],"calls":0}
+{"kind":"platform","platform":"darwin","answer":[],"calls":0}
+{"kind":"platform","platform":"freebsd","answer":[],"calls":0}
+{"kind":"platform","platform":"haiku","answer":[],"calls":0}
+{"kind":"platform","platform":"linux","answer":[],"calls":0}
+{"kind":"platform","platform":"netbsd","answer":[],"calls":0}
+{"kind":"platform","platform":"openbsd","answer":[],"calls":0}
+{"kind":"platform","platform":"sunos","answer":[],"calls":0}

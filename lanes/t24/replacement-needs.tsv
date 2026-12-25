@@ -1,0 +1,126 @@
+module	verdict	import	used	files	call_sites	other_uses	kinds	use1	use2	use3
+chokidar	NONE FOUND	FSWatcher	FSWatcher	1	0	1	type 1	packages/services/src/subagents/subagentConfigScope.ts:65		
+chokidar	NONE FOUND	watch	watch	1	1	0	call 1	packages/services/src/subagents/subagentConfigScope.ts:221		
+node-forge	NONE FOUND	default	forge.md.sha256.create	1	1	0	call 1	packages/services/src/runtime-tools/appCaCert.ts:78		
+node-forge	NONE FOUND	default	forge.pki.certificateToPem	1	1	0	call 1	packages/services/src/runtime-tools/appCaCert.ts:80		
+node-forge	NONE FOUND	default	forge.pki.createCertificate	1	1	0	call 1	packages/services/src/runtime-tools/appCaCert.ts:53		
+node-forge	NONE FOUND	default	forge.pki.privateKeyToPem	1	1	0	call 1	packages/services/src/runtime-tools/appCaCert.ts:81		
+node-forge	NONE FOUND	default	forge.pki.rsa.generateKeyPair	1	1	0	call 1	packages/services/src/runtime-tools/appCaCert.ts:52		
+node:buffer	PARTLY	Buffer	Buffer.from	1	3	0	call 3	packages/services/src/bots/botsService.ts:1955	packages/services/src/bots/botsService.ts:2027	packages/services/src/bots/botsService.ts:8413
+node:child_process	PARTLY	ChildProcess	ChildProcess	7	0	18	type 18	packages/services/src/git/providers/gitCommandProvider.ts:49	packages/services/src/process/processTreeOwnership.ts:16	packages/services/src/process/processTreeOwnership.ts:40
+node:child_process	PARTLY	ChildProcessWithoutNullStreams	ChildProcessWithoutNullStreams	2	0	2	type 2	packages/services/src/zcode-agent/zcodeAgentProcessManager.ts:112	packages/services/src/zcode-agent/zcodeStdioTransport.ts:57	
+node:child_process	PARTLY	ForkOptions	ForkOptions	1	0	1	type 1	packages/services/src/cua-permission-broker/windowsCuaHelperHostSupport.ts:28		
+node:child_process	PARTLY	execFile	execFile	5	4	2	call 4, ref 2	packages/services/src/node.ts:1910	packages/services/src/process/processResourceSampler.ts:61	packages/services/src/process/windowsProcessListAsync.ts:112
+node:child_process	PARTLY	execFileSync	execFileSync	2	2	0	call 2	packages/services/src/runtime-tools/runtimeLoginShellEnvCapture.ts:236	packages/services/src/terminal/terminalProfileMacOs.ts:54	
+node:child_process	PARTLY	fork	fork	1	1	0	call 1	packages/services/src/cua-permission-broker/windowsCuaHelperHostSupport.ts:59		
+node:child_process	PARTLY	spawn	spawn	5	6	0	call 6	packages/services/src/git/providers/gitCommandProvider.ts:51	packages/services/src/git/providers/gitCommandProvider.ts:113	packages/services/src/git/providers/gitEnvironmentProvider.ts:15
+node:child_process	PARTLY	spawnSync	spawnSync	1	2	0	call 2	packages/services/src/process/processTreeSnapshot.ts:76	packages/services/src/process/processTreeSnapshot.ts:105	
+node:crypto	PARTLY	createCipheriv	createCipheriv	1	1	0	call 1	packages/services/src/credential/providers/credentialCipherProvider.ts:65		
+node:crypto	PARTLY	createDecipheriv	createDecipheriv	1	1	0	call 1	packages/services/src/credential/providers/credentialCipherProvider.ts:107		
+node:crypto	PARTLY	createHash	createHash	31	40	1	call 40, type 1	packages/services/src/bots/botsService.ts:1500	packages/services/src/bots/botsService.ts:1907	packages/services/src/bots/botsService.ts:2999
+node:crypto	PARTLY	randomBytes	randomBytes	8	7	3	call 7, ref 3	packages/services/src/bots/botsService.ts:438	packages/services/src/bots/channelRuntime.ts:160	packages/services/src/credential/providers/credentialCipherProvider.ts:64
+node:crypto	PARTLY	randomUUID	randomUUID	28	57	1	call 57, ref 1	packages/services/src/bots/botsService.ts:1181	packages/services/src/bots/botsService.ts:1206	packages/services/src/bots/botsService.ts:1320
+node:crypto	PARTLY	timingSafeEqual	timingSafeEqual	1	1	0	call 1	packages/services/src/orcarouter/connect.ts:39		
+node:fs	PARTLY	BigIntStats	BigIntStats	1	0	2	type 2	packages/services/src/memory/projectMemoryStableRead.ts:63	packages/services/src/memory/projectMemoryStableRead.ts:63	
+node:fs	PARTLY	Dirent	Dirent	2	0	3	type 3	packages/services/src/file/fileService.ts:302	packages/services/src/skills/skillsService.ts:689	packages/services/src/skills/skillsService.ts:702
+node:fs	PARTLY	FSWatcher	FSWatcher	2	0	3	type 3	packages/services/src/fileWatcher/fileWatcherService.ts:14	packages/services/src/fileWatcher/fileWatcherService.ts:61	packages/services/src/gen-ui/adapters/stateStorage.ts:33
+node:fs	PARTLY	Stats	Stats	1	0	4	type 4	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:22	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:23	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:417
+node:fs	PARTLY	accessSync	accessSync	4	7	0	call 7	packages/services/src/runtime-tools/runtimeLoginShellEnvCapture.ts:32	packages/services/src/runtime-tools/runtimeToolResolver.ts:7	packages/services/src/system/integratedTerminalShells.ts:120
+node:fs	PARTLY	chmodSync	chmodSync	2	3	0	call 3	packages/services/src/data-root/initializer.ts:60	packages/services/src/data-root/initializer.ts:97	packages/services/src/terminal/terminalService.ts:136
+node:fs	PARTLY	constants	constants.F_OK	1	0	1	ref 1	packages/services/src/session/claude-native/claudeNativeSessionImportService.ts:25		
+node:fs	PARTLY	constants	constants.O_NOFOLLOW	3	0	4	ref 3, type 1	packages/services/src/feedback/feedbackLogArchive.ts:227	packages/services/src/gen-ui/adapters/files.ts:51	packages/services/src/memory/projectMemoryStableRead.ts:20
+node:fs	PARTLY	constants	constants.O_RDONLY	3	0	3	ref 3	packages/services/src/feedback/feedbackLogArchive.ts:227	packages/services/src/gen-ui/adapters/files.ts:51	packages/services/src/memory/projectMemoryStableRead.ts:23
+node:fs	PARTLY	constants	constants.X_OK	4	0	7	ref 7	packages/services/src/runtime-tools/runtimeLoginShellEnvCapture.ts:32	packages/services/src/runtime-tools/runtimeToolResolver.ts:7	packages/services/src/system/integratedTerminalShells.ts:120
+node:fs	PARTLY	createReadStream	createReadStream	2	2	1	call 2, type 1	packages/services/src/feedback/feedbackHttpClient.ts:966	packages/services/src/feedback/feedbackHttpClient.ts:1026	packages/services/src/session/claude-native/sessionHistoryJsonl.ts:30
+node:fs	PARTLY	createWriteStream	createWriteStream	1	1	0	call 1	packages/services/src/feedback/feedbackLogArchive.ts:288		
+node:fs	PARTLY	existsSync	existsSync	22	51	1	call 51, ref 1	packages/services/src/commands/commandsService.ts:323	packages/services/src/commands/commandsService.ts:343	packages/services/src/data-root/migration.ts:65
+node:fs	PARTLY	lstatSync	lstatSync	1	1	0	call 1	packages/services/src/paths.ts:290		
+node:fs	PARTLY	mkdirSync	mkdirSync	6	7	0	call 7	packages/services/src/data-root/initializer.ts:58	packages/services/src/data-root/initializer.ts:95	packages/services/src/data-root/ownership.ts:69
+node:fs	PARTLY	readFileSync	readFileSync	8	11	0	call 11	packages/services/src/data-root/ownership.ts:47	packages/services/src/data-root/ownership.ts:140	packages/services/src/node.ts:1187
+node:fs	PARTLY	readdirSync	readdirSync	1	1	0	call 1	packages/services/src/data-root/initializer.ts:71		
+node:fs	PARTLY	renameSync	renameSync	2	3	0	call 3	packages/services/src/data-root/migration.ts:327	packages/services/src/data-root/ownership.ts:74	packages/services/src/data-root/ownership.ts:119
+node:fs	PARTLY	rmSync	rmSync	2	2	0	call 2	packages/services/src/data-root/initializer.ts:76	packages/services/src/data-root/ownership.ts:76	
+node:fs	PARTLY	statSync	statSync	2	2	0	call 2	packages/services/src/data-root/initializer.ts:74	packages/services/src/terminal/terminalService.ts:93	
+node:fs	PARTLY	watch	watch	2	2	0	call 2	packages/services/src/fileWatcher/fileWatcherService.ts:64	packages/services/src/gen-ui/adapters/stateStorage.ts:81	
+node:fs	PARTLY	writeFileSync	writeFileSync	4	5	0	call 5	packages/services/src/data-root/ownership.ts:73	packages/services/src/runtime-tools/appCaCert.ts:46	packages/services/src/runtime-tools/appCaCert.ts:47
+node:fs/promises	PARTLY	*	fs.lstat	1	1	0	call 1	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:65		
+node:fs/promises	PARTLY	*	fs.readFile	1	2	0	call 2	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:68	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:68	
+node:fs/promises	PARTLY	*	fs.realpath	1	1	0	call 1	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:66		
+node:fs/promises	PARTLY	*	fs.stat	1	1	0	call 1	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:64		
+node:fs/promises	PARTLY	FileHandle	FileHandle	1	0	1	type 1	packages/services/src/memory/projectMemoryStableRead.ts:73		
+node:fs/promises	PARTLY	access	access	6	8	0	call 8	packages/services/src/commands/commandsService.ts:586	packages/services/src/commands/commandsService.ts:657	packages/services/src/commands/commandsService.ts:964
+node:fs/promises	PARTLY	appendFile	appendFile	1	1	0	call 1	packages/services/src/skills/skillsService.ts:284		
+node:fs/promises	PARTLY	chmod	chmod	2	2	0	call 2	packages/services/src/data-root/migration.ts:185	packages/services/src/plugin-sync/pluginSyncArchive.ts:117	
+node:fs/promises	PARTLY	copyFile	copyFile	4	4	0	call 4	packages/services/src/data-root/migration.ts:166	packages/services/src/git/repo/gitCheckpointRepo.ts:282	packages/services/src/session/claude-native/claudeNativeSessionImportRepo.ts:288
+node:fs/promises	PARTLY	cp	cp	5	8	0	call 8	packages/services/src/paths.ts:276	packages/services/src/plugin-sync/pluginSyncService.ts:387	packages/services/src/plugin-sync/pluginSyncService.ts:490
+node:fs/promises	PARTLY	glob	glob	1	1	0	call 1	packages/services/src/system/sshConfigAlias.ts:209		
+node:fs/promises	PARTLY	link	link	1	1	0	call 1	packages/services/src/settings-sync/settingsSyncService.ts:590		
+node:fs/promises	PARTLY	lstat	lstat	16	33	1	call 33, type 1	packages/services/src/cloud-content/contentBundleCache.ts:190	packages/services/src/cloud-content/contentBundleCache.ts:190	packages/services/src/cloud-content/contentBundleCache.ts:194
+node:fs/promises	PARTLY	mkdir	mkdir	36	72	0	call 72	packages/services/src/bots/botsService.ts:1984	packages/services/src/bots/channelRuntime.ts:164	packages/services/src/bots/channelRuntime.ts:172
+node:fs/promises	PARTLY	mkdtemp	mkdtemp	6	6	0	call 6	packages/services/src/cloud-content/contentBundleCache.ts:271	packages/services/src/feedback/feedbackLogArchive.ts:171	packages/services/src/feedback/feedbackService.ts:222
+node:fs/promises	PARTLY	open	open	8	9	1	call 9, type 1	packages/services/src/device/deviceMid.ts:120	packages/services/src/feedback/feedbackLogArchive.ts:225	packages/services/src/file/fileService.ts:501
+node:fs/promises	PARTLY	opendir	opendir	2	4	0	call 4	packages/services/src/data-root/migration.ts:93	packages/services/src/data-root/migration.ts:137	packages/services/src/data-root/migration.ts:202
+node:fs/promises	PARTLY	readFile	readFile	41	74	1	call 74, ref 1	packages/services/src/bots/botsService.ts:1961	packages/services/src/bots/channelRuntime.ts:114	packages/services/src/bots/repo.ts:24
+node:fs/promises	PARTLY	readdir	readdir	24	40	1	call 40, ref 1	packages/services/src/cloud-content/contentBundleCache.ts:229	packages/services/src/commands/commandsService.ts:262	packages/services/src/commands/commandsService.ts:272
+node:fs/promises	PARTLY	readlink	readlink	1	2	0	call 2	packages/services/src/symlinkPointsToTarget.ts:17	packages/services/src/symlinkPointsToTarget.ts:21	
+node:fs/promises	PARTLY	realpath	realpath	10	21	0	call 21	packages/services/src/feedback/feedbackLogArchive.ts:185	packages/services/src/feedback/feedbackLogArchive.ts:209	packages/services/src/file/fileService.ts:428
+node:fs/promises	PARTLY	rename	rename	11	14	0	call 14	packages/services/src/bots/channelRuntime.ts:176	packages/services/src/cloud-content/contentBundleCache.ts:282	packages/services/src/file/workspaceFileIgnore.ts:277
+node:fs/promises	PARTLY	rm	rm	27	44	0	call 44	packages/services/src/bots/channelRuntime.ts:94	packages/services/src/cloud-content/cloudContentService.ts:146	packages/services/src/cloud-content/contentBundleCache.ts:244
+node:fs/promises	PARTLY	rmdir	rmdir	1	1	0	call 1	packages/services/src/storage/adapters/fsCleaner.ts:72		
+node:fs/promises	PARTLY	stat	stat	21	49	5	call 49, ref 3, type 2	packages/services/src/bots/channelRuntime.ts:133	packages/services/src/bots/channelRuntime.ts:184	packages/services/src/data-root/migration.ts:107
+node:fs/promises	PARTLY	stat	stat.added	1	0	1	ref 1	packages/services/src/git/repo/gitCliRepo.ts:1407		
+node:fs/promises	PARTLY	stat	stat.originalPath	1	0	1	ref 1	packages/services/src/git/repo/gitCliRepo.ts:1405		
+node:fs/promises	PARTLY	stat	stat.removed	1	0	1	ref 1	packages/services/src/git/repo/gitCliRepo.ts:1408		
+node:fs/promises	PARTLY	statfs	statfs	1	1	0	call 1	packages/services/src/storage/adapters/volumeProbe.ts:27		
+node:fs/promises	PARTLY	symlink	symlink	1	2	0	call 2	packages/services/src/settings-sync/settingsSyncService.ts:576	packages/services/src/settings-sync/settingsSyncService.ts:608	
+node:fs/promises	PARTLY	unlink	unlink	1	2	0	call 2	packages/services/src/device/deviceMid.ts:70	packages/services/src/device/deviceMid.ts:134	
+node:fs/promises	PARTLY	utimes	utimes	2	2	0	call 2	packages/services/src/bots/channelRuntime.ts:208	packages/services/src/cloud-content/contentBundleCache.ts:289	
+node:fs/promises	PARTLY	watch	watch	1	1	0	call 1	packages/services/src/subagents/subagentConfigScope.ts:249		
+node:fs/promises	PARTLY	writeFile	writeFile	20	28	0	call 28	packages/services/src/bots/botsService.ts:1985	packages/services/src/bots/channelRuntime.ts:173	packages/services/src/bots/channelRuntime.ts:174
+node:module	NONE FOUND	createRequire	createRequire	3	1	0	call 1, import only 2	packages/services/src/nodeRequire.ts:13	packages/services/src/session/automationRepo.ts:9	packages/services/src/session/offPeakTaskRepo.ts:12
+node:net	PARTLY	Socket	Socket	1	1	0	new 1	packages/services/src/system/systemService.ts:316		
+node:net	PARTLY	createConnection	createConnection	1	1	0	call 1	packages/services/src/node.ts:1820		
+node:os	PARTLY	arch	arch	2	2	0	call 2	packages/services/src/feedback/feedbackLogArchive.ts:300	packages/services/src/feedback/feedbackService.ts:59	
+node:os	PARTLY	default	os.cpus	1	1	0	call 1	packages/services/src/process/processResourceSampler.ts:285		
+node:os	PARTLY	homedir	homedir	26	30	0	call 30	packages/services/src/commands/commandsService.ts:29	packages/services/src/credential/providers/credentialCipherProvider.ts:37	packages/services/src/data-root/migration.ts:49
+node:os	PARTLY	platform	platform	3	3	0	call 3	packages/services/src/credential/providers/credentialCipherProvider.ts:37	packages/services/src/feedback/feedbackLogArchive.ts:300	packages/services/src/feedback/feedbackService.ts:55
+node:os	PARTLY	release	release	3	4	0	call 4	packages/services/src/feedback/feedbackLogArchive.ts:300	packages/services/src/feedback/feedbackService.ts:56	packages/services/src/feedback/feedbackService.ts:58
+node:os	PARTLY	tmpdir	tmpdir	4	5	0	call 5	packages/services/src/data-root/initializer.ts:57	packages/services/src/git/repo/gitCliRepo.ts:1545	packages/services/src/plugin-sync/pluginSyncService.ts:363
+node:os	PARTLY	type	type	1	1	0	call 1	packages/services/src/feedback/feedbackService.ts:54		
+node:os	PARTLY	userInfo	userInfo	1	1	0	call 1	packages/services/src/credential/providers/credentialCipherProvider.ts:32		
+node:os	PARTLY	version	version	1	1	0	call 1	packages/services/src/providers/sourceHeaders.ts:76		
+node:path	PARTLY	basename	basename	16	35	0	call 35	packages/services/src/commands/commandsService.ts:229	packages/services/src/feedback/feedbackService.ts:169	packages/services/src/feedback/feedbackService.ts:176
+node:path	PARTLY	delimiter	delimiter	4	0	9	ref 9	packages/services/src/runtime-tools/runtimeCommandEnv.ts:176	packages/services/src/runtime-tools/runtimeToolResolver.ts:43	packages/services/src/runtime-tools/runtimeToolResolver.ts:76
+node:path	PARTLY	dirname	dirname	36	75	0	call 75	packages/services/src/bots/botsService.ts:1984	packages/services/src/bots/channelRuntime.ts:164	packages/services/src/commands/commandsService.ts:108
+node:path	PARTLY	extname	extname	4	4	0	call 4	packages/services/src/cloud-content/cloudContentService.ts:52	packages/services/src/feedback/feedbackHttpClient.ts:220	packages/services/src/file/fileService.ts:81
+node:path	PARTLY	isAbsolute	isAbsolute	21	41	0	call 41	packages/services/src/commands/commandsService.ts:224	packages/services/src/commands/commandsService.ts:244	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:100
+node:path	PARTLY	join	join	72	361	0	call 361	packages/services/src/bots/botsService.ts:1911	packages/services/src/bots/channelRuntime.ts:108	packages/services/src/bots/channelRuntime.ts:114
+node:path	PARTLY	normalize	normalize	5	8	0	call 8	packages/services/src/gen-ui/adapters/files.ts:25	packages/services/src/project/index.ts:109	packages/services/src/project/index.ts:152
+node:path	PARTLY	posix	posix	2	0	3	ref 3	packages/services/src/project-storage/migrate-projects.ts:16	packages/services/src/project/legacy-single-root.ts:40	packages/services/src/project/legacy-single-root.ts:82
+node:path	PARTLY	posix	posix.isAbsolute	2	2	0	call 2	packages/services/src/plugin-sync/pluginSyncPath.ts:15	packages/services/src/skill-sync/skillSyncPath.ts:15	
+node:path	PARTLY	posix	posix.join	4	5	0	call 5	packages/services/src/feedback/feedbackLogArchive.ts:194	packages/services/src/mcp-sync/mcpSyncService.ts:759	packages/services/src/mcp-sync/mcpSyncService.ts:764
+node:path	PARTLY	relative	relative	15	21	0	call 21	packages/services/src/commands/commandsService.ts:248	packages/services/src/commands/commandsService.ts:480	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:374
+node:path	PARTLY	resolve	resolve	31	107	0	call 107	packages/services/src/commands/commandsService.ts:224	packages/services/src/commands/commandsService.ts:247	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:111
+node:path	PARTLY	sep	sep	14	0	19	ref 19	packages/services/src/commands/commandsService.ts:251	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:378	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:468
+node:path	PARTLY	win32	win32	2	0	3	ref 3	packages/services/src/project-storage/migrate-projects.ts:16	packages/services/src/project/legacy-single-root.ts:40	packages/services/src/project/legacy-single-root.ts:82
+node:path	PARTLY	win32	win32.delimiter	1	0	2	ref 2	packages/services/src/system/integratedTerminalShells.ts:90	packages/services/src/system/integratedTerminalShells.ts:96	
+node:path	PARTLY	win32	win32.dirname	1	1	0	call 1	packages/services/src/system/integratedTerminalShells.ts:71		
+node:path	PARTLY	win32	win32.isAbsolute	1	4	0	call 4	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:101	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:371	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:392
+node:path	PARTLY	win32	win32.join	3	8	0	call 8	packages/services/src/mcp-sync/mcpSyncService.ts:762	packages/services/src/paths.ts:147	packages/services/src/paths.ts:148
+node:path	PARTLY	win32	win32.normalize	3	6	0	call 6	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:111	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:393	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts:475
+node:path	PARTLY	win32	win32.resolve	1	1	0	call 1	packages/services/src/paths.ts:119		
+node:readline	NONE FOUND	createInterface	createInterface	2	2	0	call 2	packages/services/src/session/claude-native/sessionHistoryJsonl.ts:31	packages/services/src/zcode-agent/agentStderrCollector.ts:19	
+node:sqlite	PARTLY	*	(dynamic import, no binding followed)	6	0	6	type 6	packages/services/src/project-storage/startup.ts:6	packages/services/src/session/automationRepo.ts:36	packages/services/src/session/controllerRemoteIdentityMigration.ts:8
+node:sqlite	PARTLY	*	import(node:sqlite).SQLInputValue	1	0	1	ref 1	packages/services/src/session/taskIndexRepo.ts:43		
+node:sqlite	PARTLY	DatabaseSync	DatabaseSync	23	7	53	new 7, ref 1, type 52	packages/services/src/onboarding/localUsageEvidence.ts:128	packages/services/src/project-storage/contract.example.ts:9	packages/services/src/project-storage/contract.ts:20
+node:sqlite	PARTLY	backup	backup	1	1	0	call 1	packages/services/src/session/sourceServerWorkspaceAliasRepo.ts:1202		
+node:stream	NONE FOUND	Readable	Readable	1	0	1	type 1	packages/services/src/zcode-agent/agentStderrCollector.ts:15		
+node:stream	NONE FOUND	Readable	Readable.from	1	1	0	call 1	packages/services/src/skill-sync/skillSyncArchive.ts:41		
+node:stream/promises	NONE FOUND	pipeline	pipeline	1	1	0	call 1	packages/services/src/feedback/feedbackLogArchive.ts:290		
+node:tls	PARTLY	rootCertificates	rootCertificates	1	0	1	ref 1	packages/services/src/providers/api/nodeApiNetwork.ts:24		
+node:util	NONE FOUND	isDeepStrictEqual	isDeepStrictEqual	1	1	0	call 1	packages/services/src/model-provider/accountProviderConnectionResolver.ts:255		
+node:util	NONE FOUND	promisify	promisify	4	5	0	call 5	packages/services/src/node.ts:1910	packages/services/src/plugin-sync/pluginSyncArchive.ts:7	packages/services/src/plugin-sync/pluginSyncArchive.ts:8
+node:zlib	NONE FOUND	createGunzip	createGunzip	1	1	0	call 1	packages/services/src/skill-sync/skillSyncArchive.ts:42		
+node:zlib	NONE FOUND	gunzip	gunzip	1	0	1	ref 1	packages/services/src/plugin-sync/pluginSyncArchive.ts:8		
+node:zlib	NONE FOUND	gzip	gzip	2	0	2	ref 2	packages/services/src/plugin-sync/pluginSyncArchive.ts:7	packages/services/src/skill-sync/skillSyncArchive.ts:9	
+vitest	NONE FOUND	afterEach	afterEach	1	1	0	call 1	packages/services/src/project-storage/test-fixture.ts:10		

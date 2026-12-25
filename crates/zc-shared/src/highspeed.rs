@@ -342,14 +342,25 @@ pub struct HighspeedPrepareTurnParams {
     pub wait_budget_ms: Option<i64>,
 }
 
-/// The dynamic credentials of an accelerated turn.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The dynamic credentials of an accelerated turn. Their debug text says of the API key only that
+/// it is there, and names the values of the headers by their lengths.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HighspeedRequestAuth {
     /// The API key.
     pub api_key: String,
     /// Extra headers.
     pub headers: BTreeMap<String, String>,
+}
+
+impl std::fmt::Debug for HighspeedRequestAuth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let headers = super::model_execution::HeaderLengths(&self.headers);
+        f.debug_struct("HighspeedRequestAuth")
+            .field("api_key", &"present")
+            .field("headers", &headers)
+            .finish()
+    }
 }
 
 /// The execution material of one accelerated turn: which model this turn uses and the dynamic
@@ -454,5 +465,39 @@ mod tests {
             "account:bigmodel-highspeed-card"
         );
         assert_eq!(HIGHSPEED_DRAW_PROVIDER_IDS.zai, "builtin:zai-coding-plan");
+    }
+
+    /// No original has this text: a failure names the case, never the invented secret.
+    #[test]
+    fn the_debug_texts_of_a_highspeed_auth_hold_no_secret() {
+        let execution: HighspeedTurnExecution = serde_json::from_value(json!({
+            "modelSelection": {"providerId": "p", "modelId": "m"},
+            "requestAuth": {
+                "apiKey": "invented-key",
+                "headers": {"x-invented": "invented-header"}
+            },
+            "selectionFallback": {
+                "providerId": "p",
+                "rules": [{"reason": "highspeed_card_expired", "providerErrorCode": "1"}],
+                "target": {"providerId": "p", "modelId": "m"}
+            }
+        }))
+        .expect("an execution");
+        let bare = format!("{:?}", execution.request_auth);
+        let held = format!("{execution:?}");
+        let expected = "HighspeedRequestAuth { api_key: \"present\", \
+                        headers: {\"x-invented\": 15 bytes} }";
+        let cases = [
+            ("the key", !bare.contains("invented-key")),
+            ("a header's value", !bare.contains("invented-header")),
+            ("the key in its holder", !held.contains("invented-key")),
+            (
+                "the header in its holder",
+                !held.contains("invented-header"),
+            ),
+            ("the whole text", bare == expected),
+        ];
+        let failed: Vec<&str> = cases.iter().filter(|c| !c.1).map(|c| c.0).collect();
+        assert!(failed.is_empty(), "failed: {failed:?}");
     }
 }

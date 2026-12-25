@@ -1,0 +1,123 @@
+module	name	verdict	reach_run6	reach_now	queue_files	queue_calls	type_only_files	needs_files	needs_calls	run6_files	run6_calls
+node:path	join	HAS	outside	outside	67	324	0	71	360	71	360
+node:path	resolve	HAS	outside	outside	30	104	0	31	107	31	107
+node:path	dirname	HAS	outside	outside	36	75	0	36	75	36	75
+node:fs/promises	readFile	HAS-STD	std	std	40	73	0	40	73	40	73
+node:fs/promises	mkdir	HAS-STD	std	std	35	71	0	36	72	36	72
+node:crypto	randomUUID	HAS	lib	lib	27	56	0	28	57	28	57
+node:fs	existsSync	HAS-STD	std	std	19	44	0	22	51	22	51
+node:fs/promises	stat	HAS-STD	std	std	20	45	0	21	49	21	49
+node:fs/promises	rm	HAS	outside	outside	26	39	0	27	44	27	44
+node:path	isAbsolute	HAS-STD	std	std	21	41	0	21	41	21	41
+node:fs/promises	readdir	HAS-STD	std	std	24	41	0	24	40	24	40
+node:crypto	createHash	HAS	lib	lib	29	38	0	30	39	30	39
+node:path	basename	HAS	outside	outside	15	34	0	16	35	16	35
+node:fs/promises	lstat	HAS-STD	std	std	16	33	0	16	33	16	33
+node:os	homedir	HAS	lib	lib	23	26	0	25	29	25	29
+node:fs/promises	writeFile	HAS-STD	std	std	20	28	0	20	28	20	28
+node:path	relative	PARTLY	outside	outside	15	21	0	15	21	15	21
+node:fs/promises	realpath	HAS-STD	std	std	10	21	0	10	21	10	21
+node:fs/promises	rename	HAS-STD	std	std	11	14	0	11	14	11	14
+node:fs	readFileSync	HAS-STD	std	std	7	9	0	8	11	8	11
+node:fs/promises	open	HAS-STD	std	std	8	9	0	8	9	8	9
+node:fs/promises	access	PARTLY	std	std	6	8	0	6	8	6	8
+node:fs/promises	cp	PARTLY	private	private	4	7	0	5	8	5	8
+node:path	normalize	HAS	outside	outside	5	8	0	5	8	5	8
+node:path	win32.join	NONE FOUND	-	-	2	4	0	3	8	3	8
+node:sqlite	DatabaseSync	PARTLY	lib	lib	18	2	16	23	7	23	7
+node:fs	mkdirSync	HAS-STD	std	std	4	4	0	6	7	6	7
+node:fs	accessSync	PARTLY	std	std	4	7	0	4	7	4	7
+node:crypto	randomBytes	HAS	lib	lib	7	6	0	7	6	7	6
+node:fs/promises	mkdtemp	HAS	outside	outside	6	6	0	6	6	6	6
+node:child_process	spawn	PARTLY	lib	lib	5	6	0	5	6	5	6
+node:path	win32.normalize	PARTLY	private	private	2	5	0	3	6	3	6
+node:fs	writeFileSync	HAS-STD	std	std	3	4	0	4	5	4	5
+node:os	tmpdir	HAS-STD	std	std	3	4	0	4	5	4	5
+node:path	posix.join	HAS	outside	outside	4	5	0	4	5	4	5
+node:util	promisify	HAS-STD	std	std	3	4	0	4	5	4	5
+node:child_process	execFile	PARTLY	lib	lib	4	4	0	5	4	5	4
+node:fs/promises	copyFile	HAS-STD	std	std	3	3	0	4	4	4	4
+node:path	extname	HAS	outside	outside	4	4	0	4	4	4	4
+node:os	release	HAS	private	private	3	4	0	3	4	3	4
+node:fs/promises	opendir	HAS-STD	std	std	1	1	0	2	4	2	4
+node:path	win32.isAbsolute	NONE FOUND	-	-	1	4	0	1	4	1	4
+node:fs	chmodSync	HAS-STD	std	std	1	1	0	2	3	2	3
+node:fs	renameSync	HAS-STD	std	std	0	0	0	2	3	2	3
+node:buffer	Buffer.from	HAS	lib	lib	1	3	0	1	3	1	3
+node:child_process	execFileSync	PARTLY	lib	lib	2	2	0	2	2	2	2
+node:fs	createReadStream	HAS-STD	std	std	2	2	0	2	2	2	2
+node:fs	rmSync	HAS-STD	std	std	0	0	0	2	2	2	2
+node:fs	statSync	HAS-STD	std	std	1	1	0	2	2	2	2
+node:fs	watch	PARTLY	outside	lib	2	3	0	2	2	2	2
+node:fs/promises	chmod	HAS-STD	std	std	1	1	0	2	2	2	2
+node:fs/promises	utimes	HAS-STD	std	std	2	2	0	2	2	2	2
+node:os	arch	HAS	private	private	2	2	0	2	2	2	2
+node:os	platform	HAS	private	private	2	2	0	2	2	2	2
+node:path	posix.isAbsolute	HAS	outside	outside	2	2	0	2	2	2	2
+node:readline	createInterface	HAS-STD	std	std	2	2	0	2	2	2	2
+node:child_process	spawnSync	PARTLY	lib	lib	1	2	0	1	2	1	2
+node:fs/promises	fs.readFile	HAS-STD	std	std	1	2	0	1	2	1	2
+node:fs/promises	readlink	NOT LOOKED UP	-	-	1	2	0	1	2	1	2
+node:fs/promises	symlink	NOT LOOKED UP	-	-	1	2	0	1	2	1	2
+node:fs/promises	unlink	HAS-STD	std	std	1	2	0	1	2	1	2
+node:module	createRequire	NONE FOUND	-	-	1	1	0	3	1	3	1
+chokidar	watch	NONE FOUND	-	-	1	1	0	1	1	1	1
+node-forge	forge.md.sha256.create	NONE FOUND	-	-	1	1	0	1	1	1	1
+node-forge	forge.pki.certificateToPem	NONE FOUND	-	-	1	1	0	1	1	1	1
+node-forge	forge.pki.createCertificate	NONE FOUND	-	-	1	1	0	1	1	1	1
+node-forge	forge.pki.privateKeyToPem	NONE FOUND	-	-	1	1	0	1	1	1	1
+node-forge	forge.pki.rsa.generateKeyPair	NONE FOUND	-	-	1	1	0	1	1	1	1
+node:child_process	fork	NONE FOUND	-	-	1	1	0	1	1	1	1
+node:crypto	timingSafeEqual	HAS	lib	lib	1	1	0	1	1	1	1
+node:fs	createWriteStream	HAS-STD	std	std	1	1	0	1	1	1	1
+node:fs	lstatSync	HAS-STD	std	std	0	0	0	1	1	1	1
+node:fs	readdirSync	HAS-STD	std	std	0	0	0	1	1	1	1
+node:fs/promises	appendFile	HAS-STD	std	std	1	1	0	1	1	1	1
+node:fs/promises	fs.lstat	HAS-STD	std	std	1	1	0	1	1	1	1
+node:fs/promises	fs.realpath	HAS-STD	std	std	1	1	0	1	1	1	1
+node:fs/promises	fs.stat	HAS-STD	std	std	1	1	0	1	1	1	1
+node:fs/promises	glob	NOT LOOKED UP	-	-	1	1	0	1	1	1	1
+node:fs/promises	link	NOT LOOKED UP	-	-	1	1	0	1	1	1	1
+node:fs/promises	rmdir	NOT LOOKED UP	-	-	1	1	0	1	1	1	1
+node:fs/promises	statfs	NOT LOOKED UP	-	-	1	1	0	1	1	1	1
+node:fs/promises	watch	NOT LOOKED UP	-	-	1	1	0	1	1	1	1
+node:net	Socket	HAS-STD	std	std	1	1	0	1	1	1	1
+node:net	createConnection	NOT LOOKED UP	-	-	0	0	0	1	1	1	1
+node:os	os.cpus	NOT LOOKED UP	-	-	1	1	0	1	1	1	1
+node:os	type	NOT LOOKED UP	-	-	1	1	0	1	1	1	1
+node:os	version	NOT LOOKED UP	-	-	1	1	0	1	1	1	1
+node:path	win32.dirname	NOT LOOKED UP	-	-	1	1	0	1	1	1	1
+node:path	win32.resolve	NOT LOOKED UP	-	-	0	0	0	1	1	1	1
+node:sqlite	backup	NOT LOOKED UP	-	-	0	0	0	1	1	1	1
+node:stream	Readable.from	NOT LOOKED UP	-	-	1	1	0	1	1	1	1
+node:stream/promises	pipeline	NOT LOOKED UP	-	-	1	1	0	1	1	1	1
+node:util	isDeepStrictEqual	NOT LOOKED UP	-	-	1	1	0	1	1	1	1
+node:zlib	createGunzip	NOT LOOKED UP	-	-	1	1	0	1	1	1	1
+vitest	afterEach	NOT LOOKED UP	-	-	1	1	0	1	1	1	1
+node:path	sep	HAS-STD	std	std	14	0	0	14	0	14	0
+node:child_process	ChildProcess	HAS	lib	lib	7	0	7	7	0	7	0
+node:sqlite	(dynamic import, no binding followed)	PARTLY	lib	lib	6	0	0	6	0	6	0
+node:fs	constants.X_OK	PARTLY	std	std	4	0	0	4	0	4	0
+node:path	delimiter	HAS-STD	std	std	4	0	0	4	0	4	0
+node:fs	constants.O_NOFOLLOW	HAS-STD	lib	lib	3	0	0	3	0	3	0
+node:fs	constants.O_RDONLY	HAS-STD	std	std	3	0	0	3	0	3	0
+node:child_process	ChildProcessWithoutNullStreams	HAS	lib	lib	2	0	2	2	0	2	0
+node:fs	Dirent	HAS-STD	std	std	2	0	2	2	0	2	0
+node:fs	FSWatcher	PARTLY	outside	lib	2	0	2	2	0	2	0
+node:path	posix	HAS	outside	outside	2	0	0	2	0	2	0
+node:path	win32	NONE FOUND	-	-	2	0	0	2	0	2	0
+node:zlib	gzip	NONE FOUND	-	-	2	0	0	2	0	2	0
+chokidar	FSWatcher	NOT LOOKED UP	-	-	1	0	1	1	0	1	0
+node:child_process	ForkOptions	NOT LOOKED UP	-	-	1	0	1	1	0	1	0
+node:fs	BigIntStats	NOT LOOKED UP	-	-	1	0	1	1	0	1	0
+node:fs	Stats	HAS-STD	std	std	1	0	1	1	0	1	0
+node:fs	constants.F_OK	NOT LOOKED UP	-	-	1	0	0	1	0	1	0
+node:fs/promises	FileHandle	NOT LOOKED UP	-	-	1	0	1	1	0	1	0
+node:fs/promises	stat.added	NOT LOOKED UP	-	-	0	0	0	1	0	1	0
+node:fs/promises	stat.originalPath	NOT LOOKED UP	-	-	0	0	0	1	0	1	0
+node:fs/promises	stat.removed	NOT LOOKED UP	-	-	0	0	0	1	0	1	0
+node:path	win32.delimiter	NOT LOOKED UP	-	-	1	0	0	1	0	1	0
+node:sqlite	import(node:sqlite).SQLInputValue	NOT LOOKED UP	-	-	1	0	1	1	0	1	0
+node:stream	Readable	NOT LOOKED UP	-	-	1	0	1	1	0	1	0
+node:tls	rootCertificates	NOT LOOKED UP	-	-	1	0	0	1	0	1	0
+node:zlib	gunzip	NOT LOOKED UP	-	-	1	0	0	1	0	1	0

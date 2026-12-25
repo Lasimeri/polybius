@@ -13,6 +13,7 @@ autobenches = false
 [dependencies]
 zc-rt = { path = "../zc-rt" }
 zc-regex = { path = "../zc-regex" }
+zc-json = { path = "../zc-json" }
 miniz_oxide.workspace = true
 image.workspace = true
 libc.workspace = true

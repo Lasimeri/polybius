@@ -31,10 +31,20 @@
 //!   token fires): the caller wait budget `oauthAuthorizationTimeoutMs` is not ported; the
 //!   run-time OAuth recovery of a tool call (`recoverToolCallAuthorization`) is not ported;
 //!   the lease directory beside the credential file is created before phase 2. The SDK's
-//!   undici `fetch failed` is the text of an unreachable server (read, not probed).
+//!   undici `fetch failed` is the text of an unreachable server, asked straight (rows of
+//!   lanes/t23/mcp_fetch_node_probe.out; the SSE transport adds the cause).
 //!   [`UNSUPPORTED_TRANSPORT_TEXT`] is kept as a public item but no longer used.
 //!   Official MCP auth, elicitation, resources and their subscriptions, MCP Apps connections,
 //!   telemetry and logging are not ported.
+//! - `createMcpAdapterConnectionPool` (210 to 223) hands its logger and its telemetry to the pool
+//!   of `pool.rs`, whose clock its caller gives (the original has engine timers). An adapter of
+//!   the port has no place for these options of the original (118 to 147), so a pooled one does
+//!   not get them either: `connectionContext`, `logger`, `telemetry`, `officialMcpAuth`,
+//!   `elicitation`, `notifications`; and `mcpOAuth`, which the port sets on one adapter
+//!   ([`McpAdapter::set_remote_options`]), has no way through the pool. Nothing in the program
+//!   calls the function yet. `network` reaches the stdio servers only: the remote transports and
+//!   the token provider do not take it yet. The debug text of [`CreateMcpAdapterOptions`] names
+//!   the values of the environment by their lengths and says whether there is a policy.
 //! - A connect runs on the caller's thread; a call that finds its server `connecting` waits for
 //!   it within the call's deadline. The reconnect before a call takes the server's own connect
 //!   budget, not the remainder of the call's.
@@ -51,14 +61,32 @@
 //!   can miss (`tools`, each tool's `name`, `description`, `inputSchema` with `type: "object"`);
 //!   the text is the original's `Invalid result for tools/list: <zod issues>`.
 //! - The environment of a server is the SDK defaults (HOME, LOGNAME, PATH, SHELL, TERM, USER of
-//!   the given environment), then the given environment with the ZCode runtime keys removed
-//!   (`sanitizeZCodeRuntimeEnv`), then the declaration's `env`; no runtime directory is put in
-//!   front of PATH (polybius has no bundled Node) and no proxy variables are added.
+//!   the given environment), then `buildMcpStdioEnv` of `network.rs`, then the declaration's
+//!   `env`; no runtime directory is put in front of PATH (polybius has no bundled Node). A
+//!   server gets the program's proxy, no-proxy list and CA file, from
+//!   [`CreateMcpAdapterOptions::network`] or else from the program's own variables, as
+//!   `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` (these also in small letters), `NO_PROXY`,
+//!   `no_proxy`, `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`
+//!   and `GIT_SSL_CAINFO`. The passthrough variable is applied and not handed on (record
+//!   lanes/t23/mcp_network_probe.out, 13 rows). Variables of these names in the given
+//!   environment are taken out, as in the original, and only the program's own settings put them
+//!   back (its row "usual variables, no settings").
+//! - A remote server, its token provider and the interactive authorization are asked through
+//!   `createMcpTransportFetch` of `network.rs`: through the program's own proxy variable or the
+//!   proxy of [`CreateMcpAdapterOptions::network`], past it for the program's own or a configured
+//!   no-proxy list, and straight to the server otherwise; the usual `HTTP_PROXY` is not followed
+//!   (records lanes/t23/mcp_fetch_probe.out, 22 rows, and mcp_fetch_node_probe.out, 44 rows; the
+//!   interactive authorization's own requests, an `https` server that answers and a CA file with
+//!   a certificate in it have no row).
+//! - `officialMcpAuth` (the fetch of the official auth) is an account feature: not read, not
+//!   built.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
+
+use crate::network::proxy_fetch::NetworkFetch;
 
 use serde_json::{Map, Value, json};
 use zc_contracts::interfaces::mcp_port::{
@@ -74,12 +102,15 @@ use zc_regex::JsRegex;
 use zc_rt::{CancelReason, CancelToken, Sender, mailbox};
 use zc_schema::schema::{array, literal, loose_object, record, string, unknown};
 use zc_shared::mcp_apps::contract::build_mcp_apps_client_capabilities;
-use zc_shared::runtime_env::{EnvRecord, sanitize_zcode_runtime_env};
+use zc_shared::runtime_env::EnvRecord;
 use zc_shared::zcode_protocol::index::McpServerFailureKind;
 
 use super::descriptor::normalize_mcp_tool_descriptor;
 use super::http_transport::{
     HttpTransportError, HttpTransportOptions, SseClientTransport, StreamableHttpClientTransport,
+};
+use super::network::{
+    McpNetworkEnvOptions, NetworkEgressEnvPolicy, build_mcp_stdio_env, create_mcp_transport_fetch,
 };
 use super::oauth::{create_credential_key_prefix, credential_store_or_default};
 use super::oauth_credentials::McpOAuthCredentialStore;
@@ -126,7 +157,7 @@ pub const MCP_NOTIFICATION_RESOURCES_LIST_CHANGED: &str = "notifications/resourc
 pub const MCP_NOTIFICATION_MESSAGE: &str = "notifications/message";
 
 /// `CreateMcpAdapterOptions` (the stdio part).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct CreateMcpAdapterOptions {
     /// `clientInfo.name` (`zcode` when empty).
     pub client_name: String,
@@ -134,6 +165,8 @@ pub struct CreateMcpAdapterOptions {
     pub client_version: String,
     /// The application's environment the servers inherit (`process.env` in the original).
     pub env: EnvRecord,
+    /// The configured proxy, no-proxy list and CA file; without them those of `env` hold.
+    pub network: Option<NetworkEgressEnvPolicy>,
     /// The directory a server without `cwd` starts in, and a relative `cwd` is resolved
     /// against.
     pub working_directory: Option<String>,
@@ -150,9 +183,76 @@ pub fn create_mcp_adapter(options: CreateMcpAdapterOptions) -> Arc<McpAdapter> {
     })
 }
 
+/// What [`create_mcp_adapter_connection_pool`] takes: the options of each adapter, and beside
+/// them what the original keeps in the same object for the pool. The clock (of the pool's idle
+/// timers) is the port's own: the original uses the engine's timers.
+pub struct McpAdapterConnectionPoolOptions {
+    pub adapter: CreateMcpAdapterOptions,
+    pub logger: Option<Arc<dyn zc_contracts::logging::logger::Logger>>,
+    pub telemetry: Option<super::telemetry::McpTelemetryTracker>,
+    pub clock: Arc<dyn zc_rt::Clock>,
+}
+
+/// The options of one pooled adapter: the pool's, in the directory of the connection, else in
+/// their own. An empty directory is a directory (`??`).
+fn pooled_adapter_options(
+    options: &CreateMcpAdapterOptions,
+    working_directory: Option<String>,
+) -> CreateMcpAdapterOptions {
+    CreateMcpAdapterOptions {
+        working_directory: working_directory.or_else(|| options.working_directory.clone()),
+        ..options.clone()
+    }
+}
+
+/// `createMcpAdapterConnectionPool`: a pool whose connections are adapters of this file. The
+/// header names what an adapter of the port does not take.
+pub fn create_mcp_adapter_connection_pool(
+    options: McpAdapterConnectionPoolOptions,
+) -> super::pool::McpConnectionPool {
+    let adapter = options.adapter;
+    super::pool::create_mcp_connection_pool(super::pool::McpConnectionPoolOptions {
+        create_adapter: Arc::new(move |input| {
+            create_mcp_adapter(pooled_adapter_options(&adapter, input.working_directory))
+        }),
+        idle_grace_ms: None,
+        logger: options.logger,
+        telemetry: options.telemetry,
+        clock: options.clock,
+    })
+}
+
+/// The environment prints as its names with the length of each value: a variable can hold a key.
+impl std::fmt::Debug for CreateMcpAdapterOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        struct Lengths<'a>(&'a EnvRecord);
+        impl std::fmt::Debug for Lengths<'_> {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                let mut map = f.debug_map();
+                for (name, value) in self.0 {
+                    map.entry(name, &format_args!("{} bytes", value.len()));
+                }
+                map.finish()
+            }
+        }
+        // The policy's proxy can hold a password.
+        let network = match self.network {
+            Some(_) => "present",
+            None => "absent",
+        };
+        f.debug_struct("CreateMcpAdapterOptions")
+            .field("client_name", &self.client_name)
+            .field("client_version", &self.client_version)
+            .field("env", &Lengths(&self.env))
+            .field("network", &network)
+            .field("working_directory", &self.working_directory)
+            .finish()
+    }
+}
+
 /// The options of remote (`http`, `sse`) servers: `mcpOAuth` (`McpOAuthRuntimeOptions`) of the
-/// original's adapter options, and the HTTP client of the transports. Set with
-/// [`McpAdapter::set_remote_options`]; [`CreateMcpAdapterOptions`] keeps its fields.
+/// original's adapter options. Set with [`McpAdapter::set_remote_options`];
+/// [`CreateMcpAdapterOptions`] keeps its fields.
 #[derive(Clone, Default)]
 pub struct McpRemoteOptions {
     /// `credentialStore` (`None`: the shared store of `auth::shared_credentials` under the
@@ -164,8 +264,6 @@ pub struct McpRemoteOptions {
     pub open_authorization_url: Option<McpOAuthAuthorizationCallback>,
     /// `onAuthorizationRequired`.
     pub on_authorization_required: Option<McpOAuthAuthorizationCallback>,
-    /// The HTTP client of the transports (`None`: zc-net's defaults).
-    pub http_client: Option<zc_net::client::Client>,
 }
 
 /// The adapter (`NodeMcpAdapter`).
@@ -473,6 +571,55 @@ impl McpAdapter {
         *relock(&self.remote) = options;
     }
 
+    /// The remote half of `createTransport` with `createOAuthClientProvider`: the address of an
+    /// `http` or `sse` server and the options of its transport, the token provider among them.
+    fn remote_transport_options(
+        &self,
+        name: &str,
+        config: &McpServerConfig,
+        oauth: Option<(
+            &McpAuthorizationCodeOAuthConfig,
+            &Arc<dyn McpOAuthCredentialStore>,
+        )>,
+    ) -> (String, HttpTransportOptions) {
+        let (url, headers) = match config {
+            McpServerConfig::Http(http) => (http.url.clone(), http.headers.as_ref()),
+            McpServerConfig::Sse(sse) => (sse.url.clone(), sse.headers.as_ref()),
+            McpServerConfig::Stdio(_) => unreachable!("stdio servers connect through stdio"),
+        };
+        let fetch = self.transport_fetch();
+        let auth_provider = oauth.map(|(oauth, store)| {
+            create_mcp_oauth_token_provider(CreateMcpOAuthTokenProviderInput {
+                static_client_id: oauth.client_id.clone(),
+                credential_store: store.clone(),
+                fetch_fn: Some(fetch.clone()),
+                key_prefix: create_credential_key_prefix(name, &url, oauth),
+                logger: None,
+                server_name: name.to_string(),
+                server_url: url.clone(),
+            })
+        });
+        let options = HttpTransportOptions {
+            headers: headers
+                .into_iter()
+                .flatten()
+                .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
+                .collect(),
+            auth_provider,
+            fetch: Some(fetch),
+            reconnection: None,
+        };
+        (url, options)
+    }
+
+    /// `createMcpTransportFetch({ env: this.env, network: this.network })`.
+    fn transport_fetch(&self) -> NetworkFetch {
+        create_mcp_transport_fetch(&McpNetworkEnvOptions {
+            env: self.options.env.clone(),
+            network: self.options.network.clone(),
+        })
+    }
+
     /// `openServerConnection` for an `http` or `sse` server: the transport with the OAuth
     /// token provider, the handshake, the tool listing; an authentication failure runs phase 2
     /// (the interactive authorization) once and connects again.
@@ -484,11 +631,6 @@ impl McpAdapter {
         oauth_attempted: bool,
         abort: &CancelToken,
     ) -> McpServerStatus {
-        let (url, headers) = match config {
-            McpServerConfig::Http(http) => (http.url.clone(), http.headers.clone()),
-            McpServerConfig::Sse(sse) => (sse.url.clone(), sse.headers.clone()),
-            McpServerConfig::Stdio(_) => unreachable!("stdio servers connect through stdio"),
-        };
         let timeout_ms = base_of(config).timeout_ms.unwrap_or(DEFAULT_MCP_TIMEOUT_MS);
         let timeout = u64::try_from(timeout_ms).unwrap_or(0);
         let no_stderr = Mutex::new(String::new());
@@ -503,30 +645,8 @@ impl McpAdapter {
         let store = oauth_config
             .as_ref()
             .map(|_| credential_store_or_default(remote.credential_store.clone()));
-        let auth_provider = match (&oauth_config, &store) {
-            (Some(oauth), Some(store)) => Some(create_mcp_oauth_token_provider(
-                CreateMcpOAuthTokenProviderInput {
-                    static_client_id: oauth.client_id.clone(),
-                    credential_store: store.clone(),
-                    fetch_fn: None,
-                    key_prefix: create_credential_key_prefix(name, &url, oauth),
-                    logger: None,
-                    server_name: name.to_string(),
-                    server_url: url.clone(),
-                },
-            )),
-            _ => None,
-        };
-        let options = HttpTransportOptions {
-            headers: headers
-                .iter()
-                .flatten()
-                .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
-                .collect(),
-            auth_provider,
-            client: remote.http_client.clone(),
-            reconnection: None,
-        };
+        let (url, options) =
+            self.remote_transport_options(name, config, oauth_config.as_ref().zip(store.as_ref()));
         let sse = matches!(config, McpServerConfig::Sse(_));
         let connect_message =
             format!("MCP server {name} connection timed out after {timeout_ms}ms");
@@ -749,7 +869,7 @@ impl McpAdapter {
             config: oauth.clone(),
             credential_store: store.clone(),
             create_callback_server: remote.create_callback_server.clone(),
-            fetch_fn: None,
+            fetch_fn: Some(self.transport_fetch()),
             force_reauthorization: trigger.reason
                 == super::oauth_errors::McpOAuthInteractiveRequiredReason::InsufficientScope,
             key_prefix,
@@ -959,7 +1079,11 @@ impl McpAdapter {
                 put(key, value);
             }
         }
-        for (key, value) in sanitize_zcode_runtime_env(&self.options.env) {
+        let inherited = build_mcp_stdio_env(&McpNetworkEnvOptions {
+            env: self.options.env.clone(),
+            network: self.options.network.clone(),
+        });
+        for (key, value) in inherited {
             put(&key, &value);
         }
         for (key, value) in stdio.env.iter().flatten() {
@@ -2124,6 +2248,7 @@ note stdin-end
             client_name: "polybius".to_string(),
             client_version: "9.9.9".to_string(),
             env,
+            network: None,
             working_directory: Some(dir.display().to_string()),
         });
         let missing = dir.join("no-such-program").display().to_string();
@@ -2540,6 +2665,7 @@ note stdin-end
             client_name: "polybius".to_string(),
             client_version: "9.9.9".to_string(),
             env,
+            network: None,
             working_directory: Some(dir.display().to_string()),
         });
         adapter
@@ -2919,5 +3045,654 @@ note stdin-end
             .expect("call");
         assert_eq!(text_of(&result), "echo sse");
         adapter.close().expect("close");
+    }
+
+    /// The rows of createMcpAdapterConnectionPool, recorded with bun (they hold no error text).
+    const POOL_ROWS: &str = include_str!("../../../../lanes/t23/mcp_adapter_pool_probe.out");
+
+    fn pool_row(case: &str) -> Value {
+        POOL_ROWS
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).expect("a row"))
+            .find(|row| row["case"] == case)
+            .expect("the case")
+    }
+
+    type PoolLines = Arc<Mutex<Vec<Value>>>;
+
+    /// Keeps the lines of the pool's log; the length of a time is `N`, as in the rows.
+    struct PoolLog(PoolLines);
+
+    impl PoolLog {
+        fn push(&self, level: &str, message: &str, context: Option<&LogContext>) {
+            let mut context = serde_json::to_value(context).expect("a context");
+            if let Some(duration) = context.get_mut("durationMs") {
+                *duration = json!("N");
+            }
+            relock(&self.0).push(json!([level, message, context]));
+        }
+    }
+
+    use zc_contracts::logging::logger::{LogContext, Logger};
+
+    impl Logger for PoolLog {
+        fn debug(&self, message: &str, context: Option<&LogContext>) {
+            self.push("debug", message, context);
+        }
+        fn info(&self, message: &str, context: Option<&LogContext>) {
+            self.push("info", message, context);
+        }
+        fn warn(&self, message: &str, context: Option<&LogContext>) {
+            self.push("warn", message, context);
+        }
+        fn error(
+            &self,
+            message: &str,
+            _: Option<&(dyn std::error::Error + 'static)>,
+            context: Option<&LogContext>,
+        ) {
+            self.push("error", message, context);
+        }
+        fn child(&self, _: &LogContext) -> Arc<dyn Logger> {
+            Arc::new(PoolLog(self.0.clone()))
+        }
+    }
+
+    fn not_enabled_server() -> McpServerConfig {
+        serde_json::from_value(
+            json!({"type": "stdio", "command": "never-started", "enabled": false}),
+        )
+        .expect("a configuration")
+    }
+
+    #[test]
+    fn pooled_adapters_are_built_as_the_rows_say() {
+        let in_directory = |directory: &str| CreateMcpAdapterOptions {
+            working_directory: Some(directory.to_string()),
+            ..Default::default()
+        };
+        let named = CreateMcpAdapterOptions {
+            client_name: "name".to_string(),
+            client_version: "1.2.3".to_string(),
+            env: EnvRecord::from([("A", "1"), ("B", "2")].map(|(k, v)| (k.into(), v.into()))),
+            network: None,
+            working_directory: None,
+        };
+        let cases = [
+            ("no-options", CreateMcpAdapterOptions::default(), vec![None]),
+            (
+                "lease-directory",
+                in_directory("/options"),
+                vec![Some("/lease")],
+            ),
+            ("options-directory", in_directory("/options"), vec![None]),
+            (
+                "empty-lease-directory",
+                in_directory("/options"),
+                vec![Some("")],
+            ),
+            ("client-and-env", named, vec![Some("/a"), Some("/b")]),
+        ];
+        let mut failed = Vec::new();
+        for (case, options, directories) in cases {
+            let built: Vec<Value> = directories
+                .into_iter()
+                .map(|directory| {
+                    let built = pooled_adapter_options(&options, directory.map(str::to_string));
+                    // An empty name, version or environment is an absent one in this port.
+                    let or = |text: &str, default: &str| {
+                        let text = if text.is_empty() { default } else { text };
+                        text.to_string()
+                    };
+                    json!([
+                        or(&built.client_name, "zcode"),
+                        or(&built.client_version, "0.0.0"),
+                        (!built.env.is_empty()).then_some(built.env),
+                        built.working_directory,
+                    ])
+                })
+                .collect();
+            let row = pool_row(case);
+            let expected: Vec<Value> = row["adapters"]
+                .as_array()
+                .expect("adapters")
+                .iter()
+                .map(|a| {
+                    json!([
+                        a["clientName"],
+                        a["clientVersion"],
+                        a["env"],
+                        a["workingDirectory"]
+                    ])
+                })
+                .collect();
+            if built != expected {
+                failed.push(case);
+            }
+        }
+        assert!(failed.is_empty(), "failed: {failed:?}");
+    }
+
+    /// The pool gets the logger and the telemetry, and its adapters are those of this file: the
+    /// server is not enabled, so no program is started.
+    #[test]
+    fn the_adapter_pool_hands_over_its_logger_and_telemetry() {
+        let lines = PoolLines::default();
+        let clock: Arc<dyn zc_rt::Clock> = Arc::new(zc_rt::SystemClock::new());
+        let telemetry = create_mcp_telemetry_tracker(CreateMcpTelemetryTrackerOptions {
+            arch: None,
+            id_salt: "salt".to_string(),
+            clock: clock.clone(),
+            on_event: Arc::new(|_| {}),
+            platform: None,
+            random_id: None,
+            on_resource_samples: None,
+            process_probe: None,
+            logical_cpu_count: None,
+            total_memory_gb: None,
+            timer: None,
+        });
+        let pool = create_mcp_adapter_connection_pool(McpAdapterConnectionPoolOptions {
+            adapter: CreateMcpAdapterOptions::default(),
+            logger: Some(Arc::new(PoolLog(lines.clone()))),
+            telemetry: Some(telemetry.clone()),
+            clock,
+        });
+        let lease = pool.acquire_lease(Some("L"), Some("s1")).expect("a lease");
+        let status = lease
+            .connect_server(
+                "one",
+                &not_enabled_server(),
+                &McpConnectOptions::default(),
+                &CancelToken::new(),
+            )
+            .expect("a status");
+        let mut status = serde_json::to_value(status).expect("a status");
+        status["updatedAt"] = json!("T");
+        let open = serde_json::to_value(pool.stats()).expect("counts");
+        let id = relock(&lines)
+            .first()
+            .and_then(|line| line[2]["mcpConnectionId"].as_str().map(str::to_string))
+            .unwrap_or_default();
+        let known = telemetry.record_process_started(&id, 7).is_some();
+        // A recorded process would keep the connection known past the close of the pool.
+        telemetry.record_process_closed(&id);
+        pool.close();
+        let closed = serde_json::to_value(pool.stats()).expect("counts");
+        let still_known = telemetry.record_process_started(&id, 7).is_some();
+        let text = Value::Array(relock(&lines).clone()).to_string();
+        let logged: Value = if id.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str(&text.replace(&id, "ID1")).expect("JSON")
+        };
+        let (disabled, told) = (pool_row("not-enabled"), pool_row("logger-and-telemetry"));
+        let cases = [
+            ("the status of the adapter", status == disabled["status"]),
+            ("the open pool", open == disabled["stats"]),
+            ("the closed pool", closed == disabled["closed"]),
+            ("the lines of the log", logged == told["lines"]),
+            ("the telemetry knows the connection", known),
+            ("the telemetry forgets it at the close", !still_known),
+        ];
+        let failed: Vec<&str> = cases.iter().filter(|c| !c.1).map(|c| c.0).collect();
+        assert!(failed.is_empty(), "failed: {failed:?}, logged: {logged}");
+    }
+
+    use crate::mcp::telemetry::{CreateMcpTelemetryTrackerOptions, create_mcp_telemetry_tracker};
+
+    /// The rows of `createTransport` for a stdio server (lanes/t23/mcp_network_probe.ts, bun).
+    const NETWORK_ROWS: &str = include_str!("../../../../lanes/t23/mcp_network_probe.out");
+
+    #[test]
+    fn stdio_environments_are_as_the_rows_say() {
+        let mut failed = Vec::new();
+        for line in NETWORK_ROWS.lines() {
+            let row: Value = serde_json::from_str(line).expect("a row");
+            let case = row["case"].as_str().expect("a case");
+            let record = |value: &Value| -> EnvRecord {
+                serde_json::from_value(value.clone()).expect("an environment")
+            };
+            let env = record(&row["env"]);
+            let setting = |name: &str| row["network"][name].as_str().map(str::to_string);
+            let network = row["network"].is_object().then(|| NetworkEgressEnvPolicy {
+                ca_cert_file: setting("caCertFile"),
+                http_proxy: setting("httpProxy"),
+                no_proxy: setting("noProxy"),
+            });
+            let mut config = json!({"type": "stdio", "command": "never-started"});
+            let mut built = build_mcp_stdio_env(&McpNetworkEnvOptions {
+                env: env.clone(),
+                network: network.clone(),
+            });
+            if row["serverEnv"].is_object() {
+                config["env"] = row["serverEnv"].clone();
+                built.extend(record(&row["serverEnv"]));
+            }
+            let answer = record(&row["answer"]);
+            if built != answer {
+                failed.push(format!("{case}: build_mcp_stdio_env"));
+            }
+            let adapter = create_mcp_adapter(CreateMcpAdapterOptions {
+                env,
+                network,
+                ..Default::default()
+            });
+            let config: McpServerConfig = serde_json::from_value(config).expect("a configuration");
+            let McpServerConfig::Stdio(stdio) = &config else {
+                panic!("{case}: no stdio server");
+            };
+            let given: EnvRecord = adapter
+                .stdio_parameters(stdio, None)
+                .env
+                .into_iter()
+                .collect();
+            if given != answer {
+                let lacks: Vec<&String> = answer
+                    .keys()
+                    .filter(|key| !given.contains_key(*key))
+                    .collect();
+                let more: Vec<&String> = given
+                    .keys()
+                    .filter(|key| !answer.contains_key(*key))
+                    .collect();
+                failed.push(format!("{case}: the adapter lacks {lacks:?}, has {more:?}"));
+            }
+        }
+        assert!(failed.is_empty(), "failed:\n{}", failed.join("\n"));
+    }
+
+    /// The first request of the original's remote transports (lanes/t23/mcp_fetch_probe.ts, bun).
+    const FETCH_ROWS: &str = include_str!("../../../../lanes/t23/mcp_fetch_probe.out");
+
+    /// What stands around those requests: an https server, a proxy that refuses, a redirect, the
+    /// token provider (lanes/t23/mcp_fetch_node_probe.mjs, node; 24.14.0 is not measured).
+    const FETCH_NODE_ROWS: &str = include_str!("../../../../lanes/t23/mcp_fetch_node_probe.out");
+
+    /// Reads one request, answers it as the servers of the probes do and gives what they write
+    /// down; nothing for a stream that is no HTTP request.
+    fn answer_probe_request(
+        stream: &mut std::net::TcpStream,
+        at: &str,
+        mode: &Value,
+        origin: &str,
+    ) -> Option<Value> {
+        use std::io::{Read, Write};
+        stream.set_nonblocking(false).ok()?;
+        let limit = Some(Duration::from_millis(500));
+        stream.set_read_timeout(limit).ok()?;
+        let mut bytes = Vec::new();
+        let mut buffer = [0u8; 4096];
+        let (head, headers) = loop {
+            let length = stream.read(&mut buffer).ok().filter(|length| *length > 0)?;
+            bytes.extend_from_slice(&buffer[..length]);
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                continue;
+            };
+            let headers: HashMap<String, String> = head
+                .lines()
+                .skip(1)
+                .filter_map(|line| line.split_once(':'))
+                .map(|(name, value)| (name.to_ascii_lowercase(), value.trim().to_string()))
+                .collect();
+            let expected = headers
+                .get("content-length")
+                .and_then(|length| length.parse().ok())
+                .unwrap_or(0);
+            if body.len() >= expected {
+                break (head.to_string(), headers);
+            }
+        };
+        let line = head.lines().next().unwrap_or_default();
+        let note = json!({
+            "at": at,
+            "line": line,
+            "proxyAuthorization": headers.contains_key("proxy-authorization"),
+            "bearer": headers.get("authorization"),
+        });
+        let address = line.split(' ').nth(1).unwrap_or_default();
+        let path = address.strip_prefix(origin).unwrap_or(address);
+        let (status, extra, body) = if at == "PROXY" && mode == "close" {
+            return Some(note);
+        } else if at == "PROXY" && mode.is_u64() {
+            let tunnel = line.starts_with("CONNECT ");
+            let body = if tunnel { "" } else { "refused by the proxy" };
+            (mode.to_string(), String::new(), body.to_string())
+        } else if path == "/redirect" {
+            ("307".into(), "Location: /moved\r\n".into(), String::new())
+        } else if path.starts_with("/.well-known/oauth-protected-resource") {
+            let body = json!({
+                "resource": format!("{origin}/mcp"), "authorization_servers": [origin]
+            });
+            ("200".into(), String::new(), body.to_string())
+        } else if path.starts_with("/.well-known/oauth-authorization-server") {
+            let body = json!({
+                "issuer": origin,
+                "authorization_endpoint": format!("{origin}/authorize"),
+                "token_endpoint": format!("{origin}/token"),
+                "response_types_supported": ["code"],
+                "code_challenge_methods_supported": ["S256"],
+                "token_endpoint_auth_methods_supported": ["none"],
+            });
+            ("200".into(), String::new(), body.to_string())
+        } else if path == "/token" {
+            let body = json!({
+                "access_token": "second", "token_type": "Bearer", "refresh_token": "r2",
+                "expires_in": 3600
+            });
+            ("200".into(), String::new(), body.to_string())
+        } else {
+            ("404".into(), String::new(), String::new())
+        };
+        let answer = format!(
+            "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\n{extra}\
+             Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = stream.write_all(answer.as_bytes());
+        Some(note)
+    }
+
+    /// Runs `work` for one row while two listeners on 127.0.0.1 stand for the server and the
+    /// proxy of the probes; `work` gets the row with real ports and the server's origin. Gives
+    /// that row, the requests in their order and what `work` gave.
+    ///
+    /// The server that is gone is a port on which nothing ever listens and which stays taken for
+    /// the whole row: the near end of a connection. A listener that was dropped can live on in a
+    /// child that was forked while it was open, until that child's exec, and accept a dial. That
+    /// this made the test fail now and then is read from the code, not shown; the port here refuses
+    /// a dial whatever the cause was.
+    fn with_probe_servers<T>(
+        line: &str,
+        work: impl FnOnce(&Value, &str) -> T,
+    ) -> (Value, Vec<Value>, T) {
+        use std::net::{TcpListener, TcpStream};
+        let [target, proxy] = ["TARGET", "PROXY"].map(|at| {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("a listener");
+            listener.set_nonblocking(true).expect("nonblocking");
+            let port = listener.local_addr().expect("an address").port();
+            (at, listener, port)
+        });
+        // Both ends live to the end of the row: without its far end the connection would break and
+        // give the port back.
+        let far = TcpListener::bind("127.0.0.1:0").expect("a listener");
+        let near = TcpStream::connect(far.local_addr().expect("an address")).expect("a stream");
+        let gone = near.local_addr().expect("an address").port();
+        let mut line = line.to_string();
+        for (at, port) in [("TARGET", target.2), ("PROXY", proxy.2), ("GONE", gone)] {
+            line = line.replace(&format!("127.0.0.1:{at}"), &format!("127.0.0.1:{port}"));
+        }
+        let row: Value = serde_json::from_str(&line).expect("a row");
+        let origin = format!("http://127.0.0.1:{}", target.2);
+        let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let done = Arc::new(AtomicBool::new(false));
+        let server = {
+            let (seen, done) = (seen.clone(), done.clone());
+            let (mode, origin) = (row["mode"].clone(), origin.clone());
+            zc_rt::registry::spawn("mcp-fetch-rows", move || {
+                let limit = Instant::now() + Duration::from_secs(10);
+                while !done.load(Ordering::SeqCst) && Instant::now() < limit {
+                    for (at, listener, _) in [&target, &proxy] {
+                        if let Ok((mut stream, _)) = listener.accept()
+                            && let Some(note) =
+                                answer_probe_request(&mut stream, at, &mode, &origin)
+                        {
+                            relock(&seen).push(note);
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            })
+        };
+        let given = work(&row, &origin);
+        done.store(true, Ordering::SeqCst);
+        server.join().expect("the listeners end");
+        let requests = relock(&seen).clone();
+        (row, requests, given)
+    }
+
+    /// The adapter of a row: its environment and its network settings.
+    fn adapter_of_row(row: &Value) -> Arc<McpAdapter> {
+        let setting = |name: &str| row["network"][name].as_str().map(str::to_string);
+        create_mcp_adapter(CreateMcpAdapterOptions {
+            env: serde_json::from_value(row["env"].clone()).expect("an environment"),
+            network: row["network"].is_object().then(|| NetworkEgressEnvPolicy {
+                ca_cert_file: setting("caCertFile"),
+                http_proxy: setting("httpProxy"),
+                no_proxy: setting("noProxy"),
+            }),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn the_first_request_of_a_remote_server_goes_where_the_originals_goes() {
+        let mut differing = Vec::new();
+        for line in FETCH_ROWS.lines() {
+            let (row, requests, ()) = with_probe_servers(line, |row, origin| {
+                let config: McpServerConfig = serde_json::from_value(json!({
+                    "type": row["type"], "url": format!("{origin}/mcp"),
+                    "headers": {"Authorization": "Bearer fixture"}, "timeoutMs": 5000
+                }))
+                .expect("a configuration");
+                let options = McpConnectOptions::default();
+                let cancel = CancelToken::new();
+                let _ = adapter_of_row(row).connect_server("one", &config, &options, &cancel);
+            });
+            let first = requests.first().cloned().unwrap_or(Value::Null);
+            if (&first["at"], &first["line"]) != (&row["first"]["at"], &row["first"]["line"]) {
+                differing.push(format!("{} {}: {first}", row["case"], row["type"]));
+            }
+        }
+        assert!(differing.is_empty(), "differing:\n{}", differing.join("\n"));
+    }
+
+    /// Every request with its bearer token and the text of the failure, over the options that
+    /// the adapter gives its own transports.
+    #[test]
+    fn a_remote_transport_behind_a_proxy_asks_and_fails_as_the_originals() {
+        let mut differing = Vec::new();
+        let store = scratch_store("fetch-rows");
+        for line in FETCH_NODE_ROWS.lines() {
+            let (row, requests, message) = with_probe_servers(line, |row, _| {
+                let url = row["url"].as_str().expect("an address");
+                let mut config = json!({"type": row["type"], "url": url});
+                if row["refresh"] == true {
+                    config["oauth"] = json!({"type": "authorization_code", "clientId": "fixture"});
+                } else {
+                    config["headers"] = json!({"Authorization": "Bearer fixture"});
+                }
+                let config: McpServerConfig =
+                    serde_json::from_value(config).expect("a configuration");
+                let oauth = resolve_authorization_code_oauth_config(&config);
+                if let Some(oauth) = &oauth {
+                    let prefix = create_credential_key_prefix("one", url, oauth);
+                    let client = json!({"client_id": "fixture"});
+                    let tokens = json!({
+                        "access_token": "first", "token_type": "Bearer", "refresh_token": "r1",
+                        "expires_in": 1
+                    });
+                    let record = json!({
+                        "client_information": client, "expires_at": 1, "generation": "first",
+                        "obtained_at": 0, "published_by": "fixture", "tokens": tokens, "version": 2
+                    });
+                    let entries = [
+                        ("authorization_credentials", record),
+                        ("client_information", client),
+                        ("tokens", tokens),
+                    ]
+                    .map(|(key, value)| (format!("{prefix}:{key}"), value.to_string()));
+                    store.save_many(&entries).expect("a stored credential");
+                }
+                let (url, options) = adapter_of_row(row).remote_transport_options(
+                    "one",
+                    &config,
+                    oauth.as_ref().map(|oauth| (oauth, &store)),
+                );
+                let listener: TransportListener = Arc::new(|_| {});
+                let end = if row["type"] == "sse" {
+                    let limit = Duration::from_secs(5);
+                    SseClientTransport::start(&url, options, listener, limit).map(|it| it.close())
+                } else {
+                    let transport = StreamableHttpClientTransport::start(&url, options, listener)
+                        .expect("a transport");
+                    let ping = json!({"jsonrpc": "2.0", "id": 1, "method": "ping"});
+                    let end = transport.send(&ping);
+                    transport.close();
+                    end
+                };
+                end.err().map(|error| error.message())
+            });
+            let case = format!("{} {}", row["case"], row["type"]);
+            if Value::from(requests.clone()) != row["requests"] {
+                let lines: Vec<&Value> = requests.iter().map(|it| &it["line"]).collect();
+                differing.push(format!("{case}: the requests {lines:?}"));
+            }
+            if message.as_deref() != row["end"]["message"].as_str() {
+                differing.push(format!("{case}: the text {message:?}"));
+            }
+        }
+        let directory = std::env::current_exe()
+            .expect("exe")
+            .with_file_name(format!("mcp-remote-fetch-rows-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(directory);
+        assert!(differing.is_empty(), "differing:\n{}", differing.join("\n"));
+    }
+
+    /// A connection that is accepted and then ends (lanes/t23/mcp_reset_node_probe.out, recorded
+    /// under node; node 24.14.0 is not measured). A listener without `unsafe` resets only a socket
+    /// that holds unread bytes, so the 8 rows of "reset at once" are counted and not played: no
+    /// run of the port against such a reset stands. The port can hear one at its read and not at
+    /// its write, by timing. Their texts are tested by hand beside the functions that make them.
+    #[test]
+    fn a_connection_that_ends_is_told_as_the_original_tells_it() {
+        use std::io::Read;
+        use std::net::{Shutdown, TcpListener};
+        let rows = include_str!("../../../../lanes/t23/mcp_reset_node_probe.out");
+        let mut differing = Vec::new();
+        let (mut played, mut not_played) = (0, 0);
+        for line in rows.lines() {
+            let listeners = [(); 2].map(|()| TcpListener::bind("127.0.0.1:0").expect("a listener"));
+            let mut line = line.to_string();
+            for (at, listener) in ["TARGET", "PROXY"].into_iter().zip(&listeners) {
+                listener.set_nonblocking(true).expect("nonblocking");
+                let port = listener.local_addr().expect("an address").port();
+                line = line.replace(&format!("127.0.0.1:{at}"), &format!("127.0.0.1:{port}"));
+            }
+            let row: Value = serde_json::from_str(&line).expect("a row");
+            let mode = row["mode"].as_str().expect("a mode").to_string();
+            if mode == "reset at once" {
+                not_played += 1;
+                continue;
+            }
+            played += 1;
+            let done = Arc::new(AtomicBool::new(false));
+            let server = {
+                let done = done.clone();
+                zc_rt::registry::spawn("mcp-reset-rows", move || {
+                    let limit = Instant::now() + Duration::from_secs(10);
+                    while !done.load(Ordering::SeqCst) && Instant::now() < limit {
+                        for listener in &listeners {
+                            let Ok((mut stream, _)) = listener.accept() else {
+                                continue;
+                            };
+                            let _ = stream.set_nonblocking(false);
+                            let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+                            let mut buffer = [0u8; 65536];
+                            if mode.starts_with("reset") {
+                                // Dropped with unread bytes: a reset.
+                                let _ = stream.peek(&mut buffer);
+                                continue;
+                            }
+                            if mode == "close after the request" {
+                                let _ = stream.read(&mut buffer);
+                            }
+                            // A true end: what the client still sends is read before the drop.
+                            let _ = stream.shutdown(Shutdown::Write);
+                            while matches!(stream.read(&mut buffer), Ok(count) if count > 0) {}
+                        }
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                })
+            };
+            let url = row["url"].as_str().expect("an address");
+            let config: McpServerConfig = serde_json::from_value(json!({
+                "type": row["type"], "url": url, "headers": {"Authorization": "Bearer fixture"}
+            }))
+            .expect("a configuration");
+            let (url, options) =
+                adapter_of_row(&row).remote_transport_options("one", &config, None);
+            let listener: TransportListener = Arc::new(|_| {});
+            let end = if row["type"] == "sse" {
+                let limit = Duration::from_secs(5);
+                SseClientTransport::start(&url, options, listener, limit).map(|it| it.close())
+            } else {
+                let transport = StreamableHttpClientTransport::start(&url, options, listener)
+                    .expect("a transport");
+                let end = transport.send(&json!({"jsonrpc": "2.0", "id": 1, "method": "ping"}));
+                transport.close();
+                end
+            };
+            done.store(true, Ordering::SeqCst);
+            server.join().expect("the listeners end");
+            let ours = end.err().map(|error| error.message());
+            let theirs = row["ends"][0]["message"].as_str();
+            if ours.as_deref() != theirs {
+                differing.push(format!(
+                    "{} | {} | {} | ours {ours:?} | theirs {theirs:?}",
+                    row["type"], row["case"], row["mode"]
+                ));
+            }
+        }
+        let count = differing.len();
+        assert!(differing.is_empty(), "{count}:\n{}", differing.join("\n"));
+        assert_eq!((played, not_played), (24, 8));
+    }
+
+    /// No original has these texts: a failure names the case, never the invented secret.
+    #[test]
+    fn the_debug_texts_of_adapter_options_hold_no_secret() {
+        let options = CreateMcpAdapterOptions {
+            client_name: "name".to_string(),
+            client_version: "1".to_string(),
+            env: EnvRecord::from([("TOKEN".to_string(), "invented-env".to_string())]),
+            network: Some(crate::mcp::network::NetworkEgressEnvPolicy {
+                http_proxy: Some("http://user:invented-password@127.0.0.1:1".to_string()),
+                ..Default::default()
+            }),
+            working_directory: Some("/w".to_string()),
+        };
+        let without = format!("{:?}", CreateMcpAdapterOptions::default());
+        let options = format!("{options:?}");
+        let input = crate::mcp::pool::CreateMcpAdapterForPoolInput {
+            connection_context: crate::mcp::pool::McpConnectionContext {
+                mcp_connection_id: "id".to_string(),
+                mcp_isolation: zc_contracts::interfaces::mcp_port::McpServerIsolation::Session,
+                session_id: None,
+                workspace_key: None,
+            },
+            config: serde_json::from_value(json!({
+                "type": "stdio", "command": "run", "args": ["--key=invented-argument"],
+                "env": {"TOKEN": "invented-value"}
+            }))
+            .expect("a configuration"),
+            server_name: "one".to_string(),
+            working_directory: None,
+        };
+        let input = format!("{input:?}");
+        let expected = "CreateMcpAdapterOptions { client_name: \"name\", client_version: \"1\", \
+                        env: {\"TOKEN\": 12 bytes}, network: \"present\", \
+                        working_directory: Some(\"/w\") }";
+        let cases = [
+            ("the environment", !options.contains("invented-env")),
+            ("the proxy", !options.contains("invented-password")),
+            ("no settings", without.contains("network: \"absent\"")),
+            ("the whole text", options == expected),
+            ("a pooled argument", !input.contains("invented-argument")),
+            ("a pooled variable", !input.contains("invented-value")),
+        ];
+        let failed: Vec<&str> = cases.iter().filter(|c| !c.1).map(|c| c.0).collect();
+        assert!(failed.is_empty(), "failed: {failed:?}");
     }
 }

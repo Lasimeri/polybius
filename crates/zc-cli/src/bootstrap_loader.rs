@@ -16,8 +16,7 @@
 //! (`runtime`, `sessionId`, `traceId`, `submitPrompt`, `close`). Not assembled, each the
 //! runtime's default as on the chat screen's runtime path: plugins and plugin hooks, MCP
 //! servers, bundled skills, workspace hook trust admission, subagent profiles, the workflow
-//! bridges, image and PDF ports, the session mailbox, logging to
-//! file.
+//! bridges, the session mailbox, logging to file.
 
 use std::sync::Arc;
 
@@ -31,6 +30,10 @@ use zc_adapters::exec::node_execution_adapter::create_node_execution_adapter;
 use zc_adapters::fs::index::{NodeFileSystemAdapter, NodeFileSystemAdapterOptions};
 use zc_adapters::http::index::{
     NodeHttpClientAdapterOptions, create_node_web_fetch_http_client_adapter,
+};
+use zc_adapters::image::index::create_jimp_image_processor_adapter;
+use zc_adapters::pdf::index::{
+    PopplerPdfDocumentAdapterOptions, create_poppler_pdf_document_adapter,
 };
 use zc_adapters::storage::index::{NodeToolArtifactStoreOptions, create_node_tool_artifact_store};
 use zc_bootstrap::app::create_app::{CreateAgentRuntimeInput, assemble_agent_runtime_deps};
@@ -309,7 +312,7 @@ pub fn create_zcode_app(input: CreateZCodeAppInput<'_>) -> Result<ZCodeApp, Stri
         session_store: Some(store_port),
         session_mailbox_port: None,
         logger: None,
-        execution_port: Some(execution_port),
+        execution_port: Some(execution_port.clone()),
         workspace_hook_admission: None,
         workspace_hook_snapshot: None,
         file_system_port: Some(Arc::new(NodeFileSystemAdapter::new(
@@ -321,8 +324,13 @@ pub fn create_zcode_app(input: CreateZCodeAppInput<'_>) -> Result<ZCodeApp, Stri
                 ..NodeHttpClientAdapterOptions::default()
             },
         )),
-        image_processor_port: None,
-        pdf_document_port: None,
+        image_processor_port: Some(Arc::new(create_jimp_image_processor_adapter())),
+        pdf_document_port: Some(Arc::new(create_poppler_pdf_document_adapter(
+            PopplerPdfDocumentAdapterOptions {
+                execution_port,
+                temp_root: None,
+            },
+        ))),
         artifact_store: Some(artifact_store.clone()),
         mcp_port: None,
         model_factory: model_runtime.model_factory(),

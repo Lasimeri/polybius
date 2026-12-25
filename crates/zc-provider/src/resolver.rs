@@ -29,8 +29,9 @@ use crate::config::schema_validation::ProviderConfigError;
 use crate::config_overlay::{ConfigOverlay, ConfigValidationIssue, ConfigValidationIssueCode};
 use crate::owned_order::resolve_owned_order;
 
-/// The complete API key access of a registry provider.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The complete API key access of a registry provider. Its debug text says only that the key is
+/// there, and cuts the address.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RegistryApiKeyAccessObject {
     /// The access type.
@@ -41,6 +42,17 @@ pub struct RegistryApiKeyAccessObject {
     /// Where the user manages the key.
     #[serde(default, skip_serializing_if = "Maybe::is_absent")]
     pub api_key_management_url: Maybe<String>,
+}
+
+impl std::fmt::Debug for RegistryApiKeyAccessObject {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let url = crate::config::provider_config::cut_address(&self.api_key_management_url);
+        f.debug_struct("RegistryApiKeyAccessObject")
+            .field("type_", &self.type_)
+            .field("api_key", &"present")
+            .field("api_key_management_url", &url)
+            .finish()
+    }
 }
 
 /// The complete account access of a registry provider.
@@ -78,8 +90,9 @@ impl RegistryProviderAccessObject {
     }
 }
 
-/// The complete API of a registry provider.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// The complete API of a registry provider. Its debug text cuts the address and names the values
+/// of the headers by their lengths.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RegistryProviderApiObject {
     /// The wire protocol.
@@ -90,6 +103,23 @@ pub struct RegistryProviderApiObject {
     /// Extra request headers.
     #[serde(default, skip_serializing_if = "Maybe::is_absent")]
     pub headers: Maybe<Map<String, Value>>,
+}
+
+impl std::fmt::Debug for RegistryProviderApiObject {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let headers = self.headers.as_ref();
+        f.debug_struct("RegistryProviderApiObject")
+            .field("type_", &self.type_)
+            .field(
+                "base_url",
+                &zc_net::url::address_for_message(&self.base_url),
+            )
+            .field(
+                "headers",
+                &headers.map(crate::config::provider_config::HeaderLengths),
+            )
+            .finish()
+    }
 }
 
 /// The type inferred from `completeProviderConfigDataSchema`.
@@ -677,6 +707,63 @@ mod tests {
         parse_personal_provider_config_map, parse_zcode_builtin_model_config_rules,
     };
     use serde_json::json;
+
+    #[test]
+    fn the_debug_texts_of_registry_providers_hold_no_secret() {
+        let secret = "invented-secret-0123";
+        let address = format!("https://u:{secret}@example.com/v1?key={secret}");
+        let cut = "\"https://example.com/v1?...\"";
+        let access = || RegistryApiKeyAccessObject {
+            type_: ApiKeyAccessType::ApiKey,
+            api_key: secret.to_string(),
+            api_key_management_url: Maybe::Value(address.clone()),
+        };
+        let access_part = format!("api_key: \"present\", api_key_management_url: Value({cut})");
+        let api = |base_url: &str, headers: Maybe<Map<String, Value>>| {
+            format!(
+                "{:?}",
+                RegistryProviderApiObject {
+                    type_: ProviderApiType::OpenaiChatCompletions,
+                    base_url: base_url.to_string(),
+                    headers,
+                }
+            )
+        };
+        let headers = Map::from_iter([("KEY".to_string(), json!(secret))]);
+        let cases = [
+            (
+                "RegistryApiKeyAccessObject",
+                format!("{:?}", access()),
+                access_part.clone(),
+            ),
+            (
+                "RegistryProviderAccessObject, the holder",
+                format!("{:?}", RegistryProviderAccessObject::ApiKey(access())),
+                access_part,
+            ),
+            (
+                "RegistryProviderApiObject.base_url",
+                api(&address, Maybe::Absent),
+                format!("base_url: {cut}, headers: Absent"),
+            ),
+            (
+                "RegistryProviderApiObject.headers",
+                api("u", Maybe::Value(headers)),
+                "base_url: \"u\", headers: Value({\"KEY\": 20 bytes})".to_string(),
+            ),
+        ];
+        let failed: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, part)| text.contains(secret) || !text.contains(part.as_str()))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(
+            failed.is_empty(),
+            "{} of {} cases failed: {failed:#?}",
+            failed.len(),
+            cases.len()
+        );
+    }
 
     fn complete_model_rules() -> ModelConfigRules {
         parse_zcode_builtin_model_config_rules(&json!({

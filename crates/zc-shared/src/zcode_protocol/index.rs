@@ -28,6 +28,7 @@
 //! - `Object.freeze`d method tables are `pub const` string constants grouped in structs of
 //!   `&'static str` fields with the TypeScript key names in snake case.
 
+use std::fmt;
 use std::marker::PhantomData;
 use std::sync::OnceLock;
 
@@ -74,6 +75,7 @@ use crate::model_selection::{ModelSelection, model_selection_schema};
 use crate::official_mcp_auth::{
     OFFICIAL_MCP_AUTH_PORT_FAILURE_REASONS, OfficialMcpAuthPortFailureReason,
 };
+use crate::remote_target::presence;
 use crate::request_security_edition::verification_policy::{
     REQUEST_VERIFICATION_REASONS, RequestVerificationReason,
 };
@@ -2028,7 +2030,8 @@ fn zcode_protocol_mcp_entry_schema() -> Schema {
 }
 
 /// A name and value pair of an MCP server configuration (an environment variable or a header).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Its debug text names the value by its length.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ZCodeProtocolMcpEntry {
     /// The name.
     pub name: String,
@@ -2058,8 +2061,27 @@ fn zcode_protocol_mcp_oauth_schema() -> Schema {
     ]))
 }
 
-/// The OAuth configuration of a remote MCP server.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The length of a text that can hold a secret, for a debug text.
+struct Length(usize);
+
+impl fmt::Debug for Length {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} bytes", self.0)
+    }
+}
+
+impl fmt::Debug for ZCodeProtocolMcpEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ZCodeProtocolMcpEntry")
+            .field("name", &self.name)
+            .field("value", &Length(self.value.len()))
+            .finish()
+    }
+}
+
+/// The OAuth configuration of a remote MCP server. Its debug text says of the client secret only
+/// whether it is there, and names the redirect path by its length.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all_fields = "camelCase")]
 pub enum ZCodeProtocolMcpOAuth {
     /// The client credentials grant.
@@ -2095,6 +2117,42 @@ pub enum ZCodeProtocolMcpOAuth {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         scope: Option<String>,
     },
+}
+
+impl fmt::Debug for ZCodeProtocolMcpOAuth {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ZCodeProtocolMcpOAuth::ClientCredentials {
+                client_id,
+                client_secret: _,
+                client_name,
+                scope,
+            } => f
+                .debug_struct("ClientCredentials")
+                .field("client_id", client_id)
+                .field("client_secret", &"present")
+                .field("client_name", client_name)
+                .field("scope", scope)
+                .finish(),
+            ZCodeProtocolMcpOAuth::AuthorizationCode {
+                client_id,
+                client_secret,
+                client_name,
+                redirect_path,
+                scope,
+            } => f
+                .debug_struct("AuthorizationCode")
+                .field("client_id", client_id)
+                .field("client_secret", &presence(client_secret))
+                .field("client_name", client_name)
+                .field(
+                    "redirect_path",
+                    &redirect_path.as_ref().map(|path| Length(path.len())),
+                )
+                .field("scope", scope)
+                .finish(),
+        }
+    }
 }
 
 /// The schema of an MCP server configuration.
@@ -2150,8 +2208,39 @@ crate::wire_string_enum! {
     }
 }
 
-/// A local (stdio) MCP server configuration.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The names of an environment or of headers with the length of each value, for a debug text.
+struct NamedLengths<'a>(Vec<(&'a str, Length)>);
+
+impl fmt::Debug for NamedLengths<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let entries = self.0.iter().map(|(name, length)| (name, length));
+        f.debug_map().entries(entries).finish()
+    }
+}
+
+fn entry_lengths(entries: &[ZCodeProtocolMcpEntry]) -> NamedLengths<'_> {
+    let entries = entries.iter();
+    NamedLengths(
+        entries
+            .map(|entry| (entry.name.as_str(), Length(entry.value.len())))
+            .collect(),
+    )
+}
+
+/// The count of arguments with the length of each, for a debug text.
+struct ArgumentLengths<'a>(&'a [String]);
+
+impl fmt::Debug for ArgumentLengths<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} ", self.0.len())?;
+        let lengths = self.0.iter().map(|argument| Length(argument.len()));
+        f.debug_list().entries(lengths).finish()
+    }
+}
+
+/// A local (stdio) MCP server configuration. Its debug text names the command, the arguments and
+/// the values of the environment by their lengths.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ZCodeProtocolMcpStdioServer {
     /// The server name.
@@ -2176,8 +2265,24 @@ pub struct ZCodeProtocolMcpStdioServer {
     pub timeout_ms: Option<u64>,
 }
 
-/// A remote (HTTP or SSE) MCP server configuration.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+impl fmt::Debug for ZCodeProtocolMcpStdioServer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ZCodeProtocolMcpStdioServer")
+            .field("name", &self.name)
+            .field("command", &Length(self.command.len()))
+            .field("args", &ArgumentLengths(&self.args))
+            .field("env", &entry_lengths(&self.env))
+            .field("isolation", &self.isolation)
+            .field("protocol_version", &self.protocol_version)
+            .field("always_load", &self.always_load)
+            .field("timeout_ms", &self.timeout_ms)
+            .finish()
+    }
+}
+
+/// A remote (HTTP or SSE) MCP server configuration. Its debug text names the address (its path
+/// can hold a key) and the values of the headers by their lengths.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ZCodeProtocolMcpRemoteServer {
     /// The server name.
@@ -2204,6 +2309,22 @@ pub struct ZCodeProtocolMcpRemoteServer {
     /// The request timeout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_ms: Option<u64>,
+}
+
+impl fmt::Debug for ZCodeProtocolMcpRemoteServer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ZCodeProtocolMcpRemoteServer")
+            .field("name", &self.name)
+            .field("type_", &self.type_)
+            .field("url", &Length(self.url.len()))
+            .field("headers", &entry_lengths(&self.headers))
+            .field("oauth", &self.oauth)
+            .field("isolation", &self.isolation)
+            .field("protocol_version", &self.protocol_version)
+            .field("always_load", &self.always_load)
+            .field("timeout_ms", &self.timeout_ms)
+            .finish()
+    }
 }
 
 /// The type inferred from [`zcode_protocol_mcp_server_schema`].
@@ -7856,8 +7977,18 @@ pub fn zcode_provider_runtime_headers_response_schema() -> Schema {
     ))
 }
 
-/// The authentication material of the current request.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+fn record_lengths(record: &WireRecord<String>) -> NamedLengths<'_> {
+    let entries = record.0.iter();
+    NamedLengths(
+        entries
+            .map(|(name, value)| (name.as_str(), Length(value.len())))
+            .collect(),
+    )
+}
+
+/// The authentication material of the current request. Its debug text says of the API key only
+/// whether it is there, and names the values of the headers by their lengths.
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ZCodeProviderRequestAuth {
     /// The API key.
@@ -7872,6 +8003,17 @@ pub struct ZCodeProviderRequestAuth {
     /// Extra headers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headers: Option<WireRecord<String>>,
+}
+
+impl fmt::Debug for ZCodeProviderRequestAuth {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ZCodeProviderRequestAuth")
+            .field("api_key", &presence(&self.api_key))
+            .field("api_key_id", &self.api_key_id)
+            .field("account_scope", &self.account_scope)
+            .field("headers", &self.headers.as_ref().map(record_lengths))
+            .finish()
+    }
 }
 
 /// The applied branch of a provider runtime headers response.
@@ -7976,13 +8118,23 @@ pub fn zcode_official_mcp_auth_headers_response_schema() -> Schema {
     ))
 }
 
-/// The success branch of an official MCP authentication headers response.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The success branch of an official MCP authentication headers response. Its debug text names the
+/// values of the headers by their lengths.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ZCodeOfficialMcpAuthHeadersGranted {
     /// Always true.
     pub ok: True,
     /// The identity headers.
     pub headers: WireRecord<String>,
+}
+
+impl fmt::Debug for ZCodeOfficialMcpAuthHeadersGranted {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ZCodeOfficialMcpAuthHeadersGranted")
+            .field("ok", &self.ok)
+            .field("headers", &record_lengths(&self.headers))
+            .finish()
+    }
 }
 
 /// The failure branch of an official MCP authentication headers response.
@@ -8079,8 +8231,28 @@ pub enum ZCodePluginHookShell {
     Named(String),
 }
 
-/// The detail of a plugin hook.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+impl fmt::Debug for ZCodePluginHookDetail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ZCodePluginHookDetail")
+            .field("event", &self.event)
+            .field("matcher", &self.matcher)
+            .field("type_", &self.type_)
+            .field("command", &Length(self.command.len()))
+            .field("args", &self.args.as_deref().map(ArgumentLengths))
+            .field("async_", &self.async_)
+            .field("shell", &self.shell)
+            .field("timeout", &self.timeout)
+            .field("timeout_ms", &self.timeout_ms)
+            .field("status_message", &self.status_message)
+            .field("source_path", &self.source_path)
+            .field("runnable", &self.runnable)
+            .finish()
+    }
+}
+
+/// The detail of a plugin hook. Its debug text names the command and the arguments by their
+/// lengths.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ZCodePluginHookDetail {
     /// The hook event.
@@ -12376,5 +12548,149 @@ mod tests {
         assert!(serde_json::from_value::<True>(json!(false)).is_err());
         assert!(serde_json::from_value::<False>(json!(false)).is_ok());
         assert!(serde_json::from_value::<One>(json!(2)).is_err());
+    }
+
+    fn debug_of<T: fmt::Debug + for<'de> Deserialize<'de>>(value: Value) -> String {
+        format!("{:?}", serde_json::from_value::<T>(value).expect("a value"))
+    }
+
+    #[test]
+    fn the_debug_texts_of_wire_types_hold_no_secret() {
+        let secret = "invented-secret-0123";
+        let entries = json!([{ "name": "KEY", "value": secret }]);
+        let named = "{\"KEY\": 20 bytes}";
+        let stdio = |command: &str, args: Value, env: Value| json!({ "name": "s", "command": command, "args": args, "env": env });
+        let remote = |url: &str, headers: Value, oauth: Value| {
+            json!({
+                "name": "r", "type": "http", "url": url, "headers": headers, "oauth": oauth,
+            })
+        };
+        let hook = |command: &str, args: Value| {
+            json!({
+                "event": "Stop", "type": "command", "command": command, "args": args,
+                "sourcePath": "hooks.json", "runnable": true,
+            })
+        };
+        let client = json!({
+            "type": "client_credentials", "clientId": "id", "clientSecret": secret,
+        });
+        let address = format!("https://example.com/{secret}/mcp");
+        let cases = [
+            (
+                "ZCodeProtocolMcpEntry.value",
+                debug_of::<ZCodeProtocolMcpEntry>(entries[0].clone()),
+                "name: \"KEY\", value: 20 bytes".to_string(),
+            ),
+            (
+                "ZCodeProtocolMcpOAuth::ClientCredentials.client_secret",
+                debug_of::<ZCodeProtocolMcpOAuth>(client.clone()),
+                "client_id: \"id\", client_secret: \"present\"".to_string(),
+            ),
+            (
+                "ZCodeProtocolMcpOAuth::AuthorizationCode.client_secret",
+                debug_of::<ZCodeProtocolMcpOAuth>(json!({
+                    "type": "authorization_code", "clientSecret": secret,
+                })),
+                "client_id: None, client_secret: \"present\"".to_string(),
+            ),
+            (
+                "ZCodeProtocolMcpOAuth::AuthorizationCode.redirect_path",
+                debug_of::<ZCodeProtocolMcpOAuth>(json!({
+                    "type": "authorization_code", "redirectPath": secret,
+                })),
+                "client_secret: \"absent\", client_name: None, redirect_path: Some(20 bytes)"
+                    .to_string(),
+            ),
+            (
+                "ZCodeProtocolMcpStdioServer.command",
+                debug_of::<ZCodeProtocolMcpStdioServer>(stdio(secret, json!([]), json!([]))),
+                "command: 20 bytes, args: 0 []".to_string(),
+            ),
+            (
+                "ZCodeProtocolMcpStdioServer.args",
+                debug_of::<ZCodeProtocolMcpStdioServer>(stdio(
+                    "c",
+                    json!(["-k", secret]),
+                    json!([]),
+                )),
+                "args: 2 [2 bytes, 20 bytes]".to_string(),
+            ),
+            (
+                "ZCodeProtocolMcpStdioServer.env",
+                debug_of::<ZCodeProtocolMcpStdioServer>(stdio("c", json!([]), entries.clone())),
+                format!("env: {named}"),
+            ),
+            (
+                "ZCodeProtocolMcpRemoteServer.url",
+                debug_of::<ZCodeProtocolMcpRemoteServer>(remote(&address, json!([]), Value::Null)),
+                "url: 44 bytes, headers: {}, oauth: None".to_string(),
+            ),
+            (
+                "ZCodeProtocolMcpRemoteServer.headers",
+                debug_of::<ZCodeProtocolMcpRemoteServer>(remote("u", entries.clone(), Value::Null)),
+                format!("url: 1 bytes, headers: {named}"),
+            ),
+            (
+                "ZCodeProtocolMcpRemoteServer.oauth",
+                debug_of::<ZCodeProtocolMcpRemoteServer>(remote("u", json!([]), client)),
+                "client_secret: \"present\"".to_string(),
+            ),
+            (
+                "ZCodeProtocolMcpServer, a local server",
+                debug_of::<ZCodeProtocolMcpServer>(stdio(secret, json!([secret]), entries.clone())),
+                format!("command: 20 bytes, args: 1 [20 bytes], env: {named}"),
+            ),
+            (
+                "ZCodeProtocolMcpServer, a remote server",
+                debug_of::<ZCodeProtocolMcpServer>(remote(&address, entries, Value::Null)),
+                format!("url: 44 bytes, headers: {named}"),
+            ),
+            (
+                "ZCodeProviderRequestAuth.api_key",
+                debug_of::<ZCodeProviderRequestAuth>(json!({ "apiKey": secret, "apiKeyId": "i" })),
+                "api_key: \"present\", api_key_id: Some(\"i\")".to_string(),
+            ),
+            (
+                "ZCodeProviderRequestAuth.headers",
+                debug_of::<ZCodeProviderRequestAuth>(json!({ "headers": { "KEY": secret } })),
+                format!("headers: Some({named})"),
+            ),
+            (
+                "ZCodeProviderRuntimeHeadersApplied, the holder",
+                debug_of::<ZCodeProviderRuntimeHeadersApplied>(json!({
+                    "headersApplied": true,
+                    "requestAuth": { "apiKey": secret, "headers": { "KEY": secret } },
+                })),
+                "api_key: \"present\"".to_string(),
+            ),
+            (
+                "ZCodeOfficialMcpAuthHeadersGranted.headers",
+                debug_of::<ZCodeOfficialMcpAuthHeadersGranted>(json!({
+                    "ok": true, "headers": { "KEY": secret },
+                })),
+                format!("headers: {named}"),
+            ),
+            (
+                "ZCodePluginHookDetail.command",
+                debug_of::<ZCodePluginHookDetail>(hook(secret, Value::Null)),
+                "command: 20 bytes, args: None".to_string(),
+            ),
+            (
+                "ZCodePluginHookDetail.args",
+                debug_of::<ZCodePluginHookDetail>(hook("c", json!([secret]))),
+                "command: 1 bytes, args: Some(1 [20 bytes])".to_string(),
+            ),
+        ];
+        let failed: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, part)| text.contains(secret) || !text.contains(part.as_str()))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(
+            failed.is_empty(),
+            "{} of {} cases failed: {failed:#?}",
+            failed.len(),
+            cases.len()
+        );
     }
 }

@@ -1,0 +1,583 @@
+# Port sheet: (root)/node.ts (file layer 8)
+
+Written by lanes/t24/tools/sheets.c; paths of the original are relative to its root.
+
+- Files in the ledger: 1, lines: 3261 (service-order.tsv gives the node 3261 lines); files of the node in no ledger row: 0.
+- MISSING TODAY: 183 skeleton files (crates/zc-services/src/bot_project_runtime/contract.rs, crates/zc-services/src/bot_project_runtime/index.rs, crates/zc-services/src/bots/astrbot_bridge_port.rs, crates/zc-services/src/bots/bots.rs, crates/zc-services/src/bots/bots_delivery_log.rs, crates/zc-services/src/bots/bots_service.rs, crates/zc-services/src/bots/providers/astrbot_provider.rs, crates/zc-services/src/bots/repo.rs, crates/zc-services/src/broadcast/broadcast.rs, crates/zc-services/src/broadcast/broadcast_service.rs, crates/zc-services/src/client_config/client_config.rs, crates/zc-services/src/client_config/client_config_service.rs, crates/zc-services/src/client_scenes/client_scenes.rs, crates/zc-services/src/client_scenes/client_scenes_service.rs, crates/zc-services/src/cloud_content/cloud_content.rs, crates/zc-services/src/cloud_content/cloud_content_service.rs, crates/zc-services/src/cloud_content/content_bundle_cache.rs, crates/zc-services/src/collection.rs, crates/zc-services/src/commands/commands.rs, crates/zc-services/src/commands/commands_service.rs, crates/zc-services/src/cua_permission_broker/cua_helper_installer.rs, crates/zc-services/src/cua_permission_broker/cua_permission_service.rs, crates/zc-services/src/cua_permission_broker/cua_pip_session.rs, crates/zc-services/src/cua_permission_broker/cua_pip_session_service.rs, crates/zc-services/src/cua_permission_broker/cua_standalone_status_launch.rs, crates/zc-services/src/cua_permission_broker/index.rs, crates/zc-services/src/cua_permission_broker/stable_cua_transport.rs, crates/zc-services/src/cua_permission_broker/windows_cua_dev_helper_host.rs, crates/zc-services/src/cua_permission_broker/windows_cua_dev_runtime.rs, crates/zc-services/src/device/device_mid.rs, crates/zc-services/src/feedback/feedback.rs, crates/zc-services/src/feedback/feedback_log_archive.rs, crates/zc-services/src/feedback/feedback_service.rs, crates/zc-services/src/file/file.rs, crates/zc-services/src/file/file_service.rs, crates/zc-services/src/file/workspace_file_mention_filter.rs, crates/zc-services/src/file_watcher/file_watcher.rs, crates/zc-services/src/file_watcher/file_watcher_service.rs, crates/zc-services/src/fs/fs_fault_injection.rs, crates/zc-services/src/gen_ui/adapters/service.rs, and 143 more); 1 outside modules with no replacement (node:util).
+- Lines of files that wait on neither (through this directory's own files too): 0.
+
+## Port order (by FILE layer, then by importers in the package, lanes/t25)
+
+1. packages/services/src/node.ts (file layer 8)
+
+## packages/services/src/node.ts
+
+(a) 3261 lines; ledger id 2226; Rust file crates/zc-services/src/node.rs (skeleton); FLAG zai?
+
+(b) exports (kind name line):
+- type OffPeakRequestAuthBuilder 761
+- function getAccountRequestAuthService 767
+- function getProviderProvisioningSource 774
+- function getOffPeakRequestAuthBuilder 781
+- function registerManagedCuaHelperHostForDispose 788
+- function registerHostApiNetworkTransportForDispose 795
+- function shouldEnableDefaultCuaProductHelper 802
+- function shouldCreateDefaultCuaProductHelper 823
+- function shouldUseCuaPermissionService 837
+- function shouldRetainDefaultCuaProductHelper 845
+- function shouldEnableCuaOperationStateReporter 850
+- function runCuaScreenCaptureReadinessProbe 858
+- function resolveCuaScreenRecordingState 885
+- function createDynamicCuaProductMcpServerResolver 899
+- function createWindowsCuaHelperHost 966
+- function createDefaultCuaProductHelper 1086
+- constant ZCODE_CUA_BUNDLED_HELPER_APP_PATH_ENV 1165
+- function resolveBundledCuaHelperAppPath 1167
+- function hasGlobalCliZCodeCuaServer 1182
+- function createLocalServices 1226
+- function createTelemetryUserIdLoader 3048
+- function createTelemetryMarketingParamsLoader 3074
+- function disposeServiceResources 3100
+- function disposeServiceResourcesAndWait 3143
+- function migrateApplicationStorage 3191
+- function createServerHostServices 3220
+- function createRemoteProjectConnectionAdmission 7; passed on from packages/services/src/remote-projects/connection-membership.ts
+- function remoteProjectHostIdForProfile 7; passed on from packages/services/src/remote-projects/connection-membership.ts
+- function remoteProjectHostIdForTarget 7; passed on from packages/services/src/remote-projects/connection-membership.ts
+- function prepareRemoteServerConnection 7; passed on from packages/services/src/remote-projects/connection-membership.ts
+- function createLegacySingleRootProjectService 19; passed on from packages/services/src/project/legacy-single-root.ts
+- function createRemoteProjectService 20; passed on from packages/services/src/remote-projects/index.ts
+- function materializeZCodeBuiltinProviderConfig 49; passed on from packages/provider-node/src/zcode-builtin-provider-config-materializer.ts
+- constant ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV 49; passed on from packages/provider-node/src/runtime-paths.ts
+- function createTopicResourcePeers 65; passed on from packages/services/src/zcode-agent/topicResourcePeers.ts
+- type TopicResourcePeers 65; passed on from packages/services/src/zcode-agent/topicResourcePeers.ts
+- function createTopicResourceRelayChannel 69; passed on from packages/services/src/zcode-agent/topicResourceRelayChannel.ts
+- function createFileService 71; passed on from packages/services/src/file/fileService.ts
+- function attributeHostProcessTree 72; passed on from packages/services/src/process/processResourceSampler.ts
+- function createProcessResourceSampler 72; passed on from packages/services/src/process/processResourceSampler.ts
+- function createProcessResourceTableReader 72; passed on from packages/services/src/process/processResourceSampler.ts
+- interface HostResourceUsageAgent 72; passed on from packages/services/src/process/processResourceSampler.ts
+- interface ProcessResourceSample 72; passed on from packages/services/src/process/processResourceSampler.ts
+- interface ProcessResourceSampler 72; passed on from packages/services/src/process/processResourceSampler.ts
+- function createMediaPreviewService 80; passed on from packages/services/src/media-preview/mediaPreview.ts
+- function createContentBundleCache 81; passed on from packages/services/src/cloud-content/contentBundleCache.ts
+- interface ContentBundle 82; passed on from packages/services/src/cloud-content/contentBundleCache.ts
+- interface CreateFileServiceOptions 83; passed on from packages/services/src/file/fileService.ts
+- constant defaultWorkspaceFileSearchFilter 84; passed on from packages/services/src/file/workspaceFileMentionFilter.ts
+- interface WorkspaceFileSearchDecision 84; passed on from packages/services/src/file/workspaceFileMentionFilter.ts
+- interface WorkspaceFileSearchEntry 84; passed on from packages/services/src/file/workspaceFileMentionFilter.ts
+- interface WorkspaceFileSearchFilter 84; passed on from packages/services/src/file/workspaceFileMentionFilter.ts
+- function createFsFaultInjector 90; passed on from packages/services/src/fs/fsFaultInjection.ts
+- function getProcessFsFaultInjector 90; passed on from packages/services/src/fs/fsFaultInjection.ts
+- function maybeThrowInjectedFsFault 90; passed on from packages/services/src/fs/fsFaultInjection.ts
+- function parseFsFaultRulesFromEnvValue 90; passed on from packages/services/src/fs/fsFaultInjection.ts
+- function resetProcessFsFaultInjectorForTests 90; passed on from packages/services/src/fs/fsFaultInjection.ts
+- function setFsFaultInjectorForTests 90; passed on from packages/services/src/fs/fsFaultInjection.ts
+- constant ZCODE_E2E_FS_FAULTS_ALLOW_ENV 90; passed on from packages/services/src/fs/fsFaultInjection.ts
+- constant ZCODE_E2E_FS_FAULTS_ENV 90; passed on from packages/services/src/fs/fsFaultInjection.ts
+- interface FsFaultCheckInput 100; passed on from packages/services/src/fs/fsFaultInjection.ts
+- interface FsFaultHit 100; passed on from packages/services/src/fs/fsFaultInjection.ts
+- interface FsFaultInjector 100; passed on from packages/services/src/fs/fsFaultInjection.ts
+- type FsFaultOperation 100; passed on from packages/services/src/fs/fsFaultInjection.ts
+- interface FsFaultRuleConfig 100; passed on from packages/services/src/fs/fsFaultInjection.ts
+- interface InjectedFsFaultError 100; passed on from packages/services/src/fs/fsFaultInjection.ts
+- function setDataBaseDir 108; passed on from packages/services/src/paths.ts
+- function getDataBaseDir 108; passed on from packages/services/src/paths.ts
+- function isDataBaseDirEnvOverrideActive 108; passed on from packages/services/src/paths.ts
+- function setDataRootPathOverride 108; passed on from packages/services/src/paths.ts
+- function getZCodeDataRootDir 108; passed on from packages/services/src/paths.ts
+- function getConversationWorkspaceDir 108; passed on from packages/services/src/paths.ts
+- function getAppConfigDir 108; passed on from packages/services/src/paths.ts
+- function getExportLogStageDir 108; passed on from packages/services/src/paths.ts
+- function getExportLogDir 108; passed on from packages/services/src/paths.ts
+- function getFeedbackRootDir 108; passed on from packages/services/src/paths.ts
+- function getFeedbackAttachmentDir 108; passed on from packages/services/src/paths.ts
+- function getFeedbackLogArchiveDir 108; passed on from packages/services/src/paths.ts
+- function getGitCheckpointIndexRootDir 108; passed on from packages/services/src/paths.ts
+- function copyDataDirectory 108; passed on from packages/services/src/paths.ts
+- function validateDataBaseDirTarget 108; passed on from packages/services/src/paths.ts
+- constant ZCODE_WINDOWS_APP_INSTALL_DIR_ENV 108; passed on from packages/services/src/paths.ts
+- function createGitService 126; passed on from packages/services/src/git/gitService.ts
+- class GitCommitMessageGenerator 127; passed on from packages/services/src/git/gitCommitMessageGenerator.ts
+- function createGitCheckpointService 128; passed on from packages/services/src/git/gitCheckpointService.ts
+- function createSystemService 129; passed on from packages/services/src/system/systemService.ts
+- function listSSHConfigAliasesFromLocalConfig 130; passed on from packages/services/src/system/sshConfigAlias.ts
+- function createTerminalService 131; passed on from packages/services/src/terminal/terminalService.ts
+- function createSettingService 132; passed on from packages/services/src/setting/settingService.ts
+- function createSettingServiceWithMigrations 132; passed on from packages/services/src/setting/settingService.ts
+- function createCredentialService 136; passed on from packages/services/src/credential/credentialService.ts
+- function createBroadcastService 137; passed on from packages/services/src/broadcast/broadcastService.ts
+- function createZCodeAgentService 138; passed on from packages/services/src/zcode-agent/zcodeAgentService.ts
+- function createZCodeTaskServiceAdapter 139; passed on from packages/services/src/zcode-agent/zcodeTaskServiceAdapter.ts
+- function createZCodeSessionService 140; passed on from packages/services/src/zcode-session/zcodeSessionService.ts
+- function resolveDefaultZCodeAgentCommand 141; passed on from packages/services/src/zcode-agent/zcodeAgentProcessManager.ts
+- class ZCodeAgentProcessManager 141; passed on from packages/services/src/zcode-agent/zcodeAgentProcessManager.ts
+- interface ZCodeAgentCommand 145; passed on from packages/services/src/zcode-agent/zcodeAgentProcessManager.ts
+- type ZCodeAgentCommandResolver 145; passed on from packages/services/src/zcode-agent/zcodeAgentProcessManager.ts
+- interface ZCodeAgentCommandResolverContext 145; passed on from packages/services/src/zcode-agent/zcodeAgentProcessManager.ts
+- interface ZCodeAgentProcessManagerOptions 145; passed on from packages/services/src/zcode-agent/zcodeAgentProcessManager.ts
+- class ZCodeProtocolClient 151; passed on from packages/services/src/zcode-agent/zcodeProtocolClient.ts
+- interface ZCodeProtocolTransport 152; passed on from packages/services/src/zcode-agent/zcodeProtocolTransport.ts
+- class ZCodeStdioTransport 153; passed on from packages/services/src/zcode-agent/zcodeStdioTransport.ts
+- function getZCodeStdioTapDevLogDir 154; passed on from packages/services/src/zcode-agent/zcodeStdioTapDevConfig.ts
+- function readZCodeStdioTapDevState 154; passed on from packages/services/src/zcode-agent/zcodeStdioTapDevConfig.ts
+- function setZCodeStdioTapDevEnabled 154; passed on from packages/services/src/zcode-agent/zcodeStdioTapDevConfig.ts
+- interface ZCodeStdioTapDevState 159; passed on from packages/shared/src/platform.ts
+- function createCuaHelperInstaller 160; passed on from packages/zcode-cua/broker-server.js
+- function requestHelperAccessibilityPermissionViaLaunchServices 160; passed on from packages/zcode-cua/broker-server.js
+- function requestHelperScreenRecordingPermissionViaLaunchServices 160; passed on from packages/zcode-cua/broker-server.js
+- function canonicalizeCuaHelperInstallerOptions 165; passed on from packages/services/src/cua-permission-broker/cuaHelperInstaller.ts
+- function createCanonicalCuaHelperInstaller 165; passed on from packages/services/src/cua-permission-broker/cuaHelperInstaller.ts
+- function normalizeCuaHelperArch 165; passed on from packages/services/src/cua-permission-broker/cuaHelperInstaller.ts
+- function normalizeCuaHelperArchs 165; passed on from packages/services/src/cua-permission-broker/cuaHelperInstaller.ts
+- type CuaHelperInstaller 171; passed on from packages/services/src/cua-permission-broker/index.ts
+- type CuaHelperInstallerOptions 171; passed on from packages/services/src/cua-permission-broker/index.ts
+- function createProjectWorkspaceNavigation 175; passed on from packages/services/src/project-workspace-navigation/index.ts
+- function createBotsService 176; passed on from packages/services/src/bots/botsService.ts
+- function createFileWatcherService 177; passed on from packages/services/src/fileWatcher/fileWatcherService.ts
+- function createOAuthService 178; passed on from packages/services/src/oauth/oauthService.ts
+- function createOAuthProviderLogoutHandler 179; passed on from packages/services/src/oauth/oauthProviderLogout.ts
+- class OAuthCredentialRepo 180; passed on from packages/services/src/oauth/repo/oauthCredentialRepo.ts
+- function ensureDeviceMid 183; passed on from packages/services/src/device/deviceMid.ts
+- function ensureTelemetryDeviceMid 183; passed on from packages/services/src/device/deviceMid.ts; declared as ensureDeviceMid
+- interface EnsureDeviceMidOptions 187; passed on from packages/services/src/device/deviceMid.ts
+- interface EnsureTelemetryDeviceMidOptions 187; passed on from packages/services/src/device/deviceMid.ts; declared as EnsureDeviceMidOptions
+- function createAstrBotBotProvider 191; passed on from packages/services/src/bots/providers/astrbotProvider.ts
+- interface AstrBotProvider 192; passed on from packages/services/src/bots/providers/astrbotProvider.ts
+- interface AstrBotProviderOptions 192; passed on from packages/services/src/bots/providers/astrbotProvider.ts
+- interface AstrBotBridgeTransport 193; passed on from packages/services/src/bots/astrbotBridgePort.ts
+- interface BotsDeliveryReplay 194; passed on from packages/services/src/bots/botsDeliveryLog.ts
+- function readDataRootStatus 195; passed on from packages/services/src/data-root/ownership.ts
+- function resolveDataRootDir 195; passed on from packages/services/src/data-root/ownership.ts
+- function writeDataRootManifest 195; passed on from packages/services/src/data-root/ownership.ts
+- function writeDataRootManifestIntoRoot 195; passed on from packages/services/src/data-root/ownership.ts
+- function readLegacyDataBaseDirFromSettings 195; passed on from packages/services/src/data-root/ownership.ts
+- function forfeitConflictingDataRoot 195; passed on from packages/services/src/data-root/ownership.ts
+- function forfeitDataRootByLabel 195; passed on from packages/services/src/data-root/ownership.ts
+- function discoverLegacyDataRootCandidates 204; passed on from packages/services/src/data-root/migration.ts
+- function collectLegacyCandidateStats 204; passed on from packages/services/src/data-root/migration.ts
+- function executeDataRootCopyMigration 204; passed on from packages/services/src/data-root/migration.ts
+- function cleanupStaleMigrationStaging 204; passed on from packages/services/src/data-root/migration.ts
+- function initializeDataRootInteractive 210; passed on from packages/services/src/data-root/initializer.ts
+- function initializeDataRootNonInteractive 210; passed on from packages/services/src/data-root/initializer.ts
+- function initializeFreshDataRoot 210; passed on from packages/services/src/data-root/initializer.ts
+- function resolveDataRootActionFromEnv 210; passed on from packages/services/src/data-root/initializer.ts
+- function executeDesktopDataRootMigration 210; passed on from packages/services/src/data-root/initializer.ts
+- function executeDesktopFreshStart 210; passed on from packages/services/src/data-root/initializer.ts
+- function executeDataRootImport 210; passed on from packages/services/src/data-root/initializer.ts
+- function getActiveDiagnosticRoot 210; passed on from packages/services/src/data-root/initializer.ts
+- function releasePendingDiagnosticMode 210; passed on from packages/services/src/data-root/initializer.ts
+- type DataRootStatus 221; passed on from packages/services/src/data-root/types.ts
+- type DataRootInitResult 221; passed on from packages/services/src/data-root/types.ts
+- type DataRootNonInteractiveAction 221; passed on from packages/services/src/data-root/types.ts
+- interface LegacyDataRootCandidate 221; passed on from packages/services/src/data-root/types.ts
+- interface LegacyDataRootCandidateStats 221; passed on from packages/services/src/data-root/types.ts
+- interface DataRootMigrationProgress 221; passed on from packages/services/src/data-root/types.ts
+- type DataRootMigrationResult 221; passed on from packages/services/src/data-root/types.ts
+- function createProviderBalanceTargetResolver 230; passed on from packages/services/src/usage-stats/providers/providerBalanceTargetResolver.ts
+- interface AccountRequestAuthResolver 231; passed on from packages/services/src/model-provider/accountProviderRequestAuthService.ts
+- function createAccountProviderCredentialStore 232; passed on from packages/services/src/model-provider/accountProviderCredentialStore.ts
+- interface AccountProviderCredentialStore 233; passed on from packages/services/src/model-provider/accountProviderCredentialStore.ts
+- interface AccountProviderCredentialStoreOptions 233; passed on from packages/services/src/model-provider/accountProviderCredentialStore.ts
+- function importLegacyPersonalProviderConfig 237; passed on from packages/services/src/model-provider/legacyPersonalProviderConfigImporter.ts
+- function createAccountProviderConfigSource 238; passed on from packages/services/src/model-provider/accountProviderConnectionResolver.ts
+- function createAccountProviderConnectionResolver 238; passed on from packages/services/src/model-provider/accountProviderConnectionResolver.ts
+- function createCodingPlanFamilyAvailabilityResolver 238; passed on from packages/services/src/model-provider/accountProviderConnectionResolver.ts
+- function resolveCurrentAccountAccess 238; passed on from packages/services/src/model-provider/accountProviderConnectionResolver.ts
+- function bindAccountProviderInvalidation 244; passed on from packages/services/src/model-provider/accountProviderInvalidation.ts
+- interface AccountProviderConfigSourceOptions 245; passed on from packages/services/src/model-provider/accountProviderConnectionResolver.ts
+- interface AccountProviderConnectionResolverOptions 245; passed on from packages/services/src/model-provider/accountProviderConnectionResolver.ts
+- interface AccountProviderConnectionSettings 245; passed on from packages/services/src/model-provider/accountProviderConnectionResolver.ts
+- interface AccountProviderFamilyAvailabilityInput 245; passed on from packages/services/src/model-provider/accountProviderConnectionResolver.ts
+- type AccountProviderFamilyAvailabilityResolver 245; passed on from packages/services/src/model-provider/accountProviderConnectionResolver.ts
+- interface CodingPlanFamilyAvailabilityResolverOptions 245; passed on from packages/services/src/model-provider/accountProviderConnectionResolver.ts
+- function createProviderConfigRuntime 253; passed on from packages/services/src/model-provider/providerConfigRuntime.ts
+- class ProviderConfigRuntime 253; passed on from packages/services/src/model-provider/providerConfigRuntime.ts
+- interface ProviderConfigRuntimeOptions 257; passed on from packages/services/src/model-provider/providerConfigRuntime.ts
+- function createProviderRuntime 258; passed on from packages/services/src/model-provider/providerRuntime.ts
+- function createProviderRuntimeFromConfigRuntime 258; passed on from packages/services/src/model-provider/providerRuntime.ts
+- class EmptyAccountProviderConfigSource 258; passed on from packages/services/src/model-provider/providerRuntime.ts
+- class ProviderRuntime 258; passed on from packages/services/src/model-provider/providerRuntime.ts
+- interface ProviderRuntimeDependencies 264; passed on from packages/services/src/model-provider/providerRuntime.ts
+- interface ProviderRuntimeOptions 264; passed on from packages/services/src/model-provider/providerRuntime.ts
+- function createProviderProvisioningSource 268; passed on from packages/services/src/model-provider/providerProvisioningSource.ts
+- function listProviderProvisioningCredentialKeys 268; passed on from packages/services/src/model-provider/providerProvisioningSource.ts
+- function resolveCredentialFilePath 268; passed on from packages/services/src/model-provider/providerProvisioningSource.ts
+- interface ProviderProvisioningSource 268; passed on from packages/services/src/model-provider/providerProvisioningSource.ts
+- interface ProviderProvisioningSourceOptions 268; passed on from packages/services/src/model-provider/providerProvisioningSource.ts
+- function createProviderProvisioningTarget 275; passed on from packages/services/src/model-provider/providerProvisioningTarget.ts
+- interface ProviderProvisioningTargetOptions 275; passed on from packages/services/src/model-provider/providerProvisioningTarget.ts
+- function createModelSelectionService 279; passed on from packages/services/src/model-provider/providerFacadeServices.ts
+- function createProviderSettingsService 279; passed on from packages/services/src/model-provider/providerFacadeServices.ts
+- interface IModelSelectionService 279; passed on from packages/services/src/model-provider/providerFacadeServices.ts
+- interface IProviderSettingsService 279; passed on from packages/services/src/model-provider/providerFacadeServices.ts
+- function createAccountRequestAuthService 285; passed on from packages/services/src/model-provider/accountRequestAuthService.ts
+- interface IAccountRequestAuthService 286; passed on from packages/services/src/model-provider/accountRequestAuthService.ts
+- function createAccountProviderRequestAuthService 287; passed on from packages/services/src/model-provider/accountProviderRequestAuthService.ts
+- function resolveAccountTeamPlanRuntimeApiKey 288; passed on from packages/services/src/model-provider/accountProviderTeamPlanRequestKey.ts
+- function resolveAccountTeamPlanRuntimeMaterial 288; passed on from packages/services/src/model-provider/accountProviderTeamPlanRequestKey.ts
+- function createAccountProjectTokenClient 292; passed on from packages/services/src/model-provider/accountProjectTokenClient.ts
+- function createAccountProviderCredentialService 293; passed on from packages/services/src/model-provider/accountProviderCredentialService.ts
+- function createSourceServerWorkspaceService 294; passed on from packages/services/src/source-server-workspace/sourceServerWorkspaceService.ts
+- class SourceServerWorkspaceIdentityChannelServer 295; passed on from packages/services/src/source-server-workspace/sourceServerWorkspaceIdentityChannelServer.ts
+- class SourceServerWorkspaceIdentityMapper 295; passed on from packages/services/src/source-server-workspace/sourceServerWorkspaceIdentityChannelServer.ts
+- class SourceServerWorkspaceAliasRepo 299; passed on from packages/services/src/session/sourceServerWorkspaceAliasRepo.ts
+- class SourceServerWorkspaceIdentityConflictError 299; passed on from packages/services/src/session/sourceServerWorkspaceAliasRepo.ts
+- function migrateControllerRemoteWorkspaceIdentity 303; passed on from packages/services/src/session/controllerRemoteIdentityMigration.ts
+- interface ControllerRemoteIdentityMigrationOptions 304; passed on from packages/services/src/session/controllerRemoteIdentityMigration.ts
+- interface ControllerRemoteIdentityMigrationReport 304; passed on from packages/services/src/session/controllerRemoteIdentityMigration.ts
+- function createUsageStatsService 308; passed on from packages/services/src/usage-stats/usageStatsService.ts
+- function createStorageService 310; passed on from packages/services/src/storage/app/storageService.ts
+- interface IStorageService 312; passed on from packages/services/src/storage/contract.ts
+- interface StorageFsCleanerPort 313; passed on from packages/services/src/storage/app/ports.ts; declared as FsCleanerPort
+- interface StorageRootsResolverPort 313; passed on from packages/services/src/storage/app/ports.ts; declared as RootsResolverPort
+- interface StorageScanRunnerPort 313; passed on from packages/services/src/storage/app/ports.ts; declared as ScanRunnerPort
+- interface StorageScanProgress 313; passed on from packages/services/src/storage/app/ports.ts
+- interface StorageScanRunRequest 313; passed on from packages/services/src/storage/app/ports.ts
+- function createFsStorageCleaner 320; passed on from packages/services/src/storage/adapters/fsCleaner.ts
+- function createStorageRootsResolver 321; passed on from packages/services/src/storage/adapters/rootsResolver.ts
+- function resolveStorageRoots 321; passed on from packages/services/src/storage/adapters/rootsResolver.ts
+- function createFsVolumeProbe 325; passed on from packages/services/src/storage/adapters/volumeProbe.ts
+- function runStorageScan 326; passed on from packages/services/src/storage/adapters/inProcessScanRunner.ts
+- function createCodingPlanSubscriptionService 327; passed on from packages/services/src/coding-plan-subscription/codingPlanSubscriptionService.ts
+- function createClientConfigService 328; passed on from packages/services/src/client-config/clientConfigService.ts
+- function createClientScenesService 329; passed on from packages/services/src/client-scenes/clientScenesService.ts
+- function createSkillsService 330; passed on from packages/services/src/skills/skillsService.ts
+- function createSkillSyncService 331; passed on from packages/services/src/skill-sync/skillSyncService.ts
+- function createMcpSyncService 332; passed on from packages/services/src/mcp-sync/mcpSyncService.ts
+- function createPluginSyncService 333; passed on from packages/services/src/plugin-sync/pluginSyncService.ts
+- function createPluginsService 334; passed on from packages/services/src/plugins/pluginsService.ts
+- function createPluginManagementService 335; passed on from packages/services/src/plugins/pluginManagementService.ts
+- function createSubagentsService 336; passed on from packages/services/src/subagents/subagentsService.ts
+- function createCommandsService 337; passed on from packages/services/src/commands/commandsService.ts
+- function createHooksService 338; passed on from packages/services/src/hooks/hooksService.ts
+- function createMemoryService 339; passed on from packages/services/src/memory/memoryService.ts
+- function createOutputStyleService 340; passed on from packages/services/src/output-style/outputStyleService.ts
+- function createSettingsSyncService 341; passed on from packages/services/src/settings-sync/settingsSyncService.ts
+- function createFeedbackDiagnosticArchive 342; passed on from packages/services/src/feedback/feedbackLogArchive.ts
+- function createFeedbackService 343; passed on from packages/services/src/feedback/feedbackService.ts
+- interface CreateFeedbackServiceOptions 344; passed on from packages/services/src/feedback/feedbackService.ts
+- function createLocalPromptAttachmentTransferService 345; passed on from packages/services/src/prompt-attachment-transfer/promptAttachmentTransferService.ts
+- function createLocalConversationShareArtifactSource 346; passed on from packages/services/src/conversation-share/conversationShareArtifactSource.ts
+- function createRemoteConversationShareArtifactSource 346; passed on from packages/services/src/conversation-share/conversationShareArtifactSource.ts
+- function createNodeApiClient 350; passed on from packages/services/src/providers/api/nodeApiClient.ts
+- class NodeApiClient 350; passed on from packages/services/src/providers/api/nodeApiClient.ts
+- function createHostApiNetworkTransport 351; passed on from packages/services/src/providers/api/nodeApiNetwork.ts
+- interface HostApiNetworkTransport 351; passed on from packages/services/src/providers/api/nodeApiNetwork.ts
+- function buildRuntimeProcessEnvPatch 355; passed on from packages/services/src/runtime-tools/runtimeCommandEnv.ts
+- function captureLoginShellEnvSnapshot 355; passed on from packages/services/src/runtime-tools/runtimeLoginShellEnvCapture.ts
+- function normalizeRuntimeProcessEnv 355; passed on from packages/services/src/runtime-tools/runtimeCommandEnv.ts
+- function prepareRuntimeProcessEnvPatch 355; passed on from packages/services/src/runtime-tools/runtimeCommandEnv.ts
+- class AutomationRepo 363; passed on from packages/services/src/session/automationRepo.ts
+- constant DISPATCH_RETRY_BASE_MS 363; passed on from packages/services/src/session/automationRepo.ts
+- constant DISPATCH_RETRY_CAP_MS 363; passed on from packages/services/src/session/automationRepo.ts
+- constant DISPATCH_MAX_ATTEMPTS 363; passed on from packages/services/src/session/automationRepo.ts
+- constant CLAIM_STALE_MS 363; passed on from packages/services/src/session/automationRepo.ts
+- function computeRetryAt 363; passed on from packages/services/src/session/automationRepo.ts
+- class AutomationService 371; passed on from packages/services/src/session/automationService.ts
+- class InvalidCronExprError 371; passed on from packages/services/src/session/automationService.ts
+- class OffPeakTaskRepo 373; passed on from packages/services/src/session/offPeakTaskRepo.ts
+- constant OFF_PEAK_CLAIM_STALE_MS 373; passed on from packages/services/src/session/offPeakTaskRepo.ts
+- function buildTaskChangeSummary 375; passed on from packages/services/src/session/taskChangeSummary.ts
+- class OffPeakTaskService 376; passed on from packages/services/src/session/offPeakTaskService.ts
+- interface IOffPeakTaskService 377; passed on from packages/services/src/session/offPeakTask.ts
+- interface IHighspeedCardService 378; passed on from packages/services/src/highspeed/highspeedCard.ts
+- function createOffPeakServerClient 379; passed on from packages/services/src/session/offPeakServerClient.ts
+- class OffPeakServerError 379; passed on from packages/services/src/session/offPeakServerClient.ts
+- function isOffPeakMockEnabled 380; passed on from packages/services/src/session/offPeakMockGateway.ts
+- function startOffPeakMockGateway 380; passed on from packages/services/src/session/offPeakMockGateway.ts
+- function buildOffPeakRequestAuth 381; passed on from packages/services/src/session/offPeakRuntimeModel.ts
+- function createOffPeakOriginResolver 381; passed on from packages/services/src/session/offPeakRuntimeModel.ts
+- function resolveOffPeakCredentials 381; passed on from packages/services/src/session/offPeakRuntimeModel.ts
+- function resolveOffPeakCodingPlanSupport 381; passed on from packages/services/src/session/offPeakRuntimeModel.ts
+- function resolveOffPeakMockUpstream 381; passed on from packages/services/src/session/offPeakRuntimeModel.ts
+- class OffPeakCodingPlanUnavailableError 381; passed on from packages/services/src/session/offPeakRuntimeModel.ts
+- class OffPeakCredentialsUnavailableError 381; passed on from packages/services/src/session/offPeakRuntimeModel.ts
+- class OffPeakModelUnavailableError 381; passed on from packages/services/src/session/offPeakRuntimeModel.ts
+- class OffPeakPermanentDispatchError 381; passed on from packages/services/src/session/offPeakRuntimeModel.ts
+- function createServiceLogger 392; passed on from packages/services/src/logger/serviceLogger.ts
+- interface ServiceLogger 392; passed on from packages/services/src/logger/serviceLogger.ts
+- function buildOfficialMcpAuthHeaders 393; passed on from packages/services/src/official-mcp/officialMcpCredentials.ts
+- function createOfficialMcpAuthHeadersResolver 393; passed on from packages/services/src/official-mcp/officialMcpCredentials.ts
+- function resolveOfficialMcpCredentials 393; passed on from packages/services/src/official-mcp/officialMcpCredentials.ts
+- function computeAutomationNextRunAt 398; passed on from packages/services/src/session/automationCron.ts
+- function computeNextRunAt 398; passed on from packages/services/src/session/automationCron.ts
+- function computeScheduleRuleNextRunAt 398; passed on from packages/services/src/session/automationCron.ts
+- function isOneShotAutomation 398; passed on from packages/services/src/session/automationCron.ts
+- function isValidCronExpr 398; passed on from packages/services/src/session/automationCronValidation.ts
+- interface BotProjectConnection 491; passed on from packages/services/src/bot-project-runtime/contract.ts
+- class ConversationShareService 690; passed on from packages/services/src/conversation-share/conversationShareService.ts
+- class ConversationShareHttpClient 690; passed on from packages/services/src/conversation-share/conversationShareHttpClient.ts
+- constant conversationShareConnectionScopeFactory 690; passed on from packages/services/src/conversation-share/conversationShareService.ts
+- function isOfficialCuaPluginEnabledForWorkspace 1180; passed on from packages/zcode-cua/broker-server.js
+- function bindRemoteProjectIdentities 3215; passed on from packages/services/src/project/index.ts
+- constant startupStorage 3217; passed on from packages/services/src/startup-storage/index.ts
+- function scopeConversationShareServiceForAttachment 3260; passed on from packages/services/src/conversation-share/conversationShareConnectionScope.ts
+- constant localRuntimeNetworkCapture 3261; passed on from packages/services/src/zcode-agent/localRuntimeNetworkCapture.ts
+
+(c) leans on:
+- packages/provider-node/src/model-selection-config-repository.ts -> crates/zc-provider-node/src/model_selection_config_repository.rs [ported]: NodeModelSelectionConfigRepository
+- packages/provider-node/src/runtime-paths.ts -> crates/zc-provider-node/src/runtime_paths.rs [ported]: PERSONAL_PROVIDER_CONFIG_FILE_NAME, ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV, createNodeProviderRuntimePathEnv
+- packages/provider-node/src/zcode-builtin-provider-config-materializer.ts -> crates/zc-provider-node/src/zcode_builtin_provider_config_materializer.rs [ported]: materializeZCodeBuiltinProviderConfig
+- NO LEDGER ROW: packages/rpc/src/channels.shared.ts: type IChannel
+- packages/services/src/bot-project-runtime/contract.ts -> crates/zc-services/src/bot_project_runtime/contract.rs [skeleton]: type BotProjectConnection
+- packages/services/src/bot-project-runtime/index.ts -> crates/zc-services/src/bot_project_runtime/index.rs [skeleton]: createBotProjectRuntime
+- packages/services/src/bots/astrbotBridgePort.ts -> crates/zc-services/src/bots/astrbot_bridge_port.rs [skeleton]: type AstrBotBridgeTransport
+- packages/services/src/bots/bots.ts -> crates/zc-services/src/bots/bots.rs [skeleton]: IBotsService
+- packages/services/src/bots/botsDeliveryLog.ts -> crates/zc-services/src/bots/bots_delivery_log.rs [skeleton]: type BotsDeliveryReplay
+- packages/services/src/bots/botsService.ts -> crates/zc-services/src/bots/bots_service.rs [skeleton]: createBotsService
+- packages/services/src/bots/providers/astrbotProvider.ts -> crates/zc-services/src/bots/providers/astrbot_provider.rs [skeleton]: createAstrBotBotProvider, type AstrBotProvider, type AstrBotProviderOptions
+- packages/services/src/bots/repo.ts -> crates/zc-services/src/bots/repo.rs [skeleton]: BotsRepo
+- packages/services/src/broadcast/broadcast.ts -> crates/zc-services/src/broadcast/broadcast.rs [skeleton]: IBroadcastService
+- packages/services/src/broadcast/broadcastService.ts -> crates/zc-services/src/broadcast/broadcast_service.rs [skeleton]: createBroadcastService
+- packages/services/src/client-config/clientConfig.ts -> crates/zc-services/src/client_config/client_config.rs [skeleton]: IClientConfigService
+- packages/services/src/client-config/clientConfigService.ts -> crates/zc-services/src/client_config/client_config_service.rs [skeleton]: createClientConfigService
+- packages/services/src/client-scenes/clientScenes.ts -> crates/zc-services/src/client_scenes/client_scenes.rs [skeleton]: IClientScenesService
+- packages/services/src/client-scenes/clientScenesService.ts -> crates/zc-services/src/client_scenes/client_scenes_service.rs [skeleton]: createClientScenesService
+- packages/services/src/cloud-content/cloudContent.ts -> crates/zc-services/src/cloud_content/cloud_content.rs [skeleton]: ICloudContentService
+- packages/services/src/cloud-content/cloudContentService.ts -> crates/zc-services/src/cloud_content/cloud_content_service.rs [skeleton]: createCloudContentService
+- packages/services/src/cloud-content/contentBundleCache.ts -> crates/zc-services/src/cloud_content/content_bundle_cache.rs [skeleton]: createContentBundleCache, type ContentBundle
+- NO LEDGER ROW: packages/services/src/coding-plan-subscription/codingPlanSubscription.ts: ICodingPlanSubscriptionService
+- NO LEDGER ROW: packages/services/src/coding-plan-subscription/codingPlanSubscriptionService.ts: createCodingPlanSubscriptionService
+- packages/services/src/collection.ts -> crates/zc-services/src/collection.rs [skeleton]: ServiceCollection
+- packages/services/src/commands/commands.ts -> crates/zc-services/src/commands/commands.rs [skeleton]: ICommandsService
+- packages/services/src/commands/commandsService.ts -> crates/zc-services/src/commands/commands_service.rs [skeleton]: createCommandsService
+- NO LEDGER ROW: packages/services/src/conversation-share/conversationShare.ts: IConversationShareService, createUnsupportedConversationShareService, type IConversationShareService
+- NO LEDGER ROW: packages/services/src/conversation-share/conversationShareArtifactSource.ts: createLocalConversationShareArtifactSource, createRemoteConversationShareArtifactSource
+- NO LEDGER ROW: packages/services/src/conversation-share/conversationShareConnectionScope.ts: scopeConversationShareServiceForAttachment
+- NO LEDGER ROW: packages/services/src/conversation-share/conversationShareHttpClient.ts: ConversationShareHttpClient
+- NO LEDGER ROW: packages/services/src/conversation-share/conversationShareService.ts: ConversationShareService, conversationShareConnectionScopeFactory
+- NO LEDGER ROW: packages/services/src/credential/credential.ts: ICredentialService
+- NO LEDGER ROW: packages/services/src/credential/credentialService.ts: createCredentialService
+- packages/services/src/cua-permission-broker/cuaHelperInstaller.ts -> crates/zc-services/src/cua_permission_broker/cua_helper_installer.rs [skeleton]: canonicalizeCuaHelperInstallerOptions, createCanonicalCuaHelperInstaller, normalizeCuaHelperArch, normalizeCuaHelperArchs
+- packages/services/src/cua-permission-broker/cuaPermissionService.ts -> crates/zc-services/src/cua_permission_broker/cua_permission_service.rs [skeleton]: ICuaPermissionService, type CuaPermissionRestartOptions, type CuaPermissionRestartResult, type CuaPermissionState, type CuaPermissionStatusQueryOptions, type CuaPermissionStatusResult
+- packages/services/src/cua-permission-broker/cuaPipSession.ts -> crates/zc-services/src/cua_permission_broker/cua_pip_session.rs [skeleton]: ICuaPipSessionService
+- packages/services/src/cua-permission-broker/cuaPipSessionService.ts -> crates/zc-services/src/cua_permission_broker/cua_pip_session_service.rs [skeleton]: createCuaPipSessionService
+- packages/services/src/cua-permission-broker/cuaStandaloneStatusLaunch.ts -> crates/zc-services/src/cua_permission_broker/cua_standalone_status_launch.rs [skeleton]: resolveStandaloneStatusLaunchAppPath
+- packages/services/src/cua-permission-broker/index.ts -> crates/zc-services/src/cua_permission_broker/index.rs [skeleton]: type CuaHelperHost, type CuaHelperInstaller, type CuaHelperInstallerOptions, type CuaHelperTransportRestartOptions, type CuaHelperTransportRestartResult, type CuaProductMcpServerResolver, type CuaProductMcpServerResolverContext
+- packages/services/src/cua-permission-broker/stableCuaTransport.ts -> crates/zc-services/src/cua_permission_broker/stable_cua_transport.rs [skeleton]: getStableCuaPipeName, resolveStableCuaWinRecipe
+- packages/services/src/cua-permission-broker/windowsCuaDevHelperHost.ts -> crates/zc-services/src/cua_permission_broker/windows_cua_dev_helper_host.rs [skeleton]: WindowsCuaHelperHost, type ManagedCuaProductHelperHost
+- packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts -> crates/zc-services/src/cua_permission_broker/windows_cua_dev_runtime.rs [skeleton]: WindowsCuaDevRuntimeResolutionError, resolveWindowsCuaRuntime, type WindowsCuaRuntime
+- packages/services/src/data-root/initializer.ts -> crates/zc-services/src/data_root/initializer.rs [ported]: executeDataRootImport, executeDesktopDataRootMigration, executeDesktopFreshStart, getActiveDiagnosticRoot, initializeDataRootInteractive, initializeDataRootNonInteractive, initializeFreshDataRoot, releasePendingDiagnosticMode, resolveDataRootActionFromEnv
+- packages/services/src/data-root/migration.ts -> crates/zc-services/src/data_root/migration.rs [ported]: cleanupStaleMigrationStaging, collectLegacyCandidateStats, discoverLegacyDataRootCandidates, executeDataRootCopyMigration
+- packages/services/src/data-root/ownership.ts -> crates/zc-services/src/data_root/ownership.rs [ported]: forfeitConflictingDataRoot, forfeitDataRootByLabel, readDataRootStatus, readLegacyDataBaseDirFromSettings, resolveDataRootDir, writeDataRootManifest, writeDataRootManifestIntoRoot
+- packages/services/src/data-root/types.ts -> crates/zc-services/src/data_root/types.rs [ported]: type DataRootInitResult, type DataRootMigrationProgress, type DataRootMigrationResult, type DataRootNonInteractiveAction, type DataRootStatus, type LegacyDataRootCandidate, type LegacyDataRootCandidateStats
+- packages/services/src/device/deviceMid.ts -> crates/zc-services/src/device/device_mid.rs [skeleton]: ensureDeviceMid, type EnsureDeviceMidOptions
+- packages/services/src/feedback/feedback.ts -> crates/zc-services/src/feedback/feedback.rs [skeleton]: IFeedbackService
+- packages/services/src/feedback/feedbackLogArchive.ts -> crates/zc-services/src/feedback/feedback_log_archive.rs [skeleton]: createFeedbackDiagnosticArchive
+- packages/services/src/feedback/feedbackService.ts -> crates/zc-services/src/feedback/feedback_service.rs [skeleton]: createFeedbackService, type CreateFeedbackServiceOptions
+- packages/services/src/file/file.ts -> crates/zc-services/src/file/file.rs [skeleton]: IFileService
+- packages/services/src/file/fileService.ts -> crates/zc-services/src/file/file_service.rs [skeleton]: createFileService, type CreateFileServiceOptions
+- packages/services/src/file/workspaceFileMentionFilter.ts -> crates/zc-services/src/file/workspace_file_mention_filter.rs [skeleton]: defaultWorkspaceFileSearchFilter, type WorkspaceFileSearchDecision, type WorkspaceFileSearchEntry, type WorkspaceFileSearchFilter
+- packages/services/src/fileWatcher/fileWatcher.ts -> crates/zc-services/src/file_watcher/file_watcher.rs [skeleton]: IFileWatcherService
+- packages/services/src/fileWatcher/fileWatcherService.ts -> crates/zc-services/src/file_watcher/file_watcher_service.rs [skeleton]: createFileWatcherService
+- packages/services/src/fs/fsFaultInjection.ts -> crates/zc-services/src/fs/fs_fault_injection.rs [skeleton]: ZCODE_E2E_FS_FAULTS_ALLOW_ENV, ZCODE_E2E_FS_FAULTS_ENV, createFsFaultInjector, getProcessFsFaultInjector, maybeThrowInjectedFsFault, parseFsFaultRulesFromEnvValue, resetProcessFsFaultInjectorForTests, setFsFaultInjectorForTests, type FsFaultCheckInput, type FsFaultHit, type FsFaultInjector, type FsFaultOperation, type FsFaultRuleConfig, type InjectedFsFaultError
+- packages/services/src/gen-ui/adapters/service.ts -> crates/zc-services/src/gen_ui/adapters/service.rs [skeleton]: createGenUiService
+- packages/services/src/gen-ui/contract.ts -> crates/zc-services/src/gen_ui/contract.rs [skeleton]: IGenUiService
+- packages/services/src/git/git.ts -> crates/zc-services/src/git/git.rs [skeleton]: IGitService
+- packages/services/src/git/gitCheckpoint.ts -> crates/zc-services/src/git/git_checkpoint.rs [skeleton]: IGitCheckpointService
+- packages/services/src/git/gitCheckpointService.ts -> crates/zc-services/src/git/git_checkpoint_service.rs [skeleton]: createGitCheckpointService
+- packages/services/src/git/gitCommitMessageGenerator.ts -> crates/zc-services/src/git/git_commit_message_generator.rs [skeleton]: GitCommitMessageGenerator
+- packages/services/src/git/gitService.ts -> crates/zc-services/src/git/git_service.rs [skeleton]: createGitService
+- packages/services/src/highspeed/highspeedCard.ts -> crates/zc-services/src/highspeed/highspeed_card.rs [skeleton]: IHighspeedCardService
+- packages/services/src/highspeed/highspeedCardService.ts -> crates/zc-services/src/highspeed/highspeed_card_service.rs [skeleton]: HighspeedCardService, buildHighspeedCodingPlanAuthHeaders
+- packages/services/src/highspeed/highspeedHttpTransport.ts -> crates/zc-services/src/highspeed/highspeed_http_transport.rs [skeleton]: createHighspeedHttpTransport
+- packages/services/src/highspeed/highspeedMockTransport.ts -> crates/zc-services/src/highspeed/highspeed_mock_transport.rs [skeleton]: createHighspeedMockTransport
+- packages/services/src/hooks/hooks.ts -> crates/zc-services/src/hooks/hooks.rs [skeleton]: IHooksService
+- packages/services/src/hooks/hooksService.ts -> crates/zc-services/src/hooks/hooks_service.rs [skeleton]: createHooksService
+- packages/services/src/logger/serviceLogger.ts -> crates/zc-services/src/logger/service_logger.rs [ported]: createServiceLogger, type ServiceLogger
+- packages/services/src/marketing-touch/marketingAssetRegistry.ts -> crates/zc-services/src/marketing_touch/marketing_asset_registry.rs [skeleton]: createMarketingAssetRegistry
+- packages/services/src/marketing-touch/marketingTouch.ts -> crates/zc-services/src/marketing_touch/marketing_touch.rs [skeleton]: IMarketingTouchService
+- packages/services/src/marketing-touch/marketingTouchService.ts -> crates/zc-services/src/marketing_touch/marketing_touch_service.rs [skeleton]: createMarketingTouchService
+- packages/services/src/mcp-sync/mcpSync.ts -> crates/zc-services/src/mcp_sync/mcp_sync.rs [skeleton]: IMcpSyncService
+- packages/services/src/mcp-sync/mcpSyncService.ts -> crates/zc-services/src/mcp_sync/mcp_sync_service.rs [skeleton]: createMcpSyncService
+- packages/services/src/media-preview/mediaPreview.ts -> crates/zc-services/src/media_preview/media_preview.rs [skeleton]: IMediaPreviewService, createMediaPreviewService
+- packages/services/src/memory/memory.ts -> crates/zc-services/src/memory/memory.rs [skeleton]: IMemoryService
+- packages/services/src/memory/memoryService.ts -> crates/zc-services/src/memory/memory_service.rs [skeleton]: createMemoryService
+- packages/services/src/model-provider/accountProjectTokenClient.ts -> crates/zc-services/src/model_provider/account_project_token_client.rs [skeleton]: createAccountProjectTokenClient
+- packages/services/src/model-provider/accountProviderApiClient.ts -> crates/zc-services/src/model_provider/account_provider_api_client.rs [skeleton]: AccountProviderApiClient
+- packages/services/src/model-provider/accountProviderApiKeyResolver.ts -> crates/zc-services/src/model_provider/account_provider_api_key_resolver.rs [skeleton]: AccountProviderApiKeyResolver
+- packages/services/src/model-provider/accountProviderConnectionResolver.ts -> crates/zc-services/src/model_provider/account_provider_connection_resolver.rs [skeleton]: createAccountProviderConfigSource, createAccountProviderConnectionResolver, createCodingPlanFamilyAvailabilityResolver, resolveCurrentAccountAccess, type AccountProviderConfigSourceOptions, type AccountProviderConnectionResolverOptions, type AccountProviderConnectionSettings, type AccountProviderFamilyAvailabilityInput, type AccountProviderFamilyAvailabilityResolver, type CodingPlanFamilyAvailabilityResolverOptions
+- packages/services/src/model-provider/accountProviderCredentialService.ts -> crates/zc-services/src/model_provider/account_provider_credential_service.rs [skeleton]: createAccountProviderCredentialService
+- packages/services/src/model-provider/accountProviderCredentialStore.ts -> crates/zc-services/src/model_provider/account_provider_credential_store.rs [skeleton]: createAccountProviderCredentialStore, type AccountProviderCredentialStore, type AccountProviderCredentialStoreOptions
+- packages/services/src/model-provider/accountProviderInvalidation.ts -> crates/zc-services/src/model_provider/account_provider_invalidation.rs [skeleton]: bindAccountProviderInvalidation
+- packages/services/src/model-provider/accountProviderRequestAuthService.ts -> crates/zc-services/src/model_provider/account_provider_request_auth_service.rs [skeleton]: createAccountProviderRequestAuthService, type AccountRequestAuthResolver
+- packages/services/src/model-provider/accountProviderTeamPlanRequestKey.ts -> crates/zc-services/src/model_provider/account_provider_team_plan_request_key.rs [skeleton]: resolveAccountTeamPlanRuntimeApiKey, resolveAccountTeamPlanRuntimeMaterial
+- packages/services/src/model-provider/accountRequestAuthService.ts -> crates/zc-services/src/model_provider/account_request_auth_service.rs [skeleton]: createAccountRequestAuthService, type IAccountRequestAuthService
+- packages/services/src/model-provider/legacyPersonalProviderConfigImporter.ts -> crates/zc-services/src/model_provider/legacy_personal_provider_config_importer.rs [skeleton]: importLegacyPersonalProviderConfig
+- packages/services/src/model-provider/legacyTeamOrganizationResolver.ts -> crates/zc-services/src/model_provider/legacy_team_organization_resolver.rs [skeleton]: createLegacyTeamOrganizationResolver
+- packages/services/src/model-provider/legacyZCodeConfigProviderReader.ts -> crates/zc-services/src/model_provider/legacy_z_code_config_provider_reader.rs [skeleton]: readLegacyZCodeConfigProviders
+- packages/services/src/model-provider/offPeakModelSelectionView.ts -> crates/zc-services/src/model_provider/off_peak_model_selection_view.rs [skeleton]: buildOffPeakModelSelectionView
+- packages/services/src/model-provider/providerConfigRuntime.ts -> crates/zc-services/src/model_provider/provider_config_runtime.rs [skeleton]: ProviderConfigRuntime, createProviderConfigRuntime, type ProviderConfigRuntimeOptions
+- packages/services/src/model-provider/providerFacadeServices.ts -> crates/zc-services/src/model_provider/provider_facade_services.rs [skeleton]: IModelSelectionService, IProviderSettingsService, createModelSelectionService, createProviderSettingsService
+- packages/services/src/model-provider/providerProvisioning.ts -> crates/zc-services/src/model_provider/provider_provisioning.rs [skeleton]: IProviderProvisioningTargetService
+- packages/services/src/model-provider/providerProvisioningSource.ts -> crates/zc-services/src/model_provider/provider_provisioning_source.rs [skeleton]: PROVIDER_PROVISIONING_OAUTH_CREDENTIAL_KEYS, createProviderProvisioningSource, listProviderProvisioningCredentialKeys, resolveCredentialFilePath, type ProviderProvisioningSource, type ProviderProvisioningSourceOptions
+- packages/services/src/model-provider/providerProvisioningTarget.ts -> crates/zc-services/src/model_provider/provider_provisioning_target.rs [skeleton]: createProviderProvisioningTarget, type ProviderProvisioningTargetOptions
+- packages/services/src/model-provider/providerRuntime.ts -> crates/zc-services/src/model_provider/provider_runtime.rs [skeleton]: EmptyAccountProviderConfigSource, ProviderRuntime, createProviderRuntime, createProviderRuntimeFromConfigRuntime, type ProviderRuntime, type ProviderRuntimeDependencies, type ProviderRuntimeOptions
+- packages/services/src/model-provider/providerSettingsConnectivity.ts -> crates/zc-services/src/model_provider/provider_settings_connectivity.rs [skeleton]: createProviderSettingsConnectivityTester
+- packages/services/src/model-provider/zcodeBuiltinRemoteConfig.ts -> crates/zc-services/src/model_provider/zcode_builtin_remote_config.rs [skeleton]: fetchZCodeBuiltinRemoteRelease
+- NO LEDGER ROW: packages/services/src/oauth/oauth.ts: IOAuthService
+- NO LEDGER ROW: packages/services/src/oauth/oauthProviderLogout.ts: createOAuthProviderLogoutHandler
+- NO LEDGER ROW: packages/services/src/oauth/oauthService.ts: createOAuthService
+- NO LEDGER ROW: packages/services/src/oauth/oauthUnauthorizedRequest.ts: isCurrentOAuthCredentialRequest, isOAuthBusinessRequest, resolveOAuthBusinessCredentialValidationRequest
+- NO LEDGER ROW: packages/services/src/oauth/repo/oauthCredentialRepo.ts: OAuthCredentialRepo
+- NO LEDGER ROW: packages/services/src/official-mcp/officialMcpCredentials.ts: buildOfficialMcpAuthHeaders, createOfficialMcpAuthHeadersResolver, resolveOfficialMcpCredentials
+- packages/services/src/onboarding/localUsageEvidence.ts -> crates/zc-services/src/onboarding/local_usage_evidence.rs [skeleton]: createHasExistingLocalTask, hasAnyAgentSessionRow, resolveAgentSessionDbPath
+- packages/services/src/onboarding/onboardingRecord.ts -> crates/zc-services/src/onboarding/onboarding_record.rs [skeleton]: IOnboardingRecordService
+- packages/services/src/onboarding/onboardingRecordService.ts -> crates/zc-services/src/onboarding/onboarding_record_service.rs [skeleton]: createOnboardingRecordService
+- packages/services/src/output-style/outputStyle.ts -> crates/zc-services/src/output_style/output_style.rs [skeleton]: IOutputStyleService
+- packages/services/src/output-style/outputStyleService.ts -> crates/zc-services/src/output_style/output_style_service.rs [skeleton]: createOutputStyleService
+- packages/services/src/paths.ts -> crates/zc-services/src/paths.rs [ported]: ZCODE_WINDOWS_APP_INSTALL_DIR_ENV, copyDataDirectory, getAppConfigDir, getConversationWorkspaceDir, getDataBaseDir, getExportLogDir, getExportLogStageDir, getFeedbackAttachmentDir, getFeedbackLogArchiveDir, getFeedbackRootDir, getGitCheckpointIndexRootDir, getZCodeDataRootDir, isDataBaseDirEnvOverrideActive, setDataBaseDir, setDataRootPathOverride, validateDataBaseDirTarget
+- packages/services/src/plugin-sync/pluginSync.ts -> crates/zc-services/src/plugin_sync/plugin_sync.rs [skeleton]: IPluginSyncService
+- packages/services/src/plugin-sync/pluginSyncService.ts -> crates/zc-services/src/plugin_sync/plugin_sync_service.rs [skeleton]: createPluginSyncService
+- packages/services/src/plugin-ui-bridge/appToolsContract.ts -> crates/zc-services/src/plugin_ui_bridge/app_tools_contract.rs [skeleton]: IPluginUiAppToolsService
+- packages/services/src/plugin-ui-bridge/contract.ts -> crates/zc-services/src/plugin_ui_bridge/contract.rs [skeleton]: IPluginUiBridgeService
+- packages/services/src/plugin-ui-bridge/instanceAccounts.ts -> crates/zc-services/src/plugin_ui_bridge/instance_accounts.rs [skeleton]: createPluginUiAccountBindings
+- packages/services/src/plugin-ui-bridge/pluginUiAppToolsService.ts -> crates/zc-services/src/plugin_ui_bridge/plugin_ui_app_tools_service.rs [skeleton]: createPluginUiAppToolsService
+- packages/services/src/plugin-ui-bridge/pluginUiBridgeService.ts -> crates/zc-services/src/plugin_ui_bridge/plugin_ui_bridge_service.rs [skeleton]: createPluginUiBridgeService
+- packages/services/src/plugin-ui-bridge/pluginUiSamplingService.ts -> crates/zc-services/src/plugin_ui_bridge/plugin_ui_sampling_service.rs [skeleton]: createPluginUiSamplingService
+- packages/services/src/plugin-ui-bridge/samplingContract.ts -> crates/zc-services/src/plugin_ui_bridge/sampling_contract.rs [skeleton]: IPluginUiSamplingService
+- packages/services/src/plugins/pluginManagement.ts -> crates/zc-services/src/plugins/plugin_management.rs [skeleton]: IPluginManagementService
+- packages/services/src/plugins/pluginManagementService.ts -> crates/zc-services/src/plugins/plugin_management_service.rs [skeleton]: createPluginManagementService
+- packages/services/src/plugins/plugins.ts -> crates/zc-services/src/plugins/plugins.rs [skeleton]: IPluginsService
+- packages/services/src/plugins/pluginsService.ts -> crates/zc-services/src/plugins/plugins_service.rs [skeleton]: createPluginsService
+- packages/services/src/process/processResourceSampler.ts -> crates/zc-services/src/process/process_resource_sampler.rs [skeleton]: attributeHostProcessTree, createProcessResourceSampler, createProcessResourceTableReader, type HostResourceUsageAgent, type ProcessResourceSample, type ProcessResourceSampler
+- packages/services/src/process/runtimeProcessLifecycle.ts -> crates/zc-services/src/process/runtime_process_lifecycle.rs [skeleton]: type RuntimeProcessLifecycleReporter, type RuntimeTaskReporter
+- packages/services/src/project-workspace-navigation/index.ts -> crates/zc-services/src/project_workspace_navigation/index.rs [skeleton]: createProjectWorkspaceNavigation
+- packages/services/src/project/autoArchiveScheduler.ts -> crates/zc-services/src/project/auto_archive_scheduler.rs [skeleton]: createTaskAutoArchiveScheduler, shouldRescanTaskAutoArchive
+- packages/services/src/project/contract.ts -> crates/zc-services/src/project/contract.rs [skeleton]: IProjectService
+- packages/services/src/project/index.ts -> crates/zc-services/src/project/index.rs [skeleton]: bindRemoteProjectIdentities, createProjectService
+- packages/services/src/project/legacy-single-root.ts -> crates/zc-services/src/project/legacy_single_root.rs [skeleton]: createLegacySingleRootProjectService
+- packages/services/src/prompt-attachment-transfer/promptAttachmentTransfer.ts -> crates/zc-services/src/prompt_attachment_transfer/prompt_attachment_transfer.rs [skeleton]: IPromptAttachmentTransferService
+- packages/services/src/prompt-attachment-transfer/promptAttachmentTransferService.ts -> crates/zc-services/src/prompt_attachment_transfer/prompt_attachment_transfer_service.rs [skeleton]: createLocalPromptAttachmentTransferService
+- packages/services/src/providers/api/nodeApiClient.ts -> crates/zc-services/src/providers/api/node_api_client.rs [skeleton]: NodeApiClient, createNodeApiClient
+- packages/services/src/providers/api/nodeApiNetwork.ts -> crates/zc-services/src/providers/api/node_api_network.rs [skeleton]: createHostApiNetworkTransport, type HostApiNetworkTransport
+- packages/services/src/remote-projects/connection-membership.ts -> crates/zc-services/src/remote_projects/connection_membership.rs [skeleton]: createRemoteProjectConnectionAdmission, prepareRemoteServerConnection, remoteProjectHostIdForProfile, remoteProjectHostIdForTarget
+- packages/services/src/remote-projects/contract.ts -> crates/zc-services/src/remote_projects/contract.rs [skeleton]: IRemoteProjectService
+- packages/services/src/remote-projects/index.ts -> crates/zc-services/src/remote_projects/index.rs [skeleton]: createRemoteProjectService, readRemoteProjectDirectory
+- packages/services/src/remote-projects/workspace-settings.ts -> crates/zc-services/src/remote_projects/workspace_settings/workspace_settings.rs [skeleton]: projectWorkspaceSettings
+- packages/services/src/runtime-tools/agentProxyEnv.ts -> crates/zc-services/src/runtime_tools/agent_proxy_env.rs [skeleton]: buildAgentEndpointOriginEnv, buildAgentRuntimeEnv
+- packages/services/src/runtime-tools/appCaCert.ts -> crates/zc-services/src/runtime_tools/app_ca_cert.rs [skeleton]: ensureAppCaCert
+- packages/services/src/runtime-tools/clientPlatform.ts -> crates/zc-services/src/runtime_tools/client_platform.rs [skeleton]: resolveClientConfigPlatform
+- packages/services/src/runtime-tools/runtimeCommandEnv.ts -> crates/zc-services/src/runtime_tools/runtime_command_env.rs [skeleton]: buildRuntimeProcessEnvPatch, initializeRuntimeProcessEnv, normalizeRuntimeProcessEnv, prepareRuntimeProcessEnvPatch
+- packages/services/src/runtime-tools/runtimeLoginShellEnvCapture.ts -> crates/zc-services/src/runtime_tools/runtime_login_shell_env_capture.rs [skeleton]: captureLoginShellEnvSnapshot
+- packages/services/src/session/automationCron.ts -> crates/zc-services/src/session/automation_cron.rs [skeleton]: computeAutomationNextRunAt, computeNextRunAt, computeScheduleRuleNextRunAt, isOneShotAutomation
+- packages/services/src/session/automationCronValidation.ts -> crates/zc-services/src/session/automation_cron_validation.rs [skeleton]: isValidCronExpr
+- packages/services/src/session/automationRepo.ts -> crates/zc-services/src/session/automation_repo.rs [skeleton]: AutomationRepo, CLAIM_STALE_MS, DISPATCH_MAX_ATTEMPTS, DISPATCH_RETRY_BASE_MS, DISPATCH_RETRY_CAP_MS, computeRetryAt
+- packages/services/src/session/automationService.ts -> crates/zc-services/src/session/automation_service.rs [skeleton]: AutomationService, InvalidCronExprError
+- packages/services/src/session/controllerRemoteIdentityMigration.ts -> crates/zc-services/src/session/controller_remote_identity_migration.rs [skeleton]: migrateControllerRemoteWorkspaceIdentity, type ControllerRemoteIdentityMigrationOptions, type ControllerRemoteIdentityMigrationReport
+- packages/services/src/session/offPeakMockGateway.ts -> crates/zc-services/src/session/off_peak_mock_gateway.rs [skeleton]: isOffPeakMockEnabled, startOffPeakMockGateway
+- packages/services/src/session/offPeakRuntimeModel.ts -> crates/zc-services/src/session/off_peak_runtime_model.rs [skeleton]: OffPeakCodingPlanUnavailableError, OffPeakCredentialsUnavailableError, OffPeakModelUnavailableError, OffPeakPermanentDispatchError, buildOffPeakRequestAuth, createOffPeakOriginResolver, resolveOffPeakCodingPlanSupport, resolveOffPeakCredentials, resolveOffPeakMockUpstream
+- packages/services/src/session/offPeakServerClient.ts -> crates/zc-services/src/session/off_peak_server_client.rs [skeleton]: OffPeakServerError, createOffPeakServerClient
+- packages/services/src/session/offPeakTask.ts -> crates/zc-services/src/session/off_peak_task.rs [skeleton]: IOffPeakTaskService
+- packages/services/src/session/offPeakTaskRepo.ts -> crates/zc-services/src/session/off_peak_task_repo.rs [skeleton]: OFF_PEAK_CLAIM_STALE_MS, OffPeakTaskRepo
+- packages/services/src/session/offPeakTaskService.ts -> crates/zc-services/src/session/off_peak_task_service.rs [skeleton]: OffPeakTaskService
+- packages/services/src/session/sessionMailbox.ts -> crates/zc-services/src/session/session_mailbox.rs [skeleton]: type SessionMessageSendRequested
+- packages/services/src/session/sourceServerWorkspaceAliasRepo.ts -> crates/zc-services/src/session/source_server_workspace_alias_repo.rs [skeleton]: SourceServerWorkspaceAliasRepo, SourceServerWorkspaceIdentityConflictError
+- packages/services/src/session/taskChangeSummary.ts -> crates/zc-services/src/session/task_change_summary.rs [skeleton]: buildTaskChangeSummary
+- packages/services/src/session/taskIndexRepo.ts -> crates/zc-services/src/session/task_index_repo.rs [skeleton]: TaskIndexRepo
+- packages/services/src/session/zcodeTaskService.ts -> crates/zc-services/src/session/zcode_task_service.rs [skeleton]: IZCodeTaskService
+- packages/services/src/setting/observableSettingService.ts -> crates/zc-services/src/setting/observable_setting_service.rs [skeleton]: createObservableSettingService
+- packages/services/src/setting/setting.ts -> crates/zc-services/src/setting/setting.rs [skeleton]: ISettingService
+- packages/services/src/setting/settingService.ts -> crates/zc-services/src/setting/setting_service.rs [skeleton]: createSettingService, createSettingServiceWithMigrations
+- packages/services/src/settings-sync/settingsSync.ts -> crates/zc-services/src/settings_sync/settings_sync.rs [skeleton]: ISettingsSyncService
+- packages/services/src/settings-sync/settingsSyncService.ts -> crates/zc-services/src/settings_sync/settings_sync_service.rs [skeleton]: createSettingsSyncService
+- packages/services/src/skill-sync/skillSync.ts -> crates/zc-services/src/skill_sync/skill_sync.rs [skeleton]: ISkillSyncService
+- packages/services/src/skill-sync/skillSyncService.ts -> crates/zc-services/src/skill_sync/skill_sync_service.rs [skeleton]: createSkillSyncService
+- packages/services/src/skills/skills.ts -> crates/zc-services/src/skills/skills.rs [skeleton]: ISkillsService
+- packages/services/src/skills/skillsService.ts -> crates/zc-services/src/skills/skills_service.rs [skeleton]: createSkillsService
+- packages/services/src/source-server-workspace/sourceServerWorkspace.ts -> crates/zc-services/src/source_server_workspace/source_server_workspace.rs [skeleton]: ISourceServerWorkspaceService
+- packages/services/src/source-server-workspace/sourceServerWorkspaceIdentityChannelServer.ts -> crates/zc-services/src/source_server_workspace/source_server_workspace_identity_channel_server.rs [skeleton]: SourceServerWorkspaceIdentityChannelServer, SourceServerWorkspaceIdentityMapper
+- packages/services/src/source-server-workspace/sourceServerWorkspaceService.ts -> crates/zc-services/src/source_server_workspace/source_server_workspace_service.rs [skeleton]: createSourceServerWorkspaceService
+- packages/services/src/startup-storage/index.ts -> crates/zc-services/src/startup_storage/index.rs [skeleton]: startupStorage
+- packages/services/src/storage/adapters/fsCleaner.ts -> crates/zc-services/src/storage/adapters/fs_cleaner.rs [skeleton]: createFsStorageCleaner
+- packages/services/src/storage/adapters/inProcessScanRunner.ts -> crates/zc-services/src/storage/adapters/in_process_scan_runner.rs [skeleton]: runStorageScan
+- packages/services/src/storage/adapters/rootsResolver.ts -> crates/zc-services/src/storage/adapters/roots_resolver.rs [skeleton]: createStorageRootsResolver, resolveStorageRoots
+- packages/services/src/storage/adapters/volumeProbe.ts -> crates/zc-services/src/storage/adapters/volume_probe.rs [skeleton]: createFsVolumeProbe
+- packages/services/src/storage/app/ports.ts -> crates/zc-services/src/storage/app/ports.rs [skeleton]: type FsCleanerPort, type RootsResolverPort, type ScanRunnerPort, type StorageScanProgress, type StorageScanRunRequest
+- packages/services/src/storage/app/storageService.ts -> crates/zc-services/src/storage/app/storage_service.rs [skeleton]: createStorageService
+- packages/services/src/storage/contract.ts -> crates/zc-services/src/storage/contract.rs [skeleton]: type IStorageService
+- packages/services/src/subagents/subagents.ts -> crates/zc-services/src/subagents/subagents.rs [skeleton]: ISubagentsService
+- packages/services/src/subagents/subagentsService.ts -> crates/zc-services/src/subagents/subagents_service.rs [skeleton]: createSubagentsService
+- packages/services/src/system/sshConfigAlias.ts -> crates/zc-services/src/system/ssh_config_alias.rs [skeleton]: listSSHConfigAliasesFromLocalConfig
+- packages/services/src/system/system.ts -> crates/zc-services/src/system/system.rs [skeleton]: ISystemService
+- packages/services/src/system/systemService.ts -> crates/zc-services/src/system/system_service.rs [skeleton]: createSystemService
+- packages/services/src/task-groups/contract.ts -> crates/zc-services/src/task_groups/contract.rs [skeleton]: ITaskGroupService
+- packages/services/src/task-groups/index.ts -> crates/zc-services/src/task_groups/index.rs [skeleton]: createTaskGroupService
+- packages/services/src/task-groups/repository.ts -> crates/zc-services/src/task_groups/repository.rs [skeleton]: groupTaskKey
+- packages/services/src/terminal/terminal.ts -> crates/zc-services/src/terminal/terminal.rs [skeleton]: ITerminalService
+- packages/services/src/terminal/terminalService.ts -> crates/zc-services/src/terminal/terminal_service.rs [skeleton]: createTerminalService
+- NO LEDGER ROW: packages/services/src/usage-stats/providers/providerBalanceTargetResolver.ts: createProviderBalanceTargetResolver
+- NO LEDGER ROW: packages/services/src/usage-stats/usageStats.ts: IUsageStatsService
+- NO LEDGER ROW: packages/services/src/usage-stats/usageStatsService.ts: createUsageStatsService
+- packages/services/src/zcode-agent/cuaOperationTurnTracker.ts -> crates/zc-services/src/zcode_agent/cua_operation_turn_tracker.rs [skeleton]: type CuaOperationStateReporter
+- packages/services/src/zcode-agent/localRuntimeNetworkCapture.ts -> crates/zc-services/src/zcode_agent/local_runtime_network_capture.rs [skeleton]: localRuntimeNetworkCapture
+- packages/services/src/zcode-agent/topicResourcePeers.ts -> crates/zc-services/src/zcode_agent/topic_resource_peers.rs [skeleton]: createTopicResourcePeers, type TopicResourcePeers
+- packages/services/src/zcode-agent/topicResourceRelayChannel.ts -> crates/zc-services/src/zcode_agent/topic_resource_relay_channel.rs [skeleton]: createTopicResourceRelayChannel
+- packages/services/src/zcode-agent/topicResourceRelayClient.ts -> crates/zc-services/src/zcode_agent/topic_resource_relay_client.rs [skeleton]: readTopicResourceFromRelay, validateTopicResourceFromRelay
+- packages/services/src/zcode-agent/zcodeAgent.ts -> crates/zc-services/src/zcode_agent/zcode_agent.rs [skeleton]: IZCodeAgentService
+- packages/services/src/zcode-agent/zcodeAgentPresentationSurface.ts -> crates/zc-services/src/zcode_agent/zcode_agent_presentation_surface.rs [skeleton]: resolveZCodeAgentPresentationSurface
+- packages/services/src/zcode-agent/zcodeAgentProcessManager.ts -> crates/zc-services/src/zcode_agent/zcode_agent_process_manager.rs [skeleton]: ZCodeAgentProcessManager, resolveDefaultZCodeAgentCommand, type ZCodeAgentCommand, type ZCodeAgentCommandResolver, type ZCodeAgentCommandResolverContext, type ZCodeAgentProcessManagerOptions
+- packages/services/src/zcode-agent/zcodeAgentService.ts -> crates/zc-services/src/zcode_agent/zcode_agent_service.rs [skeleton]: createZCodeAgentService
+- packages/services/src/zcode-agent/zcodeProtocolClient.ts -> crates/zc-services/src/zcode_agent/zcode_protocol_client.rs [skeleton]: ZCodeProtocolClient
+- packages/services/src/zcode-agent/zcodeProtocolTransport.ts -> crates/zc-services/src/zcode_agent/zcode_protocol_transport.rs [skeleton]: type ZCodeProtocolTransport
+- packages/services/src/zcode-agent/zcodeStdioTapDevConfig.ts -> crates/zc-services/src/zcode_agent/zcode_stdio_tap_dev_config.rs [skeleton]: getZCodeStdioTapDevLogDir, readZCodeStdioTapDevState, setZCodeStdioTapDevEnabled
+- packages/services/src/zcode-agent/zcodeStdioTransport.ts -> crates/zc-services/src/zcode_agent/zcode_stdio_transport.rs [skeleton]: ZCodeStdioTransport
+- packages/services/src/zcode-agent/zcodeTaskIndexSyncer.ts -> crates/zc-services/src/zcode_agent/zcode_task_index_syncer.rs [skeleton]: createZCodeTaskIndexSyncer
+- packages/services/src/zcode-agent/zcodeTaskServiceAdapter.ts -> crates/zc-services/src/zcode_agent/zcode_task_service_adapter.rs [skeleton]: createZCodeTaskServiceAdapter
+- packages/services/src/zcode-session/zcodeSession.ts -> crates/zc-services/src/zcode_session/zcode_session.rs [skeleton]: IZCodeSessionService
+- packages/services/src/zcode-session/zcodeSessionService.ts -> crates/zc-services/src/zcode_session/zcode_session_service.rs [skeleton]: createZCodeSessionService
+- packages/shared/src/automation-types.ts -> crates/zc-shared/src/automation_types.rs [ported]: type ZCodeAutomation, type ZCodeAutomationRun
+- packages/shared/src/browser-use/backend.ts -> crates/zc-shared/src/browser_use/backend.rs [ported]: type BrowserBackendDescriptor
+- packages/shared/src/browser-use/command-metadata.ts -> crates/zc-shared/src/browser_use/command_metadata.rs [ported]: type BrowserClientMode
+- packages/shared/src/browser-use/commands.ts -> crates/zc-shared/src/browser_use/commands.rs [ported]: type BrowserCommand
+- packages/shared/src/channel-mention.ts -> crates/zc-shared/src/channel_mention.rs [ported]: channelReplyHostRequestSchema, channelReplyResultSchema
+- packages/shared/src/dynamic-workflow-feature.ts -> crates/zc-shared/src/dynamic_workflow_feature.rs [ported]: type DynamicWorkflowMode
+- packages/shared/src/endpointHostname.ts -> crates/zc-shared/src/endpoint_hostname.rs [ported]: resolveSafeEndpointHostname
+- packages/shared/src/env.ts -> crates/zc-shared/src/env.rs [ported]: ZCODE_ENV
+- packages/shared/src/highspeed.ts -> crates/zc-shared/src/highspeed.rs [ported]: type HighspeedMockScenario
+- packages/shared/src/index.ts -> crates/zc-shared/src/index.rs [ported]: (whole module)
+- packages/shared/src/log-format.ts -> crates/zc-shared/src/log_format.rs [ported]: formatLogPrefix
+- packages/shared/src/mcp-apps/contract.ts -> crates/zc-shared/src/mcp_apps/contract.rs [ported]: type PluginSandboxHandle, type PluginSandboxRegisterInput
+- packages/shared/src/mcp.ts -> crates/zc-shared/src/mcp.rs [ported]: isZCodeCuaMcpCommand, isZCodeCuaMcpPackageArg
+- packages/shared/src/model-provider-family.ts -> crates/zc-shared/src/model_provider_family.rs [ported]: type ProviderFamilyDomain
+- packages/shared/src/model-provider-types.ts -> crates/zc-shared/src/model_provider_types.rs [ported]: isStartPlanModelProviderId
+- packages/shared/src/oauth.ts -> crates/zc-shared/src/oauth.rs [ported]: BIGMODEL_PROVIDER_ID, ZAI_PROVIDER_ID, ZCODE_JWT_INVALID_BROADCAST_CHANNEL, isCredentialDecryptError
+- packages/shared/src/off-peak-types.ts -> crates/zc-shared/src/off_peak_types.rs [ported]: OFF_PEAK_PROVIDER_IDS
+- packages/shared/src/official-mcp-auth.ts -> crates/zc-shared/src/official_mcp_auth.rs [ported]: OFFICIAL_MCP_DEV_TRUSTED_ORIGINS_ENV, createOfficialMcpTrustedOriginRegistry
+- packages/shared/src/platform.ts -> crates/zc-shared/src/platform.rs [ported]: buildLocalMediaPreviewUrl, type ZCodeStdioTapDevState
+- packages/shared/src/protocol.ts -> crates/zc-shared/src/protocol.rs [ported]: type AppSettings
+- packages/shared/src/provider-provisioning.ts -> crates/zc-shared/src/provider_provisioning.rs [ported]: type ProviderProvisioningTrigger
+- packages/shared/src/remote-workspace-identity.ts -> crates/zc-shared/src/remote_workspace_identity.rs [ported]: buildServerRemoteWorkspaceIdentity, remoteHostIdFromWorkspaceIdentity
+- packages/shared/src/runtimeEnv.ts -> crates/zc-shared/src/runtime_env.rs [ported]: ZCODE_CUA_PLUGIN_AUTHORITY_ENV_KEY, ZCODE_DESKTOP_CONTEXT_PROMPT_ENABLED_ENV, isZCodeCuaInternalFeatureEnabled
+- packages/shared/src/serviceAuthority.ts -> crates/zc-shared/src/service_authority.rs [ported]: type ServiceAuthorityMode
+- packages/shared/src/version.ts -> crates/zc-shared/src/version.rs [ported]: ZCODE_VERSION
+- packages/shared/src/zcode-protocol/index.ts -> crates/zc-shared/src/zcode_protocol/index.rs [ported]: DEFAULT_ZCODE_MODEL_CONTEXT_BUDGET_STRATEGY, zcodeAccountAccessSchema, zcodeProviderAccountAccessSchema
+- packages/shared/src/zcodeEndpoint.ts -> crates/zc-shared/src/zcode_endpoint.rs [ported]: buildRuntimeZCodeApiUrl, resolveRuntimeZCodeEndpointOrigin
+- NO LEDGER ROW: packages/zcode-cua/broker-helper-constants.js: HELPER_APP_NAME
+- NO LEDGER ROW: packages/zcode-cua/broker-helper-health.js: (whole module)
+- NO LEDGER ROW: packages/zcode-cua/broker-ports.js: shouldRunCuaScreenCaptureProbe
+- NO LEDGER ROW: packages/zcode-cua/broker-server.js: CuaHelperLifecycleManager, buildHelperOpenArgs, createCuaHelperInstaller, createCuaProductMcpServerResolver, createProductCuaHelperHost, isCuaLocalDevelopmentRuntime, isOfficialCuaPluginEnabledForWorkspace, isPotentialZCodeCuaAgentMcpServer, isScreenCaptureProbeSuccess, reapOrphanedHelpers, requestHelperAccessibilityPermissionViaLaunchServices, requestHelperScreenRecordingPermissionViaLaunchServices
+- NO LEDGER ROW: packages/zcode-cua/broker.js: BROKER_SOCKET_ENV, BROKER_UNAVAILABLE_ENV, resolveBrokerSocketPath
+- outside node:crypto [PARTLY crates/zc-libs/src/ids.rs]: randomBytes, randomUUID
+- outside node:fs [PARTLY crates/zc-libs/src/fsx.rs]: (whole module), readFileSync
+- outside node:os [PARTLY crates/zc-libs/src/fsx.rs]: homedir
+- outside node:path [PARTLY crates/zc-core/src/tool/path_normalization.rs]: join
+- outside node:net [PARTLY crates/zc-net/src/server.rs]: (whole module)
+- outside node:child_process [PARTLY crates/zc-rt/src/child.rs]: (whole module)
+- outside node:util [NONE FOUND]: (whole module)
+
+(d) tests that import it (path, lines, cases):
+- packages/services/test/cloudContentServiceDisposal.test.ts, 49, 2
+- packages/services/test/conversationShareComposition.test.ts, 110, 2
+- packages/services/test/hostApiNetworkTransportDispose.test.ts, 39, 2
+- packages/services/test/servicesEntryBoundary.test.ts, 30, 3
+- packages/services/test/sshConfigAlias.test.ts, 329, 6
+- packages/services/test/telemetryRegistration.test.ts, 58, 1
+- packages/services/test/telemetryUserIdLoader.test.ts, 33, 1
+
+(e) what it does to the world (calls):
+- file system 1: readFileSync 1
+- timers 3: setTimeout 3
+- environment 39: homedir 1, process.arch 1, process.env 19, process.pid 2, process.platform 16
+- clock 1: Date.now 1

@@ -13,20 +13,57 @@ use zc_shared::runtime_env::{
 };
 
 /// The network policy of the settings.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct NetworkEgressEnvPolicy {
     pub ca_cert_file: Option<String>,
     pub http_proxy: Option<String>,
     pub no_proxy: Option<String>,
 }
 
+/// Each member as present or absent: the proxy's address can hold a password.
+impl std::fmt::Debug for NetworkEgressEnvPolicy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let state = |member: &Option<String>| match member {
+            Some(_) => "present",
+            None => "absent",
+        };
+        f.debug_struct("NetworkEgressEnvPolicy")
+            .field("ca_cert_file", &state(&self.ca_cert_file))
+            .field("http_proxy", &state(&self.http_proxy))
+            .field("no_proxy", &state(&self.no_proxy))
+            .finish()
+    }
+}
+
 /// The options of [`apply_network_egress_env`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct NetworkEgressEnvOptions {
     pub network: Option<NetworkEgressEnvPolicy>,
     pub platform: Option<String>,
     pub source_env: Option<EnvRecord>,
     pub tool_env_passthrough: Option<bool>,
+}
+
+/// The names of the variables with the length of each value: a variable can hold a key.
+impl std::fmt::Debug for NetworkEgressEnvOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        struct Lengths<'a>(&'a EnvRecord);
+        impl std::fmt::Debug for Lengths<'_> {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                let mut map = f.debug_map();
+                for (name, value) in self.0 {
+                    map.entry(name, &format_args!("{} bytes", value.len()));
+                }
+                map.finish()
+            }
+        }
+        f.debug_struct("NetworkEgressEnvOptions")
+            .field("network", &self.network)
+            .field("platform", &self.platform)
+            .field("source_env", &self.source_env.as_ref().map(Lengths))
+            .field("tool_env_passthrough", &self.tool_env_passthrough)
+            .finish()
+    }
 }
 
 const ALL_PROXY_KEYS: [&str; 6] = [
@@ -204,6 +241,42 @@ mod tests {
             .iter()
             .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
             .collect()
+    }
+
+    /// No debug text of the policy or of the options holds a value. The failure says what leaked,
+    /// never the text.
+    #[test]
+    fn the_debug_texts_hold_no_value() {
+        let options = NetworkEgressEnvOptions {
+            network: Some(NetworkEgressEnvPolicy {
+                ca_cert_file: Some("/hidden-file".to_string()),
+                http_proxy: Some("http://someone:hidden-word@127.0.0.1:1".to_string()),
+                no_proxy: Some("hidden-host".to_string()),
+            }),
+            platform: Some("linux".to_string()),
+            source_env: Some(record(&[("SOME_KEY", "hidden-value")])),
+            tool_env_passthrough: Some(true),
+        };
+        let mut leaks = Vec::new();
+        for (what, text) in [
+            ("the policy", format!("{:?}", options.network)),
+            ("the options", format!("{options:?}")),
+        ] {
+            for (part, secret) in [
+                ("the certificate file", "hidden-file"),
+                ("the proxy's password", "hidden-word"),
+                ("the hosts without a proxy", "hidden-host"),
+                ("a variable's value", "hidden-value"),
+            ] {
+                if text.contains(secret) {
+                    leaks.push(format!("{what}: {part}"));
+                }
+            }
+        }
+        if !format!("{options:?}").contains("\"SOME_KEY\": 12 bytes") {
+            leaks.push("the options lack a variable's name and length".to_string());
+        }
+        assert!(leaks.is_empty(), "{}", leaks.join("; "));
     }
 
     #[test]

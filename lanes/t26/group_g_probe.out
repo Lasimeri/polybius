@@ -1,0 +1,570 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"command","text":"/leave","answer":{"type":"topic.leave"}}
+{"kind":"command","text":"/leave ","answer":{"type":"topic.leave"}}
+{"kind":"command","text":"/leave x","answer":{"type":"topic.leave"}}
+{"kind":"command","text":"/leave  Two  Words  ","answer":{"type":"topic.leave"}}
+{"kind":"command","text":"/history","answer":{"type":"group.history"}}
+{"kind":"command","text":"/history ","answer":{"type":"group.history"}}
+{"kind":"command","text":"/history x","answer":{"type":"unknown","name":"history","raw":"/history x"}}
+{"kind":"command","text":"/history  Two  Words  ","answer":{"type":"unknown","name":"history","raw":"/history  Two  Words  "}}
+{"kind":"command","text":"/queue-cancel","answer":{"type":"unknown","name":"queue-cancel","raw":"/queue-cancel"}}
+{"kind":"command","text":"/queue-cancel ","answer":{"type":"unknown","name":"queue-cancel","raw":"/queue-cancel "}}
+{"kind":"command","text":"/queue-cancel x","answer":{"type":"queue.cancel","commandId":"x"}}
+{"kind":"command","text":"/queue-cancel  Two  Words  ","answer":{"type":"queue.cancel","commandId":"Two  Words"}}
+{"kind":"command","text":"/enable","answer":{"type":"group.enable"}}
+{"kind":"command","text":"/enable ","answer":{"type":"group.enable"}}
+{"kind":"command","text":"/enable x","answer":{"type":"group.enable"}}
+{"kind":"command","text":"/enable  Two  Words  ","answer":{"type":"group.enable"}}
+{"kind":"command","text":"/disable","answer":{"type":"group.disable"}}
+{"kind":"command","text":"/disable ","answer":{"type":"group.disable"}}
+{"kind":"command","text":"/disable x","answer":{"type":"group.disable"}}
+{"kind":"command","text":"/disable  Two  Words  ","answer":{"type":"group.disable"}}
+{"kind":"command","text":"/bind","answer":{"type":"unknown","name":"bind","raw":"/bind"}}
+{"kind":"command","text":"/bind ","answer":{"type":"unknown","name":"bind","raw":"/bind "}}
+{"kind":"command","text":"/bind x","answer":{"type":"bind","code":"x"}}
+{"kind":"command","text":"/bind  Two  Words  ","answer":{"type":"bind","code":"Two  Words"}}
+{"kind":"command","text":"/help","answer":{"type":"help"}}
+{"kind":"command","text":"/help ","answer":{"type":"help"}}
+{"kind":"command","text":"/help x","answer":{"type":"help"}}
+{"kind":"command","text":"/help  Two  Words  ","answer":{"type":"help"}}
+{"kind":"command","text":"/\u5e2e\u52a9","answer":{"type":"help"}}
+{"kind":"command","text":"/\u5e2e\u52a9 ","answer":{"type":"help"}}
+{"kind":"command","text":"/\u5e2e\u52a9 x","answer":{"type":"help"}}
+{"kind":"command","text":"/\u5e2e\u52a9  Two  Words  ","answer":{"type":"help"}}
+{"kind":"command","text":"/cancel","answer":{"type":"selection.cancel"}}
+{"kind":"command","text":"/cancel ","answer":{"type":"selection.cancel"}}
+{"kind":"command","text":"/cancel x","answer":{"type":"selection.cancel"}}
+{"kind":"command","text":"/cancel  Two  Words  ","answer":{"type":"selection.cancel"}}
+{"kind":"command","text":"/\u53d6\u6d88","answer":{"type":"selection.cancel"}}
+{"kind":"command","text":"/\u53d6\u6d88 ","answer":{"type":"selection.cancel"}}
+{"kind":"command","text":"/\u53d6\u6d88 x","answer":{"type":"selection.cancel"}}
+{"kind":"command","text":"/\u53d6\u6d88  Two  Words  ","answer":{"type":"selection.cancel"}}
+{"kind":"command","text":"/status","answer":{"type":"status"}}
+{"kind":"command","text":"/status ","answer":{"type":"status"}}
+{"kind":"command","text":"/status x","answer":{"type":"status"}}
+{"kind":"command","text":"/status  Two  Words  ","answer":{"type":"status"}}
+{"kind":"command","text":"/\u72b6\u6001","answer":{"type":"status"}}
+{"kind":"command","text":"/\u72b6\u6001 ","answer":{"type":"status"}}
+{"kind":"command","text":"/\u72b6\u6001 x","answer":{"type":"status"}}
+{"kind":"command","text":"/\u72b6\u6001  Two  Words  ","answer":{"type":"status"}}
+{"kind":"command","text":"/new","answer":{"type":"new"}}
+{"kind":"command","text":"/new ","answer":{"type":"new"}}
+{"kind":"command","text":"/new x","answer":{"type":"new"}}
+{"kind":"command","text":"/new  Two  Words  ","answer":{"type":"new"}}
+{"kind":"command","text":"/clear","answer":{"type":"new"}}
+{"kind":"command","text":"/clear ","answer":{"type":"new"}}
+{"kind":"command","text":"/clear x","answer":{"type":"new"}}
+{"kind":"command","text":"/clear  Two  Words  ","answer":{"type":"new"}}
+{"kind":"command","text":"/\u65b0\u5efa","answer":{"type":"new"}}
+{"kind":"command","text":"/\u65b0\u5efa ","answer":{"type":"new"}}
+{"kind":"command","text":"/\u65b0\u5efa x","answer":{"type":"new"}}
+{"kind":"command","text":"/\u65b0\u5efa  Two  Words  ","answer":{"type":"new"}}
+{"kind":"command","text":"/reconnect","answer":{"type":"reconnect"}}
+{"kind":"command","text":"/reconnect ","answer":{"type":"reconnect"}}
+{"kind":"command","text":"/reconnect x","answer":{"type":"reconnect"}}
+{"kind":"command","text":"/reconnect  Two  Words  ","answer":{"type":"reconnect"}}
+{"kind":"command","text":"/\u91cd\u8fde","answer":{"type":"reconnect"}}
+{"kind":"command","text":"/\u91cd\u8fde ","answer":{"type":"reconnect"}}
+{"kind":"command","text":"/\u91cd\u8fde x","answer":{"type":"reconnect"}}
+{"kind":"command","text":"/\u91cd\u8fde  Two  Words  ","answer":{"type":"reconnect"}}
+{"kind":"command","text":"/workspace","answer":{"type":"workspace.list"}}
+{"kind":"command","text":"/workspace ","answer":{"type":"workspace.list"}}
+{"kind":"command","text":"/workspace x","answer":{"type":"workspace.set","value":"x"}}
+{"kind":"command","text":"/workspace  Two  Words  ","answer":{"type":"workspace.set","value":"Two  Words"}}
+{"kind":"command","text":"/project","answer":{"type":"workspace.list"}}
+{"kind":"command","text":"/project ","answer":{"type":"workspace.list"}}
+{"kind":"command","text":"/project x","answer":{"type":"workspace.set","value":"x"}}
+{"kind":"command","text":"/project  Two  Words  ","answer":{"type":"workspace.set","value":"Two  Words"}}
+{"kind":"command","text":"/\u9879\u76ee","answer":{"type":"workspace.list"}}
+{"kind":"command","text":"/\u9879\u76ee ","answer":{"type":"workspace.list"}}
+{"kind":"command","text":"/\u9879\u76ee x","answer":{"type":"workspace.set","value":"x"}}
+{"kind":"command","text":"/\u9879\u76ee  Two  Words  ","answer":{"type":"workspace.set","value":"Two  Words"}}
+{"kind":"command","text":"/model","answer":{"type":"model.list"}}
+{"kind":"command","text":"/model ","answer":{"type":"model.list"}}
+{"kind":"command","text":"/model x","answer":{"type":"model.set","value":"x"}}
+{"kind":"command","text":"/model  Two  Words  ","answer":{"type":"model.set","value":"Two  Words"}}
+{"kind":"command","text":"/\u6a21\u578b","answer":{"type":"model.list"}}
+{"kind":"command","text":"/\u6a21\u578b ","answer":{"type":"model.list"}}
+{"kind":"command","text":"/\u6a21\u578b x","answer":{"type":"model.set","value":"x"}}
+{"kind":"command","text":"/\u6a21\u578b  Two  Words  ","answer":{"type":"model.set","value":"Two  Words"}}
+{"kind":"command","text":"/mode","answer":{"type":"mode.list"}}
+{"kind":"command","text":"/mode ","answer":{"type":"mode.list"}}
+{"kind":"command","text":"/mode x","answer":{"type":"mode.set","value":"x"}}
+{"kind":"command","text":"/mode  Two  Words  ","answer":{"type":"mode.set","value":"Two  Words"}}
+{"kind":"command","text":"/\u6a21\u5f0f","answer":{"type":"mode.list"}}
+{"kind":"command","text":"/\u6a21\u5f0f ","answer":{"type":"mode.list"}}
+{"kind":"command","text":"/\u6a21\u5f0f x","answer":{"type":"mode.set","value":"x"}}
+{"kind":"command","text":"/\u6a21\u5f0f  Two  Words  ","answer":{"type":"mode.set","value":"Two  Words"}}
+{"kind":"command","text":"/thoughtlevel","answer":{"type":"thoughtLevel.list"}}
+{"kind":"command","text":"/thoughtlevel ","answer":{"type":"thoughtLevel.list"}}
+{"kind":"command","text":"/thoughtlevel x","answer":{"type":"thoughtLevel.set","value":"x"}}
+{"kind":"command","text":"/thoughtlevel  Two  Words  ","answer":{"type":"thoughtLevel.set","value":"Two  Words"}}
+{"kind":"command","text":"/thought_level","answer":{"type":"thoughtLevel.list"}}
+{"kind":"command","text":"/thought_level ","answer":{"type":"thoughtLevel.list"}}
+{"kind":"command","text":"/thought_level x","answer":{"type":"thoughtLevel.set","value":"x"}}
+{"kind":"command","text":"/thought_level  Two  Words  ","answer":{"type":"thoughtLevel.set","value":"Two  Words"}}
+{"kind":"command","text":"/thought-level","answer":{"type":"thoughtLevel.list"}}
+{"kind":"command","text":"/thought-level ","answer":{"type":"thoughtLevel.list"}}
+{"kind":"command","text":"/thought-level x","answer":{"type":"thoughtLevel.set","value":"x"}}
+{"kind":"command","text":"/thought-level  Two  Words  ","answer":{"type":"thoughtLevel.set","value":"Two  Words"}}
+{"kind":"command","text":"/think","answer":{"type":"thoughtLevel.list"}}
+{"kind":"command","text":"/think ","answer":{"type":"thoughtLevel.list"}}
+{"kind":"command","text":"/think x","answer":{"type":"thoughtLevel.set","value":"x"}}
+{"kind":"command","text":"/think  Two  Words  ","answer":{"type":"thoughtLevel.set","value":"Two  Words"}}
+{"kind":"command","text":"/\u601d\u8003","answer":{"type":"thoughtLevel.list"}}
+{"kind":"command","text":"/\u601d\u8003 ","answer":{"type":"thoughtLevel.list"}}
+{"kind":"command","text":"/\u601d\u8003 x","answer":{"type":"thoughtLevel.set","value":"x"}}
+{"kind":"command","text":"/\u601d\u8003  Two  Words  ","answer":{"type":"thoughtLevel.set","value":"Two  Words"}}
+{"kind":"command","text":"/task","answer":{"type":"task.list"}}
+{"kind":"command","text":"/task ","answer":{"type":"task.list"}}
+{"kind":"command","text":"/task x","answer":{"type":"task.set","value":"x"}}
+{"kind":"command","text":"/task  Two  Words  ","answer":{"type":"task.set","value":"Two  Words"}}
+{"kind":"command","text":"/reply","answer":{"type":"reply.list"}}
+{"kind":"command","text":"/reply ","answer":{"type":"reply.list"}}
+{"kind":"command","text":"/reply x","answer":{"type":"reply.set","value":"x"}}
+{"kind":"command","text":"/reply  Two  Words  ","answer":{"type":"reply.set","value":"Two  Words"}}
+{"kind":"command","text":"/\u56de\u590d","answer":{"type":"reply.list"}}
+{"kind":"command","text":"/\u56de\u590d ","answer":{"type":"reply.list"}}
+{"kind":"command","text":"/\u56de\u590d x","answer":{"type":"reply.set","value":"x"}}
+{"kind":"command","text":"/\u56de\u590d  Two  Words  ","answer":{"type":"reply.set","value":"Two  Words"}}
+{"kind":"command","text":"/stop","answer":{"type":"stop"}}
+{"kind":"command","text":"/stop ","answer":{"type":"stop"}}
+{"kind":"command","text":"/stop x","answer":{"type":"stop"}}
+{"kind":"command","text":"/stop  Two  Words  ","answer":{"type":"stop"}}
+{"kind":"command","text":"/\u505c\u6b62","answer":{"type":"stop"}}
+{"kind":"command","text":"/\u505c\u6b62 ","answer":{"type":"stop"}}
+{"kind":"command","text":"/\u505c\u6b62 x","answer":{"type":"stop"}}
+{"kind":"command","text":"/\u505c\u6b62  Two  Words  ","answer":{"type":"stop"}}
+{"kind":"command","text":"/permission","answer":{"type":"unknown","name":"permission","raw":"/permission"}}
+{"kind":"command","text":"/permission ","answer":{"type":"unknown","name":"permission","raw":"/permission "}}
+{"kind":"command","text":"/permission x","answer":{"type":"permission.respond","value":"x"}}
+{"kind":"command","text":"/permission  Two  Words  ","answer":{"type":"permission.respond","value":"Two  Words"}}
+{"kind":"command","text":"/elicitation","answer":{"type":"unknown","name":"elicitation","raw":"/elicitation"}}
+{"kind":"command","text":"/elicitation ","answer":{"type":"unknown","name":"elicitation","raw":"/elicitation "}}
+{"kind":"command","text":"/elicitation x","answer":{"type":"elicitation.respond","value":"x"}}
+{"kind":"command","text":"/elicitation  Two  Words  ","answer":{"type":"elicitation.respond","value":"Two  Words"}}
+{"kind":"command","text":"/answer","answer":{"type":"unknown","name":"answer","raw":"/answer"}}
+{"kind":"command","text":"/answer ","answer":{"type":"unknown","name":"answer","raw":"/answer "}}
+{"kind":"command","text":"/answer x","answer":{"type":"elicitation.respond","value":"x"}}
+{"kind":"command","text":"/answer  Two  Words  ","answer":{"type":"elicitation.respond","value":"Two  Words"}}
+{"kind":"command","text":"/\u56de\u7b54","answer":{"type":"unknown","name":"\u56de\u7b54","raw":"/\u56de\u7b54"}}
+{"kind":"command","text":"/\u56de\u7b54 ","answer":{"type":"unknown","name":"\u56de\u7b54","raw":"/\u56de\u7b54 "}}
+{"kind":"command","text":"/\u56de\u7b54 x","answer":{"type":"elicitation.respond","value":"x"}}
+{"kind":"command","text":"/\u56de\u7b54  Two  Words  ","answer":{"type":"elicitation.respond","value":"Two  Words"}}
+{"kind":"command","text":"/approve","answer":{"type":"unknown","name":"approve","raw":"/approve"}}
+{"kind":"command","text":"/approve ","answer":{"type":"unknown","name":"approve","raw":"/approve "}}
+{"kind":"command","text":"/approve x","answer":{"type":"unknown","name":"approve","raw":"/approve x"}}
+{"kind":"command","text":"/approve  Two  Words  ","answer":{"type":"approve","requestId":"Two","optionId":"Words"}}
+{"kind":"command","text":"/deny","answer":{"type":"unknown","name":"deny","raw":"/deny"}}
+{"kind":"command","text":"/deny ","answer":{"type":"unknown","name":"deny","raw":"/deny "}}
+{"kind":"command","text":"/deny x","answer":{"type":"deny","requestId":"x"}}
+{"kind":"command","text":"/deny  Two  Words  ","answer":{"type":"deny","requestId":"Two  Words"}}
+{"kind":"command","text":"/wat","answer":{"type":"unknown","name":"wat","raw":"/wat"}}
+{"kind":"command","text":"/wat ","answer":{"type":"unknown","name":"wat","raw":"/wat "}}
+{"kind":"command","text":"/wat x","answer":{"type":"unknown","name":"wat","raw":"/wat x"}}
+{"kind":"command","text":"/wat  Two  Words  ","answer":{"type":"unknown","name":"wat","raw":"/wat  Two  Words  "}}
+{"kind":"command","text":"/","answer":{"type":"unknown","name":"","raw":"/"}}
+{"kind":"command","text":"/ ","answer":{"type":"unknown","name":"","raw":"/ "}}
+{"kind":"command","text":"/ x","answer":{"type":"unknown","name":"","raw":"/ x"}}
+{"kind":"command","text":"/  Two  Words  ","answer":{"type":"unknown","name":"","raw":"/  Two  Words  "}}
+{"kind":"command","text":"/history on","answer":{"type":"group.history","enabled":true}}
+{"kind":"command","text":"/history off","answer":{"type":"group.history","enabled":false}}
+{"kind":"command","text":"/history ON","answer":{"type":"unknown","name":"history","raw":"/history ON"}}
+{"kind":"command","text":"/history on off","answer":{"type":"unknown","name":"history","raw":"/history on off"}}
+{"kind":"command","text":"/history  on ","answer":{"type":"group.history","enabled":true}}
+{"kind":"command","text":"/model provider 1","answer":{"type":"model.provider.set","value":"1"}}
+{"kind":"command","text":"/\u6a21\u578b provider 1","answer":{"type":"model.provider.set","value":"1"}}
+{"kind":"command","text":"/model provider","answer":{"type":"model.set","value":"provider"}}
+{"kind":"command","text":"/\u6a21\u578b provider","answer":{"type":"model.set","value":"provider"}}
+{"kind":"command","text":"/model provider  a b ","answer":{"type":"model.provider.set","value":"a b"}}
+{"kind":"command","text":"/\u6a21\u578b provider  a b ","answer":{"type":"model.provider.set","value":"a b"}}
+{"kind":"command","text":"/model provider\t1","answer":{"type":"model.set","value":"provider\t1"}}
+{"kind":"command","text":"/\u6a21\u578b provider\t1","answer":{"type":"model.set","value":"provider\t1"}}
+{"kind":"command","text":"/model Provider 1","answer":{"type":"model.set","value":"Provider 1"}}
+{"kind":"command","text":"/\u6a21\u578b Provider 1","answer":{"type":"model.set","value":"Provider 1"}}
+{"kind":"command","text":"/model providers 1","answer":{"type":"model.set","value":"providers 1"}}
+{"kind":"command","text":"/\u6a21\u578b providers 1","answer":{"type":"model.set","value":"providers 1"}}
+{"kind":"command","text":"/model model 1","answer":{"type":"model.set","value":"1"}}
+{"kind":"command","text":"/\u6a21\u578b model 1","answer":{"type":"model.set","value":"1"}}
+{"kind":"command","text":"/model model","answer":{"type":"model.set","value":"model"}}
+{"kind":"command","text":"/\u6a21\u578b model","answer":{"type":"model.set","value":"model"}}
+{"kind":"command","text":"/model model  a ","answer":{"type":"model.set","value":"a"}}
+{"kind":"command","text":"/\u6a21\u578b model  a ","answer":{"type":"model.set","value":"a"}}
+{"kind":"command","text":"/model model\u00a01","answer":{"type":"model.set","value":"model\u00a01"}}
+{"kind":"command","text":"/\u6a21\u578b model\u00a01","answer":{"type":"model.set","value":"model\u00a01"}}
+{"kind":"command","text":"/model model provider 1","answer":{"type":"model.set","value":"provider 1"}}
+{"kind":"command","text":"/\u6a21\u578b model provider 1","answer":{"type":"model.set","value":"provider 1"}}
+{"kind":"command","text":"/model provider model 1","answer":{"type":"model.provider.set","value":"model 1"}}
+{"kind":"command","text":"/\u6a21\u578b provider model 1","answer":{"type":"model.provider.set","value":"model 1"}}
+{"kind":"command","text":"/answer submit","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/elicitation submit","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/\u56de\u7b54 submit","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/answer SUBMIT","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/elicitation SUBMIT","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/\u56de\u7b54 SUBMIT","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/answer done","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/elicitation done","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/\u56de\u7b54 done","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/answer Done ","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/elicitation Done ","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/\u56de\u7b54 Done ","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/answer \u5b8c\u6210","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/elicitation \u5b8c\u6210","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/\u56de\u7b54 \u5b8c\u6210","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/answer \u63d0\u4ea4","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/elicitation \u63d0\u4ea4","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/\u56de\u7b54 \u63d0\u4ea4","answer":{"type":"elicitation.submit"}}
+{"kind":"command","text":"/answer submit now","answer":{"type":"elicitation.respond","value":"submit now"}}
+{"kind":"command","text":"/elicitation submit now","answer":{"type":"elicitation.respond","value":"submit now"}}
+{"kind":"command","text":"/\u56de\u7b54 submit now","answer":{"type":"elicitation.respond","value":"submit now"}}
+{"kind":"command","text":"/answer submit.","answer":{"type":"elicitation.respond","value":"submit."}}
+{"kind":"command","text":"/elicitation submit.","answer":{"type":"elicitation.respond","value":"submit."}}
+{"kind":"command","text":"/\u56de\u7b54 submit.","answer":{"type":"elicitation.respond","value":"submit."}}
+{"kind":"command","text":"/approve a b","answer":{"type":"approve","requestId":"a","optionId":"b"}}
+{"kind":"command","text":"/approve a  b","answer":{"type":"approve","requestId":"a","optionId":"b"}}
+{"kind":"command","text":"/approve a\tb c","answer":{"type":"approve","requestId":"a","optionId":"b"}}
+{"kind":"command","text":"/approve a\u3000b","answer":{"type":"approve","requestId":"a","optionId":"b"}}
+{"kind":"command","text":"/approve a","answer":{"type":"unknown","name":"approve","raw":"/approve a"}}
+{"kind":"command","text":"/approve a\u0085b","answer":{"type":"unknown","name":"approve","raw":"/approve a\u0085b"}}
+{"kind":"command","text":"/approve a\nb","answer":{"type":"approve","requestId":"a","optionId":"b"}}
+{"kind":"command","text":"hello","answer":{"type":"message","text":"hello"}}
+{"kind":"command","text":" hello ","answer":{"type":"message","text":" hello "}}
+{"kind":"command","text":"0","answer":{"type":"selection.cancel"}}
+{"kind":"command","text":" 0 ","answer":{"type":"selection.cancel"}}
+{"kind":"command","text":"0\u3000","answer":{"type":"selection.cancel"}}
+{"kind":"command","text":"00","answer":{"type":"message","text":"00"}}
+{"kind":"command","text":"0.","answer":{"type":"message","text":"0."}}
+{"kind":"command","text":"","answer":{"type":"message","text":""}}
+{"kind":"command","text":"  ","answer":{"type":"message","text":"  "}}
+{"kind":"command","text":"/","answer":{"type":"unknown","name":"","raw":"/"}}
+{"kind":"command","text":"//help","answer":{"type":"unknown","name":"/help","raw":"//help"}}
+{"kind":"command","text":"/ help","answer":{"type":"unknown","name":"","raw":"/ help"}}
+{"kind":"command","text":" /help ","answer":{"type":"help"}}
+{"kind":"command","text":"\ufeff/help","answer":{"type":"help"}}
+{"kind":"command","text":"\u0085/help","answer":{"type":"message","text":"\u0085/help"}}
+{"kind":"command","text":"\u200b/help","answer":{"type":"message","text":"\u200b/help"}}
+{"kind":"command","text":"/help\u00a0x","answer":{"type":"help"}}
+{"kind":"command","text":"/help\u0085x","answer":{"type":"unknown","name":"help\u0085x","raw":"/help\u0085x"}}
+{"kind":"command","text":"/help\u200b","answer":{"type":"unknown","name":"help\u200b","raw":"/help\u200b"}}
+{"kind":"command","text":"/help\ufeff","answer":{"type":"help"}}
+{"kind":"command","text":"/HELP","answer":{"type":"help"}}
+{"kind":"command","text":"/Help x","answer":{"type":"help"}}
+{"kind":"command","text":"/thoughtLevel medium","answer":{"type":"thoughtLevel.set","value":"medium"}}
+{"kind":"command","text":"/\u0130","answer":{"type":"unknown","name":"i\u0307","raw":"/\u0130"}}
+{"kind":"command","text":"/\u0391\u03a3","answer":{"type":"unknown","name":"\u03b1\u03c2","raw":"/\u0391\u03a3"}}
+{"kind":"command","text":"/\u0391\u03a3.","answer":{"type":"unknown","name":"\u03b1\u03c2.","raw":"/\u0391\u03a3."}}
+{"kind":"command","text":"/\u03a3","answer":{"type":"unknown","name":"\u03c3","raw":"/\u03a3"}}
+{"kind":"command","text":"/STRASSE\u1e9e","answer":{"type":"unknown","name":"strasse\u00df","raw":"/STRASSE\u1e9e"}}
+{"kind":"command","text":"/a\u2003b","answer":{"type":"unknown","name":"a","raw":"/a\u2003b"}}
+{"kind":"command","text":"/a\u2028b","answer":{"type":"unknown","name":"a","raw":"/a\u2028b"}}
+{"kind":"command","text":"/a\u180eb","answer":{"type":"unknown","name":"a\u180eb","raw":"/a\u180eb"}}
+{"kind":"command","text":"hello\n/help","answer":{"type":"message","text":"hello\n/help"}}
+{"kind":"command","text":"/bind\ncode\nmore","answer":{"type":"bind","code":"code\nmore"}}
+{"kind":"command","text":"/bind  code","answer":{"type":"bind","code":"code"}}
+{"kind":"command","text":"/x\u00e9\u00e8","answer":{"type":"unknown","name":"x\u00e9\u00e8","raw":"/x\u00e9\u00e8"}}
+{"kind":"command","text":"/\u00c9 x","answer":{"type":"unknown","name":"\u00e9","raw":"/\u00c9 x"}}
+{"kind":"command","text":"a/help","answer":{"type":"message","text":"a/help"}}
+{"kind":"command","text":"/constructor","answer":{"type":"unknown","name":"constructor","raw":"/constructor"}}
+{"kind":"command","text":"/__proto__ x","answer":{"type":"unknown","name":"__proto__","raw":"/__proto__ x"}}
+{"kind":"attention","steps":[{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"other","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"clear","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"}],"answers":[["owner"],[],null,["owner"]]}
+{"kind":"attention","steps":[{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"approval:1"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"approval:2"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"other"},"owner":"owner","reason":"approval:1"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"new","reason":"approval:1"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"approval:1"}],"answers":[["owner"],["owner"],["owner"],["new"],[]]}
+{"kind":"attention","steps":[{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"private","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"}],"answers":[null,null,null,null,null,["owner"]]}
+{"kind":"attention","steps":[{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":""},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"}],"answers":[["owner"],[],["owner"],["owner"]]}
+{"kind":"attention","steps":[{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"permission:1"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"plan:1"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"permissions"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"planner"},{"op":"clear","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"permission:1"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"plan:1"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"permissions"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"planner"}],"answers":[["owner"],["owner"],["owner"],["owner"],["owner"],null,["owner"],[],[],["owner"],["owner"]]}
+{"kind":"attention","steps":[{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"permission:1"},{"op":"clear","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"permission:1"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"permission:1"}],"answers":[["owner"],["owner"],null,[],["owner"]]}
+{"kind":"attention","steps":[{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"permission:1"},{"op":"clear","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":""},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"permission:1"}],"answers":[["owner"],["owner"],null,["owner"],[]]}
+{"kind":"attention","steps":[{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"clear","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"mode"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"clear","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"other"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"clear","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"new","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"clear","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"clear","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"}],"answers":[["owner"],null,[],null,[],null,[],null,[],null,[]]}
+{"kind":"attention","steps":[{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"permission:1"},{"op":"clear"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"permission:1"}],"answers":[["owner"],["owner"],null,["owner"],["owner"]]}
+{"kind":"attention","steps":[{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"},{"op":"clear","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"private","chatId":"chat","threadId":"topic"},"owner":"owner"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"model"}],"answers":[["owner"],null,["owner"]]}
+{"kind":"attention","steps":[{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":""},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":""},{"op":"clear","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":""},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":""}],"answers":[["owner"],[],null,["owner"]]}
+{"kind":"attention","steps":[{"op":"mention","actor":{"botId":"b\"ot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"a"},{"op":"mention","actor":{"botId":"b\"ot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"a"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"\u00e9\n","threadId":"topic"},"owner":"owner","reason":"a"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"\u00e9\n","threadId":"topic"},"owner":"owner","reason":"a"}],"answers":[["owner"],[],["owner"],[]]}
+{"kind":"attention","steps":[{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"own","reason":"x"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"own","reason":"er:x"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"a\",\"b"},"owner":"owner","reason":"x"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"a"},"owner":"b\",\"owner","reason":"x"}],"answers":[["own"],["own"],["owner"],["b\",\"owner"]]}
+{"kind":"attention","steps":[{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"first"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"second"},{"op":"fill","count":998},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"first"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"second"},{"op":"fill-more","count":1},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"second"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"first"},{"op":"mention","actor":{"botId":"bot","provider":"telegram","providerUserId":"member","chatType":"group","chatId":"chat","threadId":"topic"},"owner":"owner","reason":"second"}],"answers":[["owner"],["owner"],null,[],[],null,[],["owner"],["owner"]]}
+{"kind":"reply-error","texts":[],"message":"","name":"Error","isError":true}
+{"kind":"reply-error","texts":["one"],"message":"one","name":"Error","isError":true}
+{"kind":"reply-error","texts":["one","two"],"message":"one\ntwo","name":"Error","isError":true}
+{"kind":"reply-error","texts":["","x\ny",""],"message":"\nx\ny\n","name":"Error","isError":true}
+{"kind":"admin-error","reason":"model","message":"no model","name":"Error"}
+{"kind":"throttle","steps":[{"key":"a","at":1000,"after":1000},{"key":"a","at":1000,"after":1000},{"key":"a","at":1000,"after":1000},{"key":"b","at":1000,"after":1000},{"key":"a","at":1000,"after":1000}],"waits":[null,250,500,null,750]}
+{"kind":"throttle","steps":[{"key":"a","at":1000,"after":1000},{"key":"a","at":1249,"after":1249},{"key":"a","at":1250,"after":1250},{"key":"a","at":1750,"after":1750},{"key":"a","at":5000,"after":5000}],"waits":[null,1,250,null,null]}
+{"kind":"throttle","steps":[{"key":"a","at":1000,"after":1000},{"key":"a","at":1000,"after":1250},{"key":"a","at":1250,"after":1500},{"key":"a","at":1500,"after":1750},{"key":"a","at":2001,"after":2001}],"waits":[null,250,250,250,null]}
+{"kind":"throttle","steps":[{"key":"a","at":1000,"after":1000},{"key":"a","at":1000,"after":1499},{"key":"a","at":100,"after":100},{"key":"a","at":100,"after":100}],"waits":[null,250,1400,1650]}
+{"kind":"throttle","steps":[{"key":"a","at":1000,"after":1000},{"key":"a","at":1000,"after":1500},{"key":"a","at":100,"after":100},{"key":"a","at":100,"after":100}],"waits":[null,250,null,250]}
+{"kind":"throttle","steps":[{"key":"a","at":1000,"after":1000},{"key":"a","at":1000,"after":9000},{"key":"a","at":100,"after":100},{"key":"a","at":100,"after":100}],"waits":[null,250,null,250]}
+{"kind":"throttle","steps":[{"key":"a","at":1000,"after":1000},{"key":"a","at":900,"after":900},{"key":"a","at":0,"after":0}],"waits":[null,350,1500]}
+{"kind":"throttle","steps":[{"key":"","at":0,"after":0},{"key":"","at":0,"after":0},{"key":"","at":1,"after":1}],"waits":[null,250,499]}
+{"kind":"timer-limit","ms":2147483647,"firedWithin200":false}
+{"kind":"timer-limit","ms":2147483648,"firedWithin200":true}
+{"kind":"queue-card","saved":{"a":{"status":"waiting","cardMessageId":"card","cardStatus":"waiting"}},"steps":[["update","a","waiting"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"waiting","cardMessageId":"card","cardStatus":"waiting"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting","cardMessageId":"card","cardStatus":"waiting"}},"steps":[["update","a","working"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["render","a","card","working"],["mutate","a"]],"answers":["ok"],"store":{"a":{"status":"working","cardMessageId":"card","cardStatus":"working"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting","cardMessageId":"card","cardStatus":"waiting"}},"steps":[["update","a","done"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["render","a","card","done"],["mutate","a"]],"answers":["ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting","cardMessageId":"card","cardStatus":"waiting"}},"steps":[["update","a","failed"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["render","a","card","failed"],["mutate","a"]],"answers":["ok"],"store":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting","cardMessageId":"card","cardStatus":"waiting"}},"steps":[["update","a","stopped"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["render","a","card","stopped"],["mutate","a"]],"answers":["ok"],"store":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting","cardMessageId":"card","cardStatus":"waiting"}},"steps":[["update","a","cancelled"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["render","a","card","cancelled"],["mutate","a"]],"answers":["ok"],"store":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting","cardMessageId":"card","cardStatus":"waiting"}},"steps":[["update","a","discarded"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["render","a","card","discarded"],["mutate","a"]],"answers":["ok"],"store":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}}}
+{"kind":"queue-card","saved":{"a":{"status":"working","cardMessageId":"card","cardStatus":"working"}},"steps":[["update","a","waiting"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"working","cardMessageId":"card","cardStatus":"working"}}}
+{"kind":"queue-card","saved":{"a":{"status":"working","cardMessageId":"card","cardStatus":"working"}},"steps":[["update","a","working"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"working","cardMessageId":"card","cardStatus":"working"}}}
+{"kind":"queue-card","saved":{"a":{"status":"working","cardMessageId":"card","cardStatus":"working"}},"steps":[["update","a","done"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["render","a","card","done"],["mutate","a"]],"answers":["ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"working","cardMessageId":"card","cardStatus":"working"}},"steps":[["update","a","failed"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["render","a","card","failed"],["mutate","a"]],"answers":["ok"],"store":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}}}
+{"kind":"queue-card","saved":{"a":{"status":"working","cardMessageId":"card","cardStatus":"working"}},"steps":[["update","a","stopped"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["render","a","card","stopped"],["mutate","a"]],"answers":["ok"],"store":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}}}
+{"kind":"queue-card","saved":{"a":{"status":"working","cardMessageId":"card","cardStatus":"working"}},"steps":[["update","a","cancelled"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["render","a","card","cancelled"],["mutate","a"]],"answers":["ok"],"store":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}}}
+{"kind":"queue-card","saved":{"a":{"status":"working","cardMessageId":"card","cardStatus":"working"}},"steps":[["update","a","discarded"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["render","a","card","discarded"],["mutate","a"]],"answers":["ok"],"store":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}}}
+{"kind":"queue-card","saved":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}},"steps":[["update","a","waiting"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}},"steps":[["update","a","working"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}},"steps":[["update","a","done"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}},"steps":[["update","a","failed"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}},"steps":[["update","a","stopped"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}},"steps":[["update","a","cancelled"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}},"steps":[["update","a","discarded"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}},"steps":[["update","a","waiting"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}}}
+{"kind":"queue-card","saved":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}},"steps":[["update","a","working"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}}}
+{"kind":"queue-card","saved":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}},"steps":[["update","a","done"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}}}
+{"kind":"queue-card","saved":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}},"steps":[["update","a","failed"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}}}
+{"kind":"queue-card","saved":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}},"steps":[["update","a","stopped"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}}}
+{"kind":"queue-card","saved":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}},"steps":[["update","a","cancelled"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}}}
+{"kind":"queue-card","saved":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}},"steps":[["update","a","discarded"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"failed","cardMessageId":"card","cardStatus":"failed"}}}
+{"kind":"queue-card","saved":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}},"steps":[["update","a","waiting"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}}}
+{"kind":"queue-card","saved":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}},"steps":[["update","a","working"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}}}
+{"kind":"queue-card","saved":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}},"steps":[["update","a","done"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}}}
+{"kind":"queue-card","saved":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}},"steps":[["update","a","failed"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}}}
+{"kind":"queue-card","saved":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}},"steps":[["update","a","stopped"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}}}
+{"kind":"queue-card","saved":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}},"steps":[["update","a","cancelled"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}}}
+{"kind":"queue-card","saved":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}},"steps":[["update","a","discarded"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"stopped","cardMessageId":"card","cardStatus":"stopped"}}}
+{"kind":"queue-card","saved":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}},"steps":[["update","a","waiting"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}}}
+{"kind":"queue-card","saved":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}},"steps":[["update","a","working"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}}}
+{"kind":"queue-card","saved":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}},"steps":[["update","a","done"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}}}
+{"kind":"queue-card","saved":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}},"steps":[["update","a","failed"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}}}
+{"kind":"queue-card","saved":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}},"steps":[["update","a","stopped"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}}}
+{"kind":"queue-card","saved":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}},"steps":[["update","a","cancelled"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}}}
+{"kind":"queue-card","saved":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}},"steps":[["update","a","discarded"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"cancelled","cardMessageId":"card","cardStatus":"cancelled"}}}
+{"kind":"queue-card","saved":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}},"steps":[["update","a","waiting"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}}}
+{"kind":"queue-card","saved":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}},"steps":[["update","a","working"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}}}
+{"kind":"queue-card","saved":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}},"steps":[["update","a","done"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}}}
+{"kind":"queue-card","saved":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}},"steps":[["update","a","failed"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}}}
+{"kind":"queue-card","saved":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}},"steps":[["update","a","stopped"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}}}
+{"kind":"queue-card","saved":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}},"steps":[["update","a","cancelled"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}}}
+{"kind":"queue-card","saved":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}},"steps":[["update","a","discarded"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"discarded","cardMessageId":"card","cardStatus":"discarded"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting"}},"steps":[["attach","a","card"],["update","a","working"],["update","a","done"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["mutate","a"],["read","a"],["render","a","card","working"],["mutate","a"],["mutate","a"],["read","a"],["render","a","card","done"],["mutate","a"]],"answers":["ok","ok","ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting"}},"steps":[["update","a","working"],["update","a","done"],["update","a","waiting"],["attach","a","late"],["update","a","done"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["mutate","a"],["read","a"],["mutate","a"],["read","a"],["mutate","a"],["read","a"],["render","a","late","done"],["mutate","a"],["mutate","a"],["read","a"]],"answers":["ok","ok","ok","ok","ok"],"store":{"a":{"status":"done","cardMessageId":"late","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting"}},"steps":[["attach","a","card"],["update","a","working"],["update","a","done"]],"fail":{"render":[0]},"together":false,"calls":[["mutate","a"],["read","a"],["mutate","a"],["read","a"],["render","a","card","working"],["mutate","a"],["read","a"],["render","a","card","done"],["mutate","a"]],"answers":["ok","render failed","ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting"}},"steps":[["attach","a","card"],["update","a","working"],["update","a","done"]],"fail":{"mutate":[1]},"together":false,"calls":[["mutate","a"],["read","a"],["mutate","a"],["mutate","a"],["read","a"],["render","a","card","done"],["mutate","a"]],"answers":["ok","mutate failed","ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting"}},"steps":[["attach","a","card"],["update","a","working"],["update","a","done"]],"fail":{"mutate":[2]},"together":false,"calls":[["mutate","a"],["read","a"],["mutate","a"],["read","a"],["render","a","card","working"],["mutate","a"],["mutate","a"],["read","a"],["render","a","card","done"],["mutate","a"]],"answers":["ok","mutate failed","ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting"}},"steps":[["attach","a","card"],["update","a","working"],["update","a","done"]],"fail":{"read":[1]},"together":false,"calls":[["mutate","a"],["read","a"],["mutate","a"],["read","a"],["mutate","a"],["read","a"],["render","a","card","done"],["mutate","a"]],"answers":["ok","read failed","ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting"}},"steps":[["attach","a","card"],["update","a","working"],["update","a","done"]],"fail":{},"together":true,"calls":[["mutate","a"],["read","a"],["mutate","a"],["read","a"],["render","a","card","working"],["mutate","a"],["mutate","a"],["read","a"],["render","a","card","done"],["mutate","a"]],"answers":["ok","ok","ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting"}},"steps":[["update","a","working"],["update","a","done"],["update","a","waiting"],["attach","a","late"],["update","a","done"]],"fail":{},"together":true,"calls":[["mutate","a"],["read","a"],["mutate","a"],["read","a"],["mutate","a"],["read","a"],["mutate","a"],["read","a"],["render","a","late","done"],["mutate","a"],["mutate","a"],["read","a"]],"answers":["ok","ok","ok","ok","ok"],"store":{"a":{"status":"done","cardMessageId":"late","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting"}},"steps":[["attach","a","card"],["update","a","working"],["update","a","done"]],"fail":{"render":[0]},"together":true,"calls":[["mutate","a"],["read","a"],["mutate","a"],["read","a"],["render","a","card","working"],["mutate","a"],["read","a"],["render","a","card","done"],["mutate","a"]],"answers":["ok","render failed","ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting"}},"steps":[["attach","a","card"],["update","a","working"],["update","a","done"]],"fail":{"mutate":[1]},"together":true,"calls":[["mutate","a"],["read","a"],["mutate","a"],["mutate","a"],["read","a"],["render","a","card","done"],["mutate","a"]],"answers":["ok","mutate failed","ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting"}},"steps":[["attach","a","card"],["update","a","working"],["update","a","done"]],"fail":{"mutate":[2]},"together":true,"calls":[["mutate","a"],["read","a"],["mutate","a"],["read","a"],["render","a","card","working"],["mutate","a"],["mutate","a"],["read","a"],["render","a","card","done"],["mutate","a"]],"answers":["ok","mutate failed","ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting"}},"steps":[["attach","a","card"],["update","a","working"],["update","a","done"]],"fail":{"read":[1]},"together":true,"calls":[["mutate","a"],["read","a"],["mutate","a"],["read","a"],["mutate","a"],["read","a"],["render","a","card","done"],["mutate","a"]],"answers":["ok","read failed","ok"],"store":{"a":{"status":"done","cardMessageId":"card","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{},"steps":[["update","a","done"],["attach","a","card"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["mutate","a"],["read","a"]],"answers":["ok","ok"],"store":{}}
+{"kind":"queue-card","saved":{"a":{"status":"working","cardMessageId":"saved","cardStatus":"waiting"}},"steps":[["update","a","done"],["update","a","done"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["render","a","saved","done"],["mutate","a"],["mutate","a"],["read","a"]],"answers":["ok","ok"],"store":{"a":{"status":"done","cardMessageId":"saved","cardStatus":"done"}}}
+{"kind":"queue-card","saved":{"a":{"status":"working","cardMessageId":"saved"}},"steps":[["update","a","waiting"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["render","a","saved","working"],["mutate","a"]],"answers":["ok"],"store":{"a":{"status":"working","cardMessageId":"saved","cardStatus":"working"}}}
+{"kind":"queue-card","saved":{"a":{"status":"working","cardMessageId":""}},"steps":[["update","a","done"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"]],"answers":["ok"],"store":{"a":{"status":"done","cardMessageId":""}}}
+{"kind":"queue-card","saved":{"a":{"status":"cancelled","interruptionReason":"newMessage","cardMessageId":"saved","cardStatus":"working"}},"steps":[["update","a","done"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["render","a","saved","cancelled"],["mutate","a"]],"answers":["ok"],"store":{"a":{"status":"cancelled","interruptionReason":"newMessage","cardMessageId":"saved","cardStatus":"cancelled"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting"}},"steps":[["attach","a",""],["update","a","done"]],"fail":{},"together":false,"calls":[["mutate","a"],["read","a"],["mutate","a"],["read","a"]],"answers":["ok","ok"],"store":{"a":{"status":"done","cardMessageId":"","cardStatus":"waiting"}}}
+{"kind":"queue-card","saved":{"a":{"status":"waiting"},"b":{"status":"done"}},"steps":[["attach","b","two"],["attach","a","one"],["update","a","failed"],["attach","a","three"]],"fail":{},"together":false,"calls":[["mutate","b"],["read","b"],["render","b","two","done"],["mutate","b"],["mutate","a"],["read","a"],["mutate","a"],["read","a"],["render","a","one","failed"],["mutate","a"],["mutate","a"],["read","a"],["render","a","three","failed"],["mutate","a"]],"answers":["ok","ok","ok","ok"],"store":{"a":{"status":"failed","cardMessageId":"three","cardStatus":"failed"},"b":{"status":"done","cardMessageId":"two","cardStatus":"done"}}}
+{"kind":"reply","target":{},"answer":null}
+{"kind":"reply","target":{"rootMessageId":""},"answer":null}
+{"kind":"reply","target":{"rootMessageId":"root"},"answer":null}
+{"kind":"reply","target":{"threadId":""},"answer":null}
+{"kind":"reply","target":{"threadId":"","rootMessageId":""},"answer":null}
+{"kind":"reply","target":{"threadId":"","rootMessageId":"root"},"answer":null}
+{"kind":"reply","target":{"threadId":"thread"},"answer":null}
+{"kind":"reply","target":{"threadId":"thread","rootMessageId":""},"answer":null}
+{"kind":"reply","target":{"threadId":"thread","rootMessageId":"root"},"answer":null}
+{"kind":"reply","target":{"replyToMessageId":""},"answer":null}
+{"kind":"reply","target":{"replyToMessageId":"","rootMessageId":""},"answer":null}
+{"kind":"reply","target":{"replyToMessageId":"","rootMessageId":"root"},"answer":null}
+{"kind":"reply","target":{"replyToMessageId":"","threadId":""},"answer":null}
+{"kind":"reply","target":{"replyToMessageId":"","threadId":"","rootMessageId":""},"answer":null}
+{"kind":"reply","target":{"replyToMessageId":"","threadId":"","rootMessageId":"root"},"answer":null}
+{"kind":"reply","target":{"replyToMessageId":"","threadId":"thread"},"answer":null}
+{"kind":"reply","target":{"replyToMessageId":"","threadId":"thread","rootMessageId":""},"answer":null}
+{"kind":"reply","target":{"replyToMessageId":"","threadId":"thread","rootMessageId":"root"},"answer":null}
+{"kind":"reply","target":{"replyToMessageId":"m1"},"answer":{}}
+{"kind":"reply","target":{"replyToMessageId":"m1","rootMessageId":""},"answer":{"rootMessageId":""}}
+{"kind":"reply","target":{"replyToMessageId":"m1","rootMessageId":"root"},"answer":{"rootMessageId":"root"}}
+{"kind":"reply","target":{"replyToMessageId":"m1","threadId":""},"answer":{"threadId":""}}
+{"kind":"reply","target":{"replyToMessageId":"m1","threadId":"","rootMessageId":""},"answer":{"threadId":"","rootMessageId":""}}
+{"kind":"reply","target":{"replyToMessageId":"m1","threadId":"","rootMessageId":"root"},"answer":{"threadId":"","rootMessageId":"root"}}
+{"kind":"reply","target":{"replyToMessageId":"m1","threadId":"thread"},"answer":null}
+{"kind":"reply","target":{"replyToMessageId":"m1","threadId":"thread","rootMessageId":""},"answer":null}
+{"kind":"reply","target":{"replyToMessageId":"m1","threadId":"thread","rootMessageId":"root"},"answer":{"replyToMessageId":"root","threadId":"thread","rootMessageId":"root"}}
+{"kind":"reply","target":{"replyToMessageId":"root"},"answer":{}}
+{"kind":"reply","target":{"replyToMessageId":"root","rootMessageId":""},"answer":{"rootMessageId":""}}
+{"kind":"reply","target":{"replyToMessageId":"root","rootMessageId":"root"},"answer":{"rootMessageId":"root"}}
+{"kind":"reply","target":{"replyToMessageId":"root","threadId":""},"answer":{"threadId":""}}
+{"kind":"reply","target":{"replyToMessageId":"root","threadId":"","rootMessageId":""},"answer":{"threadId":"","rootMessageId":""}}
+{"kind":"reply","target":{"replyToMessageId":"root","threadId":"","rootMessageId":"root"},"answer":{"threadId":"","rootMessageId":"root"}}
+{"kind":"reply","target":{"replyToMessageId":"root","threadId":"thread"},"answer":null}
+{"kind":"reply","target":{"replyToMessageId":"root","threadId":"thread","rootMessageId":""},"answer":null}
+{"kind":"reply","target":{"replyToMessageId":"root","threadId":"thread","rootMessageId":"root"},"answer":null}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private"},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","threadId":"t"},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","threadId":" t "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","threadId":" "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","threadId":"t","conversationThreadId":null},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","threadId":"t","conversationThreadId":""},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","threadId":"t","conversationThreadId":" other "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","conversationThreadId":"other"},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":""},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"","threadId":"t"},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"","threadId":" t "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"","threadId":" "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"","threadId":"t","conversationThreadId":null},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"","threadId":"t","conversationThreadId":""},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"","threadId":"t","conversationThreadId":" other "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"","conversationThreadId":"other"},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" \u3000"},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" \u3000","threadId":"t"},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" \u3000","threadId":" t "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" \u3000","threadId":" "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" \u3000","threadId":"t","conversationThreadId":null},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" \u3000","threadId":"t","conversationThreadId":""},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" \u3000","threadId":"t","conversationThreadId":" other "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" \u3000","conversationThreadId":"other"},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" chat "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" chat ","threadId":"t"},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" chat ","threadId":" t "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" chat ","threadId":" "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" chat ","threadId":"t","conversationThreadId":null},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" chat ","threadId":"t","conversationThreadId":""},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" chat ","threadId":"t","conversationThreadId":" other "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":" chat ","conversationThreadId":"other"},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"ch\"at\u00e9"},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"ch\"at\u00e9","threadId":"t"},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"ch\"at\u00e9","threadId":" t "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"ch\"at\u00e9","threadId":" "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"ch\"at\u00e9","threadId":"t","conversationThreadId":null},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"ch\"at\u00e9","threadId":"t","conversationThreadId":""},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"ch\"at\u00e9","threadId":"t","conversationThreadId":" other "},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"private","chatId":"ch\"at\u00e9","conversationThreadId":"other"},"answer":" bot "}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group"},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","threadId":"t"},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","threadId":" t "},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","threadId":" "},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","threadId":"t","conversationThreadId":null},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","threadId":"t","conversationThreadId":""},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","threadId":"t","conversationThreadId":" other "},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","conversationThreadId":"other"},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":""},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"","threadId":"t"},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"","threadId":" t "},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"","threadId":" "},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"","threadId":"t","conversationThreadId":null},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"","threadId":"t","conversationThreadId":""},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"","threadId":"t","conversationThreadId":" other "},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"","conversationThreadId":"other"},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" \u3000"},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" \u3000","threadId":"t"},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" \u3000","threadId":" t "},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" \u3000","threadId":" "},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" \u3000","threadId":"t","conversationThreadId":null},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" \u3000","threadId":"t","conversationThreadId":""},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" \u3000","threadId":"t","conversationThreadId":" other "},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" \u3000","conversationThreadId":"other"},"error":"Group chat ID is required"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" chat "},"answer":"[\" bot \",\"chat\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" chat ","threadId":"t"},"answer":"[\" bot \",\"chat\",\"t\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" chat ","threadId":" t "},"answer":"[\" bot \",\"chat\",\"t\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" chat ","threadId":" "},"answer":"[\" bot \",\"chat\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" chat ","threadId":"t","conversationThreadId":null},"answer":"[\" bot \",\"chat\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" chat ","threadId":"t","conversationThreadId":""},"answer":"[\" bot \",\"chat\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" chat ","threadId":"t","conversationThreadId":" other "},"answer":"[\" bot \",\"chat\",\"other\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":" chat ","conversationThreadId":"other"},"answer":"[\" bot \",\"chat\",\"other\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"ch\"at\u00e9"},"answer":"[\" bot \",\"ch\\\"at\u00e9\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"ch\"at\u00e9","threadId":"t"},"answer":"[\" bot \",\"ch\\\"at\u00e9\",\"t\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"ch\"at\u00e9","threadId":" t "},"answer":"[\" bot \",\"ch\\\"at\u00e9\",\"t\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"ch\"at\u00e9","threadId":" "},"answer":"[\" bot \",\"ch\\\"at\u00e9\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"ch\"at\u00e9","threadId":"t","conversationThreadId":null},"answer":"[\" bot \",\"ch\\\"at\u00e9\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"ch\"at\u00e9","threadId":"t","conversationThreadId":""},"answer":"[\" bot \",\"ch\\\"at\u00e9\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"ch\"at\u00e9","threadId":"t","conversationThreadId":" other "},"answer":"[\" bot \",\"ch\\\"at\u00e9\",\"other\"]"}
+{"kind":"conversation-key","actor":{"botId":" bot ","chatType":"group","chatId":"ch\"at\u00e9","conversationThreadId":"other"},"answer":"[\" bot \",\"ch\\\"at\u00e9\",\"other\"]"}
+{"kind":"state-key","botId":"bot","group":null,"answer":"bot"}
+{"kind":"state-key","botId":"bot","group":{"chatId":"chat"},"answer":"[\"bot\",\"chat\"]"}
+{"kind":"state-key","botId":"bot","group":{"chatId":"chat","threadId":"t"},"answer":"[\"bot\",\"chat\",\"t\"]"}
+{"kind":"state-key","botId":"bot","group":{"chatId":"chat","threadId":" "},"answer":"[\"bot\",\"chat\"]"}
+{"kind":"state-key","botId":"bot","group":{"chatId":" "},"error":"Group chat ID is required"}
+{"kind":"owner-command","command":"help","answer":false}
+{"kind":"owner-command","command":"status","answer":false}
+{"kind":"owner-command","command":"message","answer":false}
+{"kind":"owner-command","command":"answer","answer":false}
+{"kind":"owner-command","command":"new","answer":true}
+{"kind":"owner-command","command":"workspace","answer":true}
+{"kind":"owner-command","command":"mode","answer":true}
+{"kind":"owner-command","command":"approve","answer":true}
+{"kind":"owner-command","command":"stop","answer":true}
+{"kind":"owner-command","command":"task","answer":true}
+{"kind":"owner-command","command":"reply","answer":true}
+{"kind":"owner-command","command":"","answer":true}
+{"kind":"owner-command","command":"HELP","answer":true}
+{"kind":"owner-command","command":" help","answer":true}
+{"kind":"owner-command","command":"topic.leave","answer":true}
+{"kind":"can-answer","actorId":"owner","ownerId":"owner","isPlan":false,"answer":true}
+{"kind":"can-answer","actorId":"owner","ownerId":"owner","isPlan":true,"answer":true}
+{"kind":"can-answer","actorId":"owner","ownerId":"owner","initiatorId":"starter","isPlan":false,"answer":true}
+{"kind":"can-answer","actorId":"owner","ownerId":"owner","initiatorId":"starter","isPlan":true,"answer":true}
+{"kind":"can-answer","actorId":"owner","ownerId":"owner","initiatorId":"owner","isPlan":false,"answer":true}
+{"kind":"can-answer","actorId":"owner","ownerId":"owner","initiatorId":"owner","isPlan":true,"answer":true}
+{"kind":"can-answer","actorId":"starter","ownerId":"owner","isPlan":false,"answer":false}
+{"kind":"can-answer","actorId":"starter","ownerId":"owner","isPlan":true,"answer":false}
+{"kind":"can-answer","actorId":"starter","ownerId":"owner","initiatorId":"starter","isPlan":false,"answer":true}
+{"kind":"can-answer","actorId":"starter","ownerId":"owner","initiatorId":"starter","isPlan":true,"answer":false}
+{"kind":"can-answer","actorId":"starter","ownerId":"owner","initiatorId":"owner","isPlan":false,"answer":false}
+{"kind":"can-answer","actorId":"starter","ownerId":"owner","initiatorId":"owner","isPlan":true,"answer":false}
+{"kind":"can-answer","actorId":"other","ownerId":"owner","isPlan":false,"answer":false}
+{"kind":"can-answer","actorId":"other","ownerId":"owner","isPlan":true,"answer":false}
+{"kind":"can-answer","actorId":"other","ownerId":"owner","initiatorId":"starter","isPlan":false,"answer":false}
+{"kind":"can-answer","actorId":"other","ownerId":"owner","initiatorId":"starter","isPlan":true,"answer":false}
+{"kind":"can-answer","actorId":"other","ownerId":"owner","initiatorId":"owner","isPlan":false,"answer":false}
+{"kind":"can-answer","actorId":"other","ownerId":"owner","initiatorId":"owner","isPlan":true,"answer":false}
+{"kind":"task-model","answer":null}
+{"kind":"task-model","model":"","answer":null}
+{"kind":"task-model","model":"default","answer":null}
+{"kind":"task-model","model":"Default","answer":"Default"}
+{"kind":"task-model","model":" default","answer":" default"}
+{"kind":"task-model","model":"m1","answer":"m1"}
+{"kind":"native-provider","provider":"glm","answer":"native:glm"}
+{"kind":"reaction","steps":[["a","waiting"],["a","waiting"]],"fail":[],"together":false,"calls":[["a","waiting"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","waiting"],["a","working"]],"fail":[],"together":false,"calls":[["a","waiting"],["a","working"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","waiting"],["a","done"]],"fail":[],"together":false,"calls":[["a","waiting"],["a","done"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","waiting"],["a","failed"]],"fail":[],"together":false,"calls":[["a","waiting"],["a","failed"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","waiting"],["a","cancelled"]],"fail":[],"together":false,"calls":[["a","waiting"],["a","cancelled"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","working"],["a","waiting"]],"fail":[],"together":false,"calls":[["a","working"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","working"],["a","working"]],"fail":[],"together":false,"calls":[["a","working"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","working"],["a","done"]],"fail":[],"together":false,"calls":[["a","working"],["a","done"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","working"],["a","failed"]],"fail":[],"together":false,"calls":[["a","working"],["a","failed"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","working"],["a","cancelled"]],"fail":[],"together":false,"calls":[["a","working"],["a","cancelled"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","done"],["a","waiting"]],"fail":[],"together":false,"calls":[["a","done"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","done"],["a","working"]],"fail":[],"together":false,"calls":[["a","done"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","done"],["a","done"]],"fail":[],"together":false,"calls":[["a","done"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","done"],["a","failed"]],"fail":[],"together":false,"calls":[["a","done"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","done"],["a","cancelled"]],"fail":[],"together":false,"calls":[["a","done"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","failed"],["a","waiting"]],"fail":[],"together":false,"calls":[["a","failed"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","failed"],["a","working"]],"fail":[],"together":false,"calls":[["a","failed"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","failed"],["a","done"]],"fail":[],"together":false,"calls":[["a","failed"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","failed"],["a","failed"]],"fail":[],"together":false,"calls":[["a","failed"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","failed"],["a","cancelled"]],"fail":[],"together":false,"calls":[["a","failed"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","cancelled"],["a","waiting"]],"fail":[],"together":false,"calls":[["a","cancelled"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","cancelled"],["a","working"]],"fail":[],"together":false,"calls":[["a","cancelled"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","cancelled"],["a","done"]],"fail":[],"together":false,"calls":[["a","cancelled"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","cancelled"],["a","failed"]],"fail":[],"together":false,"calls":[["a","cancelled"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","cancelled"],["a","cancelled"]],"fail":[],"together":false,"calls":[["a","cancelled"]],"answers":["ok","ok"]}
+{"kind":"reaction","steps":[["a","working"],["a","waiting"],["a","done"],["a","working"],["a","done"]],"fail":[],"together":false,"calls":[["a","working"],["a","done"]],"answers":["ok","ok","ok","ok","ok"]}
+{"kind":"reaction","steps":[["a","waiting"],["b","working"],["a","cancelled"],["a","working"],["b","failed"]],"fail":[],"together":false,"calls":[["a","waiting"],["b","working"],["a","cancelled"],["b","failed"]],"answers":["ok","ok","ok","ok","ok"]}
+{"kind":"reaction","steps":[["a","done"],["a","waiting"],["a","done"],["a","done"]],"fail":[0],"together":false,"calls":[["a","done"],["a","done"]],"answers":["apply failed","ok","ok","ok"]}
+{"kind":"reaction","steps":[["a","waiting"],["a","working"],["a","working"],["a","failed"]],"fail":[0,1],"together":false,"calls":[["a","waiting"],["a","working"],["a","working"],["a","failed"]],"answers":["apply failed","apply failed","ok","ok"]}
+{"kind":"reaction","steps":[["a","working"],["a","waiting"],["a","done"],["a","working"],["a","done"]],"fail":[],"together":true,"calls":[["a","working"],["a","done"]],"answers":["ok","ok","ok","ok","ok"]}
+{"kind":"reaction","steps":[["a","waiting"],["b","working"],["a","cancelled"],["a","working"],["b","failed"]],"fail":[],"together":true,"calls":[["a","waiting"],["b","working"],["a","cancelled"],["b","failed"]],"answers":["ok","ok","ok","ok","ok"]}
+{"kind":"reaction","steps":[["a","done"],["a","waiting"],["a","done"],["a","done"]],"fail":[0],"together":true,"calls":[["a","done"],["a","done"]],"answers":["apply failed","ok","ok","ok"]}
+{"kind":"reaction","steps":[["a","waiting"],["a","working"],["a","working"],["a","failed"]],"fail":[0,1],"together":true,"calls":[["a","waiting"],["a","working"],["a","working"],["a","failed"]],"answers":["apply failed","apply failed","ok","ok"]}
+{"kind":"hub","steps":[{"op":"add","task":"t","target":"a","listener":"one"},{"op":"add","task":"t","target":"b","listener":"two"},{"op":"emit","source":0,"event":1},{"op":"dispose","handle":0},{"op":"emit","source":0,"event":2},{"op":"dispose","handle":1},{"op":"emit","source":0,"event":3}],"answers":[[["subscribed",0]],[],[["got","one",1],["got","two",1]],[],[["got","two",2]],[["stopped",0]],[]]}
+{"kind":"hub","steps":[{"op":"add","task":"t","target":"a","listener":"bad"},{"op":"add","task":"t","target":"b","listener":"rejects"},{"op":"add","task":"t","target":"c","listener":"three"},{"op":"emit","source":0,"event":1},{"op":"emit","source":0,"event":2}],"answers":[[["subscribed",0]],[],[],[["got","bad",1],["got","rejects",1],["got","three",1]],[["got","bad",2],["got","rejects",2],["got","three",2]]]}
+{"kind":"hub","steps":[{"op":"add","task":"t","target":"a","listener":"one"},{"op":"add","task":"u","target":"a","listener":"two"},{"op":"dispose","handle":0},{"op":"emit","source":0,"event":1},{"op":"emit","source":1,"event":2}],"answers":[[["subscribed",0]],[["subscribed",1]],[["stopped",0]],[],[["got","two",2]]]}
+{"kind":"hub","steps":[{"op":"add","task":"t","target":"a","listener":"one"},{"op":"add","task":"t","target":"a","listener":"two"},{"op":"emit","source":0,"event":1},{"op":"dispose","handle":0},{"op":"emit","source":0,"event":2},{"op":"dispose","handle":1},{"op":"emit","source":0,"event":3}],"answers":[[["subscribed",0]],[],[["got","two",1]],[],[["got","two",2]],[["stopped",0]],[]]}
+{"kind":"hub","steps":[{"op":"add","task":"t","target":"a","listener":"one"},{"op":"add","task":"t","target":"a","listener":"one"},{"op":"emit","source":0,"event":1},{"op":"dispose","handle":0},{"op":"emit","source":0,"event":2},{"op":"dispose","handle":1}],"answers":[[["subscribed",0]],[],[["got","one",1]],[["stopped",0]],[],[]]}
+{"kind":"hub","steps":[{"op":"add","task":"t","target":"a","listener":"one"},{"op":"add","task":"t","target":"b","listener":"two"},{"op":"dispose","handle":0},{"op":"add","task":"t","target":"a","listener":"one"},{"op":"dispose","handle":0},{"op":"emit","source":0,"event":1}],"answers":[[["subscribed",0]],[],[],[],[],[["got","two",1]]]}
+{"kind":"hub","steps":[{"op":"add","task":"t","target":"a","listener":"one"},{"op":"dispose","handle":0},{"op":"dispose","handle":0},{"op":"add","task":"t","target":"a","listener":"one"},{"op":"emit","source":0,"event":1},{"op":"emit","source":1,"event":2},{"op":"dispose","handle":0},{"op":"emit","source":1,"event":3},{"op":"dispose","handle":1}],"answers":[[["subscribed",0]],[["stopped",0]],[],[["subscribed",1]],[],[["got","one",2]],[],[["got","one",3]],[["stopped",1]]]}
+{"kind":"hub","steps":[{"op":"add","task":"t","target":"a","listener":"one"},{"op":"add","task":"u","target":"b","listener":"two"},{"op":"add","task":"v","target":"c","listener":"three"},{"op":"dispose-hub"},{"op":"emit","source":0,"event":1},{"op":"dispose","handle":0},{"op":"dispose","handle":1},{"op":"dispose-hub"},{"op":"add","task":"t","target":"a","listener":"one"},{"op":"emit","source":3,"event":2},{"op":"dispose","handle":0},{"op":"emit","source":3,"event":3}],"answers":[[["subscribed",0]],[["subscribed",1]],[["subscribed",2]],[["stopped",0],["stopped",1],["stopped",2]],[],[],[],[],[["subscribed",3]],[["got","one",2]],[],[["got","one",3]]]}
+{"kind":"hub","steps":[{"op":"add","task":"t","target":"a","listener":"one"},{"op":"add","task":"t","target":"b","listener":"two"},{"op":"add","task":"t","target":"a","listener":"three"},{"op":"emit","source":0,"event":1}],"answers":[[["subscribed",0]],[],[],[["got","three",1],["got","two",1]]]}
+{"kind":"hub","steps":[{"op":"add","task":"t","target":"a","listener":"one","fires":9},{"op":"emit","source":0,"event":1}],"answers":[[["subscribed",0]],[["got","one",1]]]}
+{"kind":"hub","steps":[{"op":"dispose-hub"},{"op":"emit","source":0,"event":1}],"answers":[[],[]]}

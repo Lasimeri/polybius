@@ -958,9 +958,6 @@ mod step {
     }
 
     /// The original's `catch (error) { ... }` of the model request, in its order.
-    // `options` and `model_step_index` are read only by the recovery call gated in place below
-    // (WAITS ON: crate::runtime::methods::compact::reactive_compact_after_context_exceeded).
-    #[allow(unused_variables)]
     fn handle_model_request_failure(
         runtime: &AgentRuntime,
         state: &mut RegularTurnLoopState,

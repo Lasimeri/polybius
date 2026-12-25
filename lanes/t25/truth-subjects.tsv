@@ -1,0 +1,135 @@
+R31	loadPlaywrightChromium
+R91	-
+R93	-
+R100	-
+R124	-
+R129	-
+R164	-
+R165	-
+R219	execFile@own
+R239	-
+R261	-
+B8	-
+R270	refreshRuntimeHeadersBeforeAttempt@own assertSameBoundModel@own hasRequestAuth@own
+B10	-
+R277	-
+R290	resolveOffPeakFailureDecision
+R298	-
+R307	-
+R308	waitForHeaders
+R318	-
+R331	experimental_context
+R337	!noclaim
+B24	providerModelRuntime
+R417	-
+R448	-
+B33	-
+R459	-
+R472	-
+R652	SessionEvent
+R657	SessionEvent SessionEventType
+R719	=file
+R721	isOffPeakQuotaFailure isOffPeakEligibilityFailure
+R849	!noclaim
+R885	-
+B38	-
+R949	!noclaim
+R958	-
+R959	=file
+R961	=file
+R964	-
+B42	-
+B43	-
+R994	-
+R1011	-
+R1027	-
+R1036	RuntimeMessageEntry
+R1039	=file
+R1048	!noclaim
+R1049	!noclaim
+R1065	-
+B48	setResultType@own finishCompleted@own finishFailed@own
+R1069	agentTelemetry@own
+R1074	agentTelemetry@own
+R1075	isAbortError@own
+R1092	-
+R1107	RuntimeTelemetryFacade
+B51	agentTelemetry@own
+R1116	=file
+B52	=file
+R1122	-
+R1123	-
+R1124	-
+R1125	-
+R1126	-
+R1127	-
+R1128	-
+R1146	-
+R1151	captureCausation@own
+R1161	agentTelemetry@own
+B53	-
+B54	-
+B55	-
+B56	-
+B57	-
+B58	-
+R1195	captureCausation@own
+R1220	-
+B61	agentTelemetry@own
+B62	agentTelemetry@own agentTelemetryCausation@own agentTelemetryCausationMode@own
+R1224	runTargetCompletionVerificationWithTelemetry@own
+R1228	agentTelemetry@own
+B66	-
+R1243	-
+B67	-
+B68	-
+B69	-
+B70	-
+B71	-
+B72	-
+R1260	agentTelemetry@own
+R1270	!noclaim
+R1284	agentTelemetry@own setResultType@own
+B76	agentTelemetry@own
+R1286	OffPeakLifecycleError TicketWaiter retainIdleModelRound mainEnded workChanged ticketExpired waitForTicket takeOver
+R1287	-
+R1288	refreshWork@own replaceTicket@own
+R1290	!noclaim
+R1313	!noclaim
+R1339	-
+R1340	!noclaim
+R1356	-
+R1360	-
+R1361	-
+R1367	!noclaim
+R1392	-
+R1404	projectToolReferenceContent projectOfficialCuaStructuredContent OfficialCuaFrameContractError appendHookToStringContent
+R1405	-
+B80	-
+R1408	-
+R1410	-
+R1434	startBashCommandTelemetry finishBashCommandTelemetry
+R1471	stampMemoryOriginSessionId@own
+B84	-
+R1512	-
+B85	-
+B86	-
+B87	-
+B89	-
+B91	-
+B92	-
+B93	-
+R1514	-
+R1543	-
+R1549	formatPersistedModelContent@own
+R1566	maybePersistRawContent
+R1568	runWithModelInvocationContext
+R1584	stampMemoryOriginSessionId@own attachToolExecutionTelemetry@own
+R1660	!noclaim
+R1668	childMain renderChildEntry writeChildEntryFile workflowRunsDir
+R1841	!noclaim
+R1877	-
+R1982	statfs
+R2006	!noclaim
+R2213	-
+R2235	-

@@ -1,0 +1,17 @@
+path	in_ledger_class	reached_from_main
+apps/zcode-cli/packages/adapters/src/auth/bigmodel-oauth.ts	PORT	0
+apps/zcode-cli/packages/adapters/src/provider/index.ts	PORT	0
+apps/zcode-cli/packages/adapters/src/tools/index.ts	PORT	0
+apps/zcode-cli/packages/core/src/runtime-task/index.ts	PORT	0
+apps/zcode-cli/packages/node-repl-host/src/browser-bridge.ts	PORT	0
+apps/zcode-cli/packages/node-repl-host/src/cua-bridge.ts	PORT	0
+apps/zcode-cli/packages/node-repl-host/src/cua-broker.ts	PORT	0
+apps/zcode-cli/packages/node-repl-host/src/process-lifecycle.ts	PORT	0
+apps/zcode-cli/packages/node-repl-host/src/result.ts	PORT	0
+apps/zcode-cli/packages/node-repl-host/src/runtime-bridge.ts	PORT	0
+apps/zcode-cli/packages/node-repl-host/src/server.ts	PORT	0
+apps/zcode-cli/packages/node-repl-host/src/tool-contract.ts	PORT	0
+packages/shared/src/gen-ui/tweakProtocol.ts	PORT	0
+packages/shared/src/node/officialPluginCache.ts	PORT	0
+packages/zcode-cua/host-display-contract.js	PORT	0
+packages/zcode-cua/index.js	PORT	0

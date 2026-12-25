@@ -1329,8 +1329,31 @@ pub struct BotRuntimeInfo {
     pub offset: Option<i64>,
 }
 
-/// The actor of an inbound bot message.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+impl std::fmt::Debug for BotActor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let token = crate::remote_target::presence(&self.provider_context_token);
+        f.debug_struct("BotActor")
+            .field("mentioned_bot", &self.mentioned_bot)
+            .field("provider", &self.provider)
+            .field("bot_id", &self.bot_id)
+            .field("provider_user_id", &self.provider_user_id)
+            .field("display_name", &self.display_name)
+            .field("chat_type", &self.chat_type)
+            .field("chat_id", &self.chat_id)
+            .field("thread_id", &self.thread_id)
+            .field("conversation_thread_id", &self.conversation_thread_id)
+            .field("root_message_id", &self.root_message_id)
+            .field("topic_title", &self.topic_title)
+            .field("topic_url", &self.topic_url)
+            .field("provider_message_id", &self.provider_message_id)
+            .field("provider_context_token", &token)
+            .finish()
+    }
+}
+
+/// The actor of an inbound bot message. Its debug text says of the provider context token only
+/// whether it is there; every other member prints as derived.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BotActor {
     /// Whether this trusted input explicitly mentioned the bot; for topic reply reminders.
@@ -1420,6 +1443,18 @@ pub struct BotInboundAttachment {
     pub provider_metadata: Option<Map<String, Value>>,
 }
 
+/// The code that binds a chat to this program, a plain string in the original. Its wire form is
+/// that string; its debug text says only that it is there.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct BotBindCode(pub String);
+
+impl std::fmt::Debug for BotBindCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("present")
+    }
+}
+
 /// A parsed bot command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all_fields = "camelCase")]
@@ -1447,7 +1482,7 @@ pub enum BotCommand {
     #[serde(rename = "bind")]
     Bind {
         /// The bind code.
-        code: String,
+        code: BotBindCode,
     },
     /// `help`.
     #[serde(rename = "help")]
@@ -1709,8 +1744,38 @@ pub struct BotInboundMessage {
     pub received_at: Option<i64>,
 }
 
-/// An outbound bot message.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+impl std::fmt::Debug for BotOutboundMessage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let token = crate::remote_target::presence(&self.provider_context_token);
+        f.debug_struct("BotOutboundMessage")
+            .field("trace", &self.trace)
+            .field("content_parts", &self.content_parts)
+            .field("group_card", &self.group_card)
+            .field("thread_id", &self.thread_id)
+            .field("conversation_thread_id", &self.conversation_thread_id)
+            .field("root_message_id", &self.root_message_id)
+            .field("bot_id", &self.bot_id)
+            .field("provider", &self.provider)
+            .field("provider_user_id", &self.provider_user_id)
+            .field("text", &self.text)
+            .field("locale", &self.locale)
+            .field("selection", &self.selection)
+            .field("elicitation", &self.elicitation)
+            .field("provider_context_token", &token)
+            .field("callback_toast_only", &self.callback_toast_only)
+            .field("administrator_attention", &self.administrator_attention)
+            .field("reply_to_message_id", &self.reply_to_message_id)
+            .field("mentioned_user_ids", &self.mentioned_user_ids)
+            .field("delivery_id", &self.delivery_id)
+            .field("group_task_id", &self.group_task_id)
+            .field("group_source_command_id", &self.group_source_command_id)
+            .finish()
+    }
+}
+
+/// An outbound bot message. Its debug text says of the provider context token only whether it is
+/// there; every other member prints as derived.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BotOutboundMessage {
     /// The protocol trace.
@@ -2420,5 +2485,108 @@ mod tests {
         );
         assert_eq!(BOT_ZCODE_PROVIDER_OPTIONS[0].label, "ZCode Agent");
         assert_eq!(DEFAULT_BOT_COMMANDS.mode, Some(true));
+    }
+
+    const BIND_JSON: &str = r#"{"type":"bind","code":"invented-code"}"#;
+
+    /// The wire form of a bind command of both enums, read and written.
+    #[test]
+    fn a_bind_command_keeps_its_wire_form() {
+        let command: BotCommand = serde_json::from_str(BIND_JSON).expect("a bot command");
+        let bridge: crate::bots::bridge::BotsBridgeCommand =
+            serde_json::from_str(BIND_JSON).expect("a bridge command");
+        assert_eq!(serde_json::to_string(&command).expect("JSON"), BIND_JSON);
+        assert_eq!(serde_json::to_string(&bridge).expect("JSON"), BIND_JSON);
+    }
+
+    /// No original has these texts: a failure names the case, never the invented code.
+    #[test]
+    fn the_debug_texts_of_bind_commands_hold_no_code() {
+        let command: BotCommand = serde_json::from_str(BIND_JSON).expect("a bot command");
+        let bridge: crate::bots::bridge::BotsBridgeCommand =
+            serde_json::from_str(BIND_JSON).expect("a bridge command");
+        let (command, bridge) = (format!("{command:?}"), format!("{bridge:?}"));
+        let cases = [
+            ("a bot command", !command.contains("invented-code")),
+            ("a bridge command", !bridge.contains("invented-code")),
+            (
+                "the bot command's text",
+                command == "Bind { code: present }",
+            ),
+            (
+                "the bridge command's text",
+                bridge == "Bind { code: present }",
+            ),
+        ];
+        let failed: Vec<&str> = cases.iter().filter(|c| !c.1).map(|c| c.0).collect();
+        assert!(failed.is_empty(), "failed: {failed:?}");
+    }
+
+    /// No original has these texts: a failure names the case, never the invented secret. The two
+    /// "whole text" cases pin that every member but the token prints as a derived text prints it.
+    #[test]
+    fn the_debug_texts_of_bot_messages_hold_no_context_token() {
+        let inbound: BotInboundMessage = serde_json::from_value(json!({
+            "botId": "b", "text": "hello",
+            "actor": {
+                "mentionedBot": true, "provider": "telegram", "botId": "b",
+                "providerUserId": "u", "displayName": "D", "chatType": "group", "chatId": "c",
+                "threadId": "t", "conversationThreadId": null, "rootMessageId": "r",
+                "topicTitle": "T", "topicUrl": "url", "providerMessageId": "m",
+                "providerContextToken": "invented-token"
+            }
+        }))
+        .expect("an inbound message");
+        let result: BotProviderCallbackResult = serde_json::from_value(json!({
+            "ok": true,
+            "replies": [{
+                "threadId": "t", "conversationThreadId": "ct", "rootMessageId": "r",
+                "botId": "b", "provider": "discord", "providerUserId": "u", "text": "hello",
+                "providerContextToken": "invented-token", "callbackToastOnly": true,
+                "administratorAttention": false, "replyToMessageId": "m",
+                "mentionedUserIds": ["x", "y"], "deliveryId": "d", "groupTaskId": "g",
+                "groupSourceCommandId": "s"
+            }]
+        }))
+        .expect("a callback result");
+        let actor = format!("{:?}", inbound.actor);
+        let outbound = format!("{:?}", result.replies[0]);
+        let expected_actor = "BotActor { mentioned_bot: Some(true), provider: Telegram, \
+            bot_id: \"b\", provider_user_id: \"u\", display_name: Some(\"D\"), chat_type: Group, \
+            chat_id: Some(\"c\"), thread_id: Some(\"t\"), conversation_thread_id: Null, \
+            root_message_id: Some(\"r\"), topic_title: Some(\"T\"), topic_url: Some(\"url\"), \
+            provider_message_id: Some(\"m\"), provider_context_token: \"present\" }";
+        let expected_outbound = "BotOutboundMessage { trace: None, content_parts: None, \
+            group_card: None, thread_id: Some(\"t\"), conversation_thread_id: Value(\"ct\"), \
+            root_message_id: Some(\"r\"), bot_id: \"b\", provider: Discord, \
+            provider_user_id: \"u\", text: \"hello\", locale: None, selection: None, \
+            elicitation: None, provider_context_token: \"present\", \
+            callback_toast_only: Some(true), administrator_attention: Some(false), \
+            reply_to_message_id: Some(\"m\"), mentioned_user_ids: Some([\"x\", \"y\"]), \
+            delivery_id: Some(\"d\"), group_task_id: Some(\"g\"), \
+            group_source_command_id: Some(\"s\") }";
+        let covered = |text: &str| text.replace("Some(\"invented-token\")", "\"present\"");
+        let cases = [
+            ("an actor", !actor.contains("invented-token")),
+            (
+                "an actor in its holder",
+                !format!("{inbound:?}").contains("invented-token"),
+            ),
+            ("a reply", !outbound.contains("invented-token")),
+            (
+                "a reply in its holder",
+                !format!("{result:?}").contains("invented-token"),
+            ),
+            (
+                "the whole text of an actor",
+                covered(&actor) == expected_actor,
+            ),
+            (
+                "the whole text of a reply",
+                covered(&outbound) == expected_outbound,
+            ),
+        ];
+        let failed: Vec<&str> = cases.iter().filter(|c| !c.1).map(|c| c.0).collect();
+        assert!(failed.is_empty(), "failed: {failed:?}");
     }
 }

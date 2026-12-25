@@ -118,6 +118,9 @@ pub type WorkspaceHookTrustStoreReady = Arc<
 pub struct WorkspaceHookReviewControllerOptions {
     /// `admission`.
     pub admission: Arc<dyn WorkspaceHookRuntimeAdmissionPort>,
+    /// The clock of the reviews' time limits, and of `now` when none is given. The original takes
+    /// the global `setTimeout` and `Date.now`.
+    pub clock: Arc<dyn zc_rt::Clock>,
     /// `appVersion`.
     pub app_version: Option<String>,
     /// `coordinator`.

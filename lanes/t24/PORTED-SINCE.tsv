@@ -1,0 +1,7 @@
+id	ts_path	rust_path	ts_lines	rs_lines_at_26c197d	rs_lines_at_list_head	rs_lines	exported_values	exported_types	found_pub	found_private	found_method	found_as_type	moved	nowhere	nowhere_names	classes	header_words	verdicts_of_nowhere_names	rests_on
+2229	packages/rpc/src/foundation.ts	crates/zc-rpc/src/foundation.rs	260	0	1314	1314	8	3	6	0	1	0	0	1	CancellationToken	GAPS+HEADER-OPEN	later	CancellationToken=FOLDED	read: Rust lines 543-582; original lines 220-254
+1812	packages/services/src/descriptors.ts	crates/zc-services/src/descriptors.rs	16	1	126	126	1	1	1	0	0	0	0	0	-	BY-NAMES-WHOLE+HEADER-OPEN	later	-	-
+1822	packages/services/src/process/processTreeTypes.ts	crates/zc-services/src/process/process_tree_types.rs	72	1	169	169	0	10	0	0	0	0	0	0	-	TYPES-ONLY	-	-	-
+2028	packages/services/src/project-storage/contract.ts	crates/zc-services/src/project_storage/contract.rs	112	1	391	391	1	11	1	0	0	0	0	0	-	BY-NAMES-WHOLE	-	-	-
+1961	packages/services/src/providers/api/apiJson.ts	crates/zc-services/src/providers/api/api_json.rs	92	1	308	308	1	0	1	0	0	0	0	0	-	BY-NAMES-WHOLE	-	-	-
+2108	packages/services/src/zcode-agent/zcodeAgentPluginParams.ts	crates/zc-services/src/zcode_agent/zcode_agent_plugin_params.rs	241	1	557	557	0	35	0	0	0	0	0	0	-	TYPES-ONLY	-	-	-

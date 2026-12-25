@@ -7,13 +7,14 @@
 //!
 //! Deviation: the `User-Agent` GitHub sees is this program's own, `polybius-plugin-installer`
 //! (the original sends `ZCode-Plugin-Installer`); this program does not present itself to an
-//! outside service under the original's name.
+//! outside service under the original's name. RECORDED DEVIATION: the refusal of an address names it
+//! through `address_for_message`, without user name, password and the content of its query.
 
 use std::sync::{Arc, OnceLock};
 
 use zc_contracts::interfaces::http_client_port::HttpClientPort;
 use zc_json::number::is_js_whitespace;
-use zc_net::url::{Url, encode_uri_component};
+use zc_net::url::{Url, address_for_message, encode_uri_component};
 use zc_regex::JsRegex;
 use zc_rt::CancelToken;
 
@@ -118,7 +119,7 @@ pub fn resolve_github_archive_source(
     let Some(repository) = parse_public_github_repository_url(&input.url) else {
         return Err(requires_git(format!(
             "source is not a public GitHub HTTPS repository: {}",
-            input.url
+            address_for_message(&input.url)
         )));
     };
     let header = |name: &str, value: &str| (name.to_string(), value.to_string());
@@ -278,6 +279,37 @@ mod tests {
             let resolved = resolve_github_archive_source(&input, &CancelToken::new());
             case.assert_source(resolved, &client);
         }
+    }
+
+    #[test]
+    fn the_refusal_of_a_repository_names_no_password_and_no_query() {
+        let input = ResolveGitHubArchiveSourceInput {
+            path: None,
+            pin: None,
+            url: "https://invented-user:invented-password@h.test/o/r?key=invented-query".into(),
+            client: None,
+            temp_dir: None,
+        };
+        let error =
+            resolve_github_archive_source(&input, &CancelToken::new()).expect_err("refused");
+        // The debug text holds the message and the reason of the kind.
+        let text = format!("{error:?}");
+        let leaks: Vec<&str> = [
+            ("invented-user", "the user name"),
+            ("invented-password", "the password"),
+            ("invented-query", "the content of the query"),
+        ]
+        .into_iter()
+        .filter(|(word, _)| text.contains(word))
+        .map(|(_, what)| what)
+        .collect();
+        assert!(leaks.is_empty(), "the text holds {leaks:?}");
+        assert!(
+            error
+                .message
+                .contains("HTTPS repository: https://h.test/o/r?..."),
+            "the text does not name the cut address"
+        );
     }
 
     #[test]

@@ -1,0 +1,44 @@
+android-emulator-plugin	51	android_preflight	Check whether the Android SDK, adb, emulator, AVDs, Java, Gradle project state, and ADB/UI Automator automatio
+android-emulator-plugin	62	android_discover_project	Find the Gradle root, modules, variants, app ID, manifest, and APK outputs in the current project.
+android-emulator-plugin	73	android_create_app	Create a minimal Kotlin and Jetpack Compose Android app in the current workspace.
+android-emulator-plugin	94	android_build_app	Build the current or specified Android Gradle project.
+android-emulator-plugin	104	android_build_and_run	Build the Android app, reuse a ready device/emulator or start a GUI emulator on demand, then install and launc
+android-emulator-plugin	118	android_list_devices	List devices and emulators visible to adb.
+android-emulator-plugin	128	android_list_avds	List Android Virtual Devices visible to the emulator command.
+android-emulator-plugin	138	android_start_emulator	Start a new GUI Android emulator for the specified AVD. To reuse an existing device or emulator, pass its seri
+android-emulator-plugin	149	android_stop_emulator	Stop the selected Android emulator by serial number.
+android-emulator-plugin	161	android_create_avd	Create an Android Virtual Device with avdmanager. Confirm SDK package and license configuration with the user 
+android-emulator-plugin	177	android_install_app	Install an APK on the selected Android device or emulator.
+android-emulator-plugin	190	android_launch_app	Launch an installed Android app by application ID.
+android-emulator-plugin	204	android_terminate_app	Force-stop an installed Android app by application ID.
+android-emulator-plugin	217	android_open_url	Open a URL on the selected Android device or emulator.
+android-emulator-plugin	230	android_screenshot	Capture a PNG screenshot from the selected Android device or emulator and return it as MCP image content.
+android-emulator-plugin	248	android_logs	Read recent logcat output, optionally filtered by application ID.
+android-emulator-plugin	263	android_ui_status	Report whether the Android UI automation backend is available.
+android-emulator-plugin	273	android_ui_describe	Return a compact UI Automator element tree for the current Android screen.
+android-emulator-plugin	283	android_ui_resolve	Resolve a text, content description, resource id, or class query to screen coordinates.
+android-emulator-plugin	297	android_ui_tap	Tap screen coordinates using Android UI automation.
+android-emulator-plugin	311	android_ui_swipe	Swipe between screen coordinates using Android UI automation.
+android-emulator-plugin	328	android_ui_type_text	Enter text into the currently focused Android control.
+android-emulator-plugin	341	android_ui_keyevent	Press BACK, HOME, ENTER, APP_SWITCH, MENU, or SEARCH on the selected Android device.
+ios-simulator-plugin	53	ios_preflight	Check whether macOS, full Xcode, simctl, simulator runtimes, and optional UI backends are available.
+ios-simulator-plugin	64	ios_list_simulators	List simulators visible to xcrun simctl.
+ios-simulator-plugin	74	ios_boot_simulator	Boot the selected simulator and optionally open the macOS Simulator window.
+ios-simulator-plugin	97	ios_show_simulator	Open the macOS Simulator app and optionally focus a specific UDID.
+ios-simulator-plugin	109	ios_discover_project	Find .xcodeproj/.xcworkspace files, schemes, and bundle identifiers in the current project.
+ios-simulator-plugin	120	ios_create_app	Create a minimal SwiftUI iOS app and Xcode project in the current workspace.
+ios-simulator-plugin	139	ios_build_app	Build the current or specified Xcode project for iOS Simulator with xcodebuild.
+ios-simulator-plugin	149	ios_build_and_run	Build, install, launch, and show an iOS app in macOS Simulator.
+ios-simulator-plugin	162	ios_install_app	Install an .app bundle on the selected simulator.
+ios-simulator-plugin	179	ios_launch_app	Launch an installed app on the selected simulator by bundle id.
+ios-simulator-plugin	202	ios_terminate_app	Terminate an installed app on the selected simulator by bundle id.
+ios-simulator-plugin	219	ios_open_url	Open a URL in the selected simulator.
+ios-simulator-plugin	241	ios_screenshot	Capture a PNG screenshot from the selected simulator and return it as MCP image content.
+ios-simulator-plugin	260	ios_logs	Read recent simulator logs, optionally filtered by bundle id.
+ios-simulator-plugin	275	ios_ui_status	Report whether the optional UI automation backend is available. P0 uses idb when available.
+ios-simulator-plugin	286	ios_ui_tap	Tap screen coordinates using the optional idb UI backend.
+ios-simulator-plugin	301	ios_ui_swipe	Swipe between screen coordinates using the optional idb UI backend.
+ios-simulator-plugin	318	ios_ui_type_text	Enter text into the currently focused control using the optional idb UI backend.
+ios-simulator-plugin	331	ios_ui_button	Press HOME, LOCK, SIDE_BUTTON, SIRI, or APPLE_PAY using the optional idb UI backend.
+ios-simulator-plugin	346	ios_ui_describe	Return accessibility information for the current screen using the optional idb UI backend.
+office-runtime	126	name	openai/ui

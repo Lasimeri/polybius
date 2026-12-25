@@ -1,0 +1,40 @@
+packages/ui/src/v4/SessionPane.tsx	app-view.tsx	BY NAMES	whole session screen
+packages/ui/src/v4/ConversationRowView.tsx	app-transcript-components.tsx	BY NAMES	one transcript row
+packages/ui/src/v4/ConversationStatusPanel.tsx	app-sidebar.tsx	READ	partly: the panel also has git summary, goal, plans, background work
+packages/ui/src/v4/ConversationTimeline.tsx	app-transcript-components.tsx	BY NAMES	transcript list
+packages/ui/src/v4/ConversationTurnGroup.tsx	app-transcript-components.tsx	READ	partly: turn grouping with automation cards and share dialog
+packages/ui/src/components/ai-elements/message.tsx	app-markdown.tsx	BY NAMES	message body
+packages/ui/src/v4/ConversationDraftSuggestedPromptsContainer.tsx	none	READ	suggested prompts with plugin install flow
+packages/ui/src/v4/WorkbenchPane.tsx	none	READ	split-pane shell (focus, drop preview)
+packages/ui/src/v4/V4WorkspaceChatArea.tsx	none	READ	split workbench host
+packages/ui/src/v4/V4InteractionDialogs.tsx	app-approval-panel.tsx	READ	hosts permission, elicitation and user-input dialogs; also app-question-panel.tsx
+packages/ui/src/v4/ConversationComposer.tsx	app-input-pane.tsx	BY NAMES	composer
+packages/ui/src/LexicalChatInput.tsx	app-input.ts	BY NAMES	text input
+packages/ui/src/v4/composer/V4ComposerToolbar.tsx	app-input-status.tsx	BY NAMES	toolbar against status line
+packages/ui/src/chat-input-toolbar/contextUsage.tsx	app-input-status.tsx	READ	partly: the port file names context usage (grep); coding-plan parts are account code
+packages/ui/src/mentions/MentionPlugin.tsx	app-file-mentions.ts	BY NAMES	mentions; the port name covers files only
+packages/ui/src/ModelConfigSelect.tsx	app-model-suggestion-panel.tsx	READ	model picker
+packages/ui/src/project-sidebar/ProjectComposerMenu.tsx	none	READ	project and remote-workspace picker
+packages/ui/src/chat-input-toolbar/display.tsx	app-mode-suggestion-panel.tsx	READ	mode and thought-level selects; also app-effort-suggestion-panel.tsx
+packages/ui/src/prompt-editor/ChatPromptEditor.tsx	app-input.ts	BY NAMES	prompt editor
+packages/ui/src/SlashCommandPlugin.tsx	app-keyboard-suggestions.ts	BY NAMES	slash command suggestions
+packages/ui/src/ElicitationDialog.tsx	app-question-panel.tsx	BY NAMES	question to the user
+packages/ui/src/command-center/CommandCenterDialog.tsx	none	READ	palette over commands, tasks and files
+packages/ui/src/PermissionDialog.tsx	app-approval-panel.tsx	BY NAMES	permission
+packages/ui/src/TaskSearchDialog.tsx	app-selection-panel.tsx	READ	partly: port panel holds a resume list (grep), no full-text snippet search seen
+packages/ui/src/DirectoryBrowser.tsx	none	READ	server directory browser for the web client
+packages/ui/src/quickpick/TaskFindDialog.tsx	none	READ	find in conversation and changes
+packages/ui/src/ConfirmDialog.tsx	none	BY NAMES	generic confirm host
+packages/ui/src/quickpick/QuickPickCommandDialog.tsx	none	BY NAMES	command palette
+packages/ui/src/quickpick/HighlightedMatchText.tsx	none	BY NAMES	match highlight helper
+packages/ui/src/resource-manager/storage/StorageCleanConfirmDialog.tsx	none	BY NAMES	storage clean-up
+packages/ui/src/ToolCallBlocks/renderers/cua.tsx	app-tool-components.tsx	BY NAMES	generic only: no cua tool name in app-tool-transcript (grep)
+packages/ui/src/ToolCallBlocks/renderers/explore.tsx	app-tool-components.tsx	BY NAMES	generic only
+packages/ui/src/ToolCallBlocks/renderers/edit.tsx	app-tool-diff-display.ts	BY NAMES	edit diff; also app-shiki-diff-view.tsx
+packages/ui/src/ToolCallBlocks/renderers/list-models.tsx	app-tool-components.tsx	BY NAMES	generic only
+packages/ui/src/ToolCallBlocks/renderers/agent.tsx	app-subagents.ts	BY NAMES	agent tool call
+packages/ui/src/ToolCallBlocks/renderers/node-repl.tsx	app-tool-components.tsx	BY NAMES	generic only
+packages/ui/src/ToolCallBlocks/renderers/execute.tsx	app-tool-components.tsx	BY NAMES	shell command block
+packages/ui/src/ToolCallBlocks/renderers/mcp.tsx	app-tool-components.tsx	BY NAMES	generic only
+packages/ui/src/ToolCallBlocks/ToolLayout.tsx	app-tool-components.tsx	READ	collapsible tool row
+packages/ui/src/ToolCallBlocks/renderers/changes-group.tsx	none	READ	group of edited files with chips; app-sidebar-modified-files.tsx lists files elsewhere

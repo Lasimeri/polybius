@@ -1,0 +1,56 @@
+lane	file	line	type	debug	secret_field	holders_chain	hand_debug_holders	needs_debug
+t18	crates/polybius/src/chat_client.rs	38	Endpoint	derived	api_key l.42	1	0	-
+no lane	crates/zc-adapters/src/mcp/oauth_interactive.rs	108	McpAuthorizationCodeOAuthConfig	derived	client_secret l.110	0	0	-
+t23	crates/zc-adapters/src/mcp/oauth_refresh.rs	620	RefreshAuthorizationOptions	derived	refresh_token l.623	0	0	-
+no lane	crates/zc-adapters/src/model/model_execution.rs	98	AiSdkProviderConfig	derived	api_key l.101	1	0	-
+no lane	crates/zc-adapters/src/model/request_security.rs	24	ProtectTransportProviderConfig	derived	api_key l.30	0	0	-
+no lane	crates/zc-contracts/src/interfaces/mcp_port.rs	116	McpOAuthConfig	derived	client_secret l.123	14	0	-
+no lane	crates/zc-contracts/src/model/invocation_context.rs	136	ModelRequestAuth	derived	api_key l.140	2	1	-
+no lane	crates/zc-net/src/url.rs	100	Url	derived	password l.103	2	0	-
+t18	crates/zc-node-repl-host/src/cua_bridge.rs	46	NodeReplCuaBrokerConnection	derived	token l.48	0	0	-
+no lane	crates/zc-provider/src/config/provider_config.rs	141	ApiKeyAccessConfigInput	derived	api_key l.145	0	0	-
+no lane	crates/zc-provider/src/config/provider_config.rs	153	ApiKeyAccessConfigObject	derived	api_key l.159	10	0	-
+no lane	crates/zc-provider/src/config/provider_config.rs	167	ApiKeyAccessConfig	derived	api_key l.171	33	0	-
+no lane	crates/zc-provider/src/model_listing.rs	19	RemoteModelCatalogRequest	derived	api_key l.26	0	0	-
+no lane	crates/zc-provider/src/resolver.rs	35	RegistryApiKeyAccessObject	derived	api_key l.40	12	0	-
+t26	crates/zc-services/src/broadcast/broadcast.rs	39	BroadcastClaimLease	derived	token l.43	1	0	-
+no lane	crates/zc-shared/src/bots/bots.rs	1335	BotActor	derived	provider_context_token l.1374	1	0	-
+no lane	crates/zc-shared/src/bots/bots.rs	1628	SelectionPrompt	derived	token l.1633	2	0	-
+no lane	crates/zc-shared/src/bots/bots.rs	1715	BotOutboundMessage	derived	provider_context_token l.1753	1	0	-
+no lane	crates/zc-shared/src/bots/bridge.rs	291	BotsBridgeSelectionPayload	derived	token l.310	0	0	-
+no lane	crates/zc-shared/src/bots/bridge.rs	477	BotsBridgeCommand	derived	token l.529	1	0	-
+no lane	crates/zc-shared/src/browser_use/node_repl_broker.rs	97	NodeReplBrowserBrokerListRequest	derived	token l.103	0	0	-
+no lane	crates/zc-shared/src/browser_use/node_repl_broker.rs	119	NodeReplBrowserBrokerExecuteRequest	derived	token l.125	0	0	-
+no lane	crates/zc-shared/src/highspeed.rs	348	HighspeedRequestAuth	derived	api_key l.350	2	0	-
+no lane	crates/zc-shared/src/intranet_probe.rs	42	IntranetProbeServiceTarget	derived	token l.55	0	0	-
+no lane	crates/zc-shared/src/mcp.rs	101	McpServerConfig	derived	api_key l.133	17	0	-
+no lane	crates/zc-shared/src/mcp.rs	531	McpClientCredentialsOAuthConfig	derived	client_secret l.535	1	0	-
+no lane	crates/zc-shared/src/mcp.rs	547	McpAuthorizationCodeOAuthConfig	derived	client_secret l.553	1	0	-
+no lane	crates/zc-shared/src/mcp_apps/instance.rs	28	McpAppInstance	derived	token l.36	34	0	-
+no lane	crates/zc-shared/src/model_execution.rs	159	ModelExecutionRequestAuth	derived	api_key l.162	2	0	-
+no lane	crates/zc-shared/src/oauth.rs	192	OAuthTokenSet	derived	access_token l.194	0	0	-
+no lane	crates/zc-shared/src/official_mcp_auth.rs	29	OfficialMcpAuthHeaderNames	derived	authorization l.31	0	0	-
+no lane	crates/zc-shared/src/orcarouter.rs	484	OrcaCredential	derived	api_key l.486	0	0	-
+no lane	crates/zc-shared/src/project_access_token.rs	108	ProjectAccessTokenResult	derived	token l.114	3	1	-
+no lane	crates/zc-shared/src/project_access_token.rs	307	EnabledValue	derived	token l.308	2	1	-
+no lane	crates/zc-shared/src/project_access_token_client.rs	105	ProjectAccessTokenInput	derived	login_token l.114	0	0	-
+no lane	crates/zc-shared/src/project_access_token_client.rs	129	ProjectAccessTokenMaterial	derived	token l.131	0	0	-
+no lane	crates/zc-shared/src/remote_target.rs	14	SSHConnectOptions	derived	password l.27	8	0	-
+no lane	crates/zc-shared/src/remote_target.rs	63	ServerConnectOptions	derived	token l.71	7	0	-
+no lane	crates/zc-shared/src/web_remote_control.rs	360	WebRemoteControlRelayDeviceRegisterInit	derived	pass_hash l.367	1	0	-
+no lane	crates/zc-shared/src/web_remote_control.rs	526	WebRemoteControlRelayAuthProofVector	derived	pass_hash l.528	0	0	-
+no lane	crates/zc-shared/src/web_remote_control.rs	922	WebRemoteControlStartResult	derived	device_token l.932	5	0	-
+no lane	crates/zc-shared/src/web_remote_control.rs	988	WebRemoteControlStatus	derived	device_token l.1003	0	0	-
+no lane	crates/zc-shared/src/web_remote_control.rs	1066	WebRemoteControlSessionCreateResponse	derived	token l.1071	3	0	-
+no lane	crates/zc-shared/src/web_remote_control.rs	1093	WebRemoteControlWindowSession	derived	device_token l.1097	0	0	-
+no lane	crates/zc-shared/src/web_remote_control.rs	2116	WebRemoteControlLocalWorkspaceBridge	derived	bridge_token l.2120	4	0	-
+no lane	crates/zc-shared/src/web_remote_control.rs	2137	WebRemoteControlRemoteWorkspaceBridge	derived	bridge_token l.2141	4	0	-
+no lane	crates/zc-shared/src/web_remote_control.rs	2507	WebRemoteControlWorkspaceBridgeRequest	derived	bridge_token l.2515	2	0	-
+no lane	crates/zc-shared/src/web_remote_relay/contract.rs	539	WebRemoteControlRelayV2Token	derived	token l.541	0	0	-
+no lane	crates/zc-shared/src/zcode_protocol/index.rs	1734	ZCodeMcpResourceSample	derived	instance_token l.1738	1	0	-
+no lane	crates/zc-shared/src/zcode_protocol/index.rs	1831	ZCodeToolExecResource	derived	completion_token l.1834	1	0	-
+no lane	crates/zc-shared/src/zcode_protocol/index.rs	1907	ZCodeProcessResourceSample	derived	instance_token l.1933	2	0	-
+no lane	crates/zc-shared/src/zcode_protocol/index.rs	2064	ZCodeProtocolMcpOAuth	derived	client_secret l.2071	4	0	-
+no lane	crates/zc-shared/src/zcode_protocol/index.rs	7862	ZCodeProviderRequestAuth	derived	api_key l.7865	2	0	-
+t18	crates/zc-tui/src/app_file_mentions.rs	39	ActiveFileMention	derived	token l.43	2	0	-
+t18	crates/zc-tui/src/types.rs	105	TuiWorkspacePathSuggestionRequest	derived	token l.111	0	0	-

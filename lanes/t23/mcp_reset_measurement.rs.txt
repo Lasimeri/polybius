@@ -1,0 +1,77 @@
+// Lane t23 run 53, item 2: the measurement of the port against lanes/t23/mcp_reset_node_probe.out (32 rows). It stood in the
+// test module of crates/zc-adapters/src/mcp/index.rs, before `the_debug_texts_of_adapter_options_hold_no_secret`, for one
+// run: 20 of 32 rows differ. It is not in the tree because it fails; it is the test of the repair.
+// ITS BOUND: a Rust listener without `unsafe` resets only a socket that holds unread bytes. "reset at once" is therefore
+// played as "reset after the request": the text of the port for a reset before the first byte is not measured.
+
+    #[test]
+    fn measurement_a_connection_that_is_accepted_and_then_ends() {
+        use std::io::Read;
+        use std::net::TcpListener;
+        let rows = include_str!("../../../../lanes/t23/mcp_reset_node_probe.out");
+        let mut differing = Vec::new();
+        for line in rows.lines() {
+            let listeners = [(); 2].map(|()| TcpListener::bind("127.0.0.1:0").expect("a listener"));
+            let mut line = line.to_string();
+            for (at, listener) in ["TARGET", "PROXY"].into_iter().zip(&listeners) {
+                listener.set_nonblocking(true).expect("nonblocking");
+                let port = listener.local_addr().expect("an address").port();
+                line = line.replace(&format!("127.0.0.1:{at}"), &format!("127.0.0.1:{port}"));
+            }
+            let row: Value = serde_json::from_str(&line).expect("a row");
+            let mode = row["mode"].as_str().expect("a mode").to_string();
+            let done = Arc::new(AtomicBool::new(false));
+            let server = {
+                let done = done.clone();
+                zc_rt::registry::spawn("mcp-reset-rows", move || {
+                    let limit = Instant::now() + Duration::from_secs(10);
+                    while !done.load(Ordering::SeqCst) && Instant::now() < limit {
+                        for listener in &listeners {
+                            let Ok((mut stream, _)) = listener.accept() else {
+                                continue;
+                            };
+                            let _ = stream.set_nonblocking(false);
+                            let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+                            let mut buffer = [0u8; 65536];
+                            // A socket that is dropped with unread bytes is reset.
+                            if mode.starts_with("reset") {
+                                let _ = stream.peek(&mut buffer);
+                            } else if mode == "close after the request" {
+                                let _ = stream.read(&mut buffer);
+                            }
+                        }
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                })
+            };
+            let url = row["url"].as_str().expect("an address");
+            let config: McpServerConfig = serde_json::from_value(json!({
+                "type": row["type"], "url": url, "headers": {"Authorization": "Bearer fixture"}
+            }))
+            .expect("a configuration");
+            let (url, options) = adapter_of_row(&row).remote_transport_options("one", &config, None);
+            let listener: TransportListener = Arc::new(|_| {});
+            let end = if row["type"] == "sse" {
+                let limit = Duration::from_secs(5);
+                SseClientTransport::start(&url, options, listener, limit).map(|it| it.close())
+            } else {
+                let transport = StreamableHttpClientTransport::start(&url, options, listener)
+                    .expect("a transport");
+                let end = transport.send(&json!({"jsonrpc": "2.0", "id": 1, "method": "ping"}));
+                transport.close();
+                end
+            };
+            done.store(true, Ordering::SeqCst);
+            server.join().expect("the listeners end");
+            let ours = end.err().map(|error| error.message());
+            let theirs = row["ends"][0]["message"].as_str();
+            if ours.as_deref() != theirs {
+                differing.push(format!(
+                    "{} | {} | {} | ours {ours:?} | theirs {theirs:?}",
+                    row["type"], row["case"], row["mode"]
+                ));
+            }
+        }
+        let count = differing.len();
+        assert!(differing.is_empty(), "{count} of 32:\n{}", differing.join("\n"));
+    }

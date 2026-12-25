@@ -4856,3 +4856,276 @@ fn the_subagent_observation_equals_the_originals_record() {
     assert_eq!(record.len(), 10, "the record's lines");
     assert_eq!(values(&lines), values(&record));
 }
+
+/// An execution port that starts nothing: it notes each program it is asked for and answers as a
+/// machine that has none of them.
+#[derive(Default)]
+struct NoPrograms(Mutex<Vec<String>>);
+
+impl zc_contracts::interfaces::execution_port::ExecutionPort for NoPrograms {
+    fn run(
+        &self,
+        request: &zc_contracts::interfaces::execution_port::ExecutionRequest,
+        _options: &zc_contracts::interfaces::execution_port::ExecutionRunOptions,
+        _cancel: &CancelToken,
+    ) -> Result<
+        zc_contracts::interfaces::execution_port::ExecutionResult,
+        zc_contracts::interfaces::session_port::PortError,
+    > {
+        use zc_contracts::interfaces::execution_port::{
+            ExecutionCommand, ExecutionResult, ExecutionStatus, ExecutionStreamResult,
+        };
+        if let ExecutionCommand::Argv { file, args } = &request.command {
+            let args = args.clone().unwrap_or_default().join(" ");
+            self.0.lock().unwrap().push(format!("{file} {args}"));
+        }
+        let nothing = || ExecutionStreamResult {
+            text: String::new(),
+            bytes: 0,
+            truncated: false,
+            artifact_path: None,
+            artifact_bytes: None,
+            artifact_truncated: None,
+        };
+        Ok(ExecutionResult {
+            status: ExecutionStatus::Failed,
+            exit_code: Some(127),
+            signal: None,
+            stdout: nothing(),
+            stderr: nothing(),
+            duration_ms: 1,
+            timed_out: false,
+            cancelled: false,
+            started_at: 0,
+            completed_at: 0,
+            pid: None,
+            error: None,
+            resolved_cwd: None,
+        })
+    }
+}
+
+/// One turn on the runtime as the screen builds it, whose model reads `file` (written with
+/// `bytes`) with the further `input` of the Read tool; the bodies of its requests. The
+/// configuration declares the provider `seeing` with a model that takes pictures and PDF files;
+/// `model` is what `/model` selects before the turn (`None`: the session's own model `m`). Every
+/// program the runtime asks for goes to `programs`.
+fn read_a_medium(
+    name: &str,
+    model: Option<&str>,
+    medium: (&str, &[u8]),
+    input: Value,
+    programs: Arc<NoPrograms>,
+) -> Vec<String> {
+    let extras = ChatRuntimeExtras::default();
+    read_a_medium_as(name, "m", extras, model, medium, input, programs)
+}
+
+/// [`read_a_medium`] in a session of its `own` model, with further `extras` (the session's
+/// provider id).
+fn read_a_medium_as(
+    name: &str,
+    own: &str,
+    extras: ChatRuntimeExtras,
+    model: Option<&str>,
+    (file, bytes): (&str, &[u8]),
+    input: Value,
+    programs: Arc<NoPrograms>,
+) -> Vec<String> {
+    use polybius::chat_config::{ScreenConfig, ScreenConfigInputs};
+    let dir = scratch(name);
+    let project = dir.join("project").display().to_string();
+    let home = dir.join("home").display().to_string();
+    let path = dir.join("project").join(file);
+    fs::write(&path, bytes).unwrap();
+    let mut arguments = input;
+    arguments["file_path"] = json!(path.display().to_string());
+    let server = serve(vec![
+        Answer::Full(tool_call("call_1", "Read", arguments)),
+        Answer::Full(answer("Seen.")),
+    ]);
+    let user = dir.join("home").join(DATA_ROOT).join("cli/config.json");
+    fs::create_dir_all(user.parent().unwrap()).unwrap();
+    let declared = json!({"provider": {"seeing": {
+        "kind": "openai-compatible",
+        "options": {"baseURL": server.base_url, "apiKey": "k-test"},
+        "models": {"glm-5.3-flash": {"limit": {"context": 32768, "output": 4096}}}
+    }}});
+    fs::write(&user, declared.to_string()).unwrap();
+    let config = ScreenConfig::load(&ScreenConfigInputs {
+        home: home.clone(),
+        working_directory: project.clone(),
+        env: vec![("HOME".to_string(), home.clone())],
+        ..ScreenConfigInputs::default()
+    });
+    let session = safe_session(&project);
+    let session_id = format!("ses_{name}_{}", std::process::id());
+    let mut env = EnvRecord::new();
+    env.insert("HOME".to_string(), home.clone());
+    let mut runtime = build_chat_runtime_with(
+        &ChatRuntimeInput {
+            session_id: session_id.clone(),
+            working_directory: project.clone(),
+            home,
+            storage_root: dir.join("storage").display().to_string(),
+            base_url: server.base_url.clone(),
+            api_key: None,
+            model: own.to_string(),
+            env,
+            execution_port: Some(programs),
+            file_system_port: Some(session.file_system.clone()),
+            http_client_port: Some(session.http_client.clone()),
+            bash_background_lifecycle: None,
+        },
+        &ChatRuntimeExtras {
+            grants: Some(session.clone()),
+            providers: config.registry_providers(),
+            ..extras
+        },
+    )
+    .unwrap();
+    if let Some(model) = model {
+        runtime.set_model(model).expect("the model is selectable");
+    }
+    let mut view = RuntimeView::new(&session_id, &project);
+    let (_, end, _) = run_runtime_turn(
+        &runtime,
+        &mut view,
+        "Read it.",
+        &Script::default(),
+        conversation(),
+    );
+    runtime.dispose();
+    let bodies = server.finish();
+    assert_eq!(end, TurnEnd::Complete);
+    assert_eq!(bodies.len(), 2, "the call, then the answer to its result");
+    bodies
+}
+
+/// The content of the tool results in a request, as JSON text.
+fn tool_results(body: &str) -> String {
+    let body: Value = serde_json::from_str(body).unwrap();
+    let messages = body["messages"].as_array().unwrap();
+    let results: Vec<&Value> = messages.iter().filter(|m| m["role"] == "tool").collect();
+    json!(results).to_string()
+}
+
+/// A PNG of one pixel, base64.
+const DOT_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+/// The runtime of the screen has an image processor: a picture that the model reads is in the
+/// next request, when the selected model takes pictures.
+#[test]
+fn a_picture_that_a_configured_model_reads_reaches_it() {
+    let _home = HomeGuard::new();
+    let bodies = read_a_medium(
+        "picture-seeing",
+        Some("seeing/glm-5.3-flash"),
+        ("dot.png", &zc_libs::codec::base64_decode_lenient(DOT_PNG)),
+        json!({}),
+        Arc::default(),
+    );
+    assert!(
+        bodies[1].contains(&format!("data:image/png;base64,{DOT_PNG}")),
+        "{}",
+        tool_results(&bodies[1])
+    );
+}
+
+/// What the session's own model gets for the same picture: the screen's model rule declares no
+/// picture input, so the core sends its replacement text.
+#[test]
+fn a_picture_that_the_sessions_own_model_reads_is_left_out_with_a_text() {
+    let _home = HomeGuard::new();
+    let bodies = read_a_medium(
+        "picture-own",
+        None,
+        ("dot.png", &zc_libs::codec::base64_decode_lenient(DOT_PNG)),
+        json!({}),
+        Arc::default(),
+    );
+    assert!(!bodies[1].contains(DOT_PNG), "no picture in the request");
+    assert!(
+        bodies[1].contains("the selected model does not support image input."),
+        "{}",
+        tool_results(&bodies[1])
+    );
+}
+
+/// The runtime of the screen has a PDF port, and it asks the session's execution port for its
+/// programs. The double has none, so the port answers before it makes a directory.
+#[test]
+fn a_range_of_pdf_pages_asks_the_sessions_execution_port() {
+    let _home = HomeGuard::new();
+    let programs = Arc::new(NoPrograms::default());
+    let bodies = read_a_medium(
+        "pdf-pages",
+        Some("seeing/glm-5.3-flash"),
+        ("a.pdf", b"%PDF-1.4\n"),
+        json!({"pages": "1-2"}),
+        programs.clone(),
+    );
+    assert!(
+        bodies[1].contains("pdftoppm is not installed."),
+        "{}",
+        tool_results(&bodies[1])
+    );
+    let asked = programs.0.lock().unwrap().clone();
+    let of_the_port: Vec<&String> = asked.iter().filter(|a| a.starts_with("pdf")).collect();
+    assert_eq!(of_the_port, ["pdftoppm -v"]);
+}
+
+/// The models of the session's own provider keep the input format their configuration resolves
+/// to: the session's own model, and another one selected later beside an own model that no
+/// configuration describes.
+#[test]
+fn a_picture_reaches_the_configured_models_of_the_sessions_own_provider() {
+    let _home = HomeGuard::new();
+    let picture = zc_libs::codec::base64_decode_lenient(DOT_PNG);
+    let missing: Vec<String> = [
+        ("picture-own-configured", "glm-5.3-flash", None),
+        ("picture-own-switched", "m", Some("seeing/glm-5.3-flash")),
+    ]
+    .into_iter()
+    .filter_map(|(name, own, model)| {
+        let extras = ChatRuntimeExtras {
+            provider_id: Some("seeing".to_string()),
+            ..ChatRuntimeExtras::default()
+        };
+        let medium = ("dot.png", picture.as_slice());
+        let bodies = read_a_medium_as(name, own, extras, model, medium, json!({}), Arc::default());
+        let request: Value = serde_json::from_str(&bodies[1]).unwrap();
+        assert_eq!(request["model"], "glm-5.3-flash", "{name}");
+        (!bodies[1].contains(&format!("data:image/png;base64,{DOT_PNG}")))
+            .then(|| format!("{name}: {}", tool_results(&bodies[1])))
+    })
+    .collect();
+    assert!(missing.is_empty(), "{missing:#?}");
+}
+
+/// A model that no configuration describes gets the replacement text also on a provider whose
+/// other model takes pictures.
+#[test]
+fn an_undescribed_model_inherits_no_picture_input_from_its_provider() {
+    let _home = HomeGuard::new();
+    let extras = ChatRuntimeExtras {
+        provider_id: Some("seeing".to_string()),
+        models: vec!["m2".to_string()],
+        ..ChatRuntimeExtras::default()
+    };
+    let bodies = read_a_medium_as(
+        "picture-undescribed",
+        "glm-5.3-flash",
+        extras,
+        Some("m2"),
+        ("dot.png", &zc_libs::codec::base64_decode_lenient(DOT_PNG)),
+        json!({}),
+        Arc::default(),
+    );
+    assert!(!bodies[1].contains(DOT_PNG), "no picture in the request");
+    assert!(
+        bodies[1].contains("the selected model does not support image input."),
+        "{}",
+        tool_results(&bodies[1])
+    );
+}

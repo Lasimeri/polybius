@@ -434,12 +434,24 @@ fn read_head(reader: &mut Reader, limits: &ServerLimits) -> Result<Option<Vec<u8
 }
 
 /// The parsed request line and header fields.
-#[derive(Debug)]
 struct RequestHead {
     method: String,
     target: String,
     minor: u8,
     headers: Headers,
+}
+
+/// The target without the content of its query: an authorization code arrives there.
+impl std::fmt::Debug for RequestHead {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let target = crate::url::address_for_message(&self.target);
+        f.debug_struct("RequestHead")
+            .field("method", &self.method)
+            .field("target", &target)
+            .field("minor", &self.minor)
+            .field("headers", &self.headers)
+            .finish()
+    }
 }
 
 fn parse_head(head: &[u8], limits: &ServerLimits) -> Result<RequestHead, Reject> {
@@ -1401,6 +1413,20 @@ mod tests {
     use std::sync::atomic::AtomicBool;
     use std::thread;
     use zc_rt::CancelReason;
+
+    /// The debug text of a request's head holds neither the content of the target's query (an
+    /// authorization code arrives there) nor a header's value. The failure says what leaked.
+    #[test]
+    fn the_debug_text_of_a_request_head_holds_no_query_and_no_value() {
+        let head = b"GET /callback?code=hidden-code HTTP/1.1\r\nHost: t\r\nX-Key: hidden-value";
+        let Ok(parsed) = parse_head(head, &ServerLimits::default()) else {
+            panic!("the head parses");
+        };
+        let text = format!("{parsed:?}");
+        assert!(!text.contains("hidden-code"), "the text holds the query");
+        assert!(!text.contains("hidden-value"), "the text holds a value");
+        assert!(text.contains("/callback"), "the text lacks the path");
+    }
 
     /// A server on a loopback port, served from its own thread; stopped when dropped.
     struct Running {

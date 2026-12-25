@@ -1,0 +1,417 @@
+pos	path	lines	ready_by_modules	ready_by_names	worst_verdict	n_names	n_blocking	blocking_names	skeleton_waits	no_row_waits	names_used
+1	packages/services/src/descriptors.ts	16	yes	yes	-	0	0		0	0	
+2	packages/services/src/project-storage/contract.ts	112	yes	no	PARTLY	1	1	node:sqlite/DatabaseSync [PARTLY]	0	0	node:sqlite/DatabaseSync
+3	packages/services/src/zcode-agent/zcodeAgentPluginParams.ts	241	yes	yes	-	0	0		0	0	
+4	packages/services/src/git/config.ts	132	no	no	OUT OF REACH	1	1	node:path/join [outside]	0	0	node:path/join
+5	packages/services/src/process/processTreeTypes.ts	72	yes	yes	-	0	0		0	0	
+6	packages/services/src/nodeRequire.ts	16	no	no	NONE FOUND	1	1	node:module/createRequire [NONE FOUND]	0	0	node:module/createRequire
+7	packages/services/src/memoryDiagnostics.ts	26	no	no	-	0	0		0	1	
+8	packages/services/src/orcarouter/credentialStore.ts	178	no	no	-	0	0		0	1	
+9	packages/services/src/providers/api/apiJson.ts	92	yes	yes	-	0	0		0	0	
+10	packages/services/src/session/zcodeTaskListTypes.ts	123	yes	yes	-	0	0		0	0	
+11	packages/services/src/model-provider/accountProviderRequestAuthService.ts	168	no	yes	OK	1	0		0	0	node:crypto/createHash
+12	packages/services/src/storage/domain/storageCatalog.ts	221	yes	yes	-	0	0		0	0	
+13	packages/services/src/bots/config.ts	94	yes	yes	-	0	0		0	0	
+14	packages/services/src/git/repo/gitCliTypes.ts	119	yes	yes	-	0	0		0	0	
+15	packages/services/src/providers/api/requestIdHeaders.ts	36	yes	yes	-	0	0		0	0	
+16	packages/services/src/session/automationCronValidation.ts	85	yes	yes	-	0	0		0	0	
+17	packages/services/src/session/legacyTaskSessionFile.ts	22	yes	yes	-	0	0		0	0	
+18	packages/services/src/session/sessionTitle.ts	18	yes	yes	-	0	0		0	0	
+19	packages/services/src/storage/contract.ts	35	no	no	-	0	0		0	1	
+20	packages/services/src/task-facts/contract.ts	65	yes	yes	-	0	0		0	0	
+21	packages/services/src/terminal/terminalProfileTypes.ts	32	yes	yes	-	0	0		0	0	
+22	packages/services/src/bots/botsDeliveryLog.ts	118	yes	yes	-	0	0		0	0	
+23	packages/services/src/bots/messages.ts	300	yes	yes	-	0	0		0	0	
+24	packages/services/src/bots/topicResource.ts	163	yes	yes	-	0	0		0	0	
+25	packages/services/src/cua-permission-broker/windowsCuaDevRuntime.ts	571	no	no	NONE FOUND	13	5	node:path/join [outside]; node:path/resolve [outside]; node:path/relative [PARTLY]; node:path/win32.normalize [PARTLY]; node:path/win32.isAbsolute [NONE FOUND]	0	0	node:path/join; node:path/resolve; node:path/isAbsolute; node:crypto/createHash; node:path/relative; node:path/win32.normalize; node:path/win32.isAbsolute; node:fs/promises/fs.readFile; node:fs/promises/fs.lstat; node:fs/promises/fs.realpath; node:fs/promises/fs.stat; node:path/sep; node:fs/Stats
+26	packages/services/src/fs/fsFaultInjection.ts	342	yes	yes	-	0	0		0	0	
+27	packages/services/src/model-provider/accountProviderApiTypes.ts	38	yes	yes	-	0	0		0	0	
+28	packages/services/src/model-provider/legacyModelProviderSerialized.ts	881	yes	yes	-	0	0		0	0	
+29	packages/services/src/project-catalog/selection-id.ts	4	yes	yes	-	0	0		0	0	
+30	packages/services/src/project-storage/schema.ts	87	yes	no	PARTLY	1	1	node:sqlite/DatabaseSync [PARTLY]	0	0	node:sqlite/DatabaseSync
+31	packages/services/src/remote-sync/remoteSyncWriteAccess.ts	35	no	no	OUT OF REACH	5	2	node:path/join [outside]; node:fs/promises/rm [outside]	0	0	node:path/join; node:fs/promises/mkdir; node:crypto/randomUUID; node:fs/promises/rm; node:fs/promises/writeFile
+32	packages/services/src/session/claude-native/claudeNativeImportedSessionTypes.ts	18	yes	yes	-	0	0		0	0	
+33	packages/services/src/session/claude-native/jsonLineRecord.ts	14	yes	yes	-	0	0		0	0	
+34	packages/services/src/session/sessionMailbox.ts	16	yes	yes	-	0	0		0	0	
+35	packages/services/src/skills/skillDiscoveryWalk.ts	107	no	no	OUT OF REACH	4	1	node:path/join [outside]	0	0	node:path/join; node:fs/promises/stat; node:fs/promises/readdir; node:fs/promises/realpath
+36	packages/services/src/zcode-agent/zcodeConfigOptions.ts	64	yes	yes	-	0	0		0	0	
+37	packages/services/src/zcode-agent/zcodeProtocolTransport.ts	18	no	no	-	0	0		0	1	
+38	packages/services/src/bots/commandOrder.ts	12	yes	yes	-	0	0		0	0	
+39	packages/services/src/bots/providers/providerRequest.ts	80	yes	yes	-	0	0		0	0	
+40	packages/services/src/bots/workspaceHelpers.ts	121	yes	yes	-	0	0		0	0	
+41	packages/services/src/cloud-content/contentBundleCache.ts	318	no	no	OUT OF REACH	12	3	node:path/join [outside]; node:fs/promises/rm [outside]; node:fs/promises/mkdtemp [outside]	0	0	node:path/join; node:fs/promises/readFile; node:fs/promises/mkdir; node:crypto/randomUUID; node:fs/promises/rm; node:fs/promises/readdir; node:crypto/createHash; node:fs/promises/lstat; node:fs/promises/writeFile; node:fs/promises/rename; node:fs/promises/mkdtemp; node:fs/promises/utimes
+42	packages/services/src/commands/commandFileParser.ts	165	yes	yes	-	0	0		0	0	
+43	packages/services/src/cua-permission-broker/cuaStandaloneStatusLaunch.ts	43	no	no	OUT OF REACH	1	1	node:path/join [outside]	0	2	node:path/join
+44	packages/services/src/feedback/feedbackLogArchive.ts	318	no	no	NOT LOOKED UP	17	8	node:path/join [outside]; node:fs/promises/rm [outside]; node:fs/promises/mkdtemp [outside]; node:path/posix.join [outside]; node:os/release [private]; node:os/arch [private]; node:os/platform [private]; node:stream/promises/pipeline [NOT LOOKED UP]	0	0	node:path/join; node:fs/promises/mkdir; node:fs/promises/stat; node:fs/promises/rm; node:fs/promises/readdir; node:fs/promises/lstat; node:fs/promises/realpath; node:fs/promises/open; node:fs/promises/mkdtemp; node:path/posix.join; node:os/release; node:os/arch; node:os/platform; node:fs/createWriteStream; node:stream/promises/pipeline; node:fs/constants.O_NOFOLLOW; node:fs/constants.O_RDONLY
+45	packages/services/src/file/workspaceFileMentionFilter.ts	138	no	no	OUT OF REACH	1	1	node:path/extname [outside]	0	0	node:path/extname
+46	packages/services/src/marketing-touch/marketingAssetRegistry.ts	119	no	yes	OK	1	0		0	0	node:crypto/createHash
+47	packages/services/src/model-provider/remoteModelCatalog.ts	108	yes	yes	-	0	0		0	0	
+48	packages/services/src/plugin-sync/pluginSyncPath.ts	43	no	no	PARTLY	5	3	node:path/resolve [outside]; node:path/relative [PARTLY]; node:path/posix.isAbsolute [outside]	0	0	node:path/resolve; node:path/isAbsolute; node:path/relative; node:path/posix.isAbsolute; node:path/sep
+49	packages/services/src/plugins/installedPluginRoots.ts	65	no	no	OUT OF REACH	3	1	node:path/join [outside]	0	0	node:path/join; node:fs/promises/readFile; node:path/isAbsolute
+50	packages/services/src/process/runtimeProcessLifecycle.ts	88	yes	yes	-	0	0		0	0	
+51	packages/services/src/providers/api/apiEndpoints.ts	8	yes	yes	-	0	0		0	0	
+52	packages/services/src/providers/api/nodeApiNetwork.ts	252	no	no	NOT LOOKED UP	2	1	node:tls/rootCertificates [NOT LOOKED UP]	0	0	node:fs/promises/readFile; node:tls/rootCertificates
+53	packages/services/src/runtime-tools/agentProxyEnv.ts	141	yes	yes	-	0	0		0	0	
+54	packages/services/src/runtime-tools/clientPlatform.ts	33	yes	yes	-	0	0		0	0	
+55	packages/services/src/runtime-tools/runtimeToolResolver.ts	167	no	no	PARTLY	7	5	node:path/join [outside]; node:path/resolve [outside]; node:path/dirname [outside]; node:fs/accessSync [PARTLY]; node:fs/constants.X_OK [PARTLY]	0	0	node:path/join; node:path/resolve; node:path/dirname; node:fs/existsSync; node:fs/accessSync; node:fs/constants.X_OK; node:path/delimiter
+56	packages/services/src/session/offPeakWorkspaceIdentityMigration.ts	34	yes	no	PARTLY	1	1	node:sqlite/DatabaseSync [PARTLY]	0	0	node:sqlite/DatabaseSync
+57	packages/services/src/session/taskChangeSummary.ts	138	yes	yes	-	0	0		0	0	
+58	packages/services/src/setting/legacyAccountConnectionSettings.ts	106	no	yes	OK	1	0		0	0	node:fs/promises/readFile
+59	packages/services/src/skill-sync/skillSyncErrors.ts	20	yes	yes	-	0	0		0	0	
+60	packages/services/src/skill-sync/skillSyncPath.ts	43	no	no	PARTLY	5	3	node:path/resolve [outside]; node:path/relative [PARTLY]; node:path/posix.isAbsolute [outside]	0	0	node:path/resolve; node:path/isAbsolute; node:path/relative; node:path/posix.isAbsolute; node:path/sep
+61	packages/services/src/startup-storage/contract.ts	16	yes	yes	-	0	0		0	0	
+62	packages/services/src/zcode-agent/automationToolPolicy.ts	24	yes	yes	-	0	0		0	0	
+63	packages/services/src/zcode-agent/cuaOperationTurnTracker.ts	338	no	no	-	0	0		0	1	
+64	packages/services/src/zcode-agent/zcodeAgentErrors.ts	20	yes	yes	-	0	0		0	0	
+65	packages/services/src/zcode-agent/zcodeAgentPresentationSurface.ts	24	yes	yes	-	0	0		0	0	
+66	packages/services/src/zcode-agent/zcodeAgentSpawnCwd.ts	25	no	yes	OK	1	0		0	0	node:fs/promises/stat
+67	packages/services/src/zcode-agent/zcodeV4HostCommand.ts	164	no	yes	OK	1	0		0	0	node:crypto/randomBytes
+68	packages/services/src/bots/channelMentionResolver.ts	100	no	yes	OK	1	0		0	0	node:crypto/createHash
+69	packages/services/src/bots/commandParser.ts	117	yes	yes	-	0	0		0	0	
+70	packages/services/src/bots/groupAdminAttention.ts	53	yes	yes	-	0	0		0	0	
+71	packages/services/src/bots/groupDeliveryThrottle.ts	12	yes	yes	-	0	0		0	0	
+72	packages/services/src/bots/groupQueueCard.ts	50	yes	yes	-	0	0		0	0	
+73	packages/services/src/bots/groupReply.ts	12	yes	yes	-	0	0		0	0	
+74	packages/services/src/bots/groupSessions.ts	37	yes	yes	-	0	0		0	0	
+75	packages/services/src/bots/modelSelectionHelpers.ts	11	yes	yes	-	0	0		0	0	
+76	packages/services/src/bots/providers/groupInputReaction.ts	45	yes	yes	-	0	0		0	0	
+77	packages/services/src/bots/taskStreamHub.ts	51	yes	yes	-	0	0		0	0	
+78	packages/services/src/bots/topicContinuation.ts	112	yes	yes	-	0	0		0	0	
+79	packages/services/src/bots/topicHistory.ts	93	yes	yes	-	0	0		0	0	
+80	packages/services/src/bots/topicHistoryAttachment.ts	73	no	yes	OK	1	0		0	0	node:crypto/createHash
+81	packages/services/src/bots/topicPreparationState.ts	76	yes	yes	-	0	0		0	0	
+82	packages/services/src/cua-permission-broker/cuaAgentAdmissionGate.ts	96	yes	yes	-	0	0		0	0	
+83	packages/services/src/cua-permission-broker/cuaHelperInstaller.ts	53	no	no	-	0	0		0	1	
+84	packages/services/src/file/workspaceFileSearch.ts	41	no	no	-	0	0		0	2	
+85	packages/services/src/gen-ui/adapters/files.ts	70	no	no	PARTLY	11	4	node:path/join [outside]; node:path/resolve [outside]; node:path/relative [PARTLY]; node:path/normalize [outside]	0	0	node:path/join; node:path/resolve; node:path/isAbsolute; node:fs/promises/lstat; node:path/relative; node:fs/promises/realpath; node:fs/promises/open; node:path/normalize; node:path/sep; node:fs/constants.O_NOFOLLOW; node:fs/constants.O_RDONLY
+86	packages/services/src/gen-ui/app/ports.ts	15	no	no	-	0	0		0	1	
+87	packages/services/src/hooks/workspaceHookSettingsModel.ts	283	no	no	OUT OF REACH	1	1	node:path/dirname [outside]	0	0	node:path/dirname
+88	packages/services/src/model-provider/accountProviderCredentialStore.ts	52	no	no	-	0	0		0	1	
+89	packages/services/src/model-provider/accountProviderInvalidation.ts	40	yes	yes	-	0	0		0	0	
+90	packages/services/src/model-provider/offPeakModelSelectionView.ts	19	yes	yes	-	0	0		0	0	
+91	packages/services/src/model-provider/zcodeBuiltinRemoteConfig.ts	23	yes	yes	-	0	0		0	0	
+92	packages/services/src/onboarding/localUsageEvidence.ts	163	no	no	PARTLY	7	2	node:path/join [outside]; node:sqlite/DatabaseSync [PARTLY]	0	0	node:path/join; node:fs/promises/readFile; node:fs/promises/stat; node:path/isAbsolute; node:fs/promises/readdir; node:os/homedir; node:sqlite/DatabaseSync
+93	packages/services/src/process/processResourceSampler.ts	467	no	no	NOT LOOKED UP	5	3	node:path/basename [outside]; node:child_process/execFile [PARTLY]; node:os/os.cpus [NOT LOOKED UP]	0	0	node:fs/promises/readFile; node:fs/promises/readdir; node:path/basename; node:child_process/execFile; node:os/os.cpus
+94	packages/services/src/providers/api/apiKeyHeaders.ts	22	yes	yes	-	0	0		0	0	
+95	packages/services/src/providers/api/networkErrorClassifier.ts	88	yes	yes	-	0	0		0	0	
+96	packages/services/src/remote-projects/validation.ts	47	yes	yes	-	0	0		0	0	
+97	packages/services/src/session/automationIntervalCarrier.ts	72	yes	yes	-	0	0		0	0	
+98	packages/services/src/session/claude-native/importedClaudeTaskFileFilter.ts	56	yes	yes	-	0	0		0	0	
+99	packages/services/src/session/mcpWorkspaceScope.ts	57	no	no	OUT OF REACH	2	1	node:path/normalize [outside]	0	0	node:fs/existsSync; node:path/normalize
+100	packages/services/src/session/offPeakResidentExecutions.ts	252	yes	yes	-	0	0		0	0	
+101	packages/services/src/session/sessionModeOptions.ts	99	yes	yes	-	0	0		0	0	
+102	packages/services/src/session/sessionRealtimePort.ts	45	yes	yes	-	0	0		0	0	
+103	packages/services/src/session/tasksDatabase/controller-remote-schema-v4.ts	17	yes	yes	-	0	0		0	0	
+104	packages/services/src/session/tasksDatabase/official-glm-selection-v3.ts	35	yes	yes	-	0	0		0	0	
+105	packages/services/src/session/tasksDatabase/provider-selection-v2.ts	99	yes	no	PARTLY	1	1	node:sqlite/DatabaseSync [PARTLY]	0	0	node:sqlite/DatabaseSync
+106	packages/services/src/session/tasksDatabase/schema-v1.ts	187	yes	yes	-	0	0		0	0	
+107	packages/services/src/session/tasksDatabase/source-server-schema-v5.ts	213	yes	no	PARTLY	1	1	node:sqlite/DatabaseSync [PARTLY]	0	0	node:sqlite/DatabaseSync
+108	packages/services/src/setting/normalizeSettingsPatch.ts	102	yes	yes	-	0	0		0	0	
+109	packages/services/src/setting/settingsWriteQueue.ts	53	yes	yes	-	0	0		0	0	
+110	packages/services/src/subagents/subagentMarkdown.ts	435	yes	yes	-	0	0		0	0	
+111	packages/services/src/subagents/subagentModelSelection.ts	13	yes	yes	-	0	0		0	0	
+112	packages/services/src/subagents/subagentStorage.ts	65	no	no	OUT OF REACH	5	2	node:path/join [outside]; node:path/resolve [outside]	0	0	node:path/join; node:path/resolve; node:fs/promises/readFile; node:path/isAbsolute; node:os/homedir
+113	packages/services/src/system/integratedTerminalShells.ts	125	no	no	NONE FOUND	6	6	node:path/win32.join [NONE FOUND]; node:fs/accessSync [PARTLY]; node:path/win32.normalize [PARTLY]; node:path/win32.dirname [NOT LOOKED UP]; node:fs/constants.X_OK [PARTLY]; node:path/win32.delimiter [NOT LOOKED UP]	0	0	node:path/win32.join; node:fs/accessSync; node:path/win32.normalize; node:path/win32.dirname; node:fs/constants.X_OK; node:path/win32.delimiter
+114	packages/services/src/system/sshConfigAlias.ts	708	no	no	NOT LOOKED UP	10	5	node:path/join [outside]; node:path/resolve [outside]; node:path/dirname [outside]; node:child_process/spawn [PARTLY]; node:fs/promises/glob [NOT LOOKED UP]	0	0	node:path/join; node:path/resolve; node:path/dirname; node:fs/promises/readFile; node:fs/existsSync; node:path/isAbsolute; node:os/homedir; node:child_process/spawn; node:fs/promises/glob; node:path/delimiter
+115	packages/services/src/task-groups/migration-v6.ts	10	yes	yes	-	0	0		0	0	
+116	packages/services/src/zcode-agent/agentStderrCollector.ts	46	no	no	NOT LOOKED UP	2	1	node:stream/Readable [NOT LOOKED UP]	0	0	node:readline/createInterface; node:stream/Readable
+117	packages/services/src/zcode-agent/botTopicAdmission.ts	33	yes	yes	-	0	0		0	0	
+118	packages/services/src/zcode-agent/topicResourceBridge.ts	78	yes	yes	-	0	0		0	0	
+119	packages/services/src/zcode-agent/topicResourceRelay.ts	138	no	yes	OK	1	0		0	0	node:crypto/createHash
+120	packages/services/src/zcode-agent/topicResourceRelayClient.ts	88	no	no	OK	1	0		0	2	node:crypto/createHash
+121	packages/services/src/zcode-agent/zcodeAgentBrowserAmbientContext.ts	134	no	yes	OK	1	0		0	0	node:crypto/randomUUID
+122	packages/services/src/zcode-agent/zcodeStorageStartupGate.ts	116	no	no	OK	1	0		0	1	node:crypto/randomUUID
+123	packages/services/src/bot-project-runtime/module.ts	10	yes	yes	-	0	0		0	0	
+124	packages/services/src/bots/providers/groupMemberDirectory.ts	46	yes	yes	-	0	0		0	0	
+125	packages/services/src/gen-ui/module.ts	6	yes	yes	-	0	0		0	0	
+126	packages/services/src/hooks/workspaceHookConfigMutation.ts	6	yes	yes	-	0	0		0	0	
+127	packages/services/src/model-provider/accountProviderCredentialKey.ts	42	yes	yes	-	0	0		0	0	
+128	packages/services/src/plugin-ui-bridge/module.ts	11	yes	yes	-	0	0		0	0	
+129	packages/services/src/plugins/officialPluginCache.ts	69	no	no	OUT OF REACH	2	1	node:path/join [outside]	0	0	node:path/join; node:fs/promises/readdir
+130	packages/services/src/project-catalog/module.ts	10	yes	yes	-	0	0		0	0	
+131	packages/services/src/project-storage/module.ts	10	yes	yes	-	0	0		0	0	
+132	packages/services/src/project-workspace-navigation/module.ts	7	yes	yes	-	0	0		0	0	
+133	packages/services/src/project/module.ts	10	yes	yes	-	0	0		0	0	
+134	packages/services/src/providers/codexConfigToml.ts	233	yes	yes	-	0	0		0	0	
+135	packages/services/src/remote-projects/module.ts	10	yes	yes	-	0	0		0	0	
+136	packages/services/src/session/continuousStreamCoalescer.ts	226	yes	yes	-	0	0		0	0	
+137	packages/services/src/session/fileChangeTracker.ts	241	yes	yes	-	0	0		0	0	
+138	packages/services/src/session/toolPlanAdapter.ts	5	yes	yes	-	0	0		0	0	
+139	packages/services/src/settings-sync/types.ts	30	yes	yes	-	0	0		0	0	
+140	packages/services/src/startup-storage/module.ts	10	yes	yes	-	0	0		0	0	
+141	packages/services/src/storage/module.ts	10	yes	yes	-	0	0		0	0	
+142	packages/services/src/symlinkPointsToTarget.ts	34	no	no	NOT LOOKED UP	6	3	node:path/join [outside]; node:path/dirname [outside]; node:fs/promises/readlink [NOT LOOKED UP]	0	0	node:path/join; node:path/dirname; node:path/isAbsolute; node:fs/promises/lstat; node:fs/promises/realpath; node:fs/promises/readlink
+143	packages/services/src/task-facts/module.ts	10	yes	yes	-	0	0		0	0	
+144	packages/services/src/task-groups/module.ts	10	yes	yes	-	0	0		0	0	
+145	packages/services/src/remote-projects/contract.ts	73	no	no	-	0	0		2	0	
+146	packages/services/src/setting/setting.ts	27	no	no	-	0	0		1	0	
+147	packages/services/src/plugin-ui-bridge/contract.ts	135	no	no	-	0	0		1	0	
+148	packages/services/src/project/contract.ts	60	no	no	-	0	0		2	0	
+149	packages/services/src/session/zcodeTaskService.ts	808	no	no	-	0	0		3	1	
+150	packages/services/src/session/tasksDatabase/migrations.ts	309	no	no	PARTLY	5	4	node:path/join [outside]; node:path/dirname [outside]; node:path/basename [outside]; node:sqlite/DatabaseSync [PARTLY]	6	0	node:path/join; node:path/dirname; node:crypto/createHash; node:path/basename; node:sqlite/DatabaseSync
+151	packages/services/src/zcode-agent/zcodeProtocolClient.ts	434	no	no	-	0	0		2	1	
+152	packages/services/src/gen-ui/contract.ts	27	no	no	-	0	0		1	1	
+153	packages/services/src/memory/memory.ts	65	no	no	-	0	0		1	0	
+154	packages/services/src/task-groups/contract.ts	50	no	no	-	0	0		1	0	
+155	packages/services/src/bots/providers/types.ts	141	no	no	-	0	0		2	0	
+156	packages/services/src/broadcast/broadcast.ts	54	no	no	-	0	0		1	1	
+157	packages/services/src/file/file.ts	82	no	no	-	0	0		1	0	
+158	packages/services/src/hooks/hooks.ts	45	no	no	-	0	0		1	0	
+159	packages/services/src/output-style/outputStyle.ts	44	no	no	-	0	0		1	0	
+160	packages/services/src/session/offPeakTask.ts	47	no	no	-	0	0		1	0	
+161	packages/services/src/client-config/clientConfig.ts	15	no	no	-	0	0		1	0	
+162	packages/services/src/client-scenes/clientScenes.ts	65	no	no	-	0	0		1	0	
+163	packages/services/src/cloud-content/cloudContent.ts	13	no	no	-	0	0		1	0	
+164	packages/services/src/commands/commands.ts	28	no	no	-	0	0		1	0	
+165	packages/services/src/cua-permission-broker/cuaPermissionService.ts	55	no	no	-	0	0		1	2	
+166	packages/services/src/cua-permission-broker/cuaPipSession.ts	17	no	no	-	0	0		1	1	
+167	packages/services/src/feedback/feedback.ts	67	no	no	-	0	0		1	1	
+168	packages/services/src/fileWatcher/fileWatcher.ts	25	no	no	-	0	0		1	1	
+169	packages/services/src/fs/atomicFileUtils.ts	188	no	no	OUT OF REACH	9	4	node:path/join [outside]; node:path/dirname [outside]; node:fs/promises/rm [outside]; node:path/basename [outside]	1	0	node:path/join; node:path/dirname; node:fs/promises/mkdir; node:fs/promises/stat; node:fs/promises/rm; node:fs/promises/readdir; node:path/basename; node:fs/promises/writeFile; node:fs/promises/rename
+170	packages/services/src/git/git.ts	55	no	no	-	0	0		1	0	
+171	packages/services/src/git/gitCheckpoint.ts	22	no	no	-	0	0		1	0	
+172	packages/services/src/highspeed/highspeedCard.ts	19	no	no	-	0	0		1	0	
+173	packages/services/src/marketing-touch/marketingTouch.ts	15	no	no	-	0	0		1	0	
+174	packages/services/src/mcp-sync/mcpSync.ts	47	no	no	-	0	0		1	0	
+175	packages/services/src/model-provider/accountRequestAuthService.ts	42	no	no	-	0	0		1	0	
+176	packages/services/src/onboarding/onboardingRecord.ts	78	no	no	-	0	0		1	0	
+177	packages/services/src/plugin-sync/pluginSync.ts	44	no	no	-	0	0		1	0	
+178	packages/services/src/plugins/pluginManagement.ts	121	no	no	-	0	0		2	1	
+179	packages/services/src/plugins/plugins.ts	54	no	no	-	0	0		1	0	
+180	packages/services/src/process/processTreeSnapshot.ts	344	no	no	PARTLY	3	1	node:child_process/spawnSync [PARTLY]	1	0	node:fs/readFileSync; node:child_process/spawnSync; node:child_process/ChildProcess
+181	packages/services/src/prompt-attachment-transfer/promptAttachmentTransfer.ts	48	no	no	-	0	0		1	1	
+182	packages/services/src/settings-sync/settingsSync.ts	41	no	no	-	0	0		1	0	
+183	packages/services/src/skill-sync/skillSync.ts	30	no	no	-	0	0		1	0	
+184	packages/services/src/skills/skills.ts	48	no	no	-	0	0		1	0	
+185	packages/services/src/source-server-workspace/sourceServerWorkspace.ts	27	no	no	-	0	0		1	0	
+186	packages/services/src/subagents/subagents.ts	45	no	no	-	0	0		1	0	
+187	packages/services/src/system/system.ts	16	no	no	-	0	0		1	0	
+188	packages/services/src/terminal/terminal.ts	28	no	no	-	0	0		2	1	
+189	packages/services/src/model-provider/providerProvisioning.ts	13	no	no	-	0	0		1	0	
+190	packages/services/src/project-storage/legacy-tasks.ts	147	no	no	PARTLY	1	1	node:sqlite/DatabaseSync [PARTLY]	1	0	node:sqlite/DatabaseSync
+191	packages/services/src/storage/domain/cleanPlan.ts	80	no	no	-	0	0		1	0	
+192	packages/services/src/zcode-agent/zcodeAgentWorkflowParams.ts	68	no	no	-	0	0		1	0	
+193	packages/services/src/bots/astrbotBridgePort.ts	50	no	no	-	0	0		2	0	
+194	packages/services/src/collection.ts	48	no	no	-	0	0		1	2	
+195	packages/services/src/model-provider/legacyPersonalProviderConfigImporter.ts	147	no	no	-	0	0		1	0	
+196	packages/services/src/orcarouter/catalog.ts	208	no	no	-	0	0		1	0	
+197	packages/services/src/orcarouter/connect.ts	353	no	no	OK	3	0		1	0	node:crypto/createHash; node:crypto/randomBytes; node:crypto/timingSafeEqual
+198	packages/services/src/orcarouter/credentials.ts	96	no	no	-	0	0		1	0	
+199	packages/services/src/process/windowsProcessListAsync.ts	207	no	no	PARTLY	1	1	node:child_process/execFile [PARTLY]	1	0	node:child_process/execFile
+200	packages/services/src/providers/sourceHeaders.ts	90	no	no	NOT LOOKED UP	3	2	node:path/join [outside]; node:os/version [NOT LOOKED UP]	0	0	node:path/join; node:fs/readFileSync; node:os/version
+201	packages/services/src/runtime-tools/runtimeLoginShellEnvCapture.ts	246	no	no	PARTLY	5	4	node:fs/accessSync [PARTLY]; node:child_process/spawn [PARTLY]; node:child_process/execFileSync [PARTLY]; node:fs/constants.X_OK [PARTLY]	1	0	node:fs/accessSync; node:child_process/spawn; node:child_process/execFileSync; node:child_process/ChildProcess; node:fs/constants.X_OK
+202	packages/services/src/session/automationCron.ts	350	no	no	-	0	0		1	0	
+203	packages/services/src/session/claude-native/buildImportedClaudeTaskFile.ts	72	no	no	OK	1	0		4	0	node:crypto/createHash
+204	packages/services/src/session/claude-native/sessionHistoryJsonl.ts	53	no	no	OK	3	0		1	0	node:fs/promises/readFile; node:fs/createReadStream; node:readline/createInterface
+205	packages/services/src/source-server-management/sourceServerManagement.ts	75	no	no	-	0	0		1	1	
+206	packages/services/src/storage/domain/usageAggregate.ts	105	no	no	-	0	0		1	0	
+207	packages/services/src/zcode-agent/zcodeStdioTapDevConfig.ts	69	no	no	OUT OF REACH	5	1	node:path/join [outside]	0	0	node:path/join; node:fs/existsSync; node:fs/readFileSync; node:fs/mkdirSync; node:fs/writeFileSync
+208	packages/services/src/bots/astrbotSelectionPayload.ts	136	no	no	-	0	0		1	0	
+209	packages/services/src/bots/botConfigHelpers.ts	127	no	no	-	0	0		2	0	
+210	packages/services/src/bots/channelReply.ts	225	no	no	OK	1	0		1	0	node:crypto/createHash
+211	packages/services/src/bots/channelRuntime.ts	285	no	no	OUT OF REACH	11	3	node:path/join [outside]; node:path/dirname [outside]; node:fs/promises/rm [outside]	0	0	node:path/join; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/promises/stat; node:fs/promises/rm; node:crypto/createHash; node:fs/promises/writeFile; node:fs/promises/rename; node:crypto/randomBytes; node:fs/promises/utimes
+212	packages/services/src/bots/groupResultDelivery.ts	92	no	no	-	0	0		1	0	
+213	packages/services/src/bots/replyFormatter.ts	429	no	no	-	0	0		1	0	
+214	packages/services/src/bots/statusFormatting.ts	202	no	no	-	0	0		1	0	
+215	packages/services/src/bots/storageMigration.ts	89	no	no	-	0	0		1	0	
+216	packages/services/src/device/deviceMid.ts	212	no	no	OUT OF REACH	8	2	node:path/join [outside]; node:path/dirname [outside]	0	0	node:path/join; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/promises/stat; node:fs/promises/writeFile; node:fs/promises/open; node:fs/promises/unlink
+217	packages/services/src/feedback/compactLogArchive.ts	33	no	no	OUT OF REACH	2	2	node:path/join [outside]; node:fs/promises/rm [outside]	1	0	node:path/join; node:fs/promises/rm
+218	packages/services/src/feedback/feedbackLocalTicketStore.ts	115	no	no	OUT OF REACH	5	2	node:path/join [outside]; node:path/dirname [outside]	0	0	node:path/join; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/promises/writeFile
+219	packages/services/src/git/commitMessageFileScope.ts	97	no	no	PARTLY	2	1	node:path/relative [PARTLY]	1	0	node:path/isAbsolute; node:path/relative
+220	packages/services/src/git/providers/gitEnvironmentProvider.ts	65	no	no	PARTLY	1	1	node:child_process/spawn [PARTLY]	1	0	node:child_process/spawn
+221	packages/services/src/git/repo/gitCheckpointHelpers.ts	207	no	no	OUT OF REACH	4	2	node:path/resolve [outside]; node:fs/promises/rm [outside]	1	0	node:path/resolve; node:fs/promises/rm; node:path/isAbsolute; node:path/sep
+222	packages/services/src/git/repo/gitCheckpointStore.ts	98	no	no	OUT OF REACH	6	2	node:path/join [outside]; node:fs/promises/rm [outside]	0	0	node:path/join; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/promises/rm; node:fs/promises/writeFile; node:fs/promises/rename
+223	packages/services/src/model-provider/accountProviderApiClient.ts	34	no	no	-	0	0		2	0	
+224	packages/services/src/model-provider/legacyTeamOrganizationResolver.ts	53	no	no	-	0	0		2	0	
+225	packages/services/src/model-provider/legacyZCodeConfigProviderReader.ts	1005	no	no	OUT OF REACH	2	1	node:path/join [outside]	1	0	node:path/join; node:fs/promises/readFile
+226	packages/services/src/plugin-sync/pluginSyncArchive.ts	317	no	no	NONE FOUND	13	6	node:path/join [outside]; node:path/resolve [outside]; node:path/dirname [outside]; node:path/posix.join [outside]; node:zlib/gzip [NONE FOUND]; node:zlib/gunzip [NOT LOOKED UP]	1	0	node:path/join; node:path/resolve; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/promises/readdir; node:fs/promises/lstat; node:fs/promises/writeFile; node:path/posix.join; node:util/promisify; node:fs/promises/chmod; node:zlib/gzip; node:zlib/gunzip
+227	packages/services/src/process/processTreeWaiter.ts	248	no	no	OK	1	0		1	0	node:child_process/ChildProcess
+228	packages/services/src/process/windowsTaskkillRunner.ts	16	no	no	PARTLY	1	1	node:child_process/execFile [PARTLY]	1	0	node:child_process/execFile
+229	packages/services/src/project-storage/default-workspace/migration.ts	30	no	no	PARTLY	1	1	node:sqlite/DatabaseSync [PARTLY]	1	0	node:sqlite/DatabaseSync
+230	packages/services/src/project-storage/migration-order/migration.ts	41	no	no	PARTLY	1	1	node:sqlite/DatabaseSync [PARTLY]	1	0	node:sqlite/DatabaseSync
+231	packages/services/src/project-storage/remote-policy.ts	30	no	no	-	0	0		1	0	
+232	packages/services/src/runtime-tools/appCaCert.ts	83	no	no	NONE FOUND	10	6	node:path/join [outside]; node-forge/forge.md.sha256.create [NONE FOUND]; node-forge/forge.pki.certificateToPem [NONE FOUND]; node-forge/forge.pki.createCertificate [NONE FOUND]; node-forge/forge.pki.privateKeyToPem [NONE FOUND]; node-forge/forge.pki.rsa.generateKeyPair [NONE FOUND]	0	0	node:path/join; node:fs/existsSync; node:fs/mkdirSync; node:crypto/randomBytes; node:fs/writeFileSync; node-forge/forge.md.sha256.create; node-forge/forge.pki.certificateToPem; node-forge/forge.pki.createCertificate; node-forge/forge.pki.privateKeyToPem; node-forge/forge.pki.rsa.generateKeyPair
+233	packages/services/src/session/claude-native/claudeNativeSessionHeadParser.ts	224	no	no	-	0	0		2	0	
+234	packages/services/src/session/claude-native/persistImportedClaudeTask.ts	58	no	no	OUT OF REACH	4	1	node:path/dirname [outside]	1	0	node:path/dirname; node:fs/promises/mkdir; node:fs/promises/writeFile; node:fs/promises/rename
+235	packages/services/src/skill-sync/skillSyncArchive.ts	338	no	no	NONE FOUND	13	7	node:path/join [outside]; node:path/resolve [outside]; node:path/dirname [outside]; node:path/posix.join [outside]; node:stream/Readable.from [NOT LOOKED UP]; node:zlib/createGunzip [NOT LOOKED UP]; node:zlib/gzip [NONE FOUND]	2	0	node:path/join; node:path/resolve; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/promises/readdir; node:fs/promises/lstat; node:fs/promises/writeFile; node:path/posix.join; node:util/promisify; node:stream/Readable.from; node:zlib/createGunzip; node:zlib/gzip
+236	packages/services/src/startup-storage/index.ts	37	no	no	PARTLY	2	1	node:child_process/execFile [PARTLY]	1	0	node:util/promisify; node:child_process/execFile
+237	packages/services/src/task-facts/index.ts	168	no	no	-	0	0		1	0	
+238	packages/services/src/task-facts/repairSubagentTaskIndex.ts	39	no	no	-	0	0		1	0	
+239	packages/services/src/terminal/terminalProfileMacOs.ts	367	no	no	PARTLY	4	2	node:path/join [outside]; node:child_process/execFileSync [PARTLY]	1	0	node:path/join; node:fs/existsSync; node:os/homedir; node:child_process/execFileSync
+240	packages/services/src/zcode-agent/modelTrajectoryFileTail.ts	57	no	no	OUT OF REACH	3	1	node:path/join [outside]	0	0	node:path/join; node:os/homedir; node:fs/promises/open
+241	packages/services/src/zcode-agent/topicResourceRelayChannel.ts	79	no	no	-	0	0		1	2	
+242	packages/services/src/project-storage/contract.example.ts	13	no	no	PARTLY	1	1	node:sqlite/DatabaseSync [PARTLY]	1	0	node:sqlite/DatabaseSync
+243	packages/services/src/startup-storage/contract.example.ts	8	no	no	-	0	0		1	0	
+244	packages/services/src/storage/contract.example.ts	30	no	no	-	0	0		1	0	
+245	packages/services/src/task-facts/contract.example.ts	5	no	no	-	0	0		1	0	
+246	packages/services/src/model-provider/providerFacadeServices.ts	284	no	no	-	0	0		2	1	
+247	packages/services/src/plugin-ui-bridge/samplingContract.ts	21	no	no	-	0	0		2	0	
+248	packages/services/src/storage/app/ports.ts	51	no	no	-	0	0		2	0	
+249	packages/services/src/plugin-ui-bridge/appToolsContract.ts	47	no	no	-	0	0		2	0	
+250	packages/services/src/plugin-ui-bridge/pluginUiBridgeService.ts	402	no	no	-	0	0		1	0	
+251	packages/services/src/session/tasksDatabase/prepared.ts	18	no	no	PARTLY	1	1	node:sqlite/DatabaseSync [PARTLY]	1	0	node:sqlite/DatabaseSync
+252	packages/services/src/highspeed/highspeedCardService.ts	391	no	no	-	0	0		2	0	
+253	packages/services/src/project-catalog/contract.ts	14	no	no	-	0	0		3	0	
+254	packages/services/src/git/providers/gitCommandProvider.ts	238	no	no	PARTLY	2	1	node:child_process/spawn [PARTLY]	2	0	node:child_process/spawn; node:child_process/ChildProcess
+255	packages/services/src/highspeed/highspeedHttpTransport.ts	305	no	no	-	0	0		2	0	
+256	packages/services/src/media-preview/mediaPreview.ts	94	no	no	-	0	0		2	0	
+257	packages/services/src/process/processTreeSnapshotAsync.ts	159	no	no	OK	1	0		3	0	node:child_process/ChildProcess
+258	packages/services/src/session/claude-native/claudeNativeSessionImportRepo.ts	298	no	no	OUT OF REACH	12	5	node:path/join [outside]; node:path/resolve [outside]; node:path/dirname [outside]; node:path/basename [outside]; node:path/normalize [outside]	2	0	node:path/join; node:path/resolve; node:path/dirname; node:fs/promises/mkdir; node:fs/promises/stat; node:fs/promises/readdir; node:path/basename; node:os/homedir; node:fs/promises/rename; node:path/normalize; node:fs/promises/copyFile; node:path/sep
+259	packages/services/src/task-groups/repository.ts	336	no	no	PARTLY	2	1	node:sqlite/DatabaseSync [PARTLY]	1	0	node:crypto/randomUUID; node:sqlite/DatabaseSync
+260	packages/services/src/bots/repo.ts	101	no	no	OUT OF REACH	2	1	node:path/join [outside]	2	0	node:path/join; node:fs/promises/readFile
+261	packages/services/src/cua-permission-broker/cuaPipSessionService.ts	285	no	no	-	0	0		1	2	
+262	packages/services/src/cua-permission-broker/windowsCuaHelperHostSupport.ts	239	no	no	NONE FOUND	2	2	node:child_process/fork [NONE FOUND]; node:child_process/ForkOptions [NOT LOOKED UP]	1	2	node:child_process/fork; node:child_process/ForkOptions
+263	packages/services/src/git/gitCommitMessageGenerator.ts	356	yes	yes	-	0	0		0	0	
+264	packages/services/src/hooks/hooksService.ts	343	no	no	OUT OF REACH	6	2	node:path/join [outside]; node:path/resolve [outside]	2	0	node:path/join; node:path/resolve; node:fs/promises/readFile; node:fs/existsSync; node:path/isAbsolute; node:os/homedir
+265	packages/services/src/model-provider/providerConfigRuntime.ts	96	no	no	OUT OF REACH	1	1	node:path/join [outside]	2	0	node:path/join
+266	packages/services/src/model-provider/providerProvisioningSource.ts	176	no	no	OUT OF REACH	3	1	node:path/join [outside]	1	1	node:path/join; node:fs/promises/readFile; node:crypto/createHash
+267	packages/services/src/output-style/outputStyleService.ts	271	no	no	PARTLY	9	3	node:path/join [outside]; node:fs/promises/rm [outside]; node:fs/promises/access [PARTLY]	1	0	node:path/join; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/existsSync; node:fs/promises/rm; node:fs/promises/readdir; node:os/homedir; node:fs/promises/writeFile; node:fs/promises/access
+268	packages/services/src/project-workspace-navigation/contract.ts	35	no	no	-	0	0		3	0	
+269	packages/services/src/project/autoArchiveScheduler.ts	111	no	no	-	0	0		1	0	
+270	packages/services/src/project/legacy-single-root.ts	166	no	no	NONE FOUND	3	2	node:path/posix [outside]; node:path/win32 [NONE FOUND]	2	0	node:crypto/createHash; node:path/posix; node:path/win32
+271	packages/services/src/providers/api/nodeApiClient.ts	422	no	no	-	0	0		2	0	
+272	packages/services/src/remote-projects/connection-membership.ts	103	no	no	-	0	0		1	0	
+273	packages/services/src/remote-projects/workspace-settings.ts	121	no	no	-	0	0		2	0	
+274	packages/services/src/runtime-tools/runtimeCommandEnv.ts	267	no	no	OK	2	0		2	0	node:fs/existsSync; node:path/delimiter
+275	packages/services/src/session/claude-native/claudeNativeSessionImportParser.ts	596	no	no	OK	1	0		4	0	node:fs/promises/stat
+276	packages/services/src/session/offPeakMockGateway.ts	893	yes	yes	-	0	0		0	0	
+277	packages/services/src/session/sourceServerWorkspaceAliasRepo.ts	2354	no	no	PARTLY	11	4	node:path/join [outside]; node:path/dirname [outside]; node:fs/promises/rm [outside]; node:sqlite/(dynamic import, no binding followed) [PARTLY]	3	0	node:path/join; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:crypto/randomUUID; node:fs/promises/stat; node:fs/promises/rm; node:fs/promises/readdir; node:crypto/createHash; node:fs/promises/rename; node:sqlite/(dynamic import, no binding followed)
+278	packages/services/src/setting/settingService.ts	461	no	no	OUT OF REACH	6	2	node:path/join [outside]; node:path/dirname [outside]	6	0	node:path/join; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:os/homedir; node:fs/promises/rename
+279	packages/services/src/storage/adapters/fsWalker.ts	142	no	no	PARTLY	5	2	node:path/join [outside]; node:path/relative [PARTLY]	1	0	node:path/join; node:fs/promises/lstat; node:path/relative; node:fs/promises/opendir; node:path/sep
+280	packages/services/src/window-controller/windowController.ts	84	no	no	-	0	0		3	1	
+281	packages/services/src/zcode-agent/localRuntimeNetworkCapture.ts	66	no	no	-	0	0		1	1	
+282	packages/services/src/bots/providers/astrbotProvider.ts	335	no	no	OK	2	0		4	0	node:crypto/randomUUID; node:crypto/createHash
+283	packages/services/src/bots/providers/telegramProvider.ts	560	no	no	-	0	0		3	0	
+284	packages/services/src/bots/providers/webhookProvider.ts	241	no	no	-	0	0		1	0	
+285	packages/services/src/bots/telegramChannelRuntime.ts	407	no	no	-	0	0		3	1	
+286	packages/services/src/broadcast/broadcastService.ts	265	no	no	-	0	0		1	1	
+287	packages/services/src/client-config/clientConfigService.ts	95	no	no	-	0	0		1	0	
+288	packages/services/src/client-scenes/clientScenesService.ts	9	no	no	-	0	0		1	0	
+289	packages/services/src/cloud-content/cloudContentService.ts	149	no	no	OUT OF REACH	2	2	node:fs/promises/rm [outside]; node:path/extname [outside]	3	0	node:fs/promises/rm; node:path/extname
+290	packages/services/src/commands/commandsService.ts	1004	no	no	PARTLY	16	7	node:path/join [outside]; node:path/resolve [outside]; node:path/dirname [outside]; node:fs/promises/rm [outside]; node:path/basename [outside]; node:path/relative [PARTLY]; node:fs/promises/access [PARTLY]	3	0	node:path/join; node:path/resolve; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/existsSync; node:fs/promises/rm; node:path/isAbsolute; node:fs/promises/readdir; node:path/basename; node:fs/promises/lstat; node:os/homedir; node:fs/promises/writeFile; node:path/relative; node:fs/promises/access; node:path/sep
+291	packages/services/src/cua-permission-broker/stableCuaTransport.ts	51	no	no	-	0	0		1	1	
+292	packages/services/src/feedback/feedbackHttpClient.ts	1091	no	no	OUT OF REACH	4	1	node:path/extname [outside]	3	0	node:crypto/randomUUID; node:fs/promises/stat; node:path/extname; node:fs/createReadStream
+293	packages/services/src/file/workspaceFileIgnore.ts	434	no	no	OUT OF REACH	7	4	node:path/resolve [outside]; node:path/dirname [outside]; node:fs/promises/rm [outside]; node:path/basename [outside]	0	0	node:path/resolve; node:path/dirname; node:fs/promises/readFile; node:fs/promises/rm; node:path/basename; node:fs/promises/rename; node:fs/promises/open
+294	packages/services/src/fileWatcher/fileWatcherService.ts	147	no	no	PARTLY	3	3	node:path/resolve [outside]; node:fs/watch [PARTLY]; node:fs/FSWatcher [PARTLY]	2	1	node:path/resolve; node:fs/watch; node:fs/FSWatcher
+295	packages/services/src/gen-ui/adapters/stateStorage.ts	178	no	no	PARTLY	9	4	node:path/join [outside]; node:fs/promises/rm [outside]; node:fs/watch [PARTLY]; node:fs/FSWatcher [PARTLY]	2	1	node:path/join; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/promises/stat; node:fs/promises/rm; node:fs/promises/readdir; node:crypto/createHash; node:fs/watch; node:fs/FSWatcher
+296	packages/services/src/marketing-touch/marketingTouchService.ts	80	no	no	OK	1	0		2	0	node:crypto/randomUUID
+297	packages/services/src/mcp-sync/mcpSyncService.ts	826	no	no	NONE FOUND	12	6	node:path/join [outside]; node:path/dirname [outside]; node:fs/promises/rm [outside]; node:path/basename [outside]; node:path/win32.join [NONE FOUND]; node:path/posix.join [outside]	2	0	node:path/join; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/promises/rm; node:crypto/createHash; node:path/basename; node:os/homedir; node:fs/promises/writeFile; node:fs/promises/rename; node:path/win32.join; node:path/posix.join
+298	packages/services/src/memory/projectMemoryStableRead.ts	97	no	no	NOT LOOKED UP	6	2	node:fs/BigIntStats [NOT LOOKED UP]; node:fs/promises/FileHandle [NOT LOOKED UP]	1	0	node:fs/promises/lstat; node:fs/promises/open; node:fs/constants.O_NOFOLLOW; node:fs/constants.O_RDONLY; node:fs/BigIntStats; node:fs/promises/FileHandle
+299	packages/services/src/model-provider/accountProjectTokenClient.ts	58	no	no	-	0	0		1	2	
+300	packages/services/src/model-provider/accountProviderApiKeyResolver.ts	97	no	no	-	0	0		2	0	
+301	packages/services/src/model-provider/accountProviderCredentialService.ts	72	yes	yes	-	0	0		0	0	
+302	packages/services/src/model-provider/accountProviderTeamPlanRequestKey.ts	88	no	no	-	0	0		1	1	
+303	packages/services/src/model-provider/codingPlanProviderAvailability.ts	568	no	no	-	0	0		1	5	
+304	packages/services/src/onboarding/onboardingRecordService.ts	246	no	no	OUT OF REACH	4	2	node:path/join [outside]; node:fs/promises/rm [outside]	2	0	node:path/join; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/promises/rm
+305	packages/services/src/plugin-sync/pluginSyncService.ts	1145	no	no	PARTLY	19	6	node:path/join [outside]; node:path/resolve [outside]; node:path/dirname [outside]; node:fs/promises/rm [outside]; node:path/basename [outside]; node:fs/promises/cp [PARTLY]	4	0	node:path/join; node:path/resolve; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:crypto/randomUUID; node:fs/existsSync; node:fs/promises/rm; node:path/isAbsolute; node:fs/promises/readdir; node:crypto/createHash; node:path/basename; node:fs/promises/lstat; node:os/homedir; node:fs/promises/writeFile; node:fs/promises/realpath; node:fs/promises/rename; node:fs/promises/cp; node:os/tmpdir
+306	packages/services/src/plugin-ui-bridge/instanceAccounts.ts	41	no	no	OK	1	0		1	0	node:crypto/createHash
+307	packages/services/src/plugins/pluginsService.ts	86	no	no	-	0	0		1	0	
+308	packages/services/src/project-storage/migrate-projects.ts	214	no	no	NONE FOUND	4	3	node:sqlite/DatabaseSync [PARTLY]; node:path/posix [outside]; node:path/win32 [NONE FOUND]	3	0	node:crypto/randomUUID; node:sqlite/DatabaseSync; node:path/posix; node:path/win32
+309	packages/services/src/project-storage/project-repository.ts	420	no	no	PARTLY	3	2	node:path/basename [outside]; node:sqlite/DatabaseSync [PARTLY]	3	0	node:crypto/randomUUID; node:path/basename; node:sqlite/DatabaseSync
+310	packages/services/src/prompt-attachment-transfer/promptAttachmentTransferService.ts	44	no	no	OK	1	0		1	1	node:fs/promises/stat
+311	packages/services/src/session/controllerRemoteIdentityMigration.ts	318	no	no	PARTLY	4	2	node:path/dirname [outside]; node:sqlite/(dynamic import, no binding followed) [PARTLY]	3	0	node:path/dirname; node:fs/promises/mkdir; node:crypto/randomUUID; node:sqlite/(dynamic import, no binding followed)
+312	packages/services/src/setting/observableSettingService.ts	33	no	no	-	0	0		1	0	
+313	packages/services/src/settings-sync/settingsSyncService.ts	2402	no	no	NOT LOOKED UP	15	8	node:path/join [outside]; node:path/resolve [outside]; node:path/dirname [outside]; node:path/basename [outside]; node:path/relative [PARTLY]; node:fs/promises/cp [PARTLY]; node:fs/promises/symlink [NOT LOOKED UP]; node:fs/promises/link [NOT LOOKED UP]	4	0	node:path/join; node:path/resolve; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/promises/readdir; node:path/basename; node:fs/promises/lstat; node:os/homedir; node:fs/promises/writeFile; node:path/relative; node:fs/promises/cp; node:fs/promises/copyFile; node:fs/promises/symlink; node:fs/promises/link
+314	packages/services/src/skill-sync/skillSyncService.ts	509	no	no	PARTLY	16	6	node:path/join [outside]; node:path/dirname [outside]; node:fs/promises/rm [outside]; node:path/basename [outside]; node:path/relative [PARTLY]; node:fs/promises/cp [PARTLY]	6	0	node:path/join; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:crypto/randomUUID; node:fs/existsSync; node:fs/promises/stat; node:fs/promises/rm; node:fs/promises/readdir; node:crypto/createHash; node:path/basename; node:fs/promises/lstat; node:os/homedir; node:path/relative; node:fs/promises/realpath; node:fs/promises/cp
+315	packages/services/src/skills/skillsService.ts	1245	no	no	PARTLY	20	8	node:path/join [outside]; node:path/resolve [outside]; node:path/dirname [outside]; node:fs/promises/rm [outside]; node:path/basename [outside]; node:path/relative [PARTLY]; node:fs/promises/access [PARTLY]; node:fs/promises/cp [PARTLY]	3	0	node:path/join; node:path/resolve; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/existsSync; node:fs/promises/rm; node:path/isAbsolute; node:fs/promises/readdir; node:crypto/createHash; node:path/basename; node:os/homedir; node:fs/promises/writeFile; node:path/relative; node:fs/promises/realpath; node:fs/promises/access; node:fs/promises/cp; node:fs/promises/appendFile; node:path/sep; node:fs/Dirent
+316	packages/services/src/source-server-workspace/sourceServerWorkspaceIdentityChannelServer.ts	256	no	no	-	0	0		0	2	
+317	packages/services/src/subagents/subagentConfigScope.ts	343	no	no	NONE FOUND	6	5	node:path/resolve [outside]; node:path/dirname [outside]; chokidar/watch [NONE FOUND]; node:fs/promises/watch [NOT LOOKED UP]; chokidar/FSWatcher [NOT LOOKED UP]	0	0	node:path/resolve; node:path/dirname; node:fs/promises/stat; chokidar/watch; node:fs/promises/watch; chokidar/FSWatcher
+318	packages/services/src/system/systemService.ts	395	no	no	OK	2	0		2	0	node:os/homedir; node:net/Socket
+319	packages/services/src/terminal/terminalProfile.ts	415	no	no	OUT OF REACH	4	1	node:path/join [outside]	2	0	node:path/join; node:fs/existsSync; node:os/homedir; node:fs/readFileSync
+320	packages/services/src/zcode-agent/independentPlanSupport.ts	41	no	no	-	0	0		1	0	
+321	packages/services/src/zcode-agent/modelTrajectory.ts	457	no	no	OUT OF REACH	2	1	node:path/join [outside]	2	0	node:path/join; node:fs/promises/readdir
+322	packages/services/src/zcode-agent/pluginReferenceCatalogRequest.ts	28	no	no	-	0	0		1	0	
+323	packages/services/src/gen-ui/contract.example.ts	9	no	no	-	0	0		1	0	
+324	packages/services/src/gen-ui/index.ts	2	no	no	-	0	0		1	0	
+325	packages/services/src/project/contract.example.ts	12	no	no	-	0	0		1	0	
+326	packages/services/src/remote-projects/contract.example.ts	12	no	no	-	0	0		1	0	
+327	packages/services/src/task-groups/contract.example.ts	4	no	no	-	0	0		1	0	
+328	packages/services/src/zcode-agent/zcodeAgent.ts	1031	no	no	-	0	0		5	1	
+329	packages/services/src/project-catalog/index.ts	55	no	no	-	0	0		2	0	
+330	packages/services/src/session/automationRepo.ts	1499	no	no	PARTLY	4	2	node:path/dirname [outside]; node:sqlite/(dynamic import, no binding followed) [PARTLY]	3	0	node:path/dirname; node:fs/promises/mkdir; node:crypto/randomUUID; node:sqlite/(dynamic import, no binding followed)
+331	packages/services/src/plugin-ui-bridge/pluginUiAppToolsService.ts	50	no	no	-	0	0		2	0	
+332	packages/services/src/plugin-ui-bridge/pluginUiSamplingService.ts	21	no	no	-	0	0		2	0	
+333	packages/services/src/session/offPeakTaskRepo.ts	843	no	no	PARTLY	4	2	node:path/dirname [outside]; node:sqlite/(dynamic import, no binding followed) [PARTLY]	3	0	node:path/dirname; node:fs/promises/mkdir; node:crypto/randomUUID; node:sqlite/(dynamic import, no binding followed)
+334	packages/services/src/cua-permission-broker/windowsCuaDevHelperHost.ts	506	no	no	OK	1	0		1	2	node:crypto/randomBytes
+335	packages/services/src/gen-ui/adapters/service.ts	72	no	no	OUT OF REACH	3	1	node:path/join [outside]	3	0	node:path/join; node:crypto/randomUUID; node:crypto/createHash
+336	packages/services/src/git/repo/gitCliHelpers.ts	717	no	no	PARTLY	9	3	node:path/resolve [outside]; node:path/relative [PARTLY]; node:fs/promises/access [PARTLY]	3	0	node:path/resolve; node:fs/promises/readFile; node:fs/promises/stat; node:path/isAbsolute; node:path/relative; node:fs/promises/realpath; node:fs/promises/open; node:fs/promises/access; node:path/sep
+337	packages/services/src/highspeed/highspeedMockTransport.ts	64	no	no	-	0	0		1	0	
+338	packages/services/src/memory/memoryService.ts	344	no	no	PARTLY	12	3	node:path/join [outside]; node:path/basename [outside]; node:path/relative [PARTLY]	2	0	node:path/join; node:fs/promises/readFile; node:fs/promises/mkdir; node:path/isAbsolute; node:fs/promises/readdir; node:path/basename; node:fs/promises/lstat; node:os/homedir; node:fs/promises/writeFile; node:path/relative; node:fs/promises/realpath; node:path/sep
+339	packages/services/src/model-provider/providerRuntime.ts	228	no	no	-	0	0		3	0	
+340	packages/services/src/orcarouter/providerOverlay.ts	94	no	no	-	0	0		2	0	
+341	packages/services/src/project-storage/index.ts	71	no	no	-	0	0		7	0	
+342	packages/services/src/session/claude-native/importedClaudeHistoryRepair.ts	214	no	no	OK	2	0		4	0	node:fs/existsSync; node:fs/readFileSync
+343	packages/services/src/session/offPeakRuntimeModel.ts	362	no	no	-	0	0		3	0	
+344	packages/services/src/storage/adapters/volumeProbe.ts	41	no	no	NOT LOOKED UP	3	2	node:path/dirname [outside]; node:fs/promises/statfs [NOT LOOKED UP]	1	0	node:path/dirname; node:fs/promises/stat; node:fs/promises/statfs
+345	packages/services/src/feedback/feedbackService.ts	279	no	no	NOT LOOKED UP	10	8	node:path/join [outside]; node:fs/promises/rm [outside]; node:path/basename [outside]; node:fs/promises/mkdtemp [outside]; node:os/release [private]; node:os/arch [private]; node:os/platform [private]; node:os/type [NOT LOOKED UP]	4	3	node:path/join; node:fs/promises/mkdir; node:fs/promises/rm; node:path/basename; node:fs/promises/writeFile; node:fs/promises/mkdtemp; node:os/release; node:os/arch; node:os/platform; node:os/type
+346	packages/services/src/file/fileService.ts	642	no	no	PARTLY	12	3	node:path/join [outside]; node:path/relative [PARTLY]; node:path/extname [outside]	4	2	node:path/join; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/promises/stat; node:fs/promises/readdir; node:os/homedir; node:path/relative; node:fs/promises/realpath; node:fs/promises/open; node:path/extname; node:path/sep; node:fs/Dirent
+347	packages/services/src/model-provider/accountProviderConnectionResolver.ts	361	no	no	NOT LOOKED UP	2	1	node:util/isDeepStrictEqual [NOT LOOKED UP]	1	0	node:crypto/createHash; node:util/isDeepStrictEqual
+348	packages/services/src/model-provider/providerSettingsConnectivity.ts	44	no	no	-	0	0		1	0	
+349	packages/services/src/process/processTreeOwnership.ts	183	no	no	OK	1	0		3	0	node:child_process/ChildProcess
+350	packages/services/src/project/index.ts	330	no	no	OUT OF REACH	6	2	node:path/join [outside]; node:path/normalize [outside]	4	0	node:path/join; node:fs/promises/mkdir; node:crypto/randomUUID; node:fs/promises/stat; node:path/isAbsolute; node:path/normalize
+351	packages/services/src/remote-projects/index.ts	380	no	no	PARTLY	2	1	node:sqlite/DatabaseSync [PARTLY]	5	0	node:crypto/randomUUID; node:sqlite/DatabaseSync
+352	packages/services/src/runtime-tools/providerRuntimeResolver.ts	257	no	no	OUT OF REACH	4	2	node:path/resolve [outside]; node:path/dirname [outside]	1	0	node:path/resolve; node:path/dirname; node:fs/existsSync; node:os/homedir
+353	packages/services/src/source-server-workspace/sourceServerWorkspaceService.ts	66	no	no	-	0	0		2	0	
+354	packages/services/src/storage/adapters/fsCleaner.ts	122	no	no	NOT LOOKED UP	8	5	node:path/join [outside]; node:path/dirname [outside]; node:fs/promises/rm [outside]; node:path/relative [PARTLY]; node:fs/promises/rmdir [NOT LOOKED UP]	4	0	node:path/join; node:path/dirname; node:fs/promises/rm; node:fs/promises/readdir; node:fs/promises/lstat; node:path/relative; node:fs/promises/rmdir; node:path/sep
+355	packages/services/src/storage/adapters/rootsResolver.ts	39	no	no	OUT OF REACH	2	2	node:path/join [outside]; node:path/resolve [outside]	1	0	node:path/join; node:path/resolve
+356	packages/services/src/storage/app/scanJob.ts	111	no	no	-	0	0		1	0	
+357	packages/services/src/subagents/subagentRuntimeConfig.ts	230	no	no	OUT OF REACH	5	3	node:path/join [outside]; node:path/resolve [outside]; node:path/dirname [outside]	1	0	node:path/join; node:path/resolve; node:path/dirname; node:fs/promises/readFile; node:fs/promises/readdir
+358	packages/services/src/task-groups/index.ts	132	no	no	PARTLY	1	1	node:sqlite/DatabaseSync [PARTLY]	2	0	node:sqlite/DatabaseSync
+359	packages/services/src/terminal/terminalService.ts	497	no	no	PARTLY	11	6	node:path/join [outside]; node:path/resolve [outside]; node:path/dirname [outside]; node:fs/accessSync [PARTLY]; node:os/release [private]; node:fs/constants.X_OK [PARTLY]	6	1	node:path/join; node:path/resolve; node:path/dirname; node:fs/existsSync; node:os/homedir; node:fs/accessSync; node:os/release; node:fs/chmodSync; node:fs/statSync; node:fs/constants.X_OK; node:path/delimiter
+360	packages/services/src/hooks/index.ts	2	no	no	-	0	0		2	0	
+361	packages/services/src/output-style/index.ts	2	no	no	-	0	0		2	0	
+362	packages/services/src/plugin-ui-bridge/contract.example.ts	48	no	no	-	0	0		2	0	
+363	packages/services/src/project-workspace-navigation/contract.example.ts	4	no	no	-	0	0		1	0	
+364	packages/services/src/providers/api/index.ts	10	no	no	-	0	0		5	0	
+365	packages/services/src/zcode-session/zcodeSession.ts	172	no	no	-	0	0		2	0	
+366	packages/services/src/session/taskIndexRepo.ts	1401	no	no	NOT LOOKED UP	5	4	node:path/join [outside]; node:path/dirname [outside]; node:sqlite/(dynamic import, no binding followed) [PARTLY]; node:sqlite/import(node:sqlite).SQLInputValue [NOT LOOKED UP]	7	0	node:path/join; node:path/dirname; node:fs/promises/mkdir; node:sqlite/(dynamic import, no binding followed); node:sqlite/import(node:sqlite).SQLInputValue
+367	packages/services/src/bot-project-runtime/contract.ts	36	no	no	-	0	0		4	0	
+368	packages/services/src/bots/bots.ts	228	no	no	-	0	0		3	0	
+369	packages/services/src/zcode-agent/zcodeAgentConnectionScope.ts	1087	no	no	-	0	0		2	1	
+370	packages/services/src/cua-permission-broker/index.ts	111	no	no	-	0	0		7	3	
+371	packages/services/src/orcarouter/service.ts	289	no	no	-	0	0		6	0	
+372	packages/services/src/git/repo/gitCliRepo.ts	1711	no	no	OUT OF REACH	9	4	node:path/join [outside]; node:path/resolve [outside]; node:fs/promises/rm [outside]; node:fs/promises/mkdtemp [outside]	4	0	node:path/join; node:path/resolve; node:fs/promises/readFile; node:fs/promises/stat; node:fs/promises/rm; node:path/isAbsolute; node:fs/promises/mkdtemp; node:os/tmpdir; node:path/sep
+373	packages/services/src/process/processTreeTerminator.ts	470	no	no	OK	1	0		7	0	node:child_process/ChildProcess
+374	packages/services/src/session/automationService.ts	416	no	no	-	0	0		4	0	
+375	packages/services/src/session/offPeakServerClient.ts	286	no	no	-	0	0		3	0	
+376	packages/services/src/zcode-agent/groupAttachmentUpload.ts	84	no	no	OK	3	0		1	0	node:fs/promises/readFile; node:crypto/randomUUID; node:crypto/createHash
+377	packages/services/src/conversation-telemetry/conversationTelemetry.ts	28	no	no	-	0	0		1	1	
+378	packages/services/src/model-provider/providerProvisioningTarget.ts	399	no	no	OK	1	0		4	1	node:fs/promises/readFile
+379	packages/services/src/plugins/pluginManagementService.ts	113	no	no	-	0	0		3	0	
+380	packages/services/src/project-workspace-navigation/index.ts	129	no	no	-	0	0		2	0	
+381	packages/services/src/storage/adapters/inProcessScanRunner.ts	55	no	no	-	0	0		4	0	
+382	packages/services/src/storage/app/storageService.ts	109	no	no	-	0	0		5	1	
+383	packages/services/src/subagents/subagentsService.ts	892	no	no	PARTLY	13	7	node:path/join [outside]; node:path/resolve [outside]; node:path/dirname [outside]; node:fs/promises/rm [outside]; node:path/basename [outside]; node:path/relative [PARTLY]; node:fs/promises/access [PARTLY]	6	0	node:path/join; node:path/resolve; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:fs/promises/rm; node:path/isAbsolute; node:fs/promises/readdir; node:path/basename; node:fs/promises/lstat; node:fs/promises/writeFile; node:path/relative; node:fs/promises/access
+384	packages/services/src/zcode-agent/groupRuntimeSnapshot.ts	126	no	no	-	0	0		1	0	
+385	packages/services/src/zcode-agent/zcodeSessionEventCoalescer.ts	202	no	no	-	0	0		1	0	
+386	packages/services/src/data-root/index.ts	4	yes	yes	-	0	0		0	0	
+387	packages/services/src/gen-ui/node.ts	1	no	no	-	0	0		1	0	
+388	packages/services/src/memory/index.ts	7	no	no	-	0	0		2	0	
+389	packages/services/src/plugin-ui-bridge/index.ts	13	no	no	-	0	0		6	0	
+390	packages/services/src/project-catalog/contract.example.ts	5	no	no	-	0	0		2	0	
+391	packages/services/src/project-storage/test-fixture.ts	55	no	no	NOT LOOKED UP	6	5	node:path/join [outside]; node:fs/promises/rm [outside]; node:sqlite/DatabaseSync [PARTLY]; node:fs/promises/mkdtemp [outside]; vitest/afterEach [NOT LOOKED UP]	2	0	node:path/join; node:fs/promises/rm; node:sqlite/DatabaseSync; node:fs/promises/mkdtemp; node:os/tmpdir; vitest/afterEach
+392	packages/services/src/zcode-agent/zcodeTaskIndexSyncer.ts	1955	no	no	-	0	0		9	1	
+393	packages/services/src/bot-project-runtime/index.ts	175	no	no	-	0	0		2	0	
+394	packages/services/src/zcode-agent/zcodeStdioTransport.ts	401	no	no	OK	1	0		6	1	node:child_process/ChildProcessWithoutNullStreams
+395	packages/services/src/accessor.ts	127	no	no	-	0	0		47	6	
+396	packages/services/src/bots/botsService.ts	9891	no	no	OUT OF REACH	9	2	node:path/join [outside]; node:path/dirname [outside]	40	8	node:path/join; node:path/dirname; node:fs/promises/readFile; node:fs/promises/mkdir; node:crypto/randomUUID; node:crypto/createHash; node:fs/promises/writeFile; node:crypto/randomBytes; node:buffer/Buffer.from
+397	packages/services/src/git/gitService.ts	357	no	no	OUT OF REACH	1	1	node:path/resolve [outside]	6	0	node:path/resolve
+398	packages/services/src/git/repo/gitCheckpointRepo.ts	493	no	no	OUT OF REACH	6	3	node:path/resolve [outside]; node:fs/promises/rm [outside]; node:fs/promises/mkdtemp [outside]	6	0	node:path/resolve; node:fs/promises/mkdir; node:fs/promises/rm; node:fs/promises/lstat; node:fs/promises/mkdtemp; node:fs/promises/copyFile
+399	packages/services/src/project-storage/startup.ts	126	no	no	PARTLY	3	2	node:path/dirname [outside]; node:sqlite/(dynamic import, no binding followed) [PARTLY]	6	0	node:path/dirname; node:fs/promises/mkdir; node:sqlite/(dynamic import, no binding followed)
+400	packages/services/src/session/claude-native/claudeNativeSessionImportService.ts	169	no	no	NOT LOOKED UP	5	5	node:path/resolve [outside]; node:fs/promises/rm [outside]; node:fs/promises/access [PARTLY]; node:path/normalize [outside]; node:fs/constants.F_OK [NOT LOOKED UP]	6	0	node:path/resolve; node:fs/promises/rm; node:fs/promises/access; node:path/normalize; node:fs/constants.F_OK
+401	packages/services/src/session/offPeakTaskService.ts	790	no	no	OK	1	0		4	0	node:crypto/randomUUID
+402	packages/services/src/zcode-agent/topicResourcePeers.ts	72	no	no	-	0	0		2	1	
+403	packages/services/src/zcode-agent/topicResourceUpload.ts	85	no	no	-	0	0		3	0	
+404	packages/services/src/zcode-session/importedClaudeSessionRepair.ts	36	no	no	-	0	0		3	0	
+405	packages/services/src/zcode-session/zcodeSessionApiRetry.ts	131	no	no	-	0	0		1	0	
+406	packages/services/src/zcode-session/zcodeSessionDraftRegistry.ts	38	no	no	-	0	0		1	0	
+407	packages/services/src/orcarouter/index.ts	49	no	no	-	0	0		6	0	
+408	packages/services/src/zcode-agent/zcodeAgentProcessManager.ts	1495	no	no	PARTLY	10	4	node:path/join [outside]; node:path/resolve [outside]; node:path/dirname [outside]; node:child_process/spawn [PARTLY]	11	1	node:path/join; node:path/resolve; node:path/dirname; node:crypto/randomUUID; node:fs/existsSync; node:path/isAbsolute; node:fs/mkdirSync; node:child_process/spawn; node:fs/writeFileSync; node:child_process/ChildProcessWithoutNullStreams
+409	packages/services/src/git/gitCheckpointService.ts	111	no	no	OK	1	0		3	0	node:crypto/randomUUID
+410	packages/services/src/zcode-agent/zcodeTaskServiceAdapter.ts	5845	no	no	OUT OF REACH	6	1	node:path/join [outside]	22	2	node:path/join; node:crypto/randomUUID; node:fs/existsSync; node:crypto/createHash; node:os/homedir; node:fs/readFileSync
+411	packages/services/src/zcode-session/zcodeSessionService.ts	490	no	no	-	0	0		9	0	
+412	packages/services/src/bot-project-runtime/contract.example.ts	5	no	no	-	0	0		2	0	
+413	packages/services/src/index.ts	416	no	no	-	0	0		74	8	
+414	packages/services/src/zcode-agent/zcodeAgentService.ts	6764	no	no	OUT OF REACH	4	1	node:path/join [outside]	22	4	node:path/join; node:crypto/randomUUID; node:crypto/createHash; node:fs/mkdirSync
+415	packages/services/src/project-storage/startup-entry.ts	7	no	no	-	0	0		5	0	
+416	packages/services/src/node.ts	3261	no	no	OUT OF REACH	5	1	node:path/join [outside]	183	24	node:path/join; node:crypto/randomUUID; node:os/homedir; node:fs/readFileSync; node:crypto/randomBytes

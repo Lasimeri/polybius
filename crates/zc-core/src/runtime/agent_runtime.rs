@@ -793,6 +793,11 @@ pub(crate) mod test_support {
 
 /// The original's `WeakMap` entries of this runtime go with it
 /// (permission_grant_recovery.rs, methods/events.rs, methods/turn_model.rs: R-T10-1).
+///
+/// THE CLEARING STAYS HERE: the maps are keyed by the runtime's ADDRESS, and an address can be
+/// given out again once a runtime is freed; without it a later runtime would find the entries of
+/// an earlier one. It can run on any thread, also on that of a closure in mid call which was the
+/// last owner: each lock is held for one statement, and no holder of one calls out under it.
 impl Drop for AgentRuntime {
     fn drop(&mut self) {
         unpublished_permission_grants_delete(self);

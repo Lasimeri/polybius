@@ -20,6 +20,7 @@
 //!   (default 256 MiB) and fail with `NetError::TooLarge` beyond that.
 //! - An invalid JSON body is `NetError::Protocol` (the `SyntaxError` of `response.json()`).
 
+use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -30,7 +31,7 @@ use crate::body::Body;
 use crate::client::{Client, Redirect, Request, Response};
 use crate::error::{NetError, NetResult, Phase};
 use crate::headers::Headers;
-use crate::url::{Url, form_urlencode};
+use crate::url::{Url, address_for_message, form_urlencode};
 
 /// The most redirects that are followed.
 const MAX_REDIRECTS: u8 = 20;
@@ -52,7 +53,7 @@ pub enum RedirectMode {
 }
 
 /// A request body (`RequestInit.body`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum FetchBody {
     /// Raw bytes (`Buffer`, `Uint8Array`, `ArrayBuffer`): no default content type.
     Bytes(Vec<u8>),
@@ -62,8 +63,37 @@ pub enum FetchBody {
     Form(Vec<(String, String)>),
 }
 
+/// The kind and the length, never the content: a body can hold a key or a token.
+impl fmt::Debug for FetchBody {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            FetchBody::Bytes(bytes) => write!(f, "Bytes({} bytes)", bytes.len()),
+            FetchBody::Text(text) => write!(f, "Text({} bytes)", text.len()),
+            FetchBody::Form(pairs) => {
+                let length: usize = pairs.iter().map(|(k, v)| k.len() + v.len()).sum();
+                write!(f, "Form({} pairs, {length} bytes)", pairs.len())
+            }
+        }
+    }
+}
+
+/// The address goes through [`address_for_message`]; the headers and the body print lengths.
+impl fmt::Debug for FetchRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FetchRequest")
+            .field("method", &self.method)
+            .field("url", &address_for_message(&self.url))
+            .field("headers", &self.headers)
+            .field("body", &self.body)
+            .field("redirect", &self.redirect)
+            .field("timeout", &self.timeout)
+            .field("max_body_bytes", &self.max_body_bytes)
+            .finish()
+    }
+}
+
 /// The arguments of a `fetch` call.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct FetchRequest {
     /// The method; the usual ones are normalized to upper case, as `fetch` does.
     pub method: String,
@@ -130,7 +160,6 @@ impl FetchRequest {
 }
 
 /// The result of a `fetch`: status, headers and a body that has not been read yet.
-#[derive(Debug)]
 pub struct FetchResponse {
     /// The status code.
     pub status: u16,
@@ -144,6 +173,21 @@ pub struct FetchResponse {
     pub redirected: bool,
     body: Body,
     max_body_bytes: usize,
+}
+
+/// The address goes through [`address_for_message`]; the headers print lengths.
+impl fmt::Debug for FetchResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FetchResponse")
+            .field("status", &self.status)
+            .field("status_text", &self.status_text)
+            .field("headers", &self.headers)
+            .field("url", &address_for_message(&self.url))
+            .field("redirected", &self.redirected)
+            .field("body", &self.body)
+            .field("max_body_bytes", &self.max_body_bytes)
+            .finish()
+    }
 }
 
 /// The text of a body: a leading UTF-8 byte order mark is dropped, invalid sequences become
@@ -189,6 +233,21 @@ impl FetchResponse {
     /// The raw [`Body`], for readers that take one (`SseStream::new`).
     pub fn into_body(self) -> Body {
         self.body
+    }
+
+    /// Runs `done` exactly once when nothing more of the body will come: when its last byte has
+    /// been taken from the socket, when reading it fails or is cancelled, or when the response, or
+    /// the [`ByteStream`] or [`Body`] made from it, is dropped; at once when the body has ended
+    /// already. A cancel that comes while nobody reads is seen at the next read or at the drop, not
+    /// at the cancel.
+    ///
+    /// `done` runs on the thread that reads or drops, under no lock of this crate; on a drop the
+    /// connection is closed first. A body without a length ends with the read that finds its end,
+    /// not with the read of its last byte. A second call adds a closure and replaces none; they
+    /// run in the order in which they were added.
+    pub fn on_body_end(mut self, done: impl FnOnce() + Send + 'static) -> FetchResponse {
+        self.body = self.body.on_end(done);
+        self
     }
 
     /// The error of `response.ok === false`: `Err(NetError::Status)` for a status outside 2xx.
@@ -392,8 +451,13 @@ pub fn fetch(
                 return Ok(finish(response, redirects > 0, request.max_body_bytes));
             }
             RedirectMode::Error => {
+                // The header is the server's: it can carry credentials and a query.
+                let target = match Url::parse(&location) {
+                    Ok(url) => url.href_for_message(),
+                    Err(_) => address_for_message(&location),
+                };
                 return Err(NetError::Protocol(format!(
-                    "unexpected redirect ({}) to {location}",
+                    "unexpected redirect ({}) to {target}",
                     response.status
                 )));
             }
@@ -439,7 +503,9 @@ mod tests {
     use crate::server::testing::Origin;
     use crate::server::{IncomingRequest, ResponseWriter};
     use serde_json::json;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::io::{Read, Write};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{Mutex, mpsc};
     use std::thread;
     use std::time::Instant;
     use zc_rt::CancelReason;
@@ -820,6 +886,107 @@ mod tests {
         assert_eq!(seen["authorization"], Value::Null);
     }
 
+    /// Fails with what leaked, never with the text itself.
+    fn holds_no_secret(text: &str) {
+        for (secret, what) in [
+            ("invented-user", "the user name"),
+            ("invented-password", "the password"),
+            ("invented-query", "the content of the query"),
+            ("invented-token", "the authorization"),
+            ("invented-body", "the body"),
+        ] {
+            assert!(!text.contains(secret), "the text holds {what}");
+        }
+    }
+
+    const SECRET_ADDRESS: &str =
+        "http://invented-user:invented-password@127.0.0.1:9/next?key=invented-query";
+
+    #[test]
+    fn a_refused_redirect_names_its_target_without_secrets() {
+        let origin = Origin::start(
+            |request: &mut IncomingRequest<'_>, response: &mut ResponseWriter<'_>| {
+                response.status(302);
+                let location = match request.path() {
+                    "/absolute" => SECRET_ADDRESS,
+                    "/relative" => "/next?key=invented-query",
+                    _ => "http://invented-user:invented-password@127.0.0.1:port/next",
+                };
+                response.header("Location", location);
+                response.send_text("moved")
+            },
+        );
+        let http = client();
+        for (path, named) in [
+            ("/absolute", "http://127.0.0.1:9/next?..."),
+            ("/relative", "/next?..."),
+            ("/unparsable", "http://127.0.0.1:port/next"),
+        ] {
+            let request = FetchRequest::get(&origin.url(path)).redirect(RedirectMode::Error);
+            let err = fetch(&http, request, &never()).expect_err("redirect");
+            assert!(matches!(err, NetError::Protocol(_)), "{path}: another kind");
+            let text = err.to_string();
+            holds_no_secret(&text);
+            assert!(
+                text.ends_with(&format!("unexpected redirect (302) to {named}")),
+                "{path}: the text does not name the target"
+            );
+        }
+    }
+
+    #[test]
+    fn the_debug_text_of_a_body_is_its_kind_and_its_length() {
+        for (body, expected) in [
+            (
+                FetchBody::Bytes(b"invented-body".to_vec()),
+                "Bytes(13 bytes)",
+            ),
+            (FetchBody::Text("invented-body".into()), "Text(13 bytes)"),
+            (
+                FetchBody::Form(vec![("key".into(), "invented-body".into())]),
+                "Form(1 pairs, 16 bytes)",
+            ),
+        ] {
+            let text = format!("{body:?}");
+            // The derived text of raw bytes is a list of numbers.
+            assert!(!text.contains("105, 110"), "the text holds the bytes");
+            holds_no_secret(&text);
+            assert!(text == expected, "the text is not {expected}");
+        }
+    }
+
+    #[test]
+    fn the_debug_text_of_a_request_holds_no_secret() {
+        let mut request = FetchRequest::post(SECRET_ADDRESS, FetchBody::Text("ok".into()));
+        request
+            .headers
+            .append("Authorization", "Bearer invented-token");
+        let text = format!("{request:?}");
+        holds_no_secret(&text);
+        assert!(
+            text.contains(r#"url: "http://127.0.0.1:9/next?...""#),
+            "the text does not name the address"
+        );
+    }
+
+    #[test]
+    fn the_debug_text_of_a_response_holds_no_secret() {
+        let origin = Origin::start(
+            |_: &mut IncomingRequest<'_>, response: &mut ResponseWriter<'_>| {
+                response.header("Set-Cookie", "sid=invented-token");
+                response.send_text("ok")
+            },
+        );
+        let url = origin.url("/final?key=invented-query");
+        let response = fetch(&client(), FetchRequest::get(&url), &never()).expect("fetch");
+        let text = format!("{response:?}");
+        holds_no_secret(&text);
+        assert!(
+            text.contains(&format!(r#"url: "{}?...""#, origin.url("/final"))),
+            "the text does not name the address"
+        );
+    }
+
     #[test]
     fn a_redirect_to_a_non_http_url_is_not_followed() {
         let origin = Origin::start(
@@ -1021,5 +1188,196 @@ mod tests {
         )
         .expect_err("refused");
         assert_eq!(err.code(), "ECONNREFUSED", "{err}");
+    }
+
+    /// The limit of every wait of the `on_body_end` tests.
+    const LIMIT: Duration = Duration::from_secs(10);
+
+    /// A server for one request: it sends `first`, holds the rest until `go` is used, and then
+    /// sends `rest` and closes. Dropping `go` closes the connection without `rest`.
+    fn held(first: &'static str, rest: &'static str) -> (FetchRequest, mpsc::Sender<()>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        let (go, wait) = mpsc::channel::<()>();
+        thread::spawn(move || {
+            let (mut socket, _) = listener.accept().expect("accept");
+            socket.set_read_timeout(Some(LIMIT)).expect("limit");
+            let mut head = Vec::new();
+            let mut byte = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") {
+                socket.read_exact(&mut byte).expect("the request's head");
+                head.push(byte[0]);
+            }
+            socket.write_all(first.as_bytes()).expect("first part");
+            if wait.recv_timeout(LIMIT).is_ok() {
+                // A client that gave up has closed the connection: no fault of the test.
+                let _ = socket.write_all(rest.as_bytes());
+            }
+        });
+        let mut request = FetchRequest::get(&format!("http://127.0.0.1:{port}/"));
+        request.timeout = Some(LIMIT);
+        (request, go)
+    }
+
+    const FIVE_BYTES: &str = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhe";
+    const CHUNKS: &str = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhe\r\n";
+    const UNTIL_CLOSE: &str = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nhe";
+
+    /// Sends `request` and counts the calls of `done` for its response.
+    fn counted(request: FetchRequest, cancel: &CancelToken) -> (FetchResponse, Arc<AtomicUsize>) {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&calls);
+        let reply = fetch(&client(), request, cancel)
+            .expect("the head arrives")
+            .on_body_end(move || {
+                seen.fetch_add(1, Ordering::SeqCst);
+            });
+        (reply, calls)
+    }
+
+    fn calls(count: &AtomicUsize) -> usize {
+        count.load(Ordering::SeqCst)
+    }
+
+    #[test]
+    fn on_body_end_runs_once_when_the_body_was_read_to_its_end() {
+        let cases = [
+            ("length", FIVE_BYTES, "llo"),
+            ("chunked", CHUNKS, "3\r\nllo\r\n0\r\n\r\n"),
+            ("until close", UNTIL_CLOSE, "llo"),
+        ];
+        for (name, first, rest) in cases {
+            let (request, go) = held(first, rest);
+            let (reply, count) = counted(request, &never());
+            let mut stream = reply.into_stream();
+            let mut text = stream.next(&never()).expect("first").expect("data");
+            assert_eq!(calls(&count), 0, "{name}: the body is still held");
+            go.send(()).expect("the server waits");
+            while let Some(more) = stream.next(&never()).expect("the rest") {
+                text.extend_from_slice(&more);
+                // A body with a length ends with its last byte, not with the read after it.
+                let ended = usize::from(name == "length" && text.len() == 5);
+                assert_eq!(calls(&count), ended, "{name}: {} bytes", text.len());
+            }
+            assert_eq!(text, b"hello", "{name}");
+            assert_eq!(calls(&count), 1, "{name}: at the end");
+            drop(stream);
+            assert_eq!(calls(&count), 1, "{name}: after the drop");
+        }
+        let (request, go) = held(FIVE_BYTES, "llo");
+        let (reply, count) = counted(request, &never());
+        go.send(()).expect("the server waits");
+        assert_eq!(reply.text().expect("text"), "hello");
+        assert_eq!(calls(&count), 1, "text()");
+    }
+
+    #[test]
+    fn on_body_end_runs_once_when_a_read_fails_and_the_body_is_dropped_after_it() {
+        let (request, go) = held(FIVE_BYTES, "");
+        let (reply, count) = counted(request, &never());
+        let mut stream = reply.into_stream();
+        stream.next(&never()).expect("first").expect("data");
+        assert_eq!(calls(&count), 0, "the body is still held");
+        drop(go);
+        stream.next(&never()).expect_err("the body is cut short");
+        assert_eq!(calls(&count), 1, "after the failed read");
+        drop(stream);
+        assert_eq!(calls(&count), 1, "after the drop");
+
+        // A body longer than the limit of the request is given up by the reader itself.
+        let (mut request, _go) = held(FIVE_BYTES, "llo");
+        request.max_body_bytes = 3;
+        let (reply, count) = counted(request, &never());
+        let err = reply.bytes().expect_err("too large");
+        assert!(matches!(err, NetError::TooLarge { limit: 3 }), "{err}");
+        assert_eq!(calls(&count), 1, "after the limit");
+    }
+
+    #[test]
+    fn on_body_end_runs_once_when_a_read_is_cancelled() {
+        for of_the_request in [true, false] {
+            let (request, _go) = held(FIVE_BYTES, "llo");
+            let of_fetch = never();
+            let of_read = never();
+            let (reply, count) = counted(request, &of_fetch);
+            let mut stream = reply.into_stream();
+            stream.next(&of_read).expect("first").expect("data");
+            let remote = if of_the_request { &of_fetch } else { &of_read }.clone();
+            let canceller = thread::spawn(move || {
+                thread::sleep(Duration::from_millis(40));
+                remote.cancel(CancelReason::User);
+            });
+            let err = stream.next(&of_read).expect_err("cancelled");
+            assert!(err.is_cancelled(), "{of_the_request}: {err}");
+            assert_eq!(calls(&count), 1, "{of_the_request}: after the read");
+            drop(stream);
+            assert_eq!(calls(&count), 1, "{of_the_request}: after the drop");
+            canceller.join().expect("canceller");
+        }
+    }
+
+    #[test]
+    fn a_cancel_that_nobody_reads_is_seen_by_on_body_end_at_the_drop() {
+        let (request, _go) = held(FIVE_BYTES, "llo");
+        let cancel = never();
+        let (reply, count) = counted(request, &cancel);
+        cancel.cancel(CancelReason::User);
+        assert_eq!(calls(&count), 0, "nobody reads");
+        drop(reply);
+        assert_eq!(calls(&count), 1, "after the drop");
+    }
+
+    #[test]
+    fn on_body_end_runs_once_when_the_body_is_dropped_before_its_end() {
+        let (request, _go) = held(FIVE_BYTES, "llo");
+        let (reply, count) = counted(request, &never());
+        assert_eq!(calls(&count), 0, "the response stands");
+        drop(reply);
+        assert_eq!(calls(&count), 1, "a response dropped unread");
+
+        let (request, _go) = held(FIVE_BYTES, "llo");
+        let (reply, count) = counted(request, &never());
+        let mut stream = reply.into_stream();
+        stream.next(&never()).expect("first").expect("data");
+        assert_eq!(calls(&count), 0, "the stream is half read");
+        drop(stream);
+        assert_eq!(calls(&count), 1, "a stream dropped half read");
+
+        let (request, _go) = held(FIVE_BYTES, "llo");
+        let (reply, count) = counted(request, &never());
+        let body = reply.into_stream().into_body();
+        assert_eq!(calls(&count), 0, "the body stands");
+        drop(body);
+        assert_eq!(calls(&count), 1, "a body dropped unread");
+
+        let refused = "HTTP/1.1 500 No\r\nContent-Length: 5\r\n\r\nhe";
+        let (request, _go) = held(refused, "llo");
+        let (reply, count) = counted(request, &never());
+        reply.error_for_status().expect_err("status 500");
+        assert_eq!(calls(&count), 1, "a response that became an error");
+    }
+
+    #[test]
+    fn on_body_end_runs_at_once_when_the_body_has_ended_already() {
+        let empty = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+        let (request, _go) = held(empty, "");
+        let (reply, count) = counted(request, &never());
+        assert_eq!(calls(&count), 1, "before the first read");
+        assert_eq!(reply.text().expect("text"), "");
+        assert_eq!(calls(&count), 1, "after the read and the drop");
+    }
+
+    #[test]
+    fn two_closures_of_on_body_end_run_once_each_in_the_order_they_were_added() {
+        let (request, _go) = held(FIVE_BYTES, "llo");
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let (first, second) = (Arc::clone(&order), Arc::clone(&order));
+        let reply = fetch(&client(), request, &never())
+            .expect("the head arrives")
+            .on_body_end(move || first.lock().expect("order").push("first"))
+            .on_body_end(move || second.lock().expect("order").push("second"));
+        assert!(order.lock().expect("order").is_empty());
+        drop(reply);
+        assert_eq!(*order.lock().expect("order"), ["first", "second"]);
     }
 }

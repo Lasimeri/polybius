@@ -1,0 +1,70 @@
+rank	module	name	why	freed_files	freed_lines	alone_files	alone_lines	using_files	using_lines	call_sites	crate	item
+1	node:path	join	outside	17	18734	6	499	67	52970	324	zc-core	pub fn join(paths: &[&str])
+2	node:sqlite	DatabaseSync	PARTLY	13	1642	5	545	18	2803	2	zc-shared	pub trait SqliteConnection
+3	node:path	extname	outside	2	1229	1	138	4	2020	4	zc-core	pub fn posix_extname
+4	node:util	isDeepStrictEqual	NOT LOOKED UP	1	361	0	0	1	361	1	-	-
+5	node:path	resolve	outside	1	357	0	0	30	16747	104	zc-core	pub fn resolve_path
+6	node:child_process	spawnSync	PARTLY	1	344	0	0	1	344	2	zc-rt	pub fn run_child
+7	node:path	dirname	outside	2	341	1	283	36	31647	75	zc-adapters	pub fn dirname
+8	node:child_process	spawn	PARTLY	2	303	0	0	5	2752	6	zc-rt	pub struct ChildSpec
+9	node:child_process	execFile	PARTLY	3	260	0	0	4	727	4	zc-rt	pub fn run_child
+10	node:tls	rootCertificates	NOT LOOKED UP	1	252	1	252	1	252	0	-	-
+11	node:path	relative	PARTLY	1	97	0	0	15	8843	21	zc-core	pub fn posix_relative
+12	node:path	normalize	outside	1	57	1	57	5	924	8	zc-core	pub fn posix_normalize
+13	node:stream	Readable	NOT LOOKED UP	1	46	1	46	1	46	0	-	-
+14	node:module	createRequire	NONE FOUND	1	16	1	16	1	16	1	-	-
+15	node:fs/promises	rm	outside	0	0	0	0	26	13564	39	zc-adapters	pub fn remove_path
+16	node:path	basename	outside	0	0	0	0	15	10762	34	zc-core	pub fn basename
+17	node:sqlite	(dynamic import, no binding followed)	PARTLY	0	0	0	0	6	6541	0	zc-shared	pub trait SqliteConnection
+18	node:fs/promises	cp	PARTLY	0	0	0	0	4	5301	7	zc-services	std::fs::copy
+19	node:fs/promises	access	PARTLY	0	0	0	0	6	4298	8	zc-adapters	.exists()
+20	node:fs/promises	mkdtemp	outside	0	0	0	0	6	3174	6	zc-adapters	pub fn make_temporary_directory
+21	node:fs/promises	symlink	NOT LOOKED UP	0	0	0	0	1	2402	2	-	-
+22	node:fs/promises	link	NOT LOOKED UP	0	0	0	0	1	2402	1	-	-
+23	node:path	posix.join	outside	0	0	0	0	4	1799	5	zc-core	pub fn join(paths: &[&str])
+24	node:sqlite	import(node:sqlite).SQLInputValue	NOT LOOKED UP	0	0	0	0	1	1401	0	-	-
+25	node:os	release	private	0	0	0	0	3	1094	4	zc-adapters	fn os_release
+26	node:fs	accessSync	PARTLY	0	0	0	0	4	1035	7	zc-adapters	metadata.permissions().mode()
+27	node:fs	constants.X_OK	PARTLY	0	0	0	0	4	1035	0	zc-adapters	0o111
+28	node:path	win32.join	NONE FOUND	0	0	0	0	2	951	4	-	-
+29	node:fs/promises	glob	NOT LOOKED UP	0	0	0	0	1	708	1	-	-
+30	node:path	win32.normalize	PARTLY	0	0	0	0	2	696	5	zc-services	fn normalize_windows_comparable_path
+31	node:zlib	gzip	NONE FOUND	0	0	0	0	2	655	0	-	-
+32	node:child_process	execFileSync	PARTLY	0	0	0	0	2	613	2	zc-rt	pub fn run_child
+33	node:os	arch	private	0	0	0	0	2	597	2	zc-adapters	fn node_arch
+34	node:os	platform	private	0	0	0	0	2	597	2	zc-adapters	fn node_platform
+35	node:path	win32.isAbsolute	NONE FOUND	0	0	0	0	1	571	4	-	-
+36	node:os	os.cpus	NOT LOOKED UP	0	0	0	0	1	467	1	-	-
+37	node:path	posix	outside	0	0	0	0	2	380	0	zc-core	pub fn posix_normalize
+38	node:path	win32	NONE FOUND	0	0	0	0	2	380	0	-	-
+39	chokidar	watch	NONE FOUND	0	0	0	0	1	343	1	-	-
+40	node:fs/promises	watch	NOT LOOKED UP	0	0	0	0	1	343	1	-	-
+41	chokidar	FSWatcher	NOT LOOKED UP	0	0	0	0	1	343	0	-	-
+42	node:stream	Readable.from	NOT LOOKED UP	0	0	0	0	1	338	1	-	-
+43	node:zlib	createGunzip	NOT LOOKED UP	0	0	0	0	1	338	1	-	-
+44	node:fs	watch	PARTLY	0	0	0	0	2	325	3	zc-provider-node	fs.watch
+45	node:fs	FSWatcher	PARTLY	0	0	0	0	2	325	0	zc-provider-node	fs.watch
+46	node:stream/promises	pipeline	NOT LOOKED UP	0	0	0	0	1	318	1	-	-
+47	node:zlib	gunzip	NOT LOOKED UP	0	0	0	0	1	317	0	-	-
+48	node:os	type	NOT LOOKED UP	0	0	0	0	1	279	1	-	-
+49	node:child_process	fork	NONE FOUND	0	0	0	0	1	239	1	-	-
+50	node:child_process	ForkOptions	NOT LOOKED UP	0	0	0	0	1	239	0	-	-
+51	node:fs	constants.F_OK	NOT LOOKED UP	0	0	0	0	1	169	0	-	-
+52	node:path	win32.dirname	NOT LOOKED UP	0	0	0	0	1	125	1	-	-
+53	node:path	win32.delimiter	NOT LOOKED UP	0	0	0	0	1	125	0	-	-
+54	node:fs/promises	rmdir	NOT LOOKED UP	0	0	0	0	1	122	1	-	-
+55	node:fs	BigIntStats	NOT LOOKED UP	0	0	0	0	1	97	0	-	-
+56	node:fs/promises	FileHandle	NOT LOOKED UP	0	0	0	0	1	97	0	-	-
+57	node:os	version	NOT LOOKED UP	0	0	0	0	1	90	1	-	-
+58	node:path	posix.isAbsolute	outside	0	0	0	0	2	86	2	zc-core	pub fn posix_is_absolute
+59	node-forge	forge.md.sha256.create	NONE FOUND	0	0	0	0	1	83	1	-	-
+60	node-forge	forge.pki.certificateToPem	NONE FOUND	0	0	0	0	1	83	1	-	-
+61	node-forge	forge.pki.createCertificate	NONE FOUND	0	0	0	0	1	83	1	-	-
+62	node-forge	forge.pki.privateKeyToPem	NONE FOUND	0	0	0	0	1	83	1	-	-
+63	node-forge	forge.pki.rsa.generateKeyPair	NONE FOUND	0	0	0	0	1	83	1	-	-
+64	vitest	afterEach	NOT LOOKED UP	0	0	0	0	1	55	1	-	-
+65	node:fs/promises	statfs	NOT LOOKED UP	0	0	0	0	1	41	1	-	-
+66	node:fs/promises	readlink	NOT LOOKED UP	0	0	0	0	1	34	2	-	-
+67	node:net	createConnection	NOT LOOKED UP	0	0	0	0	0	0	0	-	-
+68	node:path	win32.resolve	NOT LOOKED UP	0	0	0	0	0	0	0	-	-
+69	node:sqlite	backup	NOT LOOKED UP	0	0	0	0	0	0	0	-	-

@@ -1,0 +1,42 @@
+packages/server/src/remote/runtimeToolDeploy.ts	ok	remote tool deployment, no screen
+packages/ui/src/hooks/useGitActions.ts	ok	hook with placeholder git actions
+packages/ui/src/lib/pptxElementReferencePreview.ts	wrong	belongs to the rendered slide preview (HTML-ONLY by intent); R09 lacks pptx
+packages/ui/src/presentation/presentationPreviewControls.ts	wrong	zoom and page limits of the rendered slide preview (HTML-ONLY by intent)
+packages/ui/src/side-pane-full-view/model.ts	unclear	pure pixel geometry of a floating window, no terminal meaning
+packages/ui/src/v4/useTreemappingConversationMessage.ts	ok	data adaptation hook
+packages/ui/src/SSHDialog.tsx	ok	connection wizard screen
+packages/ui/src/WorkspaceSidePaneToggleButton.tsx	ok	button with a handler
+packages/ui/src/components/workflow-timeline/WorkflowArtifactTile.tsx	ok	artifact tile screen
+packages/ui/src/project-sidebar/WorkspaceDragOverlay.tsx	ok	shows data, though only during a mouse drag
+packages/ui/src/settings/SettingsSegmentedTabs.tsx	unclear	generic tab control, near a primitive
+packages/ui/src/v4/ConversationTurnRow.tsx	ok	row screen plus copy-text logic
+packages/desktop/src/main/webRemoteControlFeatureGate.ts	ok	gate of the web remote control
+packages/ui/src/components/cloud-content-dialog/CloudContentDialog.tsx	ok	vendor cloud content dialog with plan claim
+packages/ui/src/feedback/FeedbackSupplementComposer.tsx	ok	feedback ticket upload
+packages/ui/src/highspeed/useHighspeedComposerEntrance.ts	ok	paid speed card animation state
+packages/ui/src/settings/codingPlanUpgradeLoginRecovery.ts	ok	purchase flow after login
+packages/ui/src/v4/conversationShareMarkdown.ts	ok	projection for public conversation share
+packages/ui/src/BotsDialog.tsx	wrong	generic bot dialog (Telegram and others); vendor branches go, the file stays
+packages/ui/src/assets/channel-icons/index.ts	wrong	icon barrel of several providers, not vendor code as a whole
+packages/ui/src/lib/codingPlanEntryPlanState.ts	ok	vendor account plan state
+packages/ui/src/login/LoginApiKeyForm.tsx	ok	chooser between the two banned provider presets
+packages/ui/src/settings/model-provider-section/constants.ts	unclear	mostly vendor plan types, some generic names and types
+packages/ui/src/v4/composer/V4ComposerToolbar.tsx	wrong	the generic composer toolbar with account branches inside
+packages/desktop/scripts/gen-ui-fixture/file-summary.tsx	ok	test fixture under scripts
+packages/desktop/scripts/run-windows-e2e-shards.mjs	ok	test runner script
+packages/desktop/src/main/browserView/browserPlaywrightLocatorExecutor.ts	ok	embedded browser automation
+packages/desktop/src/main/desktopOAuthDeepLink.ts	ok	Electron deep link routing
+packages/desktop/src/main/primaryWindowCoordinator.ts	ok	window management
+packages/server/tsup.config.ts	ok	build configuration
+packages/ui/src/app-shell/BrowserTabFavicon.tsx	ok	favicon image
+packages/ui/src/components/ai-elements/package-info.tsx	ok	presentation parts
+packages/ui/src/components/ui/avatar.tsx	ok	primitive
+packages/ui/src/components/ui/input.tsx	ok	primitive
+packages/ui/src/components/ui/toast.tsx	wrong	holds the toast queue, updates and de-duplication (behaviour a terminal needs)
+packages/ui/src/settings/AutomationIcons.tsx	ok	icons
+packages/ui/src/browser-use/HumanBrowserView.tsx	ok	embedded browser view
+packages/ui/src/components/ai-elements/web-preview.tsx	ok	web preview
+packages/ui/src/image-preview-editor/composerTarget.ts	ok	image editor part
+packages/ui/src/plugin-ui/adapters/pluginUiModelContextEvents.ts	ok	plugin page to composer wiring
+packages/ui/src/plugin-ui/app/pluginUiInteractionPorts.ts	ok	plugin page bridge
+packages/ui/src/plugin-ui/domain/pluginUiModelContext.ts	unclear	builds and parses prompt text blocks, which a transcript may need

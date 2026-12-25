@@ -1,8 +1,10 @@
 //! The client transports of remote MCP servers, written here in place of the MCP SDK 2.0.0
 //! (`@modelcontextprotocol/client`) ones the original constructs in `mcp/index.ts`
 //! (`createTransport`): [`StreamableHttpClientTransport`] (`StreamableHTTPClientTransport`)
-//! and [`SseClientTransport`] (`SSEClientTransport`), on `zc-net`'s HTTP client and
-//! server-sent events parser, with threads instead of promises.
+//! and [`SseClientTransport`] (`SSEClientTransport`), on the fetch the adapter hands in
+//! ([`HttpTransportOptions::fetch`]) and `zc-net`'s server-sent events parser, with threads
+//! instead of promises. Where the requests go and the texts of a failed one behind a proxy are
+//! those of lanes/t23/mcp_fetch_node_probe.out (44 rows, node; 24.14.0 is not measured).
 //!
 //! The wire behaviour is the one recorded by lanes/t22/sdk_http_probe.ts against a server of
 //! the probe on 127.0.0.1 (rows in lanes/t22/sdk_http_probe.out; the tests below replay the
@@ -13,6 +15,8 @@
 //! `index.rs` runs over all three.
 //!
 //! Differences from the SDK:
+//! - RECORDED DEVIATION: the refusal of an address names it through `address_for_message`, without
+//!   user name, password and the content of its query.
 //! - The auth provider is the [`McpAuthProvider`] of `oauth_provider.rs` (the original passes
 //!   `createMcpOAuthTokenProvider`, an `AuthProvider` with `token` and `onUnauthorized`). The
 //!   step-up of a 403 `insufficient_scope` needs an `OAuthClientProvider`, which the original
@@ -42,15 +46,20 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde_json::Value;
-use zc_net::client::{Client, ClientOptions, Request, Response};
+use zc_net::body::Body;
+use zc_net::client::Request;
+use zc_net::error::NetError;
+use zc_net::fetch::{FetchBody, FetchRequest, decode_text};
 use zc_net::headers::Headers;
 use zc_net::sse::SseStream;
-use zc_net::url::Url;
+use zc_net::url::{Url, address_for_message};
 use zc_rt::{CancelReason, CancelToken};
 
+use super::network::{McpNetworkEnvOptions, create_mcp_transport_fetch};
 use super::oauth_errors::McpOAuthError;
 use super::oauth_provider::McpAuthProvider;
 use super::stdio_transport::{TransportEvent, TransportListener};
+use crate::network::proxy_fetch::{NetworkFetch, NetworkFetchError};
 
 const BODY_LIMIT: usize = 64 << 20;
 
@@ -120,14 +129,90 @@ impl HttpTransportError {
     }
 }
 
+/// The error a `fetch` rejects with. The global one says `fetch failed` and keeps the reason in
+/// its cause; the one of a proxy or a CA file names the reason itself.
+impl From<NetworkFetchError> for HttpTransportError {
+    fn from(error: NetworkFetchError) -> Self {
+        Self::Other(match error {
+            NetworkFetchError::Net(_) => "fetch failed".to_string(),
+            named => named.to_string(),
+        })
+    }
+}
+
+/// The error of an event stream that does not open: the `eventsource` package puts the name of
+/// a `TypeError` and its cause into the text.
+fn stream_open_error(error: NetworkFetchError) -> HttpTransportError {
+    let message = match &error {
+        NetworkFetchError::Net(net) => {
+            let cause = match net {
+                NetError::Connect { target, .. } => {
+                    Some(format!("connect {} {target}", net.code()))
+                }
+                NetError::Io(io) => stream_end(io.kind(), net.met()),
+                _ => None,
+            };
+            match cause {
+                Some(cause) => format!("TypeError: fetch failed: {cause}"),
+                None => "TypeError: fetch failed".to_string(),
+            }
+        }
+        named => named.to_string(),
+    };
+    HttpTransportError::Sse {
+        code: None,
+        message,
+    }
+}
+
+/// How `fetch` names the cause of a connection that ended, asked without a proxy, by the kind of
+/// the error and by where it was met (`NetError::met`); rows: lanes/t23/mcp_reset_node_probe.out,
+/// node; 24.14.0 is not measured. A reset is "read ECONNRESET" wherever a read met it. One that a
+/// later write met has no mark and no row, and names no cause. The port can hear a reset at once
+/// at its read and not at its write, by timing. An end after the TLS handshake has no row either:
+/// `met()` does not tell it from one over plain, and it gets the same text.
+fn stream_end(
+    kind: std::io::ErrorKind,
+    met: Option<(zc_net::error::Phase, &str)>,
+) -> Option<String> {
+    use std::io::ErrorKind;
+    use zc_net::error::Phase;
+    let text = match (kind, met) {
+        (ErrorKind::ConnectionReset, Some((Phase::Request, peer))) => {
+            return Some(format!("connect ECONNRESET {peer}"));
+        }
+        (ErrorKind::ConnectionReset, Some(_)) => "read ECONNRESET",
+        (ErrorKind::UnexpectedEof, Some((Phase::Tls, _))) => {
+            "Client network socket disconnected before secure TLS connection was established"
+        }
+        (ErrorKind::UnexpectedEof, None) => "other side closed",
+        _ => return None,
+    };
+    Some(text.to_string())
+}
+
+/// An answer to a request of a transport.
+struct Response {
+    status: u16,
+    status_text: String,
+    headers: Headers,
+    body: Body,
+}
+
+impl Response {
+    fn ok(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+}
+
 /// The options of both transports.
 #[derive(Clone, Default)]
 pub struct HttpTransportOptions {
     /// `requestInit.headers` (the server's configured headers), in order.
     pub headers: Vec<(String, String)>,
     pub auth_provider: Option<Arc<dyn McpAuthProvider>>,
-    /// The HTTP client (`None`: a client with zc-net's defaults).
-    pub client: Option<Client>,
+    /// `fetch` (`None`: straight to the server, as for an empty environment).
+    pub fetch: Option<NetworkFetch>,
     pub reconnection: Option<ReconnectionOptions>,
 }
 
@@ -191,11 +276,11 @@ fn relock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// What both transports share: client, listener, provider, state of the close.
+/// What both transports share: fetch, listener, provider, state of the close.
 struct Shared {
     url: Url,
     options: HttpTransportOptions,
-    client: Client,
+    fetch: NetworkFetch,
     listener: TransportListener,
     abort: CancelToken,
     closed: AtomicBool,
@@ -209,15 +294,16 @@ impl Shared {
         options: HttpTransportOptions,
         listener: TransportListener,
     ) -> Result<Self, String> {
-        let url = Url::parse(url).map_err(|e| format!("Invalid URL: {}", e.input()))?;
-        let client = options
-            .client
+        let url = Url::parse(url)
+            .map_err(|e| format!("Invalid URL: {}", address_for_message(e.input())))?;
+        let fetch = options
+            .fetch
             .clone()
-            .unwrap_or_else(|| Client::new(ClientOptions::default()));
+            .unwrap_or_else(|| create_mcp_transport_fetch(&McpNetworkEnvOptions::default()));
         Ok(Shared {
             url,
             options,
-            client,
+            fetch,
             listener,
             abort: CancelToken::new(),
             closed: AtomicBool::new(false),
@@ -268,12 +354,30 @@ impl Shared {
         Ok(headers)
     }
 
-    fn send_request(&self, request: Request) -> Result<Response, HttpTransportError> {
-        self.client
-            .send(request, &self.abort)
-            // undici's `TypeError: fetch failed` (the cause is not part of the message; read,
-            // not probed).
-            .map_err(|_| HttpTransportError::Other("fetch failed".into()))
+    /// Sends a request through the transport's fetch. A proxy that refuses the tunnel to an
+    /// `https` server is an answer with the proxy's status and an empty body.
+    fn send_request(&self, request: Request) -> Result<Response, NetworkFetchError> {
+        let mut fetch = FetchRequest::new(&request.method, &request.url.href());
+        fetch.headers = request.headers;
+        fetch.body = (request.method == "POST").then_some(FetchBody::Bytes(request.body));
+        match (self.fetch)(fetch, &self.abort) {
+            Ok(response) => Ok(Response {
+                status: response.status,
+                status_text: response.status_text.clone(),
+                headers: response.headers.clone(),
+                body: response.into_body(),
+            }),
+            Err(NetworkFetchError::TunnelRefused {
+                status,
+                status_text,
+            }) => Ok(Response {
+                status,
+                status_text,
+                headers: Headers::new(),
+                body: Body::empty(),
+            }),
+            Err(error) => Err(error),
+        }
     }
 
     fn on_unauthorized(&self) -> Result<(), HttpTransportError> {
@@ -286,8 +390,9 @@ impl Shared {
     }
 }
 
-fn body_text(response: Response) -> String {
-    response.text(BODY_LIMIT).unwrap_or_default()
+fn body_text(mut response: Response) -> String {
+    let bytes = response.body.read_to_end(BODY_LIMIT);
+    decode_text(&bytes.unwrap_or_default())
 }
 
 fn media_type_essence(content_type: Option<&str>) -> Option<String> {
@@ -766,7 +871,8 @@ impl SseClientTransport {
         headers.set("accept", "text/event-stream");
         let mut request = Request::get(self.shared.url.clone());
         request.headers = headers;
-        let response = self.shared.send_request(request)?;
+        let sent = self.shared.send_request(request);
+        let response = sent.map_err(stream_open_error)?;
         if response.status != 200 {
             let status = response.status;
             let _ = body_text(response);
@@ -793,7 +899,7 @@ impl SseClientTransport {
                         match event.event.as_deref() {
                             Some("endpoint") => {
                                 let resolved = Url::parse_with_base(&event.data, Some(&shared.url))
-                                .map_err(|e| HttpTransportError::Other(format!("Invalid URL: {}", e.input())))
+                                .map_err(|e| HttpTransportError::Other(format!("Invalid URL: {}", address_for_message(e.input()))))
                                 .and_then(|endpoint| {
                                     if endpoint.origin() == shared.url.origin() {
                                         Ok(endpoint)
@@ -899,6 +1005,50 @@ impl SseClientTransport {
 
     pub fn close(&self) {
         self.shared.close();
+    }
+}
+
+/// What no listener without `unsafe` can play: the texts by hand.
+#[cfg(test)]
+mod end_tests {
+    use super::*;
+    use std::io::ErrorKind;
+    use zc_net::error::Phase;
+
+    #[test]
+    fn a_reset_at_once_asked_straight_is_told_as_in_the_rows() {
+        let met = Some((Phase::Request, "127.0.0.1:TARGET"));
+        let cause = stream_end(ErrorKind::ConnectionReset, met).expect("a cause");
+        let mut seen = 0;
+        for line in include_str!("../../../../lanes/t23/mcp_reset_node_probe.out").lines() {
+            let row: Value = serde_json::from_str(line).expect("a row");
+            let case = row["case"].as_str().expect("a case");
+            if row["mode"] != "reset at once" || !case.ends_with("straight") {
+                continue;
+            }
+            seen += 1;
+            let ours = if row["type"] == "sse" {
+                format!("SSE error: TypeError: fetch failed: {cause}")
+            } else {
+                let bare = NetError::Io(ErrorKind::ConnectionReset.into());
+                HttpTransportError::from(NetworkFetchError::Net(bare)).message()
+            };
+            assert_eq!(
+                Some(ours.as_str()),
+                row["ends"][0]["message"].as_str(),
+                "{case} {}",
+                row["type"]
+            );
+        }
+        assert_eq!(seen, 4);
+    }
+
+    #[test]
+    fn a_reset_without_a_mark_names_no_cause() {
+        assert_eq!(stream_end(ErrorKind::ConnectionReset, None), None);
+        let bare = NetError::Io(ErrorKind::ConnectionReset.into());
+        let error = stream_open_error(NetworkFetchError::Net(bare));
+        assert_eq!(error.message(), "SSE error: TypeError: fetch failed");
     }
 }
 
@@ -1366,6 +1516,46 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert!(t.take_auth_error().is_some());
+    }
+
+    /// The address of the configuration and the one a server sends; the leaks of both come in one
+    /// failure, and the texts themselves are never shown.
+    #[test]
+    fn no_refusal_of_an_address_names_a_password_or_a_query() {
+        const BAD: &str = "http://invented-user:invented-password@h.test:port/m?key=invented-query";
+        let server = TestServer::start();
+        server.script(Arc::new(|_, w, _| {
+            w.status(200);
+            w.header("content-type", "text/event-stream");
+            w.start_stream()?;
+            w.write_chunk(format!("event: endpoint\ndata: {BAD}\n\n").as_bytes())?;
+            w.finish()
+        }));
+        let mut leaks = Vec::new();
+        for (case, url) in [
+            ("the configured address", BAD.to_string()),
+            ("the server's endpoint", format!("{}/sse", server.base)),
+        ] {
+            let (listener, _, _) = recorder();
+            let limit = Duration::from_secs(5);
+            let Err(error) = SseClientTransport::start(&url, extra(), listener, limit) else {
+                panic!("{case}: not refused");
+            };
+            let text = format!("{error:?}");
+            if !text.contains("Invalid URL: http://h.test:port/m?...") {
+                leaks.push(format!("{case}: the text does not name the cut address"));
+            }
+            for (word, what) in [
+                ("invented-user", "the user name"),
+                ("invented-password", "the password"),
+                ("invented-query", "the content of the query"),
+            ] {
+                if text.contains(word) {
+                    leaks.push(format!("{case}: the text holds {what}"));
+                }
+            }
+        }
+        assert!(leaks.is_empty(), "{leaks:#?}");
     }
 
     #[test]

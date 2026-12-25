@@ -257,56 +257,94 @@ fn send_broker_request(
             "Browser control is unavailable for this node_repl session",
         ));
     };
-    if signal.is_cancelled() {
-        return Err(aborted());
-    }
     let id = uuid_v4();
+    let request = BrokerRequest {
+        broker: "Browser broker",
+        thread: "node-repl-bridge-request",
+        line: request_line(&id, &token, request),
+        socket_path,
+    };
+    let read = move |line: &str| read_response(line, &id);
+    ask_broker(request, signal, aborted, read)
+}
+
+/// The line of a request: its id and the token first, then the members of the request.
+pub(crate) fn request_line(id: &str, token: &str, request: Map<String, Value>) -> String {
     let mut message = Map::new();
     message.insert("id".to_string(), json!(id));
     message.insert("token".to_string(), json!(token));
     message.extend(request);
-    let line = format!(
+    format!(
         "{}\n",
         zc_json::stringify::to_string(&Value::Object(message))
-    );
+    )
+}
 
+/// One request to a broker of the host; the bridge of computer use asks in the same way.
+pub(crate) struct BrokerRequest {
+    /// How the texts of the errors call the broker.
+    pub(crate) broker: &'static str,
+    /// The name of the thread that speaks to it.
+    pub(crate) thread: &'static str,
+    pub(crate) socket_path: String,
+    pub(crate) line: String,
+}
+
+/// Sends the request on a thread of its own and waits for what `read` makes of the line of the answer, or
+/// until the signal fires; `aborted` gives the error for that. The thread ends with the call.
+pub(crate) fn ask_broker<T: Send + 'static>(
+    request: BrokerRequest,
+    signal: &CancelToken,
+    aborted: impl Fn() -> BrowserClientError,
+    read: impl FnOnce(&str) -> Result<T, BrowserClientError> + Send + 'static,
+) -> Result<T, BrowserClientError> {
+    if signal.is_cancelled() {
+        return Err(aborted());
+    }
+    let broker = request.broker;
     let connection = SharedConnection::default();
     let (sender, answer) = mailbox();
-    let request = {
+    let thread = {
         let connection = connection.clone();
-        spawn("node-repl-bridge-request", move || {
+        spawn(request.thread, move || {
+            let answer = exchange(&connection, &request).and_then(|line| read(&line));
             // Nobody waits for the answer any more when the caller was aborted.
-            let _ = sender.send(exchange(&connection, &socket_path, &line, &id));
+            let _ = sender.send(answer);
         })
     };
     let answer = answer.recv(signal);
     destroy(&connection);
-    drop(request);
+    drop(thread);
     match answer {
         Ok(answer) => answer,
         Err(_) if signal.is_cancelled() => Err(aborted()),
-        Err(_) => Err(BrowserClientError::new(
-            "Browser broker returned no response",
-        )),
+        Err(_) => Err(BrowserClientError::new(format!(
+            "{broker} returned no response"
+        ))),
     }
 }
 
 /// Connects, writes the line of the request and reads the line of the answer.
 fn exchange(
     connection: &SharedConnection,
-    socket_path: &str,
-    line: &str,
-    id: &str,
-) -> Result<SuccessfulBrokerResponse, BrowserClientError> {
+    request: &BrokerRequest,
+) -> Result<String, BrowserClientError> {
+    let BrokerRequest {
+        broker,
+        socket_path,
+        ..
+    } = request;
     let failed = |call: &str, error: &io::Error| {
         BrowserClientError::new(format!("{call} {}", socket_error_code(error)))
     };
+    let closed = || BrowserClientError::new(format!("{broker} closed before returning a response"));
     let mut socket = UnixStream::connect(socket_path)
         .map_err(|error| BrowserClientError::new(connect_error(&error, socket_path)))?;
     {
         let mut connection = lock(connection);
         if connection.is_over {
-            return Err(aborted());
+            // The caller has left already, nobody reads this error.
+            return Err(closed());
         }
         connection.socket = Some(
             socket
@@ -315,7 +353,7 @@ fn exchange(
         );
     }
     // A broker may answer and leave before it has read everything: its answer counts first.
-    let written = socket.write_all(line.as_bytes());
+    let written = socket.write_all(request.line.as_bytes());
     let mut buffer = Vec::new();
     let mut chunk = vec![0; READ_BYTES];
     loop {
@@ -323,9 +361,7 @@ fn exchange(
             Ok(0) => {
                 return Err(match written {
                     Err(error) => failed("write", &error),
-                    Ok(()) => {
-                        BrowserClientError::new("Browser broker closed before returning a response")
-                    }
+                    Ok(()) => closed(),
                 });
             }
             Ok(count) => count,
@@ -335,12 +371,12 @@ fn exchange(
         let before = buffer.len();
         buffer.extend_from_slice(&chunk[..count]);
         if buffer.len() > MAX_RESPONSE_BYTES {
-            return Err(BrowserClientError::new(
-                "Browser broker response exceeded the 32 MiB limit",
-            ));
+            return Err(BrowserClientError::new(format!(
+                "{broker} response exceeded the 32 MiB limit"
+            )));
         }
         if let Some(at) = buffer[before..].iter().position(|byte| *byte == b'\n') {
-            return read_response(&String::from_utf8_lossy(&buffer[..before + at]), id);
+            return Ok(String::from_utf8_lossy(&buffer[..before + at]).into_owned());
         }
     }
 }
@@ -499,7 +535,7 @@ fn is_browser_surface_side_effect(command: &Value) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs::{File, create_dir_all, remove_dir_all};
     use std::os::fd::AsRawFd;
     use std::os::unix::net::UnixListener;
@@ -518,8 +554,8 @@ mod tests {
     }
 
     /// A scratch directory beside the test program, under a name that fits into the address of a socket.
-    struct Directory {
-        path: String,
+    pub(crate) struct Directory {
+        pub(crate) path: String,
         place: PathBuf,
         _open: File,
     }
@@ -532,7 +568,7 @@ mod tests {
     }
 
     impl Directory {
-        fn new(name: &str) -> Directory {
+        pub(crate) fn new(name: &str) -> Directory {
             let program = std::env::current_exe().expect("the test program");
             let own = format!("node-repl-bridge-{name}-{}", std::process::id());
             let place = program.with_file_name(own);
@@ -564,7 +600,7 @@ mod tests {
 
     type SharedCall = Arc<Mutex<Option<ActiveNodeReplCall>>>;
 
-    fn bytes_of_hex(hex: &str) -> Vec<u8> {
+    pub(crate) fn bytes_of_hex(hex: &str) -> Vec<u8> {
         (0..hex.len() / 2)
             .map(|at| u8::from_str_radix(&hex[2 * at..2 * at + 2], 16).expect("hex"))
             .collect()

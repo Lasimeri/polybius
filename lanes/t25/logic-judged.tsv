@@ -1,0 +1,37 @@
+kind_by_rule	verdict	expected	path	note
+TRANSPORT	right	-	packages/client/src/logger.ts	a logger whose point is forwarding to the main process
+TRANSPORT	right	-	packages/client/src/websocket.ts	-
+TRANSPORT	right	-	packages/desktop/src/host/serverRemoteConnection.ts	a REMOTE server: in one process it stays a network client, not a direct call
+TRANSPORT	right	-	packages/ui/src/logger.ts	a logger with bridge forwarding; marginal
+UNCLEAR	decidable	TRANSPORT	packages/desktop/src/host/serverRemoteDuplexTransport.ts	node http and ws over a duplex; one value import of ws, not counted by talk
+UNCLEAR	decidable	TRANSPORT	packages/server/src/remote/connect.ts	connection to a remote server
+UNCLEAR	decidable	BROWSER-BOUND	packages/ui/src/hooks/clientScenesVisibilityRecovery.ts	the document is handed in as a parameter
+UNCLEAR	decidable	BROWSER-BOUND	packages/ui/src/lib/documentHiddenMotionPause.ts	the document is handed in as a parameter
+UNCLEAR	unclear-ok	-	packages/ui/src/lib/sidebarPurposeSectionPreferences.ts	portable logic over browser storage
+UNCLEAR	unclear-ok	-	packages/ui/src/project-sidebar/ComposerSubmissionPendingContext.ts	a React context, nothing to port
+UNCLEAR	decidable	PURE	packages/ui/src/store/subagentsStore.ts	the one window use is an end-to-end test hook
+UNCLEAR	unclear-ok	-	packages/ui/src/v4/paneLayoutPersistence.ts	portable layout logic over localStorage
+PURE	right	-	packages/server/buildRemoteValidation.ts	a check of the bundled remote server: a build step, its class is in doubt, not its kind
+PURE	right	-	packages/ui/src/app-shell/workflowWorkspaceLogbook.ts	-
+PURE	right	-	packages/ui/src/lib/cuaComposerEntryState.ts	-
+PURE	right	-	packages/ui/src/lib/taskLifecycleEvents.ts	-
+PURE	right	-	packages/ui/src/mentions/mentionSearch.ts	-
+PURE	right	-	packages/ui/src/settings/model-provider-section/orcaRouterModelOptions.ts	-
+PURE	right	-	packages/ui/src/v4/composer/composerDraftRevision.ts	-
+PURE	right	-	packages/ui/src/workspace-file-tree/gitStatus.ts	-
+BROWSER-BOUND	right	-	packages/ui/src/ModelTrajectorySearchHighlight.ts	-
+BROWSER-BOUND	wrong	STATE-HOOK	packages/ui/src/hooks/useBotGroupMemberNames.ts	a data hook; one window focus listener makes 2 page uses in 48 lines
+BROWSER-BOUND	right	-	packages/ui/src/lib/browserEnvironment.ts	-
+BROWSER-BOUND	right	-	packages/ui/src/lib/mobileTextInput.ts	media queries; a few pure resolvers inside
+BROWSER-BOUND	right	-	packages/ui/src/lib/settingsNavigation.ts	sessionStorage intents and window events; section id rules inside are pure
+BROWSER-BOUND	right	-	packages/ui/src/lib/workspacePathNavigation.ts	window events used as an in-app bus; marginal
+BROWSER-BOUND	right	-	packages/ui/src/settings/saved-workflows/automationsPageTabMemory.ts	-
+BROWSER-BOUND	wrong	PURE	packages/ui/src/store/composerAttachmentUploadStore.ts	a zustand store; the window uses are end-to-end test hooks
+STATE-HOOK	right	-	packages/ui/src/components/workflow-graph/use-now-ticker.ts	-
+STATE-HOOK	right	-	packages/ui/src/hooks/useDynamicWorkflowAvailability.ts	-
+STATE-HOOK	right	-	packages/ui/src/hooks/useProviderBalance.ts	provider balance: see the ban of Chinese balance endpoints
+STATE-HOOK	right	-	packages/ui/src/hooks/useTokenRefresh.ts	OAuth token refresh: account code, for the ban, not for the kind
+STATE-HOOK	right	-	packages/ui/src/mentions/providers/fileMentionProvider.ts	-
+STATE-HOOK	wrong	BROWSER-BOUND	packages/ui/src/prompt-editor/useComposerToolbarFit.ts	DOM measuring through element APIs, which the rule does not count
+STATE-HOOK	right	-	packages/ui/src/settings/usePluginUninstall.ts	-
+STATE-HOOK	right	-	packages/ui/src/v4/useDraftSuggestedPluginActionPopover.ts	-

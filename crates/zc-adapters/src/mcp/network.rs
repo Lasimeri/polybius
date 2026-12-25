@@ -10,6 +10,7 @@
 //! - `path.posix` / `path.win32` `normalize`, `basename`, `dirname`, `join` are written out here
 //!   for the inputs this file gives them (read, not probed for win32).
 
+use std::fmt;
 use std::sync::Arc;
 
 use zc_shared::node::node::without_network_capture;
@@ -22,11 +23,36 @@ pub use crate::network::subprocess_env::NetworkEgressEnvPolicy;
 use crate::network::subprocess_env::{NetworkEgressEnvOptions, apply_network_egress_env};
 
 /// The options of [`build_mcp_stdio_env`] and [`create_mcp_transport_fetch`].
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct McpNetworkEnvOptions {
     /// The source environment (`process.env` in the original).
     pub env: EnvRecord,
     pub network: Option<NetworkEgressEnvPolicy>,
+}
+
+/// The names of the variables with the length of each value, and whether there is a network policy:
+/// a variable can hold a key, and the policy's proxy a password.
+impl fmt::Debug for McpNetworkEnvOptions {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        struct Lengths<'a>(&'a EnvRecord);
+        impl fmt::Debug for Lengths<'_> {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                let mut map = f.debug_map();
+                for (name, value) in self.0 {
+                    map.entry(name, &format_args!("{} bytes", value.len()));
+                }
+                map.finish()
+            }
+        }
+        let network = match self.network {
+            Some(_) => "present",
+            None => "absent",
+        };
+        f.debug_struct("McpNetworkEnvOptions")
+            .field("env", &Lengths(&self.env))
+            .field("network", &network)
+            .finish()
+    }
 }
 
 /// The environment of a stdio MCP server: the source without the ZCode runtime keys, with the
@@ -225,6 +251,34 @@ mod tests {
             .into_iter()
             .map(|(k, v)| (k, v.as_str().unwrap_or_default().to_string()))
             .collect()
+    }
+
+    #[test]
+    fn the_debug_text_of_the_options_holds_no_value() {
+        let options = McpNetworkEnvOptions {
+            env: record(r#"{"API_KEY":"invented-key","HOME":"/h"}"#),
+            network: Some(NetworkEgressEnvPolicy {
+                http_proxy: Some("http://u:invented-password@h.test".to_string()),
+                ..NetworkEgressEnvPolicy::default()
+            }),
+        };
+        let text = format!("{options:?}");
+        let leaks: Vec<&str> = [
+            ("invented-key", "a variable's value"),
+            ("invented-password", "the password of the proxy"),
+        ]
+        .into_iter()
+        .filter(|(word, _)| text.contains(word))
+        .map(|(_, what)| what)
+        .collect();
+        assert!(leaks.is_empty(), "the text holds {leaks:?}");
+        assert!(
+            text == r#"McpNetworkEnvOptions { env: {"API_KEY": 12 bytes, "HOME": 2 bytes}, network: "present" }"#,
+            "the text is not the names with their lengths and the network as present"
+        );
+        assert!(
+            format!("{:?}", McpNetworkEnvOptions::default()).ends_with(r#"network: "absent" }"#)
+        );
     }
 
     #[test]

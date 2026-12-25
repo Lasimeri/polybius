@@ -1,0 +1,65 @@
+path	class	lines	new_area	importers_of_it	importers_all_known
+packages/desktop/scripts/e2e-formal-spec-selection.mjs	PLATFORM	26	Shell	1	1
+packages/desktop/scripts/e2e-step-process.mjs	PLATFORM	137	Shell	1	1
+packages/desktop/scripts/powershell-command.mjs	PLATFORM	37	Shell	2	2
+packages/desktop/scripts/runtime-dependency-closure.mjs	PLATFORM	108	Shell	1	1
+packages/desktop/scripts/sharp-package-assets.mjs	PLATFORM	382	Shell	1	1
+packages/desktop/scripts/target-platform.mjs	PLATFORM	57	Shell	1	1
+packages/desktop/src/host/startupDiskSampler.ts	PLATFORM	149	Boot	1	1
+packages/desktop/src/main/chromeCookieManager.ts	PLATFORM	480	Side panes	1	1
+packages/desktop/src/main/chromeCredentialManager.ts	PLATFORM	86	Side panes	1	1
+packages/desktop/src/main/chromeExecutableDiscovery.ts	PLATFORM	263	Side panes	1	1
+packages/desktop/src/main/chromeInstallationCandidates.ts	PLATFORM	343	Side panes	1	1
+packages/desktop/src/main/chromeLocalStorageManager.ts	PLATFORM	711	Side panes	1	1
+packages/desktop/src/main/chromeProfileDiscovery.ts	PLATFORM	282	Side panes	1	1
+packages/desktop/src/main/cuaPermissionPanelPositioner.ts	PLATFORM	61	Settings	1	1
+packages/desktop/src/main/desktopCommandHandlers.ts	PLATFORM	692	Shell	1	1
+packages/desktop/src/main/desktopCuaHelperInstaller.ts	PLATFORM	57	Settings	1	1
+packages/desktop/src/main/desktopDarwinCloseBehavior.ts	PLATFORM	31	Shell	1	1
+packages/desktop/src/main/desktopElectronApp.ts	PLATFORM	22	Shell	1	1
+packages/desktop/src/main/desktopHostProcess.ts	PLATFORM	715	Shell	2	2
+packages/desktop/src/main/desktopLinuxXdg.ts	PLATFORM	38	Shell	2	2
+packages/desktop/src/main/desktopMainIpcHelpers.ts	PLATFORM	137	Remote	1	1
+packages/desktop/src/main/editors.ts	PLATFORM	767	Shell	1	1
+packages/desktop/src/main/electronCpuNormalization.ts	PLATFORM	22	Resources	1	1
+packages/desktop/src/main/file-open-apps/contract.ts	PLATFORM	40	Shell	2	2
+packages/desktop/src/main/networkCaptureBuffer.ts	PLATFORM	43	Resources	1	1
+packages/desktop/src/main/observeBeforeRequest.ts	PLATFORM	54	Resources	1	1
+packages/desktop/src/main/providerProvisioningEnvironmentCoordinator.ts	PLATFORM	98	Remote	1	1
+packages/desktop/src/main/startupWorkspace.ts	PLATFORM	145	Shell	3	3
+packages/ui/src/AssistantCodeCommentCards.tsx	SCREEN	184	Chat	1	1
+packages/ui/src/AssistantCodeCommentFeatureProvider.tsx	PRESENTATION	24	Chat	3	5
+packages/ui/src/AssistantPreviewCards.tsx	SCREEN	350	Chat	1	1
+packages/ui/src/BackgroundTaskElapsedLabel.tsx	SCREEN	79	Chat	1	1
+packages/ui/src/ControlHintTooltip.tsx	SCREEN	205	Sidebar	23	85
+packages/ui/src/DesktopTopOverlay.tsx	PLATFORM	229	Shell	1	1
+packages/ui/src/DesktopWindowFrame.tsx	PLATFORM	50	Shell	2	4
+packages/ui/src/EmbeddedBrowserPaneParts.tsx	HTML-ONLY	352	Side panes	2	2
+packages/ui/src/InteractionRequestOriginBadge.tsx	SCREEN	46	Dialogs	2	2
+packages/ui/src/NewTaskButtonGroup.tsx	SCREEN	41	Sidebar	2	2
+packages/ui/src/TaskInteractionBadge.tsx	SCREEN	210	Sidebar	3	3
+packages/ui/src/TaskRenameDialog.tsx	SCREEN	114	Sidebar	5	6
+packages/ui/src/ToolCallBlocks.tsx	SCREEN	400	Tool calls	5	8
+packages/ui/src/UpdateReleaseNotesTooltip.tsx	SCREEN	64	Shell	1	1
+packages/ui/src/WindowsTopLeftLogo.tsx	PRESENTATION	30	Settings	1	1
+packages/ui/src/WorkspacePluginPreview.tsx	SCREEN	248	Shell	1	1
+packages/ui/src/conversation-workspace-target/contract.ts	TYPES	35	Shared	1	1
+packages/ui/src/conversation-workspace-target/resolve.ts	LOGIC	33	Shared	1	1
+packages/ui/src/conversation-workspace-target/sourceIdentity.ts	LOGIC	39	Remote	2	3
+packages/ui/src/embeddedBrowserHelpers.ts	HTML-ONLY	336	Side panes	3	4
+packages/ui/src/feedback/FeedbackCenter.tsx	ACCOUNT-TIED	109	Shell	1	1
+packages/ui/src/feedback/feedbackBadges.tsx	ACCOUNT-TIED	45	Composer	1	1
+packages/ui/src/feedback/feedbackMeta.ts	ACCOUNT-TIED	170	Chat	1	1
+packages/ui/src/feedback/feedbackStore.ts	ACCOUNT-TIED	110	Sidebar	3	8
+packages/ui/src/feedback/feedbackUserView.ts	ACCOUNT-TIED	141	Chat	1	1
+packages/ui/src/highspeed/HighspeedModelIndicator.tsx	ACCOUNT-TIED	69	Composer	1	1
+packages/ui/src/highspeed/highspeedFooterExpiryClock.ts	ACCOUNT-TIED	62	Chat	1	1
+packages/ui/src/highspeed/highspeedOutputFooter.ts	ACCOUNT-TIED	154	Chat	2	2
+packages/ui/src/highspeed/highspeedShare.ts	ACCOUNT-TIED	306	Chat	1	1
+packages/ui/src/highspeed/highspeedTime.ts	ACCOUNT-TIED	7	Composer	1	1
+packages/ui/src/highspeed/highspeedTurnStore.ts	ACCOUNT-TIED	417	Chat	1	1
+packages/ui/src/openWorkspacePageThemeHero.tsx	SCREEN	102	Boot	4	5
+packages/ui/src/request-security-edition/claim.ts	LOGIC	11	Shared	1	1
+packages/ui/src/request-security-edition/errors.ts	LOGIC	21	Shared	4	6
+packages/ui/src/request-security.ts	TYPES	6	Shared	1	1
+packages/ui/src/updateReleaseNotes.ts	LOGIC	50	Shell	2	2

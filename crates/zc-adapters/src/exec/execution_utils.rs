@@ -60,16 +60,7 @@ pub fn resolve_default_output_root_dir(process_env: &EnvRecord) -> String {
 
 /// `os.tmpdir()` over `env`: `TMPDIR`, `TMP` or `TEMP`, else `/tmp`, without a trailing slash.
 pub fn node_tmpdir(env: &EnvRecord) -> String {
-    let value = ["TMPDIR", "TMP", "TEMP"]
-        .iter()
-        .find_map(|key| env.get(*key).filter(|value| !value.is_empty()))
-        .cloned()
-        .unwrap_or_else(|| "/tmp".to_string());
-    if value.len() > 1 && value.ends_with('/') {
-        value[..value.len() - 1].to_string()
-    } else {
-        value
-    }
+    zc_libs::node_os::tmpdir(env)
 }
 
 /// The Node error code (`ENOENT`, `EACCES`, ...) of an I/O error, as Node puts it into
@@ -244,5 +235,28 @@ mod tests {
         assert_eq!(node_tmpdir(&EnvRecord::new()), "/tmp");
         env.insert("TMPDIR".to_string(), "/n/t/".to_string());
         assert_eq!(node_tmpdir(&env), "/n/t");
+    }
+
+    /// Every row of node 26.15.0; 24.14.0, which the original pins, is not measured.
+    #[test]
+    fn the_temporary_directory_is_nodes() {
+        let record = include_str!("../../../../lanes/t23/os_tmpdir_probe.out");
+        let mut wrong = Vec::new();
+        let mut played = 0;
+        for line in record.lines() {
+            let row: serde_json::Value = serde_json::from_str(line).expect("a row is JSON");
+            if row["type"] == "meta" {
+                continue;
+            }
+            let env = serde_json::from_value(row["env"].clone()).expect("the row's variables");
+            played += 1;
+            let ours = node_tmpdir(&env);
+            if row["answer"] != ours.as_str() {
+                wrong.push(format!("{env:?}: {ours:?}"));
+            }
+        }
+        assert_eq!(played, 63);
+        let first = wrong.first();
+        assert!(wrong.is_empty(), "{} wrong: {first:?}", wrong.len());
     }
 }

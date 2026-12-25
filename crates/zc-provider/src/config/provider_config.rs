@@ -136,8 +136,38 @@ pub enum ZhipuAccountType {
     Bigmodel,
 }
 
-/// The constructor input of [`ApiKeyAccessConfig`]: the object without a required `type`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// An address for a debug text: cut, without user name, password and query.
+pub(crate) fn cut_address(address: &Maybe<String>) -> Maybe<String> {
+    address
+        .as_ref()
+        .map(|text| zc_net::url::address_for_message(text))
+}
+
+/// The debug text of an access by API key: of the key only whether it is there, the address cut.
+fn debug_api_key_access(
+    f: &mut std::fmt::Formatter<'_>,
+    name: &str,
+    type_: &dyn std::fmt::Debug,
+    api_key: &Maybe<String>,
+    api_key_management_url: &Maybe<String>,
+) -> std::fmt::Result {
+    let api_key = match api_key {
+        Maybe::Value(_) => "present",
+        Maybe::Null | Maybe::Absent => "absent",
+    };
+    f.debug_struct(name)
+        .field("type_", type_)
+        .field("api_key", &api_key)
+        .field(
+            "api_key_management_url",
+            &cut_address(api_key_management_url),
+        )
+        .finish()
+}
+
+/// The constructor input of [`ApiKeyAccessConfig`]: the object without a required `type`. Its
+/// debug text holds no key.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct ApiKeyAccessConfigInput {
     /// The access type (`api-key` when absent).
     pub type_: Option<ApiKeyAccessType>,
@@ -147,8 +177,15 @@ pub struct ApiKeyAccessConfigInput {
     pub api_key_management_url: Maybe<String>,
 }
 
-/// The type inferred from `apiKeyAccessDataSchema`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+impl std::fmt::Debug for ApiKeyAccessConfigInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (key, url) = (&self.api_key, &self.api_key_management_url);
+        debug_api_key_access(f, "ApiKeyAccessConfigInput", &self.type_, key, url)
+    }
+}
+
+/// The type inferred from `apiKeyAccessDataSchema`. Its debug text holds no key.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApiKeyAccessConfigObject {
     /// The access type.
@@ -162,8 +199,15 @@ pub struct ApiKeyAccessConfigObject {
     pub api_key_management_url: Maybe<String>,
 }
 
-/// An access by API key.
-#[derive(Debug, Clone, PartialEq, Eq)]
+impl std::fmt::Debug for ApiKeyAccessConfigObject {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (key, url) = (&self.api_key, &self.api_key_management_url);
+        debug_api_key_access(f, "ApiKeyAccessConfigObject", &self.type_, key, url)
+    }
+}
+
+/// An access by API key. Its debug text holds no key.
+#[derive(Clone, PartialEq, Eq)]
 pub struct ApiKeyAccessConfig {
     /// The access type.
     pub type_: ApiKeyAccessType,
@@ -171,6 +215,13 @@ pub struct ApiKeyAccessConfig {
     pub api_key: Maybe<String>,
     /// Where the user manages the key.
     pub api_key_management_url: Maybe<String>,
+}
+
+impl std::fmt::Debug for ApiKeyAccessConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (key, url) = (&self.api_key, &self.api_key_management_url);
+        debug_api_key_access(f, "ApiKeyAccessConfig", &self.type_, key, url)
+    }
 }
 
 impl Default for ApiKeyAccessConfig {
@@ -461,8 +512,35 @@ pub struct ProviderLogoRef {
     pub key: String,
 }
 
-/// The type inferred from `providerApiDataSchema`: the sparse API of a provider.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+/// The length of a text that can hold a secret, for a debug text.
+struct Length(usize);
+
+impl std::fmt::Debug for Length {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} bytes", self.0)
+    }
+}
+
+/// The names of headers with the length of each value, for a debug text. A value that is no text
+/// counts as its JSON.
+pub(crate) struct HeaderLengths<'a>(pub(crate) &'a Map<String, Value>);
+
+impl std::fmt::Debug for HeaderLengths<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let lengths = self.0.iter().map(|(name, value)| {
+            let length = match value {
+                Value::String(text) => text.len(),
+                other => other.to_string().len(),
+            };
+            (name, Length(length))
+        });
+        f.debug_map().entries(lengths).finish()
+    }
+}
+
+/// The type inferred from `providerApiDataSchema`: the sparse API of a provider. Its debug text
+/// cuts the address and names the values of the headers by their lengths.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderApiConfigInput {
     /// The wire protocol.
@@ -476,8 +554,19 @@ pub struct ProviderApiConfigInput {
     pub headers: Maybe<Map<String, Value>>,
 }
 
-/// The API of a provider.
-#[derive(Debug, Clone, Default, PartialEq)]
+impl std::fmt::Debug for ProviderApiConfigInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProviderApiConfigInput")
+            .field("type_", &self.type_)
+            .field("base_url", &cut_address(&self.base_url))
+            .field("headers", &self.headers.as_ref().map(HeaderLengths))
+            .finish()
+    }
+}
+
+/// The API of a provider. Its debug text cuts the address and names the values of the headers by
+/// their lengths.
+#[derive(Clone, Default, PartialEq)]
 pub struct ProviderApiConfig {
     /// The wire protocol.
     pub type_: Maybe<ProviderApiType>,
@@ -485,6 +574,16 @@ pub struct ProviderApiConfig {
     pub base_url: Maybe<String>,
     /// Extra request headers.
     pub headers: Maybe<Map<String, Value>>,
+}
+
+impl std::fmt::Debug for ProviderApiConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProviderApiConfig")
+            .field("type_", &self.type_)
+            .field("base_url", &cut_address(&self.base_url))
+            .field("headers", &self.headers.as_ref().map(HeaderLengths))
+            .finish()
+    }
 }
 
 impl ProviderApiConfig {
@@ -1231,6 +1330,99 @@ mod tests {
             api_key: Maybe::Value(key.to_string()),
             ..ApiKeyAccessConfigInput::default()
         }))
+    }
+
+    #[test]
+    fn the_debug_texts_of_provider_configurations_hold_no_secret() {
+        let secret = "invented-secret-0123";
+        let address = format!("https://u:{secret}@example.com/v1?key={secret}");
+        let cut = "Value(\"https://example.com/v1?...\")";
+        let input = || ApiKeyAccessConfigInput {
+            type_: None,
+            api_key: Maybe::Value(secret.to_string()),
+            api_key_management_url: Maybe::Value(address.clone()),
+        };
+        let access = format!("api_key: \"present\", api_key_management_url: {cut}");
+        let api = |base_url: Maybe<String>, headers: Maybe<Map<String, Value>>| {
+            let type_ = Maybe::Absent;
+            ProviderApiConfigInput {
+                type_,
+                base_url,
+                headers,
+            }
+        };
+        let own = |input: ProviderApiConfigInput| {
+            let ProviderApiConfigInput {
+                type_,
+                base_url,
+                headers,
+            } = input;
+            ProviderApiConfig {
+                type_,
+                base_url,
+                headers,
+            }
+        };
+        let with_address = || api(Maybe::Value(address.clone()), Maybe::Absent);
+        let with_headers = || {
+            let headers = Map::from_iter([("KEY".to_string(), json!(secret))]);
+            api(Maybe::Absent, Maybe::Value(headers))
+        };
+        let base_url = format!("base_url: {cut}, headers: Absent");
+        let headers = "headers: Value({\"KEY\": 20 bytes})".to_string();
+        let cases = [
+            (
+                "ApiKeyAccessConfigInput",
+                format!("{:?}", input()),
+                access.clone(),
+            ),
+            (
+                "ApiKeyAccessConfig",
+                format!("{:?}", ApiKeyAccessConfig::new(input())),
+                access.clone(),
+            ),
+            (
+                "ApiKeyAccessConfigObject",
+                format!("{:?}", ApiKeyAccessConfig::new(input()).to_json()),
+                access,
+            ),
+            (
+                "ProviderAccessConfig, the holder",
+                format!("{:?}", api_key(secret)),
+                "api_key: \"present\", api_key_management_url: Absent".to_string(),
+            ),
+            (
+                "ProviderApiConfigInput.base_url",
+                format!("{:?}", with_address()),
+                base_url.clone(),
+            ),
+            (
+                "ProviderApiConfigInput.headers",
+                format!("{:?}", with_headers()),
+                headers.clone(),
+            ),
+            (
+                "ProviderApiConfig.base_url",
+                format!("{:?}", own(with_address())),
+                base_url,
+            ),
+            (
+                "ProviderApiConfig.headers",
+                format!("{:?}", own(with_headers())),
+                headers,
+            ),
+        ];
+        let failed: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, part)| text.contains(secret) || !text.contains(part.as_str()))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(
+            failed.is_empty(),
+            "{} of {} cases failed: {failed:#?}",
+            failed.len(),
+            cases.len()
+        );
     }
 
     fn complete_config() -> ProviderConfig {

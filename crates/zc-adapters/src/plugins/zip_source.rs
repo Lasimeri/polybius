@@ -7,7 +7,8 @@
 //! is the original's client (`createNodeWebFetchHttpClientAdapter` over the process environment)
 //! and `os.tmpdir()`. `PluginZipDownloadError` is `PluginErrorKind::ZipDownload`. The temporary
 //! directory is `polybius-plugin-zip-XXXXXX`, this program's own name (the original's starts with
-//! `zcode-plugin-zip-`).
+//! `zcode-plugin-zip-`). RECORDED DEVIATION: an error names an address through
+//! `address_for_message`, without user name, password and the content of its query.
 
 use std::fs;
 use std::sync::Arc;
@@ -18,7 +19,7 @@ use zc_contracts::interfaces::http_client_port::{
     HttpClientRequest, HttpClientRunOptions,
 };
 use zc_libs::zip::{ZipArchive, ZipEntry, ZipError, ZipOptions};
-use zc_net::url::Url;
+use zc_net::url::{Url, address_for_message};
 use zc_rt::CancelToken;
 
 use super::helpers::{
@@ -238,7 +239,8 @@ fn download_zip_archive(
                 .filter(|location| !location.is_empty())
                 .ok_or_else(|| {
                     PluginError::new(format!(
-                        "Plugin zip download redirect is missing Location header: {current_url}"
+                        "Plugin zip download redirect is missing Location header: {}",
+                        address_for_message(&current_url)
                     ))
                 })?;
             let redirect_url = parsed_url
@@ -256,7 +258,8 @@ fn download_zip_archive(
             return Err(PluginError::of_kind(
                 PluginErrorKind::ZipDownload {
                     status: u16::try_from(response.status).ok(),
-                    url: current_url,
+                    // Only the status is read; the address is there for the debug text.
+                    url: address_for_message(&current_url),
                 },
                 format!(
                     "Failed to download plugin zip: {} {}",
@@ -268,7 +271,7 @@ fn download_zip_archive(
     }
     Err(PluginError::new(format!(
         "Plugin zip download exceeded redirect limit: {}",
-        input.url
+        address_for_message(&input.url)
     )))
 }
 
@@ -444,13 +447,15 @@ fn validate_zip_headers(headers: Option<&[(String, String)]>) -> Result<(), Plug
 
 /// The address of an archive: https, or http on this machine.
 fn validate_zip_download_url(value: &str) -> Result<Url, PluginError> {
+    let named = || address_for_message(value);
     let url = Url::parse(value)
-        .map_err(|_| PluginError::new(format!("Plugin zip source URL is invalid: {value}")))?;
+        .map_err(|_| PluginError::new(format!("Plugin zip source URL is invalid: {}", named())))?;
     if url.scheme() == "https" || (url.scheme() == "http" && is_loopback_host(url.hostname())) {
         return Ok(url);
     }
     Err(PluginError::new(format!(
-        "Plugin zip source URL must be HTTPS: {value}"
+        "Plugin zip source URL must be HTTPS: {}",
+        named()
     )))
 }
 
@@ -502,6 +507,77 @@ mod tests {
             };
             case.assert_source(resolved, &client);
         }
+    }
+
+    /// Every refusal that names an address, with the leaks of all of them in one failure; the texts
+    /// themselves are never shown.
+    #[test]
+    fn no_refusal_of_a_download_names_a_password_or_a_query() {
+        let secret = |scheme: &str, rest: &str| {
+            format!("{scheme}://invented-user:invented-password@h.test{rest}?key=invented-query")
+        };
+        let mut leaks = Vec::new();
+        for (case, url, answer, named) in [
+            (
+                "a redirect without a location",
+                secret("https", "/p.zip"),
+                json!({ "status": 302 }),
+                "missing Location header: https://h.test/p.zip?...",
+            ),
+            (
+                "too many redirects",
+                secret("https", "/p.zip"),
+                json!({ "status": 302, "headers": { "location": secret("https", "/p.zip") } }),
+                "exceeded redirect limit: https://h.test/p.zip?...",
+            ),
+            (
+                "a failed download",
+                secret("https", "/p.zip"),
+                json!({ "status": 500 }),
+                "Failed to download plugin zip: 500",
+            ),
+            (
+                "not a URL",
+                secret("https", ":port/p.zip"),
+                json!({}),
+                "is invalid: https://h.test:port/p.zip?...",
+            ),
+            (
+                "not HTTPS",
+                secret("http", "/p.zip"),
+                json!({}),
+                "must be HTTPS: http://h.test/p.zip?...",
+            ),
+        ] {
+            let client = Arc::new(RecordedClient::new(&json!({ url.as_str(): answer })));
+            let input = ResolveHttpZipSourceInput {
+                headers: None,
+                path: None,
+                require_single_root: false,
+                sha256: None,
+                strip_root: None,
+                url,
+                client: Some(client),
+                temp_dir: None,
+            };
+            let error = download_zip_archive(&input, &CancelToken::new()).expect_err("refused");
+            if !error.message.contains(named) {
+                leaks.push(format!("{case}: the text does not name the cut address"));
+            }
+            let texts = [error.message.clone(), format!("{error:?}")];
+            for (text, kind) in texts.iter().zip(["the text", "the debug text"]) {
+                for (word, what) in [
+                    ("invented-user", "the user name"),
+                    ("invented-password", "the password"),
+                    ("invented-query", "the content of the query"),
+                ] {
+                    if text.contains(word) {
+                        leaks.push(format!("{case}: {kind} holds {what}"));
+                    }
+                }
+            }
+        }
+        assert!(leaks.is_empty(), "{leaks:#?}");
     }
 
     #[test]

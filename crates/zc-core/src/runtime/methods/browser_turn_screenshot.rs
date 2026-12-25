@@ -31,8 +31,10 @@ mod screenshot {
     use crate::runtime::methods::message_persistence::persist_part;
     use crate::runtime::methods::turn_loop_state::RegularTurnLoopState;
     use crate::runtime::types::RuntimeError;
-    use crate::tool::executor::result_display::create_tool_result_display;
-    use crate::tool::executor::result_display::on_executor::MAX_NODE_REPL_DISPLAY_IMAGE_BASE64_BYTES;
+    use crate::tool::executor::result_display::on_executor::{
+        CreateToolResultDisplayOptions, MAX_NODE_REPL_DISPLAY_IMAGE_BASE64_BYTES,
+        create_tool_result_display_with,
+    };
 
     /// `HOST_NODE_REPL_IMAGE_MAX_DIMENSION` of `mcp/image-normalization.ts` (2048): lane t2 left
     /// the constant out of `crate::mcp::image_normalization` (its header: "not ported"), so the
@@ -48,9 +50,10 @@ mod screenshot {
     /// `createBrowserTurnScreenshotDisplay(image)`: the node REPL image display with
     /// `source: "browser_turn_end"`, or `None` when the display is not `node_repl_images`.
     fn create_browser_turn_screenshot_display(base64: &str, mime_type: &str) -> Option<Value> {
-        let display = create_tool_result_display(
+        let display = create_tool_result_display_with(
             BROWSER_TURN_SCREENSHOT_TOOL_NAME,
             &json!({ "images": [{ "base64": base64, "mimeType": mime_type }] }),
+            CreateToolResultDisplayOptions::default(),
         )?;
         let mut display = serde_json::to_value(display).ok()?;
         if display.get("kind").and_then(Value::as_str) != Some("node_repl_images") {
@@ -310,6 +313,50 @@ mod screenshot {
                 context.insert("error".into(), json!(error.to_string()));
                 logger.warn("Browser turn screenshot failed", Some(&to_log(context)));
             }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// lanes/t23/browser_turn_screenshot_probe.out: the display the original persists for 7
+        /// images (node 26.15.0; 24.14.0, which the original pins, is not measured). A text of
+        /// more than 100 units stands there as its first unit, a star and its length.
+        #[test]
+        fn the_display_of_the_turn_end_screenshot_is_that_of_the_original() {
+            let record = include_str!("../../../../../lanes/t23/browser_turn_screenshot_probe.out");
+            let long = |text: &str| -> Option<String> {
+                let (unit, length) = text.split_once('*')?;
+                Some(unit.repeat(length.parse().ok()?))
+            };
+            let mut played = 0;
+            let mut wrong = Vec::new();
+            for line in record.lines() {
+                let row: Value = serde_json::from_str(line).expect("a row is JSON");
+                if row["type"] != "screenshot" {
+                    continue;
+                }
+                played += 1;
+                let given = row["image"]["base64"].as_str().expect("a text");
+                let base64 = long(given).unwrap_or_else(|| given.to_string());
+                let mime_type = row["image"]["mimeType"].as_str().expect("a text");
+                let mut expected = row["display"].clone();
+                if let Some(shown) = expected.pointer_mut("/images/0/base64")
+                    && let Some(text) = shown.as_str().and_then(long)
+                {
+                    *shown = json!(text);
+                }
+                let display = create_browser_turn_screenshot_display(&base64, mime_type)
+                    .unwrap_or(Value::Null);
+                // The texts, not the values: the order of the keys counts.
+                let text = zc_json::stringify::to_string;
+                if text(&display) != text(&expected) {
+                    wrong.push(row["name"].clone());
+                }
+            }
+            assert_eq!(played, 7);
+            assert!(wrong.is_empty(), "{} of 7 differ: {wrong:?}", wrong.len());
         }
     }
 }

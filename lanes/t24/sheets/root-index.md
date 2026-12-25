@@ -1,0 +1,395 @@
+# Port sheet: (root)/index.ts (file layer 6)
+
+Written by lanes/t24/tools/sheets.c; paths of the original are relative to its root.
+
+- Files in the ledger: 1, lines: 416 (service-order.tsv gives the node 416 lines); files of the node in no ledger row: 0.
+- MISSING TODAY: 74 skeleton files (crates/zc-services/src/accessor.rs, crates/zc-services/src/bots/bots.rs, crates/zc-services/src/broadcast/broadcast.rs, crates/zc-services/src/client_config/client_config.rs, crates/zc-services/src/client_scenes/client_scenes.rs, crates/zc-services/src/cloud_content/cloud_content.rs, crates/zc-services/src/collection.rs, crates/zc-services/src/commands/commands.rs, crates/zc-services/src/conversation_telemetry/conversation_telemetry.rs, crates/zc-services/src/cua_permission_broker/cua_permission_service.rs, crates/zc-services/src/cua_permission_broker/cua_pip_session.rs, crates/zc-services/src/descriptors.rs, crates/zc-services/src/feedback/feedback.rs, crates/zc-services/src/file/file.rs, crates/zc-services/src/file_watcher/file_watcher.rs, crates/zc-services/src/gen_ui/contract.rs, crates/zc-services/src/git/git.rs, crates/zc-services/src/git/git_checkpoint.rs, crates/zc-services/src/highspeed/highspeed_card.rs, crates/zc-services/src/highspeed/highspeed_card_service.rs, crates/zc-services/src/highspeed/highspeed_http_transport.rs, crates/zc-services/src/highspeed/highspeed_mock_transport.rs, crates/zc-services/src/hooks/hooks.rs, crates/zc-services/src/marketing_touch/marketing_touch.rs, crates/zc-services/src/mcp_sync/mcp_sync.rs, crates/zc-services/src/media_preview/media_preview.rs, crates/zc-services/src/memory/memory.rs, crates/zc-services/src/memory_diagnostics.rs, crates/zc-services/src/model_provider/account_provider_request_auth_service.rs, crates/zc-services/src/model_provider/account_request_auth_service.rs, crates/zc-services/src/model_provider/provider_facade_services.rs, crates/zc-services/src/model_provider/provider_provisioning.rs, crates/zc-services/src/onboarding/onboarding_record.rs, crates/zc-services/src/orcarouter/service.rs, crates/zc-services/src/output_style/output_style.rs, crates/zc-services/src/plugin_sync/plugin_sync.rs, crates/zc-services/src/plugin_ui_bridge/app_tools_contract.rs, crates/zc-services/src/plugin_ui_bridge/contract.rs, crates/zc-services/src/plugin_ui_bridge/plugin_ui_app_tools_service.rs, crates/zc-services/src/plugin_ui_bridge/plugin_ui_bridge_service.rs, and 34 more); 0 outside modules with no replacement.
+- Lines of files that wait on neither (through this directory's own files too): 0.
+
+## Port order (by FILE layer, then by importers in the package, lanes/t25)
+
+1. packages/services/src/index.ts (file layer 6)
+
+## packages/services/src/index.ts
+
+(a) 416 lines; ledger id 2227; Rust file crates/zc-services/src/index.rs (skeleton)
+
+(b) exports (kind name line):
+- interface ServiceDescriptor 2; passed on from packages/services/src/descriptors.ts
+- function createServiceDescriptor 2; passed on from packages/services/src/descriptors.ts
+- class ServiceCollection 3; passed on from packages/services/src/collection.ts
+- interface ServiceExposurePolicy 3; passed on from packages/services/src/collection.ts
+- interface IModelSelectionService 4; passed on from packages/services/src/model-provider/providerFacadeServices.ts
+- interface IProviderSettingsService 4; passed on from packages/services/src/model-provider/providerFacadeServices.ts
+- interface ModelSelectionView 4; passed on from packages/provider/src/facades.ts
+- interface ModelSelectionViewInput 4; passed on from packages/provider/src/facades.ts
+- interface ProviderSettingsProviderView 4; passed on from packages/provider/src/facades.ts
+- interface ProviderSettingsView 4; passed on from packages/provider/src/facades.ts
+- function createAccountRequestAuthService 12; passed on from packages/services/src/model-provider/accountRequestAuthService.ts
+- interface IAccountRequestAuthService 12; passed on from packages/services/src/model-provider/accountRequestAuthService.ts
+- interface AccountRequestAuthInput 12; passed on from packages/services/src/model-provider/accountProviderRequestAuthService.ts
+- interface AccountRequestAuthMaterial 12; passed on from packages/services/src/model-provider/accountProviderRequestAuthService.ts
+- interface AccountRequestAuthResolver 12; passed on from packages/services/src/model-provider/accountProviderRequestAuthService.ts
+- interface IProviderProvisioningTargetService 19; passed on from packages/services/src/model-provider/providerProvisioning.ts
+- function collectServiceMemoryDiagnostics 20; passed on from packages/services/src/memoryDiagnostics.ts
+- constant memoryDiagnosticsRegistry 20; passed on from packages/services/src/memoryDiagnostics.ts
+- function registerMemoryDiagnosticsProvider 20; passed on from packages/services/src/memoryDiagnostics.ts
+- interface IServiceAccessor 27; passed on from packages/services/src/accessor.ts
+- class ConversationShareServiceError 28; passed on from packages/services/src/conversation-share/conversationShare.ts
+- function createUnsupportedConversationShareService 28; passed on from packages/services/src/conversation-share/conversationShare.ts
+- interface IConversationShareService 28; passed on from packages/services/src/conversation-share/conversationShare.ts
+- type ConversationShareSelection 33; passed on from packages/services/src/conversation-share/conversationShare.ts
+- interface ConversationSharePublishProgress 33; passed on from packages/services/src/conversation-share/conversationShare.ts
+- interface ConversationShareImportProgress 33; passed on from packages/services/src/conversation-share/conversationShare.ts
+- interface ImportConversationShareInput 33; passed on from packages/services/src/conversation-share/conversationShare.ts
+- interface ImportConversationShareResult 33; passed on from packages/services/src/conversation-share/conversationShare.ts
+- interface ImportedConversationShare 33; passed on from packages/services/src/conversation-share/conversationShare.ts
+- type ConversationShareServiceErrorKind 33; passed on from packages/services/src/conversation-share/conversationShare.ts
+- interface ConversationShareFailureIssue 33; passed on from packages/services/src/conversation-share/conversationShare.ts
+- type ConversationShareFailureIssueCode 33; passed on from packages/services/src/conversation-share/conversationShare.ts
+- interface ConversationSharePreflightInput 33; passed on from packages/services/src/conversation-share/conversationShare.ts
+- interface ConversationSharePreflightResult 33; passed on from packages/services/src/conversation-share/conversationShare.ts
+- interface ConversationShareAllowedArtifact 33; passed on from packages/services/src/conversation-share/conversationShare.ts
+- interface ConversationShareTurnPreflightResult 33; passed on from packages/services/src/conversation-share/conversationShare.ts
+- interface PublishTextConversationInput 33; passed on from packages/services/src/conversation-share/conversationShare.ts
+- function createConversationTelemetryService 51; passed on from packages/services/src/conversation-telemetry/conversationTelemetry.ts
+- interface ConversationTelemetryWorkspaceTarget 51; passed on from packages/services/src/conversation-telemetry/conversationTelemetry.ts
+- interface IConversationTelemetryService 51; passed on from packages/services/src/conversation-telemetry/conversationTelemetry.ts
+- interface IFileService 58; passed on from packages/services/src/file/file.ts
+- interface IMediaPreviewService 59; passed on from packages/services/src/media-preview/mediaPreview.ts
+- interface ICloudContentService 60; passed on from packages/services/src/cloud-content/cloudContent.ts
+- interface IMarketingTouchService 61; passed on from packages/services/src/marketing-touch/marketingTouch.ts
+- type MediaPreviewPreparation 62; passed on from packages/services/src/media-preview/mediaPreview.ts
+- interface IGitService 65; passed on from packages/services/src/git/git.ts
+- interface IGitCheckpointService 66; passed on from packages/services/src/git/gitCheckpoint.ts
+- interface ISystemService 69; passed on from packages/services/src/system/system.ts
+- interface ITerminalService 72; passed on from packages/services/src/terminal/terminal.ts
+- interface ISettingService 75; passed on from packages/services/src/setting/setting.ts
+- interface ICredentialService 78; passed on from packages/services/src/credential/credential.ts
+- interface ISourceServerWorkspaceService 79; passed on from packages/services/src/source-server-workspace/sourceServerWorkspace.ts
+- interface ISourceServerManagementService 80; passed on from packages/services/src/source-server-management/sourceServerManagement.ts
+- interface UpdateConnectionProfileInput 80; passed on from packages/services/src/source-server-management/sourceServerManagement.ts
+- interface IBroadcastService 86; passed on from packages/services/src/broadcast/broadcast.ts
+- interface IOnboardingRecordService 89; passed on from packages/services/src/onboarding/onboardingRecord.ts
+- interface CreateOnboardingRecordServiceOptions 90; passed on from packages/services/src/onboarding/onboardingRecord.ts
+- type OnboardingRecordServiceFactory 90; passed on from packages/services/src/onboarding/onboardingRecord.ts
+- type BroadcastClaimAcquireResult 98; passed on from packages/services/src/broadcast/broadcast.ts
+- interface BroadcastClaimLease 98; passed on from packages/services/src/broadcast/broadcast.ts
+- interface BroadcastMessage 98; passed on from packages/services/src/broadcast/broadcast.ts
+- interface IZCodeTaskService 105; passed on from packages/services/src/session/zcodeTaskService.ts
+- interface ZCodeArchivedTaskDeletionResult 106; passed on from packages/services/src/session/zcodeTaskService.ts
+- interface ZCodeModelTrajectory 106; passed on from packages/services/src/session/zcodeTaskService.ts
+- interface ZCodeModelTrajectoryCallSource 106; passed on from packages/services/src/session/zcodeTaskService.ts
+- type ZCodeModelTrajectoryCallSourceKind 106; passed on from packages/services/src/session/zcodeTaskService.ts
+- type ZCodeModelTrajectoryContentPart 106; passed on from packages/services/src/session/zcodeTaskService.ts
+- interface ZCodeModelTrajectoryMessage 106; passed on from packages/services/src/session/zcodeTaskService.ts
+- interface ZCodeModelTrajectoryRecord 106; passed on from packages/services/src/session/zcodeTaskService.ts
+- interface ZCodeModelTrajectoryUsage 106; passed on from packages/services/src/session/zcodeTaskService.ts
+- type ZCodeTaskListKind 106; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- interface ZCodeTaskListQuery 106; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- interface ZCodeTaskListResult 106; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- type ZCodeTaskListSortBy 106; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- interface ZCodeTaskListWorkspaceScope 106; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- interface ZCodeTaskReadyOutcome 106; passed on from packages/services/src/session/zcodeTaskService.ts
+- interface ZCodeGroupedTaskRef 122; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- interface ZCodeGroupedTaskView 122; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- type ZCodeGroupedTaskViewNode 122; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- interface ZCodeGroupedTaskViewOrderInput 122; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- interface ZCodeGroupedTaskViewQuery 122; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- interface ZCodeGroupedTaskViewStructure 122; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- interface ZCodeGroupedTaskViewStructureMember 122; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- type ZCodeGroupedTaskViewStructureTopOrder 122; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- type ZCodeGroupedTaskViewTopLevelNodeRef 122; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- interface ZCodeTaskGroup 122; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- type ZCodeTaskGroupColor 122; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- type ZCodeTaskListItem 122; passed on from packages/services/src/session/zcodeTaskListTypes.ts
+- interface IWindowControllerService 137; passed on from packages/services/src/window-controller/windowController.ts
+- constant IWindowProjectService 138; passed on from packages/services/src/window-project-directory/contract.ts
+- constant IWindowRemoteProjectService 138; passed on from packages/services/src/window-project-directory/contract.ts
+- interface IWindowProjectChangesService 138; passed on from packages/services/src/window-project-directory/contract.ts
+- interface WindowProjectDirectoryServices 138; passed on from packages/services/src/window-project-directory/contract.ts
+- function createWindowProjectChangesService 144; passed on from packages/services/src/window-project-directory/index.ts
+- type WindowHostControllerFrame 145; passed on from packages/services/src/window-controller/windowController.ts
+- type WindowHostControllerMutation 145; passed on from packages/services/src/window-controller/windowController.ts
+- type WindowHostControllerTaskListItem 145; passed on from packages/services/src/window-controller/windowController.ts
+- interface WindowHostControllerTaskListResult 145; passed on from packages/services/src/window-controller/windowController.ts
+- interface WindowHostTaskUnreadSignal 145; passed on from packages/services/src/window-controller/windowController.ts
+- interface IZCodeAgentService 154; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentLocalRuntimeChildProcesses 154; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- constant ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE 154; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- function isZCodeAgentMcpStatusModeUnsupportedError 159; passed on from packages/services/src/zcode-agent/zcodeAgentErrors.ts
+- constant ZCODE_AGENT_MCP_STATUS_MODE_UNSUPPORTED_ERROR_CODE 159; passed on from packages/services/src/zcode-agent/zcodeAgentErrors.ts
+- class ZCodeAgentMcpStatusModeUnsupportedError 159; passed on from packages/services/src/zcode-agent/zcodeAgentErrors.ts
+- function createZCodeAgentConnectionScope 164; passed on from packages/services/src/zcode-agent/zcodeAgentConnectionScope.ts
+- function readTrustedZCodeAgentV4Connection 164; passed on from packages/services/src/zcode-agent/zcodeAgentConnectionScope.ts
+- interface ZCodeAgentConnectionScope 168; passed on from packages/services/src/zcode-agent/zcodeAgentConnectionScope.ts
+- type ZCodeAgentV4ClientMode 168; passed on from packages/services/src/zcode-agent/zcodeAgentConnectionScope.ts
+- interface ZCodeAgentV4ConnectionContext 168; passed on from packages/services/src/zcode-agent/zcodeAgentConnectionScope.ts
+- interface ZCodeAgentAttachmentBeginParams 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentAttachmentChunkParams 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentAttachmentTerminalParams 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentCreateSessionParams 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- type ZCodeAgentCuaPermissionObservation 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentInitializeResult 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentStorageStartupSnapshot 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentRuntimeLifecycleEvent 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- type ZCodeAgentRuntimePolicy 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentReadSessionParams 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentRespondProviderRuntimeHeadersParams 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentResumeSessionParams 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentRunAutomationNowResult 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- type ZCodeAgentSavedWorkflowTarget 173; passed on from packages/services/src/zcode-agent/zcodeAgentWorkflowParams.ts
+- type ZCodeAgentSendPromptParams 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- type ZCodeAgentServiceEvent 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentSessionSubscribeParams 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentSessionTarget 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentSetModeParams 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentSetModelParams 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentSetThoughtLevelParams 173; passed on from packages/services/src/zcode-agent/zcodeAgent.ts
+- interface ZCodeAgentWorkspaceTarget 173; passed on from packages/services/src/zcode-agent/zcodeAgentPluginParams.ts
+- interface IZCodeSessionService 199; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- interface ZCodeSessionCreateParams 200; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- interface ZCodeSessionEventsParams 200; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- interface ZCodeSessionInitializeResult 200; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- interface ZCodeSessionListParams 200; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- interface ZCodeSessionMessagesParams 200; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- interface ZCodeSessionReadParams 200; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- interface ZCodeSessionResumeParams 200; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- type ZCodeSessionServiceEvent 200; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- interface ZCodeSessionSetModeParams 200; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- interface ZCodeSessionSetModelParams 200; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- interface ZCodeSessionSetThoughtLevelParams 200; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- interface ZCodeSessionSubscribeParams 200; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- interface ZCodeTaskTarget 200; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- interface ZCodeSessionWorkspaceTarget 200; passed on from packages/services/src/zcode-session/zcodeSession.ts
+- interface IBotsService 218; passed on from packages/services/src/bots/bots.ts
+- type BotRemoteWorkspaceResolver 219; passed on from packages/services/src/bots/bots.ts
+- interface BotRemoteWorkspaceResolution 219; passed on from packages/services/src/bots/bots.ts
+- interface BotBindCodeResult 219; passed on from packages/services/src/bots/bots.ts
+- interface BotCreateBindCodeParams 219; passed on from packages/services/src/bots/bots.ts
+- interface BotListWorkspaceRefsParams 219; passed on from packages/services/src/bots/bots.ts
+- interface BotSaveBotParams 219; passed on from packages/services/src/bots/bots.ts
+- interface BotTestResult 219; passed on from packages/services/src/bots/bots.ts
+- interface IHooksService 230; passed on from packages/services/src/hooks/hooks.ts
+- interface IMemoryService 233; passed on from packages/services/src/memory/memory.ts
+- constant PROJECT_MEMORY_FILE_CHANGED_ERROR_CODE 233; passed on from packages/services/src/memory/memory.ts
+- constant PROJECT_MEMORY_PREVIEW_LIMIT_EXCEEDED_ERROR_CODE 233; passed on from packages/services/src/memory/memory.ts
+- interface ProjectMemoryFileSummary 238; passed on from packages/services/src/memory/memory.ts
+- interface ProjectMemoryWorkspaceSummary 238; passed on from packages/services/src/memory/memory.ts
+- interface IOutputStyleService 241; passed on from packages/services/src/output-style/outputStyle.ts
+- interface SessionRealtimePort 242; passed on from packages/services/src/session/sessionRealtimePort.ts
+- interface IFileWatcherService 245; passed on from packages/services/src/fileWatcher/fileWatcher.ts
+- interface IOAuthService 248; passed on from packages/services/src/oauth/oauth.ts
+- interface IOrcaRouterService 254; passed on from packages/services/src/orcarouter/service.ts
+- interface IUsageStatsService 257; passed on from packages/services/src/usage-stats/usageStats.ts
+- interface IStorageService 261; passed on from packages/services/src/storage/contract.ts
+- interface StorageRootSpec 261; passed on from packages/shared/src/storage.ts
+- interface ICodingPlanSubscriptionService 264; passed on from packages/services/src/coding-plan-subscription/codingPlanSubscription.ts
+- interface OffPeakClientConfig 264; passed on from packages/services/src/coding-plan-subscription/codingPlanSubscription.ts
+- interface IClientScenesService 268; passed on from packages/services/src/client-scenes/clientScenes.ts
+- interface ClientSceneConfig 268; passed on from packages/services/src/client-scenes/clientScenes.ts
+- interface ClientSceneItem 268; passed on from packages/services/src/client-scenes/clientScenes.ts
+- interface ClientSceneOption 268; passed on from packages/services/src/client-scenes/clientScenes.ts
+- interface ClientSceneResponseBody 268; passed on from packages/services/src/client-scenes/clientScenes.ts
+- type ClientScenesResponse 268; passed on from packages/services/src/client-scenes/clientScenes.ts
+- function isValidCronExpr 276; passed on from packages/services/src/session/automationCronValidation.ts
+- interface IOffPeakTaskService 278; passed on from packages/services/src/session/offPeakTask.ts
+- interface OffPeakUpdateTaskParams 279; passed on from packages/services/src/session/offPeakTask.ts
+- interface ISkillsService 282; passed on from packages/services/src/skills/skills.ts
+- interface ISkillSyncService 283; passed on from packages/services/src/skill-sync/skillSync.ts
+- interface IMcpSyncService 284; passed on from packages/services/src/mcp-sync/mcpSync.ts
+- interface IPluginSyncService 285; passed on from packages/services/src/plugin-sync/pluginSync.ts
+- interface ICuaPermissionService 286; passed on from packages/services/src/cua-permission-broker/cuaPermissionService.ts
+- type CuaPermissionState 286; passed on from packages/services/src/cua-permission-broker/cuaPermissionService.ts
+- type CuaPermissionRestartOptions 286; passed on from packages/services/src/cua-permission-broker/cuaPermissionService.ts
+- type CuaPermissionStatus 286; passed on from packages/services/src/cua-permission-broker/cuaPermissionService.ts
+- type CuaPermissionStatusQueryOptions 286; passed on from packages/services/src/cua-permission-broker/cuaPermissionService.ts
+- type CuaPermissionStatusResult 286; passed on from packages/services/src/cua-permission-broker/cuaPermissionService.ts
+- type CuaPermissionStatusUnavailable 286; passed on from packages/services/src/cua-permission-broker/cuaPermissionService.ts
+- function isCuaPermissionStatusAvailable 286; passed on from packages/zcode-cua/broker-ports.js
+- constant ICuaPipSessionService 296; passed on from packages/services/src/cua-permission-broker/cuaPipSession.ts
+- interface CuaPipSessionService 296; passed on from packages/services/src/cua-permission-broker/cuaPipSession.ts
+- interface IPluginsService 302; passed on from packages/services/src/plugins/plugins.ts
+- interface IPluginManagementService 304; passed on from packages/services/src/plugins/pluginManagement.ts
+- function withPluginTelemetry 304; passed on from packages/services/src/plugins/pluginManagement.ts
+- interface ISubagentsService 307; passed on from packages/services/src/subagents/subagents.ts
+- interface ICommandsService 310; passed on from packages/services/src/commands/commands.ts
+- interface ISettingsSyncService 312; passed on from packages/services/src/settings-sync/settingsSync.ts
+- interface IFeedbackService 314; passed on from packages/services/src/feedback/feedback.ts
+- interface FeedbackUploadProgress 315; passed on from packages/services/src/feedback/feedback.ts
+- interface IPromptAttachmentTransferService 316; passed on from packages/services/src/prompt-attachment-transfer/promptAttachmentTransfer.ts
+- interface PromptAttachmentStageParams 317; passed on from packages/services/src/prompt-attachment-transfer/promptAttachmentTransfer.ts
+- interface PromptAttachmentStageResult 317; passed on from packages/services/src/prompt-attachment-transfer/promptAttachmentTransfer.ts
+- type PromptAttachmentTransferPhase 317; passed on from packages/services/src/prompt-attachment-transfer/promptAttachmentTransfer.ts
+- interface PromptAttachmentTransferProgress 317; passed on from packages/services/src/prompt-attachment-transfer/promptAttachmentTransfer.ts
+- interface CreateFeedbackTicketInput 323; passed on from packages/shared/src/feedback.ts
+- interface FeedbackAttachment 323; passed on from packages/shared/src/feedback.ts
+- type FeedbackAttachmentKind 323; passed on from packages/shared/src/feedback.ts
+- interface FeedbackComment 323; passed on from packages/shared/src/feedback.ts
+- interface FeedbackDeviceInfo 323; passed on from packages/shared/src/feedback.ts
+- interface FeedbackListQuery 323; passed on from packages/shared/src/feedback.ts
+- interface FeedbackListResult 323; passed on from packages/shared/src/feedback.ts
+- interface FeedbackReporter 323; passed on from packages/shared/src/feedback.ts
+- interface FeedbackTicketDetail 323; passed on from packages/shared/src/feedback.ts
+- type FeedbackTicketFramework 323; passed on from packages/shared/src/feedback.ts
+- type FeedbackTicketModule 323; passed on from packages/shared/src/feedback.ts
+- type FeedbackTicketSeverity 323; passed on from packages/shared/src/feedback.ts
+- type FeedbackTicketStatus 323; passed on from packages/shared/src/feedback.ts
+- interface FeedbackTicketSummary 323; passed on from packages/shared/src/feedback.ts
+- type FeedbackTicketType 323; passed on from packages/shared/src/feedback.ts
+- interface IProjectService 341; passed on from packages/services/src/project/contract.ts
+- constant LEGACY_SINGLE_ROOT_PROJECT_PREFIX 341; passed on from packages/services/src/project-storage/contract.ts
+- interface ProjectTree 342; passed on from packages/services/src/project-storage/contract.ts
+- type ProjectTask 342; passed on from packages/services/src/project-storage/contract.ts
+- interface ProjectTaskRef 342; passed on from packages/services/src/project-storage/contract.ts
+- interface VirtualProject 342; passed on from packages/services/src/project-storage/contract.ts
+- interface ProjectRoot 342; passed on from packages/services/src/project-storage/contract.ts
+- interface SaveProjectInput 342; passed on from packages/services/src/project-storage/contract.ts
+- interface ProjectDirectories 342; passed on from packages/services/src/project-storage/contract.ts
+- interface IRemoteProjectService 352; passed on from packages/services/src/remote-projects/contract.ts
+- interface RemoteProjectHost 353; passed on from packages/services/src/remote-projects/contract.ts
+- interface RemoteProjectEntry 353; passed on from packages/services/src/remote-projects/contract.ts
+- interface RemoteProjectCache 353; passed on from packages/services/src/remote-projects/contract.ts
+- interface RemoteProjectDirectory 353; passed on from packages/services/src/remote-projects/contract.ts
+- function readProjectCatalog 360; passed on from packages/services/src/project-catalog/index.ts
+- function projectSelectionId 360; passed on from packages/services/src/project-catalog/selection-id.ts
+- interface ProjectCatalogPort 361; passed on from packages/services/src/project-catalog/contract.ts
+- interface ProjectCatalogSnapshot 361; passed on from packages/services/src/project-catalog/contract.ts
+- function createPluginUiBridgeService 364; passed on from packages/services/src/plugin-ui-bridge/pluginUiBridgeService.ts
+- function createPluginUiAppToolsService 364; passed on from packages/services/src/plugin-ui-bridge/pluginUiAppToolsService.ts
+- function createPluginUiSamplingService 364; passed on from packages/services/src/plugin-ui-bridge/pluginUiSamplingService.ts
+- interface IPluginUiSamplingService 364; passed on from packages/services/src/plugin-ui-bridge/samplingContract.ts
+- interface PluginUiSamplingParams 364; passed on from packages/services/src/plugin-ui-bridge/samplingContract.ts
+- interface PluginUiCancelSamplingParams 364; passed on from packages/services/src/plugin-ui-bridge/samplingContract.ts
+- class PluginUiBridgeError 364; passed on from packages/services/src/plugin-ui-bridge/pluginUiBridgeService.ts
+- interface IPluginUiAppToolsService 364; passed on from packages/services/src/plugin-ui-bridge/appToolsContract.ts
+- interface PluginUiAppToolInstanceParams 364; passed on from packages/services/src/plugin-ui-bridge/appToolsContract.ts
+- interface PluginUiAppToolCallParams 364; passed on from packages/services/src/plugin-ui-bridge/appToolsContract.ts
+- interface PluginUiAppToolAcceptedResult 364; passed on from packages/services/src/plugin-ui-bridge/appToolsContract.ts
+- interface PluginUiRegisterAppToolsParams 364; passed on from packages/services/src/plugin-ui-bridge/appToolsContract.ts
+- interface PluginUiRegisterAppToolsResult 364; passed on from packages/services/src/plugin-ui-bridge/appToolsContract.ts
+- interface PluginUiResolveAppToolCallParams 364; passed on from packages/services/src/plugin-ui-bridge/appToolsContract.ts
+- interface IPluginUiBridgeService 380; passed on from packages/services/src/plugin-ui-bridge/contract.ts
+- interface PluginUiCallToolParams 380; passed on from packages/services/src/plugin-ui-bridge/contract.ts
+- interface PluginUiCallToolResult 380; passed on from packages/services/src/plugin-ui-bridge/contract.ts
+- interface PluginUiPrepareSandboxParams 380; passed on from packages/services/src/plugin-ui-bridge/contract.ts
+- interface PluginUiReadResourceParams 380; passed on from packages/services/src/plugin-ui-bridge/contract.ts
+- interface PluginUiReadResourceResult 380; passed on from packages/services/src/plugin-ui-bridge/contract.ts
+- interface PluginUiPluginScope 380; passed on from packages/services/src/plugin-ui-bridge/contract.ts
+- interface PluginUiListResourcesParams 380; passed on from packages/services/src/plugin-ui-bridge/contract.ts
+- interface PluginUiListResourcesResult 380; passed on from packages/services/src/plugin-ui-bridge/contract.ts
+- interface PluginUiListResourceTemplatesResult 380; passed on from packages/services/src/plugin-ui-bridge/contract.ts
+- interface PluginUiResourceSubscriptionParams 380; passed on from packages/services/src/plugin-ui-bridge/contract.ts
+- type PluginUiSurfaceEntry 380; passed on from packages/services/src/plugin-ui-bridge/contract.ts
+- interface PluginUiWorkspaceTarget 380; passed on from packages/services/src/plugin-ui-bridge/contract.ts
+- interface IClientConfigService 395; passed on from packages/services/src/client-config/clientConfig.ts
+- interface IHighspeedCardService 397; passed on from packages/services/src/highspeed/highspeedCard.ts
+- class HighspeedCardService 398; passed on from packages/services/src/highspeed/highspeedCardService.ts
+- function createHighspeedHttpTransport 398; passed on from packages/services/src/highspeed/highspeedHttpTransport.ts
+- function buildHighspeedTurnExecution 398; passed on from packages/services/src/highspeed/highspeedCardService.ts
+- function createHighspeedMockTransport 403; passed on from packages/services/src/highspeed/highspeedMockTransport.ts
+- interface IGenUiService 405; passed on from packages/services/src/gen-ui/contract.ts
+- interface GenUiPrepareParams 406; passed on from packages/services/src/gen-ui/contract.ts
+- interface ITaskGroupService 408; passed on from packages/services/src/task-groups/contract.ts
+- interface TaskGroup 409; passed on from packages/services/src/task-groups/contract.ts
+- type TaskGroupColor 409; passed on from packages/services/src/task-groups/contract.ts
+- interface TaskGroupStructure 409; passed on from packages/services/src/task-groups/contract.ts
+- interface GroupTaskRef 409; passed on from packages/services/src/task-groups/contract.ts
+- type GroupNode 409; passed on from packages/services/src/task-groups/contract.ts
+- interface MoveGroupNode 409; passed on from packages/services/src/task-groups/contract.ts
+
+(c) leans on:
+- packages/provider/src/facades.ts -> crates/zc-provider/src/facades.rs [ported]: type ModelSelectionView, type ModelSelectionViewInput, type ProviderSettingsProviderView, type ProviderSettingsView
+- packages/services/src/accessor.ts -> crates/zc-services/src/accessor.rs [skeleton]: type IServiceAccessor
+- packages/services/src/bots/bots.ts -> crates/zc-services/src/bots/bots.rs [skeleton]: IBotsService, type BotBindCodeResult, type BotCreateBindCodeParams, type BotListWorkspaceRefsParams, type BotRemoteWorkspaceResolution, type BotRemoteWorkspaceResolver, type BotSaveBotParams, type BotTestResult
+- packages/services/src/broadcast/broadcast.ts -> crates/zc-services/src/broadcast/broadcast.rs [skeleton]: IBroadcastService, type BroadcastClaimAcquireResult, type BroadcastClaimLease, type BroadcastMessage
+- packages/services/src/client-config/clientConfig.ts -> crates/zc-services/src/client_config/client_config.rs [skeleton]: IClientConfigService
+- packages/services/src/client-scenes/clientScenes.ts -> crates/zc-services/src/client_scenes/client_scenes.rs [skeleton]: IClientScenesService, type ClientSceneConfig, type ClientSceneItem, type ClientSceneOption, type ClientSceneResponseBody, type ClientScenesResponse
+- packages/services/src/cloud-content/cloudContent.ts -> crates/zc-services/src/cloud_content/cloud_content.rs [skeleton]: ICloudContentService
+- NO LEDGER ROW: packages/services/src/coding-plan-subscription/codingPlanSubscription.ts: ICodingPlanSubscriptionService, type OffPeakClientConfig
+- packages/services/src/collection.ts -> crates/zc-services/src/collection.rs [skeleton]: ServiceCollection, type ServiceExposurePolicy
+- packages/services/src/commands/commands.ts -> crates/zc-services/src/commands/commands.rs [skeleton]: ICommandsService
+- NO LEDGER ROW: packages/services/src/conversation-share/conversationShare.ts: ConversationShareServiceError, IConversationShareService, createUnsupportedConversationShareService, type ConversationShareAllowedArtifact, type ConversationShareFailureIssue, type ConversationShareFailureIssueCode, type ConversationShareImportProgress, type ConversationSharePreflightInput, type ConversationSharePreflightResult, type ConversationSharePublishProgress, type ConversationShareSelection, type ConversationShareServiceErrorKind, type ConversationShareTurnPreflightResult, type ImportConversationShareInput, type ImportConversationShareResult, type ImportedConversationShare, type PublishTextConversationInput
+- packages/services/src/conversation-telemetry/conversationTelemetry.ts -> crates/zc-services/src/conversation_telemetry/conversation_telemetry.rs [skeleton]: createConversationTelemetryService, type ConversationTelemetryWorkspaceTarget, type IConversationTelemetryService
+- NO LEDGER ROW: packages/services/src/credential/credential.ts: ICredentialService
+- packages/services/src/cua-permission-broker/cuaPermissionService.ts -> crates/zc-services/src/cua_permission_broker/cua_permission_service.rs [skeleton]: ICuaPermissionService, type CuaPermissionRestartOptions, type CuaPermissionState, type CuaPermissionStatus, type CuaPermissionStatusQueryOptions, type CuaPermissionStatusResult, type CuaPermissionStatusUnavailable
+- packages/services/src/cua-permission-broker/cuaPipSession.ts -> crates/zc-services/src/cua_permission_broker/cua_pip_session.rs [skeleton]: ICuaPipSessionService, type CuaPipSessionService
+- packages/services/src/descriptors.ts -> crates/zc-services/src/descriptors.rs [skeleton]: createServiceDescriptor, type ServiceDescriptor
+- packages/services/src/feedback/feedback.ts -> crates/zc-services/src/feedback/feedback.rs [skeleton]: IFeedbackService, type FeedbackUploadProgress
+- packages/services/src/file/file.ts -> crates/zc-services/src/file/file.rs [skeleton]: IFileService
+- packages/services/src/fileWatcher/fileWatcher.ts -> crates/zc-services/src/file_watcher/file_watcher.rs [skeleton]: IFileWatcherService
+- packages/services/src/gen-ui/contract.ts -> crates/zc-services/src/gen_ui/contract.rs [skeleton]: IGenUiService, type GenUiPrepareParams
+- packages/services/src/git/git.ts -> crates/zc-services/src/git/git.rs [skeleton]: IGitService
+- packages/services/src/git/gitCheckpoint.ts -> crates/zc-services/src/git/git_checkpoint.rs [skeleton]: IGitCheckpointService
+- packages/services/src/highspeed/highspeedCard.ts -> crates/zc-services/src/highspeed/highspeed_card.rs [skeleton]: IHighspeedCardService
+- packages/services/src/highspeed/highspeedCardService.ts -> crates/zc-services/src/highspeed/highspeed_card_service.rs [skeleton]: HighspeedCardService, buildHighspeedTurnExecution
+- packages/services/src/highspeed/highspeedHttpTransport.ts -> crates/zc-services/src/highspeed/highspeed_http_transport.rs [skeleton]: createHighspeedHttpTransport
+- packages/services/src/highspeed/highspeedMockTransport.ts -> crates/zc-services/src/highspeed/highspeed_mock_transport.rs [skeleton]: createHighspeedMockTransport
+- packages/services/src/hooks/hooks.ts -> crates/zc-services/src/hooks/hooks.rs [skeleton]: IHooksService
+- packages/services/src/marketing-touch/marketingTouch.ts -> crates/zc-services/src/marketing_touch/marketing_touch.rs [skeleton]: IMarketingTouchService
+- packages/services/src/mcp-sync/mcpSync.ts -> crates/zc-services/src/mcp_sync/mcp_sync.rs [skeleton]: IMcpSyncService
+- packages/services/src/media-preview/mediaPreview.ts -> crates/zc-services/src/media_preview/media_preview.rs [skeleton]: IMediaPreviewService, type MediaPreviewPreparation
+- packages/services/src/memory/memory.ts -> crates/zc-services/src/memory/memory.rs [skeleton]: IMemoryService, PROJECT_MEMORY_FILE_CHANGED_ERROR_CODE, PROJECT_MEMORY_PREVIEW_LIMIT_EXCEEDED_ERROR_CODE, type ProjectMemoryFileSummary, type ProjectMemoryWorkspaceSummary
+- packages/services/src/memoryDiagnostics.ts -> crates/zc-services/src/memory_diagnostics.rs [skeleton]: collectServiceMemoryDiagnostics, memoryDiagnosticsRegistry, registerMemoryDiagnosticsProvider
+- packages/services/src/model-provider/accountProviderRequestAuthService.ts -> crates/zc-services/src/model_provider/account_provider_request_auth_service.rs [skeleton]: type AccountRequestAuthInput, type AccountRequestAuthMaterial, type AccountRequestAuthResolver
+- packages/services/src/model-provider/accountRequestAuthService.ts -> crates/zc-services/src/model_provider/account_request_auth_service.rs [skeleton]: createAccountRequestAuthService, type IAccountRequestAuthService
+- packages/services/src/model-provider/providerFacadeServices.ts -> crates/zc-services/src/model_provider/provider_facade_services.rs [skeleton]: IModelSelectionService, IProviderSettingsService
+- packages/services/src/model-provider/providerProvisioning.ts -> crates/zc-services/src/model_provider/provider_provisioning.rs [skeleton]: IProviderProvisioningTargetService
+- NO LEDGER ROW: packages/services/src/oauth/oauth.ts: IOAuthService
+- packages/services/src/onboarding/onboardingRecord.ts -> crates/zc-services/src/onboarding/onboarding_record.rs [skeleton]: IOnboardingRecordService, type CreateOnboardingRecordServiceOptions, type OnboardingRecordServiceFactory
+- packages/services/src/orcarouter/service.ts -> crates/zc-services/src/orcarouter/service.rs [skeleton]: type IOrcaRouterService
+- packages/services/src/output-style/outputStyle.ts -> crates/zc-services/src/output_style/output_style.rs [skeleton]: IOutputStyleService
+- packages/services/src/plugin-sync/pluginSync.ts -> crates/zc-services/src/plugin_sync/plugin_sync.rs [skeleton]: IPluginSyncService
+- packages/services/src/plugin-ui-bridge/appToolsContract.ts -> crates/zc-services/src/plugin_ui_bridge/app_tools_contract.rs [skeleton]: IPluginUiAppToolsService, type PluginUiAppToolAcceptedResult, type PluginUiAppToolCallParams, type PluginUiAppToolInstanceParams, type PluginUiRegisterAppToolsParams, type PluginUiRegisterAppToolsResult, type PluginUiResolveAppToolCallParams
+- packages/services/src/plugin-ui-bridge/contract.ts -> crates/zc-services/src/plugin_ui_bridge/contract.rs [skeleton]: IPluginUiBridgeService, type PluginUiCallToolParams, type PluginUiCallToolResult, type PluginUiListResourceTemplatesResult, type PluginUiListResourcesParams, type PluginUiListResourcesResult, type PluginUiPluginScope, type PluginUiPrepareSandboxParams, type PluginUiReadResourceParams, type PluginUiReadResourceResult, type PluginUiResourceSubscriptionParams, type PluginUiSurfaceEntry, type PluginUiWorkspaceTarget
+- packages/services/src/plugin-ui-bridge/pluginUiAppToolsService.ts -> crates/zc-services/src/plugin_ui_bridge/plugin_ui_app_tools_service.rs [skeleton]: createPluginUiAppToolsService
+- packages/services/src/plugin-ui-bridge/pluginUiBridgeService.ts -> crates/zc-services/src/plugin_ui_bridge/plugin_ui_bridge_service.rs [skeleton]: PluginUiBridgeError, createPluginUiBridgeService
+- packages/services/src/plugin-ui-bridge/pluginUiSamplingService.ts -> crates/zc-services/src/plugin_ui_bridge/plugin_ui_sampling_service.rs [skeleton]: createPluginUiSamplingService
+- packages/services/src/plugin-ui-bridge/samplingContract.ts -> crates/zc-services/src/plugin_ui_bridge/sampling_contract.rs [skeleton]: IPluginUiSamplingService, type PluginUiCancelSamplingParams, type PluginUiSamplingParams
+- packages/services/src/plugins/pluginManagement.ts -> crates/zc-services/src/plugins/plugin_management.rs [skeleton]: IPluginManagementService, withPluginTelemetry
+- packages/services/src/plugins/plugins.ts -> crates/zc-services/src/plugins/plugins.rs [skeleton]: IPluginsService
+- packages/services/src/project-catalog/contract.ts -> crates/zc-services/src/project_catalog/contract.rs [skeleton]: type ProjectCatalogPort, type ProjectCatalogSnapshot
+- packages/services/src/project-catalog/index.ts -> crates/zc-services/src/project_catalog/index.rs [skeleton]: readProjectCatalog
+- packages/services/src/project-catalog/selection-id.ts -> crates/zc-services/src/project_catalog/selection_id.rs [skeleton]: projectSelectionId
+- packages/services/src/project-storage/contract.ts -> crates/zc-services/src/project_storage/contract.rs [skeleton]: LEGACY_SINGLE_ROOT_PROJECT_PREFIX, type ProjectDirectories, type ProjectRoot, type ProjectTask, type ProjectTaskRef, type ProjectTree, type SaveProjectInput, type VirtualProject
+- packages/services/src/project/contract.ts -> crates/zc-services/src/project/contract.rs [skeleton]: IProjectService
+- packages/services/src/prompt-attachment-transfer/promptAttachmentTransfer.ts -> crates/zc-services/src/prompt_attachment_transfer/prompt_attachment_transfer.rs [skeleton]: IPromptAttachmentTransferService, type PromptAttachmentStageParams, type PromptAttachmentStageResult, type PromptAttachmentTransferPhase, type PromptAttachmentTransferProgress
+- packages/services/src/remote-projects/contract.ts -> crates/zc-services/src/remote_projects/contract.rs [skeleton]: IRemoteProjectService, type RemoteProjectCache, type RemoteProjectDirectory, type RemoteProjectEntry, type RemoteProjectHost
+- packages/services/src/session/automationCronValidation.ts -> crates/zc-services/src/session/automation_cron_validation.rs [skeleton]: isValidCronExpr
+- packages/services/src/session/offPeakTask.ts -> crates/zc-services/src/session/off_peak_task.rs [skeleton]: IOffPeakTaskService, type OffPeakUpdateTaskParams
+- packages/services/src/session/sessionRealtimePort.ts -> crates/zc-services/src/session/session_realtime_port.rs [skeleton]: type SessionRealtimePort
+- packages/services/src/session/zcodeTaskListTypes.ts -> crates/zc-services/src/session/zcode_task_list_types.rs [skeleton]: type ZCodeGroupedTaskRef, type ZCodeGroupedTaskView, type ZCodeGroupedTaskViewNode, type ZCodeGroupedTaskViewOrderInput, type ZCodeGroupedTaskViewQuery, type ZCodeGroupedTaskViewStructure, type ZCodeGroupedTaskViewStructureMember, type ZCodeGroupedTaskViewStructureTopOrder, type ZCodeGroupedTaskViewTopLevelNodeRef, type ZCodeTaskGroup, type ZCodeTaskGroupColor, type ZCodeTaskListItem, type ZCodeTaskListKind, type ZCodeTaskListQuery, type ZCodeTaskListResult, type ZCodeTaskListSortBy, type ZCodeTaskListWorkspaceScope
+- packages/services/src/session/zcodeTaskService.ts -> crates/zc-services/src/session/zcode_task_service.rs [skeleton]: IZCodeTaskService, type ZCodeArchivedTaskDeletionResult, type ZCodeModelTrajectory, type ZCodeModelTrajectoryCallSource, type ZCodeModelTrajectoryCallSourceKind, type ZCodeModelTrajectoryContentPart, type ZCodeModelTrajectoryMessage, type ZCodeModelTrajectoryRecord, type ZCodeModelTrajectoryUsage, type ZCodeTaskReadyOutcome
+- packages/services/src/setting/setting.ts -> crates/zc-services/src/setting/setting.rs [skeleton]: ISettingService
+- packages/services/src/settings-sync/settingsSync.ts -> crates/zc-services/src/settings_sync/settings_sync.rs [skeleton]: ISettingsSyncService
+- packages/services/src/skill-sync/skillSync.ts -> crates/zc-services/src/skill_sync/skill_sync.rs [skeleton]: ISkillSyncService
+- packages/services/src/skills/skills.ts -> crates/zc-services/src/skills/skills.rs [skeleton]: ISkillsService
+- packages/services/src/source-server-management/sourceServerManagement.ts -> crates/zc-services/src/source_server_management/source_server_management.rs [skeleton]: ISourceServerManagementService, type UpdateConnectionProfileInput
+- packages/services/src/source-server-workspace/sourceServerWorkspace.ts -> crates/zc-services/src/source_server_workspace/source_server_workspace.rs [skeleton]: ISourceServerWorkspaceService
+- packages/services/src/storage/contract.ts -> crates/zc-services/src/storage/contract.rs [skeleton]: type IStorageService
+- packages/services/src/subagents/subagents.ts -> crates/zc-services/src/subagents/subagents.rs [skeleton]: ISubagentsService
+- packages/services/src/system/system.ts -> crates/zc-services/src/system/system.rs [skeleton]: ISystemService
+- packages/services/src/task-groups/contract.ts -> crates/zc-services/src/task_groups/contract.rs [skeleton]: ITaskGroupService, type GroupNode, type GroupTaskRef, type MoveGroupNode, type TaskGroup, type TaskGroupColor, type TaskGroupStructure
+- packages/services/src/terminal/terminal.ts -> crates/zc-services/src/terminal/terminal.rs [skeleton]: ITerminalService
+- NO LEDGER ROW: packages/services/src/usage-stats/usageStats.ts: IUsageStatsService
+- packages/services/src/window-controller/windowController.ts -> crates/zc-services/src/window_controller/window_controller.rs [skeleton]: IWindowControllerService, type WindowHostControllerFrame, type WindowHostControllerMutation, type WindowHostControllerTaskListItem, type WindowHostControllerTaskListResult, type WindowHostTaskUnreadSignal
+- NO LEDGER ROW: packages/services/src/window-project-directory/contract.ts: IWindowProjectChangesService, IWindowProjectService, IWindowRemoteProjectService, type WindowProjectDirectoryServices
+- NO LEDGER ROW: packages/services/src/window-project-directory/index.ts: createWindowProjectChangesService
+- packages/services/src/zcode-agent/zcodeAgent.ts -> crates/zc-services/src/zcode_agent/zcode_agent.rs [skeleton]: IZCodeAgentService, ZCODE_AGENT_RUNTIME_UNAVAILABLE_CODE, type ZCodeAgentAttachmentBeginParams, type ZCodeAgentAttachmentChunkParams, type ZCodeAgentAttachmentTerminalParams, type ZCodeAgentCreateSessionParams, type ZCodeAgentCuaPermissionObservation, type ZCodeAgentInitializeResult, type ZCodeAgentLocalRuntimeChildProcesses, type ZCodeAgentReadSessionParams, type ZCodeAgentRespondProviderRuntimeHeadersParams, type ZCodeAgentResumeSessionParams, type ZCodeAgentRunAutomationNowResult, type ZCodeAgentRuntimeLifecycleEvent, type ZCodeAgentRuntimePolicy, type ZCodeAgentSendPromptParams, type ZCodeAgentServiceEvent, type ZCodeAgentSessionSubscribeParams, type ZCodeAgentSessionTarget, type ZCodeAgentSetModeParams, type ZCodeAgentSetModelParams, type ZCodeAgentSetThoughtLevelParams, type ZCodeAgentStorageStartupSnapshot
+- packages/services/src/zcode-agent/zcodeAgentConnectionScope.ts -> crates/zc-services/src/zcode_agent/zcode_agent_connection_scope.rs [skeleton]: createZCodeAgentConnectionScope, readTrustedZCodeAgentV4Connection, type ZCodeAgentConnectionScope, type ZCodeAgentV4ClientMode, type ZCodeAgentV4ConnectionContext
+- packages/services/src/zcode-agent/zcodeAgentErrors.ts -> crates/zc-services/src/zcode_agent/zcode_agent_errors.rs [skeleton]: ZCODE_AGENT_MCP_STATUS_MODE_UNSUPPORTED_ERROR_CODE, ZCodeAgentMcpStatusModeUnsupportedError, isZCodeAgentMcpStatusModeUnsupportedError
+- packages/services/src/zcode-agent/zcodeAgentPluginParams.ts -> crates/zc-services/src/zcode_agent/zcode_agent_plugin_params.rs [skeleton]: type ZCodeAgentWorkspaceTarget
+- packages/services/src/zcode-agent/zcodeAgentWorkflowParams.ts -> crates/zc-services/src/zcode_agent/zcode_agent_workflow_params.rs [skeleton]: type ZCodeAgentSavedWorkflowTarget
+- packages/services/src/zcode-session/zcodeSession.ts -> crates/zc-services/src/zcode_session/zcode_session.rs [skeleton]: IZCodeSessionService, type ZCodeSessionCreateParams, type ZCodeSessionEventsParams, type ZCodeSessionInitializeResult, type ZCodeSessionListParams, type ZCodeSessionMessagesParams, type ZCodeSessionReadParams, type ZCodeSessionResumeParams, type ZCodeSessionServiceEvent, type ZCodeSessionSetModeParams, type ZCodeSessionSetModelParams, type ZCodeSessionSetThoughtLevelParams, type ZCodeSessionSubscribeParams, type ZCodeSessionWorkspaceTarget, type ZCodeTaskTarget
+- packages/shared/src/feedback.ts -> crates/zc-shared/src/feedback.rs [ported]: type CreateFeedbackTicketInput, type FeedbackAttachment, type FeedbackAttachmentKind, type FeedbackComment, type FeedbackDeviceInfo, type FeedbackListQuery, type FeedbackListResult, type FeedbackReporter, type FeedbackTicketDetail, type FeedbackTicketFramework, type FeedbackTicketModule, type FeedbackTicketSeverity, type FeedbackTicketStatus, type FeedbackTicketSummary, type FeedbackTicketType
+- packages/shared/src/storage.ts -> crates/zc-shared/src/storage.rs [ported]: type StorageRootSpec
+- NO LEDGER ROW: packages/zcode-cua/broker-ports.js: isCuaPermissionStatusAvailable
+
+(d) tests that import it (path, lines, cases):
+- packages/services/test/conversationShareComposition.test.ts, 110, 2
+- packages/services/test/servicesEntryBoundary.test.ts, 30, 3
+- packages/ui/test/useOnboardingTrigger.test.ts, 137, 7
+- packages/ui/test/useWorkspaceProviderConfigFile.test.ts, 191, 5
+
+(e) what it does to the world (calls):
+- none counted

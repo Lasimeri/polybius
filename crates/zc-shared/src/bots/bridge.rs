@@ -485,7 +485,7 @@ pub enum BotsBridgeCommand {
     #[serde(rename = "bind")]
     Bind {
         /// The binding code.
-        code: String,
+        code: super::BotBindCode,
     },
     /// `unbind`
     #[serde(rename = "unbind")]

@@ -11,7 +11,13 @@
 //!   test's `toBe`). `request` is a field, `state` a live copy (the getter), `result` a blocking
 //!   wait on a [`Latch`] set once with the outcome (`Promise<WorkspaceHookReviewOutcome>`).
 //! - The registry map is one mutex; every method is one critical section (JavaScript runs each
-//!   synchronously). The timer task touches only its flow (through a `Weak`), never the map.
+//!   synchronously). The timer task touches only its flow (through a `Weak`), never the map, so
+//!   it can settle a flow in the middle of such a section: `settle` asks and settles in one step
+//!   and answers whether it did, and `resolve`, `fail` and `closeWithoutDecision` then answer as
+//!   for a review that was over when they began.
+//! - RECORDED DEVIATION: `supersede` of a review that is settled opens nothing and answers `None`.
+//!   The original's opens the replacement also then; its one caller looks first, in the same turn,
+//!   and so never does, and the port makes that look and that act one step.
 //! - `schema.parse(...)` throws: the methods that parse return `Result<_, ContractsError>`, and
 //!   the thrown `Error`s are `ContractsError::Failed` with the same text. A parse failure inside
 //!   the timer would be an uncaught exception in JavaScript; there it is dropped.
@@ -258,12 +264,13 @@ impl WorkspaceHookReviewFlowRegistry {
     }
 
     /// `supersede(target, replacement)`: settles the current generation as superseded and
-    /// opens the replacement.
+    /// opens the replacement. `None`: the current generation is no longer pending; nothing was
+    /// settled and nothing opened.
     pub fn supersede(
         &self,
         target: &WorkspaceHookReviewTarget,
         replacement: &WorkspaceHookReviewRequestPayload,
-    ) -> Result<WorkspaceHookReviewFlow, ContractsError> {
+    ) -> Result<Option<WorkspaceHookReviewFlow>, ContractsError> {
         let mut sessions = self.sessions();
         let current = match sessions.get(&target.session_id) {
             Some(current) if matches_generation(&current.request, target) => Arc::clone(current),
@@ -282,7 +289,7 @@ impl WorkspaceHookReviewFlowRegistry {
                 "Replacement must advance the same Workspace Hook review flow".into(),
             ));
         }
-        settle(
+        let settled = settle(
             &current,
             SettleInput {
                 state: WorkspaceHookReviewFlowStatus::Superseded,
@@ -294,9 +301,12 @@ impl WorkspaceHookReviewFlowRegistry {
                 },
             },
         )?;
+        if !settled {
+            return Ok(None);
+        }
         let next = self.create_flow(next_request)?;
         sessions.insert(next.request.session_id.clone(), Arc::clone(&next));
-        Ok(next.public())
+        Ok(Some(next.public()))
     }
 
     /// `validate(target, decisionValue)`.
@@ -328,7 +338,7 @@ impl WorkspaceHookReviewFlowRegistry {
             });
         };
         let decision = parse_decision(decision_value)?;
-        settle(
+        let settled = settle(
             current,
             SettleInput {
                 state: WorkspaceHookReviewFlowStatus::Resolved,
@@ -344,6 +354,11 @@ impl WorkspaceHookReviewFlowRegistry {
                 },
             },
         )?;
+        if !settled {
+            return Ok(WorkspaceHookReviewResolveResult::Rejected {
+                reason_code: WorkspaceHookReasonCode::ReviewSuperseded,
+            });
+        }
         Ok(validation)
     }
 
@@ -368,8 +383,7 @@ impl WorkspaceHookReviewFlowRegistry {
                     reason_code: Some(reason_code),
                 },
             },
-        )?;
-        Ok(true)
+        )
     }
 
     /// `closeWithoutDecision(target)`: resolves the current pending generation with no change.
@@ -392,8 +406,7 @@ impl WorkspaceHookReviewFlowRegistry {
                     reason_code: None,
                 },
             },
-        )?;
-        Ok(true)
+        )
     }
 
     /// `getCurrentFlow(sessionId)`.
@@ -440,10 +453,9 @@ impl WorkspaceHookReviewFlowRegistry {
                 let Some(flow) = weak.upgrade() else {
                     return;
                 };
-                if flow.lock().state.state != WorkspaceHookReviewFlowStatus::Pending {
-                    return;
-                }
-                // A parse failure here would be an uncaught exception of a JavaScript timer.
+                // The timer's own question, "pending?", is asked by `settle`; whether it did
+                // anything concerns nobody here. A parse failure would be an uncaught exception
+                // of a JavaScript timer.
                 let _ = settle(
                     &flow,
                     SettleInput {
@@ -463,11 +475,29 @@ impl WorkspaceHookReviewFlowRegistry {
     }
 }
 
-fn settle(flow: &MutableWorkspaceHookReviewFlow, input: SettleInput) -> Result<(), ContractsError> {
+// For the tests of this file alone; no other build holds it. What stands here is run once, at the
+// entry of the next `settle` of this thread, before its lock: the moment between a caller's look
+// at a review and its settling, in which another thread may settle it.
+#[cfg(test)]
+thread_local! {
+    static BEFORE_SETTLE: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// `settle(flow, input)`: asks whether the flow is pending and settles it in one step, under its
+/// lock. Answers whether this call settled it: `false` when another one had done so before.
+fn settle(
+    flow: &MutableWorkspaceHookReviewFlow,
+    input: SettleInput,
+) -> Result<bool, ContractsError> {
+    #[cfg(test)]
+    if let Some(between) = BEFORE_SETTLE.with(|hook| hook.borrow_mut().take()) {
+        between();
+    }
     let timer = {
         let mut mutable = flow.lock();
         if mutable.state.state != WorkspaceHookReviewFlowStatus::Pending {
-            return Ok(());
+            return Ok(false);
         }
         let timer = mutable.timer.take();
         let mut next = serde_json::to_value(&mutable.state)
@@ -484,7 +514,7 @@ fn settle(flow: &MutableWorkspaceHookReviewFlow, input: SettleInput) -> Result<(
     };
     drop(timer);
     flow.resolve_result(input.outcome);
-    Ok(())
+    Ok(true)
 }
 
 fn validate_current(
@@ -546,17 +576,27 @@ fn settleable<'a>(
 fn parse_request(
     value: &WorkspaceHookReviewRequestPayload,
 ) -> Result<WorkspaceHookReviewRequestPayload, ContractsError> {
-    let value =
-        serde_json::to_value(value).map_err(|error| ContractsError::Failed(error.to_string()))?;
-    parse_as(&workspace_hook_review_request_payload_schema(), &value)
+    parse_shared(&workspace_hook_review_request_payload_schema(), value)
 }
 
 fn parse_decision(
     value: &WorkspaceHookReviewDecision,
 ) -> Result<WorkspaceHookReviewDecision, ContractsError> {
+    parse_shared(&workspace_hook_review_decision_schema(), value)
+}
+
+/// Parses with a schema of the original's shared package, whose errors are worded as zod 4 does.
+/// [`parse_as`] alone words them as zod 3, which is right for the schemas of the contracts.
+fn parse_shared<T: Serialize + serde::de::DeserializeOwned>(
+    schema: &zc_schema::Schema,
+    value: &T,
+) -> Result<T, ContractsError> {
     let value =
         serde_json::to_value(value).map_err(|error| ContractsError::Failed(error.to_string()))?;
-    parse_as(&workspace_hook_review_decision_schema(), &value)
+    schema
+        .parse(&value)
+        .map_err(|error| ContractsError::Failed(error.to_string()))?;
+    parse_as(schema, &value)
 }
 
 fn js_number(value: f64) -> Value {
@@ -732,7 +772,8 @@ mod tests {
         let first = registry.open(&request(1)).expect("open succeeds");
         let second = registry
             .supersede(&target(first.request()), &request(2))
-            .expect("supersede succeeds");
+            .expect("supersede succeeds")
+            .expect("the first was pending");
         assert_eq!(
             first.state().state,
             WorkspaceHookReviewFlowStatus::Superseded
@@ -772,6 +813,83 @@ mod tests {
             Some(WorkspaceHookReviewFlowStatus::TimedOut)
         );
         assert_eq!(clock.pending_tasks(), 0);
+    }
+
+    /// Runs `act` with `between` played at the next entry of `settle`, on this thread.
+    fn with_before_settle<T>(between: impl FnOnce() + 'static, act: impl FnOnce() -> T) -> T {
+        super::BEFORE_SETTLE.with(|hook| *hook.borrow_mut() = Some(Box::new(between)));
+        let answer = act();
+        let left = super::BEFORE_SETTLE.with(|hook| hook.borrow_mut().take());
+        assert!(left.is_none(), "nothing was settled");
+        answer
+    }
+
+    /// Not a test of the original, which cannot meet this: there each command looks and settles
+    /// in one turn. Here the limit takes the review between the look and the settling of each of
+    /// the four commands, and none of them may say that it ended the review.
+    #[test]
+    fn a_command_that_the_limit_overtakes_says_that_it_did_nothing() {
+        let mut wrong = Vec::new();
+        for command in ["supersede", "resolve", "fail", "close"] {
+            let clock = fake_clock();
+            let registry = WorkspaceHookReviewFlowRegistry::new(Arc::new(clock.clone()));
+            let first = registry.open(&request(1)).expect("open succeeds");
+            let at = target(first.request());
+            let limit = move || clock.advance(Duration::from_millis(10_001));
+            let did_nothing = with_before_settle(limit, || match command {
+                "supersede" => {
+                    let next = registry.supersede(&at, &request(2));
+                    next.expect("supersede answers").is_none()
+                        && registry.get_current_flow("session-1").as_ref() == Some(&first)
+                }
+                "resolve" => {
+                    registry.resolve(&at, &decision()).ok()
+                        == Some(rejected(WorkspaceHookReasonCode::ReviewSuperseded))
+                }
+                "fail" => {
+                    let reason = WorkspaceHookReasonCode::ConfigRebuildFailed;
+                    !registry.fail(&at, reason).expect("fail answers")
+                }
+                _ => !registry.close_without_decision(&at).expect("close answers"),
+            });
+            assert_eq!(first.state().state, WorkspaceHookReviewFlowStatus::TimedOut);
+            if !did_nothing {
+                wrong.push(command);
+            }
+        }
+        assert_eq!(wrong, Vec::<&str>::new());
+    }
+
+    /// The other way round: the timer has seen its review pending, and `supersede` comes before
+    /// the timer settles it. The review is superseded, once, and the next one is pending.
+    #[test]
+    fn a_limit_that_a_supersede_overtakes_does_nothing() {
+        // The time at which the first request was made: the second then has a second left.
+        let clock = FakeClock::new(1_000);
+        let registry = Arc::new(WorkspaceHookReviewFlowRegistry::new(Arc::new(
+            clock.clone(),
+        )));
+        let first = registry.open(&request(1)).expect("open succeeds");
+        let (others, at) = (Arc::clone(&registry), target(first.request()));
+        let supersede = move || {
+            let next = others.supersede(&at, &request(2));
+            assert!(next.expect("supersede succeeds").is_some());
+        };
+        with_before_settle(supersede, || {
+            clock.advance(Duration::from_millis(10_001));
+        });
+        assert_eq!(
+            first.state().state,
+            WorkspaceHookReviewFlowStatus::Superseded
+        );
+        let outcome = first.result(&CancelToken::new()).expect("an outcome");
+        assert_eq!(
+            outcome.reason_code,
+            Some(WorkspaceHookReasonCode::ReviewSuperseded)
+        );
+        let current = registry.get_current("session-1").expect("a review");
+        assert_eq!(current.generation, 2);
+        assert_eq!(current.state, WorkspaceHookReviewFlowStatus::Pending);
     }
 
     #[test]

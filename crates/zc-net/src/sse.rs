@@ -17,16 +17,23 @@
 //!   the stream wrapper of the package does at the end of its input.
 
 use std::collections::VecDeque;
+use std::fmt;
 
 use zc_rt::CancelToken;
 
 use crate::body::Body;
 use crate::error::{NetError, NetResult};
+use crate::ws::Length;
 
 const UTF8_BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
 
-/// One dispatched event.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The debug text of an optional text of the stream: its length.
+fn length_of(text: &Option<String>) -> Option<Length> {
+    text.as_ref().map(|text| Length(text.len()))
+}
+
+/// One dispatched event. Its debug text names what came over the stream by its length.
+#[derive(Clone, PartialEq, Eq)]
 pub struct SseEvent {
     /// The `event:` field (`None` when absent or empty; the browser default `message` is not
     /// filled in, as in the package).
@@ -39,8 +46,20 @@ pub struct SseEvent {
     pub retry: Option<u64>,
 }
 
-/// Something the parser noticed and skipped (the `onError` callback of the package).
-#[derive(Debug, Clone, PartialEq, Eq)]
+impl fmt::Debug for SseEvent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SseEvent")
+            .field("event", &length_of(&self.event))
+            .field("data", &Length(self.data.len()))
+            .field("id", &length_of(&self.id))
+            .field("retry", &self.retry)
+            .finish()
+    }
+}
+
+/// Something the parser noticed and skipped (the `onError` callback of the package). Its debug
+/// text is the kind, with the piece of the stream it holds named by its length.
+#[derive(Clone, PartialEq, Eq)]
 pub enum SseIssue {
     /// A field name other than `event`, `data`, `id`, `retry` (the name, cut at 20 characters).
     UnknownField(String),
@@ -51,6 +70,22 @@ pub enum SseIssue {
         /// The limit in bytes.
         limit: usize,
     },
+}
+
+impl fmt::Debug for SseIssue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (kind, length) = match self {
+            SseIssue::UnknownField(name) => ("UnknownField", name.len()),
+            SseIssue::InvalidRetry(value) => ("InvalidRetry", value.len()),
+            SseIssue::MaxBufferExceeded { limit } => {
+                return f
+                    .debug_struct("MaxBufferExceeded")
+                    .field("limit", limit)
+                    .finish();
+            }
+        };
+        f.debug_tuple(kind).field(&Length(length)).finish()
+    }
 }
 
 impl SseIssue {
@@ -64,8 +99,9 @@ impl SseIssue {
     }
 }
 
-/// An incremental server-sent-events parser.
-#[derive(Debug, Default)]
+/// An incremental server-sent-events parser. Its debug text names its texts by their length and
+/// its lists by their count.
+#[derive(Default)]
 pub struct SseParser {
     pending: Vec<u8>,
     scanned: usize,
@@ -80,6 +116,26 @@ pub struct SseParser {
     issues: Vec<SseIssue>,
     max_buffer: Option<usize>,
     terminated: bool,
+}
+
+impl fmt::Debug for SseParser {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SseParser")
+            .field("pending", &Length(self.pending.len()))
+            .field("scanned", &self.scanned)
+            .field("at_start", &self.at_start)
+            .field("id", &length_of(&self.id))
+            .field("data", &Length(self.data.len()))
+            .field("data_lines", &self.data_lines)
+            .field("event", &length_of(&self.event))
+            .field("block_retry", &self.block_retry)
+            .field("last_retry", &self.last_retry)
+            .field("comments", &self.comments.len())
+            .field("issues", &self.issues.len())
+            .field("max_buffer", &self.max_buffer)
+            .field("terminated", &self.terminated)
+            .finish()
+    }
 }
 
 impl SseParser {
@@ -875,6 +931,119 @@ mod tests {
         assert!(
             matches!(err, NetError::Protocol(ref text) if text.contains("100 bytes")),
             "{err}"
+        );
+    }
+
+    /// True when `text` holds `secret` as text or as the numbers of its bytes.
+    fn holds(text: &str, secret: &str) -> bool {
+        let numbers: Vec<String> = secret.bytes().map(|byte| byte.to_string()).collect();
+        text.contains(secret) || text.contains(&numbers.join(", "))
+    }
+
+    #[test]
+    fn the_debug_texts_hold_a_kind_and_a_length_and_no_payload() {
+        let secret = "invented-payload-012";
+        let fed = |stream: String| {
+            let mut parser = SseParser::new();
+            assert!(parser.feed(stream.as_bytes()).is_empty());
+            format!("{parser:?}")
+        };
+        let event = |event: Option<&str>, data: &str, id: Option<&str>| {
+            let event = SseEvent {
+                event: event.map(str::to_string),
+                data: data.to_string(),
+                id: id.map(str::to_string),
+                retry: Some(7),
+            };
+            format!("{event:?}")
+        };
+        let mut stream = SseStream::new(Body::from_bytes(
+            format!("data: x\n\ndata: {secret}\n\n").into_bytes(),
+        ));
+        let first = stream.next(&CancelToken::new()).expect("an event");
+        assert!(first.is_some_and(|event| event.data == "x"));
+        let cases = [
+            (
+                "SseEvent.event",
+                event(Some(secret), "x", None),
+                "SseEvent { event: Some(20 bytes), data: 1 bytes, id: None, retry: Some(7) }",
+            ),
+            (
+                "SseEvent.data",
+                event(None, secret, None),
+                "SseEvent { event: None, data: 20 bytes, id: None, retry: Some(7) }",
+            ),
+            (
+                "SseEvent.id",
+                event(None, "x", Some(secret)),
+                "SseEvent { event: None, data: 1 bytes, id: Some(20 bytes), retry: Some(7) }",
+            ),
+            (
+                "SseIssue::UnknownField",
+                format!("{:?}", SseIssue::UnknownField(secret.to_string())),
+                "UnknownField(20 bytes)",
+            ),
+            (
+                "SseIssue::InvalidRetry",
+                format!("{:?}", SseIssue::InvalidRetry(secret.to_string())),
+                "InvalidRetry(20 bytes)",
+            ),
+            (
+                "SseParser.pending",
+                fed(secret.to_string()),
+                "pending: 20 bytes",
+            ),
+            (
+                "SseParser.id",
+                fed(format!("id: {secret}\n")),
+                "id: Some(20 bytes)",
+            ),
+            (
+                "SseParser.data",
+                fed(format!("data: {secret}\n")),
+                "data: 20 bytes, data_lines: 1",
+            ),
+            (
+                "SseParser.event",
+                fed(format!("event: {secret}\n")),
+                "event: Some(20 bytes)",
+            ),
+            (
+                "SseParser.comments",
+                fed(format!(": {secret}\n")),
+                "comments: 1, issues: 0",
+            ),
+            (
+                "SseParser.issues, a field",
+                fed(format!("{secret}: x\n")),
+                "comments: 0, issues: 1",
+            ),
+            (
+                "SseParser.issues, a retry",
+                fed(format!("retry: {secret}\n")),
+                "comments: 0, issues: 1",
+            ),
+            (
+                "SseStream.queue",
+                format!("{stream:?}"),
+                "queue: [SseEvent { event: None, data: 20 bytes, id: None, retry: None }]",
+            ),
+        ];
+        let leaking: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, _)| holds(text, secret))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(leaking.is_empty(), "these hold the payload: {leaking:?}");
+        let misshapen: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, shape)| !text.contains(shape))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(misshapen.is_empty(), "not kind and length: {misshapen:?}");
+        assert_eq!(
+            format!("{:?}", SseIssue::MaxBufferExceeded { limit: 16 }),
+            "MaxBufferExceeded { limit: 16 }"
         );
     }
 }

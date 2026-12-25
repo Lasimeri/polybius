@@ -1,0 +1,31 @@
+row	rust_file	line	kind_then	cut	kind	note
+74	zc-adapters/src/context/git_snapshot.rs	5	DEVIATION	right	right
+148	zc-adapters/src/image/index.rs	8	DEVIATION	right	right
+222	zc-adapters/src/mcp/resource_telemetry.rs	11	DEVIATION	right	right
+296	zc-adapters/src/model/runner_options.rs	5	DEVIATION	right	right
+370	zc-adapters/src/storage/session_store/codecs.rs	4	OTHER	right	right	heads a list
+444	zc-bootstrap/src/app/official_plugin_seed_lock.rs	5	DEVIATION	right	right
+518	zc-bootstrap/src/app/workspace_hook_trust.rs	6	DEVIATION	right	right
+592	zc-cli/src/plugins_command_shared.rs	4	DEVIATION	right	right
+666	zc-contracts/src/hooks/index.rs	10	DEVIATION	right	right
+740	zc-contracts/src/interfaces/shared.rs	4	OTHER	right	right	heads a list
+814	zc-contracts/src/tools/get_workflow_run_roster.rs	20	DEVIATION	right	right
+888	zc-core/src/browser_client/manifest.rs	7	NOT_PORTED	right	right	the next sentence names the file it waits on, a row of its own
+962	zc-core/src/mcp/index.rs	28	DEVIATION	right	right
+1036	zc-core/src/runtime/helpers/compact_post_reminders.rs	6	DEVIATION	right	right
+1110	zc-core/src/runtime/methods/browser_turn_screenshot.rs	9	DEVIATION	right	right
+1184	zc-core/src/runtime/methods/runtime_command_queue.rs	16	DEVIATION	right	right
+1258	zc-core/src/runtime/methods/turn_model_step.rs	8	OTHER	right	right	heads a list
+1332	zc-core/src/subagent/persistent_memory.rs	9	DEVIATION	right	right
+1406	zc-core/src/tool/executor/result_serialization.rs	7	DEVIATION	right	wrong	a part is absent (no artifact store): NOT_PORTED
+1480	zc-core/src/tool/handlers/fill_workflow_hole.rs	11	WAITS_ON_OWNER	right	right	right by the definition only: a settled ruling, nothing waits
+1554	zc-core/src/tool/handlers/task_stop.rs	8	DEVIATION	right	right
+1628	zc-core/src/tool/search/search.rs	11	DEVIATION	right	right
+1702	zc-provider-node/src/endpoint_scoped_zcode_builtin_source.rs	5	DEVIATION	right	right
+1776	zc-provider/src/registry.rs	4	OTHER	right	right	heads a list
+1850	zc-shared/src/data_root_decision.rs	8	OTHER	right	right	heads a list
+1924	zc-shared/src/openrouter_attribution.rs	4	WAITS_ON_OWNER	right	right	right by the definition only: a settled ruling, nothing waits
+1998	zc-shared/src/tool_call_summary.rs	4	DEVIATION	right	right
+2072	zc-shared/src/zcode_protocol_v4/attachment_faults.rs	24	DEVIATION	right	right
+2146	zc-shared/src/zcode_protocol_v4/workflow_runs_holes.rs	13	DEVIATION	right	right
+2220	zc-tui/src/app_tool_diff_display.rs	1	NOT_PORTED	right	wrong	left out describes what the rows leave out: rule repaired

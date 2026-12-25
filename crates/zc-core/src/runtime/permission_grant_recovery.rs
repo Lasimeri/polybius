@@ -72,6 +72,15 @@ pub fn unpublished_permission_grants_delete(runtime: &AgentRuntime) -> bool {
         .is_some()
 }
 
+/// Whether the map holds an entry under this address (for the test of the runtime's `Drop`).
+#[cfg(test)]
+pub(crate) fn unpublished_permission_grants_hold(address: usize) -> bool {
+    unpublished_permission_grants()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .contains_key(&address)
+}
+
 /// `recoverPendingPermissionGrant(runtime)`: runs the recovery action, if any, with the map
 /// unlocked.
 pub fn recover_pending_permission_grant(runtime: &AgentRuntime) -> Result<(), RuntimeError> {

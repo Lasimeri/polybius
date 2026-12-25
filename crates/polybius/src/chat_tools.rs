@@ -49,6 +49,9 @@ use zc_core::permission::service::{PermissionBehavior, PermissionContext};
 use zc_core::subagent::interaction_origin::SubagentInteractionOriginContext;
 use zc_core::tool::executor::permission_capability::resolve_runtime_permission_capability;
 use zc_core::tool::executor::result_display::create_tool_result_display;
+use zc_core::tool::executor::result_display::on_executor::{
+    CreateToolResultDisplayOptions, create_tool_result_display_with,
+};
 use zc_core::tool::executor::turn_control::{
     with_plan_exit_denied_turn_stop, with_workflow_refine_denied_follow_up,
 };
@@ -984,7 +987,8 @@ impl ChatTools {
         let model_content = (entry.format_model_content.is_some()
             || serialization.content != plain)
             .then(|| serialization.model_content.clone());
-        let display = create_tool_result_display(tool_name, &output)
+        let options = CreateToolResultDisplayOptions::default();
+        let display = create_tool_result_display_with(tool_name, &output, options)
             .and_then(|payload| serde_json::to_value(&payload).ok());
         ToolOutcome {
             result: ModelToolResult {
@@ -2209,5 +2213,110 @@ mod tests {
                 message: "no reading today".to_string(),
             }
         }
+    }
+
+    /// The row `name` of lanes/t23/chat_tool_display_probe.out (`createToolResultDisplay` of the
+    /// compiled original under node 26.15.0; 24.14.0 is not measured).
+    fn display_row(name: &str) -> Value {
+        include_str!("../../../lanes/t23/chat_tool_display_probe.out")
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).expect("the row is JSON"))
+            .find(|row| row["name"] == name)
+            .unwrap_or_else(|| panic!("{name} is recorded"))
+    }
+
+    /// What `ChatTools::completed` makes of `output`, as the result of `tool_name`. A tool that
+    /// the set does not hold is read with the entry of Bash, which only the serialization uses.
+    fn completed_outcome(id: &str, tool_name: &str, output: &Value) -> ToolOutcome {
+        let tools = tools();
+        let entry = [tool_name, "Bash"]
+            .iter()
+            .find_map(|name| {
+                tools
+                    .entries
+                    .iter()
+                    .find(|entry| entry.metadata.name == *name)
+            })
+            .expect("the entry of Bash");
+        let call = ExecutableToolCall {
+            model_call_wrapper: None,
+            id: id.to_string(),
+            name: tool_name.to_string(),
+            input: json!({}),
+        };
+        ChatTools::completed(entry, &call, tool_name, output.clone())
+    }
+
+    #[test]
+    fn a_completed_call_keeps_the_display_the_original_saves() {
+        let mut different = Vec::new();
+        for name in [
+            "bash-small",
+            "bash-truncated",
+            "task-stop",
+            "write-a-change",
+        ] {
+            let row = display_row(name);
+            let tool_name = row["tool"].as_str().expect("the row names its tool");
+            let display = completed_outcome("c", tool_name, &row["output"])
+                .fields
+                .display
+                .unwrap_or(Value::Null);
+            if display != row["display"] {
+                different.push(format!("{name}: {display}, recorded {}", row["display"]));
+            }
+        }
+        assert!(different.is_empty(), "{}", different.join("\n"));
+        // An MCP call gets its display from the session's presentations afterwards: here none.
+        let output = json!({ "content": [{ "type": "text", "text": "hello" }] });
+        let mcp = completed_outcome("c", "mcp__mine__echo", &output);
+        assert_eq!(mcp.fields.display, None);
+    }
+
+    #[test]
+    fn the_store_saves_the_display_of_a_truncated_shell_output() {
+        use crate::chat_store::{ScreenStore, SessionFacts};
+        use zc_adapters::storage::session_store::rows::SqliteDb;
+
+        let exe = std::env::current_exe().expect("the test executable");
+        let path = exe
+            .parent()
+            .expect("its directory")
+            .join("chat_tools_scratch")
+            .join(format!("display-{}.sqlite", std::process::id()))
+            .to_string_lossy()
+            .into_owned();
+        let session_id = "sess_11111111-2222-4333-8444-555555555555";
+        let facts = SessionFacts {
+            session_id: session_id.to_string(),
+            start_directory: "/w/proj".to_string(),
+            cwd: "/w/proj".to_string(),
+            model_id: "qwen-local".to_string(),
+            mode: CollaborationMode::Build,
+            plan_enabled: false,
+            env_info: None,
+            tool_names: vec!["Bash".to_string()],
+        };
+        let row = display_row("bash-truncated");
+        let outcome = completed_outcome("call_bash", "Bash", &row["output"]);
+        let store = ScreenStore::open(&path).expect("the scratch store");
+        let mut turn = store.begin_turn(session_id);
+        turn.user_prompt(&facts, "Run it").expect("the prompt");
+        turn.step_started(&facts).expect("the step");
+        turn.tool_pending("call_bash", "Bash", &json!({ "command": "ls" }))
+            .expect("the call");
+        turn.tool_settled_with("call_bash", &outcome.execution, &outcome.fields)
+            .expect("the result");
+        let saved = SqliteDb::open(&path, 5_000, true)
+            .expect("the saved database")
+            .all(
+                "select json_extract(data, '$.state.metadata') as m from part where json_extract(data, '$.type') = 'tool'",
+                &[],
+            )
+            .expect("the tool parts");
+        assert_eq!(saved.len(), 1);
+        let metadata: Value =
+            serde_json::from_str(&saved[0].text("m").expect("metadata")).expect("JSON");
+        assert_eq!(metadata["display"], row["display"]);
     }
 }

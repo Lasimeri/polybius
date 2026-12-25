@@ -22,6 +22,20 @@
 //!   not ported; `AgentRuntimeInternal` holds no facade).
 //! - `normalizeSubagentBackgroundBashMaxMs` takes `Option<f64>` (a JS number or `undefined`) and
 //!   returns the truncated value as `f64`, as the original's `number`.
+//!
+//! THE CLOSURES HOLD THE RUNTIME AS `Weak`: the runtime owns the hook runner and the executor
+//! they live in, so an `Arc` there would be a circle and the runtime would never be freed (the
+//! original has a collector). Each closure upgrades for the length of one call and can so be the
+//! last owner. WHAT EACH ANSWERS ONCE THE RUNTIME IS GONE is the port's own, without a
+//! counterpart in the original:
+//! - an emitted event (executor, configured hooks, mailbox hooks), a steer of the mailbox and
+//!   `setWorkingDirectory` fail: `RuntimeError` "The runtime of this session is gone";
+//! - the stop of a background task fails with the same words, as `ToolExecutionFailed`;
+//! - `shouldEnqueueBackgroundTaskNotification`: no; `enqueueBackgroundTaskNotification`: dropped;
+//! - `hasLoadedSkill`: no; `getBashShellSelection`: none; `getMode`: `build`;
+//! - `getMemoryRoot`: the root of the deps, else none;
+//! - `getWorkingDirectory` (executor, configured hooks) and `getWorkspaceRoot`: the values the
+//!   runtime was built with.
 
 use std::sync::Arc;
 
@@ -43,7 +57,7 @@ pub struct RuntimeTooling {
 }
 
 mod on_tooling {
-    use std::sync::Arc;
+    use std::sync::{Arc, Weak};
 
     use serde_json::json;
     use zc_contracts::errors::index::{CoreErrorType, create_core_error};
@@ -177,13 +191,20 @@ mod on_tooling {
         register_built_in_tools(registry.as_ref(), options);
     }
 
+    /// The runtime a closure works for; the port's own error when it is gone (module doc).
+    fn living(runtime: &Weak<AgentRuntime>) -> Result<Arc<AgentRuntime>, RuntimeError> {
+        runtime
+            .upgrade()
+            .ok_or_else(|| RuntimeError::new("The runtime of this session is gone"))
+    }
+
     /// `createRuntimeHookRunner(runtime, deps, sessionId)`.
     fn create_runtime_hook_runner(
         runtime: &Arc<AgentRuntime>,
         deps: &AgentRuntimeDeps,
         session_id: &SessionId,
     ) -> Option<Arc<dyn HookRunner>> {
-        let (hooks_enabled, hook_config, logger) = {
+        let (hooks_enabled, hook_config, logger, built_cwd) = {
             let state = runtime.lock();
             (
                 state
@@ -193,23 +214,26 @@ mod on_tooling {
                     .is_some_and(|hooks| hooks.enabled),
                 state.config.hooks.clone(),
                 state.logger.clone(),
+                state.working_directory.clone(),
             )
         };
         let hook_runner: Option<Arc<dyn HookRunner>> = match deps.hook_runner.clone() {
             Some(runner) => Some(runner),
             None => match deps.execution_port.clone() {
                 Some(execution_port) if hooks_enabled || deps.workspace_hook_snapshot.is_some() => {
-                    let emit_runtime = Arc::clone(runtime);
-                    let cwd_runtime = Arc::clone(runtime);
+                    let emit_runtime = runtime.weak();
+                    let cwd_runtime = runtime.weak();
                     create_configured_hook_runner(&ConfiguredHookRunnerOptions {
                         config: hook_config.unwrap_or_else(empty_runtime_hook_config),
                         emit_event: Some(Arc::new(move |event| {
-                            let trace = current_or_root_trace(&emit_runtime);
-                            append_event(&emit_runtime, event, &trace)
+                            let runtime = living(&emit_runtime)?;
+                            let trace = current_or_root_trace(&runtime);
+                            append_event(&runtime, event, &trace)
                         })),
                         execution_port,
-                        get_working_directory: Arc::new(move || {
-                            cwd_runtime.lock().working_directory.clone()
+                        get_working_directory: Arc::new(move || match cwd_runtime.upgrade() {
+                            Some(runtime) => runtime.lock().working_directory.clone(),
+                            None => built_cwd.clone(),
                         }),
                         logger: logger.clone(),
                         workspace_hook_admission: deps.workspace_hook_admission.clone(),
@@ -230,15 +254,16 @@ mod on_tooling {
             match hook_runner {
                 Some(runner) => (runner, None),
                 None => {
-                    let emit_runtime = Arc::clone(runtime);
+                    let emit_runtime = runtime.weak();
                     let runner = Arc::new(InMemoryHookRunner::new(Some(HookRunnerOptions {
                         default_timeout_ms: None,
                         emit_event: Some(Arc::new(move |event| {
-                            if is_stale_branch_runtime_task_event(&emit_runtime, &event) {
+                            let runtime = living(&emit_runtime)?;
+                            if is_stale_branch_runtime_task_event(&runtime, &event) {
                                 return Ok(());
                             }
-                            let trace = current_or_root_trace(&emit_runtime);
-                            append_event(&emit_runtime, event, &trace)
+                            let trace = current_or_root_trace(&runtime);
+                            append_event(&runtime, event, &trace)
                         })),
                         hooks: None,
                         logger: logger.clone(),
@@ -246,11 +271,12 @@ mod on_tooling {
                     (runner.clone() as Arc<dyn HookRunner>, Some(runner))
                 }
             };
-        let steer_runtime = Arc::clone(runtime);
+        let steer_runtime = runtime.weak();
         for hook in
             create_session_mailbox_hook_registrations(SessionMailboxHookRegistrationsOptions {
                 enqueue_pending_input: Some(Arc::new(
                     move |input: &str, trace_context: TraceContext| {
+                        let steer_runtime = living(&steer_runtime)?;
                         let result = steer_turn(
                             &steer_runtime,
                             SteerInputArg::Input(Box::new(TurnSteerInput {
@@ -321,7 +347,7 @@ mod on_tooling {
     /// original's `(taskId, options)` through; the two result shapes are the same object of the
     /// original, converted field by field.
     struct RuntimeBackgroundTaskControl {
-        runtime: Arc<AgentRuntime>,
+        runtime: Weak<AgentRuntime>,
     }
 
     impl BackgroundTaskControlPort for RuntimeBackgroundTaskControl {
@@ -330,27 +356,30 @@ mod on_tooling {
             task_id: &str,
             options: &BackgroundTaskControlStopOptions,
         ) -> Result<BackgroundTaskControlStopResult, ToolError> {
-            let result = stop_background_task(
-                &self.runtime,
-                task_id,
-                RuntimeBackgroundStopOptions {
-                    initiator: options.initiator,
-                    strict: Some(options.strict),
-                    trace_context: options.trace_context.clone(),
-                },
-            )
-            .map_err(|error| -> ToolError {
-                match error {
-                    RuntimeError::Thrown(ThrownError {
-                        core: Some(core), ..
-                    }) => core,
-                    other => Box::new(create_core_error(
-                        CoreErrorType::ToolExecutionFailed,
-                        &other.message(),
-                        None,
-                    )),
-                }
-            })?;
+            let result = living(&self.runtime)
+                .and_then(|runtime| {
+                    stop_background_task(
+                        &runtime,
+                        task_id,
+                        RuntimeBackgroundStopOptions {
+                            initiator: options.initiator,
+                            strict: Some(options.strict),
+                            trace_context: options.trace_context.clone(),
+                        },
+                    )
+                })
+                .map_err(|error| -> ToolError {
+                    match error {
+                        RuntimeError::Thrown(ThrownError {
+                            core: Some(core), ..
+                        }) => core,
+                        other => Box::new(create_core_error(
+                            CoreErrorType::ToolExecutionFailed,
+                            &other.message(),
+                            None,
+                        )),
+                    }
+                })?;
             Ok(match result {
                 RuntimeBackgroundStopResult::Ok {
                     command,
@@ -395,18 +424,20 @@ mod on_tooling {
         deps: &AgentRuntimeDeps,
         hook_runner: Option<Arc<dyn HookRunner>>,
     ) -> Arc<dyn ToolExecutor> {
+        create_tool_executor(runtime_tool_executor_options(runtime, deps, hook_runner))
+    }
+
+    /// The options of [`create_runtime_tool_executor`], a function of its own so that a test can
+    /// ask each closure.
+    pub(super) fn runtime_tool_executor_options(
+        runtime: &Arc<AgentRuntime>,
+        deps: &AgentRuntimeDeps,
+        hook_runner: Option<Arc<dyn HookRunner>>,
+    ) -> ToolExecutorOptions {
         let browser_use_enabled = resolve_runtime_browser_use_enabled(runtime, deps);
         let session_mode_port = create_runtime_session_mode_port(runtime);
-        let emit_runtime = Arc::clone(runtime);
-        let should_runtime = Arc::clone(runtime);
-        let skill_runtime = Arc::clone(runtime);
-        let shell_runtime = Arc::clone(runtime);
-        let cwd_runtime = Arc::clone(runtime);
-        let set_cwd_runtime = Arc::clone(runtime);
-        let root_runtime = Arc::clone(runtime);
-        let memory_runtime = Arc::clone(runtime);
-        let mode_runtime = Arc::clone(runtime);
-        let deps_memory_root = deps.memory_root.clone();
+        let skill_runtime = runtime.weak();
+        let shell_runtime = runtime.weak();
 
         // `enqueueBackgroundTaskNotification: (n) => runtime.enqueueBackgroundTaskNotification(n)`.
         // The executor's command and the method's input are two Rust names for the same
@@ -414,11 +445,14 @@ mod on_tooling {
         // type with two Rust ports (zc-contracts session events, zc-shared protocol v4) of the
         // same wire shape; it crosses through its JSON form.
         let enqueue_background_task_notification: Option<EnqueueBackgroundTaskNotification> = {
-            let enqueue_runtime = Arc::clone(runtime);
+            let enqueue_runtime = runtime.weak();
             Some(Arc::new(
                 move |notification: crate::tool::executor::types::BackgroundTaskNotificationCommand| {
+                    let Some(runtime) = enqueue_runtime.upgrade() else {
+                        return;
+                    };
                     crate::runtime::methods::background_notifications::enqueue_background_task_notification(
-                        &enqueue_runtime,
+                        &runtime,
                         crate::runtime::internal_methods::BackgroundTaskNotificationInput {
                             origin_meta: notification.origin_meta.and_then(|meta| {
                                 serde_json::to_value(meta)
@@ -437,20 +471,29 @@ mod on_tooling {
 
         let state = runtime.lock();
         let is_subagent_child = state.config.task_type == Some(SessionTaskType::SubagentChild);
-        let options = ToolExecutorOptions {
+        ToolExecutorOptions {
             // PORTING.md section 7: telemetry is not ported.
             agent_telemetry: None,
             agent_telemetry_actor_kind: None,
             registry: state.registry.clone(),
             permission_service: state.permission_service.clone(),
             permission_broker: Some(state.permission_broker.clone()),
-            emit_event: Arc::new(move |event| {
-                let trace = current_or_root_trace(&emit_runtime);
-                append_event(&emit_runtime, event, &trace)
+            emit_event: Arc::new({
+                let runtime = runtime.weak();
+                move |event| {
+                    let runtime = living(&runtime)?;
+                    let trace = current_or_root_trace(&runtime);
+                    append_event(&runtime, event, &trace)
+                }
             }),
             enqueue_background_task_notification,
-            should_enqueue_background_task_notification: Some(Arc::new(move |input| {
-                should_enqueue_runtime_background_task_notification(&should_runtime, input)
+            should_enqueue_background_task_notification: Some(Arc::new({
+                let runtime = runtime.weak();
+                move |input| {
+                    runtime.upgrade().is_some_and(|runtime| {
+                        should_enqueue_runtime_background_task_notification(&runtime, input)
+                    })
+                }
             })),
             session_id: state.session_id.clone(),
             turn_id: None,
@@ -458,7 +501,7 @@ mod on_tooling {
             permission_timeout_ms: state.config.permission_timeout_ms.map(|ms| ms as i64),
             logger: state.logger.clone(),
             background_task_control_port: Some(Arc::new(RuntimeBackgroundTaskControl {
-                runtime: Arc::clone(runtime),
+                runtime: runtime.weak(),
             })),
             execution_port: deps.execution_port.clone(),
             // R-T18-15: the host's lifecycle port, stated in the configuration.
@@ -510,13 +553,15 @@ mod on_tooling {
             // The workflow skill gate: only when the session has the Skill tool.
             has_loaded_skill: deps.skill_port.as_ref().map(|_| {
                 Arc::new(move |skill_name: &str| {
-                    session_has_loaded_skill(
-                        skill_runtime
-                            .lock()
-                            .message_history
-                            .borrow_read_only_runtime_entries(),
-                        skill_name,
-                    )
+                    skill_runtime.upgrade().is_some_and(|runtime| {
+                        session_has_loaded_skill(
+                            runtime
+                                .lock()
+                                .message_history
+                                .borrow_read_only_runtime_entries(),
+                            skill_name,
+                        )
+                    })
                 }) as Arc<dyn Fn(&str) -> bool + Send + Sync>
             }),
             subagent_background_bash_max_ms: if is_subagent_child {
@@ -533,7 +578,8 @@ mod on_tooling {
             },
             bash_shell_selection: None,
             get_bash_shell_selection: Some(Arc::new(move || {
-                get_session_shell_selection_from_config(&shell_runtime.lock().config).cloned()
+                let runtime = shell_runtime.upgrade()?;
+                get_session_shell_selection_from_config(&runtime.lock().config).cloned()
             })),
             working_directory: None,
             workspace_root: None,
@@ -550,28 +596,47 @@ mod on_tooling {
             } else {
                 ToolRuntimeScope::Main
             }),
-            get_working_directory: Some(Arc::new(move || {
-                cwd_runtime.lock().working_directory.clone()
+            get_working_directory: Some(Arc::new({
+                let (runtime, built) = (runtime.weak(), state.working_directory.clone());
+                move || match runtime.upgrade() {
+                    Some(runtime) => runtime.lock().working_directory.clone(),
+                    None => built.clone(),
+                }
             })),
-            set_working_directory: Some(Arc::new(move |directory: &str| {
-                set_working_directory(&set_cwd_runtime, directory);
-                Ok(())
+            set_working_directory: Some(Arc::new({
+                let runtime = runtime.weak();
+                move |directory: &str| {
+                    set_working_directory(&*living(&runtime)?, directory);
+                    Ok(())
+                }
             })),
-            get_workspace_root: Some(Arc::new(move || root_runtime.lock().workspace_root.clone())),
-            get_memory_root: Some(Arc::new(move || {
-                deps_memory_root.clone().or_else(|| {
-                    let state = memory_runtime.lock();
-                    resolve_enabled_project_memory_root(&state.config, &state.workspace_root)
-                })
+            get_workspace_root: Some(Arc::new({
+                let (runtime, built) = (runtime.weak(), state.workspace_root.clone());
+                move || match runtime.upgrade() {
+                    Some(runtime) => runtime.lock().workspace_root.clone(),
+                    None => built.clone(),
+                }
+            })),
+            get_memory_root: Some(Arc::new({
+                let (runtime, deps_memory_root) = (runtime.weak(), deps.memory_root.clone());
+                move || {
+                    deps_memory_root.clone().or_else(|| {
+                        let runtime = runtime.upgrade()?;
+                        let state = runtime.lock();
+                        resolve_enabled_project_memory_root(&state.config, &state.workspace_root)
+                    })
+                }
             })),
             trace_context: Some(state.root_trace_context.clone()),
             mode: None,
-            get_mode: Some(Arc::new(move || {
-                mode_runtime
-                    .lock()
-                    .config
-                    .mode
-                    .unwrap_or(CollaborationMode::Build)
+            get_mode: Some(Arc::new({
+                let runtime = runtime.weak();
+                move || {
+                    runtime
+                        .upgrade()
+                        .and_then(|runtime| runtime.lock().config.mode)
+                        .unwrap_or(CollaborationMode::Build)
+                }
             })),
             max_concurrency: state
                 .config
@@ -580,9 +645,7 @@ mod on_tooling {
                 .and_then(|concurrency| concurrency.max_concurrency)
                 .map(|value| value as usize),
             hook_runner,
-        };
-        drop(state);
-        create_tool_executor(options)
+        }
     }
 
     /// `resolveRuntimeBrowserUseEnabled(runtime, deps)`.
@@ -664,7 +727,334 @@ pub fn normalize_subagent_background_bash_max_ms(value: Option<f64>) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use zc_contracts::errors::index::CoreErrorType;
+    use zc_contracts::events::session_events::{SessionEvent, SessionEventType};
+    use zc_contracts::hooks::index::HooksRuntimeConfig;
+    use zc_contracts::interfaces::execution_port::{
+        ExecutionPort, ExecutionRequest, ExecutionResult, ExecutionRunOptions,
+    };
+    use zc_contracts::interfaces::session_mailbox_port::{
+        DrainUnreadInput, SessionMailboxEnvelope, SessionMailboxPort,
+    };
+    use zc_contracts::interfaces::session_port::{
+        CollaborationMode, PortError, SessionEventSink, TurnInputIntentMetadata,
+    };
+    use zc_contracts::skills::index::{
+        SkillContent, SkillDiscoverRequest, SkillLoadOutcome, SkillLoadRequest,
+        SkillOperationOptions, SkillPort,
+    };
+    use zc_rt::CancelToken;
+
+    use std::sync::Mutex;
+    use std::sync::mpsc::{Receiver, Sender, channel};
+    use std::time::Duration;
+
+    use super::on_tooling::runtime_tool_executor_options;
     use super::*;
+    use crate::runtime::agent_runtime::AgentRuntime;
+    use crate::runtime::agent_runtime::test_support::{test_deps, test_runtime_with, test_trace};
+    use crate::runtime::methods::events::{create_event, session_event_state_holds};
+    use crate::runtime::methods::turn_model::{
+        accept_submission_model_selection, turn_model_state_holds,
+    };
+    use crate::runtime::permission_grant_recovery::{
+        UnpublishedPermissionGrant, unpublished_permission_grants_hold,
+        unpublished_permission_grants_set,
+    };
+    use crate::runtime::types::{AgentRuntimeConfig, AgentRuntimeDeps};
+    use crate::tool::executor::types::{
+        BackgroundTaskNotificationCommand, BackgroundTaskNotificationPolicyInput,
+    };
+    use crate::tool::types::{BackgroundTaskControlStopOptions, ToolRuntimeScope};
+
+    /// The three ports whose presence makes `initialize_runtime_tooling` build one more closure.
+    struct Ports;
+
+    impl ExecutionPort for Ports {
+        fn run(
+            &self,
+            _request: &ExecutionRequest,
+            _options: &ExecutionRunOptions,
+            _cancel: &CancelToken,
+        ) -> Result<ExecutionResult, PortError> {
+            Err(PortError::failed("not run"))
+        }
+    }
+
+    impl SessionMailboxPort for Ports {
+        fn drain_unread(
+            &self,
+            _input: DrainUnreadInput,
+            _cancel: &CancelToken,
+        ) -> Result<Vec<SessionMailboxEnvelope>, PortError> {
+            Ok(Vec::new())
+        }
+    }
+
+    impl SkillPort for Ports {
+        fn discover_skills(
+            &self,
+            _request: &SkillDiscoverRequest,
+            _options: &SkillOperationOptions,
+            _cancel: &CancelToken,
+        ) -> Result<SkillLoadOutcome, PortError> {
+            Ok(SkillLoadOutcome {
+                skills: Vec::new(),
+                diagnostics: Vec::new(),
+                total_discovered: 0,
+            })
+        }
+
+        fn load_skill(
+            &self,
+            _request: &SkillLoadRequest,
+            _options: &SkillOperationOptions,
+            _cancel: &CancelToken,
+        ) -> Result<SkillContent, PortError> {
+            Err(PortError::failed("no skill"))
+        }
+    }
+
+    /// A configuration with one hook (without one no configured runner is built).
+    fn hooks_on() -> AgentRuntimeConfig {
+        let hooks: HooksRuntimeConfig = serde_json::from_value(serde_json::json!({
+            "enabled": true,
+            "events": {"Stop": [{"hooks": [{"type": "process", "command": "x"}]}]},
+            "maxOutputBytes": 32_768,
+            "timeoutMs": 60_000,
+        }))
+        .expect("the hooks parse");
+        AgentRuntimeConfig {
+            hooks: Some(hooks),
+            ..AgentRuntimeConfig::default()
+        }
+    }
+
+    /// The port's own (the original has a collector): a runtime does not own itself, so the drop
+    /// of its owner frees it. Each case builds other closures.
+    #[test]
+    fn a_runtime_has_one_owner_and_is_freed_with_it() {
+        let cases: [(&str, AgentRuntimeConfig, AgentRuntimeDeps); 5] = [
+            ("nothing", AgentRuntimeConfig::default(), test_deps()),
+            (
+                "a skill port",
+                AgentRuntimeConfig::default(),
+                AgentRuntimeDeps {
+                    skill_port: Some(Arc::new(Ports)),
+                    ..test_deps()
+                },
+            ),
+            (
+                "configured hooks",
+                hooks_on(),
+                AgentRuntimeDeps {
+                    execution_port: Some(Arc::new(Ports)),
+                    ..test_deps()
+                },
+            ),
+            (
+                "a mailbox",
+                AgentRuntimeConfig::default(),
+                AgentRuntimeDeps {
+                    session_mailbox_port: Some(Arc::new(Ports)),
+                    ..test_deps()
+                },
+            ),
+            (
+                "a mailbox and configured hooks",
+                hooks_on(),
+                AgentRuntimeDeps {
+                    execution_port: Some(Arc::new(Ports)),
+                    session_mailbox_port: Some(Arc::new(Ports)),
+                    ..test_deps()
+                },
+            ),
+        ];
+        let owners = cases.map(|(name, config, deps)| {
+            let runtime = test_runtime_with(config, deps);
+            let owners = Arc::strong_count(&runtime);
+            let weak = runtime.weak();
+            drop(runtime);
+            (name, owners, weak.upgrade().is_none())
+        });
+        assert_eq!(
+            owners,
+            [
+                ("nothing", 1, true),
+                ("a skill port", 1, true),
+                ("configured hooks", 1, true),
+                ("a mailbox", 1, true),
+                ("a mailbox and configured hooks", 1, true),
+            ]
+        );
+    }
+
+    /// A sink that says when it is called and then waits, ten seconds at most, to be let go.
+    struct Latch {
+        entered: Mutex<Sender<()>>,
+        released: Mutex<Receiver<()>>,
+    }
+
+    impl SessionEventSink for Latch {
+        fn on_session_event(&self, _event: &SessionEvent) {
+            self.entered.lock().unwrap().send(()).unwrap();
+            let released = self.released.lock().unwrap();
+            released.recv_timeout(LIMIT).expect("the test lets go");
+        }
+    }
+
+    /// The hard limit of each wait below.
+    const LIMIT: Duration = Duration::from_secs(10);
+
+    /// Which of the process-wide maps hold an entry under an address: the grants, the
+    /// aggregates, the admissions, the published selections, the pending persistence.
+    fn maps_hold(address: usize) -> [bool; 5] {
+        let [aggregates, pending] = session_event_state_holds(address);
+        let [admissions, published] = turn_model_state_holds(address);
+        let grants = unpublished_permission_grants_hold(address);
+        [grants, aggregates, admissions, published, pending]
+    }
+
+    /// Fills the maps of the admissions and of the published selections.
+    fn admit_a_model(runtime: &AgentRuntime) {
+        let intent: TurnInputIntentMetadata = serde_json::from_value(serde_json::json!({
+            "sourceCommandId": "c", "queueItemId": "q", "clientId": "l", "kind": "sendText",
+            "modelSelection": {"providerId": "test", "modelId": "m"},
+            "admissionSeq": 1, "admittedAt": 1, "requestedDelivery": "auto",
+            "admittedDelivery": "startNow",
+        }))
+        .expect("the intent parses");
+        accept_submission_model_selection(runtime, Some(&intent), &test_trace(), None)
+            .expect("the selection is admitted");
+    }
+
+    /// The port's own: a closure in mid call is the last owner of its runtime. The `Drop` runs on
+    /// its thread when the call ends, does not stand still, and clears the maps. The `Weak` kept
+    /// here keeps the address from being given out again, so no other test can answer for it.
+    #[test]
+    fn a_closure_in_mid_call_can_be_the_last_owner() {
+        let (entered, has_entered) = channel();
+        let (release, released) = channel();
+        let deps = AgentRuntimeDeps {
+            event_sink: Some(Arc::new(Latch {
+                entered: Mutex::new(entered),
+                released: Mutex::new(released),
+            })),
+            ..test_deps()
+        };
+        let runtime = test_runtime_with(AgentRuntimeConfig::default(), deps);
+        let emit = runtime_tool_executor_options(&runtime, &test_deps(), None).emit_event;
+        let event = create_event(
+            &runtime,
+            SessionEventType::ModelStreaming,
+            serde_json::json!({}),
+            &test_trace(),
+        );
+        unpublished_permission_grants_set(
+            &runtime,
+            UnpublishedPermissionGrant {
+                interaction_id: "i".to_string(),
+                recover: Arc::new(|| Ok("i".to_string())),
+            },
+        );
+        admit_a_model(&runtime);
+        // A first event, let through, fills the map of the aggregates.
+        release.send(()).unwrap();
+        emit(event.clone()).expect("the first event is emitted");
+        has_entered.recv_timeout(LIMIT).expect("the first call");
+        let address = Arc::as_ptr(&runtime) as usize;
+        let weak = runtime.weak();
+        let (end, ended) = channel();
+        let caller = std::thread::spawn(move || end.send(emit(event).is_ok()).unwrap());
+        has_entered
+            .recv_timeout(LIMIT)
+            .expect("the call is in the sink");
+        drop(runtime);
+        assert_eq!(weak.strong_count(), 1, "the call alone owns the runtime");
+        // A persistence is pending only while a borrowed runtime saves itself: none here.
+        let before = maps_hold(address);
+        assert_eq!(before, [true, true, true, true, false], "before the end");
+        release.send(()).unwrap();
+        assert_eq!(ended.recv_timeout(LIMIT), Ok(true), "the call ends well");
+        caller.join().expect("the caller ends");
+        assert_eq!(weak.strong_count(), 0, "the runtime is freed");
+        assert_eq!(maps_hold(address), [false; 5], "the maps are cleared");
+    }
+
+    /// The port's own answers of the executor's closures once the runtime is gone: the list of
+    /// the module doc, in its order.
+    #[test]
+    fn each_closure_answers_when_the_runtime_is_gone() {
+        let deps = AgentRuntimeDeps {
+            skill_port: Some(Arc::new(Ports)),
+            memory_root: Some("/m".to_string()),
+            ..test_deps()
+        };
+        let runtime = test_runtime_with(AgentRuntimeConfig::default(), test_deps());
+        let options = runtime_tool_executor_options(&runtime, &deps, None);
+        let event = create_event(
+            &runtime,
+            SessionEventType::ModelStreaming,
+            serde_json::json!({}),
+            &test_trace(),
+        );
+        let get_cwd = options.get_working_directory.expect("a closure");
+        let set_cwd = options.set_working_directory.expect("a closure");
+        let built = get_cwd();
+        set_cwd("/work/probe/deeper").expect("the directory is set");
+        assert_eq!(get_cwd(), "/work/probe/deeper");
+        drop(runtime);
+
+        const GONE: &str = "The runtime of this session is gone";
+        let emitted = (options.emit_event)(event).expect_err("no runtime");
+        assert_eq!(emitted.message(), GONE);
+        assert_eq!(set_cwd("/x").expect_err("no runtime").message(), GONE);
+        let stopped = options
+            .background_task_control_port
+            .expect("a port")
+            .stop_background_task(
+                "t",
+                &BackgroundTaskControlStopOptions {
+                    initiator: None,
+                    strict: true,
+                    trace_context: None,
+                },
+            )
+            .expect_err("no runtime");
+        assert_eq!(stopped.type_, CoreErrorType::ToolExecutionFailed);
+        assert_eq!(stopped.message, GONE);
+        let asks = options
+            .should_enqueue_background_task_notification
+            .expect("a closure");
+        assert!(!asks(&BackgroundTaskNotificationPolicyInput {
+            runtime_scope: ToolRuntimeScope::Main,
+            status: "completed".to_string(),
+            task_id: "t".to_string(),
+            tool_name: "Bash".to_string(),
+            trace_context: test_trace(),
+        }));
+        let enqueue = options
+            .enqueue_background_task_notification
+            .expect("a closure");
+        enqueue(BackgroundTaskNotificationCommand {
+            origin_meta: None,
+            task_id: None,
+            text: "dropped".to_string(),
+            tool_name: None,
+            trace_context: test_trace(),
+        });
+        assert!(!options.has_loaded_skill.expect("a closure")("alpha"));
+        assert!(options.get_bash_shell_selection.expect("a closure")().is_none());
+        assert_eq!(
+            options.get_mode.expect("a closure")(),
+            CollaborationMode::Build
+        );
+        let memory_root = options.get_memory_root.expect("a closure");
+        assert_eq!(memory_root().as_deref(), Some("/m"));
+        assert_eq!(get_cwd(), built);
+        let workspace_root = options.get_workspace_root.expect("a closure");
+        assert_eq!(workspace_root(), built);
+    }
 
     /// Probe `lanes/t6/run3_probe.ts` (rows `normalize`): the original's text, type-stripped.
     #[test]

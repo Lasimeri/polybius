@@ -1,0 +1,5 @@
+node:path	Builds paths under storage and plugin roots (join), and confines a configured relative path to a root: isAbsolute rejects, then resolve, relative and a check for ".." with sep (read: skillsService.ts 660 to 719).
+node:fs/promises	Reads and atomically rewrites JSON config files (mkdir recursive, writeFile of a temp file with a file mode, rename) and probes paths with lstat (read: pluginSyncService.ts 1080 to 1139).
+node:crypto	Makes a random id for a bot's private chat binding with randomUUID (read: botsService.ts 1280 to 1339; the other names were not read at their sites).
+node:fs	Synchronous checks and moves of the data root: existsSync, renameSync to a time-stamped backup name, readFileSync of the old settings file (read: ownership.ts 90 to 149).
+node:os	Describes the machine for a feedback report: type, platform, release and arch (read: feedbackService.ts 30 to 89).

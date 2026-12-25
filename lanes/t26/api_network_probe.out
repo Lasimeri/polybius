@@ -1,0 +1,124 @@
+{"kind":"meta","node":"v26.15.0","undici":"6.24.1"}
+{"kind":"merge","custom":"own","defaults":["a","b"],"answer":["a","b","own"]}
+{"kind":"merge","custom":"","defaults":["a"],"answer":["a",""]}
+{"kind":"merge","custom":"own","defaults":[],"answer":["own"]}
+{"kind":"route","url":"https://api.example/v1","options":{},"answer":{"kind":"direct"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":""},"answer":{"kind":"direct"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"   "},"answer":{"kind":"direct"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":" http://proxy.example:8080 "},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"proxy.example:8080"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"proxy.example"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"https://proxy.example"},"answer":{"kind":"proxy","proxyUrl":"https://proxy.example/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"HTTP://Proxy.Example:80"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"socks5://proxy.example:1080"},"answer":{"kind":"invalid","reason":"Configured Host proxy URL is invalid"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"ftp://proxy.example"},"answer":{"kind":"invalid","reason":"Configured Host proxy URL is invalid"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"not a proxy"},"answer":{"kind":"invalid","reason":"Configured Host proxy URL is invalid"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://"},"answer":{"kind":"invalid","reason":"Configured Host proxy URL is invalid"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http:///"},"answer":{"kind":"invalid","reason":"Configured Host proxy URL is invalid"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http:proxy.example"},"answer":{"kind":"invalid","reason":"Configured Host proxy URL is invalid"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"//proxy.example"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"user:password@proxy.example:8080"},"answer":{"kind":"proxy","proxyUrl":"http://user:password@proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://user:p%40ss@proxy.example:8080/path?x=1#y"},"answer":{"kind":"proxy","proxyUrl":"http://user:p%40ss@proxy.example:8080/path?x=1#y"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:99999"},"answer":{"kind":"invalid","reason":"Configured Host proxy URL is invalid"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"[::1]:8080"},"answer":{"kind":"proxy","proxyUrl":"http://[::1]:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"_a://proxy.example"},"answer":{"kind":"invalid","reason":"Configured Host proxy URL is invalid"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"1http://proxy.example"},"answer":{"kind":"invalid","reason":"Configured Host proxy URL is invalid"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http//proxy.example"},"answer":{"kind":"proxy","proxyUrl":"http://http//proxy.example"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"localhost:8080"},"answer":{"kind":"proxy","proxyUrl":"http://localhost:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"\u4ee3\u7406.example:8080"},"answer":{"kind":"proxy","proxyUrl":"http://xn--mnq481g.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":""},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":" , "},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"*"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"api.example"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"API.EXAMPLE"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":".example"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"*.example"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"*example"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"example"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"xample"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"pi.example"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"api.example:443"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"api.example:80"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"api.example:"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"https://api.example"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"http://api.example:443"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"https://api.example/v1"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"other.example api.example"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"other.example,\tapi.example"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"other.example;api.example"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"*."},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"."},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":":443"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"api.example:443:1"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"..example"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"*..example"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"**.example"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"api.*"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://api.example/v1","options":{"httpProxy":"http://proxy.example:8080","noProxy":"sub.api.example"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"http://api.example/","options":{"httpProxy":"http://proxy.example:8080","noProxy":"api.example:80"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"http://api.example:8080/","options":{"httpProxy":"http://proxy.example:8080","noProxy":"api.example:8080"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"http://api.example:8080/","options":{"httpProxy":"http://proxy.example:8080","noProxy":"api.example:80"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"https://API.Example/","options":{"httpProxy":"http://proxy.example:8080","noProxy":"api.example"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"http://[::1]:8080/","options":{"httpProxy":"http://proxy.example:8080","noProxy":"[::1]"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"http://[::1]:8080/","options":{"httpProxy":"http://proxy.example:8080","noProxy":"[::1]:8080"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"http://[::1]:8080/","options":{"httpProxy":"http://proxy.example:8080","noProxy":"::1"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"http://127.0.0.1/","options":{"httpProxy":"http://proxy.example:8080","noProxy":"127.0.0.1"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":"http://127.0.0.1/","options":{"httpProxy":"http://proxy.example:8080","noProxy":"127.0.0.0/8"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"http://api.example./","options":{"httpProxy":"http://proxy.example:8080","noProxy":"api.example"},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"http://[::1]/","options":{"httpProxy":"http://proxy.example:8080","noProxy":"["},"answer":{"kind":"proxy","proxyUrl":"http://proxy.example:8080/"}}
+{"kind":"route","url":"","options":{"httpProxy":"not a proxy","noProxy":"*"},"answer":{"kind":"direct"}}
+{"kind":"route","url":"","options":{"httpProxy":"not a proxy"},"answer":{"kind":"direct"}}
+{"kind":"route","url":"not a url","options":{"httpProxy":"not a proxy","noProxy":"*"},"answer":{"kind":"direct"}}
+{"kind":"route","url":"not a url","options":{"httpProxy":"not a proxy"},"answer":{"kind":"direct"}}
+{"kind":"route","url":"/path","options":{"httpProxy":"not a proxy","noProxy":"*"},"answer":{"kind":"direct"}}
+{"kind":"route","url":"/path","options":{"httpProxy":"not a proxy"},"answer":{"kind":"direct"}}
+{"kind":"route","url":"ftp://api.example/","options":{"httpProxy":"not a proxy","noProxy":"*"},"answer":{"kind":"direct"}}
+{"kind":"route","url":"ftp://api.example/","options":{"httpProxy":"not a proxy"},"answer":{"kind":"direct"}}
+{"kind":"route","url":"ws://api.example/","options":{"httpProxy":"not a proxy","noProxy":"*"},"answer":{"kind":"direct"}}
+{"kind":"route","url":"ws://api.example/","options":{"httpProxy":"not a proxy"},"answer":{"kind":"direct"}}
+{"kind":"route","url":"wss://api.example/","options":{"httpProxy":"not a proxy","noProxy":"*"},"answer":{"kind":"direct"}}
+{"kind":"route","url":"wss://api.example/","options":{"httpProxy":"not a proxy"},"answer":{"kind":"direct"}}
+{"kind":"route","url":"data:text/plain,a","options":{"httpProxy":"not a proxy","noProxy":"*"},"answer":{"kind":"direct"}}
+{"kind":"route","url":"data:text/plain,a","options":{"httpProxy":"not a proxy"},"answer":{"kind":"direct"}}
+{"kind":"route","url":" https://api.example/ ","options":{"httpProxy":"not a proxy","noProxy":"*"},"answer":{"kind":"direct","noProxyMatched":true}}
+{"kind":"route","url":" https://api.example/ ","options":{"httpProxy":"not a proxy"},"answer":{"kind":"invalid","reason":"Configured Host proxy URL is invalid"}}
+{"kind":"life","name":"reuse","options":{"httpProxy":"http://proxy.example:8080"},"events":["options","create d1 proxy http://proxy.example:8080/ none","fetch d1 https://api.example/one","one: proxied","fetch d1 https://api.example/two","two: proxied"]}
+{"kind":"life","name":"direct","options":{},"events":["options","direct https://api.example/one","one: direct","two: Host API network transport has been disposed"]}
+{"kind":"life","name":"invalid","options":{"httpProxy":"not a proxy"},"events":["options","one: Configured Host proxy URL is invalid","two: Configured Host proxy URL is invalid"]}
+{"kind":"life","name":"two-routes","options":{"httpProxy":"http://proxy.example:8080","noProxy":"inner.example","caCertPath":"ca"},"events":["options","create d1 proxy http://proxy.example:8080/ ca","fetch d1 https://api.example/one","one: proxied","create d2 direct none ca","fetch d2 https://inner.example/two","two: proxied","fetch d2 https://inner.example/three","three: proxied","destroy d1","destroy d2"]}
+{"kind":"life","name":"options-fail","options":{"httpProxy":"http://proxy.example:8080"},"events":["options","one: scripted","two: scripted","options","create d1 proxy http://proxy.example:8080/ none","fetch d1 https://api.example/three","three: proxied"]}
+{"kind":"life","name":"create-fail","options":{"httpProxy":"http://proxy.example:8080"},"events":["options","create d1 proxy http://proxy.example:8080/ none","one: scripted","two: scripted","create d2 proxy http://proxy.example:8080/ none","fetch d2 https://api.example/three","three: proxied"]}
+{"kind":"life","name":"dispose-twice","options":{"httpProxy":"http://proxy.example:8080"},"events":["options","create d1 proxy http://proxy.example:8080/ none","fetch d1 https://api.example/one","one: proxied","destroy d1","wait done","two: Host API network transport has been disposed"]}
+{"kind":"life","name":"wait-then-dispose","options":{"httpProxy":"http://proxy.example:8080"},"events":["options","create d1 proxy http://proxy.example:8080/ none","fetch d1 https://api.example/one","one: proxied","close d1","closed d1","wait done","again done"]}
+{"kind":"life","name":"dispose-unused","options":{"httpProxy":"http://proxy.example:8080"},"events":["wait done","one: Host API network transport has been disposed"]}
+{"kind":"life","name":"dispose-in-options","options":{"httpProxy":"http://proxy.example:8080"},"events":["options","one: Host API network transport has been disposed"]}
+{"kind":"life","name":"dispose-in-create","options":{"httpProxy":"http://proxy.example:8080"},"events":["options","create d1 proxy http://proxy.example:8080/ none","open","destroy d1","one: Host API network transport has been disposed"]}
+{"kind":"life","name":"wait-in-create","options":{"httpProxy":"http://proxy.example:8080"},"events":["options","create d1 proxy http://proxy.example:8080/ none","open","close d1","one: Host API network transport has been disposed","closed d1","wait done"]}
+{"kind":"life","name":"wait-in-failing-create","options":{"httpProxy":"http://proxy.example:8080"},"events":["options","create d1 proxy http://proxy.example:8080/ none","open","one: scripted","wait done"]}
+{"kind":"life","name":"wait-for-close","options":{"httpProxy":"http://proxy.example:8080"},"events":["options","create d1 proxy http://proxy.example:8080/ none","fetch d1 https://api.example/one","one: proxied","close d1","open","closed d1","wait done"]}
+{"kind":"life","name":"close-fails","options":{"httpProxy":"http://proxy.example:8080"},"events":["options","create d1 proxy http://proxy.example:8080/ none","fetch d1 https://api.example/one","one: proxied","close d1","wait done"]}
+{"kind":"first-line","name":"http","proxied":"refuses","url":"http://target.example:8080/path?x=1","seen":["CONNECT target.example:8080 HTTP/1.1"],"again":false,"answer":{"error":[{"name":"TypeError","message":"fetch failed"},{"name":"Error","message":"Request was cancelled."},{"name":"AbortError","message":"Proxy response (502) !== 200 when HTTP Tunneling","code":"UND_ERR_ABORTED"}]}}
+{"kind":"first-line","name":"http","proxied":"closes","url":"http://target.example:8080/path?x=1","seen":["CONNECT target.example:8080 HTTP/1.1"],"again":true,"answer":"still waiting"}
+{"kind":"first-line","name":"https","proxied":"refuses","url":"https://target.example/path?x=1","seen":["CONNECT target.example:443 HTTP/1.1"],"again":false,"answer":{"error":[{"name":"TypeError","message":"fetch failed"},{"name":"Error","message":"Request was cancelled."},{"name":"AbortError","message":"Proxy response (502) !== 200 when HTTP Tunneling","code":"UND_ERR_ABORTED"}]}}
+{"kind":"first-line","name":"https","proxied":"closes","url":"https://target.example/path?x=1","seen":["CONNECT target.example:443 HTTP/1.1"],"again":true,"answer":"still waiting"}
+{"kind":"ca","file":"empty.pem","scheme":"http","seen":["GET / HTTP/1.1"],"answer":{"ok":"ok"}}
+{"kind":"ca","file":"empty.pem","scheme":"https","seen":["tls"],"answer":{"error":[{"name":"TypeError","message":"fetch failed"},{"name":"Error","message":"Client network socket disconnected before secure TLS connection was established","code":"ECONNRESET"}]}}
+{"kind":"ca","file":"text.pem","scheme":"http","seen":["GET / HTTP/1.1"],"answer":{"ok":"ok"}}
+{"kind":"ca","file":"text.pem","scheme":"https","seen":["tls"],"answer":{"error":[{"name":"TypeError","message":"fetch failed"},{"name":"Error","message":"Client network socket disconnected before secure TLS connection was established","code":"ECONNRESET"}]}}
+{"kind":"ca","file":"broken.pem","scheme":"http","seen":["GET / HTTP/1.1"],"answer":{"ok":"ok"}}
+{"kind":"ca","file":"broken.pem","scheme":"https","seen":["tls"],"answer":{"error":[{"name":"TypeError","message":"fetch failed"},{"name":"Error","message":"Client network socket disconnected before secure TLS connection was established","code":"ECONNRESET"}]}}
+{"kind":"ca","file":"missing.pem","scheme":"http","seen":[],"answer":{"error":[{"name":"Error","message":"ENOENT: no such file or directory, open 'missing.pem'","code":"ENOENT"}]}}
+{"kind":"ca","file":"missing.pem","scheme":"https","seen":[],"answer":{"error":[{"name":"Error","message":"ENOENT: no such file or directory, open 'missing.pem'","code":"ENOENT"}]}}
+{"kind":"wire","through":"dispatcher","held":"head","mode":"dispose","events":["request failed","the server sends the rest"],"answer":{"error":[{"name":"TypeError","message":"fetch failed"},{"name":"ClientDestroyedError","message":"The client is destroyed","code":"UND_ERR_DESTROYED"}]}}
+{"kind":"wire","through":"dispatcher","held":"head","mode":"disposeAndWait","events":["the server sends the rest","request done","wait done"],"answer":{"ok":"abcdef"}}
+{"kind":"wire","through":"dispatcher","held":"body","mode":"dispose","events":["request failed","the server sends the rest"],"answer":{"error":[{"name":"TypeError","message":"terminated"},{"name":"ClientDestroyedError","message":"The client is destroyed","code":"UND_ERR_DESTROYED"}]}}
+{"kind":"wire","through":"dispatcher","held":"body","mode":"disposeAndWait","events":["the server sends the rest","request done","wait done"],"answer":{"ok":"abcdef"}}
+{"kind":"wire","through":"dispatcher","held":"nothing","mode":"dispose","events":["request done","the server sends the rest"],"answer":{"ok":"not read"}}
+{"kind":"wire","through":"dispatcher","held":"nothing","mode":"disposeAndWait","events":["request done","wait done","the server sends the rest"],"answer":{"ok":"not read"}}
+{"kind":"wire","through":"global","held":"head","mode":"dispose","events":["the server sends the rest","request done"],"answer":{"ok":"abcdef"}}
+{"kind":"wire","through":"global","held":"head","mode":"disposeAndWait","events":["wait done","the server sends the rest","request done"],"answer":{"ok":"abcdef"}}
+{"kind":"wire","through":"global","held":"body","mode":"dispose","events":["the server sends the rest","request done"],"answer":{"ok":"abcdef"}}
+{"kind":"wire","through":"global","held":"body","mode":"disposeAndWait","events":["wait done","the server sends the rest","request done"],"answer":{"ok":"abcdef"}}
+{"kind":"wire","through":"global","held":"nothing","mode":"dispose","events":["request done","the server sends the rest"],"answer":{"ok":"not read"}}
+{"kind":"wire","through":"global","held":"nothing","mode":"disposeAndWait","events":["request done","wait done","the server sends the rest"],"answer":{"ok":"not read"}}

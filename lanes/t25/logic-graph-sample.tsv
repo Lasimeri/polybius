@@ -1,0 +1,10 @@
+packages/client/src/logger.ts	7	isRendererProductionBuild	packages/client/src/rendererLoggingEnv.ts	value
+packages/ui/src/ToolCallBlocks/fileSummaries.ts	6	buildFallbackRawToolCallFileSummary	packages/ui/src/ToolCallBlocks/fileSummaryHeuristics.ts	value
+packages/ui/src/conversation-workspace-target/sourceIdentity.ts	5	WorkspaceTabState	packages/ui/src/store/tabStore.ts	type
+packages/ui/src/hooks/useSettingsSync.ts	12	invalidateDeferredDraftSessionForSkillChange	packages/ui/src/lib/zcodeDraftSkillInvalidation.ts	value
+packages/ui/src/lib/e2eStoreBridgeBootstrap.ts	2	useSkillStore	packages/ui/src/store/skillStore.ts	value
+packages/ui/src/mentions/providers/sessionsMentionProvider.ts	5	filterMentionItemsWithOptions	packages/ui/src/mentions/mentionSearch.ts	value
+packages/ui/src/root/useConversationWorkspaceActions.ts	3	logger	packages/ui/src/logger.ts	value
+packages/ui/src/settings/workspaceHookReviewCommands.ts	15	pendingCommandRegistry	packages/ui/src/v4/pendingCommandRegistry.ts	value
+packages/ui/src/v4/composer/composerPromptContexts.ts	9	parsePromptConversationSelections	packages/ui/src/lib/conversationSelectionReference.ts	value
+packages/ui/src/v4/workflowDraftJoin.ts	2	WorkflowDraftPosition	packages/ui/src/ToolCallBlocks/fileSummaryTypes.ts	type

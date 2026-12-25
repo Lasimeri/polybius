@@ -1,0 +1,9 @@
+package	path	lines	kind	first_ledger_file	depth	direct_importers	reach	banned	scope	via
+packages/zcode-cua	packages/zcode-cua/broker-server.js	197	source	apps/zcode-cli/packages/cli/src/main.ts	2	0	value	-	mine	packages/services/src/node.ts
+packages/zcode-cua	packages/zcode-cua/broker-helper-constants.js	5	source	apps/zcode-cli/packages/cli/src/main.ts	2	0	value	-	mine	packages/services/src/node.ts
+packages/zcode-cua	packages/zcode-cua/broker-socket-path.js	1	source	apps/zcode-cli/packages/cli/src/main.ts	2	0	value	-	mine	packages/services/src/node.ts
+packages/zcode-cua	packages/zcode-cua/broker-helper-health.js	1	source	apps/zcode-cli/packages/cli/src/main.ts	2	0	value	-	mine	packages/services/src/node.ts
+packages/zcode-cua	packages/zcode-cua/pip-session.js	1	source	apps/zcode-cli/packages/cli/src/main.ts	3	0	type-only	-	mine	packages/services/src/zcode-agent/zcodeAgentService.ts
+packages/zcode-cua	packages/zcode-cua/broker.js	96	source	apps/zcode-cli/packages/cli/src/main.ts	3	0	value	-	mine	packages/services/src/cua-permission-broker/index.ts
+packages/zcode-cua	packages/zcode-cua/broker-ports.js	7	source	apps/zcode-cli/packages/cli/src/main.ts	4	0	value	-	mine	packages/services/src/cua-permission-broker/cuaPermissionService.ts
+packages/zcode-cua	packages/zcode-cua/pip-session-node.js	10	source	apps/zcode-cli/packages/cli/src/main.ts	4	0	value	-	mine	packages/services/src/cua-permission-broker/cuaPipSessionService.ts

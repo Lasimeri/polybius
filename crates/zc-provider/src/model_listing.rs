@@ -4,17 +4,64 @@
 //! Differences from the TypeScript: `new URL` is `zc_net::url::Url`; header records are
 //! `serde_json::Map` (insertion order); the thrown `Error`s are `Err(String)` with the same
 //! messages.
+//!
+//! NO DERIVED DEBUG: [`RemoteModelCatalogRequest`] and [`RemoteModelListRequest`] hold a key,
+//! headers and an address that a user wrote. Theirs is written by hand: the key is present or
+//! absent, a header is its name and the length of its value's JSON text in bytes, and the address
+//! stands without its user name, its password and its query.
+
+use std::fmt;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use zc_json::number::is_js_whitespace;
-use zc_net::url::Url;
+use zc_net::url::{Url, address_for_message};
 
 use crate::config::provider_config::ProviderApiType;
 
+/// Headers for a debug text: each name with the length of its value's JSON text.
+struct HeaderLengths<'a>(&'a Map<String, Value>);
+
+impl fmt::Debug for HeaderLengths<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_map()
+            .entries(
+                self.0
+                    .iter()
+                    .map(|(name, value)| (name, value.to_string().len())),
+            )
+            .finish()
+    }
+}
+
+impl fmt::Debug for RemoteModelCatalogRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let api_key = if self.api_key.is_some() {
+            "present"
+        } else {
+            "absent"
+        };
+        f.debug_struct("RemoteModelCatalogRequest")
+            .field("api_type", &self.api_type)
+            .field("base_url", &address_for_message(&self.base_url))
+            .field("api_key", &format_args!("{api_key}"))
+            .field("headers", &self.headers.as_ref().map(HeaderLengths))
+            .finish()
+    }
+}
+
+impl fmt::Debug for RemoteModelListRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RemoteModelListRequest")
+            .field("url", &address_for_message(&self.url))
+            .field("headers", &HeaderLengths(&self.headers))
+            .finish()
+    }
+}
+
 /// The draft connection of "detect available models"; everything comes from the form draft and
 /// need not be saved first.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteModelCatalogRequest {
     /// The wire protocol.
@@ -31,7 +78,7 @@ pub struct RemoteModelCatalogRequest {
 
 /// One executable model list HTTP request. URL and header semantics must equal those of the
 /// real model execution chain.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteModelListRequest {
     /// The request URL.
@@ -307,6 +354,54 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&built.headers).expect("headers encode"),
             r#"{"anthropic-version":"2023-06-01","Authorization":"Bearer sk","X-Api-Key":"explicit"}"#
+        );
+    }
+
+    /// The assertions name what leaked and never show the text.
+    #[test]
+    fn debug_texts_hold_no_key_no_header_value_and_no_query() {
+        let catalog = RemoteModelCatalogRequest {
+            api_type: ProviderApiType::AnthropicMessages,
+            base_url: "https://user:invented-pass@example.com/v1?t=invented-query".to_string(),
+            api_key: Some("invented-key".to_string()),
+            headers: json!({"X-One": "invented-value", "X-Two": {"in": "invented-value"}})
+                .as_object()
+                .cloned(),
+        };
+        let list = RemoteModelListRequest {
+            url: catalog.base_url.clone(),
+            headers: catalog.headers.clone().expect("the headers are an object"),
+        };
+        for (name, text) in [
+            ("catalog", format!("{catalog:?}")),
+            ("catalog, pretty", format!("{catalog:#?}")),
+            ("list", format!("{list:?}")),
+            ("list, pretty", format!("{list:#?}")),
+        ] {
+            for (what, secret) in [
+                ("the key", "invented-key"),
+                ("a header value", "invented-value"),
+                ("the query of the address", "invented-query"),
+                ("the password of the address", "invented-pass"),
+            ] {
+                assert!(!text.contains(secret), "{name}: {what} leaked");
+            }
+            assert!(text.contains("example.com/v1"), "{name}: no address");
+            assert!(text.contains("\"X-One\": 16"), "{name}: no length of X-One");
+            assert!(text.contains("\"X-Two\": 23"), "{name}: no length of X-Two");
+        }
+        assert!(
+            format!("{catalog:?}").contains("api_key: present"),
+            "a key that is there is not told"
+        );
+        let without = RemoteModelCatalogRequest {
+            api_key: None,
+            headers: None,
+            ..catalog
+        };
+        assert!(
+            format!("{without:?}").contains("api_key: absent, headers: None"),
+            "a key or headers that are not there are not told"
         );
     }
 

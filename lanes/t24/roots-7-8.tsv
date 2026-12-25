@@ -1,0 +1,13 @@
+7	decodeJson	apps/zcode-cli/packages/adapters/src/storage/session-store/json.ts
+8a	decodeMessageRow	apps/zcode-cli/packages/adapters/src/storage/session-store/codecs.ts
+8b	decodePartRow	apps/zcode-cli/packages/adapters/src/storage/session-store/codecs.ts
+8c	decodeSessionEntryRow	apps/zcode-cli/packages/adapters/src/storage/session-store/codecs.ts
+8d	listArtifactItems	apps/zcode-cli/packages/adapters/src/storage/session-store/repositories/dwf-journal-artifacts.ts
+8e	decodeRunMetadata	apps/zcode-cli/packages/adapters/src/storage/session-store/repositories/dwf-journal-codecs.ts
+8f	decodeRun	apps/zcode-cli/packages/adapters/src/storage/session-store/repositories/dwf-journal-codecs.ts
+8g	decodeNode	apps/zcode-cli/packages/adapters/src/storage/session-store/repositories/dwf-journal-codecs.ts
+8h	decodeEvent	apps/zcode-cli/packages/adapters/src/storage/session-store/repositories/dwf-journal-codecs.ts
+8i	listArtifactFieldItems	apps/zcode-cli/packages/adapters/src/storage/session-store/repositories/dwf-journal-fields.ts
+8j	copyLegacyMembers	apps/zcode-cli/packages/adapters/src/storage/session-store/repositories/messages.ts
+8k	commitPermissionFullAccess	apps/zcode-cli/packages/adapters/src/storage/session-store/repositories/permission-full-access.ts
+8l	decodeDefinition	apps/zcode-cli/packages/adapters/src/storage/session-store/repositories/script-workflow-codecs.ts

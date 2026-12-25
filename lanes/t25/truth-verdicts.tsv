@@ -1,0 +1,170 @@
+R1122	NO_CLAIM	-	header lines 9 to 11 describe what the file's functions and host trait hold; no item is called unported
+R1123	NO_CLAIM	-	header line 13 names a ported function and its host trait
+R1124	NO_CLAIM	-	header lines 14 to 18 describe ported functions and name the original's callees
+R1125	NO_CLAIM	-	header lines 19 and 20 describe a ported function
+R1126	NO_CLAIM	-	header line 21 names a ported function and its host trait
+R1127	NO_CLAIM	-	header line 22 names a ported function and its host trait
+R1128	STALE	crates/zc-core/src/runtime/internal_methods.rs:810	the sentence says these members wait for internal.rs; getToolRegistry and its siblings stand in internal_methods.rs
+B53	NO_CLAIM	-	the comment itself goes on: run 24, those handler files are written and the gate is opened
+B8	STILL_TRUE	-	create_model passes no apiKeyId to the routing fetch; account feature
+B9	STILL_TRUE	-	apply_model_request_auth keeps the static headers
+R261	STILL_TRUE	-	apply_model_request_auth sets key and headers only, strips nothing
+R567	UNSETTLED	-	the file holds types of the ported commands; which members are missing needs a member by member comparison with the original, not done
+R307	STILL_TRUE	-	ResolvedAiSdkModel holds resolved and properties only
+R1339	STALE	crates/zc-bootstrap/src/subagents.rs:184	load_plugin_agent_templates and resolve_plugin_agent_profiles are written whole there
+R100	STILL_TRUE	-	the header of the adapter types still lists onToolExecResource as not ported
+R93	STILL_TRUE	-	resource telemetry: the adapter options hold no such member (execution_adapter_types header)
+R129	NO_CLAIM	-	a pointer to the list in execution_adapter_types; on_persisted_limit of that list stands today in output_collector.rs, so the pointed list wants a check
+R1294	PARTLY	crates/zc-core/src/runtime_task/workflow_notification_copy.rs:256	no re-export in notification.rs, but the stated reason is stale: the file is written, not a skeleton
+R1295	PARTLY	crates/zc-core/src/runtime_task/workflow_notification_copy.rs:48	format_task_notification still writes the plain error line; the reason skeleton is stale
+B79	STILL_TRUE	-	the code writes input.error for every run
+B34	STILL_TRUE	-	QuietLogger drops every message
+B33	STILL_TRUE	-	request_dependencies is dropped and None is passed on
+R459	STILL_TRUE	-	the registry model factory passes request_dependencies None
+B38	STILL_TRUE	-	the test comment names the cases left out and why
+B39	STILL_TRUE	-	the recording port is never reached by the ported cases
+R958	PARTLY	crates/zc-core/src/mcp/index.rs:118	officialCuaServerNames, the permission group and the app-only tools are ported on the register_mcp_tools path; the screen path and the CUA title field are not
+R964	UNSETTLED	-	header lines 38 and 39 are the newest statement; no name of the three items can be searched and the code was read only at lines 110 to 159
+B42	STILL_TRUE	-	RegisterMcpToolsOptions holds allowed and disallowed names only
+B43	NO_CLAIM	-	a pointer to the module text
+R994	STALE	crates/zc-core/src/memory/recall/index.rs:18	the re-export of run_memory_selector stands in the same file
+R1405	PARTLY	crates/zc-core/src/tool/executor/bash_result_display.rs:19	createBashResultDisplay is written; the dispatcher still returns None for Bash; the other displays were not checked
+B80	STALE	crates/zc-core/src/tool/executor/bash_result_display.rs:19	the function is written; only its call in the dispatcher is missing
+B13	STILL_TRUE	-	auth_extra_attempts is 0
+B14	STILL_TRUE	-	no account request auth in attempt_catch
+B15	STILL_TRUE	-	classify_model_failure with no account branch
+B16	STILL_TRUE	-	can_retry has no account retry
+B18	STILL_TRUE	-	auth_extra_attempts is 0
+B19	STILL_TRUE	-	no account auth refresh in the stream catch
+B20	STILL_TRUE	-	classify_model_failure with no account branch
+B21	STILL_TRUE	-	can_retry set by history repair only
+B22	STILL_TRUE	-	only the rejection check and history repair follow
+B23	STILL_TRUE	-	classify_model_failure with no off-peak branch
+R318	STILL_TRUE	-	the stream runner has no account retry (lines 482, 1249, 1556)
+B17	STILL_TRUE	-	should_include_stream_response_body returns false
+R298	STILL_TRUE	-	should_include_stream_response_body returns false
+B10	STILL_TRUE	-	request_dependencies is a field only
+B11	STILL_TRUE	-	the resolved model is built with no account access
+R277	STILL_TRUE	-	header lines 6 to 9 and no rollout name in any code line
+R239	STILL_TRUE	-	the port returns routed false and the request url
+R124	NO_CLAIM	-	a recorded difference of behaviour, no unported item
+R1021	STILL_TRUE	-	node_repl_session.rs holds data types only
+R890	STILL_TRUE	-	node_repl_session.rs holds data types only, no session
+B41	PARTLY	crates/zc-core/src/repl/node_repl_session.rs:1	the session is still missing; the word skeleton is stale (91 lines of types)
+R1512	STILL_TRUE	-	NodeReplSession and its methods stand nowhere; browser_client/index.rs is one line
+B85	STILL_TRUE	-	the maps need NodeReplSession, which is missing
+B86	STILL_TRUE	-	build_injected_globals is gated; NodeReplSession is missing
+B87	STILL_TRUE	-	same gate as above
+B89	STILL_TRUE	-	NodeReplSession new and NodeReplSessionOptions are missing
+B90	STILL_TRUE	-	there is no session to dispose
+B91	STALE	crates/zc-core/src/repl/node_repl_session.rs:64	NodeReplRunResult is written
+B92	PARTLY	crates/zc-core/src/repl/node_repl_session.rs:64	its only caller waits on NodeReplRunResult, which is written; the session is still missing
+B93	STILL_TRUE	-	NodeReplSession run is missing
+R1024	PARTLY	crates/zc-core/src/repl/node_repl_session.rs:1	close_browser_session is still gated; skeleton is stale (91 lines of types, no session)
+B46	PARTLY	crates/zc-core/src/tool/handlers/node_repl.rs:318	still gated on dispose_node_repl_session, which is itself gated; skeleton is stale (the file is written)
+R1027	STILL_TRUE	-	control_off_peak_execution answers not available; telemetry and off-peak by rule
+B55	STALE	crates/zc-core/src/runtime/methods/subagent_messages.rs:179	persist_subagent_message_command is written; the use line stays gated
+B56	STALE	crates/zc-core/src/runtime/methods/subagent_messages.rs:179	persist_subagent_message_command is written; the arm stays gated
+B57	STALE	crates/zc-core/src/runtime/methods/subagent_messages.rs:179	persist_subagent_message_command is written; the arm stays gated
+R1220	PARTLY	crates/zc-core/src/runtime/methods/subagent.rs:560	run_explore_agent is written in this file; the other items of the list were not checked
+B59	STILL_TRUE	-	run_explore_agent calls the child body with no off-peak branch
+B60	STILL_TRUE	-	no child binding release
+B54	STALE	crates/zc-core/src/runtime/agent_runtime.rs:196	AgentRuntime new is written and not gated
+B70	STALE	crates/zc-core/src/runtime/agent_runtime.rs:196	AgentRuntime new is written and not gated
+B74	STALE	crates/zc-core/src/runtime/agent_runtime.rs:196	AgentRuntime new is written and not gated
+B75	STALE	crates/zc-core/src/runtime/agent_runtime.rs:196	AgentRuntime new is written and not gated
+R91	STILL_TRUE	crates/zc-adapters/src/exec/bash_file_output.rs:321	diagnose_lost_bash_output is a stub that always returns None
+R448	PARTLY	crates/zc-bootstrap/src/app/process_provider_registry_runtime.rs:22	this file wires no account source (imports, lines 20-43); AccountProviderService (zc-provider account_provider_service.rs:122) and create_shared_zcode_credential_store (zc-adapters auth/shared_credentials.rs:116) stand elsewhere in the port
+R450	STILL_TRUE	crates/zc-bootstrap/src/app/process_provider_registry_runtime.rs:47	the standalone options hold the legacy file path and home only, no refresh callback
+R1146	STALE	crates/zc-core/src/runtime/methods/events.rs:215	append_event calls persist_durable_session_event (:250) and record_tool_usage_from_event (:253); no gate or todo below the header
+R1287	PARTLY	crates/zc-core/src/runtime/off_peak/model_binding.rs:30	OffPeakTicketAuthority stands as plain data (ticket id, provider id, error code); dynamic credentials and ticket record are not held; no code that fills a binding map was seen
+R1877	PARTLY	crates/zc-core/src/runtime/methods/session_fork.rs:98	is_highspeed_provider_id stands as a private fn outside zc-shared; resolve_highspeed_provider_id and resolve_highspeed_draw_provider_id found nowhere (grep of crates)
+R1011	STILL_TRUE	crates/zc-contracts/src/interfaces/session_port.rs:49	PortError Failed has name and message only, no context field
+B45	STALE	crates/zc-core/src/runtime/agent_runtime.rs:442	the createWorkflowBlockedReminder statement the module text calls gated stands as a call under no gate (seen by grep; module text lines 10-12 read)
+R1065	STILL_TRUE	crates/zc-core/src/runtime/helpers/project_memory_dream.rs:209	execute_project_memory_dream stands without the telemetry wrapper
+B58	STILL_TRUE	crates/zc-core/src/runtime/methods/session_fork.rs:98	the predicate is a private fn here; zc-shared has none
+R1285	STILL_TRUE	crates/zc-core/src/runtime/off_peak/lifecycle.rs:38	OffPeakLifecycle holds state and three accessors only
+B77	STILL_TRUE	crates/zc-core/src/runtime/off_peak/lifecycle.rs:38	OffPeakLifecycle holds state and three accessors only
+R1392	PARTLY	crates/zc-core/src/tool/input_normalization.rs:90	not ported yet is stale: normalize_tool_execution_input stands there (called in executor/call_runner.rs:749) and the schema check at executor/validation.rs:113; permission_input.rs itself calls neither (grep of the executor directory)
+R417	PARTLY	crates/zc-bootstrap/src/app/create_app.rs:736	lines 359 to 447 of createZCodeApp stand as ZCodeAppPorts; the workflow bridges are still not wired (:1106-1119 set None); the other ranges were not judged
+B25	STALE	crates/zc-bootstrap/src/skill_command_overrides.rs:7	collect_disabled_paths is written; app/bundled_skills.rs is imported at create_app.rs:101
+B27	STILL_TRUE	crates/zc-bootstrap/src/app/create_app.rs:1110	on_off_peak_lifecycle_event is None
+B32	STILL_TRUE	crates/zc-bootstrap/src/app/create_app.rs:1112	off_peak_port is None (seen in the same slice as B27)
+R885	STALE	crates/zc-core/src/agent/session_history_hydrator.rs:1	session-history-hydrator.ts is ported whole there (931 lines, ActiveSessionMessagesOptions)
+R1043	STILL_TRUE	crates/zc-core/src/runtime/helpers/compact_selection.rs:475	the retry module imports no logger (grep of the file: no logger outside comments)
+B47	STILL_TRUE	crates/zc-core/src/runtime/helpers/compact_selection.rs:475	the retry module imports no logger (same slice as R1043)
+R1061	STILL_TRUE	crates/zc-core/src/runtime/helpers/project_memory_agent.rs:164	causation is None
+B65	STILL_TRUE	crates/zc-core/src/runtime/methods/title_generation_sidecar.rs:407	the off-peak id is discarded and binding is None
+B66	STILL_TRUE	crates/zc-core/src/runtime/methods/title_generation_sidecar.rs:425	GenerateTitleCandidateOptions has no causation field (grep of the file)
+R1360	STILL_TRUE	crates/zc-core/src/tool/executor/background_tasks.rs:16	no logger call in the tracker (grep of the file: the header only)
+R1361	PARTLY	crates/zc-core/src/tool/executor/background_tasks.rs:554	Agent, Task, Workflow and run dispatch calls are still not tracked; workflow_artifact.rs (240 lines) and workflow_published_artifacts.rs (516 lines), named as needed, are written
+B84	STILL_TRUE	crates/zc-core/src/tool/handlers/index.rs:238	OffPeakCreate and OffPeakList are skipped unless include_off_peak, and no entry is built
+R143	STILL_TRUE	crates/zc-adapters/src/fs/index.rs:20	no fault hook in the file outside the header (grep)
+R164	STILL_TRUE	crates/zc-adapters/src/mcp/index.rs:31	no authorization timeout budget and no tool-call recovery in the mcp directory (grep)
+R165	PARTLY	crates/zc-adapters/src/mcp/telemetry.rs:39	mcp/telemetry.rs is written (693 lines) and index.rs does not use it; no resource calls in the mcp directory; official_auth.rs is a 3-line skeleton; elicitation and logging not seen
+B2	STILL_TRUE	crates/zc-adapters/src/mcp/official_auth.rs:1	official_auth.rs is a skeleton: account service, banned
+R472	PARTLY	crates/zc-core/src/runtime/agent_runtime.rs:480	close_browser_session is still compiled out; dispose_node_repl_session (tool/handlers/node_repl.rs:318) and node_repl_session.rs (91 lines) it waited for now stand
+B35	NO_CLAIM	-	a message constant for parts not ported; the line names no item
+R1020	STILL_TRUE	crates/zc-core/src/repl/executors.rs:45	no parent death signal anywhere in crates (grep)
+R1092	STILL_TRUE	crates/zc-core/src/runtime/helpers/runtime_tools.rs:476	agent_telemetry and actor kind are None
+B49	STILL_TRUE	crates/zc-core/src/runtime/helpers/runtime_tools.rs:476	agent_telemetry is None (same slice as R1092)
+R1119	PARTLY	crates/zc-core/src/runtime/methods/compact_summary_model_request.rs:524	logical call ids, invocation context and a status sink (:285) stand in the runtime module of the same file; the fallback log line was not looked for
+B61	STILL_TRUE	crates/zc-core/src/runtime/methods/subagent.rs:880	no telemetry at the place
+B62	STILL_TRUE	crates/zc-core/src/runtime/methods/subagent.rs:1009	the three telemetry members are None
+B63	STILL_TRUE	crates/zc-core/src/runtime/methods/subagent.rs:1163	previous_selection starts None; no child binding selection
+B64	STILL_TRUE	crates/zc-core/src/runtime/methods/subagent.rs:1390	the model is returned without a wrapper
+R1243	STILL_TRUE	crates/zc-core/src/runtime/off_peak/runtime.rs:83	prepare_off_peak_turn is a pass-through with a release that does nothing; no telemetry wrapper at turn.rs:664
+B67	STILL_TRUE	crates/zc-core/src/runtime/methods/turn.rs:546	the options pass through; off_peak/runtime.rs:83 is a pass-through stand-in
+B68	STILL_TRUE	crates/zc-core/src/runtime/methods/turn.rs:664	no telemetry call at the place
+B69	STILL_TRUE	crates/zc-core/src/runtime/off_peak/runtime.rs:90	the release of the prepared turn does nothing
+B71	PARTLY	crates/zc-core/src/runtime/off_peak/turn.rs:21	refresh_off_peak_turn_after_takeover is written with a body; turn_loop.rs still does not call it
+B72	STALE	crates/zc-core/src/runtime/methods/turn_model_step.rs:1393	the recovery calls reactive_compact_after_context_exceeded (compact.rs:603); no cfg(any()) stands in the file, so the line 961-962 wait is over
+B73	STILL_TRUE	crates/zc-core/src/runtime/methods/turn_model_step.rs:1091	no takeover branch at the place (the function it would call stands at off_peak/turn.rs:21)
+R1341	STALE	crates/zc-core/src/subagent/runner.rs:463	the runner stands in this file: launch_inner :463, run_inner :515, resume_terminal_agent_in_background :1884, run_agent_to_completion :2109 (file 4022 lines)
+R1355	STILL_TRUE	crates/zc-core/src/tool/executor/background_task_registry.rs:10	no subagent or workflow snapshot kind in the registry; the reason given (their tools not ported) was not judged
+R1356	PARTLY	crates/zc-shared/src/zcode_protocol_v4/workflow_artifact.rs:35	serialize_workflow_artifact and executor/workflow_artifact.rs (240 lines) are written; runtimeTaskResultText has no fn anywhere (grep)
+R1408	PARTLY	crates/zc-core/src/tool/executor/result_serialization.rs:345	append_hook_additional_contexts is written; no tool_reference projection or official CUA branch (module note :268)
+B81	STILL_TRUE	crates/zc-core/src/tool/executor/result_serialization.rs:268	no official CUA image branch or tool_reference projection in the module
+R1410	STILL_TRUE	crates/zc-core/src/tool/executor/telemetry.rs:29	deps, tool_call and options are discarded; execute runs without a span
+B82	STILL_TRUE	crates/zc-core/src/tool/executor/telemetry.rs:29	no span (same slice as R1410)
+R1514	PARTLY	crates/zc-core/src/tool/handlers/read.rs:152	the Read handler still refuses media files; read_image.rs (408 lines), read_pdf.rs (642) and read_video.rs (318) are written
+R1521	PARTLY	crates/zc-core/src/session_context/topic_archive.rs:58	read_topic_archive stands; the handler does not call it; no transcript cleaning or model extraction was found (grep)
+B94	PARTLY	crates/zc-core/src/session_context/topic_archive.rs:58	the handler still returns the not-readable error (read_session_context.rs:49); the topic reader is written
+R1543	STILL_TRUE	crates/zc-core/src/tool/handlers/skill.rs:7	no skill telemetry call in the handler (grep)
+R1549	PARTLY	crates/zc-core/src/tool/handlers/task_output.rs:208	format_persisted_model_content is None (:215, still true); runtime_output_schema is set on the entry (:208)
+B95	STILL_TRUE	crates/zc-shared/src/node/subagent_markdown_migration.rs:263	the fault-injection tests are not in the test module
+B97	STILL_TRUE	crates/zc-shared/src/zcode_protocol_v4/workflow_runs_reducer.rs:1026	the test module holds 15 #[test] functions of the first block; no other block seen (counted by awk)
+R2213	STILL_TRUE	crates/zc-tui/src/app_shiki_highlighter.rs:120	the only non-test ShikiLibrary is NoShikiLibrary: the host still has to supply a tokenizer
+R2215	STILL_TRUE	crates/zc-tui/src/app_shiki_highlighter.rs:4	no tokenizer: the library is a trait, default NoShikiLibrary
+R2235	STILL_TRUE	crates/zc-tui/src/index.rs:9	index.rs re-exports types only; run_tui stands in the module beside it and is not re-exported
+R1035	PARTLY	crates/zc-core/src/tool/executor/impl_.rs:372	create_tool_executor, register_built_in_tools (tool/handlers/index.rs:186) and the local microcompact items (compact/microcompact.rs:57, 261, 277) exist; deps.rs (lines 14-27) still does not re-export them
+R1120	STALE	crates/zc-core/src/runtime/internal.rs:84	AgentRuntimeInternal is written
+R1268	STALE	crates/zc-core/src/runtime/methods/turn_output_token_continuation.rs:163	append_turn_request_entries and commit_assistant_to_turn_request are written
+R1281	STALE	crates/zc-core/src/runtime/methods/usage_observability.rs:502	record_model_usage_fact is written; model_usage_id at :650 (grep)
+R1222	STALE	crates/zc-core/src/runtime/methods/subagent_messages.rs:179	persist_subagent_message_command and enqueue_subagent_message (:87) are written
+B31	PARTLY	crates/zc-bootstrap/src/app/create_app.rs:1131	app/model_catalog_port.rs is written, so the wait on the file is over; model_catalog_port is still None, so names are still not resolved
+R1041	STALE	crates/zc-core/src/agent/message_history.rs:289	RuntimeMessageEntry is written
+R1315	STALE	crates/zc-core/src/agent/session_history_hydrator.rs:406	active_session_messages is written; compact_active_session_messages (agent/compact_session.rs:15) and session_context/parts.rs (251 lines) stand (grep, wc)
+R1084	STALE	crates/zc-core/src/runtime/helpers/rewind.rs:307	the named select, suffix, evaluation and notice functions stand in this file (grep, lines 129 to 539)
+R1086	PARTLY	crates/zc-core/src/agent/message_history.rs:289	not ported yet is stale: RuntimeMessageEntry is written; this file still reads ReminderHistoryEntry
+B50	STILL_TRUE	crates/zc-core/src/mcp/image_normalization.rs:9	the module header still lists the size constants as not ported (the tool's STALE was wrong)
+R1114	PARTLY	crates/zc-core/src/runtime/methods/compact_active.rs:756	media projection for the retry is wired (project_compact_media_for_retry); preCompactDiscoveredTools is still empty (:498); the other parts were not judged
+R1115	STALE	crates/zc-core/src/runtime/methods/compact_active_helpers.rs:177	persist_compact_timeline_event and build_compact_summary_request_messages (:206) are written
+R1283	STALE	crates/zc-core/src/runtime/methods/workspace_fork.rs:294	fork_workspace_at_message is written
+R1326	STALE	crates/zc-core/src/runtime/types.rs:611	the runtime's types.rs defines EnqueueSubagentMessageInput
+R1329	PARTLY	crates/zc-core/src/agent/message_history.rs:289	not ported is stale: RuntimeMessageEntry is written; the caller of listing.rs still hands deltas
+R180	STALE	crates/zc-adapters/src/auth/shared_credentials.rs:92	SharedZCodeCredentialStore is written
+R1466	STALE	crates/zc-core/src/tool/handlers/saved_workflows/index.rs:9	the barrel re-exports resolve_saved_workflow, list_saved_workflows and validate_workflow_args; read_workflow_script_file stands at handlers/workflow_path_source.rs:88 (grep)
+R1386	STALE	crates/zc-core/src/tool/executor/permission_capability.rs:103	both functions are written over ToolExecutorDeps
+R1401	STALE	crates/zc-core/src/tool/executor/errors.rs:170	create_permission_error_result is written
+R1402	STALE	crates/zc-core/src/tool/executor/permission_responder_race.rs:67	PermissionResponderRaceOutcome is written
+R1437	STALE	crates/zc-core/src/tool/handlers/bash_read_file_state.rs:83	apply_bash_read_file_state_effects is written; no call of it was seen (grep of zc-core)
+R959	PARTLY	crates/zc-core/src/tool/executor/timeout.rs:1	not ported is stale: timeout.ts is ported there; mcp/index.rs does not use executor/timeout (grep), so the race still runs inside its handler
+R961	PARTLY	crates/zc-core/src/tool/executor/result_serialization.rs:1	not ported is stale: result-serialization.ts is ported there; mcp/index.rs does not use it (grep), so its own serialize_mcp_tool_result still applies the budget
+R719	STALE	crates/zc-shared/src/official_mcp_auth.rs:1	official_mcp_auth.rs is written
+R657	STALE	crates/zc-contracts/src/events/session_events.rs:192	SessionEvent is written (SessionEventType at :226)
+R652	STALE	crates/zc-contracts/src/events/session_events.rs:192	SessionEvent is written
+R1039	STALE	crates/zc-core/src/system_reminder/source.rs:95	source.rs is ported and defines SYSTEM_REMINDER_PERSISTED_SOURCES; whether compact_preservation.rs still keeps its own copy was not judged
+R1036	PARTLY	crates/zc-core/src/agent/message_history.rs:289	not ported is stale: the runtime history is written; the functions of this file are still generic over CompactRuntimeEntry
+R1116	STALE	crates/zc-core/src/runtime/helpers/model_errors.rs:67	model-errors.ts is ported and has create_model_context_exceeded_finish_error
+B52	STALE	crates/zc-core/src/runtime/helpers/model_errors.rs:67	model-errors.ts is ported and has is_model_context_exceeded_marker (:482, grep)

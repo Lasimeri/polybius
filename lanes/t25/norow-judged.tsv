@@ -1,0 +1,16 @@
+path	verdict	evidence	replacement
+packages/rpc/src/channels.shared.ts	right	read 1-68: IChannel/IServerChannel call+listen, request and response type enums of the wire	the two interfaces and the request and response codes fall away: a caller holds the service trait and calls it (read)
+packages/rpc/src/foundation.ts	right	read 1-100: Disposable, Event, Emitter, CancellationToken; a primitive library, no call crosses in it	-
+packages/services/src/credential/credential.ts	right	read 1-19: interface plus a createServiceDescriptor const that no source file imports by value	-
+packages/rpc/src/buffer.ts	right	read 1-88: VSBuffer, a byte wrapper; its comment says it is the base of serialization and transport	-
+packages/services/src/bigmodel/codingPlanEntitlement.ts	right	read 1-60: vendor subscription schemas and predicates	-
+packages/services/src/coding-plan-subscription/bigmodelCodingPlanSubscriptionProvider.ts	right	read 1-60: vendor payment provider	-
+packages/services/src/credential/credentialService.ts	right	read 1-100: a JSON credential store on disk	-
+packages/services/src/oauth/repo/oauthCredentialRepo.ts	right	read 1-80: OAuth token keys over the credential service	-
+packages/shared/src/workspaceFileEntriesCodec.ts	wrong:CHANNEL	read 1-83: its comment says worker and cross process transfer only; it packs a list into one string for the RPC fast path	-
+packages/rpc/src/proxy-channel.ts	-	read 1-80: fromService and toService turn a service object into a channel and back	a service is a Rust trait object handed to its caller; no proxy is built (read)
+packages/rpc/src/channelClient.ts	-	not read	the caller invokes the service directly and awaits the future; cancel is a token handed in (names and kind word only)
+packages/rpc/src/channelServer.ts	-	not read	no dispatcher by channel name: the program builds the service values and passes them on (names and kind word only)
+packages/rpc/src/protocol.ts	-	not read	no framing of messages: values move as Rust values, over a tokio channel where two tasks meet (names and kind word only)
+packages/rpc/src/logging-middleware.ts	-	not read	logging of calls is a wrapper around the service trait, or a log line in the method (file name only)
+packages/rpc/src/network-telemetry-middleware.ts	-	not read	telemetry of calls is a wrapper around the service trait (file name only)

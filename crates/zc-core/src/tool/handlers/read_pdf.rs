@@ -21,8 +21,8 @@
 use serde_json::{Value, json};
 use zc_contracts::errors::index::{CoreErrorType, CreateCoreErrorOptions, create_core_error};
 use zc_contracts::interfaces::file_system_port::{
-    FileSystemNodeKind, FileSystemOperationOptions, FileSystemReadBytesRequest,
-    FileSystemStatRequest,
+    FileSystemNodeKind, FileSystemOperationOptions, FileSystemPortError,
+    FileSystemReadBytesRequest, FileSystemStatRequest,
 };
 use zc_contracts::interfaces::image_processor_port::ImagePrepareForModelRequest;
 use zc_contracts::interfaces::pdf_document_port::{
@@ -146,6 +146,20 @@ fn tool_failed(message: &str) -> ToolError {
     ))
 }
 
+/// A file-system error the original lets through: the port's error stays the cause, for the
+/// handler's own `catch` (read.rs) asks for its code.
+fn file_system_failed(error: FileSystemPortError) -> ToolError {
+    let message = error.message.clone();
+    Box::new(create_core_error(
+        CoreErrorType::ToolExecutionFailed,
+        &message,
+        Some(CreateCoreErrorOptions {
+            cause: Some(std::sync::Arc::new(error)),
+            ..CreateCoreErrorOptions::default()
+        }),
+    ))
+}
+
 /// `readPdfFile({ filePath, pages }, context)`.
 pub fn read_pdf_file(
     file_path: &str,
@@ -174,7 +188,7 @@ pub fn read_pdf_file(
             &FileSystemOperationOptions::default(),
             &context.cancel,
         )
-        .map_err(|error| tool_failed(&error.message))?;
+        .map_err(file_system_failed)?;
     if stat.kind != FileSystemNodeKind::File {
         return Ok(Err(failure(
             ReadErrorCode::PdfInvalid,
@@ -251,7 +265,7 @@ fn read_native_pdf(
             &FileSystemOperationOptions::default(),
             &context.cancel,
         )
-        .map_err(|error| tool_failed(&error.message))?;
+        .map_err(file_system_failed)?;
     if !has_pdf_magic(&read.content) {
         return Ok(Err(failure(
             ReadErrorCode::PdfInvalid,
@@ -424,7 +438,8 @@ fn rethrow_pdf_cancellation(error: &PdfDocumentPortError) -> Result<(), ToolErro
     Ok(())
 }
 
-fn content_blocks(blocks: Value) -> ModelMessageContent {
+/// The blocks of a literal in the original's key order.
+pub(crate) fn content_blocks(blocks: Value) -> ModelMessageContent {
     match serde_json::from_value::<Vec<ModelMessageContentBlock>>(blocks) {
         Ok(blocks) => ModelMessageContent::Blocks(blocks),
         Err(error) => ModelMessageContent::Text(error.to_string()),

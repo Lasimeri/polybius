@@ -1,0 +1,31 @@
+class	ts_path	name	verdict	rust_name_or_place	reading
+GAPS	apps/zcode-cli/packages/adapters/src/auth/bigmodel-oauth.ts	BigmodelOAuthError	NOT-NEEDED	-	banned account code: the Rust file is three comment lines that say so
+GAPS	apps/zcode-cli/packages/adapters/src/browser/executable.ts	loadPlaywrightChromium	NOT-PORTED	-	the header says NOT WHOLE and names it
+GAPS	apps/zcode-cli/packages/adapters/src/exec/node-execution-adapter-lifecycle.ts	NodeExecutionAdapterLifecycle	FOLDED	NodeExecutionAdapterBase	the class's operations are methods on the base adapter (header and use lines)
+GAPS	apps/zcode-cli/packages/adapters/src/fs/index.ts	setRipgrepWorkerFactoryForTests	NOT-NEEDED	-	a test hook for a worker; the engine here is the rg program as a child
+GAPS	apps/zcode-cli/packages/adapters/src/plugins/github-archive-source.ts	GitHubArchiveRequiresGitError	FOLDED	PluginErrorKind::GitHubArchiveRequiresGit	the header names the variant
+GAPS	apps/zcode-cli/packages/bootstrap/src/app/official-plugin-definitions.ts	resolveOfficialPluginNameByHostMcpServerName	NOT-PORTED	-	a lookup of the original used by zcode-protocol/process-child-processes.ts; no such lookup found under crates/
+GAPS	apps/zcode-cli/packages/cli/src/bootstrap-loader.ts	loadBootstrapModule	NOT-NEEDED	-	a lazy import; the crate is linked
+GAPS	apps/zcode-cli/packages/cli/src/runtime-event-subscriber.ts	readRuntimeFunction	NOT-NEEDED	-	reads a method from an unknown object; the runtime here is typed
+GAPS	apps/zcode-cli/packages/contracts/src/interfaces/off-peak.port.ts	isOffPeakQuotaFailure	NOT-NEEDED	-	banned account feature (off-peak): the header says the predicates are left out
+GAPS	apps/zcode-cli/packages/core/src/agent/read-file-state-hydrator.ts	hydrateReadFileStateFromSession	RENAMED	hydrate_read_file_state	the doc comment names the original
+GAPS	apps/zcode-cli/packages/core/src/repl/node-repl-runtime-helpers.ts	createReplRequire	FOLDED	the bun child's text in executors.rs	the header says it is written new in JavaScript there (not read)
+GAPS	apps/zcode-cli/packages/core/src/session-context/read-session-context.ts	buildSessionContextMaterial	NOT-PORTED	-	the header says Not ported yet
+GAPS	apps/zcode-cli/packages/core/src/tool/handlers/fill-workflow-hole-resolve.ts	FILL_WORKFLOW_HOLE_ERROR_CODE	RENAMED	mod fill_workflow_hole_error_code	an object of constants became a module
+GAPS	apps/zcode-cli/packages/core/src/tool/path-normalization.ts	getToolPathApi	FOLDED	posix_normalize and its siblings	only the POSIX case is kept, so no selector
+GAPS	apps/zcode-cli/packages/tui/src/app-input-pane.tsx	inputPaneContainerStyle	FOLDED	InputPaneView	a React style object; the header maps the element tree to a view (header read only)
+GAPS	apps/zcode-cli/packages/tui/src/app-mode.ts	useTuiModeSwitcher	RENAMED	switch_tui_mode	the header states it
+GAPS	apps/zcode-cli/packages/tui/src/app-shiki-diff-view.tsx	ShikiDiffView	RENAMED	struct ShikiDiffView	a function component became a struct
+GAPS	apps/zcode-cli/packages/tui/src/app-theme-sync.ts	useTuiThemeSync	RENAMED	struct TuiThemeSync	a hook became a struct
+GAPS	apps/zcode-cli/packages/tui/src/theme/defaults.ts	BUILTIN_TUI_THEMES	RENAMED	builtin_tui_theme	a table became a function over the mode
+GAPS	packages/shared/src/highspeed.ts	resolveHighspeedProviderId	NOT-NEEDED	-	banned account feature: the header says the helpers are not ported
+WHOLE	apps/zcode-cli/packages/adapters/src/auth/browser.ts	openUrlInBrowser	BODY	open_url_in_browser	body read
+WHOLE	apps/zcode-cli/packages/adapters/src/model/workflow-model-failure-policy.ts	resolveWorkflowModelFailurePolicy	BODY	resolve_workflow_model_failure_policy	body read, first 30 lines
+WHOLE	apps/zcode-cli/packages/cli/src/command-center/handlers/locale.ts	handleLocaleCommand	BODY	handle_locale_command	body read, first 30 lines
+WHOLE	apps/zcode-cli/packages/core/src/agent/tool-search-hydration.ts	hydrateToolSearchContent	BODY	hydrate_tool_search_content	body read
+WHOLE	apps/zcode-cli/packages/core/src/runtime/helpers/provider-request-messages.ts	buildProviderRequestMessages	BODY	build_provider_request_messages	body read, first 40 lines
+WHOLE	apps/zcode-cli/packages/core/src/runtime/types.ts	INLINE_TEXT_ATTACHMENT_MAX_BYTES	BODY	same	a constant with its value
+WHOLE	apps/zcode-cli/packages/core/src/tool/handlers/get-workflow-run-format.ts	formatGetWorkflowRunModelContent	BODY	format_get_workflow_run_model_content	body read
+WHOLE	apps/zcode-cli/packages/node-repl-host/src/cua-broker.ts	createNodeReplCuaBroker	BODY	create_node_repl_cua_broker	body read
+WHOLE	packages/shared/src/background-bash-output.ts	BACKGROUND_BASH_OUTPUT_MAX_BYTES	BODY	same	a constant with its value
+WHOLE	packages/shared/src/skill-sync.ts	SKILL_SYNC_SIZE_LIMIT_ERROR_CODE	BODY	same	a constant with its value

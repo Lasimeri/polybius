@@ -184,6 +184,18 @@ pub fn resolve_official_plugin_host_mcp_server_names(plugin_id: &str) -> Vec<Str
         .unwrap_or_default()
 }
 
+/// The bundled plugin whose MCP server of this name the host provides: the first definition that
+/// lists it. Such a server's name (`node_repl` of browser-use) has no `plugin:` in front, so
+/// whoever shows which plugin a process belongs to has to look the plugin up.
+pub fn resolve_official_plugin_name_by_host_mcp_server_name(
+    server_name: &str,
+) -> Option<&'static str> {
+    official_plugin_definitions()
+        .iter()
+        .find(|definition| definition.host_mcp_server_names.contains(&server_name))
+        .map(|definition| definition.name)
+}
+
 impl OfficialPluginDefinition {
     /// `<name>@<official marketplace>`.
     pub fn id(&self) -> String {
@@ -542,6 +554,22 @@ mod tests {
             let names = resolve_official_plugin_host_mcp_server_names(id);
             assert_eq!(json!(names), row["names"], "{id}");
         }
+    }
+
+    /// The rows of the original, lanes/t23/plugin_host_name_probe.ts. Two definitions list
+    /// `node_repl`: the first one is the answer.
+    #[test]
+    fn a_host_server_names_its_plugin_as_the_original() {
+        let record = include_str!("../../../../lanes/t23/plugin_host_name_probe.out");
+        let mut played = 0;
+        for line in record.lines() {
+            let row: Value = serde_json::from_str(line).expect("a JSON row");
+            let server = row["server"].as_str().expect("a server name");
+            let name = resolve_official_plugin_name_by_host_mcp_server_name(server);
+            assert_eq!(json!(name), row["name"], "{server:?}");
+            played += 1;
+        }
+        assert_eq!(played, 8);
     }
 
     /// The settings take their own list from zc-shared: both have to say the same.

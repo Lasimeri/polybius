@@ -1,0 +1,46 @@
+id	class	flags	crate	lines	scc	scc_size	layer	wave	lane	status	ts_path	rust_path
+	PORT		?packages/rpc	88						todo	packages/rpc/src/buffer.ts	?
+	PORT		?packages/rpc	260						todo	packages/rpc/src/foundation.ts	?
+	PORT		?packages/rpc	291						todo	packages/rpc/src/serialization.ts	?
+	PORT	vendor-path	?packages/services	139						todo	packages/services/src/bigmodel/codingPlanEntitlement.ts	?
+	PORT	vendor-path	?packages/services	191						todo	packages/services/src/bigmodel/teamPlanApiKey.ts	?
+	PORT	vendor-path	?packages/services	347						todo	packages/services/src/bots/feishuChannelRuntime.ts	?
+	PORT	vendor-path	?packages/services	195						todo	packages/services/src/bots/providers/feishuAppRegistration.ts	?
+	PORT	vendor-path	?packages/services	2911						todo	packages/services/src/bots/providers/feishuProvider.ts	?
+	PORT	vendor-path	?packages/services	756						todo	packages/services/src/bots/providers/weixinProvider.ts	?
+	PORT	vendor-path	?packages/services	200						todo	packages/services/src/bots/providers/weixinRegistration.ts	?
+	PORT	vendor-path	?packages/services	330						todo	packages/services/src/bots/weixinChannelRuntime.ts	?
+	PORT	vendor-path	?packages/services	1570						todo	packages/services/src/coding-plan-subscription/bigmodelCodingPlanSubscriptionProvider.ts	?
+	PORT	account-path:codingplan	?packages/services	130						todo	packages/services/src/coding-plan-subscription/codingPlanSubscription.ts	?
+	PORT	account-path:codingplan	?packages/services	89						todo	packages/services/src/coding-plan-subscription/codingPlanSubscriptionService.ts	?
+	PORT	account-path:conversationshare	?packages/services	494						todo	packages/services/src/conversation-share/conversationShare.ts	?
+	PORT	account-path:conversationshare	?packages/services	332						todo	packages/services/src/conversation-share/conversationShareArtifactSource.ts	?
+	PORT	account-path:conversationshare	?packages/services	141						todo	packages/services/src/conversation-share/conversationShareConnectionScope.ts	?
+	PORT	account-path:conversationshare	?packages/services	583						todo	packages/services/src/conversation-share/conversationShareHttpClient.ts	?
+	PORT	account-path:conversationshare	?packages/services	2591						todo	packages/services/src/conversation-share/conversationShareService.ts	?
+	PORT		?packages/services	19						todo	packages/services/src/credential/credential.ts	?
+	PORT		?packages/services	168						todo	packages/services/src/credential/credentialService.ts	?
+	PORT		?packages/services	118						todo	packages/services/src/credential/providers/credentialCipherProvider.ts	?
+	PORT	vendor-path	?packages/services	27						todo	packages/services/src/model-provider/bigmodelStartPlanZcodeJwt.ts	?
+	PORT	vendor-path	?packages/services	192						todo	packages/services/src/model-provider/zaiStartPlanBilling.ts	?
+	PORT		?packages/services	80						todo	packages/services/src/oauth/oauth.ts	?
+	PORT		?packages/services	49						todo	packages/services/src/oauth/oauthProviderLogout.ts	?
+	PORT		?packages/services	1270						todo	packages/services/src/oauth/oauthService.ts	?
+	PORT		?packages/services	136						todo	packages/services/src/oauth/oauthUnauthorizedRequest.ts	?
+	PORT		?packages/services	471						todo	packages/services/src/oauth/repo/oauthCredentialRepo.ts	?
+	PORT		?packages/services	472						todo	packages/services/src/official-mcp/officialMcpCredentials.ts	?
+	PORT		?packages/services	22						todo	packages/services/src/official-mcp/officialMcpIssuanceAudit.ts	?
+	PORT		?packages/services	30						todo	packages/services/src/usage-stats/providers/providerBalanceTargetResolver.ts	?
+	PORT		?packages/services	43						todo	packages/services/src/usage-stats/usageStats.ts	?
+	PORT		?packages/services	192						todo	packages/services/src/usage-stats/usageStatsService.ts	?
+	PORT		?packages/services	27						todo	packages/services/src/window-project-directory/contract.ts	?
+	PORT		?packages/services	15						todo	packages/services/src/window-project-directory/index.ts	?
+	PORT		?packages/shared	82						todo	packages/shared/src/workspaceFileEntriesCodec.ts	?
+	PORT		?packages/shared	272						todo	packages/shared/src/workspaceFileSearch.ts	?
+	PORT		?packages/zcode-cua	5						todo	packages/zcode-cua/broker-helper-constants.js	?
+	PORT		?packages/zcode-cua	1						todo	packages/zcode-cua/broker-helper-health.js	?
+	PORT		?packages/zcode-cua	7						todo	packages/zcode-cua/broker-ports.js	?
+	PORT		?packages/zcode-cua	197						todo	packages/zcode-cua/broker-server.js	?
+	PORT		?packages/zcode-cua	96						todo	packages/zcode-cua/broker.js	?
+	PORT		?packages/zcode-cua	10						todo	packages/zcode-cua/pip-session-node.js	?
+	PORT		?packages/zcode-cua	1						todo	packages/zcode-cua/pip-session.js	?

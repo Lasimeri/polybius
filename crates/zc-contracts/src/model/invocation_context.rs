@@ -130,9 +130,31 @@ impl fmt::Debug for ModelInvocationContext {
     }
 }
 
+/// The length of a text that can hold a secret, for a debug text.
+struct Length(usize);
+
+impl fmt::Debug for Length {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} bytes", self.0)
+    }
+}
+
+/// The names of headers with the length of each value, for a debug text.
+struct HeaderLengths<'a>(&'a [(String, String)]);
+
+impl fmt::Debug for HeaderLengths<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let lengths = self.0.iter();
+        f.debug_map()
+            .entries(lengths.map(|(name, value)| (name, Length(value.len()))))
+            .finish()
+    }
+}
+
 /// Dynamic authentication material an adapter uses for one physical request attempt
-/// (`ModelRequestAuth`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// (`ModelRequestAuth`). Its debug text says of the API key only whether it is there, and names
+/// the values of the headers by their lengths.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct ModelRequestAuth {
     /// The account scope.
     pub account_scope: Option<String>,
@@ -142,6 +164,21 @@ pub struct ModelRequestAuth {
     pub api_key_id: Option<String>,
     /// Extra headers, in insertion order.
     pub headers: Option<Vec<(String, String)>>,
+}
+
+impl fmt::Debug for ModelRequestAuth {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let api_key = match self.api_key {
+            Some(_) => "present",
+            None => "absent",
+        };
+        f.debug_struct("ModelRequestAuth")
+            .field("account_scope", &self.account_scope)
+            .field("api_key", &api_key)
+            .field("api_key_id", &self.api_key_id)
+            .field("headers", &self.headers.as_deref().map(HeaderLengths))
+            .finish()
+    }
 }
 
 /// The input of [`ModelRequestAuthSource::resolve`] (`ModelRequestAuthSourceInput`).
@@ -260,5 +297,48 @@ mod tests {
         assert_eq!(outer.stream_idle_timeout_retry_number, Some(1));
         let unchanged = outer.merged(&ModelInvocationContext::default());
         assert_eq!(unchanged.stream_idle_timeout_retry_number, Some(1));
+    }
+
+    #[test]
+    fn the_debug_text_of_a_request_auth_holds_no_secret() {
+        let secret = "invented-secret-0123";
+        let keyed = ModelRequestAuth {
+            account_scope: Some("scope".to_string()),
+            api_key: Some(secret.to_string()),
+            api_key_id: Some("id".to_string()),
+            headers: None,
+        };
+        let with_headers = ModelRequestAuth {
+            headers: Some(vec![("KEY".to_string(), secret.to_string())]),
+            ..ModelRequestAuth::default()
+        };
+        let cases = [
+            (
+                "ModelRequestAuth.api_key",
+                format!("{keyed:?}"),
+                "account_scope: Some(\"scope\"), api_key: \"present\", api_key_id: Some(\"id\")",
+            ),
+            (
+                "ModelRequestAuth.headers",
+                format!("{with_headers:?}"),
+                "api_key: \"absent\", api_key_id: None, headers: Some({\"KEY\": 20 bytes})",
+            ),
+            (
+                "ModelRequestAuth, in an option",
+                format!("{:?}", Some(&keyed)),
+                "api_key: \"present\"",
+            ),
+        ];
+        let failed: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, part)| text.contains(secret) || !text.contains(part))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(
+            failed.is_empty(),
+            "{} of {} cases failed: {failed:#?}",
+            failed.len(),
+            cases.len()
+        );
     }
 }

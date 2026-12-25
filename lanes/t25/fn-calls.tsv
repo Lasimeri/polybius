@@ -1,0 +1,160 @@
+file	line	name	vis	calls	test_calls	calls_by_crate	reexports
+crates/polybius/src/chat_agent.rs	619	release	private	0	0	-	0
+crates/polybius/src/chat_config.rs	518	data_base_dir	private	1	0	polybius 1	0
+crates/polybius/src/chat_config.rs	787	load_without_home	pub	0	0	-	0
+crates/polybius/src/chat_config.rs	1040	home_dir	pub	0	0	-	0
+crates/polybius/src/chat_config.rs	1133	resolve	private	0	0	-	0
+crates/polybius/src/chat_home.rs	34	home_dir	pub	2	0	polybius 2	0
+crates/polybius/src/chat_mcp.rs	1906	a_process_without_a_home_reads_no_user_file	private	0	0	-	0
+crates/polybius/src/chat_store.rs	235	configured_session_db_path	pub	1	4	polybius 1+t	0
+crates/zc-adapters/src/auth/credential_cipher.rs	133	node_platform	pub	3	0	polybius 1, zc-adapters 1, zc-cli 1	1
+crates/zc-adapters/src/auth/shared_credentials.rs	510	resolve_user_path	private	2	0	zc-adapters 2	0
+crates/zc-adapters/src/commands/index.rs	405	relative	private	1	0	zc-adapters 1	0
+crates/zc-adapters/src/commands/roots.rs	212	dirname	private	2	0	zc-adapters 2	0
+crates/zc-adapters/src/config/file_config_adapter.rs	148	resolve_path	pub	17	3	polybius 2, zc-adapters 11+t, zc-bootstrap 3, zc-cli 1	1
+crates/zc-adapters/src/context/index.rs	145	node_platform	private	2	1	zc-adapters 2+t	0
+crates/zc-adapters/src/context/index.rs	154	node_arch	private	1	1	zc-adapters 1+t	0
+crates/zc-adapters/src/context/index.rs	164	os_release	private	1	1	zc-adapters 1+t	0
+crates/zc-adapters/src/context/index.rs	447	dirname	private	2	2	zc-adapters 2+t	0
+crates/zc-adapters/src/context/index.rs	454	resolve	pub	20	2	polybius 4, zc-adapters 16+t	0
+crates/zc-adapters/src/device/cli_device_mid.rs	76	home_dir	private	4	0	zc-adapters 4	0
+crates/zc-adapters/src/device/cli_device_mid.rs	247	resolve_user_path	private	1	0	zc-adapters 1	0
+crates/zc-adapters/src/exec/bash_shell_provider.rs	243	join_path	private	2	1	zc-adapters 2+t	0
+crates/zc-adapters/src/exec/bash_shell_provider.rs	325	resolve	private	0	11	zc-adapters 0+t	0
+crates/zc-adapters/src/exec/node_execution_adapter_base.rs	337	platform	crate	0	0	-	0
+crates/zc-adapters/src/exec/node_execution_adapter_lifecycle.rs	91	resolve	private	0	0	-	0
+crates/zc-adapters/src/exec/node_execution_adapter_run.rs	116	get_bash_temp_root	private	0	0	-	0
+crates/zc-adapters/src/fs/index.rs	512	posix_normalize	private	3	0	zc-adapters 3	0
+crates/zc-adapters/src/fs/index.rs	726	base_name	private	5	0	zc-adapters 5	0
+crates/zc-adapters/src/fs/index.rs	730	dir_name	private	2	0	zc-adapters 2	0
+crates/zc-adapters/src/fs/index.rs	1155	extension_of	private	1	0	zc-adapters 1	0
+crates/zc-adapters/src/mcp/network.rs	178	path_join	private	1	0	zc-adapters 1	0
+crates/zc-adapters/src/mcp/network.rs	184	path_normalize	private	2	2	zc-adapters 2+t	0
+crates/zc-adapters/src/mcp/oauth_credentials.rs	677	normalize	private	0	1	zc-adapters 0+t	0
+crates/zc-adapters/src/mcp/oauth_lease.rs	44	release	pub	0	0	-	0
+crates/zc-adapters/src/mcp/oauth_lease.rs	53	resolve_authorization_lease_path	pub	1	1	zc-adapters 1+t	0
+crates/zc-adapters/src/mcp/oauth_lease.rs	61	sibling_path	crate	2	0	zc-adapters 2	0
+crates/zc-adapters/src/mcp/oauth_refresh.rs	467	resolve_refresh_lock_path	pub	1	0	zc-adapters 1	0
+crates/zc-adapters/src/mcp/pool.rs	564	release	private	0	0	-	0
+crates/zc-adapters/src/mcp/telemetry.rs	174	node_arch	private	0	0	-	0
+crates/zc-adapters/src/mcp/telemetry.rs	191	node_platform	private	0	0	-	0
+crates/zc-adapters/src/model/endpoint_routing_edition/index.rs	24	resolve	private	0	0	-	0
+crates/zc-adapters/src/model/request_admission.rs	33	release	pub	0	0	-	0
+crates/zc-adapters/src/network/subprocess_env.rs	53	node_platform	crate	12	0	zc-adapters 12	0
+crates/zc-adapters/src/pdf/index.rs	248	make_temp_dir	private	1	0	zc-adapters 1	0
+crates/zc-adapters/src/plugins/atomic_directory.rs	496	release	private	0	0	-	0
+crates/zc-adapters/src/plugins/atomic_directory.rs	581	remove_file	private	3	0	zc-adapters 3	0
+crates/zc-adapters/src/plugins/atomic_directory.rs	591	copy_path	private	2	0	zc-adapters 2	0
+crates/zc-adapters/src/plugins/helpers.rs	148	relative	pub	4	4	zc-adapters 3+t, zc-bootstrap 1	0
+crates/zc-adapters/src/plugins/helpers.rs	186	remove_path	pub	24	1	zc-adapters 21+t, zc-bootstrap 3	0
+crates/zc-adapters/src/plugins/helpers.rs	201	make_temporary_directory	pub	4	0	zc-adapters 4	0
+crates/zc-adapters/src/skills/index.rs	734	relative	private	0	6	zc-adapters 0+t	0
+crates/zc-adapters/src/skills/roots.rs	190	home_dir	pub	2	0	zc-adapters 1, zc-bootstrap 1	0
+crates/zc-adapters/src/skills/roots.rs	205	resolve_path	pub	46	1	zc-adapters 32+t, zc-bootstrap 14	0
+crates/zc-adapters/src/skills/roots.rs	237	join	pub	103	6	zc-adapters 66+t, zc-bootstrap 37	0
+crates/zc-adapters/src/skills/roots.rs	243	join_all	private	1	1	zc-adapters 1+t	0
+crates/zc-adapters/src/skills/roots.rs	263	dirname	pub	33	2	zc-adapters 25+t, zc-bootstrap 8	0
+crates/zc-adapters/src/skills/roots.rs	274	basename	pub	16	1	zc-adapters 14+t, zc-bootstrap 2	0
+crates/zc-adapters/src/skills/roots.rs	290	paths_resolve_as_node_resolves_them	private	0	0	-	0
+crates/zc-adapters/src/storage/fs_fault_injection.rs	156	normalize_path	private	3	0	zc-adapters 3	0
+crates/zc-adapters/src/storage/session_store/migration_runner.rs	472	parent_dir	private	4	3	zc-adapters 4+t	0
+crates/zc-adapters/src/storage/session_store/migration_runner.rs	481	base_name	private	2	1	zc-adapters 2+t	0
+crates/zc-adapters/src/storage/session_store/sqlite_session_store.rs	322	parent_dir	private	1	0	zc-adapters 1	0
+crates/zc-adapters/src/storage/workspace_hook_trust_store.rs	187	resolve_path	private	7	0	zc-adapters 7	0
+crates/zc-adapters/src/workflow/index.rs	460	normalize_relative_path	private	1	0	zc-adapters 1	0
+crates/zc-adapters/src/workflow/index.rs	546	join	private	3	0	zc-adapters 3	0
+crates/zc-adapters/src/workflow/index.rs	552	normalize	private	3	4	zc-adapters 3+t	0
+crates/zc-adapters/src/workflow/index.rs	586	extname	private	2	2	zc-adapters 2+t	0
+crates/zc-bootstrap/src/app/node_repl_browser_broker.rs	190	remove_socket	private	2	0	zc-bootstrap 2	0
+crates/zc-bootstrap/src/app/workspace_hook_review_request.rs	133	display_path	private	1	0	zc-bootstrap 1	0
+crates/zc-bootstrap/src/workspace_hook_trust_cli.rs	422	resolve	crate	3	0	zc-bootstrap 3	0
+crates/zc-cli/src/cwd.rs	16	resolve_path	pub	7	0	zc-cli 7	0
+crates/zc-contracts/src/interfaces/provider_endpoint_routing_port.rs	35	resolve	private	0	0	-	0
+crates/zc-contracts/src/model/index.rs	104	release	private	0	0	-	0
+crates/zc-contracts/src/model/invocation_context.rs	166	resolve	private	0	0	-	0
+crates/zc-core/src/environment.rs	18	node_arch	private	1	3	zc-core 1+t	0
+crates/zc-core/src/environment.rs	31	node_platform	private	1	4	zc-core 1+t	0
+crates/zc-core/src/hooks/configured_runner_input.rs	179	make_temp_dir	private	1	0	zc-core 1	0
+crates/zc-core/src/hooks/workspace_hook_review_flow.rs	324	resolve	pub	0	0	-	1
+crates/zc-core/src/runtime/deps.rs	40	basename	pub	4	1	zc-bootstrap 1, zc-core 3+t	0
+crates/zc-core/src/runtime/deps.rs	72	normalize	private	1	0	zc-core 1	0
+crates/zc-core/src/runtime/deps.rs	101	join	pub	11	1	zc-bootstrap 5, zc-core 6+t	0
+crates/zc-core/src/runtime/deps.rs	117	resolve_path	pub	11	1	zc-core 11+t	0
+crates/zc-core/src/runtime/helpers/attachments.rs	85	summarize_turn_attachments_for_event	pub	0	3	zc-core 0+t	1
+crates/zc-core/src/runtime/helpers/plan_file_continuity.rs	226	join_path	private	2	1	zc-core 2+t	0
+crates/zc-core/src/runtime/methods/residency.rs	25	release	private	2	0	zc-core 2	0
+crates/zc-core/src/runtime/methods/streaming_tool_coordinator.rs	1360	release	private	0	0	-	0
+crates/zc-core/src/runtime/methods/title_generation_sidecar.rs	42	release	pub	0	0	-	0
+crates/zc-core/src/runtime/off_peak/model_binding.rs	22	release	private	0	0	-	0
+crates/zc-core/src/runtime/types.rs	2374	resolve	pub	0	0	-	3
+crates/zc-core/src/subagent/computer_use_policy.rs	196	is_path_within	private	1	0	zc-core 1	0
+crates/zc-core/src/subagent/computer_use_policy.rs	206	posix_relative	private	1	0	zc-core 1	0
+crates/zc-core/src/subagent/profile.rs	407	resolve_path	private	2	0	zc-core 2	0
+crates/zc-core/src/subagent/runner.rs	1645	join_path	private	8	1	zc-core 8+t	0
+crates/zc-core/src/subagent/runner.rs	1673	dirname	private	3	0	zc-core 3	0
+crates/zc-core/src/tool/handlers/bash_git_runtime_safety.rs	151	dirname	private	1	0	zc-core 1	0
+crates/zc-core/src/tool/handlers/fill_workflow_hole.rs	128	basename_without	private	1	0	zc-core 1	0
+crates/zc-core/src/tool/handlers/read_pdf.rs	435	basename	private	1	0	zc-core 1	0
+crates/zc-core/src/tool/handlers/saved_workflows/store.rs	46	home_dir	private	1	0	zc-core 1	0
+crates/zc-core/src/tool/handlers/saved_workflows/store.rs	55	join	private	5	1	zc-core 5+t	0
+crates/zc-core/src/tool/path_normalization.rs	27	posix_is_absolute	pub	10	0	zc-core 10	0
+crates/zc-core/src/tool/path_normalization.rs	33	posix_normalize	pub	5	1	zc-core 5+t	0
+crates/zc-core/src/tool/path_normalization.rs	58	posix_resolve	pub	6	3	zc-core 6+t	0
+crates/zc-core/src/tool/path_normalization.rs	88	posix_dirname	pub	1	3	zc-core 1+t	0
+crates/zc-core/src/tool/path_normalization.rs	111	posix_basename	pub	5	2	zc-core 5+t	0
+crates/zc-core/src/tool/path_normalization.rs	126	posix_extname	pub	2	2	zc-core 2+t	0
+crates/zc-core/src/tool/path_normalization.rs	135	posix_relative	pub	8	3	zc-core 8+t	0
+crates/zc-core/src/tool/path_policy.rs	120	resolve	private	0	5	zc-core 0+t	0
+crates/zc-json/src/utf16.rs	28	resolve	private	2	0	zc-json 2	0
+crates/zc-libs/src/fsx.rs	234	home_dir	pub	13	3	polybius 4, zc-adapters 7+t, zc-libs 1+t, zc-services 1	0
+crates/zc-libs/src/fsx.rs	717	release	pub	0	0	-	0
+crates/zc-libs/src/fsx.rs	905	parent_dir	private	3	0	zc-libs 3	0
+crates/zc-libs/src/glob.rs	424	node_basename	private	2	5	zc-libs 2+t	0
+crates/zc-net/src/dns.rs	25	resolve	pub	0	9	zc-net 0+t	0
+crates/zc-net/src/proxy.rs	650	resolve	pub	0	0	-	0
+crates/zc-net/src/url.rs	866	join	pub	0	0	-	0
+crates/zc-node-repl-host/src/cua_broker.rs	156	remove_socket	private	2	0	zc-node-repl-host 2	0
+crates/zc-provider/src/config/model_config.rs	765	resolve	pub	0	0	-	1
+crates/zc-provider/src/resolver.rs	392	resolve	pub	0	0	-	1
+crates/zc-provider-node/src/zcode_builtin_cache_paths.rs	22	node_platform	private	1	0	zc-provider-node 1	0
+crates/zc-provider-node/src/zcode_builtin_cache_paths.rs	31	node_arch	private	1	0	zc-provider-node 1	0
+crates/zc-provider-node/src/zcode_builtin_cache_paths.rs	142	join_path	crate	4	1	zc-provider-node 4+t	1
+crates/zc-provider-node/src/zcode_builtin_cache_paths.rs	155	normalize_path	crate	3	0	zc-provider-node 3	1
+crates/zc-provider-node/src/zcode_builtin_provider_config_source.rs	93	resolve_path	private	1	0	zc-provider-node 1	0
+crates/zc-provider-node/src/zcode_builtin_release.rs	151	release	private	0	3	zc-provider-node 0+t	0
+crates/zc-rt/src/latch.rs	250	resolve	pub	0	0	-	0
+crates/zc-rt/src/registry.rs	326	join	pub	0	0	-	0
+crates/zc-schema/src/issue.rs	195	path_string	pub	0	0	-	0
+crates/zc-schema/src/json_schema.rs	1156	relative_path	private	1	2	zc-schema 1+t	0
+crates/zc-schema/src/zod3.rs	200	path_string	pub	0	0	-	0
+crates/zc-services/src/data_root/migration.rs	58	resolve	private	3	0	zc-services 3	0
+crates/zc-services/src/data_root/migration.rs	152	copy_tree	private	2	0	zc-services 2	0
+crates/zc-services/src/data_root/ownership.rs	27	join	super	7	1	zc-services 7+t	0
+crates/zc-services/src/paths.rs	102	join	private	14	1	zc-services 14+t	0
+crates/zc-shared/src/conversation_preview_artifacts.rs	409	is_absolute_path	private	1	0	zc-shared 1	0
+crates/zc-shared/src/force_update.rs	216	resolve	private	0	8	zc-shared 0+t	0
+crates/zc-shared/src/node/atomic_file_lock.rs	28	release	pub	0	0	-	0
+crates/zc-shared/src/node/gen_ui_paths.rs	16	normalize	private	1	0	zc-shared 1	0
+crates/zc-shared/src/node/official_plugin_cache.rs	26	join	private	4	1	zc-shared 4+t	0
+crates/zc-shared/src/project_access_token.rs	405	resolve	pub	0	0	-	0
+crates/zc-shared/src/project_access_token_client.rs	464	resolve	pub	0	0	-	0
+crates/zc-shared/src/project_names.rs	253	copy_tree	private	2	0	zc-shared 2	0
+crates/zc-shared/src/sqlite_migrations/backup.rs	61	join	private	7	1	zc-shared 7+t	0
+crates/zc-shared/src/sqlite_migrations/backup_volumes.rs	84	join	private	2	0	zc-shared 2	0
+crates/zc-shared/src/sqlite_migrations/restore.rs	37	join	private	2	1	zc-shared 2+t	0
+crates/zc-shared/src/workspace_hook_config.rs	751	normalize_path	private	2	2	zc-shared 2+t	0
+crates/zc-shared/src/workspace_hook_config.rs	776	join_path	private	1	1	zc-shared 1+t	0
+crates/zc-shared/src/workspace_hook_config.rs	791	resolve_path	crate	10	1	zc-shared 10+t	1
+crates/zc-shared/src/workspace_hook_config.rs	811	dirname	private	3	3	zc-shared 3+t	0
+crates/zc-shared/src/workspace_hook_config.rs	822	basename	crate	4	1	zc-shared 4+t	1
+crates/zc-shared/src/workspace_hook_digest.rs	488	relative_path	private	1	1	zc-shared 1+t	0
+crates/zc-shared/src/workspace_hook_mutation.rs	113	dirname	private	1	0	zc-shared 1	0
+crates/zc-shared/src/zcode_endpoint.rs	350	normalize_path	private	4	0	zc-shared 4	0
+crates/zc-shared/src/zcode_endpoint.rs	648	resolve	private	0	5	zc-shared 0+t	0
+crates/zc-shared/src/zcode_protocol_v4/wire_assembler.rs	756	release	private	0	0	-	0
+crates/zc-testkit/src/golden.rs	193	normalize	pub	2	5	zc-testkit 2+t	0
+crates/zc-tui/src/app_shiki_highlighter.rs	146	basename	private	1	0	zc-tui 1	0
+crates/zc-tui/src/app_shiki_highlighter.rs	152	extension	private	1	0	zc-tui 1	0
+crates/zc-tui/src/app_tool_path_display.rs	63	normalize	private	2	0	zc-tui 2	0
+crates/zc-tui/src/app_tool_path_display.rs	81	resolve	private	2	0	zc-tui 2	0
+crates/zc-tui/src/app_tool_path_display.rs	91	relative	private	1	0	zc-tui 1	0

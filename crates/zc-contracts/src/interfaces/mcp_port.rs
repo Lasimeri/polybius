@@ -110,8 +110,19 @@ pub struct McpServerConfigBase {
     pub timeout_ms: Option<i64>,
 }
 
-/// An OAuth configuration, discriminated by `type`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The length of a text that can hold a secret, for a debug text (the form of
+/// `http_client_port.rs`).
+struct Length(usize);
+
+impl fmt::Debug for Length {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} bytes", self.0)
+    }
+}
+
+/// An OAuth configuration, discriminated by `type`. Its debug text says only whether a client
+/// secret is there, and names the redirect path by its length.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all_fields = "camelCase")]
 pub enum McpOAuthConfig {
     /// `McpAuthorizationCodeOAuthConfig`.
@@ -138,6 +149,45 @@ pub enum McpOAuthConfig {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         scope: Option<String>,
     },
+}
+
+impl fmt::Debug for McpOAuthConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            McpOAuthConfig::AuthorizationCode {
+                client_id,
+                client_secret,
+                client_name,
+                redirect_path,
+                scope,
+            } => {
+                let secret = match client_secret {
+                    Some(_) => "present",
+                    None => "absent",
+                };
+                let path = redirect_path.as_ref();
+                f.debug_struct("AuthorizationCode")
+                    .field("client_id", client_id)
+                    .field("client_secret", &format_args!("{secret}"))
+                    .field("client_name", client_name)
+                    .field("redirect_path", &path.map(|path| Length(path.len())))
+                    .field("scope", scope)
+                    .finish()
+            }
+            McpOAuthConfig::ClientCredentials {
+                client_id,
+                client_secret: _,
+                client_name,
+                scope,
+            } => f
+                .debug_struct("ClientCredentials")
+                .field("client_id", client_id)
+                .field("client_secret", &format_args!("present"))
+                .field("client_name", client_name)
+                .field("scope", scope)
+                .finish(),
+        }
+    }
 }
 
 string_enum!(
@@ -195,8 +245,37 @@ pub struct McpOfficialProvenance {
     pub source: McpOfficialProvenanceSource,
 }
 
-/// A server started as a child process.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// The names of an environment or of headers with the length of each value, for a debug text. A
+/// value that is no text counts as its JSON.
+struct ValueLengths<'a>(&'a Map<String, Value>);
+
+impl fmt::Debug for ValueLengths<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let lengths = self.0.iter().map(|(name, value)| {
+            let length = match value {
+                Value::String(text) => text.len(),
+                other => other.to_string().len(),
+            };
+            (name, Length(length))
+        });
+        f.debug_map().entries(lengths).finish()
+    }
+}
+
+/// The count of arguments with the length of each, for a debug text.
+struct ArgumentLengths<'a>(&'a [String]);
+
+impl fmt::Debug for ArgumentLengths<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} ", self.0.len())?;
+        let lengths = self.0.iter().map(|argument| Length(argument.len()));
+        f.debug_list().entries(lengths).finish()
+    }
+}
+
+/// A server started as a child process. Its debug text names the command, the arguments and the
+/// values of the environment by their lengths: each can carry a key.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct McpStdioServerConfig {
     #[serde(flatten)]
     pub base: McpServerConfigBase,
@@ -215,8 +294,23 @@ pub struct McpStdioServerConfig {
     pub official: Option<McpOfficialProvenance>,
 }
 
-/// A server reached over streamable HTTP.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+impl fmt::Debug for McpStdioServerConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("McpStdioServerConfig")
+            .field("base", &self.base)
+            .field("command", &Length(self.command.len()))
+            .field("args", &self.args.as_deref().map(ArgumentLengths))
+            .field("cwd", &self.cwd)
+            .field("env", &self.env.as_ref().map(ValueLengths))
+            .field("auth", &self.auth)
+            .field("official", &self.official)
+            .finish()
+    }
+}
+
+/// A server reached over streamable HTTP. Its debug text names the address and the values of the
+/// headers by their lengths.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct McpHttpServerConfig {
     #[serde(flatten)]
     pub base: McpServerConfigBase,
@@ -233,8 +327,22 @@ pub struct McpHttpServerConfig {
     pub official: Option<McpOfficialProvenance>,
 }
 
-/// A server reached over server-sent events.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+impl fmt::Debug for McpHttpServerConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("McpHttpServerConfig")
+            .field("base", &self.base)
+            .field("url", &Length(self.url.len()))
+            .field("headers", &self.headers.as_ref().map(ValueLengths))
+            .field("oauth", &self.oauth)
+            .field("auth", &self.auth)
+            .field("official", &self.official)
+            .finish()
+    }
+}
+
+/// A server reached over server-sent events. Its debug text names the address and the values of
+/// the headers by their lengths.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct McpSseServerConfig {
     #[serde(flatten)]
     pub base: McpServerConfigBase,
@@ -244,6 +352,17 @@ pub struct McpSseServerConfig {
     pub headers: Option<Map<String, Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oauth: Option<McpOAuthConfig>,
+}
+
+impl fmt::Debug for McpSseServerConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("McpSseServerConfig")
+            .field("base", &self.base)
+            .field("url", &Length(self.url.len()))
+            .field("headers", &self.headers.as_ref().map(ValueLengths))
+            .field("oauth", &self.oauth)
+            .finish()
+    }
 }
 
 /// A server configuration, discriminated by `type`.
@@ -743,8 +862,9 @@ pub const MCP_TOOL_META_TIMEOUT_MAX_MS: i64 = 30 * 60 * 1_000;
 /// second check.
 pub type OfficialMcpAuthFailureReason = OfficialMcpAuthPortFailureReason;
 
-/// `{ ok: true, headers } | { ok: false, reason }`.
-#[derive(Debug, Clone, PartialEq)]
+/// `{ ok: true, headers } | { ok: false, reason }`. Its debug text names the values of the
+/// headers by their lengths.
+#[derive(Clone, PartialEq)]
 pub enum OfficialMcpAuthHeadersResult {
     /// The identity headers (name -> value).
     Ok { headers: Map<String, Value> },
@@ -752,6 +872,20 @@ pub enum OfficialMcpAuthHeadersResult {
     Failed {
         reason: OfficialMcpAuthFailureReason,
     },
+}
+
+impl fmt::Debug for OfficialMcpAuthHeadersResult {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            OfficialMcpAuthHeadersResult::Ok { headers } => f
+                .debug_struct("Ok")
+                .field("headers", &ValueLengths(headers))
+                .finish(),
+            OfficialMcpAuthHeadersResult::Failed { reason } => {
+                f.debug_struct("Failed").field("reason", reason).finish()
+            }
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1182,5 +1316,119 @@ mod tests {
         assert!(
             serde_json::from_value::<OfficialMcpAuthHeadersResult>(json!({ "ok": true })).is_err()
         );
+    }
+
+    #[test]
+    fn the_debug_texts_of_server_configurations_hold_no_secret() {
+        let secret = "invented-secret-0123";
+        let oauth = |value: Value| {
+            let config: McpOAuthConfig = serde_json::from_value(value).expect("an OAuth config");
+            format!("{config:?}")
+        };
+        let stdio = |value: Value| {
+            let config: McpStdioServerConfig = serde_json::from_value(value).expect("a server");
+            format!("{config:?}")
+        };
+        let http = |value: Value| {
+            let config: McpHttpServerConfig = serde_json::from_value(value).expect("a server");
+            format!("{config:?}")
+        };
+        let sse = |value: Value| {
+            let config: McpSseServerConfig = serde_json::from_value(value).expect("a server");
+            format!("{config:?}")
+        };
+        let holder = |value: Value| {
+            let config: McpServerConfig = serde_json::from_value(value).expect("a server");
+            format!("{config:?}")
+        };
+        let headers = |value: &str| json!({ "authorization": value, "n": 12 });
+        let lengths = r#"headers: Some({"authorization": 20 bytes, "n": 2 bytes})"#;
+        let client = json!({
+            "type": "client_credentials", "clientId": "id", "clientSecret": secret,
+        });
+        let cases = [
+            (
+                "McpOAuthConfig::AuthorizationCode, the secret",
+                oauth(json!({
+                    "type": "authorization_code", "clientId": "id", "clientSecret": secret,
+                })),
+                "client_id: Some(\"id\"), client_secret: present,",
+            ),
+            (
+                "McpOAuthConfig::AuthorizationCode, the redirect path",
+                oauth(json!({ "type": "authorization_code", "redirectPath": secret })),
+                "client_secret: absent, client_name: None, redirect_path: Some(20 bytes)",
+            ),
+            (
+                "McpOAuthConfig::ClientCredentials",
+                oauth(client.clone()),
+                "ClientCredentials { client_id: \"id\", client_secret: present,",
+            ),
+            (
+                "McpStdioServerConfig.command",
+                stdio(json!({ "command": secret })),
+                "command: 20 bytes, args: None,",
+            ),
+            (
+                "McpStdioServerConfig.args",
+                stdio(json!({ "command": "run", "args": ["-k", secret] })),
+                "command: 3 bytes, args: Some(2 [2 bytes, 20 bytes]),",
+            ),
+            (
+                "McpStdioServerConfig.env",
+                stdio(json!({ "command": "run", "env": { "KEY": secret } })),
+                "env: Some({\"KEY\": 20 bytes})",
+            ),
+            (
+                "McpHttpServerConfig.url",
+                http(json!({ "url": secret })),
+                "url: 20 bytes, headers: None,",
+            ),
+            (
+                "McpHttpServerConfig.headers",
+                http(json!({ "url": "u", "headers": headers(secret) })),
+                lengths,
+            ),
+            (
+                "McpHttpServerConfig.oauth",
+                http(json!({ "url": "u", "oauth": client })),
+                "client_secret: present,",
+            ),
+            (
+                "McpSseServerConfig.url",
+                sse(json!({ "url": secret })),
+                "url: 20 bytes, headers: None,",
+            ),
+            (
+                "McpSseServerConfig.headers",
+                sse(json!({ "url": "u", "headers": headers(secret) })),
+                lengths,
+            ),
+            (
+                "OfficialMcpAuthHeadersResult",
+                {
+                    let map = headers(secret).as_object().cloned().expect("an object");
+                    format!("{:?}", OfficialMcpAuthHeadersResult::Ok { headers: map })
+                },
+                r#"Ok { headers: {"authorization": 20 bytes, "n": 2 bytes} }"#,
+            ),
+            (
+                "the holder McpServerConfig",
+                holder(json!({ "type": "http", "url": "u", "headers": headers(secret) })),
+                lengths,
+            ),
+        ];
+        let leaking: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, _)| text.contains(secret))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(leaking.is_empty(), "these hold the secret: {leaking:?}");
+        let misshapen: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, shape)| !text.contains(shape))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(misshapen.is_empty(), "not name and length: {misshapen:?}");
     }
 }

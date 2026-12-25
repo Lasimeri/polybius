@@ -13,6 +13,8 @@ pub mod ids;
 pub mod ignore;
 pub mod image;
 pub mod locale_compare;
+pub mod node_os;
+pub mod posix_path;
 pub mod semver;
 pub mod timing_safe;
 pub mod toml;

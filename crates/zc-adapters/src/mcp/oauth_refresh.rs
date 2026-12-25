@@ -15,9 +15,13 @@
 //!   `id_token_signing_alg_values_supported`); the discovery URLs of an authorization server
 //!   with a path beyond the first one are read, not probed. A 5xx of a well-known URL fails
 //!   the discovery (read, not probed).
-//! - A token answer that is not JSON gives the SDK text `HTTP <status>: Invalid OAuth error
-//!   response: <parse error>. Raw body: <body>`; the parse error part is serde's text, not
-//!   JavaScriptCore's. A token answer without `access_token` / `token_type` is an error with
+//! - RECORDED DEVIATION: a refused token answer that is no OAuth error gives the SDK text `HTTP
+//!   <status>: Invalid OAuth error response: <error>. Raw body: <N> bytes`: the SDK prints the
+//!   body, which may echo a token. A parse error of the engine that quotes the answer (`... is
+//!   not valid JSON`) is `the answer is not valid JSON` for the same reason; the parse errors
+//!   that give a position, and the schema's texts, are the original's
+//!   (`lanes/t23/engine_errors_oauth_probe.out`, node v26.15.0; 24.14.0 is not measured).
+//! - A token answer without `access_token` / `token_type` is an error with
 //!   the text `Invalid token response: missing access_token or token_type`, not zod's issues.
 //! - `client_secret_post` is used only when the metadata lists it and not
 //!   `client_secret_basic` (read, not probed); a secret without a list is Basic (probed).
@@ -30,7 +34,7 @@ use serde_json::{Map, Value};
 use zc_contracts::logging::logger::{LogContext, Logger};
 use zc_libs::fsx::{FileLock, FileLockOptions, FsxError};
 use zc_net::fetch::{FetchBody, FetchRequest};
-use zc_net::url::{Url, form_urlencode};
+use zc_net::url::{Url, address_for_message, form_urlencode};
 use zc_rt::CancelToken;
 use zc_schema::object::object;
 use zc_schema::schema::{Schema, string};
@@ -474,7 +478,9 @@ pub fn resolve_refresh_lock_path(credentials_file_path: &str, key_prefix: &str) 
 // ---- the SDK auth helpers -------------------------------------------------------------
 
 fn parse_url(value: &str) -> Result<Url, McpOAuthError> {
-    Url::parse(value).map_err(|e| McpOAuthError::other(format!("Invalid URL: {value} ({e})")))
+    // A RECORDED DEVIATION: without user name, password and the content of the query.
+    let named = || address_for_message(value);
+    Url::parse(value).map_err(|e| McpOAuthError::other(format!("Invalid URL: {} ({e})", named())))
 }
 
 fn get_json(
@@ -490,7 +496,9 @@ fn get_json(
     }
     let response = fetch(request, cancel).map_err(net_error)?;
     let status = response.status;
-    if (400..500).contains(&status) {
+    // The SDK asks the next address after a 4xx and after a 502 (a proxy that reaches no server;
+    // rows "refresh, proxy answers 502" of lanes/t23/mcp_fetch_node_probe.out).
+    if (400..500).contains(&status) || status == 502 {
         return Ok(None);
     }
     if !response.ok() {
@@ -713,7 +721,14 @@ pub(crate) fn token_request(
     let text = response.text().map_err(net_error)?;
     if !ok {
         let body = zc_json::js_parse::js_json_parse(&text)
-            .map_err(|error| format!("SyntaxError: {error}"))
+            .map_err(|error| {
+                // Only the texts with this end quote the answer; the others give a position.
+                if error.ends_with(" is not valid JSON") {
+                    "SyntaxError: the answer is not valid JSON".to_string()
+                } else {
+                    format!("SyntaxError: {error}")
+                }
+            })
             .and_then(|body| {
                 let parsed = oauth_error_response_schema().parse(&body);
                 parsed.map_err(|error| error.message())
@@ -728,7 +743,8 @@ pub(crate) fn token_request(
             Err(error) => McpOAuthError::OAuth {
                 code: "server_error".into(),
                 message: format!(
-                    "HTTP {status}: Invalid OAuth error response: {error}. Raw body: {text}"
+                    "HTTP {status}: Invalid OAuth error response: {error}. Raw body: {} bytes",
+                    text.len()
                 ),
             },
         });
@@ -898,6 +914,28 @@ mod tests {
     use super::test_server::TestServer;
     use super::*;
     use crate::mcp::oauth_credentials::memory_store::MemoryStore;
+
+    #[test]
+    fn the_refusal_of_an_invalid_address_names_no_password_and_no_query() {
+        let error =
+            parse_url("http://invented-user:invented-password@h.test:port/p?key=invented-query")
+                .expect_err("refused");
+        let text = error.to_string();
+        let leaks: Vec<&str> = [
+            ("invented-user", "the user name"),
+            ("invented-password", "the password"),
+            ("invented-query", "the content of the query"),
+        ]
+        .into_iter()
+        .filter(|(word, _)| text.contains(word))
+        .map(|(_, what)| what)
+        .collect();
+        assert!(leaks.is_empty(), "the text holds {leaks:?}");
+        assert!(
+            text.contains("Invalid URL: http://h.test:port/p?... ("),
+            "the text does not name the cut address"
+        );
+    }
 
     const PROBE: &str = include_str!("../../../../lanes/t22/sdk_auth_probe.out");
 
@@ -1087,6 +1125,35 @@ mod tests {
                 row("refresh", name)
             );
         }
+        // A refused answer that is no OAuth error may echo what was sent: nothing of it is named.
+        // The failure says which body leaked, never the text.
+        let mut leaks = Vec::new();
+        for (what, body) in [
+            ("a short body", "hidden-token"),
+            (
+                "a long body that begins with a secret",
+                "hidden-token was refused by the upstream of this server",
+            ),
+            (
+                "a body that ends too early",
+                r#"{"refresh_token":"hidden-token"#,
+            ),
+            (
+                "a body that is no OAuth error",
+                r#"{"sent":{"refresh_token":"hidden-token"}}"#,
+            ),
+        ] {
+            server.clear();
+            server.reply("POST /as/token", 500, body);
+            let client = serde_json::json!({"client_id": "cid"});
+            let e = refresh(client, Some(meta.clone()), None).expect_err("refused");
+            for (kind, text) in [("text", e.to_string()), ("debug text", format!("{e:?}"))] {
+                if text.contains("hidden") {
+                    leaks.push(format!("the {kind} holds {what}"));
+                }
+            }
+        }
+        assert!(leaks.is_empty(), "{}", leaks.join("; "));
         // The body of a refused request: `parseErrorResponse` of @modelcontextprotocol/client 2.0.0
         // under node v26.15.0 (24.14.0 is not measured). Eight bodies parse and are no OAuth error:
         // their text is the schema's.
@@ -1103,7 +1170,20 @@ mod tests {
             let McpOAuthError::OAuth { code, message } = e else {
                 panic!("{:?}: an OAuth error", text("input"));
             };
-            if (&code, &message) != (&text("code"), &text("message")) {
+            // The recorded deviation: the quoted part and the body itself are not named.
+            let expected = match text("message").split_once(". Raw body: ") {
+                Some((head, body)) => {
+                    let head = match head.split_once("SyntaxError: ") {
+                        Some((status, error)) if error.ends_with(" is not valid JSON") => {
+                            format!("{status}SyntaxError: the answer is not valid JSON")
+                        }
+                        _ => head.to_string(),
+                    };
+                    format!("{head}. Raw body: {} bytes", body.len())
+                }
+                None => text("message"),
+            };
+            if (&code, &message) != (&text("code"), &expected) {
                 wrong.push(format!("{:?}: {code}, {message:?}", text("input")));
             }
         }

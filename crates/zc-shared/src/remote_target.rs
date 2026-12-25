@@ -8,8 +8,17 @@ use serde::{Deserialize, Serialize};
 use super::remote_asset_install_mode::RemoteAssetInstallMode;
 use super::remote_resource_packages::RemoteResourcePackageSelection;
 
-/// An SSH target (`kind: "ssh"`).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// What a debug text says of a secret: whether it is there.
+pub(crate) fn presence(secret: &Option<String>) -> &'static str {
+    match secret {
+        Some(_) => "present",
+        None => "absent",
+    }
+}
+
+/// An SSH target (`kind: "ssh"`). Its debug text says only whether the password and the
+/// passphrase are there.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SSHConnectOptions {
     /// The host.
@@ -39,6 +48,23 @@ pub struct SSHConnectOptions {
     pub resource_packages: Option<RemoteResourcePackageSelection>,
 }
 
+impl std::fmt::Debug for SSHConnectOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let passphrase = presence(&self.private_key_passphrase);
+        f.debug_struct("SSHConnectOptions")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("username", &self.username)
+            .field("ssh_config_alias", &self.ssh_config_alias)
+            .field("password", &format_args!("{}", presence(&self.password)))
+            .field("private_key_path", &self.private_key_path)
+            .field("private_key_passphrase", &format_args!("{passphrase}"))
+            .field("asset_install_mode", &self.asset_install_mode)
+            .field("resource_packages", &self.resource_packages)
+            .finish()
+    }
+}
+
 /// A WSL target (`kind: "wsl"`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WSLConnectOptions {
@@ -57,8 +83,9 @@ pub struct DockerConnectOptions {
     pub container: String,
 }
 
-/// A running zcode-server (`kind: "server"`).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// A running zcode-server (`kind: "server"`). Its debug text says only whether the token is
+/// there, and names the address without user name, password and query.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerConnectOptions {
     /// The HTTP(S) or WS(S) entry of a running zcode-server.
@@ -76,6 +103,18 @@ pub struct ServerConnectOptions {
     /// The stable id of the remote service instance, for the workspaceIdentity authority.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_id: Option<String>,
+}
+
+impl std::fmt::Debug for ServerConnectOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerConnectOptions")
+            .field("url", &zc_net::url::address_for_message(&self.url))
+            .field("name", &self.name)
+            .field("token", &format_args!("{}", presence(&self.token)))
+            .field("workspace_path", &self.workspace_path)
+            .field("server_id", &self.server_id)
+            .finish()
+    }
 }
 
 /// A remote target.
@@ -150,5 +189,73 @@ mod tests {
             stripped(json!({"kind": "wsl", "distro": "Ubuntu"})),
             r#"{"kind":"wsl","distro":"Ubuntu"}"#
         );
+    }
+
+    #[test]
+    fn the_debug_texts_of_remote_targets_hold_no_secret() {
+        let secret = "invented-secret-0123";
+        let ssh = |password: Option<&str>, passphrase: Option<&str>| SSHConnectOptions {
+            host: "example.com".to_string(),
+            username: "root".to_string(),
+            password: password.map(str::to_string),
+            private_key_passphrase: passphrase.map(str::to_string),
+            ..SSHConnectOptions::default()
+        };
+        let server = |url: String, token: Option<&str>| ServerConnectOptions {
+            url,
+            token: token.map(str::to_string),
+            ..ServerConnectOptions::default()
+        };
+        let plain = "https://studio.example.com/a".to_string();
+        let cases = [
+            (
+                "SSHConnectOptions.password",
+                format!("{:?}", ssh(Some(secret), None)),
+                "password: present, private_key_path: None, private_key_passphrase: absent,",
+            ),
+            (
+                "SSHConnectOptions.private_key_passphrase",
+                format!("{:?}", ssh(None, Some(secret))),
+                "password: absent, private_key_path: None, private_key_passphrase: present,",
+            ),
+            (
+                "ServerConnectOptions.token",
+                format!("{:?}", server(plain, Some(secret))),
+                "url: \"https://studio.example.com/a\", name: None, token: present,",
+            ),
+            (
+                "ServerConnectOptions.url, a password",
+                format!(
+                    "{:?}",
+                    server(format!("https://u:{secret}@example.com/a"), None)
+                ),
+                "url: \"https://example.com/a\", name: None, token: absent,",
+            ),
+            (
+                "ServerConnectOptions.url, a query",
+                format!(
+                    "{:?}",
+                    server(format!("https://example.com/a?token={secret}"), None)
+                ),
+                "url: \"https://example.com/a?...\", name: None, token: absent,",
+            ),
+            (
+                "the holder RemoteTarget",
+                format!("{:?}", RemoteTarget::Ssh(ssh(Some(secret), None))),
+                "Ssh(SSHConnectOptions { host: \"example.com\", port: None, username: \"root\",",
+            ),
+        ];
+        let leaking: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, _)| text.contains(secret))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(leaking.is_empty(), "these hold the secret: {leaking:?}");
+        let misshapen: Vec<&str> = cases
+            .iter()
+            .filter(|(_, text, shape)| !text.contains(shape))
+            .map(|(name, _, _)| *name)
+            .collect();
+        assert!(misshapen.is_empty(), "not the expected form: {misshapen:?}");
     }
 }

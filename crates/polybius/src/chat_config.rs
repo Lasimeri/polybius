@@ -284,20 +284,25 @@ pub struct ScreenEndpoint {
     pub reasoning: Option<ReasoningRule>,
 }
 
+/// What a debug text says of a secret: whether it is there.
+pub(crate) fn presence(secret: &Option<String>) -> &'static str {
+    match secret {
+        Some(_) => "present",
+        None => "absent",
+    }
+}
+
 impl fmt::Debug for ScreenEndpoint {
-    /// The key is shown as its length only.
+    /// Of the key only whether it is there; the address is cut.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ScreenEndpoint")
             .field("provider_id", &self.provider_id)
             .field("model_id", &self.model_id)
-            .field("base_url", &self.base_url)
             .field(
-                "api_key",
-                &self
-                    .api_key
-                    .as_ref()
-                    .map(|key| format!("<{} chars>", key.len())),
+                "base_url",
+                &zc_net::url::address_for_message(&self.base_url),
             )
+            .field("api_key", &presence(&self.api_key))
             .field("api_type", &self.api_type)
             .field("headers", &self.headers.len())
             .field("context_window", &self.context_window)

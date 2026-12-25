@@ -1,0 +1,149 @@
+type names that may carry: 596, of these 337 are a field's type somewhere; name kind crate fields_typed_so (alias)
+CancelToken S zc-rt 173 
+EnvRecord A zc-adapters 47 zc_shared/runtime_env/EnvRecord
+EnvRecord A zc-adapters 47 HashMap<String, String>
+EnvRecord A zc-shared 47 BTreeMap<String, String>
+ProviderMetadata A zc-aisdk 37 Map<String, Value>
+ProviderOptions A zc-aisdk 25 Map<String, Value>
+Headers S zc-net 17 
+JsonObject A zc-adapters 17 serde_json/Map<String, Value>
+JsonObject A zc-option-map 17 Map<String, Value>
+JsonObject A zc-shared 17 Map<String, Value>
+JsonSchema A zc-contracts 17 Map<String, Value>
+ToolResultDisplayPayload E zc-contracts 14 
+CompactBoundaryPayload S zc-contracts 12 
+EnvInfo S zc-contracts 12 
+HeaderRecord A zc-adapters 11 Vec<(String, String)>
+HeaderRecord A zc-adapters 11 Vec<(String, String)>
+HeaderList A zc-aisdk 10 Vec<(String, Option<String>)>
+McpOAuthAuthorizationCallback A zc-adapters 10 Arc<dyn Fn(&McpOAuthAuthorizationContext) -> Result<(), McpOAuthError>.
+OAuthClientInformationMixed A zc-adapters 10 Map<String, Value>
+Run A zc-core 9 Arc<dyn Fn(&JsValue) -> Result<BrowserCommandResult, BrowserClientErro.
+McpOAuthError E zc-adapters 8 
+OAuthProviderId A zc-shared 7 String
+PluginOptionValues A zc-contracts 7 JsRecord<PluginOptionValue>
+Url S zc-net 7 
+WorkspaceHookReviewRequestPayload S zc-shared 7 
+CheckpointCreatedPayload S zc-contracts 6 
+McpAuthorizationCodeOAuthConfig S zc-adapters 5 
+McpAuthorizationCodeOAuthConfig S zc-shared 5 
+OAuthTokens A zc-adapters 5 Map<String, Value>
+ToolSet A zc-aisdk 5 Vec<(String, ToolDefinition)>
+ApiKeyAccessType E zc-provider 4 
+ErrorPayload S zc-contracts 4 
+JsonRecord A zc-adapters 4 Map<String, Value>
+JsonRecord A zc-adapters 4 Map<String, Value>
+NetworkEgressEnvPolicy S zc-adapters 4 
+PostUpdateReleaseNotesPayload S zc-shared 4 
+Respond A zc-core 4 Arc<dyn Fn(&JsValue, &JsValue) -> Done + Send + Sync>
+TokenUsageInfo S zc-contracts 4 
+ToolHandler A zc-core 4 Arc<dyn Fn(&Value, &ToolExecutionContext) -> Result<Value, ToolError> .
+TraceAttributes A zc-contracts 4 Map<String, Value>
+ApiKeyCreationUsageScene E zc-shared 3 
+BrowserViewOperationPayload S zc-shared 3 
+CreateMcpOAuthCallbackServer A zc-adapters 3 Arc<dyn Fn(&str, &str) -> Result<Arc<dyn McpOAuthCallbackServer>, McpO.
+CredentialSnapshot S zc-adapters 3 
+DynamicWorkflowRunProgressPayload S zc-contracts 3 
+McpOAuthInteractiveRequiredReason E zc-adapters 3 
+ModelRequestAuth S zc-contracts 3 
+NodeReplRequestMeta A zc-core 3 Map<String, Value>
+PluginEnv A zc-adapters 3 JsRecord<Option<String>>
+PluginSubagentModelSelectionOverrides A zc-shared 3 Vec<(String, ModelSelection)>
+ProxyEndpoint S zc-net 3 
+SessionInputPayload S zc-contracts 3 
+SidebarSectionHeader S zc-tui 3 
+Table A zc-schema 3 Vec<(Option<Value>, Option<usize>)>
+Token E zc-libs 3 
+Token S zc-term 3 
+Token S zc-term 3 
+TokenUsageLike S zc-core 3 
+WebRemoteControlTokenKind E zc-shared 3 
+AbortControllers A zc-core 2 Arc<Mutex<Vec<(String, Arc<TaskAbortInner>)>>>
+Answer A zc-core 2 Result<JsValue, BrowserClientError>
+AutoCompactTokenSource E zc-core 2 
+Block A zc-node-repl-host 2 Map<String, Value>
+CliEnv A zc-cli 2 EnvRecord
+CompactTimelinePayload S zc-contracts 2 
+CredentialPairSource E zc-adapters 2 
+HeadersFn A zc-aisdk 2 Arc<dyn Fn() -> Result<HeaderList, AiError> + Send + Sync>
+HeadersFn A zc-aisdk 2 Arc<dyn Fn() -> Result<HeaderList, AiError> + Send + Sync>
+LibraryListener A zc-adapters 2 Arc<dyn Fn(LibraryObject, &str, LibraryValue) + Send + Sync>
+LocalMicrocompactBoundaryPayload S zc-core 2 
+MapSessionEvent A zc-cli 2 Arc<dyn Fn(&SessionEvent) -> Value + Send + Sync>
+McpOAuthConfig E zc-contracts 2 
+McpOAuthConfig E zc-shared 2 
+ModelExecutionRequestAuth S zc-shared 2 
+ModelStreamingPayload S zc-contracts 2 
+NoProxy S zc-net 2 
+OAuthLoginAttribution S zc-shared 2 
+OfficialMcpAuthFailureReason A zc-contracts 2 OfficialMcpAuthPortFailureReason
+OfficialMcpAuthFailureReason E zc-shared 2 
+ProjectAccessTokenError S zc-shared 2 
+ProjectAccessTokenFamily E zc-shared 2 
+ProviderList A zc-shared 2 Mutex<Vec<(String, MemoryDiagnosticsProvider)>>
+RefreshRuntimeHeadersBeforeAttempt A zc-contracts 2 Arc< dyn Fn(&RefreshRuntimeHeadersInput) -> Result<RefreshRuntimeHeade.
+TargetChangedPayload S zc-contracts 2 
+TaskRealtimeEnvelope S zc-shared 2 
+ToolCallPayload S zc-contracts 2 
+UserInputAutoResolutionUpdatedPayload S zc-contracts 2 
+Waiters A zc-core 2 Vec<(String, u64, Resolver<Option<RuntimeTaskSnapshot>>)>
+WebRemoteControlAppPayload E zc-shared 2 
+WebRemoteControlRpcTransportPayload E zc-shared 2 
+WorkflowModelBindings A zc-contracts 2 Map<String, Value>
+WorkspaceHookAdmissionUpdatedPayload S zc-contracts 2 
+WorkspaceHookReviewSettledPayload S zc-contracts 2 
+WorkspaceHookReviewSupersededPayload S zc-contracts 2 
+ZCodeEnv E zc-shared 2 
+ZCodeMcpServerAuthorization S zc-shared 2 
+ZCodeOfficialMcpAuthConfig S zc-contracts 2 
+ZCodeReferenceCatalogAuthority E zc-shared 2 
+ZCodeTokenUsage S zc-shared 2 
+AllHandler A zc-adapters 1 Arc<dyn Fn(ConfigKey, &Value, &Value) + Send + Sync>
+ApiKeyAccessConfig S zc-provider 1 
+ApiKeyAccessConfigObject S zc-provider 1 
+AssistantFeedbackUpdatedPayload S zc-contracts 1 
+AssistantMessagePayload S zc-contracts 1 
+BackgroundTaskPayloadBase S zc-contracts 1 
+BashCommandEnvAssignment S zc-core 1 
+BashOutputDisplayPayload S zc-contracts 1 
+BotsBridgeDeliveryPayload E zc-shared 1 
+BrowserViewScreenshotSurfacePreparePayload S zc-shared 1 
+ByUri A zc-adapters 1 Vec<(String, Subscribers)>
+CacheTokens S zc-contracts 1 
+CancellationToken S zc-rpc 1 
+CatchFn A zc-schema 1 Func<dyn Fn(&CatchCtx) -> Value + Send + Sync>
+CelRun A zc-option-map 1 dyn Fn(&RestrictedCelValue) -> Result<JsonValue, RestrictedCelError> +.
+ChromeCookieImportCounts S zc-shared 1 
+CommandDataSyncPayload S zc-shared 1 
+CompactLifecyclePayload A zc-contracts 1 CompactTimelinePayload
+CompactTokenSource E zc-core 1 
+CompactionTokenSource E zc-contracts 1 
+ConnectionProfileSshAuthMethod E zc-services 1 
+ContextUsageTokenMethod E zc-core 1 
+CreateMcpOAuthTokenProviderInput S zc-adapters 1 
+CreateWorkflowToolResultDisplayPayload S zc-contracts 1 
+CredentialOperation E zc-services 1 
+CuaToolResultDisplayPayload S zc-contracts 1 
+EvalWorkflowSnippetToolResultDisplayPayload S zc-contracts 1 
+ExecuteFn A zc-aisdk 1 Arc<dyn Fn(Value, &ToolExecutionOptions) -> Result<Value, AiError> + S.
+ExecutionEnvBase E zc-contracts 1 
+ExecutionEnvOverlay S zc-contracts 1 
+FileDiffToolResultDisplayPayload S zc-contracts 1 
+Handler HelloAuth HelpCommunityUrls HighspeedRequestAuth InputTokenDetails InputTokens
+ListenerList ManualMaxOutputTokens MapRun MarketingOpenUrlArgs McpAppsContentBlock McpClientCredentialsOAuthConfig
+McpContentBlock McpOAuthCanonicalCredentials McpOAuthInteractiveRequiredError McpOAuthRuntimeOptions McpOAuthTemporaryRefreshFailureError McpServerAuthorization
+MemoryDiagnosticsProvider ModelRequestAuthDependency ModelToolExecute OAuthAttributionCallbackResult OAuthDiscoveryState OAuthDuplicateCallbackResult
+OAuthReauthenticationReason OAuthSessionCallbackResult OffPeakTicketAuthority OfficialMcpAuthPortFailureReason OfficialPluginListingSeed OrcaCredentialSource
+OutputTokenDetails OutputTokens PersistedTokenUsageBaseline ProjectAccessTokenCache ProjectAccessTokenClientOptions ProjectAccessTokenErrorCode
+ProjectAccessTokenObserver ProjectAccessTokenRequest ProjectAccessTokenTeam ProjectAccessTokenTransientError ProjectMigrationWarn ProviderProvisioningCredentialEntry
+ProviderProvisioningCredentialScope ProxyConfig ProxyScheme ReadEnvironment RefineFn RegistryApiKeyAccessObject
+RestrictedCelToken RestrictedCelTokenKind RewardsAuth RewardsAuthProvider RewardsAuthStatus RewardsEnv
+RuntimeInputValidationIssue RuntimeTurnFileChangeMap ScriptModelBindings ScriptWorkflowRunStatsTokens Seen ServiceAuthorityMode
+SessionMailboxEnvelope SessionMailboxEnvelopeVersion SourceHeaders StoredCredentialPair SuperRefineFn SupplyFn
+SupportedUrls ThemeTokenStyle TokenCount TokenStyle TokenUsage TokenUsageState
+TokenValue ToolApprovalPreparer ToolInputAdjustmentApplier ToolInputResolver ToolInputValidator ToolModelContentFormatter
+ToolPermissionCapabilityResolver ToolPermissionRulePolicyResolver ToolTimeoutBudgetResolver TransformFn TuiLoginSetupOptionsBigmodelApiKeyCopy TuiLoginSetupOptionsZaiApiKeyCopy
+TurnHeaderOrigin TurnHeaderState UrlErrorKind WebRemoteControlAuthState WebRemoteControlRelayAuthAck WebRemoteControlRelayAuthChallenge
+WebRemoteControlRelayAuthInit WebRemoteControlRelayAuthResponse WebRemoteControlRpcRelayEnvelope WorkflowDraftAuthoringTool WorkflowRunHeaderKey WorkflowRunHeaderPatch
+ZCodeBuiltinEnvironmentOptions ZCodeEndpointUrls ZCodeMcpAuthorizationCodeProvider ZCodeOfficialMcpAuthHeadersGranted ZCodeOfficialMcpAuthHeadersRefused ZCodeProtocolMcpOAuth
+ZCodeProviderRequestAuth ZCodeProviderRuntimeHeadersApplied ZCodeProviderRuntimeHeadersNotApplied ZCodeTokenCacheUsage 

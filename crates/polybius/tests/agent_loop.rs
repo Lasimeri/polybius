@@ -5503,7 +5503,6 @@ mod sessions {
     use zc_adapters::storage::session_store::rows::SqliteDb;
     use zc_contracts::interfaces::session_port::CollaborationMode;
     use zc_contracts::tools::todo::{TodoItem, TodoPriority, TodoStatus};
-    use zc_core::tool::handlers::read_session_context::SAVED_SESSION_NOT_READABLE;
 
     const PROMPT: &str = "Read the note and plan";
 
@@ -5745,35 +5744,49 @@ mod sessions {
     #[test]
     fn read_session_context_finds_the_session_once_its_first_prompt_is_saved() {
         // The default strategy needs the session's own id ("current" is for topic reads).
-        let steps = |session: &ChatSession| {
-            vec![
-                call_step(
-                    "call_ctx",
-                    "ReadSessionContext",
-                    json!({"sessionId": session.session_id, "query": "the plan"}),
-                ),
-                answer_step("Noted."),
-            ]
+        let call = |session: &ChatSession| {
+            call_step(
+                "call_ctx",
+                "ReadSessionContext",
+                json!({"sessionId": session.session_id, "query": "the plan"}),
+            )
         };
+        let plan = "The plan is to fix the build first.";
+        let extraction = json!({
+            "id": "chatcmpl-lite", "object": "chat.completion", "created": 1, "model": "m",
+            "choices": [{
+                "index": 0, "message": {"role": "assistant", "content": plan},
+                "finish_reason": "stop"
+            }],
+            "usage": {"prompt_tokens": 30, "completion_tokens": 8, "total_tokens": 38}
+        });
         let dir = scratch("session-context");
         let store = ScreenStore::open(&scratch_db("context")).unwrap();
         let saved = saved_session(&dir, &store);
         let mut chat = Conversation::new(Some("m".to_string()), None);
-        let (end, fetch) = turn(&mut chat, &saved, "What did we plan?", steps(&saved));
+        let steps = vec![
+            call(&saved),
+            Canned::ok(
+                &[("content-type", "application/json")],
+                &extraction.to_string(),
+            ),
+            answer_step("Noted."),
+        ];
+        let (end, fetch) = turn(&mut chat, &saved, "What did we plan?", steps);
         assert_eq!(end, TurnEnd::Complete);
-        // Found: the session row exists (zc-core cannot read its messages yet and says so).
-        assert_eq!(
-            tool_result(&body(&fetch, 1), "call_ctx"),
-            SAVED_SESSION_NOT_READABLE
-        );
-        // An unsaved session is not found by the same call.
+        assert_eq!(fetch.requests().len(), 3);
+        // Found: the session's model is asked about the transcript, and its answer is the result.
+        let asked = body(&fetch, 1).to_string();
+        assert!(asked.contains("You are the extraction model for the ReadSessionContext tool."));
+        assert!(asked.contains("What did we plan?"));
+        assert!(tool_result(&body(&fetch, 2), "call_ctx").contains(plan));
+        // An unsaved session is not found by the same call, and no model is asked.
         let unsaved = scratch_session(dir.to_str().unwrap());
         let mut chat = Conversation::new(Some("m".to_string()), None);
-        let (_, fetch) = turn(&mut chat, &unsaved, "What did we plan?", steps(&unsaved));
-        assert_ne!(
-            tool_result(&body(&fetch, 1), "call_ctx"),
-            SAVED_SESSION_NOT_READABLE
-        );
+        let steps = vec![call(&unsaved), answer_step("Noted.")];
+        let (_, fetch) = turn(&mut chat, &unsaved, "What did we plan?", steps);
+        assert_eq!(fetch.requests().len(), 2);
+        assert!(!tool_result(&body(&fetch, 1), "call_ctx").contains(plan));
         let _ = fs::remove_dir_all(&dir);
     }
 

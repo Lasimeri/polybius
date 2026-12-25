@@ -161,8 +161,73 @@ pub enum SubagentsListMode {
     SettingsUserOnly,
 }
 
+/// How many MCP servers an agent has, for a debug text: a server's environment or headers can hold
+/// a key, so nothing of a server is shown.
+fn server_count(servers: &Option<Vec<Value>>) -> Option<usize> {
+    servers.as_ref().map(Vec::len)
+}
+
+impl std::fmt::Debug for AgentSummary {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let AgentSummary {
+            id,
+            name,
+            description,
+            system_prompt,
+            color,
+            model_selection,
+            default_model_selection,
+            model_selection_override,
+            tools,
+            disallowed_tools,
+            inject_agents_md,
+            skills,
+            permission_mode,
+            max_turns,
+            background,
+            mcp_servers,
+            path,
+            scope,
+            source,
+            enabled,
+            read_only,
+            project_path,
+            plugin_id,
+            plugin_name,
+            diagnostics,
+        } = self;
+        f.debug_struct("AgentSummary")
+            .field("id", id)
+            .field("name", name)
+            .field("description", description)
+            .field("system_prompt", system_prompt)
+            .field("color", color)
+            .field("model_selection", model_selection)
+            .field("default_model_selection", default_model_selection)
+            .field("model_selection_override", model_selection_override)
+            .field("tools", tools)
+            .field("disallowed_tools", disallowed_tools)
+            .field("inject_agents_md", inject_agents_md)
+            .field("skills", skills)
+            .field("permission_mode", permission_mode)
+            .field("max_turns", max_turns)
+            .field("background", background)
+            .field("mcp_servers", &server_count(mcp_servers))
+            .field("path", path)
+            .field("scope", scope)
+            .field("source", source)
+            .field("enabled", enabled)
+            .field("read_only", read_only)
+            .field("project_path", project_path)
+            .field("plugin_id", plugin_id)
+            .field("plugin_name", plugin_name)
+            .field("diagnostics", diagnostics)
+            .finish()
+    }
+}
+
 /// A listed agent.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSummary {
     /// The id.
@@ -282,8 +347,43 @@ pub struct AgentsListResult {
     pub diagnostics: Option<Vec<AgentDiagnostic>>,
 }
 
+impl std::fmt::Debug for SubAgentConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let SubAgentConfig {
+            name,
+            description,
+            system_prompt,
+            color,
+            model_selection,
+            tools,
+            disallowed_tools,
+            inject_agents_md,
+            skills,
+            permission_mode,
+            max_turns,
+            background,
+            mcp_servers,
+        } = self;
+        f.debug_struct("SubAgentConfig")
+            .field("name", name)
+            .field("description", description)
+            .field("system_prompt", system_prompt)
+            .field("color", color)
+            .field("model_selection", model_selection)
+            .field("tools", tools)
+            .field("disallowed_tools", disallowed_tools)
+            .field("inject_agents_md", inject_agents_md)
+            .field("skills", skills)
+            .field("permission_mode", permission_mode)
+            .field("max_turns", max_turns)
+            .field("background", background)
+            .field("mcp_servers", &server_count(mcp_servers))
+            .finish()
+    }
+}
+
 /// An agent configuration, for creating / updating an agent.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubAgentConfig {
     /// The name.
@@ -451,6 +551,45 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// A server's environment or headers can hold a key. A failure names the case, not the text.
+    #[test]
+    fn the_debug_text_of_an_agent_counts_its_servers_and_shows_no_value() {
+        let servers = json!([{ "files": { "env": { "NAME": "invented-key" } } }, "plain"]);
+        let config: SubAgentConfig = serde_json::from_value(json!({
+            "name": "audit", "description": "audits", "systemPrompt": "Body", "maxTurns": 5,
+            "mcpServers": servers,
+        }))
+        .expect("a config");
+        let summary: AgentSummary = serde_json::from_value(json!({
+            "id": "user:user:audit", "name": "audit", "description": "audits",
+            "systemPrompt": "Body", "maxTurns": 5, "mcpServers": servers,
+            "path": "/invented/audit.md", "scope": "user", "source": "user", "enabled": true,
+        }))
+        .expect("a summary");
+        let without = SubAgentConfig {
+            mcp_servers: None,
+            ..config.clone()
+        };
+        let params = AgentCreateParams {
+            config: config.clone(),
+            provider: ZCodeProvider::Glm,
+            scope: None,
+            workspace_path: None,
+            workspace_identity: None,
+        };
+        for (case, text) in [
+            ("config", format!("{config:?}")),
+            ("summary", format!("{summary:?}")),
+            ("a type that holds a config", format!("{params:?}")),
+        ] {
+            assert!(!text.contains("invented-key"), "{case}: a value is shown");
+            assert!(!text.contains("plain"), "{case}: a name is shown");
+            assert!(text.contains("mcp_servers: Some(2)"), "{case}: no count");
+            assert!(text.contains("max_turns: Some(5)"), "{case}: a member");
+        }
+        assert!(format!("{without:?}").contains("mcp_servers: None"));
+    }
 
     #[test]
     fn plugin_overrides_keep_only_plugin_ids_with_valid_selections() {

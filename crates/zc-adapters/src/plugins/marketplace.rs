@@ -11,6 +11,10 @@
 //! - The default marketplaces do not hold the vendor's own (`zc_shared::plugin_marketplaces`).
 //! - A clone whose operation is cancelled before its subdirectory is looked up is removed here;
 //!   the original leaves it behind (read, not probed).
+//! - An error names the address of a catalog or a repository through `address_for_message`, without
+//!   user name, password and the content of its query. Two texts name what was written as it is:
+//!   `Unsupported marketplace source` answers the user's own input to him, and `Unsupported or
+//!   missing plugin source` names a relative path, which the cut would eat at an `@`.
 //!
 //! DIFFERENCES OF FORM
 //! - What the original reads from its process (environment, working directory, temporary
@@ -44,7 +48,7 @@ use zc_contracts::plugins::index::{
     ZCODE_OFFICIAL_PLUGIN_MARKETPLACE, is_official_marketplace_id,
 };
 use zc_json::stringify::{js_entries, js_ordered, to_string_pretty};
-use zc_net::url::Url;
+use zc_net::url::{Url, address_for_message};
 use zc_regex::JsRegex;
 use zc_rt::child::{ChildSpec, run_child};
 use zc_rt::{CancelReason, CancelToken, Clock, RtError, Scheduled, SystemClock, registry};
@@ -1075,7 +1079,8 @@ fn request_marketplace_json(
                 .filter(|location| !location.is_empty())
                 .ok_or_else(|| {
                     PluginError::new(format!(
-                        "Marketplace redirect is missing Location header: {current_url}"
+                        "Marketplace redirect is missing Location header: {}",
+                        address_for_message(&current_url)
                     ))
                 })?;
             let invalid = |_| PluginError::new("Invalid URL");
@@ -1098,7 +1103,8 @@ fn request_marketplace_json(
         return parse_json(text.strip_prefix('\u{feff}').unwrap_or(&text));
     }
     Err(PluginError::new(format!(
-        "Marketplace fetch exceeded redirect limit: {url}"
+        "Marketplace fetch exceeded redirect limit: {}",
+        address_for_message(url)
     )))
 }
 
@@ -2498,11 +2504,13 @@ fn load_marketplace_from_source(
         "github" | "git" => {
             let (url, missing) = if kind == "github" {
                 let repo = member("repo");
-                let missing = format!("Marketplace manifest not found in GitHub repo: {repo}");
+                let named = address_for_message(&repo);
+                let missing = format!("Marketplace manifest not found in GitHub repo: {named}");
                 (format!("https://github.com/{repo}.git"), missing)
             } else {
                 let url = member("url");
-                let missing = format!("Marketplace manifest not found in git repo: {url}");
+                let named = address_for_message(&url);
+                let missing = format!("Marketplace manifest not found in git repo: {named}");
                 (url, missing)
             };
             let sparse_paths = texts_of(source.get("sparsePaths")).unwrap_or_default();
@@ -4137,6 +4145,44 @@ mod tests {
         assert!(icons.is_empty());
         assert_eq!(client.request_count(), 0);
         assert_eq!(MarketplaceHost::of_process().icon_base, None);
+    }
+
+    /// The leaks of all cases come in one failure; the texts themselves are never shown.
+    #[test]
+    fn no_refusal_of_a_catalog_names_a_password_or_a_query() {
+        let root = scratch("marketplace-refusals");
+        let url = "https://invented-user:invented-password@h.test/m.json?key=invented-query";
+        let mut leaks = Vec::new();
+        for (case, answer, named) in [
+            (
+                "a redirect without a location",
+                json!({ "status": 302 }),
+                "missing Location header: https://h.test/m.json?...",
+            ),
+            (
+                "too many redirects",
+                json!({ "status": 302, "headers": { "location": url } }),
+                "exceeded redirect limit: https://h.test/m.json?...",
+            ),
+        ] {
+            let client = Arc::new(RecordedClient::new(&json!({ url: answer })));
+            let host = host(&root, Some(client));
+            let error = request_marketplace_json(&host, url, None, &CancelToken::new(), 1000)
+                .expect_err("refused");
+            if !error.message.contains(named) {
+                leaks.push(format!("{case}: the text does not name the cut address"));
+            }
+            for (word, what) in [
+                ("invented-user", "the user name"),
+                ("invented-password", "the password"),
+                ("invented-query", "the content of the query"),
+            ] {
+                if error.message.contains(word) {
+                    leaks.push(format!("{case}: the text holds {what}"));
+                }
+            }
+        }
+        assert!(leaks.is_empty(), "{leaks:#?}");
     }
 
     /// The caller's lock is taken for the write of a missing catalog and for nothing else.

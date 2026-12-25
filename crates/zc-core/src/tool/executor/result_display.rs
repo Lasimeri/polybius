@@ -1,14 +1,14 @@
 //! Port of `apps/zcode-cli/packages/core/src/tool/executor/result-display.ts`: the display
 //! payload a tool result carries next to its model content (the UI's view of the result).
 //!
-//! Ported: the dispatcher's file-diff branch, which every file-changing tool reaches (an output
-//! with a string `filePath` and a `structuredPatch` of hunks), with its bounds (at most 8 hunks and
-//! 160 lines, then `truncated`). Not ported yet, so [`create_tool_result_display`] answers `None`
-//! for them: Bash (`createBashResultDisplay`, bash-result-display.ts of the command lane), the
-//! computer-use, node REPL, workflow, MCP, SendMessage, TaskStop, TaskOutput and
-//! RespondToCoordinator displays. The terminal UI draws only the file diff of these
-//! (`resultDisplayFromPayload` reads `kind: "file_diff"` alone), so the chat screen loses nothing
-//! by their absence.
+//! The original's `createToolResultDisplay` stands here in two functions:
+//! - [`on_executor::create_tool_result_display_with`] is the whole dispatcher, with the original's
+//!   options: Bash, computer use, node REPL, the workflow displays, MCP, SendMessage, TaskStop,
+//!   TaskOutput and RespondToCoordinator, then the file diff. Whoever ports a call of the original
+//!   calls this one.
+//! - [`create_tool_result_display`] is its last branch alone, the file diff of an output with a
+//!   string `filePath` and a `structuredPatch` of hunks, with its bounds (at most 8 hunks and 160
+//!   lines, then `truncated`). It answers `None` for every other display. The chat screen calls it.
 
 use serde_json::Value;
 use zc_contracts::tools::tool_result_metadata::{
@@ -21,13 +21,13 @@ use crate::tool::diff::count_patch_lines;
 const MAX_DISPLAY_DIFF_HUNKS: usize = 8;
 const MAX_DISPLAY_DIFF_LINES: usize = 160;
 
-/// The display payload of a successful call of `tool_name` with `output`, when it has one.
+/// The file diff of a successful call of `tool_name` with `output`, when it has one.
 pub fn create_tool_result_display(
     tool_name: &str,
     output: &Value,
 ) -> Option<ToolResultDisplayPayload> {
     if tool_name == "Bash" {
-        // createBashResultDisplay: not ported yet (see the module text).
+        // Bash has a display of its own (createBashResultDisplay), never a file diff.
         return None;
     }
     let record = output.as_object()?;

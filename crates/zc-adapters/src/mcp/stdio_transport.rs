@@ -29,8 +29,9 @@ use zc_rt::{CancelToken, RtError};
 
 use super::process_tree::terminate_mcp_stdio_process_tree;
 
-/// How to start a server.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// How to start a server. Its debug text holds no secret: the command, the arguments and the
+/// values of the environment are named by their lengths.
+#[derive(Clone, PartialEq, Eq)]
 pub struct StdioServerParameters {
     /// The program (looked up in the `PATH` of `env` unless it holds a slash).
     pub command: String,
@@ -40,6 +41,41 @@ pub struct StdioServerParameters {
     pub cwd: Option<String>,
     /// Its whole environment.
     pub env: Vec<(String, String)>,
+}
+
+impl std::fmt::Debug for StdioServerParameters {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        struct Length(usize);
+        impl std::fmt::Debug for Length {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(f, "{} bytes", self.0)
+            }
+        }
+        struct Arguments<'a>(&'a [String]);
+        impl std::fmt::Debug for Arguments<'_> {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(f, "{} ", self.0.len())?;
+                let lengths = self.0.iter().map(|argument| Length(argument.len()));
+                f.debug_list().entries(lengths).finish()
+            }
+        }
+        struct Named<'a>(&'a [(String, String)]);
+        impl std::fmt::Debug for Named<'_> {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                let entries = self
+                    .0
+                    .iter()
+                    .map(|(name, value)| (name, Length(value.len())));
+                f.debug_map().entries(entries).finish()
+            }
+        }
+        f.debug_struct("StdioServerParameters")
+            .field("command", &Length(self.command.len()))
+            .field("args", &Arguments(&self.args))
+            .field("cwd", &self.cwd)
+            .field("env", &Named(&self.env))
+            .finish()
+    }
 }
 
 /// `StdioProcessExitInfo`.
@@ -286,6 +322,33 @@ mod tests {
 
     fn base_env() -> Vec<(String, String)> {
         std::env::vars().filter(|(key, _)| key == "PATH").collect()
+    }
+
+    /// No original has these texts: a failure names the case, never the invented secret.
+    #[test]
+    fn the_debug_text_of_the_parameters_holds_no_secret() {
+        let text = format!(
+            "{:?}",
+            StdioServerParameters {
+                command: "/run invented-command".to_string(),
+                args: vec!["--key=invented-argument".into(), "-v".into()],
+                cwd: Some("/w".to_string()),
+                env: vec![(
+                    "HTTP_PROXY".to_string(),
+                    "http://user:invented-password@127.0.0.1:1".to_string(),
+                )],
+            }
+        );
+        let expected = "StdioServerParameters { command: 21 bytes, args: 2 [23 bytes, 2 bytes], \
+                        cwd: Some(\"/w\"), env: {\"HTTP_PROXY\": 41 bytes} }";
+        let cases = [
+            ("the command", !text.contains("invented-command")),
+            ("an argument", !text.contains("invented-argument")),
+            ("a proxy's password", !text.contains("invented-password")),
+            ("the whole text", text == expected),
+        ];
+        let failed: Vec<&str> = cases.iter().filter(|c| !c.1).map(|c| c.0).collect();
+        assert!(failed.is_empty(), "failed: {failed:?}");
     }
 
     /// A line server: `cat` echoes every message back; the exit is reported once.

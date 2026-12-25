@@ -190,6 +190,7 @@ pub fn io_error_code(err: &io::Error) -> Option<&'static str> {
         libc::EINVAL => "EINVAL",
         libc::ENOSPC => "ENOSPC",
         libc::EROFS => "EROFS",
+        libc::ELOOP => "ELOOP",
         _ => return None,
     };
     Some(name)
@@ -198,6 +199,7 @@ pub fn io_error_code(err: &io::Error) -> Option<&'static str> {
 /// libuv's text of an error code, as node prints it after the code.
 pub fn io_error_description(code: &str) -> &'static str {
     match code {
+        "ELOOP" => "too many symbolic links encountered",
         "ENOENT" => "no such file or directory",
         "EACCES" => "permission denied",
         "EEXIST" => "file already exists",

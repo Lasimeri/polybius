@@ -17,7 +17,11 @@
 //!   byte arrived is retried once on a fresh connection (the server closed it while it idled).
 //! - Redirects are followed only when `Request::redirect` says so (`fetch` follows by default,
 //!   but the TypeScript callers that matter use `redirect: "manual"` and resolve `Location`
-//!   themselves). Credentials in the URL are rejected, as `fetch` does.
+//!   themselves). Credentials in the URL are rejected, as `fetch` does; the refusal names the
+//!   address through [`Url::href_for_message`], where the original's text names all of it (a
+//!   RECORDED DEVIATION: no error text carries a password or a token). "The URL has no host" is
+//!   tested with an address the parser never gives; "the URL has no port" is unplayed, because
+//!   every scheme that gets there has a default port.
 //! - Responses with a `Content-Encoding` other than `identity` are not decoded (see `Body`).
 //! - `101 Switching Protocols` is returned as a response; [`Response::into_upgraded`] hands out
 //!   the connection (WebSocket).
@@ -132,7 +136,7 @@ impl fmt::Debug for ClientOptions {
 
 /// One request. The timeouts override the options of the client for this request; `None` keeps
 /// the client's value and `Some(Duration::ZERO)` disables the timeout.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Request {
     /// The method, as written (`GET`, `POST`); compared case-insensitively.
     pub method: String,
@@ -151,6 +155,22 @@ pub struct Request {
     pub idle_timeout: Option<Duration>,
     /// Override of `ClientOptions::total_timeout`.
     pub total_timeout: Option<Duration>,
+}
+
+/// The body by its length: a token request carries its secret there.
+impl fmt::Debug for Request {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Request")
+            .field("method", &self.method)
+            .field("url", &self.url)
+            .field("headers", &self.headers)
+            .field("body", &format_args!("{} bytes", self.body.len()))
+            .field("redirect", &self.redirect)
+            .field("connect_timeout", &self.connect_timeout)
+            .field("idle_timeout", &self.idle_timeout)
+            .field("total_timeout", &self.total_timeout)
+            .finish()
+    }
 }
 
 impl Request {
@@ -498,19 +518,24 @@ impl Client {
                 format!("{}:", url.scheme())
             )));
         }
+        // RECORDED DEVIATION: the text of the original's `fetch` names the whole address; this one
+        // names it without user name, password and the content of the query, because no error text
+        // may carry a password, a key or a token.
+        let refused =
+            |why: &str| NetError::InvalidUrl(format!("{}: {why}", url.href_for_message()));
         if !url.username().is_empty() || !url.password().is_empty() {
-            return Err(NetError::InvalidUrl(format!(
-                "{url}: a request cannot be made to a URL that includes credentials"
-            )));
+            return Err(refused(
+                "a request cannot be made to a URL that includes credentials",
+            ));
         }
         let host = url
             .host_bare()
             .filter(|host| !host.is_empty())
-            .ok_or_else(|| NetError::InvalidUrl(format!("{url}: the URL has no host")))?
+            .ok_or_else(|| refused("the URL has no host"))?
             .to_string();
         let port = url
             .port_or_default()
-            .ok_or_else(|| NetError::InvalidUrl(format!("{url}: the URL has no port")))?;
+            .ok_or_else(|| refused("the URL has no port"))?;
         let secure = url.is_secure();
         let decision = match &self.inner.options.proxy {
             Some(config) => config.decide(url.scheme(), &host, url.port())?,
@@ -756,11 +781,15 @@ impl Client {
         ctl.set_phase(Phase::Connect);
         let tcp = connect_race(&addrs, ctl, first_host, first_port)?;
         ctl.attach(&tcp)?;
-        let mut stream: Box<dyn Io> = Box::new(tcp);
+        // An ended connection says where it was met and who was dialed (`NetError::met`).
+        let peer = format!("{first_host}:{first_port}");
+        let in_tls = |err: NetError| err.met_at(Phase::Tls, &peer);
+        let mut stream: Box<dyn Io> = Box::new(crate::error::PeerStream::new(tcp, peer.clone()));
         if let Some(endpoint) = &route.proxy {
             if endpoint.is_tls() {
                 ctl.set_phase(Phase::Tls);
-                stream = Box::new(self.tls()?.connect(stream, &endpoint.host)?);
+                let secured = self.tls()?.connect(stream, &endpoint.host);
+                stream = Box::new(secured.map_err(in_tls)?);
             }
             if route.tunnel {
                 ctl.set_phase(Phase::Connect);
@@ -773,12 +802,15 @@ impl Client {
                 } else {
                     route.host.clone()
                 };
-                endpoint.tunnel(&mut stream, &target_host, route.port, &token)?;
+                endpoint
+                    .tunnel(&mut stream, &target_host, route.port, &token)
+                    .map_err(|err| err.met_at(Phase::Connect, &peer))?;
             }
         }
         if route.secure {
             ctl.set_phase(Phase::Tls);
-            stream = Box::new(self.tls()?.connect(stream, &route.host)?);
+            let secured = self.tls()?.connect(stream, &route.host);
+            stream = Box::new(secured.map_err(in_tls)?);
         }
         ctl.set_phase(Phase::Headers);
         Ok(Conn::new(stream))
@@ -1033,6 +1065,24 @@ mod tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use zc_rt::CancelReason;
+
+    /// The debug text of a request holds nothing of its body: a token request carries its secret
+    /// there. The failure says in which form it leaked, never the text.
+    #[test]
+    fn the_debug_text_of_a_request_holds_no_body() {
+        const SECRET: &str = "hidden-word";
+        let url = Url::parse("http://someone:hidden-word@127.0.0.1/a?key=hidden-word");
+        let request = Request::post(url.expect("a url"), SECRET.as_bytes().to_vec());
+        let text = format!("{request:?}");
+        // A list of bytes prints as numbers.
+        let numbers = format!("{:?}", SECRET.as_bytes());
+        assert!(
+            !text.contains(numbers.trim_matches(['[', ']'])),
+            "the text holds the body as numbers"
+        );
+        assert!(!text.contains(SECRET), "the text holds a secret as text");
+        assert!(text.contains("11 bytes"), "the text lacks the length");
+    }
 
     fn client() -> Client {
         Client::new(ClientOptions::default())
@@ -1471,6 +1521,42 @@ mod tests {
             client().send(Request::get(file), &never()),
             Err(NetError::Unsupported(_))
         ));
+    }
+
+    /// The text of the refusal of `url`, and which of the invented secrets it holds.
+    fn refusal(url: Url) -> (String, Vec<&'static str>) {
+        let text = client()
+            .send(Request::get(url), &never())
+            .map(|_| ())
+            .expect_err("the address is refused")
+            .to_string();
+        let held = [
+            ("visitor", "the user name"),
+            ("gooseberry", "the password"),
+            ("elderflower", "the query"),
+            ("rosehip", "the fragment"),
+        ]
+        .into_iter()
+        .filter(|(secret, _)| text.contains(secret))
+        .map(|(_, name)| name)
+        .collect();
+        (text, held)
+    }
+
+    #[test]
+    fn the_refusal_of_credentials_names_the_address_without_them() {
+        let address = "http://visitor:gooseberry@127.0.0.1:9/a/b?token=elderflower#rosehip";
+        let (text, held) = refusal(Url::parse(address).unwrap());
+        assert!(held.is_empty(), "the text holds {}", held.join(", "));
+        assert!(text.contains("http://127.0.0.1:9/a/b?...#...: a request cannot"));
+    }
+
+    #[test]
+    fn the_refusal_of_an_address_without_a_host_leaves_its_query_out() {
+        let address = "http://127.0.0.1:9/a/b?token=elderflower#rosehip";
+        let (text, held) = refusal(Url::parse(address).unwrap().without_host());
+        assert!(held.is_empty(), "the text holds {}", held.join(", "));
+        assert!(text.ends_with("/a/b?...#...: the URL has no host"));
     }
 
     #[test]

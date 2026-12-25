@@ -12,6 +12,8 @@ autobenches = false
 
 [dependencies]
 zc-rt = { path = "../zc-rt" }
+zc-json = { path = "../zc-json" }
+zc-libs = { path = "../zc-libs" }
 serde.workspace = true
 serde_json.workspace = true
 

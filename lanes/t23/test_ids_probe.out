@@ -1,0 +1,10 @@
+{"fn":"testId","args":["file-tree-item","/home/user"],"answer":"file-tree-item-/home/user"}
+{"fn":"testId","args":["base",""],"answer":"base-"}
+{"fn":"virtualProjectActionTestId","args":["create-task",null],"answer":"virtual-project-create-task"}
+{"fn":"virtualProjectActionTestId","args":["create-task",false],"answer":"virtual-project-create-task"}
+{"fn":"virtualProjectActionTestId","args":["create-task",true],"answer":"virtual-project-context-create-task"}
+{"fn":"virtualProjectActionTestId","args":["create-task-now",true],"answer":"virtual-project-create-task-now"}
+{"fn":"virtualProjectActionTestId","args":["files-open",false],"answer":"virtual-project-files-open"}
+{"fn":"virtualProjectActionTestId","args":["files-open",true],"answer":"virtual-project-context-files-open"}
+{"fn":"virtualProjectActionTestId","args":["files",true],"answer":"virtual-project-files"}
+{"fn":"virtualProjectActionTestId","args":["rename",true],"answer":"virtual-project-rename"}

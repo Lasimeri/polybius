@@ -1,0 +1,205 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"constant","value":"x-request-id"}
+{"kind":"headers","name":"none","form":"none","given":[],"answer":{"pairs":[["x-request-id","UUID"]]}}
+{"kind":"record","name":"none","form":"none","given":[],"answer":{"pairs":[["x-request-id","UUID"]]}}
+{"kind":"headers","name":"empty","form":"pairs","given":[],"answer":{"pairs":[["x-request-id","UUID"]]}}
+{"kind":"record","name":"empty","form":"pairs","given":[],"answer":{"pairs":[["x-request-id","UUID"]]}}
+{"kind":"headers","name":"empty","form":"object","given":[],"answer":{"pairs":[["x-request-id","UUID"]]}}
+{"kind":"record","name":"empty","form":"object","given":[],"answer":{"pairs":[["x-request-id","UUID"]]}}
+{"kind":"headers","name":"empty","form":"headers","given":[],"answer":{"pairs":[["x-request-id","UUID"]]}}
+{"kind":"record","name":"empty","form":"headers","given":[],"answer":{"pairs":[["x-request-id","UUID"]]}}
+{"kind":"headers","name":"one","form":"pairs","given":[["Accept","a/b"]],"answer":{"pairs":[["accept","a/b"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"one","form":"pairs","given":[["Accept","a/b"]],"answer":{"pairs":[["Accept","a/b"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"one","form":"object","given":[["Accept","a/b"]],"answer":{"pairs":[["accept","a/b"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"one","form":"object","given":[["Accept","a/b"]],"answer":{"pairs":[["Accept","a/b"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"one","form":"headers","given":[["Accept","a/b"]],"answer":{"pairs":[["accept","a/b"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"one","form":"headers","given":[["Accept","a/b"]],"answer":{"pairs":[["accept","a/b"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"order","form":"pairs","given":[["Zeta","1"],["alpha","2"],["Mid","3"]],"answer":{"pairs":[["alpha","2"],["mid","3"],["x-request-id","UUID"],["zeta","1"]]}}
+{"kind":"record","name":"order","form":"pairs","given":[["Zeta","1"],["alpha","2"],["Mid","3"]],"answer":{"pairs":[["Zeta","1"],["alpha","2"],["Mid","3"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"order","form":"object","given":[["Zeta","1"],["alpha","2"],["Mid","3"]],"answer":{"pairs":[["alpha","2"],["mid","3"],["x-request-id","UUID"],["zeta","1"]]}}
+{"kind":"record","name":"order","form":"object","given":[["Zeta","1"],["alpha","2"],["Mid","3"]],"answer":{"pairs":[["Zeta","1"],["alpha","2"],["Mid","3"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"order","form":"headers","given":[["Zeta","1"],["alpha","2"],["Mid","3"]],"answer":{"pairs":[["alpha","2"],["mid","3"],["x-request-id","UUID"],["zeta","1"]]}}
+{"kind":"record","name":"order","form":"headers","given":[["Zeta","1"],["alpha","2"],["Mid","3"]],"answer":{"pairs":[["alpha","2"],["mid","3"],["zeta","1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"id-lower","form":"pairs","given":[["x-request-id","given"],["b","1"]],"answer":{"pairs":[["b","1"],["x-request-id","given"]]}}
+{"kind":"record","name":"id-lower","form":"pairs","given":[["x-request-id","given"],["b","1"]],"answer":{"pairs":[["x-request-id","given"],["b","1"]]}}
+{"kind":"headers","name":"id-lower","form":"object","given":[["x-request-id","given"],["b","1"]],"answer":{"pairs":[["b","1"],["x-request-id","given"]]}}
+{"kind":"record","name":"id-lower","form":"object","given":[["x-request-id","given"],["b","1"]],"answer":{"pairs":[["x-request-id","given"],["b","1"]]}}
+{"kind":"headers","name":"id-lower","form":"headers","given":[["x-request-id","given"],["b","1"]],"answer":{"pairs":[["b","1"],["x-request-id","given"]]}}
+{"kind":"record","name":"id-lower","form":"headers","given":[["x-request-id","given"],["b","1"]],"answer":{"pairs":[["b","1"],["x-request-id","given"]]}}
+{"kind":"headers","name":"id-upper","form":"pairs","given":[["B","1"],["X-Request-ID","given"]],"answer":{"pairs":[["b","1"],["x-request-id","given"]]}}
+{"kind":"record","name":"id-upper","form":"pairs","given":[["B","1"],["X-Request-ID","given"]],"answer":{"pairs":[["B","1"],["X-Request-ID","given"]]}}
+{"kind":"headers","name":"id-upper","form":"object","given":[["B","1"],["X-Request-ID","given"]],"answer":{"pairs":[["b","1"],["x-request-id","given"]]}}
+{"kind":"record","name":"id-upper","form":"object","given":[["B","1"],["X-Request-ID","given"]],"answer":{"pairs":[["B","1"],["X-Request-ID","given"]]}}
+{"kind":"headers","name":"id-upper","form":"headers","given":[["B","1"],["X-Request-ID","given"]],"answer":{"pairs":[["b","1"],["x-request-id","given"]]}}
+{"kind":"record","name":"id-upper","form":"headers","given":[["B","1"],["X-Request-ID","given"]],"answer":{"pairs":[["b","1"],["x-request-id","given"]]}}
+{"kind":"headers","name":"id-empty","form":"pairs","given":[["x-request-id",""]],"answer":{"pairs":[["x-request-id",""]]}}
+{"kind":"record","name":"id-empty","form":"pairs","given":[["x-request-id",""]],"answer":{"pairs":[["x-request-id",""]]}}
+{"kind":"headers","name":"id-empty","form":"object","given":[["x-request-id",""]],"answer":{"pairs":[["x-request-id",""]]}}
+{"kind":"record","name":"id-empty","form":"object","given":[["x-request-id",""]],"answer":{"pairs":[["x-request-id",""]]}}
+{"kind":"headers","name":"id-empty","form":"headers","given":[["x-request-id",""]],"answer":{"pairs":[["x-request-id",""]]}}
+{"kind":"record","name":"id-empty","form":"headers","given":[["x-request-id",""]],"answer":{"pairs":[["x-request-id",""]]}}
+{"kind":"headers","name":"id-blank","form":"pairs","given":[["x-request-id","  "]],"answer":{"pairs":[["x-request-id",""]]}}
+{"kind":"record","name":"id-blank","form":"pairs","given":[["x-request-id","  "]],"answer":{"pairs":[["x-request-id","  "]]}}
+{"kind":"headers","name":"id-blank","form":"object","given":[["x-request-id","  "]],"answer":{"pairs":[["x-request-id",""]]}}
+{"kind":"record","name":"id-blank","form":"object","given":[["x-request-id","  "]],"answer":{"pairs":[["x-request-id","  "]]}}
+{"kind":"headers","name":"id-blank","form":"headers","given":[["x-request-id","  "]],"answer":{"pairs":[["x-request-id",""]]}}
+{"kind":"record","name":"id-blank","form":"headers","given":[["x-request-id","  "]],"answer":{"pairs":[["x-request-id",""]]}}
+{"kind":"headers","name":"id-near","form":"pairs","given":[["x-request-id2","given"]],"answer":{"pairs":[["x-request-id","UUID"],["x-request-id2","given"]]}}
+{"kind":"record","name":"id-near","form":"pairs","given":[["x-request-id2","given"]],"answer":{"pairs":[["x-request-id2","given"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"id-near","form":"object","given":[["x-request-id2","given"]],"answer":{"pairs":[["x-request-id","UUID"],["x-request-id2","given"]]}}
+{"kind":"record","name":"id-near","form":"object","given":[["x-request-id2","given"]],"answer":{"pairs":[["x-request-id2","given"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"id-near","form":"headers","given":[["x-request-id2","given"]],"answer":{"pairs":[["x-request-id","UUID"],["x-request-id2","given"]]}}
+{"kind":"record","name":"id-near","form":"headers","given":[["x-request-id2","given"]],"answer":{"pairs":[["x-request-id2","given"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-empty","form":"pairs","given":[["a",""]],"answer":{"pairs":[["a",""],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-empty","form":"pairs","given":[["a",""]],"answer":{"pairs":[["a",""],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-empty","form":"object","given":[["a",""]],"answer":{"pairs":[["a",""],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-empty","form":"object","given":[["a",""]],"answer":{"pairs":[["a",""],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-empty","form":"headers","given":[["a",""]],"answer":{"pairs":[["a",""],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-empty","form":"headers","given":[["a",""]],"answer":{"pairs":[["a",""],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-trimmed","form":"pairs","given":[["a"," \t\r\n b c \r\n\t "]],"answer":{"pairs":[["a","b c"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-trimmed","form":"pairs","given":[["a"," \t\r\n b c \r\n\t "]],"answer":{"pairs":[["a"," \t\r\n b c \r\n\t "],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-trimmed","form":"object","given":[["a"," \t\r\n b c \r\n\t "]],"answer":{"pairs":[["a","b c"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-trimmed","form":"object","given":[["a"," \t\r\n b c \r\n\t "]],"answer":{"pairs":[["a"," \t\r\n b c \r\n\t "],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-trimmed","form":"headers","given":[["a"," \t\r\n b c \r\n\t "]],"answer":{"pairs":[["a","b c"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-trimmed","form":"headers","given":[["a"," \t\r\n b c \r\n\t "]],"answer":{"pairs":[["a","b c"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-form-feed","form":"pairs","given":[["a","\fb\f"]],"answer":{"pairs":[["a","\fb\f"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-form-feed","form":"pairs","given":[["a","\fb\f"]],"answer":{"pairs":[["a","\fb\f"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-form-feed","form":"object","given":[["a","\fb\f"]],"answer":{"pairs":[["a","\fb\f"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-form-feed","form":"object","given":[["a","\fb\f"]],"answer":{"pairs":[["a","\fb\f"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-form-feed","form":"headers","given":[["a","\fb\f"]],"answer":{"pairs":[["a","\fb\f"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-form-feed","form":"headers","given":[["a","\fb\f"]],"answer":{"pairs":[["a","\fb\f"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-inner-line","form":"pairs","given":[["a","b\nc"]],"answer":{"throws":"TypeError","holdsValue":true}}
+{"kind":"record","name":"value-inner-line","form":"pairs","given":[["a","b\nc"]],"answer":{"pairs":[["a","b\nc"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-inner-line","form":"object","given":[["a","b\nc"]],"answer":{"throws":"TypeError","holdsValue":true}}
+{"kind":"record","name":"value-inner-line","form":"object","given":[["a","b\nc"]],"answer":{"pairs":[["a","b\nc"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-inner-return","form":"pairs","given":[["a","b\rc"]],"answer":{"throws":"TypeError","holdsValue":true}}
+{"kind":"record","name":"value-inner-return","form":"pairs","given":[["a","b\rc"]],"answer":{"pairs":[["a","b\rc"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-inner-return","form":"object","given":[["a","b\rc"]],"answer":{"throws":"TypeError","holdsValue":true}}
+{"kind":"record","name":"value-inner-return","form":"object","given":[["a","b\rc"]],"answer":{"pairs":[["a","b\rc"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-inner-null","form":"pairs","given":[["a","b\u0000c"]],"answer":{"throws":"TypeError","holdsValue":true}}
+{"kind":"record","name":"value-inner-null","form":"pairs","given":[["a","b\u0000c"]],"answer":{"pairs":[["a","b\u0000c"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-inner-null","form":"object","given":[["a","b\u0000c"]],"answer":{"throws":"TypeError","holdsValue":true}}
+{"kind":"record","name":"value-inner-null","form":"object","given":[["a","b\u0000c"]],"answer":{"pairs":[["a","b\u0000c"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-inner-tab","form":"pairs","given":[["a","b\tc"]],"answer":{"pairs":[["a","b\tc"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-inner-tab","form":"pairs","given":[["a","b\tc"]],"answer":{"pairs":[["a","b\tc"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-inner-tab","form":"object","given":[["a","b\tc"]],"answer":{"pairs":[["a","b\tc"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-inner-tab","form":"object","given":[["a","b\tc"]],"answer":{"pairs":[["a","b\tc"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-inner-tab","form":"headers","given":[["a","b\tc"]],"answer":{"pairs":[["a","b\tc"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-inner-tab","form":"headers","given":[["a","b\tc"]],"answer":{"pairs":[["a","b\tc"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-control","form":"pairs","given":[["a","b\u0001c"]],"answer":{"pairs":[["a","b\u0001c"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-control","form":"pairs","given":[["a","b\u0001c"]],"answer":{"pairs":[["a","b\u0001c"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-control","form":"object","given":[["a","b\u0001c"]],"answer":{"pairs":[["a","b\u0001c"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-control","form":"object","given":[["a","b\u0001c"]],"answer":{"pairs":[["a","b\u0001c"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-control","form":"headers","given":[["a","b\u0001c"]],"answer":{"pairs":[["a","b\u0001c"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-control","form":"headers","given":[["a","b\u0001c"]],"answer":{"pairs":[["a","b\u0001c"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-delete","form":"pairs","given":[["a","b\u007fc"]],"answer":{"pairs":[["a","b\u007fc"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-delete","form":"pairs","given":[["a","b\u007fc"]],"answer":{"pairs":[["a","b\u007fc"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-delete","form":"object","given":[["a","b\u007fc"]],"answer":{"pairs":[["a","b\u007fc"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-delete","form":"object","given":[["a","b\u007fc"]],"answer":{"pairs":[["a","b\u007fc"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-delete","form":"headers","given":[["a","b\u007fc"]],"answer":{"pairs":[["a","b\u007fc"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-delete","form":"headers","given":[["a","b\u007fc"]],"answer":{"pairs":[["a","b\u007fc"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-latin","form":"pairs","given":[["a","b\u00e9c"]],"answer":{"pairs":[["a","b\u00e9c"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-latin","form":"pairs","given":[["a","b\u00e9c"]],"answer":{"pairs":[["a","b\u00e9c"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-latin","form":"object","given":[["a","b\u00e9c"]],"answer":{"pairs":[["a","b\u00e9c"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-latin","form":"object","given":[["a","b\u00e9c"]],"answer":{"pairs":[["a","b\u00e9c"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-latin","form":"headers","given":[["a","b\u00e9c"]],"answer":{"pairs":[["a","b\u00e9c"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-latin","form":"headers","given":[["a","b\u00e9c"]],"answer":{"pairs":[["a","b\u00e9c"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-last-byte","form":"pairs","given":[["a","b\u00ffc"]],"answer":{"pairs":[["a","b\u00ffc"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-last-byte","form":"pairs","given":[["a","b\u00ffc"]],"answer":{"pairs":[["a","b\u00ffc"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-last-byte","form":"object","given":[["a","b\u00ffc"]],"answer":{"pairs":[["a","b\u00ffc"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-last-byte","form":"object","given":[["a","b\u00ffc"]],"answer":{"pairs":[["a","b\u00ffc"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-last-byte","form":"headers","given":[["a","b\u00ffc"]],"answer":{"pairs":[["a","b\u00ffc"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"value-last-byte","form":"headers","given":[["a","b\u00ffc"]],"answer":{"pairs":[["a","b\u00ffc"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-wide","form":"pairs","given":[["a","b\u0100c"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Cannot convert argument to a ByteString because the character at index 1 has a value of 256 which is greater than 255."}}
+{"kind":"record","name":"value-wide","form":"pairs","given":[["a","b\u0100c"]],"answer":{"pairs":[["a","b\u0100c"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"value-wide","form":"object","given":[["a","b\u0100c"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Cannot convert argument to a ByteString because the character at index 1 has a value of 256 which is greater than 255."}}
+{"kind":"record","name":"value-wide","form":"object","given":[["a","b\u0100c"]],"answer":{"pairs":[["a","b\u0100c"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-empty","form":"pairs","given":[["","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"\" is an invalid header name."}}
+{"kind":"record","name":"name-empty","form":"pairs","given":[["","v1"]],"answer":{"pairs":[["","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-empty","form":"object","given":[["","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"\" is an invalid header name."}}
+{"kind":"record","name":"name-empty","form":"object","given":[["","v1"]],"answer":{"pairs":[["","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-space","form":"pairs","given":[["a b","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"a b\" is an invalid header name."}}
+{"kind":"record","name":"name-space","form":"pairs","given":[["a b","v1"]],"answer":{"pairs":[["a b","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-space","form":"object","given":[["a b","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"a b\" is an invalid header name."}}
+{"kind":"record","name":"name-space","form":"object","given":[["a b","v1"]],"answer":{"pairs":[["a b","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-end-space","form":"pairs","given":[["a ","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"a \" is an invalid header name."}}
+{"kind":"record","name":"name-end-space","form":"pairs","given":[["a ","v1"]],"answer":{"pairs":[["a ","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-end-space","form":"object","given":[["a ","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"a \" is an invalid header name."}}
+{"kind":"record","name":"name-end-space","form":"object","given":[["a ","v1"]],"answer":{"pairs":[["a ","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-colon","form":"pairs","given":[["a:b","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"a:b\" is an invalid header name."}}
+{"kind":"record","name":"name-colon","form":"pairs","given":[["a:b","v1"]],"answer":{"pairs":[["a:b","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-colon","form":"object","given":[["a:b","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"a:b\" is an invalid header name."}}
+{"kind":"record","name":"name-colon","form":"object","given":[["a:b","v1"]],"answer":{"pairs":[["a:b","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-line","form":"pairs","given":[["a\nb","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"a\nb\" is an invalid header name."}}
+{"kind":"record","name":"name-line","form":"pairs","given":[["a\nb","v1"]],"answer":{"pairs":[["a\nb","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-line","form":"object","given":[["a\nb","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"a\nb\" is an invalid header name."}}
+{"kind":"record","name":"name-line","form":"object","given":[["a\nb","v1"]],"answer":{"pairs":[["a\nb","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-latin","form":"pairs","given":[["\u00e9","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"\u00e9\" is an invalid header name."}}
+{"kind":"record","name":"name-latin","form":"pairs","given":[["\u00e9","v1"]],"answer":{"pairs":[["\u00e9","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-latin","form":"object","given":[["\u00e9","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"\u00e9\" is an invalid header name."}}
+{"kind":"record","name":"name-latin","form":"object","given":[["\u00e9","v1"]],"answer":{"pairs":[["\u00e9","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-wide","form":"pairs","given":[["\u0100","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Cannot convert argument to a ByteString because the character at index 0 has a value of 256 which is greater than 255."}}
+{"kind":"record","name":"name-wide","form":"pairs","given":[["\u0100","v1"]],"answer":{"pairs":[["\u0100","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-wide","form":"object","given":[["\u0100","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Cannot convert argument to a ByteString because the character at index 0 has a value of 256 which is greater than 255."}}
+{"kind":"record","name":"name-wide","form":"object","given":[["\u0100","v1"]],"answer":{"pairs":[["\u0100","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-marks","form":"pairs","given":[["!#$%&'*+-.^_`|~9","v1"]],"answer":{"pairs":[["!#$%&'*+-.^_`|~9","v1"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"name-marks","form":"pairs","given":[["!#$%&'*+-.^_`|~9","v1"]],"answer":{"pairs":[["!#$%&'*+-.^_`|~9","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-marks","form":"object","given":[["!#$%&'*+-.^_`|~9","v1"]],"answer":{"pairs":[["!#$%&'*+-.^_`|~9","v1"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"name-marks","form":"object","given":[["!#$%&'*+-.^_`|~9","v1"]],"answer":{"pairs":[["!#$%&'*+-.^_`|~9","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-marks","form":"headers","given":[["!#$%&'*+-.^_`|~9","v1"]],"answer":{"pairs":[["!#$%&'*+-.^_`|~9","v1"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"name-marks","form":"headers","given":[["!#$%&'*+-.^_`|~9","v1"]],"answer":{"pairs":[["!#$%&'*+-.^_`|~9","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-number","form":"pairs","given":[["b","1"],["10","2"],["9","3"]],"answer":{"pairs":[["10","2"],["9","3"],["b","1"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"name-number","form":"pairs","given":[["b","1"],["10","2"],["9","3"]],"answer":{"pairs":[["9","3"],["10","2"],["b","1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-number","form":"object","given":[["b","1"],["10","2"],["9","3"]],"answer":{"pairs":[["10","2"],["9","3"],["b","1"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"name-number","form":"object","given":[["b","1"],["10","2"],["9","3"]],"answer":{"pairs":[["9","3"],["10","2"],["b","1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-number","form":"headers","given":[["b","1"],["10","2"],["9","3"]],"answer":{"pairs":[["10","2"],["9","3"],["b","1"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"name-number","form":"headers","given":[["b","1"],["10","2"],["9","3"]],"answer":{"pairs":[["9","3"],["10","2"],["b","1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-proto","form":"pairs","given":[["__proto__","v1"],["a","1"]],"answer":{"pairs":[["__proto__","v1"],["a","1"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"name-proto","form":"pairs","given":[["__proto__","v1"],["a","1"]],"answer":{"pairs":[["a","1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"name-proto","form":"headers","given":[["__proto__","v1"],["a","1"]],"answer":{"pairs":[["__proto__","v1"],["a","1"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"name-proto","form":"headers","given":[["__proto__","v1"],["a","1"]],"answer":{"pairs":[["a","1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"bad-second","form":"pairs","given":[["a","1"],["b c","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"b c\" is an invalid header name."}}
+{"kind":"record","name":"bad-second","form":"pairs","given":[["a","1"],["b c","v1"]],"answer":{"pairs":[["a","1"],["b c","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"bad-second","form":"object","given":[["a","1"],["b c","v1"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"b c\" is an invalid header name."}}
+{"kind":"record","name":"bad-second","form":"object","given":[["a","1"],["b c","v1"]],"answer":{"pairs":[["a","1"],["b c","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"bad-value-then-name","form":"pairs","given":[["a","b\nc"],["b c","v1"]],"answer":{"throws":"TypeError","holdsValue":true}}
+{"kind":"record","name":"bad-value-then-name","form":"pairs","given":[["a","b\nc"],["b c","v1"]],"answer":{"pairs":[["a","b\nc"],["b c","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"bad-value-then-name","form":"object","given":[["a","b\nc"],["b c","v1"]],"answer":{"throws":"TypeError","holdsValue":true}}
+{"kind":"record","name":"bad-value-then-name","form":"object","given":[["a","b\nc"],["b c","v1"]],"answer":{"pairs":[["a","b\nc"],["b c","v1"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"wide-value-then-name","form":"pairs","given":[["b c","v1"],["a","b\u0100c"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Cannot convert argument to a ByteString because the character at index 1 has a value of 256 which is greater than 255."}}
+{"kind":"record","name":"wide-value-then-name","form":"pairs","given":[["b c","v1"],["a","b\u0100c"]],"answer":{"pairs":[["b c","v1"],["a","b\u0100c"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"wide-value-then-name","form":"object","given":[["b c","v1"],["a","b\u0100c"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Cannot convert argument to a ByteString because the character at index 1 has a value of 256 which is greater than 255."}}
+{"kind":"record","name":"wide-value-then-name","form":"object","given":[["b c","v1"],["a","b\u0100c"]],"answer":{"pairs":[["b c","v1"],["a","b\u0100c"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"bad-name-and-value","form":"pairs","given":[["b c","d\ne"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"b c\" is an invalid header name."}}
+{"kind":"record","name":"bad-name-and-value","form":"pairs","given":[["b c","d\ne"]],"answer":{"pairs":[["b c","d\ne"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"bad-name-and-value","form":"object","given":[["b c","d\ne"]],"answer":{"throws":"TypeError","holdsValue":false,"message":"Headers.append: \"b c\" is an invalid header name."}}
+{"kind":"record","name":"bad-name-and-value","form":"object","given":[["b c","d\ne"]],"answer":{"pairs":[["b c","d\ne"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"two-spellings","form":"pairs","given":[["Accept","1"],["b","2"],["accept","3"]],"answer":{"pairs":[["accept","1, 3"],["b","2"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"two-spellings","form":"pairs","given":[["Accept","1"],["b","2"],["accept","3"]],"answer":{"pairs":[["Accept","1"],["b","2"],["accept","3"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"two-spellings","form":"object","given":[["Accept","1"],["b","2"],["accept","3"]],"answer":{"pairs":[["accept","1, 3"],["b","2"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"two-spellings","form":"object","given":[["Accept","1"],["b","2"],["accept","3"]],"answer":{"pairs":[["Accept","1"],["b","2"],["accept","3"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"two-spellings","form":"headers","given":[["Accept","1"],["b","2"],["accept","3"]],"answer":{"pairs":[["accept","1, 3"],["b","2"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"two-spellings","form":"headers","given":[["Accept","1"],["b","2"],["accept","3"]],"answer":{"pairs":[["accept","1, 3"],["b","2"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"two-cookies","form":"pairs","given":[["Cookie","a=1"],["cookie","b=2"]],"answer":{"pairs":[["cookie","a=1; b=2"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"two-cookies","form":"pairs","given":[["Cookie","a=1"],["cookie","b=2"]],"answer":{"pairs":[["Cookie","a=1"],["cookie","b=2"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"two-cookies","form":"object","given":[["Cookie","a=1"],["cookie","b=2"]],"answer":{"pairs":[["cookie","a=1; b=2"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"two-cookies","form":"object","given":[["Cookie","a=1"],["cookie","b=2"]],"answer":{"pairs":[["Cookie","a=1"],["cookie","b=2"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"two-cookies","form":"headers","given":[["Cookie","a=1"],["cookie","b=2"]],"answer":{"pairs":[["cookie","a=1; b=2"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"two-cookies","form":"headers","given":[["Cookie","a=1"],["cookie","b=2"]],"answer":{"pairs":[["cookie","a=1; b=2"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"two-set-cookies","form":"pairs","given":[["Set-Cookie","a=1"],["b","2"],["set-cookie","b=2"]],"answer":{"pairs":[["b","2"],["set-cookie","a=1"],["set-cookie","b=2"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"two-set-cookies","form":"pairs","given":[["Set-Cookie","a=1"],["b","2"],["set-cookie","b=2"]],"answer":{"pairs":[["Set-Cookie","a=1"],["b","2"],["set-cookie","b=2"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"two-set-cookies","form":"object","given":[["Set-Cookie","a=1"],["b","2"],["set-cookie","b=2"]],"answer":{"pairs":[["b","2"],["set-cookie","a=1"],["set-cookie","b=2"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"two-set-cookies","form":"object","given":[["Set-Cookie","a=1"],["b","2"],["set-cookie","b=2"]],"answer":{"pairs":[["Set-Cookie","a=1"],["b","2"],["set-cookie","b=2"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"two-set-cookies","form":"headers","given":[["Set-Cookie","a=1"],["b","2"],["set-cookie","b=2"]],"answer":{"pairs":[["b","2"],["set-cookie","a=1"],["set-cookie","b=2"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"two-set-cookies","form":"headers","given":[["Set-Cookie","a=1"],["b","2"],["set-cookie","b=2"]],"answer":{"pairs":[["b","2"],["set-cookie","b=2"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"two-ids","form":"pairs","given":[["X-Request-Id","one"],["x-request-id","two"]],"answer":{"pairs":[["x-request-id","one, two"]]}}
+{"kind":"record","name":"two-ids","form":"pairs","given":[["X-Request-Id","one"],["x-request-id","two"]],"answer":{"pairs":[["X-Request-Id","one"],["x-request-id","two"]]}}
+{"kind":"headers","name":"two-ids","form":"object","given":[["X-Request-Id","one"],["x-request-id","two"]],"answer":{"pairs":[["x-request-id","one, two"]]}}
+{"kind":"record","name":"two-ids","form":"object","given":[["X-Request-Id","one"],["x-request-id","two"]],"answer":{"pairs":[["X-Request-Id","one"],["x-request-id","two"]]}}
+{"kind":"headers","name":"two-ids","form":"headers","given":[["X-Request-Id","one"],["x-request-id","two"]],"answer":{"pairs":[["x-request-id","one, two"]]}}
+{"kind":"record","name":"two-ids","form":"headers","given":[["X-Request-Id","one"],["x-request-id","two"]],"answer":{"pairs":[["x-request-id","one, two"]]}}
+{"kind":"headers","name":"same-name-twice","form":"pairs","given":[["a","1"],["b","2"],["a","3"]],"answer":{"pairs":[["a","1, 3"],["b","2"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"same-name-twice","form":"pairs","given":[["a","1"],["b","2"],["a","3"]],"answer":{"pairs":[["a","3"],["b","2"],["x-request-id","UUID"]]}}
+{"kind":"headers","name":"same-name-twice","form":"headers","given":[["a","1"],["b","2"],["a","3"]],"answer":{"pairs":[["a","1, 3"],["b","2"],["x-request-id","UUID"]]}}
+{"kind":"record","name":"same-name-twice","form":"headers","given":[["a","1"],["b","2"],["a","3"]],"answer":{"pairs":[["a","1, 3"],["b","2"],["x-request-id","UUID"]]}}
+{"kind":"ids","differ":true,"inputKeepsItsNames":["a"]}

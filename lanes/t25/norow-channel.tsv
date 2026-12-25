@@ -1,0 +1,8 @@
+path	lines	importers_a	importers_b	channel_word	read_verdict	in_one_process_my_reading
+packages/rpc/src/channelClient.ts	276	0	7	IMessagePassingProtocol	-	the caller invokes the service directly and awaits the future; cancel is a token handed in (names and kind word only)
+packages/rpc/src/channelServer.ts	285	0	5	IMessagePassingProtocol	-	no dispatcher by channel name: the program builds the service values and passes them on (names and kind word only)
+packages/rpc/src/channels.shared.ts	67	6	7	IChannel	right	the two interfaces and the request and response codes fall away: a caller holds the service trait and calls it (read)
+packages/rpc/src/logging-middleware.ts	157	0	2	IChannel	-	logging of calls is a wrapper around the service trait, or a log line in the method (file name only)
+packages/rpc/src/network-telemetry-middleware.ts	148	1	0	IChannel	-	telemetry of calls is a wrapper around the service trait (file name only)
+packages/rpc/src/protocol.ts	398	0	8	IMessagePassingProtocol	-	no framing of messages: values move as Rust values, over a tokio channel where two tasks meet (names and kind word only)
+packages/rpc/src/proxy-channel.ts	213	1	2	IChannel	-	a service is a Rust trait object handed to its caller; no proxy is built (read)

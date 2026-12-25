@@ -1,0 +1,4 @@
+{"kind":"null","name":"empty-path","content":"x","path":"","answer":{"name":"/","prompt":"x","content":"x","filePath":""}}
+{"kind":"null","name":"extension-alone","content":"x","path":"dir/.md","answer":{"name":"/","prompt":"x","content":"x","filePath":"dir/.md"}}
+{"kind":"null","name":"broken-head","content":"---\ndescription\n: x\n  - [\n---","path":"a.md","answer":{"name":"/a","prompt":"","content":"","filePath":"a.md"}}
+{"kind":"null","name":"content-is-no-text","content":null,"path":"a.md","answer":null}

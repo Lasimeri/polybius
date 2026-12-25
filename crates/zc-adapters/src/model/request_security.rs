@@ -4,11 +4,13 @@
 //! `typeof globalThis.fetch` is `zc_aisdk::fetch::SharedFetch`; the provider configuration's
 //! `access` is the provider package's `ProviderAccessConfig`.
 
+use std::fmt;
 use std::sync::Arc;
 
 use zc_aisdk::fetch::SharedFetch;
 use zc_contracts::Logger;
 use zc_contracts::model::index::ModelRequestObservation;
+use zc_net::url::address_for_message;
 use zc_provider::config::provider_config::ProviderAccessConfig;
 
 use super::model_request_headers::HeaderRecord;
@@ -19,8 +21,38 @@ pub trait ModelRequestObservationSource: Send + Sync {
     fn take(&self, request_id: &str) -> Vec<ModelRequestObservation>;
 }
 
-/// The provider facts `protectTransport` sees.
-#[derive(Debug, Clone)]
+/// What a debug text says of a secret: whether it is there.
+pub(super) fn presence(secret: &Option<String>) -> &'static str {
+    match secret {
+        Some(_) => "present",
+        None => "absent",
+    }
+}
+
+/// The length of a text that can hold a secret, for a debug text.
+struct Length(usize);
+
+impl fmt::Debug for Length {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} bytes", self.0)
+    }
+}
+
+/// The names of headers with the length of each value, for a debug text.
+pub(super) struct HeaderLengths<'a>(pub(super) &'a [(String, String)]);
+
+impl fmt::Debug for HeaderLengths<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let lengths = self.0.iter();
+        f.debug_map()
+            .entries(lengths.map(|(name, value)| (name, Length(value.len()))))
+            .finish()
+    }
+}
+
+/// The provider facts `protectTransport` sees. Its debug text says of the API key only whether it
+/// is there, cuts the address and names the values of the headers by their lengths.
+#[derive(Clone)]
 pub struct ProtectTransportProviderConfig {
     /// `access`.
     pub access: ProviderAccessConfig,
@@ -30,6 +62,17 @@ pub struct ProtectTransportProviderConfig {
     pub api_key: Option<String>,
     /// `headers`.
     pub headers: Option<HeaderRecord>,
+}
+
+impl fmt::Debug for ProtectTransportProviderConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ProtectTransportProviderConfig")
+            .field("access", &self.access)
+            .field("base_url", &address_for_message(&self.base_url))
+            .field("api_key", &presence(&self.api_key))
+            .field("headers", &self.headers.as_deref().map(HeaderLengths))
+            .finish()
+    }
 }
 
 /// The input of [`ModelRequestSecurityPort::protect_transport`].

@@ -53,3 +53,37 @@ Not covered by this change: eight further `.js` files of `packages/zcode-cua` (t
 ## 2026-12-24: `zc-cua` depends on `zc-rt`
 
 `crates/zc-cua/Cargo.toml` gains the path dependency `zc-rt = { path = "../zc-rt" }` (`ledger/tools/manifests.sh` gains the same edge) and `Cargo.lock` gains the line `"zc-rt",` in the dependency list of the package `zc-cua`. Reason: the original's `ComputerUseRuntimeExecuteInput` (`packages/zcode-cua/index.d.ts`, line 18) holds an abort signal, which in the port is the cancel token of `zc-rt`. No package joins the lock; `zc-rt` rests on no workspace crate, so there is no cycle.
+
+## 2026-12-25: new workspace crate `zc-rpc`; the credential service's three files in `zc-services`
+
+The original's package `packages/rpc` (16 files) had no row in the port ledger. Thirteen of its files are the channels between the original's processes, which have no counterpart in one process. Three are not: `foundation.ts` (events, disposables and the cancellation token; 46 files of the services package import the package for them), `buffer.ts` and `serialization.ts` (639 lines together). They get a crate of their own, as every other package of the original has: a manifest in the generator's form with path dependencies on the foundation crates only, a module file and three one-line skeletons. `Cargo.lock` gains the one package entry, none from outside the workspace.
+
+`crates/zc-services/Cargo.toml` gains the path dependency `zc-rpc = { path = "../zc-rpc" }` (`ledger/tools/manifests.sh` gains the same edge and the generator line of the new crate) and `Cargo.lock` gains the line `"zc-rpc",` in the dependency list of `zc-services`.
+
+Three files of the services package had no row either: `credential/credential.ts`, `credential/credentialService.ts` and `credential/providers/credentialCipherProvider.ts` (305 lines together). Each gets a one-line skeleton under `crates/zc-services/src/credential`, with two module files and one module line.
+
+In `ledger/port.tsv` the six new rows are made by hand, not by `ledger/tools/ledger.c`: their ids and component numbers go on from the highest ones, every row is a component of its own, the layers of the three `zc-rpc` rows are 0, 0 and 1 (the serialization imports the buffer), and those of the credential rows are 82, 83 and 84, one above what each imports among the service rows. The layers of rows that import the new files are not computed again. In `ledger/crates.tsv` the column of import edges is not computed again either.
+
+Not covered by this change: 39 further files without a row that a measuring lane listed (`lanes/t25/proposed-rows-norow.tsv`), many of them under the owner's bans.
+
+## 2026-12-25: thirteen ledger rows for files that service skeletons import; `zc-services` depends on `zc-cua`
+
+A measuring lane counted what each file of the original without a ledger row holds up (`lanes/t24/NOROW-HOLDS.tsv`): 42 such files are imported by service skeletons, 25 of them with a word of the owner's bans or of his open decision on account-tied features in their path. Of the 17 others, thirteen get a row and a one-line skeleton here: the eight `.js` files of `packages/zcode-cua` that had none (the broker and the picture-in-picture session, 318 lines) in `crates/zc-cua/src`; `workspaceFileEntriesCodec.ts` and `workspaceFileSearch.ts` of `packages/shared` (354 lines) in `crates/zc-shared/src`; and of `packages/services` the contract of `usage-stats` and the two files of `window-project-directory` (85 lines), with two new module files. The module lines of the three crates grow accordingly.
+
+`crates/zc-services/Cargo.toml` gains the path dependency `zc-cua = { path = "../zc-cua" }`, because fourteen service files import the computer-use package (`ledger/tools/manifests.sh` gains the same edge), and `Cargo.lock` gains the line `"zc-cua",` in the dependency list of `zc-services`. No package is added.
+
+In `ledger/port.tsv` the thirteen rows are made by hand, not by `ledger/tools/ledger.c`: their ids and component numbers go on from the highest ones and every row is a component of its own. The layers are NOT computed: 0 for the rows of `zc-cua` and `zc-shared`, 83 and 84 for the service rows, one above what each imports among the service rows.
+
+Not covered by this change: the four files without a row and without a ban word that only the flagged file `node.ts` or a channel of `packages/rpc` reaches (`usageStatsService.ts`, `providerBalanceTargetResolver.ts`, and three channel files of `packages/rpc`, which are glue between processes); and the 25 files whose path holds a ban word, which wait on the owner.
+
+## 2026-12-25: `zc-libs` depends on `zc-json`
+
+`crates/zc-libs/Cargo.toml` gains the path dependency `zc-json = { path = "../zc-json" }` (`ledger/tools/manifests.sh` gains the same edge, and `Cargo.lock` gains the line `"zc-json",` in the entry of `zc-libs`). No package is added: the lock holds 114 packages as before.
+
+Why: a recorded comparison with the original (`lanes/t26/session_cron_probe.out`, 105 expressions) showed that the port of croner in `crates/zc-libs/src/cron.rs` refuses eight patterns that are a date, which croner hands to the engine's `Date.parse`. The port of that function stands in `crates/zc-json/src/date.rs` (`parse_date`, `parse_date_local`). The cron library calls it; a second date parser beside it, or a parser handed in as an argument by every caller, were the alternatives and were not taken. `zc-json` depends on `serde` and `serde_json` alone, so no cycle arises.
+
+## 2026-12-25: `zc-cua` depends on `zc-json` and `zc-libs`
+
+`crates/zc-cua/Cargo.toml` gains the path dependencies `zc-json = { path = "../zc-json" }` and `zc-libs = { path = "../zc-libs" }` (`ledger/tools/manifests.sh` gains the same two edges, and `Cargo.lock` gains the lines `"zc-json",` and `"zc-libs",` in the entry of `zc-cua`). No package is added: the lock holds 114 packages as before.
+
+Why: three functions of `packages/zcode-cua/broker.js` are named as not ported in the header of `crates/zc-cua/src/broker.rs`. `mintBrokerSocketPath` (lines 47 to 50) and `resolveBrokerSocketPath` (52 to 57) use node's `os.tmpdir` and `path.join`, whose ports stand in `zc-libs`; `serializeResponse` (78 to 80) is `JSON.stringify`, whose port stands in `zc-json`. Their rows are recorded already (`lanes/t26/cua_helper_probe.out`, the kinds `socket` and `response`). A second copy of those functions inside `zc-cua`, or functions handed in as arguments by every caller, were the alternatives and were not taken. `zc-libs` rests on `zc-rt`, `zc-regex` and `zc-json`, and `zc-json` on `serde` and `serde_json` alone, so no cycle arises.

@@ -21,6 +21,7 @@ use zc_json::Maybe;
 use zc_rt::CancelToken;
 
 use super::context_source_port::EnvInfo;
+use super::input_history_port::InputHistoryStorePort;
 use super::permission_port::PermissionRuleset;
 use super::session_port::{CollaborationMode, PortError, TurnInputIntentMetadata};
 use super::shared::{
@@ -3318,6 +3319,12 @@ pub trait SessionStorePort: Send + Sync {
     /// The store as a store of local settings, or none. The original asks the object at run time
     /// whether it has the methods of a `LocalSettingStorePort`.
     fn local_setting_store(self: Arc<Self>) -> Option<Arc<dyn LocalSettingStorePort>> {
+        None
+    }
+
+    /// The store as a store of the input history, or none: the same kind of question, for the
+    /// methods of an `InputHistoryStorePort`.
+    fn input_history_store(self: Arc<Self>) -> Option<Arc<dyn InputHistoryStorePort>> {
         None
     }
 

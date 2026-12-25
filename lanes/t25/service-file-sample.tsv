@@ -1,0 +1,10 @@
+packages/services/src/accessor.ts	26	IBotsService	packages/services/src/bots/bots.ts	type
+packages/services/src/bots/botsService.ts	95	IZCodeTaskService	packages/services/src/session/zcodeTaskService.ts	type
+packages/services/src/gen-ui/adapters/stateStorage.ts	20	GenUiStateStorage	packages/services/src/gen-ui/app/ports.ts	type
+packages/services/src/index.ts	352	IRemoteProjectService	packages/services/src/remote-projects/contract.ts	type
+packages/services/src/node.ts	653	getStableCuaPipeName	packages/services/src/cua-permission-broker/stableCuaTransport.ts	value
+packages/services/src/node.ts	371	AutomationService	packages/services/src/session/automationService.ts	value
+packages/services/src/plugin-ui-bridge/index.ts	2	(whole module)	packages/services/src/plugin-ui-bridge/samplingContract.ts	value
+packages/services/src/remote-projects/contract.ts	4	createServiceDescriptor	packages/services/src/descriptors.ts	value
+packages/services/src/setting/settingService.ts	23	isEffectiveDevelopmentNodeEnv	packages/services/src/runtime-tools/nodeEnv.ts	value
+packages/services/src/zcode-agent/topicResourceUpload.ts	14	ZCodeProtocolClient	packages/services/src/zcode-agent/zcodeProtocolClient.ts	type

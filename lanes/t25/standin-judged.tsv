@@ -1,0 +1,91 @@
+n	verdict	file	line	item	evidence	reach
+1	HAS	crates/zc-core/src/runtime/deps.rs	101	pub fn join(paths: &[&str])	doc: join(...paths) of node:path, POSIX; std Path::join does not fold (read)	outside
+2	HAS	crates/zc-core/src/runtime/deps.rs	117	pub fn resolve_path	doc: resolve(...paths) of node:path, POSIX (read)	outside
+3	HAS	crates/zc-adapters/src/skills/roots.rs	263	pub fn dirname	doc: path.dirname(path) for POSIX paths (read)	outside
+4	HAS-STD	crates/zc-adapters/src/fs/index.rs	169	fs::read	pair: std::fs::read; a text read must decode itself, node utf8 is lossy (read)	std
+5	HAS-STD	crates/zc-adapters/src/device/cli_device_mid.rs	147	std::fs::create_dir_all	pair: recursive mkdir (read); a mode needs DirBuilder	std
+6	HAS	crates/zc-libs/src/ids.rs	123	pub fn uuid_v4	doc: crypto.randomUUID() (read)	lib
+7	HAS-STD	crates/zc-adapters/src/plugins/helpers.rs	217	.exists()	doc: existsSync(path) on line 215 (read)	std
+8	HAS-STD	crates/zc-adapters/src/fs/index.rs	142	fs::metadata	pair: stat follows links (read)	std
+9	HAS	crates/zc-adapters/src/plugins/helpers.rs	186	pub fn remove_path	doc: rm(path, force, recursive); a missing path is no error (read)	outside
+10	HAS-STD	crates/zc-adapters/src/fs/index.rs	501	starts_with('/')	pair: POSIX absolute test (read)	std
+11	HAS-STD	crates/zc-adapters/src/fs/index.rs	343	fs::read_dir	pair: the caller sorts by bytes as node does (read, lines 367-370)	std
+12	HAS	crates/zc-adapters/src/fs/index.rs	532	digest::digest	pair: SHA256 by the ring crate, a dependency of zc-services (paths.rs 189 does the same, read); all 51 createHash calls of the services name sha256	lib
+13	HAS	crates/zc-core/src/runtime/deps.rs	40	pub fn basename	doc: basename(path) of node:path (read); with an extension: posix_basename of zc-core	outside
+14	HAS-STD	crates/zc-adapters/src/fs/index.rs	430	fs::symlink_metadata	pair: does not follow a link (read)	std
+15	HAS	crates/zc-libs/src/fsx.rs	234	pub fn home_dir	doc: os.homedir(); HOME else the password database (read)	lib
+16	HAS-STD	crates/zc-adapters/src/plugins/atomic_directory.rs	324	file.write_all	pair: whole-file write (read); zc-libs fsx atomic_write is the atomic form	std
+17	PARTLY	crates/zc-core/src/tool/path_normalization.rs	135	pub fn posix_relative	doc: for absolute paths; a relative argument is taken against / and not the working directory (read)	outside
+18	HAS-STD	crates/zc-adapters/src/skills/index.rs	71	fs::canonicalize	pair: same file only, resolves links (read)	std
+19	HAS-STD	crates/zc-adapters/src/device/cli_device_mid.rs	162	std::fs::rename	pair: rename (read)	std
+20	HAS-STD	crates/zc-core/src/tool/handlers/saved_workflows/store.rs	237	std::fs::read	pair: blocking read (read)	std
+21	HAS-STD	crates/zc-adapters/src/fs/index.rs	447	OpenOptions::new	pair: open with flags (read)	std
+22	PARTLY	crates/zc-adapters/src/exec/shell_init_snapshot.rs	424	.exists()	pair: existence only; no access(2) check of the calling user (read)	std
+23	PARTLY	crates/zc-services/src/paths.rs	390	std::fs::copy	pair: inside a private recursive copy that skips links; zc-services migration.rs 152 has another; std has no recursive copy (read)	private
+24	HAS	crates/zc-core/src/tool/path_normalization.rs	33	pub fn posix_normalize	doc: path.posix.normalize (read)	outside
+25	NONE FOUND	-	0	-	no win32 join: looked at fn names holding join in all crates and at paths.rs 250-289	-
+26	PARTLY	crates/zc-shared/src/sqlite_migrations/contract.rs	90	pub trait SqliteConnection	doc: exec, all, get, run, is_transaction, open only (read); the one implementation stands in zc-adapters rows.rs, not reachable	lib
+27	HAS-STD	crates/zc-core/src/tool/handlers/saved_workflows/store.rs	406	std::fs::create_dir_all	pair: recursive mkdir (read)	std
+28	PARTLY	crates/zc-adapters/src/exec/bash_shell_provider.rs	287	metadata.permissions().mode()	pair: mode bits, not access(2) (read)	std
+29	HAS	crates/zc-libs/src/ids.rs	55	pub fn random_bytes	doc: crypto.randomBytes(n) (read)	lib
+30	HAS	crates/zc-adapters/src/plugins/helpers.rs	201	pub fn make_temporary_directory	doc: mkdtemp(prefix) (read)	outside
+31	PARTLY	crates/zc-rt/src/child.rs	48	pub struct ChildSpec	doc: child.rs line 1; no stdio choice inherit or ignore per output stream among its fields (read)	lib
+32	PARTLY	crates/zc-services/src/paths.rs	271	fn normalize_windows_comparable_path	pair: private and lower-cases the result (read)	private
+33	HAS-STD	crates/zc-core/src/tool/handlers/saved_workflows/store.rs	409	std::fs::write	pair: blocking write (read)	std
+34	HAS-STD	crates/zc-adapters/src/pdf/index.rs	201	std::env::temp_dir	pair: TMPDIR else /tmp (read)	std
+35	HAS	crates/zc-core/src/runtime/deps.rs	101	pub fn join(paths: &[&str])	doc: join of node:path POSIX (read)	outside
+36	HAS-STD	crates/zc-shared/src/sqlite_migrations/backup_volumes.rs	4	here it blocks	doc: the port's calls block, nothing stands for promisify (grep line, not read)	std
+37	PARTLY	crates/zc-rt/src/child.rs	912	pub fn run_child	doc: child.rs line 1; output over max_output_bytes is cut off where execFile fails (read of the field), timeout not tested	lib
+38	HAS-STD	crates/zc-services/src/data_root/migration.rs	175	std::fs::copy	pair: copy one file (read)	std
+39	HAS	crates/zc-core/src/tool/path_normalization.rs	126	pub fn posix_extname	doc: path.posix.extname (read)	outside
+40	HAS	crates/zc-adapters/src/context/index.rs	164	fn os_release	doc: os.release(), private in one module (read)	private
+41	HAS-STD	crates/zc-services/src/data_root/migration.rs	159	std::fs::read_dir	pair: directory iteration (read)	std
+42	NONE FOUND	-	0	-	no win32 isAbsolute: looked at fn names holding absolute and at paths.rs 250-289	-
+43	HAS-STD	crates/zc-services/src/data_root/initializer.rs	78	std::fs::set_permissions	pair: chmod by mode (read)	std
+44	HAS-STD	crates/zc-services/src/data_root/ownership.rs	114	std::fs::rename	pair: rename (read)	std
+45	HAS	crates/zc-libs/src/codec.rs	134	pub fn base64url_encode	doc: codec.rs line 3, replaces parts of Buffer (grep lines, not read); other encodings in encoding.rs not checked	lib
+46	PARTLY	crates/zc-rt/src/child.rs	912	pub fn run_child	doc: as execFile: output over the cap is cut off where node fails	lib
+47	HAS-STD	crates/zc-adapters/src/fs/text_range_reader.rs	121	File::open	pair: read in chunks (read)	std
+48	HAS-STD	crates/zc-services/src/data_root/initializer.rs	97	std::fs::remove_dir_all	pair: the error is dropped, which is force (read)	std
+49	HAS-STD	crates/zc-core/src/tool/handlers/bash_git_runtime_safety.rs	232	fs::metadata	pair: stat (read)	std
+50	PARTLY	crates/zc-provider-node/src/zcode_builtin_provider_config_source.rs	5	fs.watch	doc: a polling thread of one module, no shared watcher and no events (grep lines, not read)	outside
+51	HAS-STD	crates/zc-services/src/data_root/migration.rs	191	std::fs::set_permissions	pair: chmod (read)	std
+52	HAS-STD	crates/zc-core/src/memory/dream.rs	201	file.set_times	pair: utimes on an open file (read)	std
+53	HAS	crates/zc-adapters/src/context/index.rs	154	fn node_arch	doc: os.arch(), private, repeated in other modules (read)	private
+54	HAS	crates/zc-adapters/src/context/index.rs	145	fn node_platform	doc: process.platform, private here (read); a public twin is auth node_platform of zc-adapters	private
+55	HAS	crates/zc-core/src/tool/path_normalization.rs	27	pub fn posix_is_absolute	doc: path.posix.isAbsolute (read)	outside
+56	HAS-STD	crates/zc-cli/src/plugins_command_shared.rs	324	read_line	pair: one line from standard input (read)	std
+57	PARTLY	crates/zc-rt/src/child.rs	912	pub fn run_child	doc: as execFile	lib
+58	HAS-STD	crates/zc-adapters/src/fs/index.rs	169	fs::read	same: the function of name 4, imported as fs.readFile (read)	std
+61	HAS-STD	crates/zc-adapters/src/device/cli_device_mid.rs	164	std::fs::remove_file	pair: unlink (read)	std
+62	NONE FOUND	-	0	-	module loading of JavaScript; looked at doc lines that name createRequire, none is an item	-
+63	NONE FOUND	-	0	-	no watcher library; fn names holding watch in all crates: one polling thread in zc-provider-node	-
+64	NONE FOUND	-	0	-	grep of crates for rcgen, x509, certificate fns and rsa: no certificate is made anywhere; sha256 itself is ring	-
+65	NONE FOUND	-	0	-	as 64	-
+66	NONE FOUND	-	0	-	as 64	-
+67	NONE FOUND	-	0	-	as 64	-
+68	NONE FOUND	-	0	-	as 64	-
+69	NONE FOUND	-	0	-	no child with a message channel: ChildSpec has extra pipes, no fork (read)	-
+70	HAS	crates/zc-libs/src/timing_safe.rs	16	pub fn timing_safe_equal	doc: timingSafeEqual of node:crypto (read)	lib
+71	HAS-STD	crates/zc-adapters/src/exec/output_collector.rs	196	File::create	pair: write stream to a new file (read)	std
+72	HAS-STD	crates/zc-core/src/tool/handlers/bash_git_runtime_safety.rs	161	fs::symlink_metadata	pair: lstat (read)	std
+73	HAS-STD	crates/zc-services/src/data_root/initializer.rs	86	std::fs::read_dir	pair: directory read, unsorted here; node sorts by bytes (read)	std
+74	HAS-STD	crates/zc-adapters/src/workflow/index.rs	391	.append(true)	pair: append (read)	std
+75	HAS-STD	crates/zc-adapters/src/fs/index.rs	430	fs::symlink_metadata	same: the function of name 14 (read)	std
+76	HAS-STD	crates/zc-adapters/src/skills/index.rs	71	fs::canonicalize	same: the function of name 18 (read)	std
+77	HAS-STD	crates/zc-adapters/src/fs/index.rs	142	fs::metadata	same: the function of name 8 (read)	std
+83	HAS-STD	crates/zc-bootstrap/src/app/node_repl_browser_broker.rs	310	UnixStream	pair: a socket is a UnixStream here (read)	std
+96	HAS-STD	crates/zc-adapters/src/fs/index.rs	875	trim_end_matches('/')	pair: the port writes the separator as '/' (read)	std
+97	HAS	crates/zc-rt/src/child.rs	1071	pub struct RunningChild	doc: child.rs line 1 (grep line of the struct, events not read)	lib
+98	PARTLY	crates/zc-shared/src/sqlite_migrations/contract.rs	90	pub trait SqliteConnection	doc: as DatabaseSync	lib
+99	PARTLY	crates/zc-adapters/src/exec/bash_shell_provider.rs	287	0o111	pair: execute bits of any class, not access(2) (read)	std
+100	HAS-STD	crates/zc-adapters/src/exec/bash_shell_provider.rs	228	.split(':')	pair: POSIX path list (read)	std
+101	HAS-STD	crates/zc-adapters/src/fs/index.rs	450	libc::O_NOFOLLOW	pair: libc constant, libc is a dependency of zc-services (read)	lib
+102	HAS-STD	crates/zc-adapters/src/fs/text_range_reader.rs	121	File::open	same: read-only open; libc::O_RDONLY is the constant beside that of name 101; no ported original names it (read)	std
+103	HAS	crates/zc-rt/src/child.rs	1071	pub struct RunningChild	doc: child.rs line 1; stdin() gives the pipe (grep lines, not read)	lib
+104	HAS-STD	crates/zc-adapters/src/logging/retention.rs	99	std::fs::read_dir	pair: directory entries (read)	std
+105	PARTLY	crates/zc-provider-node/src/zcode_builtin_provider_config_source.rs	5	fs.watch	doc: as fs.watch: polling only	outside
+106	HAS	crates/zc-core/src/tool/path_normalization.rs	33	pub fn posix_normalize	doc: the posix family of zc-core: normalize resolve dirname basename extname relative; no posix.join there (read)	outside
+107	NONE FOUND	-	0	-	no win32 path family: paths.rs holds two private helpers	-
+108	NONE FOUND	-	0	-	fn names holding gzip, gunzip, inflate or deflate: only the zip reader and tests of zc-libs zip.rs	-
+112	HAS-STD	crates/zc-adapters/src/fs/text_range_reader.rs	31	&Metadata	pair: std Metadata (read)	std

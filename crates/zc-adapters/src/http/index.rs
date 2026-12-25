@@ -6,7 +6,8 @@
 //!
 //! RECORDED DEVIATION: the original adds the header `x-zcode-trace-id` to a request that has a
 //! trace. A request of this program carries nothing that lets a session be followed: the header
-//! is not sent, the trace stays in the events and the logs.
+//! is not sent, the trace stays in the events and the logs. The refusal of an invalid address names
+//! it through `address_for_message`; the error's `url` field holds it as it was given.
 //!
 //! Differences: node's `fetch` / `http.request` are `zc_net::client::Client::send`; the proxy
 //! agent is the client's `ProxyConfig` (the same resolution as `resolveProxyForRequest` /
@@ -27,7 +28,7 @@ use zc_net::error::NetError;
 use zc_net::headers::Headers;
 use zc_net::proxy::ProxyConfig;
 use zc_net::tls::TlsConfig;
-use zc_net::url::Url;
+use zc_net::url::{Url, address_for_message};
 use zc_rt::CancelToken;
 use zc_shared::official_platform_policy::assert_official_platform_accessible;
 use zc_shared::runtime_env::EnvRecord;
@@ -256,7 +257,7 @@ fn normalize_url(value: &str) -> Result<Url, HttpClientPortError> {
             code: HttpClientErrorCode::InvalidUrl,
             url: Some(value.to_string()),
             status: None,
-            message: format!("Invalid URL: {value}"),
+            message: format!("Invalid URL: {}", address_for_message(value)),
             cause: None,
         })
     })?;
@@ -365,6 +366,28 @@ mod tests {
     use super::*;
     use std::io::Write;
     use std::net::TcpListener;
+
+    #[test]
+    fn the_refusal_of_an_invalid_address_names_no_password_and_no_query() {
+        let error = normalize_url(
+            "http://invented-user:invented-password@h.test:port/p?key=invented-query",
+        )
+        .expect_err("refused");
+        let leaks: Vec<&str> = [
+            ("invented-user", "the user name"),
+            ("invented-password", "the password"),
+            ("invented-query", "the content of the query"),
+        ]
+        .into_iter()
+        .filter(|(word, _)| error.message.contains(word))
+        .map(|(_, what)| what)
+        .collect();
+        assert!(leaks.is_empty(), "the text holds {leaks:?}");
+        assert!(
+            error.message == "Invalid URL: http://h.test:port/p?...",
+            "the text does not name the cut address"
+        );
+    }
 
     /// A one-shot HTTP/1.1 server on 127.0.0.1 that answers every connection with `reply` and
     /// hands back the request head it read.

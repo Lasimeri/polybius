@@ -1,0 +1,87 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"tree","files":["one","two","three","a","b","ab","abc","A","a.conf","b.conf",".hidden",".hidden.conf","a b","a-b","a]b","{x,y}","x","y","1","2","10","#c","!n","\u00e9","a\ud834\udd1eb","config.d/10-one","config.d/20-two","config.d/.off","config.d/deep/30-three","config.d/deep/er/40-four",".dots/inside",".dots/.both","empty.d/keep/x"]}
+{"kind":"glob","pattern":"*","matches":["SCRATCH/!n","SCRATCH/#c","SCRATCH/1","SCRATCH/10","SCRATCH/2","SCRATCH/A","SCRATCH/a","SCRATCH/a b","SCRATCH/a-b","SCRATCH/a.conf","SCRATCH/a]b","SCRATCH/ab","SCRATCH/abc","SCRATCH/a\ud834\udd1eb","SCRATCH/b","SCRATCH/b.conf","SCRATCH/config.d","SCRATCH/empty.d","SCRATCH/one","SCRATCH/three","SCRATCH/two","SCRATCH/x","SCRATCH/y","SCRATCH/{x,y}","SCRATCH/\u00e9"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"?","matches":["SCRATCH/1","SCRATCH/2","SCRATCH/A","SCRATCH/a","SCRATCH/b","SCRATCH/x","SCRATCH/y","SCRATCH/\u00e9"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"??","matches":["SCRATCH/!n","SCRATCH/#c","SCRATCH/10","SCRATCH/ab"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"a*","matches":["SCRATCH/a","SCRATCH/a b","SCRATCH/a-b","SCRATCH/a.conf","SCRATCH/a]b","SCRATCH/ab","SCRATCH/abc","SCRATCH/a\ud834\udd1eb"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"*b","matches":["SCRATCH/a b","SCRATCH/a-b","SCRATCH/a]b","SCRATCH/ab","SCRATCH/a\ud834\udd1eb","SCRATCH/b"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"*.conf","matches":["SCRATCH/a.conf","SCRATCH/b.conf"],"failed":null,"listed":true}
+{"kind":"glob","pattern":".*","matches":["SCRATCH/.dots","SCRATCH/.hidden","SCRATCH/.hidden.conf"],"failed":null,"listed":true}
+{"kind":"glob","pattern":".h*","matches":["SCRATCH/.hidden","SCRATCH/.hidden.conf"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"*.*","matches":["SCRATCH/a.conf","SCRATCH/b.conf","SCRATCH/config.d","SCRATCH/empty.d"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"a?b","matches":["SCRATCH/a b","SCRATCH/a-b","SCRATCH/a]b"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"a??b","matches":["SCRATCH/a\ud834\udd1eb"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"a b*","matches":["SCRATCH/a b"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"[ab]","matches":["SCRATCH/a","SCRATCH/b"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"[a-c]","matches":["SCRATCH/a","SCRATCH/b"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"[!a]","matches":["SCRATCH/1","SCRATCH/2","SCRATCH/A","SCRATCH/b","SCRATCH/x","SCRATCH/y","SCRATCH/\u00e9"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"[^a]","matches":["SCRATCH/1","SCRATCH/2","SCRATCH/A","SCRATCH/b","SCRATCH/x","SCRATCH/y","SCRATCH/\u00e9"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"[a","matches":[],"failed":null,"listed":null}
+{"kind":"glob","pattern":"a]*","matches":["SCRATCH/a]b"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"[]a]*","matches":["SCRATCH/a","SCRATCH/a b","SCRATCH/a-b","SCRATCH/a.conf","SCRATCH/a]b","SCRATCH/ab","SCRATCH/abc","SCRATCH/a\ud834\udd1eb"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"[[:digit:]]","matches":["SCRATCH/1","SCRATCH/2"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"[[:alpha:]]","matches":["SCRATCH/A","SCRATCH/a","SCRATCH/b","SCRATCH/x","SCRATCH/y","SCRATCH/\u00e9"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"[.]hidden","matches":["SCRATCH/.hidden"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"[0-9]*","matches":["SCRATCH/1","SCRATCH/10","SCRATCH/2"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"[A-Z]","matches":["SCRATCH/A"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"[\u00e9]","matches":["SCRATCH/\u00e9"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"?idden","matches":[],"failed":null,"listed":null}
+{"kind":"glob","pattern":"?hidden","matches":[],"failed":null,"listed":null}
+{"kind":"glob","pattern":"{a,b}*","matches":["SCRATCH/a","SCRATCH/a b","SCRATCH/a-b","SCRATCH/a.conf","SCRATCH/a]b","SCRATCH/ab","SCRATCH/abc","SCRATCH/a\ud834\udd1eb","SCRATCH/b","SCRATCH/b.conf"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"{a,b}.conf*","matches":["SCRATCH/a.conf","SCRATCH/b.conf"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"{one,t*}","matches":["SCRATCH/one","SCRATCH/three","SCRATCH/two"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"{a,{b,x}}*","matches":["SCRATCH/a","SCRATCH/a b","SCRATCH/a-b","SCRATCH/a.conf","SCRATCH/a]b","SCRATCH/ab","SCRATCH/abc","SCRATCH/a\ud834\udd1eb","SCRATCH/b","SCRATCH/b.conf","SCRATCH/x"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"{1..2}*","matches":["SCRATCH/1","SCRATCH/10","SCRATCH/2"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"{x,y}[xy]","matches":[],"failed":null,"listed":null}
+{"kind":"glob","pattern":"\\{x,y}*","matches":["SCRATCH/x","SCRATCH/y"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"{x*","matches":["SCRATCH/{x,y}"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"{a}*","matches":[],"failed":null,"listed":null}
+{"kind":"glob","pattern":"{,a}b*","matches":["SCRATCH/ab","SCRATCH/abc","SCRATCH/b","SCRATCH/b.conf"],"failed":null,"listed":false}
+{"kind":"glob","pattern":"a\\*","matches":[],"failed":null,"listed":null}
+{"kind":"glob","pattern":"\\a*","matches":["SCRATCH/a","SCRATCH/a b","SCRATCH/a-b","SCRATCH/a.conf","SCRATCH/a]b","SCRATCH/ab","SCRATCH/abc","SCRATCH/a\ud834\udd1eb"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"\\[a*","matches":[],"failed":null,"listed":null}
+{"kind":"glob","pattern":"#*","matches":["SCRATCH/#c"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"!*","matches":["SCRATCH/!n"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"!(a)*","matches":["SCRATCH/!n","SCRATCH/#c","SCRATCH/1","SCRATCH/10","SCRATCH/2","SCRATCH/A","SCRATCH/a","SCRATCH/b","SCRATCH/b.conf","SCRATCH/config.d","SCRATCH/empty.d","SCRATCH/one","SCRATCH/three","SCRATCH/two","SCRATCH/x","SCRATCH/y","SCRATCH/{x,y}","SCRATCH/\u00e9"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"+(a|b)*","matches":["SCRATCH/a","SCRATCH/a b","SCRATCH/a-b","SCRATCH/a.conf","SCRATCH/a]b","SCRATCH/ab","SCRATCH/abc","SCRATCH/a\ud834\udd1eb","SCRATCH/b","SCRATCH/b.conf"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"@(one|two)*","matches":["SCRATCH/one","SCRATCH/two"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"?(a)b","matches":["SCRATCH/ab","SCRATCH/b"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"*(a)","matches":["SCRATCH/a"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"config.d/*","matches":["SCRATCH/config.d/10-one","SCRATCH/config.d/20-two","SCRATCH/config.d/deep"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"config.d/.*","matches":["SCRATCH/config.d/.off"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"config.*/*","matches":["SCRATCH/config.d/10-one","SCRATCH/config.d/20-two","SCRATCH/config.d/deep"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"*/*","matches":["SCRATCH/config.d/10-one","SCRATCH/config.d/20-two","SCRATCH/config.d/deep","SCRATCH/empty.d/keep"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"*/*/*","matches":["SCRATCH/config.d/deep/30-three","SCRATCH/config.d/deep/er","SCRATCH/empty.d/keep/x"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"config.d/*/*","matches":["SCRATCH/config.d/deep/30-three","SCRATCH/config.d/deep/er"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"config.d/*/","matches":["SCRATCH/config.d/deep"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"config.d/10*/","matches":[],"failed":null,"listed":null}
+{"kind":"glob","pattern":"*/","matches":["SCRATCH/config.d","SCRATCH/empty.d"],"failed":null,"listed":false}
+{"kind":"glob","pattern":"config.d//1*","matches":["SCRATCH/config.d/10-one"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"./a*","matches":["SCRATCH/a","SCRATCH/a b","SCRATCH/a-b","SCRATCH/a.conf","SCRATCH/a]b","SCRATCH/ab","SCRATCH/abc","SCRATCH/a\ud834\udd1eb"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"config.d/../a*","matches":["SCRATCH/a","SCRATCH/a b","SCRATCH/a-b","SCRATCH/a.conf","SCRATCH/a]b","SCRATCH/ab","SCRATCH/abc","SCRATCH/a\ud834\udd1eb"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"*/../a*","matches":["SCRATCH/a","SCRATCH/a b","SCRATCH/a-b","SCRATCH/a.conf","SCRATCH/a]b","SCRATCH/ab","SCRATCH/abc","SCRATCH/a\ud834\udd1eb"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"config.d/./1*","matches":["SCRATCH/config.d/10-one"],"failed":null,"listed":null}
+{"kind":"glob","pattern":".dots/*","matches":["SCRATCH/.dots/inside"],"failed":null,"listed":null}
+{"kind":"glob","pattern":".dots/.*","matches":["SCRATCH/.dots/.both"],"failed":null,"listed":null}
+{"kind":"glob","pattern":".d*/*","matches":["SCRATCH/.dots/inside"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"[.]dots/*","matches":["SCRATCH/.dots/inside"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"**","matches":["SCRATCH","SCRATCH/!n","SCRATCH/#c","SCRATCH/1","SCRATCH/10","SCRATCH/2","SCRATCH/A","SCRATCH/a","SCRATCH/a b","SCRATCH/a-b","SCRATCH/a.conf","SCRATCH/a]b","SCRATCH/ab","SCRATCH/abc","SCRATCH/a\ud834\udd1eb","SCRATCH/b","SCRATCH/b.conf","SCRATCH/config.d","SCRATCH/config.d/10-one","SCRATCH/config.d/20-two","SCRATCH/config.d/deep","SCRATCH/config.d/deep/30-three","SCRATCH/config.d/deep/er","SCRATCH/config.d/deep/er/40-four","SCRATCH/empty.d","SCRATCH/empty.d/keep","SCRATCH/empty.d/keep/x","SCRATCH/one","SCRATCH/three","SCRATCH/two","SCRATCH/x","SCRATCH/y","SCRATCH/{x,y}","SCRATCH/\u00e9"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"**/*","matches":["SCRATCH/!n","SCRATCH/#c","SCRATCH/1","SCRATCH/10","SCRATCH/2","SCRATCH/A","SCRATCH/a","SCRATCH/a b","SCRATCH/a-b","SCRATCH/a.conf","SCRATCH/a]b","SCRATCH/ab","SCRATCH/abc","SCRATCH/a\ud834\udd1eb","SCRATCH/b","SCRATCH/b.conf","SCRATCH/config.d","SCRATCH/config.d/10-one","SCRATCH/config.d/20-two","SCRATCH/config.d/deep","SCRATCH/config.d/deep/30-three","SCRATCH/config.d/deep/er","SCRATCH/config.d/deep/er/40-four","SCRATCH/empty.d","SCRATCH/empty.d/keep","SCRATCH/empty.d/keep/x","SCRATCH/one","SCRATCH/three","SCRATCH/two","SCRATCH/x","SCRATCH/y","SCRATCH/{x,y}","SCRATCH/\u00e9"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"**/x","matches":["SCRATCH/empty.d/keep/x","SCRATCH/x"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"config.d/**","matches":["SCRATCH/config.d","SCRATCH/config.d/10-one","SCRATCH/config.d/20-two","SCRATCH/config.d/deep","SCRATCH/config.d/deep/30-three","SCRATCH/config.d/deep/er","SCRATCH/config.d/deep/er/40-four"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"config.d/**/","matches":["SCRATCH/config.d","SCRATCH/config.d/deep","SCRATCH/config.d/deep/er"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"config.d/**/*","matches":["SCRATCH/config.d/10-one","SCRATCH/config.d/20-two","SCRATCH/config.d/deep","SCRATCH/config.d/deep/30-three","SCRATCH/config.d/deep/er","SCRATCH/config.d/deep/er/40-four"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"**/30*","matches":["SCRATCH/config.d/deep/30-three"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"config.d/**/er/*","matches":["SCRATCH/config.d/deep/er/40-four"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"**/.*","matches":["SCRATCH/.dots","SCRATCH/.dots/.both","SCRATCH/.hidden","SCRATCH/.hidden.conf","SCRATCH/config.d/.off"],"failed":null,"listed":null}
+{"kind":"glob","pattern":".dots/**","matches":["SCRATCH/.dots","SCRATCH/.dots/inside"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"a**","matches":["SCRATCH/a","SCRATCH/a b","SCRATCH/a-b","SCRATCH/a.conf","SCRATCH/a]b","SCRATCH/ab","SCRATCH/abc","SCRATCH/a\ud834\udd1eb"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"**b","matches":["SCRATCH/a b","SCRATCH/a-b","SCRATCH/a]b","SCRATCH/ab","SCRATCH/a\ud834\udd1eb","SCRATCH/b"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"missing/*","matches":[],"failed":null,"listed":null}
+{"kind":"glob","pattern":"a/*","matches":[],"failed":null,"listed":null}
+{"kind":"glob","pattern":"none*","matches":[],"failed":null,"listed":null}
+{"kind":"glob","pattern":"empty.d/*","matches":["SCRATCH/empty.d/keep"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"CONFIG.D/*","matches":[],"failed":null,"listed":null}
+{"kind":"glob","pattern":"*/keep/*","matches":["SCRATCH/empty.d/keep/x"],"failed":null,"listed":null}
+{"kind":"glob","pattern":"***","matches":["SCRATCH/!n","SCRATCH/#c","SCRATCH/1","SCRATCH/10","SCRATCH/2","SCRATCH/A","SCRATCH/a","SCRATCH/a b","SCRATCH/a-b","SCRATCH/a.conf","SCRATCH/a]b","SCRATCH/ab","SCRATCH/abc","SCRATCH/a\ud834\udd1eb","SCRATCH/b","SCRATCH/b.conf","SCRATCH/config.d","SCRATCH/empty.d","SCRATCH/one","SCRATCH/three","SCRATCH/two","SCRATCH/x","SCRATCH/y","SCRATCH/{x,y}","SCRATCH/\u00e9"],"failed":null,"listed":true}
+{"kind":"glob","pattern":"**/**/x","matches":["SCRATCH/empty.d/keep/x","SCRATCH/x"],"failed":null,"listed":null}

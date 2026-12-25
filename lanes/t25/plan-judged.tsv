@@ -1,0 +1,160 @@
+place|line|role|action|note
+polybius:chat_agent.rs|619|N|-|a guard's release method
+polybius:chat_config.rs|518|N|-|reads homedir through another function
+polybius:chat_config.rs|787|N|-|a configuration loader
+polybius:chat_config.rs|1040|N|-|a getter
+polybius:chat_config.rs|1133|N|-|the original's resolvePath, a caller of path.resolve
+polybius:chat_home.rs|34|T|R|second home directory function, body not read
+polybius:chat_mcp.rs|1906|N|-|a test
+polybius:chat_store.rs|235|N|-|a session database path
+zc-adapters:auth/credential_cipher.rs|133|T|F|read: macos and windows mapped, no solaris arm
+zc-adapters:auth/shared_credentials.rs|510|N|-|the original's resolveUserPath
+zc-adapters:commands/index.rs|405|T|R|takes Path values
+zc-adapters:commands/roots.rs|212|T|R|takes a Path
+zc-adapters:config/file_config_adapter.rs|148|N|-|the original's resolvePath (tilde), a caller
+zc-adapters:context/index.rs|145|I|F|read: falls to the library platform
+zc-adapters:context/index.rs|154|I|F|read: falls to the library arch (which adds loong64, ppc64, ppc)
+zc-adapters:context/index.rs|164|I|M|read: std only
+zc-adapters:context/index.rs|447|T|K|takes a Path, documented for absolute normalized paths only
+zc-adapters:context/index.rs|454|T|K|read: takes a Path, returns a PathBuf; a shape of its own
+zc-adapters:device/cli_device_mid.rs|76|T|F|read: the library home_dir, else /
+zc-adapters:device/cli_device_mid.rs|247|N|-|a tilde wrapper
+zc-adapters:exec/bash_shell_provider.rs|243|T|R|body not read
+zc-adapters:exec/bash_shell_provider.rs|325|N|-|a test helper
+zc-adapters:exec/node_execution_adapter_base.rs|337|N|-|a getter
+zc-adapters:exec/node_execution_adapter_lifecycle.rs|91|N|-|settles a promise
+zc-adapters:exec/node_execution_adapter_run.rs|116|N|-|a caller of mkdtemp
+zc-adapters:fs/index.rs|512|T|R|body not read
+zc-adapters:fs/index.rs|726|T|R|by name only
+zc-adapters:fs/index.rs|730|T|R|by name only
+zc-adapters:fs/index.rs|1155|T|R|by name only
+zc-adapters:mcp/network.rs|178|T|K|by name only; takes a windows flag
+zc-adapters:mcp/network.rs|184|T|K|takes a windows flag
+zc-adapters:mcp/oauth_credentials.rs|677|N|-|normalizes a JSON value
+zc-adapters:mcp/oauth_lease.rs|44|N|-|releases a lease
+zc-adapters:mcp/oauth_lease.rs|53|N|-|a path builder
+zc-adapters:mcp/oauth_lease.rs|61|N|-|a caller of join and dirname
+zc-adapters:mcp/oauth_refresh.rs|467|N|-|a path builder
+zc-adapters:mcp/pool.rs|564|N|-|releases a server
+zc-adapters:mcp/telemetry.rs|174|T|K|returns the telemetry enum
+zc-adapters:mcp/telemetry.rs|191|T|K|returns the telemetry enum
+zc-adapters:model/endpoint_routing_edition/index.rs|24|N|-|endpoint routing
+zc-adapters:model/request_admission.rs|33|N|-|releases a slot
+zc-adapters:network/subprocess_env.rs|53|T|F|read: macos and windows mapped, no solaris arm
+zc-adapters:pdf/index.rs|248|T|R|body not read
+zc-adapters:plugins/atomic_directory.rs|496|N|-|releases a lock
+zc-adapters:plugins/atomic_directory.rs|581|T|K|rm with force only, a directory refused
+zc-adapters:plugins/atomic_directory.rs|591|T|R|a cp, body not read
+zc-adapters:plugins/helpers.rs|148|T|F|read: same algorithm as posix_relative
+zc-adapters:plugins/helpers.rs|186|I|M|read: returns PluginError, move as io::Result and keep a wrapper here
+zc-adapters:plugins/helpers.rs|201|I|M|read: returns PluginError, calls zc_libs ids and libc; same split
+zc-adapters:skills/index.rs|734|N|-|a test helper
+zc-adapters:skills/roots.rs|190|T|F|read: HOME else /, no password database
+zc-adapters:skills/roots.rs|205|T|F|read: two-argument form of resolve
+zc-adapters:skills/roots.rs|237|T|F|read: two-argument form of join
+zc-adapters:skills/roots.rs|243|T|F|read: private body of join
+zc-adapters:skills/roots.rs|263|I|M|read: the library dirname
+zc-adapters:skills/roots.rs|274|T|F|read: same answers as basename
+zc-adapters:skills/roots.rs|290|N|-|a test
+zc-adapters:storage/fs_fault_injection.rs|156|T|R|by name only
+zc-adapters:storage/session_store/migration_runner.rs|472|T|F|read: DIFFERS on an empty text and on slashes alone
+zc-adapters:storage/session_store/migration_runner.rs|481|T|F|read: DIFFERS on /..
+zc-adapters:storage/session_store/sqlite_session_store.rs|322|T|R|by name only, returns a Path
+zc-adapters:storage/workspace_hook_trust_store.rs|187|T|R|takes Paths
+zc-adapters:workflow/index.rs|460|N|-|the original's normalizeRelativePath
+zc-adapters:workflow/index.rs|546|T|R|takes a Path
+zc-adapters:workflow/index.rs|552|T|R|body not read
+zc-adapters:workflow/index.rs|586|T|R|body not read
+zc-bootstrap:app/node_repl_browser_broker.rs|190|N|-|a caller of rm
+zc-bootstrap:app/workspace_hook_review_request.rs|133|N|-|a caller of relative and basename
+zc-bootstrap:workspace_hook_trust_cli.rs|422|T|R|body not read
+zc-cli:cwd.rs|16|T|R|body not read
+zc-contracts:interfaces/provider_endpoint_routing_port.rs|35|N|-|endpoint routing
+zc-contracts:model/index.rs|104|N|-|releases a ticket
+zc-contracts:model/invocation_context.rs|166|N|-|authentication
+zc-core:environment.rs|18|T|M|read: the fullest arch mapping, the body to take
+zc-core:environment.rs|31|T|M|read: the fullest platform mapping, the body to take
+zc-core:hooks/configured_runner_input.rs|179|T|R|by name only
+zc-core:hooks/workspace_hook_review_flow.rs|324|N|-|settles a review
+zc-core:runtime/deps.rs|40|I|F|read: falls to the library basename
+zc-core:runtime/deps.rs|72|T|F|read: same answers as posix_normalize
+zc-core:runtime/deps.rs|101|I|M|read: the library join
+zc-core:runtime/deps.rs|117|I|M|read: the library resolve
+zc-core:runtime/helpers/attachments.rs|85|N|-|attachment facts
+zc-core:runtime/helpers/plan_file_continuity.rs|226|T|R|body not read
+zc-core:runtime/methods/residency.rs|25|N|-|releases a runtime
+zc-core:runtime/methods/streaming_tool_coordinator.rs|1360|N|-|a test
+zc-core:runtime/methods/title_generation_sidecar.rs|42|N|-|releases a sidecar
+zc-core:runtime/off_peak/model_binding.rs|22|N|-|releases a binding
+zc-core:runtime/types.rs|2374|N|-|settles a promise
+zc-core:subagent/computer_use_policy.rs|196|N|-|a caller of relative
+zc-core:subagent/computer_use_policy.rs|206|T|R|body not read
+zc-core:subagent/profile.rs|407|T|R|takes a Path
+zc-core:subagent/runner.rs|1645|T|R|body not read
+zc-core:subagent/runner.rs|1673|T|R|by name only
+zc-core:tool/handlers/bash_git_runtime_safety.rs|151|T|R|takes a Path
+zc-core:tool/handlers/fill_workflow_hole.rs|128|T|R|basename with an extension
+zc-core:tool/handlers/read_pdf.rs|435|T|R|body not read
+zc-core:tool/handlers/saved_workflows/store.rs|46|T|F|read: HOME else /
+zc-core:tool/handlers/saved_workflows/store.rs|55|T|R|body not read
+zc-core:tool/path_normalization.rs|27|I|M|read: std only
+zc-core:tool/path_normalization.rs|33|I|M|read: the library normalize
+zc-core:tool/path_normalization.rs|58|T|F|read: no cwd for a relative base
+zc-core:tool/path_normalization.rs|88|T|F|read: DIFFERS from the dirname at roots on //a and a//b
+zc-core:tool/path_normalization.rs|111|T|M|read: the body to take, it has the extension argument
+zc-core:tool/path_normalization.rs|126|I|M|read: the library extname
+zc-core:tool/path_normalization.rs|135|I|M|read: the library relative, with a cwd resolve
+zc-core:tool/path_policy.rs|120|N|-|a test helper
+zc-json:utf16.rs|28|N|-|a slice index
+zc-libs:fsx.rs|234|I|K|read: already in the library, has the password database fallback
+zc-libs:fsx.rs|717|N|-|releases a lock
+zc-libs:fsx.rs|905|T|R|private, by name only
+zc-libs:glob.rs|424|T|R|private, already in the library crate
+zc-net:dns.rs|25|N|-|host resolution
+zc-net:proxy.rs|650|N|-|proxy resolution
+zc-net:url.rs|866|N|-|URL resolution
+zc-node-repl-host:cua_broker.rs|156|N|-|a caller of rm
+zc-provider-node:zcode_builtin_cache_paths.rs|22|T|K|read: keeps windows as windows, as its doc says the original does
+zc-provider-node:zcode_builtin_cache_paths.rs|31|T|F|read: same mapping as environment
+zc-provider-node:zcode_builtin_cache_paths.rs|142|T|F|read: same answers as join
+zc-provider-node:zcode_builtin_cache_paths.rs|155|T|F|read: same answers as normalize
+zc-provider-node:zcode_builtin_provider_config_source.rs|93|T|R|body not read
+zc-provider-node:zcode_builtin_release.rs|151|N|-|a release record
+zc-provider:config/model_config.rs|765|N|-|configuration rules
+zc-provider:resolver.rs|392|N|-|layer overlay
+zc-rt:latch.rs|250|N|-|settles a promise
+zc-rt:registry.rs|326|N|-|joins a thread
+zc-schema:issue.rs|195|N|-|an issue path
+zc-schema:json_schema.rs|1156|N|-|a schema path
+zc-schema:zod3.rs|200|N|-|an issue path
+zc-services:data_root/migration.rs|58|T|R|by name only
+zc-services:data_root/migration.rs|152|T|R|a tree copy, by name only
+zc-services:data_root/ownership.rs|27|T|R|body not read
+zc-services:paths.rs|102|T|F|read: same answers as join
+zc-shared:conversation_preview_artifacts.rs|409|T|R|by name only
+zc-shared:force_update.rs|216|N|-|a test
+zc-shared:node/atomic_file_lock.rs|28|N|-|releases a lock
+zc-shared:node/gen_ui_paths.rs|16|T|R|by name only
+zc-shared:node/official_plugin_cache.rs|26|T|R|body not read
+zc-shared:project_access_token.rs|405|N|-|a token
+zc-shared:project_access_token_client.rs|464|N|-|a token
+zc-shared:project_names.rs|253|T|R|a tree copy, by name only
+zc-shared:sqlite_migrations/backup.rs|61|T|R|body not read
+zc-shared:sqlite_migrations/backup_volumes.rs|84|T|R|body not read
+zc-shared:sqlite_migrations/restore.rs|37|T|R|body not read
+zc-shared:workspace_hook_config.rs|751|T|K|read: DROPS a trailing slash, its doc says so
+zc-shared:workspace_hook_config.rs|776|T|K|read: DROPS a trailing slash
+zc-shared:workspace_hook_config.rs|791|T|F|read: same answers as resolve
+zc-shared:workspace_hook_config.rs|811|T|F|read: same on the five cases
+zc-shared:workspace_hook_config.rs|822|T|F|read: same answers as basename
+zc-shared:workspace_hook_digest.rs|488|T|R|body not read
+zc-shared:workspace_hook_mutation.rs|113|T|R|by name only
+zc-shared:zcode_endpoint.rs|350|N|-|by name only; the file is about endpoint addresses
+zc-shared:zcode_endpoint.rs|648|N|-|a test
+zc-shared:zcode_protocol_v4/wire_assembler.rs|756|N|-|releases an assembly
+zc-testkit:golden.rs|193|N|-|a text comparison form
+zc-tui:app_shiki_highlighter.rs|146|T|R|body not read
+zc-tui:app_shiki_highlighter.rs|152|T|K|extname without the dot
+zc-tui:app_tool_path_display.rs|63|T|R|body not read
+zc-tui:app_tool_path_display.rs|81|T|R|body not read
+zc-tui:app_tool_path_display.rs|91|T|R|body not read
