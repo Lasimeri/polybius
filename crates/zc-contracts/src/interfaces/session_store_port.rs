@@ -3328,6 +3328,14 @@ pub trait SessionStorePort: Send + Sync {
         None
     }
 
+    /// The store as a store of the script workflows, or none: the same kind of question, for the
+    /// methods of a `ScriptWorkflowStorePort`.
+    fn script_workflow_store(
+        self: Arc<Self>,
+    ) -> Option<Arc<dyn crate::workflow::script::ScriptWorkflowStorePort>> {
+        None
+    }
+
     /// Creates a session.
     fn create_session(&self, input: &CreateSessionInput) -> Result<SessionInfo, PortError>;
     /// Legacy compatibility primitive; V4 stable/compact-edit forks must not call it and go
@@ -3635,6 +3643,116 @@ pub trait SessionStorePort: Send + Sync {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// A session store with the required methods alone: every question about what else it is gets
+    /// the answer of the trait.
+    struct BareStore;
+
+    impl SessionStorePort for BareStore {
+        fn create_session(&self, _: &CreateSessionInput) -> Result<SessionInfo, PortError> {
+            unsupported("bare")
+        }
+        fn update_session(&self, _: &UpdateSessionInput) -> Result<SessionInfo, PortError> {
+            unsupported("bare")
+        }
+        fn get_session(&self, _: &SessionId) -> Result<Option<SessionInfo>, PortError> {
+            unsupported("bare")
+        }
+        fn list_sessions(&self, _: &ListSessionsInput) -> Result<Vec<SessionInfo>, PortError> {
+            unsupported("bare")
+        }
+        fn save_message(&self, _: &MessageInfo, _: Option<&CopyFrom>) -> Result<(), PortError> {
+            unsupported("bare")
+        }
+        fn remove_message(&self, _: &SessionId, _: &MessageId) -> Result<(), PortError> {
+            unsupported("bare")
+        }
+        fn save_part(&self, _: &MessagePart, _: Option<&CopyFrom>) -> Result<(), PortError> {
+            unsupported("bare")
+        }
+        fn remove_part(&self, _: &SessionId, _: &MessageId, _: &PartId) -> Result<(), PortError> {
+            unsupported("bare")
+        }
+        fn message_with_parts(
+            &self,
+            _: &SessionId,
+            _: &MessageId,
+        ) -> Result<Option<MessageWithParts>, PortError> {
+            unsupported("bare")
+        }
+        fn messages(&self, _: &SessionId) -> Result<Vec<MessageWithParts>, PortError> {
+            unsupported("bare")
+        }
+        fn read_todos(&self, _: &SessionId) -> Result<Vec<TodoItem>, PortError> {
+            unsupported("bare")
+        }
+        fn update_todos(&self, _: &SessionId, _: &[TodoItem]) -> Result<(), PortError> {
+            unsupported("bare")
+        }
+        fn read_target(&self, _: &SessionId) -> Result<Option<SessionGoal>, PortError> {
+            unsupported("bare")
+        }
+        fn set_target(&self, _: &SetTargetInput) -> Result<SessionGoal, PortError> {
+            unsupported("bare")
+        }
+        fn create_target(&self, _: &CreateTargetInput) -> Result<Option<SessionGoal>, PortError> {
+            unsupported("bare")
+        }
+        fn update_target_status(
+            &self,
+            _: &SessionId,
+            _: GoalStatus,
+        ) -> Result<Option<SessionGoal>, PortError> {
+            unsupported("bare")
+        }
+        fn account_target_usage(
+            &self,
+            _: &AccountTargetUsageInput,
+        ) -> Result<Option<SessionGoal>, PortError> {
+            unsupported("bare")
+        }
+        fn update_target_summary_title(
+            &self,
+            _: &SessionId,
+            _: &str,
+            _: &str,
+        ) -> Result<Option<SessionGoal>, PortError> {
+            unsupported("bare")
+        }
+        fn clear_target(&self, _: &SessionId) -> Result<bool, PortError> {
+            unsupported("bare")
+        }
+        fn get_project_permission(
+            &self,
+            _: &ProjectId,
+        ) -> Result<Option<PermissionRuleset>, PortError> {
+            unsupported("bare")
+        }
+        fn save_project_permission(
+            &self,
+            _: &ProjectId,
+            _: &PermissionRuleset,
+        ) -> Result<PermissionRuleset, PortError> {
+            unsupported("bare")
+        }
+        fn set_revert(
+            &self,
+            _: &SessionId,
+            _: &SessionRevert,
+            _: Option<&RevertSummary>,
+        ) -> Result<(), PortError> {
+            unsupported("bare")
+        }
+        fn clear_revert(&self, _: &SessionId) -> Result<(), PortError> {
+            unsupported("bare")
+        }
+    }
+
+    #[test]
+    fn a_store_that_does_not_say_so_is_no_store_of_script_workflows() {
+        let store: Arc<dyn SessionStorePort> = Arc::new(BareStore);
+        assert!(store.script_workflow_store().is_none());
+    }
 
     fn round_trip<T: Serialize + for<'de> Deserialize<'de>>(text: &str) -> T {
         let value: T = serde_json::from_str(text).unwrap();

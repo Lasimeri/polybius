@@ -1261,6 +1261,7 @@ pub fn build_chat_runtime_with(
         home_directory: Some(input.home.clone()),
         extra_resolved_skill_roots: Vec::new(),
         disabled_skill_paths: Vec::new(),
+        workflow_port: None,
     };
     let mut deps = assemble_agent_runtime_deps(&runtime_input);
     if memory.is_some() {

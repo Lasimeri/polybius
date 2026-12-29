@@ -6,7 +6,7 @@
 //! Differences from the TypeScript:
 //! - What the parent's runtime was assembled from comes as one value
 //!   ([`CreateWorkflowFacadeDeps::parent`]); `appOptions.onWorkflowEvent` is a member of its own,
-//!   because `ZCodeAppOptions` has none yet.
+//!   which the factory fills from the options.
 //! - `onToolExecResource` of the execution adapter has no counterpart in the port.
 
 use std::collections::HashMap;
@@ -387,7 +387,7 @@ impl WorkflowMethodsDeps for Workflows {
 }
 
 /// `createWorkflowChildRuntime(deps, options)`.
-fn create_workflow_child_runtime(
+pub(super) fn create_workflow_child_runtime(
     deps: &CreateWorkflowFacadeDeps,
     child_session_id: &SessionId,
     child_trace_context: &TraceContext,
@@ -421,6 +421,7 @@ fn create_workflow_child_runtime(
     child.options.browser_control_port = None;
     child.options.automation_port = None;
     child.session_mailbox_port = None;
+    child.workflow_port = None;
     child.workspace_hook_admission = None;
     child.workspace_hook_snapshot = None;
     child.model_io_dir = None;

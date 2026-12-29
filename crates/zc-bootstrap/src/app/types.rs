@@ -1131,8 +1131,13 @@ pub trait ZCodeApp: Send + Sync {
     fn expert_workflow_status(&self, options: &WorkflowOptions) -> WorkflowCommandOutcome;
     /// `workflowStatus(options?)`.
     fn workflow_status(&self, options: &WorkflowOptions) -> WorkflowCommandOutcome;
-    /// `validateWorkflowScript({ scriptPath })`.
-    fn validate_workflow_script(&self, script_path: &str) -> WorkflowCommandOutcome;
+    /// `validateWorkflowScript({ scriptPath })`. The token is the port's: the original's call
+    /// takes no signal.
+    fn validate_workflow_script(
+        &self,
+        script_path: &str,
+        cancel: &CancelToken,
+    ) -> WorkflowCommandOutcome;
     /// `runWorkflowScript(input, options?)`.
     fn run_workflow_script(
         &self,

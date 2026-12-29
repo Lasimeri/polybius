@@ -1,0 +1,5 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"descriptor","file":"plugins/plugins.ts","name":"IPluginsService","values":["IPluginsService"],"descriptor":{"channelName":"plugins"}}
+{"kind":"descriptor","file":"settings-sync/settingsSync.ts","name":"ISettingsSyncService","values":["ISettingsSyncService"],"descriptor":{"channelName":"settings-sync"}}
+{"kind":"descriptor","file":"skill-sync/skillSync.ts","name":"ISkillSyncService","values":["ISkillSyncService"],"descriptor":{"channelName":"skill-sync"}}
+{"kind":"descriptor","file":"skills/skills.ts","name":"ISkillsService","values":["ISkillsService"],"descriptor":{"channelName":"skills"}}

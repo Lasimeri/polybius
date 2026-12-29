@@ -1,0 +1,5 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"descriptor","file":"source-server-workspace/sourceServerWorkspace.ts","name":"ISourceServerWorkspaceService","values":["ISourceServerWorkspaceService"],"descriptor":{"channelName":"source-server-workspace"}}
+{"kind":"descriptor","file":"subagents/subagents.ts","name":"ISubagentsService","values":["ISubagentsService"],"descriptor":{"channelName":"subagents"}}
+{"kind":"descriptor","file":"system/system.ts","name":"ISystemService","values":["ISystemService"],"descriptor":{"channelName":"system"}}
+{"kind":"descriptor","file":"terminal/terminal.ts","name":"ITerminalService","values":["ITerminalService"],"descriptor":{"channelName":"terminal"}}

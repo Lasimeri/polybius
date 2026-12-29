@@ -1,0 +1,8 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"steps","name":"registered","steps":[["register","git","a"],["get","git"],["getOptional","git"]],"answers":["the collection","a","a"]}
+{"kind":"steps","name":"unregistered","steps":[["get","git"],["getOptional","git"]],"answers":[{"error":"Service not registered: git"},null]}
+{"kind":"steps","name":"twice","steps":[["register","git","a"],["get","git"],["register","git","b"],["get","git"],["getOptional","git"]],"answers":["the collection","a","the collection","b","b"]}
+{"kind":"steps","name":"two-channels","steps":[["register","git","a"],["register","file","b"],["get","git"],["get","file"],["get","hooks"]],"answers":["the collection","the collection","a","b",{"error":"Service not registered: hooks"}]}
+{"kind":"steps","name":"asked-before-it-is-registered","steps":[["getOptional","git"],["register","git","a"],["getOptional","git"]],"answers":[null,"the collection","a"]}
+{"kind":"steps","name":"empty-channel","steps":[["get",""],["register","","a"],["get",""]],"answers":[{"error":"Service not registered: "},"the collection","a"]}
+{"kind":"steps","name":"another-case","steps":[["register","git","a"],["get","Git"]],"answers":["the collection",{"error":"Service not registered: Git"}]}

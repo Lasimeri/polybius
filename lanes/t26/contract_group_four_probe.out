@@ -1,0 +1,5 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"descriptor","file":"marketing-touch/marketingTouch.ts","name":"IMarketingTouchService","values":["IMarketingTouchService"],"descriptor":{"channelName":"marketing-touch"}}
+{"kind":"descriptor","file":"mcp-sync/mcpSync.ts","name":"IMcpSyncService","values":["IMcpSyncService"],"descriptor":{"channelName":"mcp-sync"}}
+{"kind":"descriptor","file":"onboarding/onboardingRecord.ts","name":"IOnboardingRecordService","values":["IOnboardingRecordService"],"descriptor":{"channelName":"onboarding-record"}}
+{"kind":"descriptor","file":"plugin-sync/pluginSync.ts","name":"IPluginSyncService","values":["IPluginSyncService"],"descriptor":{"channelName":"plugin-sync"}}

@@ -11,6 +11,11 @@
 //! - `win32.normalize` / `win32.resolve` are carried here for the one comparison
 //!   ([`normalize_windows_comparable_path`]); a path without a drive or share is resolved against
 //!   the current directory's text.
+//! - [`legacy_task_session_snapshot_path_below`] is the port's own: it judges the task's id before
+//!   the join. A DEBT: [`get_legacy_task_session_snapshot_path`] joins the id raw, as the original
+//!   does, and has 0 callers in the port outside its test (by search). The original's two readers
+//!   of that path, importedClaudeHistoryRepair.ts and zcodeTaskServiceAdapter.ts, take the judging
+//!   one when they are ported.
 
 use std::io;
 use std::path::Path;
@@ -192,19 +197,52 @@ pub fn get_workspace_hash(workspace_path: &str, workspace_identity: Option<&str>
         .collect()
 }
 
-fn get_task_session_dir(workspace_path: &str, workspace_identity: Option<&str>) -> String {
+fn task_session_dir_below(
+    app_config_dir: &str,
+    workspace_path: &str,
+    workspace_identity: Option<&str>,
+) -> String {
     let hash = get_workspace_hash(workspace_path, workspace_identity);
-    join(&get_app_config_dir(), &["sessions", &hash])
+    join(app_config_dir, &["sessions", &hash])
 }
 
-/// `getLegacyTaskSessionSnapshotPath(workspacePath, taskId, workspaceIdentity)`.
+fn get_task_session_dir(workspace_path: &str, workspace_identity: Option<&str>) -> String {
+    task_session_dir_below(&get_app_config_dir(), workspace_path, workspace_identity)
+}
+
+/// The one place that names the file of a session; it joins the id raw.
+fn snapshot_path_in(directory: &str, task_id: &str) -> String {
+    join(directory, &[&format!("{task_id}.json")])
+}
+
+/// `getLegacyTaskSessionSnapshotPath(workspacePath, taskId, workspaceIdentity)`. IT JOINS THE ID
+/// RAW, as the original does: an id such as `../x` leads out of the workspace's directory. Whoever
+/// has an id from outside calls [`legacy_task_session_snapshot_path_below`].
 pub fn get_legacy_task_session_snapshot_path(
     workspace_path: &str,
     task_id: &str,
     workspace_identity: Option<&str>,
 ) -> String {
     let directory = get_task_session_dir(workspace_path, workspace_identity);
-    join(&directory, &[&format!("{task_id}.json")])
+    snapshot_path_in(&directory, task_id)
+}
+
+/// The same path below the config directory that is handed in; none for an id that is empty or holds
+/// `/` or NUL, judged before the join. What is judged is the segment that is joined, `<id>.json`:
+/// the ids `.` and `..` pass, because with `.json` behind them they are the plain file names
+/// `..json` and `...json`, as the original writes them. SO THIS IS NOT THE JUDGE OF A BARE SEGMENT:
+/// whoever joins an id with nothing behind it refuses `.` and `..` too.
+pub(crate) fn legacy_task_session_snapshot_path_below(
+    app_config_dir: &str,
+    workspace_path: &str,
+    task_id: &str,
+    workspace_identity: Option<&str>,
+) -> Option<String> {
+    if task_id.is_empty() || task_id.contains(['/', '\0']) {
+        return None;
+    }
+    let directory = task_session_dir_below(app_config_dir, workspace_path, workspace_identity);
+    Some(snapshot_path_in(&directory, task_id))
 }
 
 /// `getLegacyDeletedTaskSessionSnapshotPath(workspacePath, taskId, workspaceIdentity)`.

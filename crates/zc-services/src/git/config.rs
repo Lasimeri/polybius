@@ -102,7 +102,7 @@ pub fn normalize_git_path(path: &str) -> String {
 }
 
 /// `/^\.?\//` removed: one leading `/` or `./`.
-fn without_leading_root(path: &str) -> &str {
+pub(crate) fn without_leading_root(path: &str) -> &str {
     path.strip_prefix("./")
         .or_else(|| path.strip_prefix('/'))
         .unwrap_or(path)

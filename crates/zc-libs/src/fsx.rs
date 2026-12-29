@@ -21,8 +21,12 @@
 //! Differences from the TypeScript: waiting is cancellable (`CancelToken`), the lock wait uses a
 //! monotonic clock, rename retries on `EPERM`/`EBUSY`/`EACCES` are only on by default on Windows
 //! (on Linux and macOS these codes are real permission errors and retrying them would only delay
-//! the failure by six seconds), and the test-only `beforeRename`/`runRename` hooks and the fault
-//! injection of the TypeScript are not ported.
+//! the failure by six seconds), the sweep of old temporary files takes only names of a form that a
+//! writer makes ([`cleanup_stale_temp_files`] lists the three), and the `beforeRename`/`runRename`
+//! hooks and the fault injection of the TypeScript are not here: they are in
+//! crates/zc-services/src/fs/atomic_file_utils.rs, the port of `atomicFileUtils.ts` for the
+//! services, which calls the lock and the sweep of this file. [`FileLock::acquire_with_clock`]
+//! waits on a clock that is handed in; [`FileLock::acquire_with`] is the same on the system's.
 
 use std::collections::{HashMap, VecDeque};
 use std::ffi::{CStr, OsStr, OsString};
@@ -33,9 +37,9 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use zc_rt::{CancelReason, CancelToken, RtError};
+use zc_rt::{CancelReason, CancelToken, Clock, RtError, SystemClock};
 
 use crate::ids;
 
@@ -637,6 +641,18 @@ impl FileLock {
         cancel: &CancelToken,
         options: &FileLockOptions,
     ) -> Result<FileLock, FsxError> {
+        FileLock::acquire_with_clock(path, cancel, options, &SystemClock::new())
+    }
+
+    /// [`FileLock::acquire_with`] on a clock that is handed in: its monotonic time bounds the wait
+    /// and its `sleep` makes the pauses, which end when the token fires. The ages of a lock's
+    /// records are still measured on the system's wall clock, because the files carry its times.
+    pub fn acquire_with_clock(
+        path: &Path,
+        cancel: &CancelToken,
+        options: &FileLockOptions,
+        clock: &dyn Clock,
+    ) -> Result<FileLock, FsxError> {
         let lock_file = with_suffix(path, ".lock");
         let token = format!(
             "{}-{}-{}",
@@ -652,7 +668,7 @@ impl FileLock {
         );
         let max_wait_ms = options.max_wait_ms;
         let ownerless_grace_ms = options.ownerless_grace_ms.min(max_wait_ms / 2) as f64;
-        let started = Instant::now();
+        let started_ms = clock.now_ms();
         let mut observer = LockInstanceObserver::default();
         let mut last_removal_error: Option<io::Error> = None;
         let timeout_error = |waited_ms: u64| FsxError::LockTimeout {
@@ -674,7 +690,7 @@ impl FileLock {
                 CreateOutcome::Failed(err) => return Err(err),
                 CreateOutcome::Contended => {}
             }
-            let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            let elapsed_ms = clock.now_ms().saturating_sub(started_ms);
             if elapsed_ms >= max_wait_ms {
                 // Past the limit the lock is not examined again: a damaged ownerless lock that
                 // crosses its grace exactly now must not be deleted from under a newer writer.
@@ -700,7 +716,10 @@ impl FileLock {
                 ));
             }
             let delay_ms = options.retry_delays_ms[attempt.min(options.retry_delays_ms.len() - 1)];
-            sleep_cancellable(cancel, delay_ms.min(remaining_ms))?;
+            let pause_ms = delay_ms.min(remaining_ms);
+            if pause_ms > 0 {
+                clock.sleep(Duration::from_millis(pause_ms), cancel)?;
+            }
             attempt += 1;
         }
     }
@@ -954,7 +973,49 @@ fn sync_directory(dir: &Path) {
     }
 }
 
-fn cleanup_stale_temp_files(target: &Path, exclude: &Path, stale_ms: u64) {
+/// Whether `middle`, what stands between `<name>.` and `.tmp`, is what a writer puts there.
+fn is_middle_of_a_writer(middle: &[u8]) -> bool {
+    let is_digits = |part: &[u8]| !part.is_empty() && part.iter().all(u8::is_ascii_digit);
+    let is_hex = |byte: &u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    let is_base36 = |byte: &u8| byte.is_ascii_digit() || byte.is_ascii_lowercase();
+    let parts: Vec<&[u8]> = middle.split(|byte| *byte == b'.').collect();
+    match parts.as_slice() {
+        [pid, millis, random] if is_digits(pid) && is_digits(millis) => {
+            let of_the_port = random.len() == 12 && random.iter().all(is_hex);
+            let of_the_original =
+                millis.len() == 13 && !random.is_empty() && random.iter().all(is_base36);
+            of_the_port || of_the_original
+        }
+        [uuid] => {
+            uuid.len() == 36
+                && uuid[14] == b'4'
+                && matches!(uuid[19], b'8' | b'9' | b'a' | b'b')
+                && uuid.iter().enumerate().all(|(index, byte)| match index {
+                    8 | 13 | 18 | 23 => *byte == b'-',
+                    _ => is_hex(byte),
+                })
+        }
+        _ => false,
+    }
+}
+
+/// Deletes the temporary files that a killed writer left beside `target` and that are at least
+/// `stale_ms` old at `now_ms` (by their time of change, in milliseconds since the epoch), but for
+/// `exclude`. Best effort: nothing that fails here is an error.
+///
+/// ONLY NAMES OF A FORM THAT A WRITER MAKES ARE TAKEN:
+/// 1. `<name>.<digits>.<digits>.<12 of 0-9a-f>.tmp`: [`atomic_write_text`] of this file and
+///    crates/zc-services/src/fs/atomic_file_utils.rs (process id, milliseconds, random part);
+/// 2. `<name>.<digits>.<13 digits>.<1 or more of 0-9a-z>.tmp`: the original's atomicFileUtils.ts.
+///    Its random part has no fixed length, so the thirteen digits of the milliseconds are what
+///    tells it from a user's name;
+/// 3. `<name>.<uuid v4>.tmp`: `write_text_file` of crates/zc-adapters/src/workflow/index.rs.
+///
+/// RECORDED DEVIATION: the original takes every `<name>.*.tmp` of that age, a user's own
+/// `settings.json.mine.tmp` too (row `sweep` of lanes/t26/atomic_file_probe.out). A name that
+/// cannot be told from a user's is never taken, so `<name>.<pid>.tmp` of
+/// crates/zc-services/src/data_root/ownership.rs stays.
+pub fn cleanup_stale_temp_files(target: &Path, exclude: &Path, stale_ms: u64, now_ms: f64) {
     let Some(base) = target.file_name() else {
         return;
     };
@@ -963,11 +1024,13 @@ fn cleanup_stale_temp_files(target: &Path, exclude: &Path, stale_ms: u64) {
     let Ok(entries) = fs::read_dir(parent_dir(target)) else {
         return;
     };
-    let now = now_ms_f64();
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let bytes = name.as_bytes();
-        if !bytes.starts_with(prefix.as_bytes()) || !bytes.ends_with(b".tmp") {
+        let middle = name
+            .as_bytes()
+            .strip_prefix(prefix.as_bytes())
+            .and_then(|rest| rest.strip_suffix(b".tmp"));
+        if !middle.is_some_and(is_middle_of_a_writer) {
             continue;
         }
         let path = entry.path();
@@ -975,7 +1038,7 @@ fn cleanup_stale_temp_files(target: &Path, exclude: &Path, stale_ms: u64) {
             continue;
         }
         if let Ok(meta) = fs::metadata(&path)
-            && now - mtime_ms(&meta) >= stale_ms as f64
+            && now_ms - mtime_ms(&meta) >= stale_ms as f64
         {
             let _ = fs::remove_file(&path);
         }
@@ -1021,7 +1084,7 @@ pub fn atomic_write_text(
     } else {
         None
     };
-    cleanup_stale_temp_files(path, &temp, options.temp_file_stale_ms);
+    cleanup_stale_temp_files(path, &temp, options.temp_file_stale_ms, now_ms_f64());
     let written = write_temp_file(&temp, bytes, options.mode)
         .map_err(FsxError::Io)
         .and_then(|()| rename_with_retry(&temp, path, &options.rename_retry_delays_ms, cancel));
@@ -1062,6 +1125,69 @@ pub fn atomic_write_private(
         sync_directory(&dir);
     }
     written
+}
+
+/// Whether this process may execute what stands at `path`: node's `accessSync(path, X_OK)`, with
+/// an error read as `false`.
+///
+/// It is the system's `access`, so it asks for the REAL user and group, as node does, and not for
+/// the effective ones. A link is followed. A directory with the bit answers `true`, as in the
+/// original, where the start then fails. A path that holds a NUL is `false`.
+///
+/// Outside unix it answers whether the path exists, which is what node's X_OK does on Windows:
+/// read, not probed.
+pub fn can_execute(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+            return false;
+        };
+        // SAFETY: the pointer is to a buffer that ends in a NUL and outlives the call; the call
+        // writes nothing.
+        unsafe { libc::access(path.as_ptr(), libc::X_OK) == 0 }
+    }
+    #[cfg(not(unix))]
+    {
+        path.exists()
+    }
+}
+
+#[cfg(test)]
+mod can_execute_tests {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    use super::scratch::Scratch;
+    use super::*;
+
+    #[test]
+    fn a_path_is_executable_as_access_says() {
+        let tree = Scratch::new("can-execute");
+        let at = |name: &str| tree.path().join(name);
+        for (name, mode) in [("with-the-bit", 0o700), ("without-it", 0o600)] {
+            fs::write(at(name), "").expect("the file is written");
+            fs::set_permissions(at(name), fs::Permissions::from_mode(mode))
+                .expect("the mode is set");
+        }
+        fs::create_dir(at("directory")).expect("the directory is made");
+        symlink(at("with-the-bit"), at("link-to-it")).expect("the link is made");
+        symlink(at("without-it"), at("link-without")).expect("the link is made");
+
+        let cases = [
+            ("with-the-bit", true),
+            ("without-it", false),
+            ("directory", true),
+            ("missing", false),
+            ("with-the-bit\0", false),
+            ("link-to-it", true),
+            ("link-without", false),
+        ];
+        let wrong: Vec<&str> = cases
+            .iter()
+            .filter(|(name, expected)| can_execute(&at(name)) != *expected)
+            .map(|(name, _)| *name)
+            .collect();
+        assert!(wrong.is_empty(), "wrong for {wrong:?}");
+    }
 }
 
 #[cfg(test)]
@@ -1112,6 +1238,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Instant;
 
     fn fast_lock(max_wait_ms: u64) -> FileLockOptions {
         FileLockOptions {
@@ -1230,9 +1357,9 @@ mod tests {
     fn stale_temp_files_of_the_same_target_are_deleted_and_fresh_ones_kept() {
         let scratch = Scratch::new("fsx-stale");
         let target = scratch.path().join("data.json");
-        let old = scratch.path().join("data.json.1.2.abc.tmp");
-        let fresh = scratch.path().join("data.json.1.3.def.tmp");
-        let other = scratch.path().join("other.json.1.2.abc.tmp");
+        let old = scratch.path().join("data.json.1.2.0123456789ab.tmp");
+        let fresh = scratch.path().join("data.json.1.3.0123456789ac.tmp");
+        let other = scratch.path().join("other.json.1.2.0123456789ab.tmp");
         for path in [&old, &fresh, &other] {
             fs::write(path, b"x").expect("write");
         }
@@ -1248,6 +1375,54 @@ mod tests {
             "a young temp may belong to a running writer"
         );
         assert!(other.exists(), "other targets' temp files are not touched");
+    }
+
+    /// Makes `names` two minutes old, writes both targets, answers which of `names` still stand.
+    fn survivors_of_the_sweep<'a>(scratch: &Scratch, names: &[&'a str]) -> Vec<&'a str> {
+        let two_minutes_ago = SystemTime::now() - Duration::from_secs(120);
+        for name in names {
+            let file = File::create(scratch.path().join(name)).expect("created");
+            file.set_modified(two_minutes_ago).expect("set mtime");
+        }
+        for target in ["data.json", "settings.json"] {
+            atomic_write(&scratch.path().join(target), b"v", None).expect("write");
+        }
+        names
+            .iter()
+            .copied()
+            .filter(|name| scratch.path().join(name).exists())
+            .collect()
+    }
+
+    #[test]
+    fn an_old_file_whose_name_no_writer_makes_survives_the_sweep() {
+        let scratch = Scratch::new("fsx-sweep-users");
+        let names = [
+            "data.json.1.2.abc.tmp",
+            "data.json.2026.12.final.tmp",
+            "settings.json.mine.tmp",
+            "data.json.2026.tmp",
+            "data.json.tmp",
+            "data.json.1.2.0123456789AB.tmp",
+            "data.json.1.2.0123456789ab.more.tmp",
+            "data.json..2.0123456789ab.tmp",
+            "data.json.1.1766000000000..tmp",
+            "data.json.1.1766000000000.Final.tmp",
+            "data.json.0f8fad5b-d9cb-169f-a165-70867728950e.tmp",
+        ];
+        assert_eq!(survivors_of_the_sweep(&scratch, &names), names);
+    }
+
+    #[test]
+    fn an_old_temp_file_of_every_writer_is_swept() {
+        let scratch = Scratch::new("fsx-sweep-writers");
+        let names = [
+            "data.json.12.345.0123456789ab.tmp",
+            "data.json.12.1766000000000.x.tmp",
+            "data.json.12.1766000000000.k3j9z0q1w8e.tmp",
+            "data.json.0f8fad5b-d9cb-469f-a165-70867728950e.tmp",
+        ];
+        assert_eq!(survivors_of_the_sweep(&scratch, &names), [""; 0]);
     }
 
     #[test]
@@ -1304,6 +1479,118 @@ mod tests {
         FileLock::acquire_with(&target, &CancelToken::new(), &fast_lock(40))
             .expect("free again")
             .release();
+    }
+
+    /// A clock that moves by itself: each sleep is noted, the test's step runs, time jumps on.
+    struct PacedClock<'a> {
+        inner: zc_rt::FakeClock,
+        pauses: Mutex<Vec<u64>>,
+        at_pause: Box<dyn Fn(usize) + Send + Sync + 'a>,
+    }
+
+    impl<'a> PacedClock<'a> {
+        fn new(at_pause: impl Fn(usize) + Send + Sync + 'a) -> Self {
+            PacedClock {
+                inner: zc_rt::FakeClock::new(0),
+                pauses: Mutex::new(Vec::new()),
+                at_pause: Box::new(at_pause),
+            }
+        }
+
+        fn pauses(&self) -> Vec<u64> {
+            relock(&self.pauses).clone()
+        }
+    }
+
+    impl Clock for PacedClock<'_> {
+        fn now_ms(&self) -> u64 {
+            self.inner.now_ms()
+        }
+
+        fn wall_ms(&self) -> i64 {
+            self.inner.wall_ms()
+        }
+
+        fn sleep(&self, duration: Duration, cancel: &CancelToken) -> zc_rt::RtResult<()> {
+            let count = {
+                let mut pauses = relock(&self.pauses);
+                pauses.push(duration.as_millis() as u64);
+                pauses.len()
+            };
+            (self.at_pause)(count);
+            self.inner.advance(duration);
+            cancel.check()
+        }
+
+        fn schedule(&self, after: Duration, task: Box<dyn FnOnce() + Send>) -> zc_rt::Scheduled {
+            self.inner.schedule(after, task)
+        }
+    }
+
+    fn default_pauses_for_a_second() -> FileLockOptions {
+        FileLockOptions {
+            max_wait_ms: 1_000,
+            ..FileLockOptions::default()
+        }
+    }
+
+    #[test]
+    fn a_lock_wait_runs_on_the_clock_that_is_handed_in() {
+        let scratch = Scratch::new("fsx-clock-timeout");
+        let target = scratch.path().join("f.json");
+        let _held =
+            FileLock::acquire(&target, &CancelToken::new(), Duration::from_secs(1)).expect("lock");
+        let clock = PacedClock::new(|_| {});
+        let options = default_pauses_for_a_second();
+        let err = FileLock::acquire_with_clock(&target, &CancelToken::new(), &options, &clock)
+            .expect_err("busy");
+        assert_eq!(clock.pauses(), [25, 50, 100, 200, 400, 225]);
+        assert!(matches!(
+            err,
+            FsxError::LockTimeout {
+                waited_ms: 1_000,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn a_lock_that_falls_free_during_a_pause_is_taken_at_the_next_attempt() {
+        let scratch = Scratch::new("fsx-clock-free");
+        let target = scratch.path().join("f.json");
+        let held =
+            FileLock::acquire(&target, &CancelToken::new(), Duration::from_secs(1)).expect("lock");
+        let held = Mutex::new(Some(held));
+        let clock = PacedClock::new(|pause| {
+            if pause == 3 {
+                drop(relock(&held).take());
+            }
+        });
+        let options = default_pauses_for_a_second();
+        let taken = FileLock::acquire_with_clock(&target, &CancelToken::new(), &options, &clock);
+        assert!(taken.is_ok(), "the lock is taken once it is free");
+        assert_eq!(clock.pauses(), [25, 50, 100]);
+    }
+
+    #[test]
+    fn a_token_that_fires_in_a_pause_ends_the_wait_and_leaves_the_holders_lock() {
+        let scratch = Scratch::new("fsx-clock-cancel");
+        let target = scratch.path().join("f.json");
+        let held =
+            FileLock::acquire(&target, &CancelToken::new(), Duration::from_secs(1)).expect("lock");
+        let owner = owner_files(held.lock_path());
+        let cancel = CancelToken::new();
+        let clock = PacedClock::new(|pause| {
+            if pause == 2 {
+                cancel.cancel(CancelReason::Shutdown);
+            }
+        });
+        let options = default_pauses_for_a_second();
+        let err = FileLock::acquire_with_clock(&target, &cancel, &options, &clock)
+            .expect_err("cancelled");
+        assert!(err.is_cancelled(), "a cancelled wait is no timeout");
+        assert_eq!(clock.pauses(), [25, 50]);
+        assert_eq!(owner_files(held.lock_path()), owner);
     }
 
     #[test]

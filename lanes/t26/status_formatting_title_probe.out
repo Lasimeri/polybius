@@ -1,0 +1,24 @@
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"title":"","toolName":"N","kind":"K","input":null}]}]},"value":null}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"title":"","toolName":"N","kind":"K","input":{"command":"ls"}}]}]},"value":": ls"}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"title":"","toolName":"N","input":null}]}]},"value":null}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"title":"","toolName":"N","input":{"command":"ls"}}]}]},"value":": ls"}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"title":"","kind":"K","input":null}]}]},"value":null}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"title":"","kind":"K","input":{"command":"ls"}}]}]},"value":": ls"}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"title":"","kind":"","input":null}]}]},"value":null}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"title":"","kind":"","input":{"command":"ls"}}]}]},"value":": ls"}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"title":" ","toolName":"N","input":null}]}]},"value":null}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"title":" ","toolName":"N","input":{"command":"ls"}}]}]},"value":": ls"}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"toolName":"","kind":"K","input":null}]}]},"value":null}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"toolName":"","kind":"K","input":{"command":"ls"}}]}]},"value":": ls"}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"toolName":"","kind":"","input":null}]}]},"value":null}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"toolName":"","kind":"","input":{"command":"ls"}}]}]},"value":": ls"}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"kind":"","input":null}]}]},"value":null}
+{"kind":"progress","snapshot":{"messages":[{"role":"assistant","content":"","timestamp":1,"tools":[{"kind":"","input":{"command":"ls"}}]}]},"value":": ls"}
+{"kind":"event","event":{"type":"tool_call_update","taskId":"t1","traceId":"tr","toolId":"id","status":"completed","raw":null,"input":null,"title":"","kind":"Read"},"value":" [completed]"}
+{"kind":"event","event":{"type":"tool_call_update","taskId":"t1","traceId":"tr","toolId":"id","status":"completed","raw":null,"input":{"command":"ls"},"title":"","kind":"Read"},"value":" [completed]: ls"}
+{"kind":"event","event":{"type":"tool_call_update","taskId":"t1","traceId":"tr","toolId":"id","status":"completed","raw":null,"input":null,"title":"","kind":""},"value":" [completed]"}
+{"kind":"event","event":{"type":"tool_call_update","taskId":"t1","traceId":"tr","toolId":"id","status":"completed","raw":null,"input":{"command":"ls"},"title":"","kind":""},"value":" [completed]: ls"}
+{"kind":"event","event":{"type":"tool_call_update","taskId":"t1","traceId":"tr","toolId":"id","status":"completed","raw":null,"input":null,"title":""},"value":" [completed]"}
+{"kind":"event","event":{"type":"tool_call_update","taskId":"t1","traceId":"tr","toolId":"id","status":"completed","raw":null,"input":{"command":"ls"},"title":""},"value":" [completed]: ls"}
+{"kind":"event","event":{"type":"tool_call_update","taskId":"t1","traceId":"tr","toolId":"id","status":"completed","raw":null,"input":null,"kind":""},"value":" [completed]"}
+{"kind":"event","event":{"type":"tool_call_update","taskId":"t1","traceId":"tr","toolId":"id","status":"completed","raw":null,"input":{"command":"ls"},"kind":""},"value":" [completed]: ls"}

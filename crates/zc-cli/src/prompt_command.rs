@@ -65,7 +65,7 @@ use zc_shared::runtime_env::EnvRecord;
 use zc_shared_types::index::{GlobalOptions, GlobalOutputFormat};
 use zc_tui::types::{TuiPromptInput, TuiSubmitPromptOptions, TuiSubmitPromptResult};
 
-use crate::bootstrap_loader::{CreateZCodeAppInput, ZCodeApp, create_zcode_app, map_session_event};
+use crate::bootstrap_loader::{CreateZCodeAppInput, ZCodeApp, create_zcode_app};
 use crate::cli_types::{CliContext, CliPermissionMode, CliResumeRequest, RunDependencies};
 use crate::command_center::create::create_command_center;
 use crate::command_center::slash_command_types::{KnownSlashCommand, SlashCommand};
@@ -291,7 +291,11 @@ fn submit(
     let custom_commands = CustomCommands::new(deps, &env);
     let session_id = resolve_resume_session(&input.resume_request, &working_directory, &env, deps)?;
     let streams_events = wants_event_stream(options);
-    let map_event = streams_events.then(map_session_event);
+    let map_event = streams_events.then(|| -> crate::headless_workflow::MapSessionEvent {
+        Arc::new(|event| {
+            zc_bootstrap::zcode_protocol::session_mapper::map_session_event(event, None, None)
+        })
+    });
     let observer = Arc::new(create_headless_session_observer(
         HeadlessSessionObserverInput {
             options: options.clone(),
@@ -355,8 +359,8 @@ fn submit(
         return Err(reason);
     }
     *slot(&open.app) = Some(app.clone());
-    *trace_id = Some(app.trace_id.clone());
-    if memory_bench && !is_project_memory_enabled(&app.runtime) {
+    *trace_id = Some(app.trace_id().to_string());
+    if memory_bench && !is_project_memory_enabled(app.runtime()) {
         return Err(MEMORY_BENCH_DISABLED_ERROR.to_string());
     }
     // A custom command that resolves is submitted as it is written, so that it gets the event
@@ -378,7 +382,7 @@ fn submit(
     // notice starts are in it as well.
     let sink = observer.clone();
     *detach = Some(subscribe_runtime_events(
-        &app.runtime,
+        app.runtime(),
         Arc::new(move |event| sink.observe(event)),
     ));
     let prompt = if input.attachment_paths.is_empty() {
@@ -390,7 +394,6 @@ fn submit(
         })
     };
     let result = app
-        .facade()
         .submit_prompt(
             &prompt,
             Some(SubmitPromptOptions {
@@ -403,11 +406,11 @@ fn submit(
     *trace_id = Some(result.trace_id.to_string());
     // A workflow run in flight may not be orphaned by the end of the process.
     if observer.has_workflow_activity() {
-        wait_for_headless_workflow_settle(&RuntimeFacts(app.runtime.clone()), cancel, None);
+        wait_for_headless_workflow_settle(&RuntimeFacts(app.runtime().clone()), cancel, None);
     }
     // The normal wait of the bench comes before the close, which would cancel the extraction.
     if memory_bench {
-        drain_memory_extractions(&app.runtime, Some(None));
+        drain_memory_extractions(app.runtime(), Some(None));
         aborted()?;
     }
     // Nothing follows the result line: it ends the stream.
@@ -426,7 +429,7 @@ fn submit(
 
     if wants_json_summary(options) {
         let summary = summary(
-            &app.session_id,
+            app.session_id(),
             trace_id.as_deref(),
             &result,
             &turn_responses,
@@ -554,21 +557,21 @@ fn run_prompt_command_center_command(
     let (listed, loaded) = (Arc::new(custom_commands.clone()), Arc::new(custom_commands));
     deps.list_custom_commands = Some(Arc::new(move || listed.list()));
     deps.load_custom_command = Some(Arc::new(move |name| loaded.load(name)));
-    let session = app.session().clone();
-    deps.get_mode = Some(Arc::new(move || session.get_mode()));
-    let facade = app.facade().clone();
+    let get = app.clone();
+    deps.get_mode = Some(Arc::new(move || get.get_mode()));
+    let recorder = app.clone();
     deps.record_input_history = Some(Arc::new(move |text| {
         if let TuiPromptInput::Text(text) = text {
-            facade.record_input_history(
+            recorder.record_input_history(
                 &PromptInput::Text(text),
                 Some(InputHistoryKind::SlashCommand),
             );
         }
         Ok(())
     }));
-    let session = app.session().clone();
+    let set = app.clone();
     deps.set_mode = Some(Arc::new(move |mode| {
-        let result = session.set_mode(mode).map_err(|error| error.to_string())?;
+        let result = set.set_mode(mode).map_err(|error| error.to_string())?;
         Ok(result.mode)
     }));
     deps.set_locale = resolved_set_locale(app);
@@ -592,7 +595,7 @@ fn run_prompt_command_center_command(
         ));
     }
     if input.options.memory_bench == Some(true) {
-        drain_memory_extractions(&app.runtime, Some(None));
+        drain_memory_extractions(app.runtime(), Some(None));
         if let Some(reason) = cancel.reason() {
             return Err(reason.to_string());
         }
@@ -602,7 +605,7 @@ fn run_prompt_command_center_command(
         return Ok(());
     }
     let mut summary = Map::new();
-    summary.insert("sessionId".into(), json!(app.session_id));
+    summary.insert("sessionId".into(), json!(app.session_id()));
     if let Some(trace_id) = trace_id.as_ref().filter(|trace_id| !trace_id.is_empty()) {
         summary.insert("traceId".into(), json!(trace_id));
     }
@@ -613,11 +616,9 @@ fn run_prompt_command_center_command(
 
 /// `setLocale` of the command center: the session's.
 fn resolved_set_locale(app: &Arc<ZCodeApp>) -> Option<Call<UiLocale, CommandCenterLocaleResult>> {
-    let session = app.session().clone();
+    let app = app.clone();
     Some(Arc::new(move |locale| {
-        let result = session
-            .set_locale(locale)
-            .map_err(|error| error.to_string())?;
+        let result = app.set_locale(locale).map_err(|error| error.to_string())?;
         Ok(CommandCenterLocaleResult {
             config_path: Some(result.config_path),
             locale: result.locale,
@@ -653,10 +654,10 @@ fn command_center_app(app: &Arc<ZCodeApp>) -> CommandCenterApp {
             ..TuiSubmitPromptResult::default()
         }
     }
-    let submit = app.facade().clone();
+    let submit = app.clone();
     let mut center = CommandCenterApp::new(
-        app.session_id.clone(),
-        app.trace_id.clone(),
+        app.session_id().clone(),
+        app.trace_id().to_string(),
         Arc::new(move |prompt, options| {
             let TuiPromptInput::Text(text) = prompt else {
                 return Err("The headless command center sends plain prompts only".to_string());
@@ -675,23 +676,22 @@ fn command_center_app(app: &Arc<ZCodeApp>) -> CommandCenterApp {
         // `/resume` is an option of the command line here, never a command.
         Arc::new(|_| Err("/resume is not a headless command".to_string())),
     );
-    let session = app.session();
-    let get = session.clone();
+    let get = app.clone();
     center.get_mode = Some(Arc::new(move || get.get_mode()));
-    let get = session.clone();
+    let get = app.clone();
     center.get_model = Some(Arc::new(move || Some(get.get_model())));
-    let get = session.clone();
+    let get = app.clone();
     center.get_locale = Some(Arc::new(move || Some(get.get_locale())));
-    let get = session.clone();
+    let get = app.clone();
     center.get_theme = Some(Arc::new(move || Some(get.get_theme())));
-    let get = session.clone();
+    let get = app.clone();
     center.get_thought_level = Some(Arc::new(move || get.get_thought_level()));
-    let read = session.clone();
+    let read = app.clone();
     center.read_target = Some(Arc::new(move || {
         let target = read.read_target().map_err(|error| error.to_string())?;
         Ok(target.map(goal))
     }));
-    let set = session.clone();
+    let set = app.clone();
     center.set_target = Some(Arc::new(move |input| {
         set.set_target(SetTargetOptions {
             objective: input.objective,
@@ -702,20 +702,20 @@ fn command_center_app(app: &Arc<ZCodeApp>) -> CommandCenterApp {
         .map(goal)
         .map_err(|error| error.to_string())
     }));
-    let update = session.clone();
+    let update = app.clone();
     center.update_target_status = Some(Arc::new(move |status| {
         let target = update
             .update_target_status(status)
             .map_err(|error| error.to_string())?;
         Ok(target.map(goal))
     }));
-    let clear = session.clone();
+    let clear = app.clone();
     center.clear_target = Some(Arc::new(move || {
         clear.clear_target().map_err(|error| error.to_string())
     }));
-    let facade = app.facade().clone();
+    let active = app.clone();
     center.continue_active_target = Some(Arc::new(move |options| {
-        let result = facade
+        let result = active
             .continue_active_target(Some(SubmitPromptOptions {
                 abort_signal: options.abort_signal,
                 ..SubmitPromptOptions::default()
@@ -744,20 +744,19 @@ fn command_center_app(app: &Arc<ZCodeApp>) -> CommandCenterApp {
             trace_id: result.trace_id,
         })
     }
-    let workflows = app.workflows();
-    let status = workflows.clone();
+    let status = app.clone();
     center.expert_workflow_status = Some(Arc::new(move |options| {
         expert(status.expert_workflow_status(&lookup(options)))
     }));
-    let resume = workflows.clone();
+    let resume = app.clone();
     center.resume_expert_workflow = Some(Arc::new(move |options| {
         expert(resume.resume_expert_workflow(&lookup(options)))
     }));
-    let stop = workflows.clone();
+    let stop = app.clone();
     center.stop_expert_workflow = Some(Arc::new(move |options| {
         expert(stop.stop_expert_workflow(&lookup(options)))
     }));
-    let run = workflows.clone();
+    let run = app.clone();
     center.run_expert_workflow = Some(Arc::new(move |(task, options)| {
         let input = WorkflowStartInput {
             task,
@@ -906,6 +905,373 @@ fn infer_attachment_type_from_path(path: &str) -> &'static str {
         Some("mp4" | "m4v" | "mov" | "webm" | "mkv" | "avi") => "video",
         Some("pdf") => "pdf",
         _ => "file",
+    }
+}
+
+/// What the switch to zc-bootstrap's `create_zcode_app` needs of this command: the options of the
+/// app (the literal at lines 229 to 262 of the original), made from what the stand-in of
+/// bootstrap_loader.rs takes today. NOTHING CALLS IT until the stand-in goes.
+///
+/// `home` and `plugins_host` of that input are no options of the app: they belong to its host.
+///
+/// The members that nothing of today's input decides, each absent:
+/// - `skip_user_config`, `user_config_path`: the original hands neither to the app, so a command
+///   line that skips or moves the user's configuration does so for the provider registry alone
+///   (read, not probed).
+/// - `browser_control_port`: the original hands in the one of its headless browser runtime, which
+///   is a stand-in here (headless_browser.rs). THE SWITCH LACKS IT.
+/// - `provider_endpoint_routing_port`: banned by the owner (it carries the vendor's account token).
+/// - `provider_runtime_headers_port`: belongs to the account path, which is not ported; the
+///   registry's runtime gives none.
+/// - every other member: the original's literal does not name it, and the maker of the app falls
+///   back to its own (the trace context and the session's store among them).
+///
+/// The two locales are arguments, because the original takes them from its command line (lines 259
+/// and 260) and this command line has no such option today: the switch has to say what it hands in.
+///
+/// The host of the app, `prompt_app_host`, is the port's own: the original takes these things from
+/// its process. What starts the child of a script workflow and what evaluates the meta block of its
+/// script are handed in: which program they start and which environment it gets is not decided here.
+pub mod app_parts {
+    use std::sync::Arc;
+
+    use zc_bootstrap::app::create_app::ZCodeAppHost;
+    use zc_bootstrap::app::script_workflow_meta::MetaEvaluator;
+    use zc_bootstrap::app::script_workflow_process::ScriptWorkflowChildStarter;
+    use zc_bootstrap::app::types::{ModelSelectionMode, ZCodeAppOptions};
+    use zc_bootstrap::plugins::ZCodePluginsHost;
+    use zc_bootstrap::startup_logging::startup_now;
+    use zc_contracts::config::index::UiLocale;
+    use zc_rt::SystemClock;
+    use zc_rt::registry::Registry;
+    use zc_shared::runtime_env::EnvRecord;
+
+    use crate::bootstrap_loader::CreateZCodeAppInput;
+    use crate::locale::INTL_LOCALE;
+
+    /// What the command line knows of its process and the app cannot find by itself. It holds an
+    /// environment: no debug text.
+    pub struct PromptAppHostFacts {
+        /// The environment of the process.
+        pub env: EnvRecord,
+        /// The home directory of the user.
+        pub home: String,
+        /// The working directory of the process.
+        pub cwd: String,
+        /// `os.availableParallelism()`.
+        pub available_parallelism: i64,
+        /// What the plugins of the app ask of their host.
+        pub plugins_host: Arc<ZCodePluginsHost>,
+        /// What starts the child of a script workflow.
+        pub child_starter: Arc<dyn ScriptWorkflowChildStarter>,
+        /// What evaluates the meta block of a workflow's script.
+        pub meta_evaluator: Arc<dyn MetaEvaluator>,
+    }
+
+    /// The host of the app of one prompt: the facts as they are given, and for the rest the clocks,
+    /// the random sources and the threads of this program. The threads are another handle to the
+    /// process-wide registry, so that the end of the program joins them too.
+    pub fn prompt_app_host(facts: PromptAppHostFacts) -> ZCodeAppHost {
+        ZCodeAppHost {
+            env: facts.env,
+            home: facts.home,
+            intl_locale: Some(INTL_LOCALE.to_string()),
+            startup_clock: Arc::new(startup_now),
+            cwd: facts.cwd,
+            available_parallelism: facts.available_parallelism,
+            plugins_host: facts.plugins_host,
+            clock: Arc::new(SystemClock::new()),
+            random: Arc::new(zc_libs::ids::random_u64),
+            threads: Registry::global().clone(),
+            child_starter: facts.child_starter,
+            meta_evaluator: facts.meta_evaluator,
+            random_uuid: Arc::new(zc_libs::ids::uuid_v4),
+        }
+    }
+
+    /// The two locales of the original's command line.
+    #[derive(Clone, Default)]
+    pub struct PromptAppLocales {
+        /// `options.detectedLocale`: absent is `None`, a host that detected nothing `Some(None)`.
+        pub detected: Option<Option<String>>,
+        /// `options.locale`.
+        pub ui: Option<UiLocale>,
+    }
+
+    /// The options of the app of one prompt. A session id that is absent stays absent: the maker of
+    /// the app makes a new one.
+    pub fn prompt_app_options(
+        input: &CreateZCodeAppInput<'_>,
+        locales: PromptAppLocales,
+    ) -> ZCodeAppOptions {
+        let registry = input.provider_registry;
+        ZCodeAppOptions {
+            model_selection_mode: Some(ModelSelectionMode::CliDefault),
+            permission_broker: Some(input.permission_broker.clone()),
+            configured_default_model_selection: registry.configured_default_model_selection.clone(),
+            resume: Some(input.resume),
+            runtime_config: Some(input.runtime_config.clone()),
+            session_id: input.session_id.clone(),
+            ui_detected_locale: locales.detected,
+            ui_locale: locales.ui,
+            version: Some(input.version.clone()),
+            ..ZCodeAppOptions::new(registry.runtime.registry_service.clone(), input.env.clone())
+        }
+    }
+
+    #[cfg(test)]
+    mod host_tests {
+        use std::time::Duration;
+
+        use zc_bootstrap::app::create_app::ZCodeAppObject;
+        use zc_bootstrap::app::script_workflow_process::StartedScriptWorkflowChild;
+        use zc_rt::child::ChildOutput;
+        use zc_rt::{CancelToken, Clock, Latch, RtResult};
+
+        use super::*;
+        use crate::cli_types::RunDependencies;
+
+        /// Stands where a program would be started.
+        struct NoProgram;
+
+        impl ScriptWorkflowChildStarter for NoProgram {
+            fn start(&self, _: &str) -> RtResult<StartedScriptWorkflowChild> {
+                panic!("a child is started");
+            }
+        }
+
+        impl MetaEvaluator for NoProgram {
+            fn evaluate(&self, _: Vec<u8>, _: &CancelToken) -> RtResult<ChildOutput> {
+                panic!("a meta is evaluated");
+            }
+        }
+
+        /// Builds only for a type that threads can share and hand on.
+        fn send_and_sync<T: Send + Sync>() {}
+
+        #[test]
+        fn every_member_of_the_host_has_its_source() {
+            send_and_sync::<ZCodeAppObject>();
+            let program = std::env::current_exe().expect("the test executable");
+            let root = program
+                .parent()
+                .expect("its directory")
+                .join("t23-app-host");
+            let root = root.display().to_string();
+            let env = EnvRecord::from([("THE".to_string(), "PROCESS'S".to_string())]);
+            let home = format!("{root}/home");
+            let cwd = format!("{root}/work");
+            let plugins_host = Arc::new(
+                RunDependencies {
+                    cwd: Some(cwd.clone()),
+                    home: home.clone(),
+                    ..RunDependencies::default()
+                }
+                .plugins_host(),
+            );
+            let child_starter: Arc<dyn ScriptWorkflowChildStarter> = Arc::new(NoProgram);
+            let meta_evaluator: Arc<dyn MetaEvaluator> = Arc::new(NoProgram);
+            let host = prompt_app_host(PromptAppHostFacts {
+                env: env.clone(),
+                home: home.clone(),
+                cwd: cwd.clone(),
+                available_parallelism: 6,
+                plugins_host: plugins_host.clone(),
+                child_starter: child_starter.clone(),
+                meta_evaluator: meta_evaluator.clone(),
+            });
+
+            let before = startup_now();
+            let told = (host.startup_clock)();
+            let after = startup_now();
+            let wall = SystemClock::new().wall_ms();
+            let uuid = (host.random_uuid)();
+
+            let name = format!("t23-app-host-{}", std::process::id());
+            let end = Latch::new();
+            let held = end.clone();
+            let thread = host.threads.spawn(&name, move || {
+                held.wait_timeout(Duration::from_secs(10), &CancelToken::new())
+            });
+            let joined_by_the_program = Registry::global().live().contains(&name);
+            end.set();
+            let ended = matches!(thread.join(), Ok(Ok(true)));
+            assert!(ended, "the thread of the test ends by its latch");
+
+            let checks = [
+                ("env", host.env == env),
+                ("home", host.home == home),
+                (
+                    "intl_locale",
+                    host.intl_locale.as_deref() == Some(INTL_LOCALE),
+                ),
+                ("startup_clock", before <= told && told <= after),
+                ("cwd", host.cwd == cwd),
+                ("available_parallelism", host.available_parallelism == 6),
+                (
+                    "plugins_host",
+                    Arc::ptr_eq(&host.plugins_host, &plugins_host),
+                ),
+                ("clock", host.clock.wall_ms().abs_diff(wall) < 60_000),
+                ("random", (host.random)() != (host.random)()),
+                ("threads", joined_by_the_program),
+                (
+                    "child_starter",
+                    Arc::ptr_eq(&host.child_starter, &child_starter),
+                ),
+                (
+                    "meta_evaluator",
+                    Arc::ptr_eq(&host.meta_evaluator, &meta_evaluator),
+                ),
+                (
+                    "random_uuid",
+                    uuid.len() == 36 && uuid != (host.random_uuid)(),
+                ),
+            ];
+            let wrong = checks.iter().filter(|(_, right)| !right);
+            let wrong: Vec<&str> = wrong.map(|(name, _)| *name).collect();
+            assert!(wrong.is_empty(), "{} of 13: {wrong:?}", wrong.len());
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::sync::Arc;
+
+        use zc_shared::runtime_env::EnvRecord;
+
+        use zc_bootstrap::app::process_provider_registry_runtime::{
+            ProcessProviderRegistryRuntime, ProcessProviderRegistryRuntimeOptions,
+            start_process_provider_registry_runtime,
+        };
+        use zc_core::runtime::types::AgentRuntimeConfig;
+        use zc_provider_node::runtime_paths::{
+            ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV, ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
+        };
+        use zc_rt::CancelToken;
+
+        use super::*;
+        use crate::cli_types::RunDependencies;
+        use crate::headless_workflow::create_headless_permission_broker;
+
+        /// A provider registry over two files below `root`: no provider, one default model.
+        fn registry(root: &str) -> ProcessProviderRegistryRuntime {
+            let builtin = format!("{root}/builtin.json");
+            let personal = format!("{root}/personal.json");
+            let rules = r#"{"schemaVersion":1,"revision":3,"config":{"providerConfigRules":{"templateRules":[],"providerRules":[]},"modelConfigRules":{"modelRules":[],"modelApiRules":[],"providerSiteRules":[],"templateModelRules":[],"builtinProviderModelRules":[]}}}"#;
+            let own = r#"{"schemaVersion":1,"config":{"providerConfigRules":{"providerRules":[]},"modelConfigRules":{"providerModelRules":[],"manualProviderModelRules":[]},"defaultModelSelection":{"providerId":"invented","modelId":"m1"}}}"#;
+            std::fs::write(&builtin, rules).expect("the built-in file");
+            std::fs::write(&personal, own).expect("the personal file");
+            let env = |name: &str| match name {
+                ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV => Some(builtin.clone()),
+                ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV => Some(personal.clone()),
+                _ => None,
+            };
+            start_process_provider_registry_runtime(
+                &env,
+                &ProcessProviderRegistryRuntimeOptions::default(),
+                &CancelToken::new(),
+            )
+            .unwrap_or_else(|error| panic!("no registry: {error}"))
+        }
+
+        #[test]
+        fn every_member_of_todays_input_reaches_its_option() {
+            let dir = std::env::current_exe()
+                .expect("the test executable")
+                .parent()
+                .expect("its directory")
+                .join(format!("t23-app-options-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).expect("a directory of the test");
+            let root = dir.display().to_string();
+            let registry = registry(&root);
+            let env = EnvRecord::from([("THE".to_string(), "COMMAND'S".to_string())]);
+            let home = format!("{root}/home");
+            let broker = create_headless_permission_broker();
+            let input = CreateZCodeAppInput {
+                env: &env,
+                home: &home,
+                permission_broker: broker.clone(),
+                plugins_host: RunDependencies {
+                    cwd: Some(root.clone()),
+                    home: home.clone(),
+                    ..RunDependencies::default()
+                }
+                .plugins_host(),
+                provider_registry: &registry,
+                resume: true,
+                runtime_config: AgentRuntimeConfig {
+                    working_directory: Some(root.clone()),
+                    ..AgentRuntimeConfig::default()
+                },
+                session_id: Some("sess_given".to_string()),
+                version: "1.2.3".to_string(),
+            };
+            let locales = PromptAppLocales {
+                detected: Some(Some("fa-IR".to_string())),
+                ui: Some(UiLocale::EnUs),
+            };
+            let options = prompt_app_options(&input, locales);
+            let source = Arc::as_ptr(&options.provider_registry).cast::<()>();
+            let service = Arc::as_ptr(&registry.runtime.registry_service).cast::<()>();
+            let config = options.runtime_config.as_ref();
+            let model = options.configured_default_model_selection.as_ref();
+            let checks = [
+                ("env", options.env == env),
+                (
+                    "permission_broker",
+                    options
+                        .permission_broker
+                        .as_ref()
+                        .is_some_and(|given| Arc::ptr_eq(given, &broker)),
+                ),
+                ("provider_registry", std::ptr::eq(source, service)),
+                (
+                    "configured_default_model_selection",
+                    model.is_some_and(|model| {
+                        model.provider_id == "invented" && model.model_id == "m1"
+                    }),
+                ),
+                ("resume", options.resume == Some(true)),
+                (
+                    "runtime_config",
+                    config.is_some_and(|config| config.working_directory.as_ref() == Some(&root)),
+                ),
+                (
+                    "session_id",
+                    options.session_id.as_deref() == Some("sess_given"),
+                ),
+                ("version", options.version.as_deref() == Some("1.2.3")),
+                (
+                    "model_selection_mode",
+                    options.model_selection_mode == Some(ModelSelectionMode::CliDefault),
+                ),
+                (
+                    "ui_detected_locale",
+                    options.ui_detected_locale == Some(Some("fa-IR".to_string())),
+                ),
+                ("ui_locale", options.ui_locale == Some(UiLocale::EnUs)),
+                ("skip_user_config", options.skip_user_config.is_none()),
+                ("user_config_path", options.user_config_path.is_none()),
+                (
+                    "browser_control_port",
+                    options.browser_control_port.is_none(),
+                ),
+                (
+                    "provider_endpoint_routing_port",
+                    options.provider_endpoint_routing_port.is_none(),
+                ),
+                (
+                    "provider_runtime_headers_port",
+                    options.provider_runtime_headers_port.is_none(),
+                ),
+            ];
+            registry.dispose();
+            std::fs::remove_dir_all(&dir).expect("the directory of the test goes");
+            let wrong = checks.iter().filter(|(_, right)| !right);
+            let wrong: Vec<&str> = wrong.map(|(name, _)| *name).collect();
+            assert!(wrong.is_empty(), "{} of 16: {wrong:?}", wrong.len());
+        }
     }
 }
 

@@ -950,7 +950,10 @@ fn stringify_value(value: &Value, depth: usize) -> Result<String, TomlError> {
         return stringify_error("Could not stringify the object: maximum object depth exceeded");
     }
     Ok(match value {
-        Value::Number(n) => js_number_to_string(n.as_f64().unwrap_or(0.0)),
+        Value::Number(n) => n.as_i64().map_or_else(
+            || js_number_to_string(n.as_f64().unwrap_or(0.0)),
+            |whole| whole.to_string(),
+        ),
         Value::Bool(b) => b.to_string(),
         Value::String(s) => format_string(s),
         Value::Object(map) => stringify_inline_table(map, depth)?,
@@ -1342,6 +1345,32 @@ mod tests {
         }
         assert!(stringify(&json!([1])).is_err());
         assert!(stringify(&json!({"a": [1, null]})).is_err());
+    }
+
+    /// An integer of 64 bits keeps its digits, also where no float holds it; every other number is
+    /// written as JavaScript writes it.
+    #[test]
+    fn stringify_writes_an_integer_with_its_own_digits() {
+        use serde_json::json;
+        let cases = [
+            (json!(9_007_199_254_740_993_i64), "9007199254740993"),
+            (json!(-9_007_199_254_740_993_i64), "-9007199254740993"),
+            (json!(i64::MAX), "9223372036854775807"),
+            (json!(42), "42"),
+            (json!(1.5), "1.5"),
+            (json!(3.0), "3"),
+            (json!(1e17), "100000000000000000"),
+            (json!(1e21), "1e+21"),
+        ];
+        let wrong: Vec<&str> = cases
+            .iter()
+            .filter(|(number, digits)| {
+                stringify(&json!({ "a": number, "b": [number] })).unwrap_or_default()
+                    != format!("a = {digits}\nb = [ {digits} ]\n")
+            })
+            .map(|(_, digits)| *digits)
+            .collect();
+        assert_eq!(wrong, Vec::<&str>::new());
     }
 
     #[test]

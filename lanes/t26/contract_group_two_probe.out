@@ -1,0 +1,5 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"descriptor","file":"output-style/outputStyle.ts","name":"IOutputStyleService","values":["IOutputStyleService"],"descriptor":{"channelName":"output-style"}}
+{"kind":"descriptor","file":"client-config/clientConfig.ts","name":"IClientConfigService","values":["IClientConfigService"],"descriptor":{"channelName":"client-config"}}
+{"kind":"descriptor","file":"client-scenes/clientScenes.ts","name":"IClientScenesService","values":["IClientScenesService"],"descriptor":{"channelName":"client-scenes"}}
+{"kind":"descriptor","file":"cloud-content/cloudContent.ts","name":"ICloudContentService","values":["ICloudContentService"],"descriptor":{"channelName":"cloud-content"}}

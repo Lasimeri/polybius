@@ -1,0 +1,5 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"descriptor","file":"memory/memory.ts","name":"IMemoryService","values":["IMemoryService","PROJECT_MEMORY_FILE_CHANGED_ERROR_CODE","PROJECT_MEMORY_PREVIEW_LIMIT_EXCEEDED_ERROR_CODE"],"descriptor":{"channelName":"memory"},"texts":{"PROJECT_MEMORY_FILE_CHANGED_ERROR_CODE":"PROJECT_MEMORY_FILE_CHANGED","PROJECT_MEMORY_PREVIEW_LIMIT_EXCEEDED_ERROR_CODE":"PROJECT_MEMORY_PREVIEW_LIMIT_EXCEEDED"}}
+{"kind":"descriptor","file":"task-groups/contract.ts","name":"ITaskGroupService","values":["ITaskGroupService"],"descriptor":{"channelName":"task-groups"},"texts":{}}
+{"kind":"descriptor","file":"file/file.ts","name":"IFileService","values":["IFileService"],"descriptor":{"channelName":"file"},"texts":{}}
+{"kind":"descriptor","file":"hooks/hooks.ts","name":"IHooksService","values":["IHooksService"],"descriptor":{"channelName":"hooks"},"texts":{}}

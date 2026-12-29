@@ -9,7 +9,8 @@
 //! - `configResult.config.ui.locale` is not written back: the configuration is shared and constant
 //!   here, and the facade's own current locale is what `getLocale` answers in the original too.
 //! - Closing a resource with a deadline runs it on a thread; one that never ends is left behind,
-//!   as the original leaves its promise.
+//!   as the original leaves its promise. Where the system starts no thread, the resource is closed
+//!   on the caller's thread, without the deadline.
 //!
 //! MISSING: the resource `browser_session` of the close:
 //! `AgentRuntime::close_browser_session` is compiled out until the node REPL is ported.
@@ -95,6 +96,8 @@ const MCP_DISABLED: &str = "MCP is disabled";
 pub type CloseResource = Box<dyn FnOnce() -> Result<(), String> + Send>;
 /// `closeDynamicWorkflowRuns`, `closeNodeReplBrowserBroker`.
 pub type CloseHook = Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
+/// Ends the script workflows, waits for them up to the limit and answers how many had not ended.
+pub type CloseScriptWorkflows = Arc<dyn Fn(Duration) -> usize + Send + Sync>;
 
 /// `SessionResourceCloseInput`.
 pub struct SessionResourceCloseInput {
@@ -118,6 +121,9 @@ pub struct CreateSessionFacadeDeps {
     /// `closeDynamicWorkflowRuns`: stops the workflow runs of this session. Absent when the
     /// application has no workflow service.
     pub close_dynamic_workflow_runs: Option<CloseHook>,
+    /// The close of the script workflows' bridge, of the port alone: the original leaves the runs
+    /// that the model's tool started to the end of its process. Absent without a bridge.
+    pub close_script_workflows: Option<CloseScriptWorkflows>,
     /// `closeNodeReplBrowserBroker`.
     pub close_node_repl_browser_broker: Option<CloseHook>,
     /// `closeSessionStore`: given when the application owns a store that can be closed
@@ -290,6 +296,22 @@ impl SessionFacade {
                     "module": "bootstrap.app",
                 }))),
             );
+        }
+        // Of the port alone: the runs that the model's script workflow tool started, for the same
+        // reasons at the same place, with the limit of a resource.
+        if let Some(close) = &deps.close_script_workflows {
+            let limit = DEFAULT_SESSION_RESOURCE_CLOSE_TIMEOUT_MS.unsigned_abs();
+            let left = close(Duration::from_millis(limit));
+            if left > 0 {
+                deps.logger.warn(
+                    "Script workflow runs had not ended; continuing to close resources",
+                    Some(&log_context(json!({
+                        "event": "script_workflow.close_incomplete",
+                        "module": "bootstrap.app",
+                        "runCount": left,
+                    }))),
+                );
+            }
         }
         let mut resources: Vec<(&'static str, CloseResource)> = Vec::new();
         if let Some(port) = deps
@@ -1335,7 +1357,7 @@ fn log_context(fields: Value) -> zc_contracts::logging::logger::LogContext {
 }
 
 fn done(result: Result<(), PortError>) -> Result<(), String> {
-    result.map_err(|error| error.to_string())
+    result.map_err(|error| error.message())
 }
 
 /// The descriptor of a tool in the port's own list, the only place its visibility is kept.
@@ -1358,8 +1380,25 @@ fn format_legacy_runtime_model_value(selection: Option<&ModelSelection>) -> Stri
     })
 }
 
+/// The close of one resource and where its outcome goes, until a thread takes them.
+type CloseWork = Mutex<Option<(CloseResource, mpsc::Sender<Result<(), String>>)>>;
+
+/// Closes the resource of `work`, once.
+fn close_one(work: &CloseWork) {
+    let taken = lock(work).take();
+    if let Some((close, sender)) = taken {
+        let _ = sender.send(close());
+    }
+}
+
 /// `closeSessionResources(input)`: every resource is closed at the same time under a deadline of
 /// its own, so that one that hangs or fails keeps no other open; the store goes last.
+///
+/// Each runs on a thread of the registry named `session-close-` and the resource. A handle of the
+/// registry waits without a limit, so the answer comes through a channel; one that is late runs on
+/// and stays known to the registry. Where the system starts no thread, the resource is closed on
+/// the caller's thread, without the limit, once the others have started (read, not tested: the
+/// registry lets no test make a start fail).
 pub fn close_session_resources(input: SessionResourceCloseInput) {
     let logger = input.logger;
     if let Err(message) = (input.begin_shutdown)() {
@@ -1377,17 +1416,29 @@ pub fn close_session_resources(input: SessionResourceCloseInput) {
         .max(1);
     let limit = Duration::from_millis(timeout_ms.unsigned_abs());
     let started = std::time::Instant::now();
+    let mut not_started = Vec::new();
     let running: Vec<(&str, mpsc::Receiver<Result<(), String>>)> = input
         .resources
         .into_iter()
         .map(|(name, close)| {
             let (sender, receiver) = mpsc::channel();
-            std::thread::spawn(move || {
-                let _ = sender.send(close());
-            });
+            // A start that fails drops its closure: the close itself has to outlive it.
+            let work = Arc::new(Mutex::new(Some((close, sender))));
+            let of_the_thread = work.clone();
+            let started = zc_rt::registry::Registry::global()
+                .try_spawn(&format!("session-close-{name}"), move || {
+                    close_one(&of_the_thread)
+                });
+            if started.is_err() {
+                not_started.push(work);
+            }
             (name, receiver)
         })
         .collect();
+    for work in not_started {
+        // A panic drops the sender, and the loop below tells of it.
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| close_one(&work)));
+    }
     for (name, outcome) in running {
         let failed = |message: String| {
             logger.warn(
@@ -1456,6 +1507,146 @@ mod tests {
         }
     }
 
+    /// Keeps the resource and the event of each warning.
+    #[derive(Clone, Default)]
+    struct Warnings(Arc<Mutex<Vec<Value>>>);
+
+    impl Logger for Warnings {
+        fn debug(&self, _message: &str, _context: Option<&LogContext>) {}
+        fn info(&self, _message: &str, _context: Option<&LogContext>) {}
+        fn warn(&self, _message: &str, context: Option<&LogContext>) {
+            let context = json!(context);
+            let told = json!([context["resource"], context["event"], context["error"]]);
+            lock(&self.0).push(told);
+        }
+        fn error(
+            &self,
+            _message: &str,
+            _error: Option<&(dyn std::error::Error + 'static)>,
+            _context: Option<&LogContext>,
+        ) {
+        }
+        fn child(&self, _context: &LogContext) -> Arc<dyn Logger> {
+            Arc::new(self.clone())
+        }
+    }
+
+    /// The hard limit of every wait of the test of the threads.
+    const LIMIT: Duration = Duration::from_secs(20);
+
+    /// A close that tells the name of its thread, then waits at its gate, then tells its end.
+    fn gated(told: &mpsc::Sender<String>) -> (CloseResource, mpsc::Sender<()>) {
+        let (open, gate) = mpsc::channel();
+        let told = told.clone();
+        let close = move || {
+            let name = std::thread::current().name().map(str::to_string);
+            let _ = told.send(name.unwrap_or_else(|| "no name".to_string()));
+            let _ = gate.recv_timeout(LIMIT);
+            let _ = told.send("an end".to_string());
+            Ok(())
+        };
+        (Box::new(close), open)
+    }
+
+    /// Runs the close on a thread of its own; the receiver gets its answer.
+    fn closing(
+        resources: Vec<(&'static str, CloseResource)>,
+        told: &mpsc::Sender<String>,
+        warnings: &Warnings,
+        timeout_ms: i64,
+    ) -> mpsc::Receiver<()> {
+        let (sender, answer) = mpsc::channel();
+        let (told, logger) = (told.clone(), Arc::new(warnings.clone()));
+        std::thread::spawn(move || {
+            close_session_resources(SessionResourceCloseInput {
+                begin_shutdown: Box::new(|| Ok(())),
+                resources,
+                close_session_store: Some(Box::new(move || {
+                    let _ = told.send("the store".to_string());
+                    Ok(())
+                })),
+                logger,
+                timeout_ms: Some(timeout_ms),
+            });
+            let _ = sender.send(());
+        });
+        answer
+    }
+
+    /// Each resource is closed on a thread that the registry knows by name; one that hangs is left
+    /// behind and still known. A resource whose thread cannot be started is not tested: the
+    /// registry lets no test make a start fail.
+    #[test]
+    fn the_threads_of_the_close_are_known_by_name() {
+        let mut wrong = Vec::new();
+        let mut check = |what: &str, got: Value, want: Value| {
+            if got != want {
+                wrong.push(format!("{what}: {got}"));
+            }
+        };
+        let (told, telling) = mpsc::channel();
+        let next = || telling.recv_timeout(LIMIT).expect("a word in time");
+        let is_live = |name: &str| zc_rt::registry::live().iter().any(|live| live == name);
+        // The registry is that of the whole process: no other test closes a resource of these
+        // names, and none is used twice here, so a live thread is the one that is meant.
+        let resources = ["named_close_a", "named_close_b", "named_close_c"];
+        let (late, panicking) = ("named_close_late", "named_close_panicking");
+        let thread_of = |resource: &str| format!("session-close-{resource}");
+        let names = resources.map(thread_of);
+
+        let warnings = Warnings::default();
+        let (resources, gates): (Vec<_>, Vec<_>) = resources
+            .into_iter()
+            .map(|name| {
+                let (close, open) = gated(&told);
+                ((name, close), open)
+            })
+            .unzip();
+        let answer = closing(resources, &told, &warnings, 20_000);
+        let mut begun = [next(), next(), next()];
+        begun.sort();
+        check("the names inside", json!(begun), json!(names));
+        let live = names.each_ref().map(|name| is_live(name));
+        check("the registry", json!(live), json!([true, true, true]));
+        for gate in &gates {
+            gate.send(()).expect("the gate opens");
+        }
+        let rest = [next(), next(), next(), next()];
+        let want = json!(["an end", "an end", "an end", "the store"]);
+        check("the store is last", json!(rest), want);
+        answer.recv_timeout(LIMIT).expect("the first answer");
+        check("no warning", json!(*lock(&warnings.0)), json!([]));
+
+        let (close, gate) = gated(&told);
+        let answer = closing(vec![(late, close)], &told, &warnings, 50);
+        let late_thread = thread_of(late);
+        check(
+            "the name of the late one",
+            json!(next()),
+            json!(late_thread),
+        );
+        check("the store does not wait", json!(next()), json!("the store"));
+        answer.recv_timeout(LIMIT).expect("the late answer");
+        check("left behind", json!(is_live(&late_thread)), json!(true));
+        gate.send(()).expect("the gate opens");
+        check("the late end", json!(next()), json!("an end"));
+
+        let panics: CloseResource = Box::new(|| panic!("planted by the test"));
+        let answer = closing(vec![(panicking, panics)], &told, &warnings, 20_000);
+        answer.recv_timeout(LIMIT).expect("the last answer");
+        check("the store after a panic", json!(next()), json!("the store"));
+        let want = json!([
+            [late, "session.resource_close.timed_out", null],
+            [
+                panicking,
+                "session.resource_close.failed",
+                "the close panicked"
+            ],
+        ]);
+        check("the warnings", json!(*lock(&warnings.0)), want);
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     /// The deps of a session of its own under the scratch directory: no provider, no MCP server.
     fn deps() -> CreateSessionFacadeDeps {
         let home = scratch("session-facade-home");
@@ -1505,11 +1696,13 @@ mod tests {
             home_directory: Some(home.clone()),
             extra_resolved_skill_roots: Vec::new(),
             disabled_skill_paths: Vec::new(),
+            workflow_port: None,
         })
         .expect("the runtime constructs");
         CreateSessionFacadeDeps {
             cli_default_selection: None,
             close_dynamic_workflow_runs: None,
+            close_script_workflows: None,
             close_node_repl_browser_broker: None,
             close_session_store: None,
             config_result,
@@ -1534,6 +1727,84 @@ mod tests {
             untrusted_project_mcp_servers: BTreeSet::new(),
             working_directory,
         }
+    }
+
+    /// Keeps the text and the whole context of each warning, in the row of the closes.
+    #[derive(Clone, Default)]
+    struct Told(Arc<Mutex<Vec<Value>>>);
+
+    impl Told {
+        fn add(&self, what: Value) {
+            lock(&self.0).push(what);
+        }
+    }
+
+    impl Logger for Told {
+        fn debug(&self, _message: &str, _context: Option<&LogContext>) {}
+        fn info(&self, _message: &str, _context: Option<&LogContext>) {}
+        fn warn(&self, message: &str, context: Option<&LogContext>) {
+            self.add(json!(["warned", message, context]));
+        }
+        fn error(
+            &self,
+            _message: &str,
+            _error: Option<&(dyn std::error::Error + 'static)>,
+            _context: Option<&LogContext>,
+        ) {
+        }
+        fn child(&self, _context: &LogContext) -> Arc<dyn Logger> {
+            Arc::new(self.clone())
+        }
+    }
+
+    /// Of the port alone, no row of the original: behind the stop of the dynamic workflow runs,
+    /// before the resources, with the limit of a resource, and one warning for what is left.
+    #[test]
+    fn the_script_workflows_are_closed_between_the_dynamic_runs_and_the_resources() {
+        let deps = deps();
+        let mut wrong = Vec::new();
+        for left in [0, 3] {
+            let told = Told::default();
+            let (runs, scripts, broker) = (told.clone(), told.clone(), told.clone());
+            let facade = create_session_facade(CreateSessionFacadeDeps {
+                close_dynamic_workflow_runs: Some(Arc::new(move || {
+                    runs.add(json!("the dynamic runs"));
+                    Ok(())
+                })),
+                close_script_workflows: Some(Arc::new(move |limit| {
+                    scripts.add(json!(["the script workflows", limit.as_millis() as u64]));
+                    left
+                })),
+                close_node_repl_browser_broker: Some(Arc::new(move || {
+                    broker.add(json!("a resource"));
+                    Ok(())
+                })),
+                logger: Arc::new(told.clone()),
+                ..deps.clone()
+            });
+            facade.close();
+            let mut wanted = vec![
+                json!("the dynamic runs"),
+                json!(["the script workflows", 6_000]),
+            ];
+            if left > 0 {
+                wanted.push(json!([
+                    "warned",
+                    "Script workflow runs had not ended; continuing to close resources",
+                    log_context(json!({
+                        "event": "script_workflow.close_incomplete",
+                        "module": "bootstrap.app",
+                        "runCount": left,
+                    })),
+                ]));
+            }
+            wanted.push(json!("a resource"));
+            let told = lock(&told.0).clone();
+            if told != wanted {
+                wrong.push(format!("{left} left: {told:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// Every case of lanes/t23/mcp_statuses_probe.out, through the facade as the probe asked it.

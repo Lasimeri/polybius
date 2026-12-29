@@ -1,0 +1,14 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"descriptor","name":"IPluginUiBridgeService","values":["IPluginUiBridgeService"],"descriptor":{"channelName":"plugin-ui-bridge"}}
+{"kind":"result","method":"callTool","form":"least","result":{"content":[]},"calls":["callMcpToolForUi"]}
+{"kind":"result","method":"callTool","form":"full","result":{"content":[{"type":"text","text":"one","more":{"deep":[1,null]}},{}],"structuredContent":{"value":1.5},"isError":false,"_meta":{"key":true}},"calls":["callMcpToolForUi"]}
+{"kind":"result","method":"callTool","form":"structured-null","result":{"content":[],"structuredContent":null},"calls":["callMcpToolForUi"]}
+{"kind":"result","method":"callTool","form":"structured-text","result":{"content":[],"structuredContent":"text","isError":true},"calls":["callMcpToolForUi"]}
+{"kind":"result","method":"cancelToolCall","form":"cancelled","result":{"cancelled":true},"calls":["cancelMcpToolCallForUi"]}
+{"kind":"result","method":"cancelToolCall","form":"not-cancelled","result":{"cancelled":false},"calls":["cancelMcpToolCallForUi"]}
+{"kind":"result","method":"readResource","form":"least","result":{"contents":[]},"calls":["readMcpResourceForUi"]}
+{"kind":"result","method":"readResource","form":"full","result":{"contents":[{"uri":"ui://name/page","mimeType":"text/html","text":"<p></p>"},{"uri":"ui://name/image","blob":"AAEC"},{"uri":"ui://name/bare"}]},"calls":["readMcpResourceForUi"]}
+{"kind":"result","method":"listResources","form":"least","result":{"resources":[]},"calls":["listMcpResourcesForUi"]}
+{"kind":"result","method":"listResources","form":"full","result":{"resources":[{"uri":"ui://name/page","name":"page","title":"Page","description":"A page","mimeType":"text/html","_meta":{"ui":{}}},{"uri":"ui://name/bare"}],"nextCursor":"next"},"calls":["listMcpResourcesForUi"]}
+{"kind":"result","method":"listResourceTemplates","form":"least","result":{"resourceTemplates":[]},"calls":["listMcpResourceTemplatesForUi"]}
+{"kind":"result","method":"listResourceTemplates","form":"full","result":{"resourceTemplates":[{"uriTemplate":"ui://name/{id}","name":"item","title":"Item","description":"An item","mimeType":"text/html"},{"uriTemplate":"ui://name/{bare}"}],"nextCursor":"next"},"calls":["listMcpResourceTemplatesForUi"]}

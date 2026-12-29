@@ -1,0 +1,6 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"module","file":"startup-storage/module.ts","exported":"startupStorageModule","value":{"id":"startup-storage","requires":["sqlite-migrations"],"provides":["startup-storage"],"publicEntrypoints":["index.ts","contract.ts"]}}
+{"kind":"module","file":"storage/module.ts","exported":"storageModule","value":{"id":"storage","requires":["shared","rpc","services"],"provides":["storage-service"],"publicEntrypoints":["contract.ts"]}}
+{"kind":"module","file":"task-facts/module.ts","exported":"taskFactsModule","value":{"id":"task-facts","requires":["shared"],"provides":["task-facts"],"publicEntrypoints":["index.ts","contract.ts","repairSubagentTaskIndex.ts"]}}
+{"kind":"module","file":"task-groups/module.ts","exported":"taskGroupsModule","value":{"id":"task-groups","requires":["services","session","shared"],"provides":["task-groups"],"publicEntrypoints":["index.ts","contract.ts"]}}
+{"kind":"reexport","file":"session/toolPlanAdapter.ts","names":[{"name":"extractPlanStepsFromToolInput","type":"function","same":true},{"name":"extractPlanStepsFromToolOutput","type":"function","same":true},{"name":"isTodoPlanToolName","type":"function","same":true}]}

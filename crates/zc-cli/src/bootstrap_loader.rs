@@ -17,6 +17,10 @@
 //! runtime's default as on the chat screen's runtime path: plugins and plugin hooks, MCP
 //! servers, bundled skills, workspace hook trust admission, subagent profiles, the workflow
 //! bridges, the session mailbox, logging to file.
+//!
+//! The 21 functions of [`ZCodeApp`] beside `close` carry the names and answers of the trait
+//! `ZCodeApp` of zc-bootstrap (app/types.rs), so that the switch to the app object is the change of
+//! one import and one call; the stand-in does not implement that trait.
 
 use std::sync::Arc;
 
@@ -45,14 +49,15 @@ use zc_bootstrap::app::provider_registry_model_runtime::{
 };
 use zc_bootstrap::app::runtime_config::{ResolveAppRuntimeConfigInput, resolve_app_runtime_config};
 use zc_bootstrap::app::session_facade::{
-    CreateSessionFacadeDeps, SessionFacade, create_session_facade,
+    CreateSessionFacadeDeps, SessionFacade, SetModeResult, SetTargetOptions, create_session_facade,
 };
 use zc_bootstrap::app::session_store::{open_startup_session_store, read_session_model_selection};
 use zc_bootstrap::app::types::{
-    ModelSelectionMode, PrepareUserExecutionBoundary, ZCodeAppOptions, ZCodeAppRuntimeConfigInput,
+    ModelSelectionMode, PrepareUserExecutionBoundary, PromptInput, SetLocaleResult,
+    SubmitPromptOptions, WorkflowCommandOutcome, ZCodeAppOptions, ZCodeAppRuntimeConfigInput,
 };
 use zc_bootstrap::app::workflow_facade::{CreateWorkflowFacadeDeps, create_workflow_facade};
-use zc_bootstrap::app::workflow_methods::WorkflowFacade;
+use zc_bootstrap::app::workflow_methods::{WorkflowFacade, WorkflowOptions, WorkflowStartInput};
 use zc_bootstrap::builtin_prompt_command::{
     ResolveZCodeBuiltinPromptCommandOptions, resolve_zcode_builtin_prompt_command,
 };
@@ -65,24 +70,21 @@ use zc_bootstrap::model_factory::{CreateModelAdapterOptions, create_model_adapte
 use zc_bootstrap::plugins::ZCodePluginsHost;
 use zc_bootstrap::runtime_platform_headers::RuntimePlatformFacts;
 use zc_bootstrap::startup_logging::{StartupTimer, startup_now};
+use zc_contracts::config::index::{SupportedLocale, UiLocale, UiThemePreference};
+use zc_contracts::interfaces::input_history_port::{InputHistoryEntry, InputHistoryKind};
 use zc_contracts::interfaces::permission_port::PermissionBrokerPort;
+use zc_contracts::interfaces::session_port::CollaborationMode;
 use zc_contracts::interfaces::session_store_port::SessionStorePort;
-use zc_contracts::interfaces::shared::create_session_id;
+use zc_contracts::interfaces::shared::{SessionId, create_session_id};
 use zc_contracts::interfaces::tool_artifact_store_port::ToolArtifactStorePort;
 use zc_contracts::logging::logger::{LogContext, Logger};
+use zc_contracts::tools::target::{GoalStatus, SessionGoal};
 use zc_contracts::tracing::tracer::{CreateRootTraceContextOptions, create_root_trace_context};
 use zc_core::permission::service::{PermissionConfig, PermissionService};
 use zc_core::runtime::agent_runtime::AgentRuntime;
 use zc_core::runtime::internal_methods::{AgentRuntimeCoreMethods, ShellSelectionArg};
-use zc_core::runtime::types::{ModelStreamingMode, ResumeSessionOptions};
+use zc_core::runtime::types::{ModelStreamingMode, ResumeSessionOptions, RuntimeError, TurnResult};
 use zc_shared::runtime_env::EnvRecord;
-
-/// `mapSessionEvent` of the bootstrap module.
-pub fn map_session_event() -> crate::headless_workflow::MapSessionEvent {
-    Arc::new(|event| {
-        zc_bootstrap::zcode_protocol::session_mapper::map_session_event(event, None, None)
-    })
-}
 
 /// A logger that keeps nothing (the original logs to its log file; not ported here).
 struct QuietLogger;
@@ -128,11 +130,11 @@ pub struct CreateZCodeAppInput<'a> {
 /// The app object the headless path uses.
 pub struct ZCodeApp {
     /// `runtime`.
-    pub runtime: Arc<AgentRuntime>,
+    runtime: Arc<AgentRuntime>,
     /// `sessionId`.
-    pub session_id: String,
+    session_id: String,
     /// `traceId`.
-    pub trace_id: String,
+    trace_id: String,
     facade: Arc<InputFacade>,
     session: Arc<SessionFacade>,
     workflows: WorkflowFacade,
@@ -140,19 +142,127 @@ pub struct ZCodeApp {
 }
 
 impl ZCodeApp {
-    /// The input facade (`submitPrompt`).
-    pub fn facade(&self) -> &Arc<InputFacade> {
-        &self.facade
+    /// `sessionId`.
+    pub fn session_id(&self) -> &SessionId {
+        &self.session_id
     }
 
-    /// The session facade (the goal, the mode, the locale, ...).
-    pub fn session(&self) -> &Arc<SessionFacade> {
-        &self.session
+    /// `traceId`.
+    pub fn trace_id(&self) -> &str {
+        &self.trace_id
     }
 
-    /// The workflows of the application (`/expert`).
-    pub fn workflows(&self) -> &WorkflowFacade {
-        &self.workflows
+    /// `runtime`.
+    pub fn runtime(&self) -> &Arc<AgentRuntime> {
+        &self.runtime
+    }
+
+    /// `submitPrompt(prompt, options?)`.
+    pub fn submit_prompt(
+        &self,
+        prompt: &PromptInput,
+        options: Option<SubmitPromptOptions>,
+    ) -> Result<TurnResult, RuntimeError> {
+        self.facade.submit_prompt(prompt, options)
+    }
+
+    /// `recordInputHistory(input, kind?)`.
+    pub fn record_input_history(
+        &self,
+        input: &PromptInput,
+        kind: Option<InputHistoryKind>,
+    ) -> Option<InputHistoryEntry> {
+        self.facade.record_input_history(input, kind)
+    }
+
+    /// `continueActiveTarget(options?)`.
+    pub fn continue_active_target(
+        &self,
+        options: Option<SubmitPromptOptions>,
+    ) -> Result<Option<TurnResult>, RuntimeError> {
+        self.facade.continue_active_target(options)
+    }
+
+    /// `getMode()`.
+    pub fn get_mode(&self) -> CollaborationMode {
+        self.session.get_mode()
+    }
+
+    /// `getModel()`.
+    pub fn get_model(&self) -> String {
+        self.session.get_model()
+    }
+
+    /// `getLocale()`.
+    pub fn get_locale(&self) -> SupportedLocale {
+        self.session.get_locale()
+    }
+
+    /// `getTheme()`.
+    pub fn get_theme(&self) -> UiThemePreference {
+        self.session.get_theme()
+    }
+
+    /// `getThoughtLevel()`.
+    pub fn get_thought_level(&self) -> Option<String> {
+        self.session.get_thought_level()
+    }
+
+    /// `readTarget()`.
+    pub fn read_target(&self) -> Result<Option<SessionGoal>, RuntimeError> {
+        self.session.read_target()
+    }
+
+    /// `setTarget(input)`.
+    pub fn set_target(&self, input: SetTargetOptions) -> Result<SessionGoal, RuntimeError> {
+        self.session.set_target(input)
+    }
+
+    /// `updateTargetStatus(status)`.
+    pub fn update_target_status(
+        &self,
+        status: GoalStatus,
+    ) -> Result<Option<SessionGoal>, RuntimeError> {
+        self.session.update_target_status(status)
+    }
+
+    /// `clearTarget()`.
+    pub fn clear_target(&self) -> Result<bool, RuntimeError> {
+        self.session.clear_target()
+    }
+
+    /// `setMode(mode)`.
+    pub fn set_mode(&self, mode: CollaborationMode) -> Result<SetModeResult, RuntimeError> {
+        self.session.set_mode(mode)
+    }
+
+    /// `setLocale(locale)`.
+    pub fn set_locale(&self, locale: UiLocale) -> Result<SetLocaleResult, RuntimeError> {
+        self.session.set_locale(locale)
+    }
+
+    /// `expertWorkflowStatus(options?)`.
+    pub fn expert_workflow_status(&self, options: &WorkflowOptions) -> WorkflowCommandOutcome {
+        self.workflows.expert_workflow_status(options)
+    }
+
+    /// `resumeExpertWorkflow(options?)`.
+    pub fn resume_expert_workflow(&self, options: &WorkflowOptions) -> WorkflowCommandOutcome {
+        self.workflows.resume_expert_workflow(options)
+    }
+
+    /// `stopExpertWorkflow(options?)`.
+    pub fn stop_expert_workflow(&self, options: &WorkflowOptions) -> WorkflowCommandOutcome {
+        self.workflows.stop_expert_workflow(options)
+    }
+
+    /// `runExpertWorkflow(input, options?)`.
+    pub fn run_expert_workflow(
+        &self,
+        input: &WorkflowStartInput,
+        options: &WorkflowOptions,
+    ) -> WorkflowCommandOutcome {
+        self.workflows.run_expert_workflow(input, options)
     }
 
     /// `close()`: closes the session with its store and disposes the model runtime (the runtime
@@ -341,6 +451,7 @@ pub fn create_zcode_app(input: CreateZCodeAppInput<'_>) -> Result<ZCodeApp, Stri
         home_directory: Some(input.home.to_string()),
         extra_resolved_skill_roots: Vec::new(),
         disabled_skill_paths: Vec::new(),
+        workflow_port: None,
     };
     let deps = assemble_agent_runtime_deps(&runtime_input);
     let runtime = AgentRuntime::new(
@@ -402,6 +513,7 @@ pub fn create_zcode_app(input: CreateZCodeAppInput<'_>) -> Result<ZCodeApp, Stri
     let session = create_session_facade(CreateSessionFacadeDeps {
         cli_default_selection: None,
         close_dynamic_workflow_runs: None,
+        close_script_workflows: None,
         close_node_repl_browser_broker: None,
         close_session_store: Some(Arc::new(move || {
             owned_store.close().map_err(|error| error.to_string())

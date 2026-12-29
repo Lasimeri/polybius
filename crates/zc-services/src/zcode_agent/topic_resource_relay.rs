@@ -30,8 +30,6 @@
 //!   BYTES OF A CLOSED TRANSFER LIVE until the chunk calls that took them have ended.
 //! - The port `reply` has a default body that answers None, where the original's member is
 //!   optional.
-//! - `finish` answers nothing, where the original answers `{ completed: true }` and never anything
-//!   else.
 //!
 //! No Debug: the relay, its transfers, the metadata, the chunk and [`TopicResourceRelayError`],
 //! for they hold a file's name or bytes, or a port's own text. The texts of this file name no file
@@ -321,7 +319,10 @@ impl TopicResourceRelay {
     }
 
     /// Ends a transfer, whether it answers an error or not. Without one the other side has all.
-    pub fn finish(&self, value: &Value) -> Result<(), TopicResourceRelayError> {
+    pub fn finish(
+        &self,
+        value: &Value,
+    ) -> Result<TopicResourceRelayCompletion, TopicResourceRelayError> {
         let key: Key = parse_as(&zcode_topic_resource_relay_key_schema(), value)
             .map_err(TopicResourceRelayError::InvalidRequest)?;
         let (transfer, ready) = {
@@ -336,7 +337,9 @@ impl TopicResourceRelay {
         };
         let entry = lock(&self.state).take(&transfer);
         // An error of the port goes before the news that the transfer was closed meanwhile.
-        answer.and(entry.map(Entry::close))
+        answer
+            .and(entry.map(Entry::close))
+            .map(|()| TopicResourceRelayCompletion { completed: true })
     }
 
     /// Closes a transfer of this task. The answer is whether there was one; the error is that of a
@@ -368,6 +371,13 @@ impl TopicResourceRelay {
             entry.close();
         }
     }
+}
+
+/// The answer to a `finish`: `{ "completed": true }`. Only [`TopicResourceRelay::finish`] makes
+/// one, so it never says anything else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct TopicResourceRelayCompletion {
+    completed: bool,
 }
 
 /// The ports of a relay. Each gets the token of its transfer and should return soon after it
@@ -634,9 +644,7 @@ mod tests {
                             let result = match kind {
                                 "begin" => written(relay.begin(value)),
                                 "chunk" => written(relay.chunk(value)),
-                                _ => written(
-                                    relay.finish(value).map(|()| json!({"completed": true})),
-                                ),
+                                _ => written(relay.finish(value)),
                             };
                             let ended = match result {
                                 Ok(result) => json!({ "name": step[1], "result": short(result) }),

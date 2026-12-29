@@ -9,6 +9,9 @@
 
 use std::fmt;
 
+use miniz_oxide::inflate::TINFLStatus;
+use miniz_oxide::inflate::core::{DecompressorOxide, decompress, inflate_flags};
+
 /// Which 64-character alphabet a base64 text uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Alphabet {
@@ -384,6 +387,344 @@ pub fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = Crc32::new();
     crc.update(bytes);
     crc.finish()
+}
+
+/// Why [`gunzip`] refused its input. No text holds a byte of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GunzipError {
+    /// The input ends inside a member.
+    UnexpectedEnd,
+    /// A member does not begin with the two bytes of gzip.
+    IncorrectHeader,
+    /// A compression method other than deflate.
+    UnknownMethod,
+    /// A reserved bit of the header's flags is set.
+    UnknownFlags,
+    /// The header's own checksum is wrong.
+    HeaderChecksum,
+    /// The deflated data is damaged.
+    InvalidData,
+    /// The CRC-32 of the unpacked data is wrong.
+    IncorrectChecksum,
+    /// The size of the unpacked data is wrong.
+    IncorrectLength,
+    /// Something other than padding stands behind a zero byte after the last member.
+    TrailingData,
+    /// The unpacked data is larger than the caller allows.
+    TooLarge {
+        /// What the caller allows.
+        max_output: usize,
+    },
+}
+
+impl fmt::Display for GunzipError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            GunzipError::UnexpectedEnd => "unexpected end of file",
+            GunzipError::IncorrectHeader => "incorrect header check",
+            GunzipError::UnknownMethod => "unknown compression method",
+            GunzipError::UnknownFlags => "unknown header flags set",
+            GunzipError::HeaderChecksum => "header crc mismatch",
+            GunzipError::InvalidData => "invalid deflate data",
+            GunzipError::IncorrectChecksum => "incorrect data check",
+            GunzipError::IncorrectLength => "incorrect length check",
+            GunzipError::TrailingData => "data behind the padding of a gzip archive",
+            GunzipError::TooLarge { max_output } => {
+                return write!(f, "the unpacked data is larger than {max_output} bytes");
+            }
+        })
+    }
+}
+
+impl std::error::Error for GunzipError {}
+
+/// The first ten bytes that node writes (on Linux): deflate, no flags, no time, no level, Unix.
+const GZIP_HEAD: [u8; 10] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3];
+
+const GZIP_HEADER_CHECKSUM: u8 = 2;
+const GZIP_EXTRA: u8 = 4;
+const GZIP_NAME: u8 = 8;
+const GZIP_COMMENT: u8 = 16;
+const GZIP_RESERVED: u8 = 0xe0;
+
+/// `zlib.gzip(bytes)` of node: one member at the default level 6. The head and the tail are
+/// node's; the deflated bytes between them come from `miniz_oxide` and differ from zlib's.
+///
+/// Proven by the rows of lanes/t26/gzip_probe.out (node 26.15.0; 24.14.0, which the original
+/// pins, is not measured), as [`gunzip`] is.
+pub fn gzip(bytes: &[u8]) -> Vec<u8> {
+    let mut packed = GZIP_HEAD.to_vec();
+    packed.extend(miniz_oxide::deflate::compress_to_vec(bytes, 6));
+    packed.extend(crc32(bytes).to_le_bytes());
+    // The format keeps the size modulo 2 to the power of 32.
+    packed.extend((bytes.len() as u32).to_le_bytes());
+    packed
+}
+
+/// `zlib.gunzip(bytes, { maxOutputLength: max_output })` of node. An output of exactly
+/// `max_output` bytes is allowed, and the limit holds for all members together.
+///
+/// The output grows as it is unpacked; the size that the input states is only compared at the end.
+/// As in node, a next member is read behind the last one, and zeros there are padding.
+///
+/// Differences:
+/// - RECORDED DEVIATION: anything but zeros behind such a zero is [`GunzipError::TrailingData`].
+///   Node drops it without a word, a whole member too.
+/// - Damaged deflate data has one text; zlib has several.
+/// - Where the output is too large and its checksum is wrong as well, the limit is named; node can
+///   name the checksum.
+pub fn gunzip(bytes: &[u8], max_output: usize) -> Result<Vec<u8>, GunzipError> {
+    let mut output = Vec::new();
+    let mut inflater = Box::<DecompressorOxide>::default();
+    let mut rest = bytes;
+    loop {
+        rest = &rest[gzip_head_len(rest)?..];
+        let start = output.len();
+        inflater.init();
+        rest = &rest[inflate_onto(&mut inflater, rest, &mut output, max_output)?..];
+
+        let (tail, behind) = rest
+            .split_first_chunk::<8>()
+            .ok_or(GunzipError::UnexpectedEnd)?;
+        let [c0, c1, c2, c3, s0, s1, s2, s3] = *tail;
+        let content = &output[start..];
+        if u32::from_le_bytes([c0, c1, c2, c3]) != crc32(content) {
+            return Err(GunzipError::IncorrectChecksum);
+        }
+        if u32::from_le_bytes([s0, s1, s2, s3]) != content.len() as u32 {
+            return Err(GunzipError::IncorrectLength);
+        }
+
+        match behind.first() {
+            None => return Ok(output),
+            Some(0) if behind.iter().all(|byte| *byte == 0) => return Ok(output),
+            Some(0) => return Err(GunzipError::TrailingData),
+            Some(_) => rest = behind,
+        }
+    }
+}
+
+/// How many bytes the head of the member at the start of `bytes` takes.
+fn gzip_head_len(bytes: &[u8]) -> Result<usize, GunzipError> {
+    let end = GunzipError::UnexpectedEnd;
+    if *bytes.get(..2).ok_or(end.clone())? != GZIP_HEAD[..2] {
+        return Err(GunzipError::IncorrectHeader);
+    }
+    let [method, flags] = *bytes[2..].first_chunk::<2>().ok_or(end.clone())?;
+    if method != GZIP_HEAD[2] {
+        return Err(GunzipError::UnknownMethod);
+    }
+    if flags & GZIP_RESERVED != 0 {
+        return Err(GunzipError::UnknownFlags);
+    }
+
+    let two_at = |at: usize| -> Result<u16, GunzipError> {
+        let two = bytes.get(at..).and_then(|rest| rest.first_chunk::<2>());
+        two.map(|two| u16::from_le_bytes(*two))
+            .ok_or(GunzipError::UnexpectedEnd)
+    };
+    let mut at = GZIP_HEAD.len();
+    if flags & GZIP_EXTRA != 0 {
+        at += 2 + usize::from(two_at(at)?);
+    }
+    for text in [GZIP_NAME, GZIP_COMMENT] {
+        if flags & text != 0 {
+            let rest = bytes.get(at..).ok_or(end.clone())?;
+            at += 1 + rest.iter().position(|byte| *byte == 0).ok_or(end.clone())?;
+        }
+    }
+    if flags & GZIP_HEADER_CHECKSUM != 0 {
+        // The low half of the CRC-32 of everything before it.
+        if u32::from(two_at(at)?) != crc32(&bytes[..at]) & 0xffff {
+            return Err(GunzipError::HeaderChecksum);
+        }
+        at += 2;
+    }
+    if at > bytes.len() {
+        return Err(end);
+    }
+    Ok(at)
+}
+
+/// Inflates the deflate stream at the start of `input` onto `output`; answers how many bytes of
+/// `input` it takes.
+///
+/// The stream gets the part of `output` behind what stands there, so that a copy from before its
+/// own start is refused (row `distance`); miniz's stream interface lets such a copy through. That
+/// part doubles as it fills, up to one byte above the limit: the byte that shows the excess.
+fn inflate_onto(
+    inflater: &mut DecompressorOxide,
+    input: &[u8],
+    output: &mut Vec<u8>,
+    max_output: usize,
+) -> Result<usize, GunzipError> {
+    let start = output.len();
+    let most = (max_output - start).saturating_add(1);
+    let mut room = most.min(32 * 1024);
+    let mut taken = 0;
+    let mut written = 0;
+    loop {
+        output.resize(start + room, 0);
+        let (status, consumed, produced) = decompress(
+            inflater,
+            &input[taken..],
+            &mut output[start..],
+            written,
+            inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF,
+        );
+        taken += consumed;
+        written += produced;
+        if written == most {
+            return Err(GunzipError::TooLarge { max_output });
+        }
+        match status {
+            TINFLStatus::Done => {
+                output.truncate(start + written);
+                return Ok(taken);
+            }
+            TINFLStatus::HasMoreOutput => room = room.saturating_mul(2).min(most),
+            TINFLStatus::NeedsMoreInput | TINFLStatus::FailedCannotMakeProgress => {
+                return Err(GunzipError::UnexpectedEnd);
+            }
+            _ => return Err(GunzipError::InvalidData),
+        }
+    }
+}
+
+#[cfg(test)]
+mod gzip_tests {
+    use serde_json::Value;
+
+    use super::*;
+
+    fn rows(kind: &str) -> Vec<Value> {
+        include_str!("../../../lanes/t26/gzip_probe.out")
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).expect("a row"))
+            .filter(|row| row["kind"] == kind)
+            .collect()
+    }
+
+    fn bytes(row: &Value, member: &str) -> Vec<u8> {
+        hex_decode(row[member].as_str().expect("a text")).expect("hex")
+    }
+
+    /// The port's error for a text of node; the rows in which the port answers another one are
+    /// named by the test.
+    fn error_of(row: &Value, max_output: usize) -> GunzipError {
+        match row["error"].as_str().expect("an error") {
+            "unexpected end of file" => GunzipError::UnexpectedEnd,
+            "incorrect header check" => GunzipError::IncorrectHeader,
+            "unknown compression method" => GunzipError::UnknownMethod,
+            "unknown header flags set" => GunzipError::UnknownFlags,
+            "header crc mismatch" => GunzipError::HeaderChecksum,
+            "invalid block type"
+            | "invalid stored block lengths"
+            | "invalid distance too far back" => GunzipError::InvalidData,
+            "incorrect data check" => GunzipError::IncorrectChecksum,
+            "incorrect length check" => GunzipError::IncorrectLength,
+            text => {
+                assert_eq!(row["code"], "ERR_BUFFER_TOO_LARGE", "{text}");
+                GunzipError::TooLarge { max_output }
+            }
+        }
+    }
+
+    /// The end of the input is as near as a caller can put it: every prefix of a member is a row.
+    #[test]
+    fn gunzip_answers_as_the_rows_of_node() {
+        let rows = rows("gunzip");
+        assert_eq!(rows.len(), 127);
+        let mut wrong = Vec::new();
+        for row in &rows {
+            let name = row["name"].as_str().expect("a name");
+            let max_output = usize::try_from(row["max"].as_u64().expect("a limit")).expect("fits");
+            let answer = gunzip(&bytes(row, "input"), max_output);
+            let same = match name {
+                // Node drops what stands behind the zero without a word; the port refuses it.
+                "behind-zero-then-text" | "behind-zero-then-member" => {
+                    row["length"] == 47 && answer == Err(GunzipError::TrailingData)
+                }
+                // Both faults are there; node compares the checksum first, the port the limit.
+                "limit-and-crc" => {
+                    row["error"] == "incorrect data check"
+                        && answer == Err(GunzipError::TooLarge { max_output })
+                }
+                _ if row["error"].is_string() => answer == Err(error_of(row, max_output)),
+                _ => answer.is_ok_and(|answer| {
+                    row["length"] == answer.len()
+                        && row["crc"] == crc32(&answer)
+                        && (row["answer"].is_null() || bytes(row, "answer") == answer)
+                }),
+            };
+            if !same {
+                wrong.push(name);
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
+
+    #[test]
+    fn gzip_writes_the_head_and_the_tail_of_node() {
+        let rows = rows("gzip");
+        assert_eq!(rows.len(), 3);
+        for row in &rows {
+            let packed = gzip(&bytes(row, "content"));
+            assert!(packed.starts_with(&bytes(row, "head")), "{}", row["name"]);
+            assert!(packed.ends_with(&bytes(row, "tail")), "{}", row["name"]);
+        }
+    }
+
+    /// What the port packs from the fixed text below, handed to node by
+    /// lanes/t26/gzip_port_bytes_probe.mjs.
+    const PORT_BYTES: &str = concat!(
+        "1f8b08000000000000038d8ed10d42510c4257b903b8142db4fc3d634c5c5f9e13f8d596702838afeb73ae39",
+        "6feb3cafd7fb71f09754ad41af304d6d797b5440d788bdae36457b9c758aa56db8168c65efd380971c0f599e",
+        "9140b9b76db2319183749e54ad24b3e3a242a1049144e0e44e28e5b93691d51daec2eb366033a77e25372537",
+        "1272ce7293a5fe02da73e7d101010000"
+    );
+
+    #[test]
+    fn node_reads_what_gzip_writes() {
+        let mut content = b"a row of the port, ".repeat(3);
+        let mut state = 1_u32;
+        content.extend((0..200).map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            b'a' + (state >> 29) as u8
+        }));
+        assert_eq!(hex_encode(&gzip(&content)), PORT_BYTES);
+        let record = include_str!("../../../lanes/t26/gzip_port_bytes_probe.out");
+        let row: Value = serde_json::from_str(record).expect("a row");
+        assert_eq!(row["input"], PORT_BYTES);
+        assert_eq!(row["answer"], hex_encode(&content));
+    }
+
+    /// Sizes around the 32 KiB of a window and the 64 KiB of a stored block, data that packs well
+    /// and data that does not.
+    #[test]
+    fn gunzip_reads_back_what_gzip_wrote() {
+        for length in [
+            0, 1, 2, 511, 32_767, 32_768, 32_769, 65_535, 65_536, 200_000,
+        ] {
+            let mut state = 1_u32;
+            let mixed = (0..length).map(|_| {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (state >> 24) as u8
+            });
+            for content in [vec![0; length], mixed.collect::<Vec<u8>>()] {
+                let packed = gzip(&content);
+                assert_ne!(packed, content, "{length}");
+                let same = gunzip(&packed, length).is_ok_and(|answer| answer == content);
+                assert!(same, "{length}");
+                if length > 0 {
+                    let max_output = length - 1;
+                    let refused = gunzip(&packed, max_output);
+                    let too_large = refused == Err(GunzipError::TooLarge { max_output });
+                    assert!(too_large, "{length}");
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

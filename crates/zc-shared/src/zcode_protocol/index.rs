@@ -971,8 +971,9 @@ pub fn zcode_topic_resource_relay_request_schema() -> Schema {
     )
 }
 
-/// The type inferred from [`zcode_topic_resource_relay_request_schema`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The type inferred from [`zcode_topic_resource_relay_request_schema`]. What the authorization id
+/// lets its holder do is not known, so the debug text says only whether it is there.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ZCodeTopicResourceRelayRequest {
     /// The relay request.
@@ -996,6 +997,40 @@ pub struct ZCodeTopicResourceRelayRequest {
     /// The trace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trace: Option<ZCodeProtocolTrace>,
+}
+
+impl fmt::Debug for ZCodeTopicResourceRelayRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let ZCodeTopicResourceRelayRequest {
+            request_id,
+            task_id,
+            input_id,
+            authorization_id,
+            message_id,
+            resource_index,
+            workspace_path,
+            workspace_identity,
+            remote_session_id,
+            trace,
+        } = self;
+        let authorization = if authorization_id.is_empty() {
+            "absent"
+        } else {
+            "present"
+        };
+        f.debug_struct("ZCodeTopicResourceRelayRequest")
+            .field("request_id", request_id)
+            .field("task_id", task_id)
+            .field("input_id", input_id)
+            .field("authorization_id", &authorization)
+            .field("message_id", message_id)
+            .field("resource_index", resource_index)
+            .field("workspace_path", workspace_path)
+            .field("workspace_identity", workspace_identity)
+            .field("remote_session_id", remote_session_id)
+            .field("trace", trace)
+            .finish()
+    }
 }
 
 /// The schema of the key of a relay transfer.
@@ -12692,5 +12727,51 @@ mod tests {
             failed.len(),
             cases.len()
         );
+    }
+
+    #[test]
+    fn the_debug_text_of_a_relay_request_hides_its_authorization() {
+        let id = "invented-authorization-0123";
+        let cases = [
+            ("an id", id, Value::Null, "present", "None"),
+            (
+                "an id and a trace",
+                id,
+                json!({ "traceId": "x" }),
+                "present",
+                "Some(ZCodeProtocolTrace { trace_id: Some(\"x\"), parent_id: None, \
+                 span_id: None, traceparent: None })",
+            ),
+            ("an empty id", "", Value::Null, "absent", "None"),
+        ];
+        let mut failed = Vec::new();
+        for (name, authorization, trace, shown, trace_text) in cases {
+            let text = debug_of::<ZCodeTopicResourceRelayRequest>(json!({
+                "requestId": "r",
+                "taskId": "t",
+                "inputId": "i",
+                "authorizationId": authorization,
+                "messageId": "m",
+                "resourceIndex": 3,
+                "workspacePath": "/work",
+                "workspaceIdentity": "ssh://host/work",
+                "remoteSessionId": "remote",
+                "trace": trace,
+            }));
+            if text.contains(id) {
+                failed.push((name, "holds the id"));
+            }
+            let whole = format!(
+                "ZCodeTopicResourceRelayRequest {{ request_id: \"r\", task_id: \"t\", \
+                 input_id: \"i\", authorization_id: \"{shown}\", message_id: \"m\", \
+                 resource_index: 3, workspace_path: \"/work\", \
+                 workspace_identity: \"ssh://host/work\", remote_session_id: \"remote\", \
+                 trace: {trace_text} }}"
+            );
+            if text != whole {
+                failed.push((name, "is another text"));
+            }
+        }
+        assert!(failed.is_empty(), "failed: {failed:#?}");
     }
 }

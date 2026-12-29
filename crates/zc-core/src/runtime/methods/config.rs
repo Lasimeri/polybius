@@ -516,6 +516,16 @@ pub mod on_runtime {
         project_id_from_directory(&workspace_root)
     }
 
+    /// The workspace identity that the runtime's memory configuration holds at this moment. A
+    /// function of the port alone: the original shares the `memory` object between the factory's
+    /// configuration and the runtime's, so a resume that writes it is seen by both; here the
+    /// runtime owns its copy. It takes the runtime's lock, so no caller may hold that lock.
+    pub fn get_memory_workspace_identity(runtime: &AgentRuntime) -> Option<String> {
+        let guard = runtime.lock();
+        let memory = guard.config.memory.as_ref()?;
+        memory.workspace_identity.clone()
+    }
+
     /// `setWorkingDirectory(cwd)`: the persisted Bash cwd affects only this runtime's session,
     /// never the workspace identity.
     pub fn set_working_directory(runtime: &AgentRuntime, cwd: &str) {
@@ -834,6 +844,254 @@ pub mod on_runtime {
         )
     }
 
+    /// The runtime as the generic [`super::notify_external_child_session_event`] sees it. Each
+    /// member takes the runtime's lock for itself and has released it when it returns.
+    struct RuntimeChildEventHost<'a>(&'a AgentRuntime);
+
+    impl super::ChildEventHost for RuntimeChildEventHost<'_> {
+        type Event = zc_contracts::events::session_events::SessionEvent;
+        type Trace = TraceContext;
+        type InteractionOrigin = ChildClientPortsContext;
+
+        fn root_trace_context(&self) -> TraceContext {
+            self.0.lock().root_trace_context.clone()
+        }
+
+        fn session_id(&self) -> String {
+            get_session_id(self.0)
+        }
+
+        fn notify_event_sinks(
+            &mut self,
+            event: &Self::Event,
+            trace: &TraceContext,
+            session_id: &str,
+        ) {
+            let trace = TraceContext {
+                session_id: Some(session_id.to_string()),
+                ..trace.clone()
+            };
+            // It has no failing call (`runtime/methods/events.rs`), so there is nothing to answer.
+            let _ = crate::runtime::methods::events::notify_event_sinks(self.0, event, &trace);
+        }
+
+        fn mirror_subagent_interaction_event(
+            &self,
+            event: &Self::Event,
+            origin: &ChildClientPortsContext,
+            parent_session_id: &str,
+        ) -> Option<Self::Event> {
+            let origin = origin.clone();
+            crate::subagent::tool_event_mirror::mirror_subagent_interaction_event(
+                event,
+                &SubagentInteractionOriginContext {
+                    agent_id: origin.agent_id,
+                    agent_type: origin.agent_type,
+                    child_session_id: origin.child_session_id,
+                    description: origin.description,
+                    parent_session_id: parent_session_id.to_string(),
+                    parent_tool_call_id: origin.parent_tool_call_id,
+                    parent_turn_id: origin.parent_turn_id,
+                },
+            )
+        }
+    }
+
+    /// `notifyExternalChildSessionEvent(input)` on the runtime: the event of a child runtime that
+    /// was built outside this class (an agent of a workflow) goes to every sink of this runtime;
+    /// with an interaction origin, a permission event goes to them once more as an event of this
+    /// runtime's own session, because the confirmation window is built from that session alone.
+    /// Nothing is appended: the child has stored its event under its own session. A child has to
+    /// install this as its event sink when it is CONSTRUCTED: its first event is number 1, and a
+    /// reader that waits for unbroken numbers would wait for ever for one it never saw.
+    ///
+    /// - The session id a sink sees is the EVENT'S OWN, the child's on the raw event and this
+    ///   runtime's on the mirrored one: the trace, which carries the same id in the original,
+    ///   reaches no sink (`SessionEventSink::on_session_event` takes the event alone,
+    ///   zc-contracts/src/interfaces/session_port.rs 332; `notify_event_sinks` leaves its trace
+    ///   unread, runtime/methods/events.rs 931).
+    /// - It runs on the caller's thread, which is the child's. It takes this runtime's lock up to
+    ///   four times, one after the other, and holds none while a sink is called (events.rs 933).
+    ///   The caller must not hold it.
+    /// - The thread that runs a tool of this runtime does not hold this runtime's lock while the
+    ///   tool runs (`execute_tools`, runtime/methods/tools.rs: the guard of 267 ends at 273, the
+    ///   schedule starts at 293; a streamed tool comes the same way, streaming_tool_coordinator.rs
+    ///   961). So the events of a workflow's agents pass while the workflow's own tool waits.
+    /// - Neither the original nor the port knows a disposed runtime: a late event goes to the
+    ///   sinks that are still subscribed.
+    pub fn notify_external_child_session_event(
+        runtime: &AgentRuntime,
+        child_session_id: &SessionId,
+        event: &zc_contracts::events::session_events::SessionEvent,
+        trace_context: Option<TraceContext>,
+        interaction_origin: Option<&ChildClientPortsContext>,
+    ) {
+        super::notify_external_child_session_event(
+            &mut RuntimeChildEventHost(runtime),
+            super::ExternalChildSessionEvent {
+                child_session_id,
+                event,
+                trace_context,
+                interaction_origin,
+            },
+        );
+    }
+
+    /// The events of a child that was built outside the runtime. The generic body's own rows are
+    /// those of `lanes/t4/runtime_config_probe.ts`; here the runtime is a real one.
+    #[cfg(test)]
+    mod external_child_tests {
+        use std::sync::{Mutex, PoisonError, Weak};
+
+        use serde_json::json;
+        use zc_contracts::events::session_events::{SessionEvent, SessionEventType};
+
+        use super::*;
+        use crate::runtime::agent_runtime::test_support::test_runtime;
+        use crate::runtime::types::AgentRuntimeConfig;
+
+        /// Keeps each event. With a runtime it asks that runtime for its session inside the call,
+        /// which takes the runtime's lock.
+        #[derive(Default)]
+        struct Recorder {
+            seen: Mutex<Vec<SessionEvent>>,
+            asks: Option<Weak<AgentRuntime>>,
+        }
+
+        impl Recorder {
+            fn seen(&self) -> Vec<SessionEvent> {
+                self.seen
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone()
+            }
+        }
+
+        impl SessionEventSink for Recorder {
+            fn on_session_event(&self, event: &SessionEvent) {
+                if let Some(runtime) = self.asks.as_ref().and_then(Weak::upgrade) {
+                    get_session_id(&runtime);
+                }
+                self.seen
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(event.clone());
+            }
+        }
+
+        fn child_event(type_: SessionEventType) -> SessionEvent {
+            SessionEvent {
+                id: "event_1".to_string(),
+                session_id: "sess_child".to_string(),
+                turn_id: None,
+                type_,
+                timestamp: 0,
+                trace_id: "trace_1".to_string(),
+                sequence_number: 1,
+                payload: json!({ "toolCallId": "call_1", "toolName": "Bash", "requestId": "r" }),
+            }
+        }
+
+        fn origin() -> ChildClientPortsContext {
+            ChildClientPortsContext {
+                agent_id: "agent_1".to_string(),
+                agent_type: "zcode-workflow".to_string(),
+                child_session_id: "sess_child".to_string(),
+                description: "workflow agent".to_string(),
+                parent_tool_call_id: None,
+                parent_turn_id: Some("turn_1".to_string()),
+            }
+        }
+
+        /// A runtime with two sinks, and what each of them saw of the one event.
+        fn seen_by_two(
+            event: &SessionEvent,
+            origin: Option<&ChildClientPortsContext>,
+        ) -> (Arc<AgentRuntime>, [Vec<SessionEvent>; 2]) {
+            let runtime = test_runtime(AgentRuntimeConfig::default());
+            let sinks = [Arc::new(Recorder::default()), Arc::new(Recorder::default())];
+            for sink in &sinks {
+                let _stays = subscribe_events(&runtime, sink.clone());
+            }
+            notify_external_child_session_event(
+                &runtime,
+                &"sess_child".to_string(),
+                event,
+                Some(TraceContext::new("trace_1")),
+                origin,
+            );
+            let seen = sinks.map(|sink| sink.seen());
+            (runtime, seen)
+        }
+
+        #[test]
+        fn a_tool_event_of_a_child_reaches_each_sink_once_with_the_childs_session() {
+            let event = child_event(SessionEventType::ToolCallStarted);
+            let (_, seen) = seen_by_two(&event, Some(&origin()));
+            assert_eq!(seen, [vec![event.clone()], vec![event]]);
+        }
+
+        #[test]
+        fn a_permission_event_of_a_child_is_mirrored_to_the_parents_session() {
+            let event = child_event(SessionEventType::PermissionRequested);
+            let (runtime, seen) = seen_by_two(&event, Some(&origin()));
+            let parent = get_session_id(&runtime);
+            for seen in &seen {
+                let [raw, mirrored] = seen.as_slice() else {
+                    panic!("the raw event and its mirror, not {} events", seen.len());
+                };
+                assert_eq!(raw, &event);
+                assert_eq!(mirrored.session_id, parent);
+                assert_eq!(mirrored.turn_id.as_deref(), Some("turn_1"));
+                assert_eq!(mirrored.type_, SessionEventType::PermissionRequested);
+                assert_eq!(
+                    mirrored.payload["origin"],
+                    json!({
+                        "kind": "subagent", "agentId": "agent_1", "agentType": "zcode-workflow",
+                        "childSessionId": "sess_child", "description": "workflow agent",
+                        "parentSessionId": parent, "parentTurnId": "turn_1",
+                    })
+                );
+            }
+        }
+
+        #[test]
+        fn a_permission_event_without_an_origin_is_not_mirrored() {
+            let event = child_event(SessionEventType::PermissionRequested);
+            let (_, seen) = seen_by_two(&event, None);
+            assert_eq!(seen, [vec![event.clone()], vec![event]]);
+        }
+
+        #[test]
+        fn nothing_of_a_childs_event_is_appended_to_the_parents_store() {
+            let event = child_event(SessionEventType::PermissionRequested);
+            let (runtime, _) = seen_by_two(&event, Some(&origin()));
+            let store = get_session_event_store(&runtime);
+            for session in ["sess_child".to_string(), get_session_id(&runtime)] {
+                let events = store.get_events(&session).expect("the store answers");
+                assert_eq!(events.len(), 0, "events of {session}");
+            }
+        }
+
+        #[test]
+        fn a_sink_may_take_the_parents_lock() {
+            let runtime = test_runtime(AgentRuntimeConfig::default());
+            let sink = Arc::new(Recorder {
+                asks: Some(runtime.weak()),
+                ..Recorder::default()
+            });
+            let _stays = subscribe_events(&runtime, sink.clone());
+            notify_external_child_session_event(
+                &runtime,
+                &"sess_child".to_string(),
+                &child_event(SessionEventType::PermissionRequested),
+                None,
+                Some(&origin()),
+            );
+            assert_eq!(sink.seen().len(), 2);
+        }
+    }
+
     /// Tests over the runtime; values pinned by `lanes/t5/runtime_tests_probe.ts` (2026-12-08,
     /// rows `config.*`).
     #[cfg(test)]
@@ -844,8 +1102,8 @@ pub mod on_runtime {
         use super::*;
         use crate::runtime::agent_runtime::test_support::test_runtime;
         use crate::runtime::types::{
-            AgentRuntimeConfig, ProviderRuntimeHeadersPort, ProviderRuntimeHeadersRefreshInput,
-            ProviderRuntimeHeadersRefreshResult,
+            AgentRuntimeConfig, MemoryRuntimeConfig, ProviderRuntimeHeadersPort,
+            ProviderRuntimeHeadersRefreshInput, ProviderRuntimeHeadersRefreshResult,
         };
 
         fn selection(provider_id: &str, model_id: &str) -> ModelSelection {
@@ -909,6 +1167,41 @@ pub mod on_runtime {
             set_working_directory(&runtime, "/work/probe/sub");
             assert_eq!(runtime.lock().working_directory, "/work/probe/sub");
             assert_eq!(get_project_id(&runtime), "proj_work-probe");
+        }
+
+        /// No row of the original: the reader exists in the port alone.
+        #[test]
+        fn the_memory_workspace_identity_is_the_one_of_the_moment() {
+            let without_memory = test_runtime(AgentRuntimeConfig::default());
+            let runtime = test_runtime(AgentRuntimeConfig {
+                memory: Some(MemoryRuntimeConfig {
+                    workspace_identity: Some("constructed".to_string()),
+                    ..MemoryRuntimeConfig::default()
+                }),
+                ..AgentRuntimeConfig::default()
+            });
+            let constructed = get_memory_workspace_identity(&runtime);
+            // As the resume of a session writes it (resume.rs, `memory.workspace_identity`).
+            if let Some(memory) = &mut runtime.lock().config.memory {
+                memory.workspace_identity = Some("resumed".to_string());
+            }
+            let answers = [
+                ("no memory", get_memory_workspace_identity(&without_memory)),
+                ("as constructed", constructed),
+                ("after a write", get_memory_workspace_identity(&runtime)),
+            ];
+            let expected = [
+                ("no memory", None),
+                ("as constructed", Some("constructed".to_string())),
+                ("after a write", Some("resumed".to_string())),
+            ];
+            let different: Vec<_> = answers
+                .iter()
+                .zip(&expected)
+                .filter(|(answer, expected)| answer != expected)
+                .map(|(answer, _)| answer.0)
+                .collect();
+            assert!(different.is_empty(), "cases that differ: {different:?}");
         }
 
         // Ran 2026-12-09 and failed: the registry lacks WebSearch, ToolSearch, the ten dynamic

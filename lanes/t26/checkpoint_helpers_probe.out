@@ -1,0 +1,551 @@
+{"kind":"meta","runtime":"bun 1.4.2","original":"packages/services/src/git/repo/gitCheckpointHelpers.ts","notRun":"removeFileIfExists"}
+{"kind":"name-status","stdout":"M\u0000src/a.rs\u0000R100\u0000old.rs\u0000new.rs\u0000","value":[{"kind":"modified","originalPath":null,"path":"src/a.rs"},{"kind":"renamed","originalPath":"old.rs","path":"new.rs"}]}
+{"kind":"numstat","stdout":"3\t1\tsrc/a.rs\u0000","value":[["src/a.rs",{"added":3,"removed":1}]]}
+{"kind":"ls-tree","stdout":"100644 blob 0a1b2c\tsrc/a.rs\u0000","value":[["src/a.rs",{"mode":"100644","type":"blob","objectId":"0a1b2c","path":"src/a.rs"}]]}
+{"kind":"absolute","root":"/repo","path":"src/a.rs","value":"/repo/src/a.rs"}
+{"kind":"affected","root":"/repo","path":"/repo/src/a.rs","value":"src/a.rs"}
+{"kind":"merge","root":"/repo","workspace":".","status":"M\u0000src/a.rs\u0000","stats":"3\t1\tsrc/a.rs\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/src/a.rs","repoRelativePath":"src/a.rs","workspaceRelativePath":"src/a.rs","originalPath":null,"kind":"modified","added":3,"removed":1}]},"affected":["src/a.rs"]}
+{"kind":"pathspec","path":".","value":"."}
+{"kind":"pathspec","path":"packages/app","value":"packages/app"}
+{"kind":"ref","workspace":"/repo","id":"cp-1","value":"refs/zcode/checkpoints/816fc349d3fa/cp-1"}
+{"kind":"env","index":"/scratch/index","value":{"GIT_INDEX_FILE":"/scratch/index","GIT_AUTHOR_NAME":"ZCode Checkpoint","GIT_AUTHOR_EMAIL":"checkpoint@zcode.local","GIT_COMMITTER_NAME":"ZCode Checkpoint","GIT_COMMITTER_EMAIL":"checkpoint@zcode.local"}}
+{"kind":"name-status","stdout":"A\u0000one\u0000two\u0000M\u0000three\u0000","value":[{"kind":"added","originalPath":null,"path":"one"},{"kind":"modified","originalPath":null,"path":"M"}]}
+{"kind":"name-status","stdout":"A\u0000one\u0000two\u0000","value":[{"kind":"added","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"A\u0000one\u0000","value":[{"kind":"added","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"A\u0000","value":[]}
+{"kind":"name-status","stdout":"D\u0000one\u0000two\u0000M\u0000three\u0000","value":[{"kind":"deleted","originalPath":null,"path":"one"},{"kind":"modified","originalPath":null,"path":"M"}]}
+{"kind":"name-status","stdout":"D\u0000one\u0000two\u0000","value":[{"kind":"deleted","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"D\u0000one\u0000","value":[{"kind":"deleted","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"D\u0000","value":[]}
+{"kind":"name-status","stdout":"M\u0000one\u0000two\u0000M\u0000three\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"},{"kind":"modified","originalPath":null,"path":"M"}]}
+{"kind":"name-status","stdout":"M\u0000one\u0000two\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"M\u0000one\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"M\u0000","value":[]}
+{"kind":"name-status","stdout":"T\u0000one\u0000two\u0000M\u0000three\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"},{"kind":"modified","originalPath":null,"path":"M"}]}
+{"kind":"name-status","stdout":"T\u0000one\u0000two\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"T\u0000one\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"T\u0000","value":[]}
+{"kind":"name-status","stdout":"U\u0000one\u0000two\u0000M\u0000three\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"},{"kind":"modified","originalPath":null,"path":"M"}]}
+{"kind":"name-status","stdout":"U\u0000one\u0000two\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"U\u0000one\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"U\u0000","value":[]}
+{"kind":"name-status","stdout":"X\u0000one\u0000two\u0000M\u0000three\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"},{"kind":"modified","originalPath":null,"path":"M"}]}
+{"kind":"name-status","stdout":"X\u0000one\u0000two\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"X\u0000one\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"X\u0000","value":[]}
+{"kind":"name-status","stdout":"a\u0000one\u0000two\u0000M\u0000three\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"},{"kind":"modified","originalPath":null,"path":"M"}]}
+{"kind":"name-status","stdout":"a\u0000one\u0000two\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"a\u0000one\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"a\u0000","value":[]}
+{"kind":"name-status","stdout":"M100\u0000one\u0000two\u0000M\u0000three\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"},{"kind":"modified","originalPath":null,"path":"M"}]}
+{"kind":"name-status","stdout":"M100\u0000one\u0000two\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"M100\u0000one\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"M100\u0000","value":[]}
+{"kind":"name-status","stdout":"DU\u0000one\u0000two\u0000M\u0000three\u0000","value":[{"kind":"deleted","originalPath":null,"path":"one"},{"kind":"modified","originalPath":null,"path":"M"}]}
+{"kind":"name-status","stdout":"DU\u0000one\u0000two\u0000","value":[{"kind":"deleted","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"DU\u0000one\u0000","value":[{"kind":"deleted","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":"DU\u0000","value":[]}
+{"kind":"name-status","stdout":" A\u0000one\u0000two\u0000M\u0000three\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"},{"kind":"modified","originalPath":null,"path":"M"}]}
+{"kind":"name-status","stdout":" A\u0000one\u0000two\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":" A\u0000one\u0000","value":[{"kind":"modified","originalPath":null,"path":"one"}]}
+{"kind":"name-status","stdout":" A\u0000","value":[]}
+{"kind":"name-status","stdout":"C75\u0000one\u0000two\u0000M\u0000three\u0000","value":[{"kind":"renamed","originalPath":"one","path":"two"},{"kind":"modified","originalPath":null,"path":"three"}]}
+{"kind":"name-status","stdout":"C75\u0000one\u0000two\u0000","value":[{"kind":"renamed","originalPath":"one","path":"two"}]}
+{"kind":"name-status","stdout":"C75\u0000one\u0000","value":[]}
+{"kind":"name-status","stdout":"C75\u0000","value":[]}
+{"kind":"name-status","stdout":"R100\u0000one\u0000two\u0000M\u0000three\u0000","value":[{"kind":"renamed","originalPath":"one","path":"two"},{"kind":"modified","originalPath":null,"path":"three"}]}
+{"kind":"name-status","stdout":"R100\u0000one\u0000two\u0000","value":[{"kind":"renamed","originalPath":"one","path":"two"}]}
+{"kind":"name-status","stdout":"R100\u0000one\u0000","value":[]}
+{"kind":"name-status","stdout":"R100\u0000","value":[]}
+{"kind":"name-status","stdout":"R\u0000one\u0000two\u0000M\u0000three\u0000","value":[{"kind":"renamed","originalPath":"one","path":"two"},{"kind":"modified","originalPath":null,"path":"three"}]}
+{"kind":"name-status","stdout":"R\u0000one\u0000two\u0000","value":[{"kind":"renamed","originalPath":"one","path":"two"}]}
+{"kind":"name-status","stdout":"R\u0000one\u0000","value":[]}
+{"kind":"name-status","stdout":"R\u0000","value":[]}
+{"kind":"name-status","stdout":"C\u0000one\u0000two\u0000M\u0000three\u0000","value":[{"kind":"renamed","originalPath":"one","path":"two"},{"kind":"modified","originalPath":null,"path":"three"}]}
+{"kind":"name-status","stdout":"C\u0000one\u0000two\u0000","value":[{"kind":"renamed","originalPath":"one","path":"two"}]}
+{"kind":"name-status","stdout":"C\u0000one\u0000","value":[]}
+{"kind":"name-status","stdout":"C\u0000","value":[]}
+{"kind":"name-status","stdout":"M\u0000a\u0000","value":[{"kind":"modified","originalPath":null,"path":"a"}]}
+{"kind":"name-status","stdout":"R090\u0000a\u0000new-a\u0000","value":[{"kind":"renamed","originalPath":"a","path":"new-a"}]}
+{"kind":"name-status","stdout":"C075\u0000a\u0000new-a\u0000","value":[{"kind":"renamed","originalPath":"a","path":"new-a"}]}
+{"kind":"name-status","stdout":"M\u0000dir/b\u0000","value":[{"kind":"modified","originalPath":null,"path":"dir/b"}]}
+{"kind":"name-status","stdout":"R090\u0000dir/b\u0000new-dir/b\u0000","value":[{"kind":"renamed","originalPath":"dir/b","path":"new-dir/b"}]}
+{"kind":"name-status","stdout":"C075\u0000dir/b\u0000new-dir/b\u0000","value":[{"kind":"renamed","originalPath":"dir/b","path":"new-dir/b"}]}
+{"kind":"name-status","stdout":"M\u0000with blank\u0000","value":[{"kind":"modified","originalPath":null,"path":"with blank"}]}
+{"kind":"name-status","stdout":"R090\u0000with blank\u0000new-with blank\u0000","value":[{"kind":"renamed","originalPath":"with blank","path":"new-with blank"}]}
+{"kind":"name-status","stdout":"C075\u0000with blank\u0000new-with blank\u0000","value":[{"kind":"renamed","originalPath":"with blank","path":"new-with blank"}]}
+{"kind":"name-status","stdout":"M\u0000tab\tin\u0000","value":[{"kind":"modified","originalPath":null,"path":"tab\tin"}]}
+{"kind":"name-status","stdout":"R090\u0000tab\tin\u0000new-tab\tin\u0000","value":[{"kind":"renamed","originalPath":"tab\tin","path":"new-tab\tin"}]}
+{"kind":"name-status","stdout":"C075\u0000tab\tin\u0000new-tab\tin\u0000","value":[{"kind":"renamed","originalPath":"tab\tin","path":"new-tab\tin"}]}
+{"kind":"name-status","stdout":"M\u0000line\nbreak\u0000","value":[{"kind":"modified","originalPath":null,"path":"line\nbreak"}]}
+{"kind":"name-status","stdout":"R090\u0000line\nbreak\u0000new-line\nbreak\u0000","value":[{"kind":"renamed","originalPath":"line\nbreak","path":"new-line\nbreak"}]}
+{"kind":"name-status","stdout":"C075\u0000line\nbreak\u0000new-line\nbreak\u0000","value":[{"kind":"renamed","originalPath":"line\nbreak","path":"new-line\nbreak"}]}
+{"kind":"name-status","stdout":"M\u0000a\\b\u0000","value":[{"kind":"modified","originalPath":null,"path":"a/b"}]}
+{"kind":"name-status","stdout":"R090\u0000a\\b\u0000new-a\\b\u0000","value":[{"kind":"renamed","originalPath":"a/b","path":"new-a/b"}]}
+{"kind":"name-status","stdout":"C075\u0000a\\b\u0000new-a\\b\u0000","value":[{"kind":"renamed","originalPath":"a/b","path":"new-a/b"}]}
+{"kind":"name-status","stdout":"M\u0000dir\\x/y\u0000","value":[{"kind":"modified","originalPath":null,"path":"dir/x/y"}]}
+{"kind":"name-status","stdout":"R090\u0000dir\\x/y\u0000new-dir\\x/y\u0000","value":[{"kind":"renamed","originalPath":"dir/x/y","path":"new-dir/x/y"}]}
+{"kind":"name-status","stdout":"C075\u0000dir\\x/y\u0000new-dir\\x/y\u0000","value":[{"kind":"renamed","originalPath":"dir/x/y","path":"new-dir/x/y"}]}
+{"kind":"name-status","stdout":"M\u0000\\lead\u0000","value":[{"kind":"modified","originalPath":null,"path":"/lead"}]}
+{"kind":"name-status","stdout":"R090\u0000\\lead\u0000new-\\lead\u0000","value":[{"kind":"renamed","originalPath":"/lead","path":"new-/lead"}]}
+{"kind":"name-status","stdout":"C075\u0000\\lead\u0000new-\\lead\u0000","value":[{"kind":"renamed","originalPath":"/lead","path":"new-/lead"}]}
+{"kind":"name-status","stdout":"M\u0000end\\\u0000","value":[{"kind":"modified","originalPath":null,"path":"end/"}]}
+{"kind":"name-status","stdout":"R090\u0000end\\\u0000new-end\\\u0000","value":[{"kind":"renamed","originalPath":"end/","path":"new-end/"}]}
+{"kind":"name-status","stdout":"C075\u0000end\\\u0000new-end\\\u0000","value":[{"kind":"renamed","originalPath":"end/","path":"new-end/"}]}
+{"kind":"name-status","stdout":"M\u0000\u00fcber\u0000","value":[{"kind":"modified","originalPath":null,"path":"\u00fcber"}]}
+{"kind":"name-status","stdout":"R090\u0000\u00fcber\u0000new-\u00fcber\u0000","value":[{"kind":"renamed","originalPath":"\u00fcber","path":"new-\u00fcber"}]}
+{"kind":"name-status","stdout":"C075\u0000\u00fcber\u0000new-\u00fcber\u0000","value":[{"kind":"renamed","originalPath":"\u00fcber","path":"new-\u00fcber"}]}
+{"kind":"name-status","stdout":"M\u0000\ud834\udd1e\u0000","value":[{"kind":"modified","originalPath":null,"path":"\ud834\udd1e"}]}
+{"kind":"name-status","stdout":"R090\u0000\ud834\udd1e\u0000new-\ud834\udd1e\u0000","value":[{"kind":"renamed","originalPath":"\ud834\udd1e","path":"new-\ud834\udd1e"}]}
+{"kind":"name-status","stdout":"C075\u0000\ud834\udd1e\u0000new-\ud834\udd1e\u0000","value":[{"kind":"renamed","originalPath":"\ud834\udd1e","path":"new-\ud834\udd1e"}]}
+{"kind":"name-status","stdout":"M\u0000-\u0000","value":[{"kind":"modified","originalPath":null,"path":"-"}]}
+{"kind":"name-status","stdout":"R090\u0000-\u0000new--\u0000","value":[{"kind":"renamed","originalPath":"-","path":"new--"}]}
+{"kind":"name-status","stdout":"C075\u0000-\u0000new--\u0000","value":[{"kind":"renamed","originalPath":"-","path":"new--"}]}
+{"kind":"name-status","stdout":"M\u0000*\u0000","value":[{"kind":"modified","originalPath":null,"path":"*"}]}
+{"kind":"name-status","stdout":"R090\u0000*\u0000new-*\u0000","value":[{"kind":"renamed","originalPath":"*","path":"new-*"}]}
+{"kind":"name-status","stdout":"C075\u0000*\u0000new-*\u0000","value":[{"kind":"renamed","originalPath":"*","path":"new-*"}]}
+{"kind":"name-status","stdout":"M\u0000:(top)x\u0000","value":[{"kind":"modified","originalPath":null,"path":":(top)x"}]}
+{"kind":"name-status","stdout":"R090\u0000:(top)x\u0000new-:(top)x\u0000","value":[{"kind":"renamed","originalPath":":(top)x","path":"new-:(top)x"}]}
+{"kind":"name-status","stdout":"C075\u0000:(top)x\u0000new-:(top)x\u0000","value":[{"kind":"renamed","originalPath":":(top)x","path":"new-:(top)x"}]}
+{"kind":"name-status","stdout":"M\u0000\"q\"\u0000","value":[{"kind":"modified","originalPath":null,"path":"\"q\""}]}
+{"kind":"name-status","stdout":"R090\u0000\"q\"\u0000new-\"q\"\u0000","value":[{"kind":"renamed","originalPath":"\"q\"","path":"new-\"q\""}]}
+{"kind":"name-status","stdout":"C075\u0000\"q\"\u0000new-\"q\"\u0000","value":[{"kind":"renamed","originalPath":"\"q\"","path":"new-\"q\""}]}
+{"kind":"name-status","stdout":"M\u0000./a\u0000","value":[{"kind":"modified","originalPath":null,"path":"./a"}]}
+{"kind":"name-status","stdout":"R090\u0000./a\u0000new-./a\u0000","value":[{"kind":"renamed","originalPath":"./a","path":"new-./a"}]}
+{"kind":"name-status","stdout":"C075\u0000./a\u0000new-./a\u0000","value":[{"kind":"renamed","originalPath":"./a","path":"new-./a"}]}
+{"kind":"name-status","stdout":"M\u0000/a\u0000","value":[{"kind":"modified","originalPath":null,"path":"/a"}]}
+{"kind":"name-status","stdout":"R090\u0000/a\u0000new-/a\u0000","value":[{"kind":"renamed","originalPath":"/a","path":"new-/a"}]}
+{"kind":"name-status","stdout":"C075\u0000/a\u0000new-/a\u0000","value":[{"kind":"renamed","originalPath":"/a","path":"new-/a"}]}
+{"kind":"name-status","stdout":"M\u0000a//b\u0000","value":[{"kind":"modified","originalPath":null,"path":"a//b"}]}
+{"kind":"name-status","stdout":"R090\u0000a//b\u0000new-a//b\u0000","value":[{"kind":"renamed","originalPath":"a//b","path":"new-a//b"}]}
+{"kind":"name-status","stdout":"C075\u0000a//b\u0000new-a//b\u0000","value":[{"kind":"renamed","originalPath":"a//b","path":"new-a//b"}]}
+{"kind":"name-status","stdout":"M\u0000a/\u0000","value":[{"kind":"modified","originalPath":null,"path":"a/"}]}
+{"kind":"name-status","stdout":"R090\u0000a/\u0000new-a/\u0000","value":[{"kind":"renamed","originalPath":"a/","path":"new-a/"}]}
+{"kind":"name-status","stdout":"C075\u0000a/\u0000new-a/\u0000","value":[{"kind":"renamed","originalPath":"a/","path":"new-a/"}]}
+{"kind":"name-status","stdout":"M\u0000../up\u0000","value":[{"kind":"modified","originalPath":null,"path":"../up"}]}
+{"kind":"name-status","stdout":"R090\u0000../up\u0000new-../up\u0000","value":[{"kind":"renamed","originalPath":"../up","path":"new-../up"}]}
+{"kind":"name-status","stdout":"C075\u0000../up\u0000new-../up\u0000","value":[{"kind":"renamed","originalPath":"../up","path":"new-../up"}]}
+{"kind":"name-status","stdout":"M\u0000a/../b\u0000","value":[{"kind":"modified","originalPath":null,"path":"a/../b"}]}
+{"kind":"name-status","stdout":"R090\u0000a/../b\u0000new-a/../b\u0000","value":[{"kind":"renamed","originalPath":"a/../b","path":"new-a/../b"}]}
+{"kind":"name-status","stdout":"C075\u0000a/../b\u0000new-a/../b\u0000","value":[{"kind":"renamed","originalPath":"a/../b","path":"new-a/../b"}]}
+{"kind":"name-status","stdout":"","value":[]}
+{"kind":"name-status","stdout":"\u0000","value":[]}
+{"kind":"name-status","stdout":"\u0000\u0000M\u0000\u0000a\u0000","value":[{"kind":"modified","originalPath":null,"path":"a"}]}
+{"kind":"name-status","stdout":"M\u0000a","value":[{"kind":"modified","originalPath":null,"path":"a"}]}
+{"kind":"name-status","stdout":"M\ta\u0000","value":[]}
+{"kind":"name-status","stdout":"R1\u0000a\u0000b","value":[{"kind":"renamed","originalPath":"a","path":"b"}]}
+{"kind":"name-status","stdout":"R1\u0000\u0000a\u0000b\u0000M\u0000c\u0000","value":[{"kind":"renamed","originalPath":"a","path":"b"},{"kind":"modified","originalPath":null,"path":"c"}]}
+{"kind":"numstat","stdout":"0\t2\ta\u0000","value":[["a",{"added":0,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t0\ta\u0000","value":[["a",{"added":2,"removed":0}]]}
+{"kind":"numstat","stdout":"1\t2\ta\u0000","value":[["a",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t1\ta\u0000","value":[["a",{"added":2,"removed":1}]]}
+{"kind":"numstat","stdout":"007\t2\ta\u0000","value":[["a",{"added":7,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t007\ta\u0000","value":[["a",{"added":2,"removed":7}]]}
+{"kind":"numstat","stdout":"-\t2\ta\u0000","value":[["a",{"added":0,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t-\ta\u0000","value":[["a",{"added":2,"removed":0}]]}
+{"kind":"numstat","stdout":"\t2\ta\u0000","value":[["a",{"added":0,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t\ta\u0000","value":[["a",{"added":2,"removed":0}]]}
+{"kind":"numstat","stdout":" 12\t2\ta\u0000","value":[["a",{"added":12,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t 12\ta\u0000","value":[["a",{"added":2,"removed":12}]]}
+{"kind":"numstat","stdout":"12 \t2\ta\u0000","value":[["a",{"added":12,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t12 \ta\u0000","value":[["a",{"added":2,"removed":12}]]}
+{"kind":"numstat","stdout":"+4\t2\ta\u0000","value":[["a",{"added":4,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t+4\ta\u0000","value":[["a",{"added":2,"removed":4}]]}
+{"kind":"numstat","stdout":"12abc\t2\ta\u0000","value":[["a",{"added":12,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t12abc\ta\u0000","value":[["a",{"added":2,"removed":12}]]}
+{"kind":"numstat","stdout":"abc\t2\ta\u0000","value":[["a",{"added":0,"removed":2}]]}
+{"kind":"numstat","stdout":"2\tabc\ta\u0000","value":[["a",{"added":2,"removed":0}]]}
+{"kind":"numstat","stdout":"1.9\t2\ta\u0000","value":[["a",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t1.9\ta\u0000","value":[["a",{"added":2,"removed":1}]]}
+{"kind":"numstat","stdout":"1e3\t2\ta\u0000","value":[["a",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t1e3\ta\u0000","value":[["a",{"added":2,"removed":1}]]}
+{"kind":"numstat","stdout":"0x1f\t2\ta\u0000","value":[["a",{"added":0,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t0x1f\ta\u0000","value":[["a",{"added":2,"removed":0}]]}
+{"kind":"numstat","stdout":"--\t2\ta\u0000","value":[["a",{"added":0,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t--\ta\u0000","value":[["a",{"added":2,"removed":0}]]}
+{"kind":"numstat","stdout":"-5\t2\ta\u0000","value":[["a",{"added":-5,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t-5\ta\u0000","value":[["a",{"added":2,"removed":-5}]]}
+{"kind":"numstat","stdout":"-0\t2\ta\u0000","value":[["a",{"added":0,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t-0\ta\u0000","value":[["a",{"added":2,"removed":0}]]}
+{"kind":"numstat","stdout":"4294967296\t2\ta\u0000","value":[["a",{"added":4294967296,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t4294967296\ta\u0000","value":[["a",{"added":2,"removed":4294967296}]]}
+{"kind":"numstat","stdout":"9007199254740991\t2\ta\u0000","value":[["a",{"added":9007199254740991,"removed":2}]]}
+{"kind":"numstat","stdout":"2\t9007199254740991\ta\u0000","value":[["a",{"added":2,"removed":9007199254740991}]]}
+{"kind":"numstat","stdout":"1\t2\ta\u0000","value":[["a",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000a\u0000new-a\u0000","value":[["new-a",{"added":1,"removed":2}],["a",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\tdir/b\u0000","value":[["dir/b",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000dir/b\u0000new-dir/b\u0000","value":[["new-dir/b",{"added":1,"removed":2}],["dir/b",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\twith blank\u0000","value":[["with blank",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000with blank\u0000new-with blank\u0000","value":[["new-with blank",{"added":1,"removed":2}],["with blank",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\ttab\tin\u0000","value":[["tab\tin",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000tab\tin\u0000new-tab\tin\u0000","value":[["new-tab\tin",{"added":1,"removed":2}],["tab\tin",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\tline\nbreak\u0000","value":[["line\nbreak",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000line\nbreak\u0000new-line\nbreak\u0000","value":[["new-line\nbreak",{"added":1,"removed":2}],["line\nbreak",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\ta\\b\u0000","value":[["a/b",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000a\\b\u0000new-a\\b\u0000","value":[["new-a/b",{"added":1,"removed":2}],["a/b",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\tdir\\x/y\u0000","value":[["dir/x/y",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000dir\\x/y\u0000new-dir\\x/y\u0000","value":[["new-dir/x/y",{"added":1,"removed":2}],["dir/x/y",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\\lead\u0000","value":[["/lead",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000\\lead\u0000new-\\lead\u0000","value":[["new-/lead",{"added":1,"removed":2}],["/lead",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\tend\\\u0000","value":[["end/",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000end\\\u0000new-end\\\u0000","value":[["new-end/",{"added":1,"removed":2}],["end/",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u00fcber\u0000","value":[["\u00fcber",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000\u00fcber\u0000new-\u00fcber\u0000","value":[["new-\u00fcber",{"added":1,"removed":2}],["\u00fcber",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\ud834\udd1e\u0000","value":[["\ud834\udd1e",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000\ud834\udd1e\u0000new-\ud834\udd1e\u0000","value":[["new-\ud834\udd1e",{"added":1,"removed":2}],["\ud834\udd1e",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t-\u0000","value":[["-",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000-\u0000new--\u0000","value":[["new--",{"added":1,"removed":2}],["-",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t*\u0000","value":[["*",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000*\u0000new-*\u0000","value":[["new-*",{"added":1,"removed":2}],["*",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t:(top)x\u0000","value":[[":(top)x",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000:(top)x\u0000new-:(top)x\u0000","value":[["new-:(top)x",{"added":1,"removed":2}],[":(top)x",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\"q\"\u0000","value":[["\"q\"",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000\"q\"\u0000new-\"q\"\u0000","value":[["new-\"q\"",{"added":1,"removed":2}],["\"q\"",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t./a\u0000","value":[["./a",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000./a\u0000new-./a\u0000","value":[["new-./a",{"added":1,"removed":2}],["./a",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t/a\u0000","value":[["/a",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000/a\u0000new-/a\u0000","value":[["new-/a",{"added":1,"removed":2}],["/a",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\ta//b\u0000","value":[["a//b",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000a//b\u0000new-a//b\u0000","value":[["new-a//b",{"added":1,"removed":2}],["a//b",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\ta/\u0000","value":[["a/",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000a/\u0000new-a/\u0000","value":[["new-a/",{"added":1,"removed":2}],["a/",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t../up\u0000","value":[["../up",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000../up\u0000new-../up\u0000","value":[["new-../up",{"added":1,"removed":2}],["../up",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\ta/../b\u0000","value":[["a/../b",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000a/../b\u0000new-a/../b\u0000","value":[["new-a/../b",{"added":1,"removed":2}],["a/../b",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000old\u0000new\u00003\t4\tnext\u0000","value":[["new",{"added":1,"removed":2}],["old",{"added":1,"removed":2}],["next",{"added":3,"removed":4}]]}
+{"kind":"numstat","stdout":"1\t2\t\u0000old\u0000","value":[]}
+{"kind":"numstat","stdout":"1\t2\t\u0000","value":[]}
+{"kind":"numstat","stdout":"1\t2\ta\u00003\t4\ta\u0000","value":[["a",{"added":3,"removed":4}]]}
+{"kind":"numstat","stdout":"1\t2\ta\u00005\t6\t\u0000a\u0000b\u0000","value":[["a",{"added":5,"removed":6}],["b",{"added":5,"removed":6}]]}
+{"kind":"numstat","stdout":"-\t-\t\u0000old\u0000new\u0000","value":[["new",{"added":0,"removed":0}],["old",{"added":0,"removed":0}]]}
+{"kind":"numstat","stdout":"","value":[]}
+{"kind":"numstat","stdout":"\u0000","value":[]}
+{"kind":"numstat","stdout":"1\t2\u0000","value":[]}
+{"kind":"numstat","stdout":"1\u0000","value":[]}
+{"kind":"numstat","stdout":"1 2 a\u0000","value":[]}
+{"kind":"numstat","stdout":"1\t2\ta","value":[["a",{"added":1,"removed":2}]]}
+{"kind":"numstat","stdout":"1\t2\ta\n","value":[["a\n",{"added":1,"removed":2}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\ta\u0000","value":[["a",{"mode":"100755","type":"blob","objectId":"ffee","path":"a"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\tdir/b\u0000","value":[["dir/b",{"mode":"100755","type":"blob","objectId":"ffee","path":"dir/b"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\twith blank\u0000","value":[["with blank",{"mode":"100755","type":"blob","objectId":"ffee","path":"with blank"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\ttab\tin\u0000","value":[["tab\tin",{"mode":"100755","type":"blob","objectId":"ffee","path":"tab\tin"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\tline\nbreak\u0000","value":[["line\nbreak",{"mode":"100755","type":"blob","objectId":"ffee","path":"line\nbreak"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\ta\\b\u0000","value":[["a/b",{"mode":"100755","type":"blob","objectId":"ffee","path":"a/b"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\tdir\\x/y\u0000","value":[["dir/x/y",{"mode":"100755","type":"blob","objectId":"ffee","path":"dir/x/y"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\t\\lead\u0000","value":[["/lead",{"mode":"100755","type":"blob","objectId":"ffee","path":"/lead"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\tend\\\u0000","value":[["end/",{"mode":"100755","type":"blob","objectId":"ffee","path":"end/"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\t\u00fcber\u0000","value":[["\u00fcber",{"mode":"100755","type":"blob","objectId":"ffee","path":"\u00fcber"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\t\ud834\udd1e\u0000","value":[["\ud834\udd1e",{"mode":"100755","type":"blob","objectId":"ffee","path":"\ud834\udd1e"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\t-\u0000","value":[["-",{"mode":"100755","type":"blob","objectId":"ffee","path":"-"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\t*\u0000","value":[["*",{"mode":"100755","type":"blob","objectId":"ffee","path":"*"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\t:(top)x\u0000","value":[[":(top)x",{"mode":"100755","type":"blob","objectId":"ffee","path":":(top)x"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\t\"q\"\u0000","value":[["\"q\"",{"mode":"100755","type":"blob","objectId":"ffee","path":"\"q\""}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\t./a\u0000","value":[["./a",{"mode":"100755","type":"blob","objectId":"ffee","path":"./a"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\t/a\u0000","value":[["/a",{"mode":"100755","type":"blob","objectId":"ffee","path":"/a"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\ta//b\u0000","value":[["a//b",{"mode":"100755","type":"blob","objectId":"ffee","path":"a//b"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\ta/\u0000","value":[["a/",{"mode":"100755","type":"blob","objectId":"ffee","path":"a/"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\t../up\u0000","value":[["../up",{"mode":"100755","type":"blob","objectId":"ffee","path":"../up"}]]}
+{"kind":"ls-tree","stdout":"100755 blob ffee\ta/../b\u0000","value":[["a/../b",{"mode":"100755","type":"blob","objectId":"ffee","path":"a/../b"}]]}
+{"kind":"ls-tree","stdout":"120000 blob aa\tlink\u0000160000 commit bb\tsub\u0000040000 tree cc\tdir\u0000","value":[["link",{"mode":"120000","type":"blob","objectId":"aa","path":"link"}],["sub",{"mode":"160000","type":"commit","objectId":"bb","path":"sub"}],["dir",{"mode":"040000","type":"tree","objectId":"cc","path":"dir"}]]}
+{"kind":"ls-tree","stdout":"100644 blob aa\ta\u0000100755 blob bb\ta\u0000","value":[["a",{"mode":"100755","type":"blob","objectId":"bb","path":"a"}]]}
+{"kind":"ls-tree","stdout":"\ta\u0000","value":[]}
+{"kind":"ls-tree","stdout":"100644\ta\u0000","value":[]}
+{"kind":"ls-tree","stdout":"100644 blob\ta\u0000","value":[]}
+{"kind":"ls-tree","stdout":"100644 blob \ta\u0000","value":[["a",{"mode":"100644","type":"blob","objectId":"","path":"a"}]]}
+{"kind":"ls-tree","stdout":"a b c d\ta\u0000","value":[["a",{"mode":"a","type":"b","objectId":"c","path":"a"}]]}
+{"kind":"ls-tree","stdout":"100644  blob cc\ta\u0000","value":[["a",{"mode":"100644","type":"","objectId":"blob","path":"a"}]]}
+{"kind":"ls-tree","stdout":"  \ta\u0000","value":[["a",{"mode":"","type":"","objectId":"","path":"a"}]]}
+{"kind":"ls-tree","stdout":"","value":[]}
+{"kind":"ls-tree","stdout":"\u0000","value":[]}
+{"kind":"ls-tree","stdout":"100644 blob aa\u0000","value":[]}
+{"kind":"ls-tree","stdout":"100644 blob aa\t\u0000","value":[["",{"mode":"100644","type":"blob","objectId":"aa","path":""}]]}
+{"kind":"ls-tree","stdout":"\t\t\u0000","value":[]}
+{"kind":"ls-tree","stdout":"100644 blob aa\ta","value":[["a",{"mode":"100644","type":"blob","objectId":"aa","path":"a"}]]}
+{"kind":"absolute","root":"/repo","path":"a","value":"/repo/a"}
+{"kind":"absolute","root":"/repo","path":"dir/b","value":"/repo/dir/b"}
+{"kind":"absolute","root":"/repo","path":"with blank","value":"/repo/with blank"}
+{"kind":"absolute","root":"/repo","path":"tab\tin","value":"/repo/tab\tin"}
+{"kind":"absolute","root":"/repo","path":"line\nbreak","value":"/repo/line\nbreak"}
+{"kind":"absolute","root":"/repo","path":"a\\b","value":"/repo/a/b"}
+{"kind":"absolute","root":"/repo","path":"dir\\x/y","value":"/repo/dir/x/y"}
+{"kind":"absolute","root":"/repo","path":"\\lead","value":"/repo/lead"}
+{"kind":"absolute","root":"/repo","path":"end\\","value":"/repo/end"}
+{"kind":"absolute","root":"/repo","path":"\u00fcber","value":"/repo/\u00fcber"}
+{"kind":"absolute","root":"/repo","path":"\ud834\udd1e","value":"/repo/\ud834\udd1e"}
+{"kind":"absolute","root":"/repo","path":"-","value":"/repo/-"}
+{"kind":"absolute","root":"/repo","path":"*","value":"/repo/*"}
+{"kind":"absolute","root":"/repo","path":":(top)x","value":"/repo/:(top)x"}
+{"kind":"absolute","root":"/repo","path":"\"q\"","value":"/repo/\"q\""}
+{"kind":"absolute","root":"/repo","path":"./a","value":"/repo/a"}
+{"kind":"absolute","root":"/repo","path":"/a","value":"/repo/a"}
+{"kind":"absolute","root":"/repo","path":"a//b","value":"/repo/a/b"}
+{"kind":"absolute","root":"/repo","path":"a/","value":"/repo/a"}
+{"kind":"absolute","root":"/repo","path":"../up","value":"/up"}
+{"kind":"absolute","root":"/repo","path":"a/../b","value":"/repo/b"}
+{"kind":"absolute","root":"/repo","path":"","value":"/repo"}
+{"kind":"absolute","root":"/repo","path":".","value":"/repo"}
+{"kind":"absolute","root":"/repo","path":"..","value":"/"}
+{"kind":"absolute","root":"/repo","path":"a/./b","value":"/repo/a/b"}
+{"kind":"absolute","root":"/repo","path":"a/..","value":"/repo"}
+{"kind":"absolute","root":"/repo","path":"...","value":"/repo/..."}
+{"kind":"absolute","root":"/repo","path":".hidden","value":"/repo/.hidden"}
+{"kind":"absolute","root":"/repo","path":"a/..","value":"/repo"}
+{"kind":"absolute","root":"/repo/","path":"a","value":"/repo/a"}
+{"kind":"absolute","root":"/repo/","path":"dir/b","value":"/repo/dir/b"}
+{"kind":"absolute","root":"/repo/","path":"with blank","value":"/repo/with blank"}
+{"kind":"absolute","root":"/repo/","path":"tab\tin","value":"/repo/tab\tin"}
+{"kind":"absolute","root":"/repo/","path":"line\nbreak","value":"/repo/line\nbreak"}
+{"kind":"absolute","root":"/repo/","path":"a\\b","value":"/repo/a/b"}
+{"kind":"absolute","root":"/repo/","path":"dir\\x/y","value":"/repo/dir/x/y"}
+{"kind":"absolute","root":"/repo/","path":"\\lead","value":"/repo/lead"}
+{"kind":"absolute","root":"/repo/","path":"end\\","value":"/repo/end"}
+{"kind":"absolute","root":"/repo/","path":"\u00fcber","value":"/repo/\u00fcber"}
+{"kind":"absolute","root":"/repo/","path":"\ud834\udd1e","value":"/repo/\ud834\udd1e"}
+{"kind":"absolute","root":"/repo/","path":"-","value":"/repo/-"}
+{"kind":"absolute","root":"/repo/","path":"*","value":"/repo/*"}
+{"kind":"absolute","root":"/repo/","path":":(top)x","value":"/repo/:(top)x"}
+{"kind":"absolute","root":"/repo/","path":"\"q\"","value":"/repo/\"q\""}
+{"kind":"absolute","root":"/repo/","path":"./a","value":"/repo/a"}
+{"kind":"absolute","root":"/repo/","path":"/a","value":"/repo/a"}
+{"kind":"absolute","root":"/repo/","path":"a//b","value":"/repo/a/b"}
+{"kind":"absolute","root":"/repo/","path":"a/","value":"/repo/a"}
+{"kind":"absolute","root":"/repo/","path":"../up","value":"/up"}
+{"kind":"absolute","root":"/repo/","path":"a/../b","value":"/repo/b"}
+{"kind":"absolute","root":"/repo/","path":"","value":"/repo"}
+{"kind":"absolute","root":"/repo/","path":".","value":"/repo"}
+{"kind":"absolute","root":"/repo/","path":"..","value":"/"}
+{"kind":"absolute","root":"/repo/","path":"a/./b","value":"/repo/a/b"}
+{"kind":"absolute","root":"/repo/","path":"a/..","value":"/repo"}
+{"kind":"absolute","root":"/repo/","path":"...","value":"/repo/..."}
+{"kind":"absolute","root":"/repo/","path":".hidden","value":"/repo/.hidden"}
+{"kind":"absolute","root":"/repo/","path":"a/..","value":"/repo"}
+{"kind":"absolute","root":"/","path":"a","value":"/a"}
+{"kind":"absolute","root":"/","path":"dir/b","value":"/dir/b"}
+{"kind":"absolute","root":"/","path":"with blank","value":"/with blank"}
+{"kind":"absolute","root":"/","path":"tab\tin","value":"/tab\tin"}
+{"kind":"absolute","root":"/","path":"line\nbreak","value":"/line\nbreak"}
+{"kind":"absolute","root":"/","path":"a\\b","value":"/a/b"}
+{"kind":"absolute","root":"/","path":"dir\\x/y","value":"/dir/x/y"}
+{"kind":"absolute","root":"/","path":"\\lead","value":"/lead"}
+{"kind":"absolute","root":"/","path":"end\\","value":"/end"}
+{"kind":"absolute","root":"/","path":"\u00fcber","value":"/\u00fcber"}
+{"kind":"absolute","root":"/","path":"\ud834\udd1e","value":"/\ud834\udd1e"}
+{"kind":"absolute","root":"/","path":"-","value":"/-"}
+{"kind":"absolute","root":"/","path":"*","value":"/*"}
+{"kind":"absolute","root":"/","path":":(top)x","value":"/:(top)x"}
+{"kind":"absolute","root":"/","path":"\"q\"","value":"/\"q\""}
+{"kind":"absolute","root":"/","path":"./a","value":"/a"}
+{"kind":"absolute","root":"/","path":"/a","value":"/a"}
+{"kind":"absolute","root":"/","path":"a//b","value":"/a/b"}
+{"kind":"absolute","root":"/","path":"a/","value":"/a"}
+{"kind":"absolute","root":"/","path":"../up","value":"/up"}
+{"kind":"absolute","root":"/","path":"a/../b","value":"/b"}
+{"kind":"absolute","root":"/","path":"","value":"/"}
+{"kind":"absolute","root":"/","path":".","value":"/"}
+{"kind":"absolute","root":"/","path":"..","value":"/"}
+{"kind":"absolute","root":"/","path":"a/./b","value":"/a/b"}
+{"kind":"absolute","root":"/","path":"a/..","value":"/"}
+{"kind":"absolute","root":"/","path":"...","value":"/..."}
+{"kind":"absolute","root":"/","path":".hidden","value":"/.hidden"}
+{"kind":"absolute","root":"/","path":"a/..","value":"/"}
+{"kind":"absolute","root":"/a/../repo","path":"a","value":"/repo/a"}
+{"kind":"absolute","root":"/a/../repo","path":"dir/b","value":"/repo/dir/b"}
+{"kind":"absolute","root":"/a/../repo","path":"with blank","value":"/repo/with blank"}
+{"kind":"absolute","root":"/a/../repo","path":"tab\tin","value":"/repo/tab\tin"}
+{"kind":"absolute","root":"/a/../repo","path":"line\nbreak","value":"/repo/line\nbreak"}
+{"kind":"absolute","root":"/a/../repo","path":"a\\b","value":"/repo/a/b"}
+{"kind":"absolute","root":"/a/../repo","path":"dir\\x/y","value":"/repo/dir/x/y"}
+{"kind":"absolute","root":"/a/../repo","path":"\\lead","value":"/repo/lead"}
+{"kind":"absolute","root":"/a/../repo","path":"end\\","value":"/repo/end"}
+{"kind":"absolute","root":"/a/../repo","path":"\u00fcber","value":"/repo/\u00fcber"}
+{"kind":"absolute","root":"/a/../repo","path":"\ud834\udd1e","value":"/repo/\ud834\udd1e"}
+{"kind":"absolute","root":"/a/../repo","path":"-","value":"/repo/-"}
+{"kind":"absolute","root":"/a/../repo","path":"*","value":"/repo/*"}
+{"kind":"absolute","root":"/a/../repo","path":":(top)x","value":"/repo/:(top)x"}
+{"kind":"absolute","root":"/a/../repo","path":"\"q\"","value":"/repo/\"q\""}
+{"kind":"absolute","root":"/a/../repo","path":"./a","value":"/repo/a"}
+{"kind":"absolute","root":"/a/../repo","path":"/a","value":"/repo/a"}
+{"kind":"absolute","root":"/a/../repo","path":"a//b","value":"/repo/a/b"}
+{"kind":"absolute","root":"/a/../repo","path":"a/","value":"/repo/a"}
+{"kind":"absolute","root":"/a/../repo","path":"../up","value":"/up"}
+{"kind":"absolute","root":"/a/../repo","path":"a/../b","value":"/repo/b"}
+{"kind":"absolute","root":"/a/../repo","path":"","value":"/repo"}
+{"kind":"absolute","root":"/a/../repo","path":".","value":"/repo"}
+{"kind":"absolute","root":"/a/../repo","path":"..","value":"/"}
+{"kind":"absolute","root":"/a/../repo","path":"a/./b","value":"/repo/a/b"}
+{"kind":"absolute","root":"/a/../repo","path":"a/..","value":"/repo"}
+{"kind":"absolute","root":"/a/../repo","path":"...","value":"/repo/..."}
+{"kind":"absolute","root":"/a/../repo","path":".hidden","value":"/repo/.hidden"}
+{"kind":"absolute","root":"/a/../repo","path":"a/..","value":"/repo"}
+{"kind":"absolute","root":"/with blank","path":"a","value":"/with blank/a"}
+{"kind":"absolute","root":"/with blank","path":"dir/b","value":"/with blank/dir/b"}
+{"kind":"absolute","root":"/with blank","path":"with blank","value":"/with blank/with blank"}
+{"kind":"absolute","root":"/with blank","path":"tab\tin","value":"/with blank/tab\tin"}
+{"kind":"absolute","root":"/with blank","path":"line\nbreak","value":"/with blank/line\nbreak"}
+{"kind":"absolute","root":"/with blank","path":"a\\b","value":"/with blank/a/b"}
+{"kind":"absolute","root":"/with blank","path":"dir\\x/y","value":"/with blank/dir/x/y"}
+{"kind":"absolute","root":"/with blank","path":"\\lead","value":"/with blank/lead"}
+{"kind":"absolute","root":"/with blank","path":"end\\","value":"/with blank/end"}
+{"kind":"absolute","root":"/with blank","path":"\u00fcber","value":"/with blank/\u00fcber"}
+{"kind":"absolute","root":"/with blank","path":"\ud834\udd1e","value":"/with blank/\ud834\udd1e"}
+{"kind":"absolute","root":"/with blank","path":"-","value":"/with blank/-"}
+{"kind":"absolute","root":"/with blank","path":"*","value":"/with blank/*"}
+{"kind":"absolute","root":"/with blank","path":":(top)x","value":"/with blank/:(top)x"}
+{"kind":"absolute","root":"/with blank","path":"\"q\"","value":"/with blank/\"q\""}
+{"kind":"absolute","root":"/with blank","path":"./a","value":"/with blank/a"}
+{"kind":"absolute","root":"/with blank","path":"/a","value":"/with blank/a"}
+{"kind":"absolute","root":"/with blank","path":"a//b","value":"/with blank/a/b"}
+{"kind":"absolute","root":"/with blank","path":"a/","value":"/with blank/a"}
+{"kind":"absolute","root":"/with blank","path":"../up","value":"/up"}
+{"kind":"absolute","root":"/with blank","path":"a/../b","value":"/with blank/b"}
+{"kind":"absolute","root":"/with blank","path":"","value":"/with blank"}
+{"kind":"absolute","root":"/with blank","path":".","value":"/with blank"}
+{"kind":"absolute","root":"/with blank","path":"..","value":"/"}
+{"kind":"absolute","root":"/with blank","path":"a/./b","value":"/with blank/a/b"}
+{"kind":"absolute","root":"/with blank","path":"a/..","value":"/with blank"}
+{"kind":"absolute","root":"/with blank","path":"...","value":"/with blank/..."}
+{"kind":"absolute","root":"/with blank","path":".hidden","value":"/with blank/.hidden"}
+{"kind":"absolute","root":"/with blank","path":"a/..","value":"/with blank"}
+{"kind":"affected","root":"/repo","path":"a","value":"a"}
+{"kind":"affected","root":"/repo","path":"dir/b","value":"dir/b"}
+{"kind":"affected","root":"/repo","path":"with blank","value":"with blank"}
+{"kind":"affected","root":"/repo","path":"tab\tin","value":"tab\tin"}
+{"kind":"affected","root":"/repo","path":"line\nbreak","value":"line\nbreak"}
+{"kind":"affected","root":"/repo","path":"a\\b","value":"a/b"}
+{"kind":"affected","root":"/repo","path":"dir\\x/y","value":"dir/x/y"}
+{"kind":"affected","root":"/repo","path":"\\lead","value":"/lead"}
+{"kind":"affected","root":"/repo","path":"end\\","value":"end/"}
+{"kind":"affected","root":"/repo","path":"\u00fcber","value":"\u00fcber"}
+{"kind":"affected","root":"/repo","path":"\ud834\udd1e","value":"\ud834\udd1e"}
+{"kind":"affected","root":"/repo","path":"-","value":"-"}
+{"kind":"affected","root":"/repo","path":"*","value":"*"}
+{"kind":"affected","root":"/repo","path":":(top)x","value":":(top)x"}
+{"kind":"affected","root":"/repo","path":"\"q\"","value":"\"q\""}
+{"kind":"affected","root":"/repo","path":"./a","value":"./a"}
+{"kind":"affected","root":"/repo","path":"/a","value":"/a"}
+{"kind":"affected","root":"/repo","path":"a//b","value":"a//b"}
+{"kind":"affected","root":"/repo","path":"a/","value":"a/"}
+{"kind":"affected","root":"/repo","path":"../up","value":"../up"}
+{"kind":"affected","root":"/repo","path":"a/../b","value":"a/../b"}
+{"kind":"affected","root":"/repo","path":"","value":""}
+{"kind":"affected","root":"/repo","path":"/repo","value":"/repo"}
+{"kind":"affected","root":"/repo","path":"/repo/","value":""}
+{"kind":"affected","root":"/repo","path":"/repo/x","value":"x"}
+{"kind":"affected","root":"/repo","path":"/repo/dir/x","value":"dir/x"}
+{"kind":"affected","root":"/repo","path":"/repo//x","value":"/x"}
+{"kind":"affected","root":"/repo","path":"/repository/x","value":"/repository/x"}
+{"kind":"affected","root":"/repo","path":"/repo-2/x","value":"/repo-2/x"}
+{"kind":"affected","root":"/repo","path":"/x/repo/y","value":"/xy"}
+{"kind":"affected","root":"/repo","path":"/repo/repo/x","value":"repo/x"}
+{"kind":"affected","root":"/repo","path":"/repo/x/repo/y","value":"x/repo/y"}
+{"kind":"affected","root":"/repo","path":"/other/x","value":"/other/x"}
+{"kind":"affected","root":"/repo","path":"/repo/a\\b","value":"a/b"}
+{"kind":"affected","root":"/repo","path":"repo/x","value":"repo/x"}
+{"kind":"affected","root":"/repo","path":"/","value":"/"}
+{"kind":"affected","root":"/repo/","path":"a","value":"a"}
+{"kind":"affected","root":"/repo/","path":"dir/b","value":"dir/b"}
+{"kind":"affected","root":"/repo/","path":"with blank","value":"with blank"}
+{"kind":"affected","root":"/repo/","path":"tab\tin","value":"tab\tin"}
+{"kind":"affected","root":"/repo/","path":"line\nbreak","value":"line\nbreak"}
+{"kind":"affected","root":"/repo/","path":"a\\b","value":"a/b"}
+{"kind":"affected","root":"/repo/","path":"dir\\x/y","value":"dir/x/y"}
+{"kind":"affected","root":"/repo/","path":"\\lead","value":"/lead"}
+{"kind":"affected","root":"/repo/","path":"end\\","value":"end/"}
+{"kind":"affected","root":"/repo/","path":"\u00fcber","value":"\u00fcber"}
+{"kind":"affected","root":"/repo/","path":"\ud834\udd1e","value":"\ud834\udd1e"}
+{"kind":"affected","root":"/repo/","path":"-","value":"-"}
+{"kind":"affected","root":"/repo/","path":"*","value":"*"}
+{"kind":"affected","root":"/repo/","path":":(top)x","value":":(top)x"}
+{"kind":"affected","root":"/repo/","path":"\"q\"","value":"\"q\""}
+{"kind":"affected","root":"/repo/","path":"./a","value":"./a"}
+{"kind":"affected","root":"/repo/","path":"/a","value":"/a"}
+{"kind":"affected","root":"/repo/","path":"a//b","value":"a//b"}
+{"kind":"affected","root":"/repo/","path":"a/","value":"a/"}
+{"kind":"affected","root":"/repo/","path":"../up","value":"../up"}
+{"kind":"affected","root":"/repo/","path":"a/../b","value":"a/../b"}
+{"kind":"affected","root":"/repo/","path":"","value":""}
+{"kind":"affected","root":"/repo/","path":"/repo","value":"/repo"}
+{"kind":"affected","root":"/repo/","path":"/repo/","value":"/repo/"}
+{"kind":"affected","root":"/repo/","path":"/repo/x","value":"/repo/x"}
+{"kind":"affected","root":"/repo/","path":"/repo/dir/x","value":"/repo/dir/x"}
+{"kind":"affected","root":"/repo/","path":"/repo//x","value":"x"}
+{"kind":"affected","root":"/repo/","path":"/repository/x","value":"/repository/x"}
+{"kind":"affected","root":"/repo/","path":"/repo-2/x","value":"/repo-2/x"}
+{"kind":"affected","root":"/repo/","path":"/x/repo/y","value":"/x/repo/y"}
+{"kind":"affected","root":"/repo/","path":"/repo/repo/x","value":"/repo/repo/x"}
+{"kind":"affected","root":"/repo/","path":"/repo/x/repo/y","value":"/repo/x/repo/y"}
+{"kind":"affected","root":"/repo/","path":"/other/x","value":"/other/x"}
+{"kind":"affected","root":"/repo/","path":"/repo/a\\b","value":"/repo/a/b"}
+{"kind":"affected","root":"/repo/","path":"repo/x","value":"repo/x"}
+{"kind":"affected","root":"/repo/","path":"/","value":"/"}
+{"kind":"affected","root":"/","path":"a","value":"a"}
+{"kind":"affected","root":"/","path":"dir/b","value":"dir/b"}
+{"kind":"affected","root":"/","path":"with blank","value":"with blank"}
+{"kind":"affected","root":"/","path":"tab\tin","value":"tab\tin"}
+{"kind":"affected","root":"/","path":"line\nbreak","value":"line\nbreak"}
+{"kind":"affected","root":"/","path":"a\\b","value":"a/b"}
+{"kind":"affected","root":"/","path":"dir\\x/y","value":"dir/x/y"}
+{"kind":"affected","root":"/","path":"\\lead","value":"/lead"}
+{"kind":"affected","root":"/","path":"end\\","value":"end/"}
+{"kind":"affected","root":"/","path":"\u00fcber","value":"\u00fcber"}
+{"kind":"affected","root":"/","path":"\ud834\udd1e","value":"\ud834\udd1e"}
+{"kind":"affected","root":"/","path":"-","value":"-"}
+{"kind":"affected","root":"/","path":"*","value":"*"}
+{"kind":"affected","root":"/","path":":(top)x","value":":(top)x"}
+{"kind":"affected","root":"/","path":"\"q\"","value":"\"q\""}
+{"kind":"affected","root":"/","path":"./a","value":"./a"}
+{"kind":"affected","root":"/","path":"/a","value":"/a"}
+{"kind":"affected","root":"/","path":"a//b","value":"a//b"}
+{"kind":"affected","root":"/","path":"a/","value":"a/"}
+{"kind":"affected","root":"/","path":"../up","value":"../up"}
+{"kind":"affected","root":"/","path":"a/../b","value":"a/../b"}
+{"kind":"affected","root":"/","path":"","value":""}
+{"kind":"affected","root":"/","path":"/repo","value":"/repo"}
+{"kind":"affected","root":"/","path":"/repo/","value":"/repo/"}
+{"kind":"affected","root":"/","path":"/repo/x","value":"/repo/x"}
+{"kind":"affected","root":"/","path":"/repo/dir/x","value":"/repo/dir/x"}
+{"kind":"affected","root":"/","path":"/repo//x","value":"/repox"}
+{"kind":"affected","root":"/","path":"/repository/x","value":"/repository/x"}
+{"kind":"affected","root":"/","path":"/repo-2/x","value":"/repo-2/x"}
+{"kind":"affected","root":"/","path":"/x/repo/y","value":"/x/repo/y"}
+{"kind":"affected","root":"/","path":"/repo/repo/x","value":"/repo/repo/x"}
+{"kind":"affected","root":"/","path":"/repo/x/repo/y","value":"/repo/x/repo/y"}
+{"kind":"affected","root":"/","path":"/other/x","value":"/other/x"}
+{"kind":"affected","root":"/","path":"/repo/a\\b","value":"/repo/a/b"}
+{"kind":"affected","root":"/","path":"repo/x","value":"repo/x"}
+{"kind":"affected","root":"/","path":"/","value":"/"}
+{"kind":"merge","root":"/repo","workspace":".","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"5\t0\tapp/new\u00000\t7\tapp/gone\u00002\t2\tother/m\u00001\t1\t\u0000app/old\u0000app/moved\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"added","added":5,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"app/gone","originalPath":null,"kind":"deleted","added":0,"removed":7},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":2,"removed":2},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"app/moved","originalPath":"/repo/app/old","kind":"renamed","added":1,"removed":1},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"modified","added":5,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":".","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"added","added":0,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"app/gone","originalPath":null,"kind":"deleted","added":0,"removed":0},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":0,"removed":0},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"app/moved","originalPath":"/repo/app/old","kind":"renamed","added":0,"removed":0},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"modified","added":0,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"5\t0\tapp/new\u00000\t7\tapp/gone\u00002\t2\tother/m\u00001\t1\t\u0000app/old\u0000app/moved\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"added","added":5,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"app/gone","originalPath":null,"kind":"deleted","added":0,"removed":7},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":2,"removed":2},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"app/moved","originalPath":"/repo/app/old","kind":"renamed","added":1,"removed":1},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"modified","added":5,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"added","added":0,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"app/gone","originalPath":null,"kind":"deleted","added":0,"removed":0},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":0,"removed":0},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"app/moved","originalPath":"/repo/app/old","kind":"renamed","added":0,"removed":0},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"modified","added":0,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"app","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"5\t0\tapp/new\u00000\t7\tapp/gone\u00002\t2\tother/m\u00001\t1\t\u0000app/old\u0000app/moved\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"added","added":5,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"gone","originalPath":null,"kind":"deleted","added":0,"removed":7},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":2,"removed":2},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"moved","originalPath":"/repo/app/old","kind":"renamed","added":1,"removed":1},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"modified","added":5,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"app","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"added","added":0,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"gone","originalPath":null,"kind":"deleted","added":0,"removed":0},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":0,"removed":0},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"moved","originalPath":"/repo/app/old","kind":"renamed","added":0,"removed":0},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"modified","added":0,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"app/","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"5\t0\tapp/new\u00000\t7\tapp/gone\u00002\t2\tother/m\u00001\t1\t\u0000app/old\u0000app/moved\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"added","added":5,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"gone","originalPath":null,"kind":"deleted","added":0,"removed":7},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":2,"removed":2},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"moved","originalPath":"/repo/app/old","kind":"renamed","added":1,"removed":1},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"modified","added":5,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"app/","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"added","added":0,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"gone","originalPath":null,"kind":"deleted","added":0,"removed":0},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":0,"removed":0},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"moved","originalPath":"/repo/app/old","kind":"renamed","added":0,"removed":0},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"modified","added":0,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"./app","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"5\t0\tapp/new\u00000\t7\tapp/gone\u00002\t2\tother/m\u00001\t1\t\u0000app/old\u0000app/moved\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"added","added":5,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"gone","originalPath":null,"kind":"deleted","added":0,"removed":7},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":2,"removed":2},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"moved","originalPath":"/repo/app/old","kind":"renamed","added":1,"removed":1},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"modified","added":5,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"./app","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"added","added":0,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"gone","originalPath":null,"kind":"deleted","added":0,"removed":0},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":0,"removed":0},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"moved","originalPath":"/repo/app/old","kind":"renamed","added":0,"removed":0},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"modified","added":0,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"/app","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"5\t0\tapp/new\u00000\t7\tapp/gone\u00002\t2\tother/m\u00001\t1\t\u0000app/old\u0000app/moved\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"added","added":5,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"gone","originalPath":null,"kind":"deleted","added":0,"removed":7},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":2,"removed":2},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"moved","originalPath":"/repo/app/old","kind":"renamed","added":1,"removed":1},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"modified","added":5,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"/app","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"added","added":0,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"gone","originalPath":null,"kind":"deleted","added":0,"removed":0},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":0,"removed":0},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"moved","originalPath":"/repo/app/old","kind":"renamed","added":0,"removed":0},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"modified","added":0,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"ap","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"5\t0\tapp/new\u00000\t7\tapp/gone\u00002\t2\tother/m\u00001\t1\t\u0000app/old\u0000app/moved\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"added","added":5,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"app/gone","originalPath":null,"kind":"deleted","added":0,"removed":7},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":2,"removed":2},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"app/moved","originalPath":"/repo/app/old","kind":"renamed","added":1,"removed":1},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"modified","added":5,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"ap","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"added","added":0,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"app/gone","originalPath":null,"kind":"deleted","added":0,"removed":0},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":0,"removed":0},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"app/moved","originalPath":"/repo/app/old","kind":"renamed","added":0,"removed":0},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"modified","added":0,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"other","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"5\t0\tapp/new\u00000\t7\tapp/gone\u00002\t2\tother/m\u00001\t1\t\u0000app/old\u0000app/moved\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"added","added":5,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"app/gone","originalPath":null,"kind":"deleted","added":0,"removed":7},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"m","originalPath":null,"kind":"modified","added":2,"removed":2},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"app/moved","originalPath":"/repo/app/old","kind":"renamed","added":1,"removed":1},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"modified","added":5,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"other","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"added","added":0,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"app/gone","originalPath":null,"kind":"deleted","added":0,"removed":0},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"m","originalPath":null,"kind":"modified","added":0,"removed":0},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"app/moved","originalPath":"/repo/app/old","kind":"renamed","added":0,"removed":0},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"app/new","originalPath":null,"kind":"modified","added":0,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"app/new","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"5\t0\tapp/new\u00000\t7\tapp/gone\u00002\t2\tother/m\u00001\t1\t\u0000app/old\u0000app/moved\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":".","originalPath":null,"kind":"added","added":5,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"app/gone","originalPath":null,"kind":"deleted","added":0,"removed":7},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":2,"removed":2},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"app/moved","originalPath":"/repo/app/old","kind":"renamed","added":1,"removed":1},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":".","originalPath":null,"kind":"modified","added":5,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":"app/new","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":".","originalPath":null,"kind":"added","added":0,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"app/gone","originalPath":null,"kind":"deleted","added":0,"removed":0},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":0,"removed":0},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"app/moved","originalPath":"/repo/app/old","kind":"renamed","added":0,"removed":0},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":".","originalPath":null,"kind":"modified","added":0,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"merge","root":"/repo","workspace":".","status":"","stats":"5\t0\tapp/new\u00000\t7\tapp/gone\u00002\t2\tother/m\u00001\t1\t\u0000app/old\u0000app/moved\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[]},"affected":[]}
+{"kind":"merge","root":"/repo","workspace":".","status":"R100\u0000old\u0000new\u0000","stats":"4\t5\told\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/new","repoRelativePath":"new","workspaceRelativePath":"new","originalPath":"/repo/old","kind":"renamed","added":4,"removed":5}]},"affected":["new","/repo/old"]}
+{"kind":"merge","root":"/repo","workspace":".","status":"C075\u0000kept\u0000copy\u0000","stats":"4\t5\t\u0000kept\u0000copy\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/copy","repoRelativePath":"copy","workspaceRelativePath":"copy","originalPath":"/repo/kept","kind":"renamed","added":4,"removed":5}]},"affected":["copy","/repo/kept"]}
+{"kind":"merge","root":"/repo","workspace":".","status":"D\u0000a\\b\u0000","stats":"0\t1\ta\\b\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/a/b","repoRelativePath":"a/b","workspaceRelativePath":"a/b","originalPath":null,"kind":"deleted","added":0,"removed":1}]},"affected":["a/b"]}
+{"kind":"merge","root":"/repo","workspace":".","status":"D\u0000../up\u0000M\u0000ok\u0000","stats":"","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/up","repoRelativePath":"../up","workspaceRelativePath":"../up","originalPath":null,"kind":"deleted","added":0,"removed":0},{"path":"/repo/ok","repoRelativePath":"ok","workspaceRelativePath":"ok","originalPath":null,"kind":"modified","added":0,"removed":0}]},"affected":["../up","ok"]}
+{"kind":"merge","root":"/repo","workspace":".","status":"R100\u0000../up\u0000ok\u0000","stats":"","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/ok","repoRelativePath":"ok","workspaceRelativePath":"ok","originalPath":"/up","kind":"renamed","added":0,"removed":0}]},"affected":["ok","/up"]}
+{"kind":"merge","root":"/repo/","workspace":"app","status":"A\u0000app/new\u0000D\u0000app/gone\u0000M\u0000other/m\u0000R100\u0000app/old\u0000app/moved\u0000M\u0000app/new\u0000","stats":"5\t0\tapp/new\u00000\t7\tapp/gone\u00002\t2\tother/m\u00001\t1\t\u0000app/old\u0000app/moved\u0000","value":{"fromCheckpointId":"from-1","toCheckpointId":"to-2","files":[{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"added","added":5,"removed":0},{"path":"/repo/app/gone","repoRelativePath":"app/gone","workspaceRelativePath":"gone","originalPath":null,"kind":"deleted","added":0,"removed":7},{"path":"/repo/other/m","repoRelativePath":"other/m","workspaceRelativePath":"other/m","originalPath":null,"kind":"modified","added":2,"removed":2},{"path":"/repo/app/moved","repoRelativePath":"app/moved","workspaceRelativePath":"moved","originalPath":"/repo/app/old","kind":"renamed","added":1,"removed":1},{"path":"/repo/app/new","repoRelativePath":"app/new","workspaceRelativePath":"new","originalPath":null,"kind":"modified","added":5,"removed":0}]},"affected":["app/new","app/gone","other/m","app/moved","/repo/app/old"]}
+{"kind":"pathspec","path":"","value":""}
+{"kind":"pathspec","path":"app/","value":"app/"}
+{"kind":"pathspec","path":"a\\b","value":"a\\b"}
+{"kind":"pathspec","path":"./","value":"./"}
+{"kind":"ref","workspace":"/repo","id":"","value":"refs/zcode/checkpoints/816fc349d3fa/"}
+{"kind":"ref","workspace":"","id":"cp","value":"refs/zcode/checkpoints/e3b0c44298fc/cp"}
+{"kind":"ref","workspace":"/repo/","id":"cp","value":"refs/zcode/checkpoints/87c9f92049a5/cp"}
+{"kind":"ref","workspace":"/\u00fcber","id":"a/b","value":"refs/zcode/checkpoints/117ba34ed356/a/b"}
+{"kind":"env","index":"","value":{"GIT_INDEX_FILE":"","GIT_AUTHOR_NAME":"ZCode Checkpoint","GIT_AUTHOR_EMAIL":"checkpoint@zcode.local","GIT_COMMITTER_NAME":"ZCode Checkpoint","GIT_COMMITTER_EMAIL":"checkpoint@zcode.local"}}

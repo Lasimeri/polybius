@@ -1234,7 +1234,7 @@ id	class	flags	crate	lines	scc	scc_size	layer	wave	lane	status	ts_path	rust_path
 1232	JS		zc-dwf	133	463	12	5			todo	apps/zcode-cli/packages/dynamic-workflow/src/analysis/causality-order-functions.ts	
 1233	JS		zc-dwf	310	463	12	5			todo	apps/zcode-cli/packages/dynamic-workflow/src/analysis/causality-order-state.ts	
 1234	JS		zc-dwf	313	463	12	5			todo	apps/zcode-cli/packages/dynamic-workflow/src/analysis/causality-order-walk.ts	
-1235	JS		zc-dwf	1068	492	3	3			todo	apps/zcode-cli/packages/dynamic-workflow/src/engine/types.ts	
+1235	JS	types	zc-dwf	1068	492	3	3			todo	apps/zcode-cli/packages/dynamic-workflow/src/engine/types.ts	crates/zc-dwf/src/engine/types.rs
 1236	JS		zc-dwf	319	494	1	2			todo	apps/zcode-cli/packages/dynamic-workflow/src/schema/emit.ts	
 1237	JS		zc-dwf	88	493	1	1			todo	apps/zcode-cli/packages/dynamic-workflow/src/schema/jsdoc.ts	
 1238	JS		zc-dwf	50	497	1	0			todo	apps/zcode-cli/packages/dynamic-workflow/src/engine/hash.ts	
@@ -1243,7 +1243,7 @@ id	class	flags	crate	lines	scc	scc_size	layer	wave	lane	status	ts_path	rust_path
 1241	JS		zc-dwf	268	525	1	4			todo	apps/zcode-cli/packages/dynamic-workflow/src/engine/journal-memory.ts	
 1242	JS		zc-dwf	226	522	1	7			todo	apps/zcode-cli/packages/dynamic-workflow/src/engine/engine-holes.ts	
 1243	JS		zc-dwf	92	492	3	3			todo	apps/zcode-cli/packages/dynamic-workflow/src/engine/journal-read-types.ts	
-1244	JS		zc-dwf	336	526	1	4			todo	apps/zcode-cli/packages/dynamic-workflow/src/engine/concurrency.ts	
+1244	JS	types	zc-dwf	336	526	1	4			todo	apps/zcode-cli/packages/dynamic-workflow/src/engine/concurrency.ts	crates/zc-dwf/src/engine/concurrency.rs
 1245	PORT		zc-core	99	797	1	21			todo	apps/zcode-cli/packages/core/src/hooks/workspace-hook-trust-evaluation.ts	crates/zc-core/src/hooks/workspace_hook_trust_evaluation.rs
 1246	PORT		zc-core	207	1067	1	21			todo	apps/zcode-cli/packages/core/src/workflow/expert/prompts.ts	crates/zc-core/src/workflow/expert/prompts.rs
 1247	PORT		zc-core	234	1087	1	28			todo	apps/zcode-cli/packages/core/src/workflow/expert/critic-loop.ts	crates/zc-core/src/workflow/expert/critic_loop.rs

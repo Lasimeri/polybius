@@ -42,8 +42,8 @@
 //!   not get them either: `connectionContext`, `logger`, `telemetry`, `officialMcpAuth`,
 //!   `elicitation`, `notifications`; and `mcpOAuth`, which the port sets on one adapter
 //!   ([`McpAdapter::set_remote_options`]), has no way through the pool. Nothing in the program
-//!   calls the function yet. `network` reaches the stdio servers only: the remote transports and
-//!   the token provider do not take it yet. The debug text of [`CreateMcpAdapterOptions`] names
+//!   calls the function yet. `network` reaches the stdio servers, the remote transports and the
+//!   token provider. The debug text of [`CreateMcpAdapterOptions`] names
 //!   the values of the environment by their lengths and says whether there is a policy.
 //! - A connect runs on the caller's thread; a call that finds its server `connecting` waits for
 //!   it within the call's deadline. The reconnect before a call takes the server's own connect

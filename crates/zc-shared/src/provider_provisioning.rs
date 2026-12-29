@@ -1,5 +1,10 @@
 //! Port of `packages/shared/src/provider-provisioning.ts`: the envelope that provisions
 //! providers into another environment, and its result.
+//!
+//! [`ProviderProvisioningCredentialEntry`], [`ProviderProvisioningProviderConfigRules`] and
+//! [`ProviderProvisioningModelConfigRules`] have a debug text by hand, because the entry holds a
+//! credential and a rule is a free payload that can hold a key or a header: the text shows that
+//! they are there and how many rules there are, never their content.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -93,21 +98,46 @@ pub fn provider_provisioning_personal_config_schema() -> Schema {
 }
 
 /// The provider rules of the personal config.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProviderProvisioningProviderConfigRules {
     /// The provider rules.
     pub provider_rules: Vec<Value>,
 }
 
+impl std::fmt::Debug for ProviderProvisioningProviderConfigRules {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self { provider_rules } = self;
+        f.debug_struct("ProviderProvisioningProviderConfigRules")
+            .field("provider_rules", &provider_rules.len())
+            .finish()
+    }
+}
+
 /// The model rules of the personal config.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProviderProvisioningModelConfigRules {
     /// The provider model rules.
     pub provider_model_rules: Vec<Value>,
     /// The manual provider model rules.
     pub manual_provider_model_rules: Vec<Value>,
+}
+
+impl std::fmt::Debug for ProviderProvisioningModelConfigRules {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self {
+            provider_model_rules,
+            manual_provider_model_rules,
+        } = self;
+        f.debug_struct("ProviderProvisioningModelConfigRules")
+            .field("provider_model_rules", &provider_model_rules.len())
+            .field(
+                "manual_provider_model_rules",
+                &manual_provider_model_rules.len(),
+            )
+            .finish()
+    }
 }
 
 /// The type of [`provider_provisioning_personal_config_schema`].
@@ -172,7 +202,7 @@ pub fn provider_provisioning_credential_entry_schema() -> Schema {
 }
 
 /// The type of [`provider_provisioning_credential_entry_schema`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProviderProvisioningCredentialEntry {
     /// The credential class.
@@ -181,6 +211,21 @@ pub struct ProviderProvisioningCredentialEntry {
     pub key: String,
     /// The credential value.
     pub value: String,
+}
+
+impl std::fmt::Debug for ProviderProvisioningCredentialEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self {
+            scope,
+            key: _,
+            value: _,
+        } = self;
+        f.debug_struct("ProviderProvisioningCredentialEntry")
+            .field("scope", scope)
+            .field("key", &"present")
+            .field("value", &"present")
+            .finish()
+    }
 }
 
 /// The provisioning envelope.
@@ -407,6 +452,65 @@ mod tests {
             typed.credentials[0].scope,
             ProviderProvisioningCredentialScope::OauthSession
         );
+    }
+
+    #[test]
+    fn the_debug_text_of_an_envelope_holds_no_credential_and_no_rule() {
+        let marks = [
+            ("the key of an entry", "marked-entry-key"),
+            ("the value of an entry", "marked-entry-value"),
+            ("a provider rule", "marked-provider-rule"),
+            ("a model rule", "marked-model-rule"),
+            ("a manual model rule", "marked-manual-rule"),
+        ];
+        let [entry_key, entry_value, provider, model, manual] = marks.map(|(_, mark)| mark);
+        let wire = json!({
+            "schemaVersion": 2, "syncId": "s",
+            "personalConfig": {
+                "providerConfigRules": {"providerRules": [{"apiKey": provider}]},
+                "modelConfigRules": {
+                    "providerModelRules": [{"headers": {"x": model}}, {}],
+                    "manualProviderModelRules": [{"apiKey": manual}, {}, {}]
+                }
+            },
+            "accountSettings": {"providerFamilyDomain": null,
+                "providerFamilyConnectionSelections": {}},
+            "credentials": [{"scope": "oauth-session", "key": entry_key, "value": entry_value}]
+        });
+        let envelope: ProviderProvisioningEnvelope =
+            zc_schema::typed::from_value(wire.clone()).expect("typed");
+
+        // Only the names of the cases are printed when this fails, never a text of the envelope.
+        let text = format!("{envelope:?}");
+        let printed: Vec<&str> = marks
+            .iter()
+            .filter(|(_, mark)| text.contains(mark))
+            .map(|(case, _)| *case)
+            .collect();
+        assert_eq!(printed, Vec::<&str>::new(), "the debug text holds a mark");
+        let missing: Vec<&str> = [
+            "scope: OauthSession",
+            "key: \"present\"",
+            "value: \"present\"",
+            "provider_rules: 1",
+            "provider_model_rules: 2",
+            "manual_provider_model_rules: 3",
+        ]
+        .into_iter()
+        .filter(|part| !text.contains(part))
+        .collect();
+        assert_eq!(missing, Vec::<&str>::new(), "the debug text lacks a part");
+
+        // The wire is as it was: it holds every mark.
+        let written = serde_json::to_value(&envelope).expect("serializes");
+        assert!(written == wire, "the wire form of the envelope changed");
+        let written = written.to_string();
+        let lost: Vec<&str> = marks
+            .iter()
+            .filter(|(_, mark)| !written.contains(mark))
+            .map(|(case, _)| *case)
+            .collect();
+        assert_eq!(lost, Vec::<&str>::new(), "the wire form lost a mark");
     }
 
     #[test]

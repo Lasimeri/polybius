@@ -225,8 +225,22 @@ impl ChildSpec {
     }
 }
 
+/// Both streams are named by their lengths, because a child can print a secret.
+impl std::fmt::Debug for ChildOutput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChildOutput")
+            .field("status", &self.status)
+            .field("signal", &self.signal)
+            .field("stdout", &format_args!("{} bytes", self.stdout.len()))
+            .field("stderr", &format_args!("{} bytes", self.stderr.len()))
+            .field("truncated", &self.truncated)
+            .field("timed_out", &self.timed_out)
+            .finish()
+    }
+}
+
 /// What [`run_child`] returns.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Clone, PartialEq, Eq, Default)]
 pub struct ChildOutput {
     /// The exit code, when the child exited by itself.
     pub status: Option<i32>,
@@ -278,8 +292,28 @@ impl From<ExitStatus> for ChildExit {
     }
 }
 
+/// A chunk is named by its length, because a child can print a secret.
+impl std::fmt::Debug for ChildEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut chunk = |name: &str, bytes: &[u8]| {
+            f.debug_tuple(name)
+                .field(&format_args!("{} bytes", bytes.len()))
+                .finish()
+        };
+        match self {
+            ChildEvent::Stdout(bytes) => chunk("Stdout", bytes),
+            ChildEvent::Stderr(bytes) => chunk("Stderr", bytes),
+            ChildEvent::Exit { status, signal } => f
+                .debug_struct("Exit")
+                .field("status", status)
+                .field("signal", signal)
+                .finish(),
+        }
+    }
+}
+
 /// One thing that happened to a [`RunningChild`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum ChildEvent {
     /// A chunk read from the child's standard output.
     Stdout(Vec<u8>),
@@ -1425,6 +1459,49 @@ mod tests {
             ("the input", !text.contains(&bytes)),
             ("the whole text", text == whole("14 bytes")),
             ("no input", without == whole("\"absent\"")),
+        ];
+        let failed: Vec<&str> = cases.iter().filter(|c| !c.1).map(|c| c.0).collect();
+        assert!(failed.is_empty(), "failed: {failed:?}");
+    }
+
+    /// A failure names the case, never the invented output.
+    #[test]
+    fn the_debug_texts_of_a_childs_output_hold_none_of_it() {
+        let mark = b"invented-output";
+        let numbers = format!("{mark:?}");
+        let numbers = numbers.trim_matches(['[', ']']);
+        let hides = |text: &str| !text.contains(numbers) && !text.contains("invented-output");
+        let output = |stdout: &[u8], stderr: &[u8]| {
+            let output = ChildOutput {
+                status: Some(3),
+                signal: None,
+                stdout: stdout.to_vec(),
+                stderr: stderr.to_vec(),
+                truncated: true,
+                timed_out: false,
+            };
+            format!("{output:?}")
+        };
+        let out = format!("{:?}", ChildEvent::Stdout(mark.to_vec()));
+        let err = format!("{:?}", ChildEvent::Stderr(mark.to_vec()));
+        let exit = ChildEvent::Exit {
+            status: None,
+            signal: Some(9),
+        };
+        let whole = "ChildOutput { status: Some(3), signal: None, stdout: 15 bytes, \
+                     stderr: 0 bytes, truncated: true, timed_out: false }";
+        let cases = [
+            ("the standard output", hides(&output(mark, b""))),
+            ("the standard error", hides(&output(b"", mark))),
+            ("the whole output", output(mark, b"") == whole),
+            ("a chunk of the output", hides(&out)),
+            ("the whole chunk of the output", out == "Stdout(15 bytes)"),
+            ("a chunk of the error", hides(&err)),
+            ("the whole chunk of the error", err == "Stderr(15 bytes)"),
+            (
+                "the exit",
+                format!("{exit:?}") == "Exit { status: None, signal: Some(9) }",
+            ),
         ];
         let failed: Vec<&str> = cases.iter().filter(|c| !c.1).map(|c| c.0).collect();
         assert!(failed.is_empty(), "failed: {failed:?}");

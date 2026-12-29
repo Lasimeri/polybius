@@ -902,6 +902,10 @@ impl SessionStorePort for SqliteSessionStore {
         Some(self)
     }
 
+    fn script_workflow_store(self: Arc<Self>) -> Option<Arc<dyn ScriptWorkflowStorePort>> {
+        Some(self)
+    }
+
     fn as_usage_store(&self) -> Option<&dyn UsageStorePort> {
         Some(self)
     }
@@ -2528,6 +2532,37 @@ mod round_trip_tests {
             .commit_fork_bundle(&foreign)
             .expect_err("not child-local");
         assert_eq!(error.message(), "Fork bundle part owner is not child-local");
+    }
+
+    /// The session store answers for its own store of the script workflows: what goes in through the
+    /// answer is found by the store itself.
+    #[test]
+    fn the_sqlite_session_store_is_reachable_as_its_script_workflow_store() {
+        let store = Arc::new(
+            SqliteSessionStore::open(
+                &SqliteSessionStoreOptions {
+                    db_path: Some(":memory:".to_string()),
+                    ..Default::default()
+                },
+                None,
+            )
+            .expect("the store opens"),
+        );
+        store
+            .create_session(&session_input("ses_1"))
+            .expect("session");
+        let port: Arc<dyn SessionStorePort> = store.clone();
+        let workflows = port
+            .script_workflow_store()
+            .expect("a store of script workflows");
+        workflows
+            .create_script_workflow_run(typed(json!({
+                "id": "run_1", "name": "wf", "cwd": "/w", "scriptHash": "h", "args": null,
+                "parentSessionId": "ses_1"
+            })))
+            .expect("run");
+        let listed = ScriptWorkflowStorePort::list_script_workflow_runs(&*store, None);
+        assert_eq!(listed.expect("list").len(), 1);
     }
 
     #[test]

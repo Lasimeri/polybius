@@ -1,0 +1,30 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"available","case":"undefined","answer":false}
+{"kind":"available","case":"null","result":null,"answer":false}
+{"kind":"available","case":"status-true","result":{"available":true,"grantOwner":null,"accessibility":"granted","screenRecording":"denied"},"answer":true}
+{"kind":"available","case":"status-false","result":{"available":false,"grantOwner":null,"accessibility":"granted","screenRecording":"denied"},"answer":false}
+{"kind":"available","case":"status-absent","result":{"grantOwner":null,"accessibility":"granted","screenRecording":"denied"},"answer":false}
+{"kind":"available","case":"unavailable","result":{"available":false,"reason":"not here"},"answer":false}
+{"kind":"available","case":"unavailable-true","result":{"available":true,"reason":"not here"},"answer":true}
+{"kind":"capture","answer":false}
+{"kind":"capture","options":{},"answer":false}
+{"kind":"capture","options":{"probeScreenCapture":true},"answer":false}
+{"kind":"capture","options":{"probeScreenCapture":false},"answer":false}
+{"kind":"capture","state":"granted","answer":false}
+{"kind":"capture","state":"granted","options":{},"answer":false}
+{"kind":"capture","state":"granted","options":{"probeScreenCapture":true},"answer":false}
+{"kind":"capture","state":"granted","options":{"probeScreenCapture":false},"answer":false}
+{"kind":"capture","state":"stale","answer":false}
+{"kind":"capture","state":"stale","options":{},"answer":false}
+{"kind":"capture","state":"stale","options":{"probeScreenCapture":true},"answer":false}
+{"kind":"capture","state":"stale","options":{"probeScreenCapture":false},"answer":false}
+{"kind":"capture","state":"denied","answer":false}
+{"kind":"capture","state":"denied","options":{},"answer":false}
+{"kind":"capture","state":"denied","options":{"probeScreenCapture":true},"answer":false}
+{"kind":"capture","state":"denied","options":{"probeScreenCapture":false},"answer":false}
+{"kind":"capture","state":"unknown","answer":false}
+{"kind":"capture","state":"unknown","options":{},"answer":false}
+{"kind":"capture","state":"unknown","options":{"probeScreenCapture":true},"answer":false}
+{"kind":"capture","state":"unknown","options":{"probeScreenCapture":false},"answer":false}
+{"kind":"descriptor","file":"cua-permission-broker/cuaPermissionService.ts","name":"ICuaPermissionService","values":["ICuaPermissionService","isCuaPermissionStatusAvailable","shouldRunCuaScreenCaptureProbe"],"same":["isCuaPermissionStatusAvailable","shouldRunCuaScreenCaptureProbe"],"descriptor":{"channelName":"cua-permission"}}
+{"kind":"descriptor","file":"cua-permission-broker/cuaPipSession.ts","name":"ICuaPipSessionService","values":["ICuaPipSessionService"],"same":[],"descriptor":{"channelName":"cua-pip-session"}}

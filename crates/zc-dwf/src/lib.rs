@@ -2,6 +2,7 @@
 // the coordinator's. Leaf files in this directory belong to lanes.
 //! `zc-dwf`: part of the ZCodium Rust port (see AGENTS.md and docs/PORTING.md).
 
+pub mod engine;
 pub mod index;
 pub mod projections;
 pub mod runtime;

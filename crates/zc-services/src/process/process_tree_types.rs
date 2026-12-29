@@ -5,6 +5,9 @@
 //!
 //! Types only, proven by the files that use them; none of them leaves the process.
 //!
+//! [`ProcessIdentity`] has a debug text by hand that shows its start time as "present": on darwin
+//! that text holds the process's command line, and a user can have typed a key into one.
+//!
 //! Differences:
 //! - A log call takes texts, as [`ServiceLogger`] does; the original passes any values. An absent
 //!   `debug` is the trait's own empty one. [`ServiceLogger`] fits the original's interface by its
@@ -104,7 +107,7 @@ pub struct ProcessTreeTerminatorOptions {
 }
 
 /// Tells one process from a later one with the same id.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct ProcessIdentity {
     /// The parent's process id.
     pub parent_pid: u32,
@@ -112,8 +115,26 @@ pub struct ProcessIdentity {
     pub pid: u32,
     /// The process group.
     pub process_group_id: Option<u32>,
-    /// When the process started, as the system's process table writes it.
+    /// When the process started, as the system's process table writes it. On darwin the whole
+    /// command line follows it.
     pub start_time: String,
+}
+
+impl std::fmt::Debug for ProcessIdentity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let ProcessIdentity {
+            parent_pid,
+            pid,
+            process_group_id,
+            start_time: _,
+        } = self;
+        f.debug_struct("ProcessIdentity")
+            .field("parent_pid", parent_pid)
+            .field("pid", pid)
+            .field("process_group_id", process_group_id)
+            .field("start_time", &"present")
+            .finish()
+    }
 }
 
 /// Which processes still belong to a child.
@@ -166,4 +187,67 @@ pub struct ProcessTreeTerminatorWaitOptions {
     pub snapshot: Option<ProcessTreeSnapshot>,
     /// How long to wait after the step by force, in milliseconds.
     pub wait_after_force_ms: Option<u64>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_debug_text_shows_the_start_time_of_an_identity() {
+        const MARK: &str = "marked-start-time";
+        let identity = |start_time: &str| ProcessIdentity {
+            parent_pid: 4_001,
+            pid: 4_002,
+            process_group_id: Some(4_003),
+            start_time: start_time.to_string(),
+        };
+        let texts = [
+            ("identity", format!("{:?}", identity(MARK))),
+            (
+                "ownership",
+                format!(
+                    "{:?}",
+                    ProcessTreeOwnershipResolution {
+                        child_still_owned: true,
+                        current_identities: vec![identity(MARK)],
+                        known_identities: vec![identity(MARK)],
+                    }
+                ),
+            ),
+            (
+                "snapshot",
+                format!(
+                    "{:?}",
+                    ProcessTreeSnapshot {
+                        root_pid: 4_002,
+                        descendant_pids: Vec::new(),
+                        identities: vec![identity(MARK)],
+                        identity_verification: None,
+                    }
+                ),
+            ),
+        ];
+        let shown: Vec<&str> = texts
+            .iter()
+            .filter(|(_, text)| text.contains(MARK))
+            .map(|(name, _)| *name)
+            .collect();
+        assert!(shown.is_empty(), "the start time is shown by: {shown:?}");
+        let silent: Vec<&str> = texts
+            .iter()
+            .filter(|(_, text)| {
+                !["4001", "4002", "4003", "present"]
+                    .iter()
+                    .all(|part| text.contains(part))
+            })
+            .map(|(name, _)| *name)
+            .collect();
+        assert!(silent.is_empty(), "a member is missing in: {silent:?}");
+        assert!(identity(MARK) == identity(MARK), "equal identities differ");
+        assert!(
+            identity(MARK) != identity("another"),
+            "identities of two start times are equal"
+        );
+    }
 }

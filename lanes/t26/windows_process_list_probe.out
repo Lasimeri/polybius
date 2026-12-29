@@ -1,0 +1,15 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"control","platform":"win32","answer":true,"calls":1,"warnings":0}
+{"kind":"verify","platform":"aix","answer":false,"calls":0,"warnings":0}
+{"kind":"verify","platform":"android","answer":false,"calls":0,"warnings":0}
+{"kind":"verify","platform":"cygwin","answer":false,"calls":0,"warnings":0}
+{"kind":"verify","platform":"darwin","answer":false,"calls":0,"warnings":0}
+{"kind":"verify","platform":"freebsd","answer":false,"calls":0,"warnings":0}
+{"kind":"verify","platform":"haiku","answer":false,"calls":0,"warnings":0}
+{"kind":"verify","platform":"linux","answer":false,"calls":0,"warnings":0}
+{"kind":"verify","platform":"netbsd","answer":false,"calls":0,"warnings":0}
+{"kind":"verify","platform":"openbsd","answer":false,"calls":0,"warnings":0}
+{"kind":"verify","platform":"sunos","answer":false,"calls":0,"warnings":0}
+{"kind":"read-first","platform":"linux","answer":[],"calls":1,"warnings":1}
+{"kind":"read-again","platform":"linux","answer":[],"calls":0,"warnings":0}
+{"kind":"read-again","platform":"darwin","answer":[],"calls":0,"warnings":0}

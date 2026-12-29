@@ -1,0 +1,4 @@
+{"kind":"meta","node":"v26.15.0"}
+{"kind":"descriptor","file":"commands/commands.ts","name":"ICommandsService","values":["ICommandsService"],"descriptor":{"channelName":"commands"}}
+{"kind":"descriptor","file":"git/git.ts","name":"IGitService","values":["IGitService"],"descriptor":{"channelName":"git"}}
+{"kind":"descriptor","file":"git/gitCheckpoint.ts","name":"IGitCheckpointService","values":["IGitCheckpointService"],"descriptor":{"channelName":"git-checkpoint"}}

@@ -1,0 +1,115 @@
+{"kind":"prompt","case":"the prompt alone","input":{"prompt":"Read it"},"answer":"Read it"}
+{"kind":"prompt","case":"empty options","input":{"prompt":"Read it","opts":{}},"answer":"Read it"}
+{"kind":"prompt","case":"instructions","input":{"prompt":"Read it","opts":{"instructions":"Be short"}},"answer":"Be short\n\nRead it"}
+{"kind":"prompt","case":"empty instructions","input":{"prompt":"Read it","opts":{"instructions":""}},"answer":"Read it"}
+{"kind":"prompt","case":"one skill","input":{"prompt":"Read it","opts":{"skills":["review"]}},"answer":"Use these skills if they are available: review\n\nRead it"}
+{"kind":"prompt","case":"two skills","input":{"prompt":"Read it","opts":{"skills":["review","judge"]}},"answer":"Use these skills if they are available: review, judge\n\nRead it"}
+{"kind":"prompt","case":"no skill in the list","input":{"prompt":"Read it","opts":{"skills":[]}},"answer":"Read it"}
+{"kind":"prompt","case":"an empty schema","input":{"prompt":"Read it","opts":{"schema":{}}},"answer":"Read it\n\nReturn only JSON that conforms to the provided JSON Schema. Do not wrap it in Markdown.\nSchema:\n{}"}
+{"kind":"prompt","case":"a schema with keys in the order of numbers","input":{"prompt":"Read it","opts":{"schema":{"2":[null,"\u00e9\n"],"10":1,"type":"object"}}},"answer":"Read it\n\nReturn only JSON that conforms to the provided JSON Schema. Do not wrap it in Markdown.\nSchema:\n{\"2\":[null,\"\u00e9\\n\"],\"10\":1,\"type\":\"object\"}"}
+{"kind":"prompt","case":"all of it","input":{"prompt":"Read it\n","opts":{"instructions":"Be short","skills":["a","b"],"schema":{"type":"array"}}},"answer":"Be short\n\nUse these skills if they are available: a, b\n\nRead it\n\n\nReturn only JSON that conforms to the provided JSON Schema. Do not wrap it in Markdown.\nSchema:\n{\"type\":\"array\"}"}
+{"kind":"structured","case":"bare object","response":"{\"a\":1}","answer":{"value":{"a":1}}}
+{"kind":"structured","case":"bare array","response":"[1,2]","answer":{"value":[1,2]}}
+{"kind":"structured","case":"bare scalar","response":"7","answer":{"value":7}}
+{"kind":"structured","case":"bare text in quotes","response":"\"yes\"","answer":{"value":"yes"}}
+{"kind":"structured","case":"empty","response":"","answer":{"error":"Workflow agent returned non-JSON structured output"}}
+{"kind":"structured","case":"blanks","response":" \n\t ","answer":{"error":"Workflow agent returned non-JSON structured output"}}
+{"kind":"structured","case":"blanks around, outside ASCII too","response":"\u00a0\ufeff {\"a\":1}\u2028","answer":{"value":{"a":1}}}
+{"kind":"structured","case":"prose alone","response":"I have no answer","answer":{"error":"Workflow agent returned non-JSON structured output"}}
+{"kind":"structured","case":"prose around an object","response":"Here: {\"a\":1} done","answer":{"value":{"a":1}}}
+{"kind":"structured","case":"prose around an array","response":"Here: [1, {}] done","answer":{"value":[1,{}]}}
+{"kind":"structured","case":"an array before an object","response":"x [1] {\"a\":1}","answer":{"value":[1]}}
+{"kind":"structured","case":"an object before an array","response":"x {\"a\":[1]} [2]","answer":{"value":{"a":[1]}}}
+{"kind":"structured","case":"fenced json","response":"Here:\n```json\n{\"a\":1}\n```\nend","answer":{"value":{"a":1}}}
+{"kind":"structured","case":"fenced JSON in capitals","response":"```JSON\n{\"a\":1}\n```","answer":{"value":{"a":1}}}
+{"kind":"structured","case":"fenced bare","response":"```\n[1]\n```","answer":{"value":[1]}}
+{"kind":"structured","case":"fenced with blanks after the word","response":"```json  \t\n{\"a\":1}```","answer":{"value":{"a":1}}}
+{"kind":"structured","case":"fenced with empty lines","response":"```json\n\n\n{\"a\":1}\n\n```","answer":{"value":{"a":1}}}
+{"kind":"structured","case":"fenced as another language","response":"```js\n{\"a\":1}\n```","answer":{"value":{"a":1}}}
+{"kind":"structured","case":"fenced on one line","response":"```json {\"a\":1}```","answer":{"value":{"a":1}}}
+{"kind":"structured","case":"fenced and empty","response":"```json\n```","answer":{"error":"Workflow agent returned non-JSON structured output"}}
+{"kind":"structured","case":"fenced and empty, then a value","response":"```json\n``` {\"a\":1}","answer":{"value":{"a":1}}}
+{"kind":"structured","case":"fenced and blank","response":"```json\n  \n \n```","answer":{"error":"Workflow agent returned non-JSON structured output"}}
+{"kind":"structured","case":"fenced, prose inside","response":"x\n```json\nsee {\"a\":1}\n```","answer":{"error":"Workflow agent returned non-JSON structured output"}}
+{"kind":"structured","case":"fenced and never closed","response":"```json\n{\"a\":1}","answer":{"value":{"a":1}}}
+{"kind":"structured","case":"two fences","response":"```json\n{\"a\":1}\n```\n```json\n{\"a\":2}\n```","answer":{"value":{"a":1}}}
+{"kind":"structured","case":"another language first, then json","response":"```js\nx\n```\n```json\n{\"a\":2}\n```","answer":{"value":{"a":2}}}
+{"kind":"structured","case":"a brace in a text","response":"x {\"a\":\"}\"} y","answer":{"value":{"a":"}"}}}
+{"kind":"structured","case":"an escaped quote in a text","response":"x {\"a\":\"\\\"}\"} y","answer":{"value":{"a":"\"}"}}}
+{"kind":"structured","case":"a backslash at the end of a text","response":"x {\"a\":\"\\\\\"} y","answer":{"value":{"a":"\\"}}}
+{"kind":"structured","case":"a text in single quotes","response":"x {'a':1} y","answer":{"error":"Workflow agent returned non-JSON structured output"}}
+{"kind":"structured","case":"a quote between the value and prose","response":"it's {\"a\":1} isn't","answer":{"value":{"a":1}}}
+{"kind":"structured","case":"an apostrophe inside the value","response":"x {\"a\":\"it's\"} y","answer":{"value":{"a":"it's"}}}
+{"kind":"structured","case":"a text that never ends","response":"x {\"a\":\"b} y","answer":{"error":"Workflow agent returned non-JSON structured output"}}
+{"kind":"structured","case":"a wrong closer","response":"x {\"a\":[1}] y","answer":{"error":"Workflow agent returned non-JSON structured output"}}
+{"kind":"structured","case":"never closed","response":"x {\"a\":1","answer":{"error":"Workflow agent returned non-JSON structured output"}}
+{"kind":"structured","case":"a comma too many","response":"{\"a\":1,}","answer":{"error":"Workflow agent returned non-JSON structured output"}}
+{"kind":"structured","case":"two values","response":"{\"a\":1}{\"b\":2}","answer":{"value":{"a":1}}}
+{"kind":"structured","case":"a brace in prose first","response":"use {x} then {\"a\":1}","answer":{"error":"Workflow agent returned non-JSON structured output"}}
+{"kind":"structured","case":"units outside the first plane","response":"x {\"a\":\"\ud801\udc00\"} \ud801\udc00","answer":{"value":{"a":"\ud801\udc00"}}}
+{"kind":"structured","case":"an escape of a text","response":"x {\"a\":\"\\u00e9\"} y","answer":{"value":{"a":"\u00e9"}}}
+{"kind":"record","case":"null","value":null,"answer":false}
+{"kind":"record","case":"true","value":true,"answer":false}
+{"kind":"record","case":"false","value":false,"answer":false}
+{"kind":"record","case":"0","value":0,"answer":false}
+{"kind":"record","case":"1","value":1,"answer":false}
+{"kind":"record","case":"\"\"","value":"","answer":false}
+{"kind":"record","case":"\"x\"","value":"x","answer":false}
+{"kind":"record","case":"[]","value":[],"answer":false}
+{"kind":"record","case":"[1]","value":[1],"answer":false}
+{"kind":"record","case":"{}","value":{},"answer":true}
+{"kind":"record","case":"{\"a\":1}","value":{"a":1},"answer":true}
+{"kind":"error","case":"an error","stack":"string","answer":{"message":"it broke","name":"Error"}}
+{"kind":"error","case":"an error without a text","stack":"string","answer":{"message":"","name":"Error"}}
+{"kind":"error","case":"a type error","stack":"string","answer":{"message":"it broke","name":"TypeError"}}
+{"kind":"error","case":"a syntax error","stack":"string","answer":{"message":"it broke","name":"SyntaxError"}}
+{"kind":"error","case":"a range error","stack":"string","answer":{"message":"it broke","name":"RangeError"}}
+{"kind":"error","case":"a class with a name of its own","stack":"string","answer":{"message":"it broke","name":"StoreError"}}
+{"kind":"error","case":"a class without a name of its own","stack":"string","answer":{"message":"it broke","name":"Error"}}
+{"kind":"error","case":"an abort","stack":"undefined","answer":{"message":"it broke","name":"AbortError"}}
+{"kind":"error","case":"a timeout","stack":"undefined","answer":{"message":"it broke","name":"TimeoutError"}}
+{"kind":"error","case":"a text","stack":"undefined","answer":{"message":"it broke"}}
+{"kind":"scope","case":"in the project","path":"/work/.zcode/workflows/a.js","directory":"/work","answer":"project"}
+{"kind":"scope","case":"deeper in the project","path":"/work/.zcode/workflows/x/y/a.js","directory":"/work","answer":"project"}
+{"kind":"scope","case":"the project's folder itself","path":"/work/.zcode/workflows","directory":"/work","answer":"project"}
+{"kind":"scope","case":"beside the project's folder","path":"/work/.zcode/workflows-old/a.js","directory":"/work","answer":"explicit"}
+{"kind":"scope","case":"above the project's folder","path":"/work/.zcode/a.js","directory":"/work","answer":"explicit"}
+{"kind":"scope","case":"out of the project's folder by dots","path":"/work/.zcode/workflows/../a.js","directory":"/work","answer":"explicit"}
+{"kind":"scope","case":"into the project's folder by dots","path":"/work/x/../.zcode/workflows/a.js","directory":"/work","answer":"project"}
+{"kind":"scope","case":"a name that begins with two dots","path":"/work/.zcode/workflows/..a.js","directory":"/work","answer":"explicit"}
+{"kind":"scope","case":"the directory with a slash at its end","path":"/work/.zcode/workflows/a.js","directory":"/work/","answer":"project"}
+{"kind":"scope","case":"another project","path":"/other/.zcode/workflows/a.js","directory":"/work","answer":"explicit"}
+{"kind":"scope","case":"the user's","path":"/u/.zcodium/workflows/a.js","directory":"/work","answer":"user"}
+{"kind":"scope","case":"the user's folder itself","path":"/u/.zcodium/workflows","directory":"/work","answer":"user"}
+{"kind":"scope","case":"above the user's folder","path":"/u/.zcodium/a.js","directory":"/work","answer":"explicit"}
+{"kind":"scope","case":"the user's name in the project","path":"/work/.zcodium/workflows/a.js","directory":"/work","answer":"explicit"}
+{"kind":"scope","case":"the project's name in the user's directory","path":"/u/.zcode/workflows/a.js","directory":"/work","answer":"explicit"}
+{"kind":"scope","case":"anywhere","path":"/tools/a.js","directory":"/work","answer":"explicit"}
+{"kind":"scope","case":"a project below the user's directory","path":"/u/work/.zcode/workflows/a.js","directory":"/u/work","answer":"project"}
+{"kind":"scope","case":"the user's, from a project below","path":"/u/.zcodium/workflows/a.js","directory":"/u/work","answer":"user"}
+{"kind":"scope","case":"a relative path","path":".zcode/workflows/a.js","directory":"/work","answer":"explicit"}
+{"kind":"scope","case":"a relative path from a relative directory","path":".zcode/workflows/a.js","directory":".","answer":"project"}
+{"kind":"scope","case":"the user's, from the user's directory","path":"/u/.zcodium/workflows/a.js","directory":"/u","answer":"user"}
+{"kind":"difference","case":"a script of the project in the user's directory","path":"/u/.zcode/workflows/a.js","directory":"/u","answer":"project"}
+{"kind":"stats","case":"no message","messages":[],"asked":[{"sessionID":"ses_1"}],"answer":{"agentCalls":1,"cachedAgentCalls":0,"failedAgentCalls":0,"toolCalls":0,"tokens":{"cacheRead":0,"cacheWrite":0,"input":0,"output":0,"reasoning":0,"total":0}}}
+{"kind":"stats","case":"a user's message alone","messages":[{"info":{"id":"msg_0","sessionID":"ses_1","role":"user","time":{"created":5},"agent":"build"},"parts":[{"id":"prt_1","sessionID":"ses_1","messageID":"msg_0","type":"text","text":"hi","time":{"start":5}}]}],"asked":[{"sessionID":"ses_1"}],"answer":{"agentCalls":1,"cachedAgentCalls":0,"failedAgentCalls":0,"toolCalls":0,"tokens":{"cacheRead":0,"cacheWrite":0,"input":0,"output":0,"reasoning":0,"total":0}}}
+{"kind":"stats","case":"a tool part of the user counts","messages":[{"info":{"id":"msg_0","sessionID":"ses_1","role":"user","time":{"created":5},"agent":"build"},"parts":[{"id":"prt_1","sessionID":"ses_1","messageID":"msg_0","type":"tool","callID":"prt_1","tool":"Read","state":{"status":"pending","input":{},"raw":""}}]}],"asked":[{"sessionID":"ses_1"}],"answer":{"agentCalls":1,"cachedAgentCalls":0,"failedAgentCalls":0,"toolCalls":1,"tokens":{"cacheRead":0,"cacheWrite":0,"input":0,"output":0,"reasoning":0,"total":0}}}
+{"kind":"stats","case":"a total of its own","messages":[{"info":{"id":"msg_0","sessionID":"ses_1","role":"user","time":{"created":5},"agent":"build"},"parts":[]},{"info":{"id":"msg_1","sessionID":"ses_1","role":"assistant","time":{"created":6,"completed":7},"parentID":"msg_0","mode":"build","agent":"build","path":{"cwd":"/work","root":"/work"},"cost":0.5,"tokens":{"total":999,"input":10,"output":11,"reasoning":12,"cache":{"read":13,"write":14}}},"parts":[]}],"asked":[{"sessionID":"ses_1"}],"answer":{"agentCalls":1,"cachedAgentCalls":0,"failedAgentCalls":0,"toolCalls":0,"tokens":{"cacheRead":13,"cacheWrite":14,"input":10,"output":11,"reasoning":12,"total":999}}}
+{"kind":"stats","case":"no total","messages":[{"info":{"id":"msg_0","sessionID":"ses_1","role":"user","time":{"created":5},"agent":"build"},"parts":[]},{"info":{"id":"msg_1","sessionID":"ses_1","role":"assistant","time":{"created":6,"completed":7},"parentID":"msg_0","mode":"build","agent":"build","path":{"cwd":"/work","root":"/work"},"cost":0.5,"tokens":{"input":10,"output":11,"reasoning":12,"cache":{"read":13,"write":14}}},"parts":[]}],"asked":[{"sessionID":"ses_1"}],"answer":{"agentCalls":1,"cachedAgentCalls":0,"failedAgentCalls":0,"toolCalls":0,"tokens":{"cacheRead":13,"cacheWrite":14,"input":10,"output":11,"reasoning":12,"total":33}}}
+{"kind":"stats","case":"a total of 0","messages":[{"info":{"id":"msg_0","sessionID":"ses_1","role":"user","time":{"created":5},"agent":"build"},"parts":[]},{"info":{"id":"msg_1","sessionID":"ses_1","role":"assistant","time":{"created":6,"completed":7},"parentID":"msg_0","mode":"build","agent":"build","path":{"cwd":"/work","root":"/work"},"cost":0.5,"tokens":{"total":0,"input":10,"output":11,"reasoning":12,"cache":{"read":13,"write":14}}},"parts":[]}],"asked":[{"sessionID":"ses_1"}],"answer":{"agentCalls":1,"cachedAgentCalls":0,"failedAgentCalls":0,"toolCalls":0,"tokens":{"cacheRead":13,"cacheWrite":14,"input":10,"output":11,"reasoning":12,"total":0}}}
+{"kind":"stats","case":"two answers with tools","messages":[{"info":{"id":"msg_0","sessionID":"ses_1","role":"user","time":{"created":5},"agent":"build"},"parts":[]},{"info":{"id":"msg_1","sessionID":"ses_1","role":"assistant","time":{"created":6,"completed":7},"parentID":"msg_0","mode":"build","agent":"build","path":{"cwd":"/work","root":"/work"},"cost":0.5,"tokens":{"input":10,"output":11,"reasoning":12,"cache":{"read":13,"write":14}}},"parts":[{"id":"prt_1","sessionID":"ses_1","messageID":"msg_1","type":"text","text":"hi","time":{"start":5}},{"id":"prt_2","sessionID":"ses_1","messageID":"msg_1","type":"tool","callID":"prt_2","tool":"Read","state":{"status":"pending","input":{},"raw":""}},{"id":"prt_3","sessionID":"ses_1","messageID":"msg_1","type":"tool","callID":"prt_3","tool":"Read","state":{"status":"pending","input":{},"raw":""}}]},{"info":{"id":"msg_2","sessionID":"ses_1","role":"assistant","time":{"created":6,"completed":7},"parentID":"msg_0","mode":"build","agent":"build","path":{"cwd":"/work","root":"/work"},"cost":0.5,"tokens":{"total":7,"input":100,"output":101,"reasoning":102,"cache":{"read":103,"write":104}}},"parts":[{"id":"prt_4","sessionID":"ses_1","messageID":"msg_2","type":"tool","callID":"prt_4","tool":"Read","state":{"status":"pending","input":{},"raw":""}}]}],"asked":[{"sessionID":"ses_1"}],"answer":{"agentCalls":1,"cachedAgentCalls":0,"failedAgentCalls":0,"toolCalls":3,"tokens":{"cacheRead":116,"cacheWrite":118,"input":110,"output":112,"reasoning":114,"total":40}}}
+{"kind":"signal","case":"signal true, timeout undefined","given":true,"timeout":null,"answer":{"is":"the same","abortedByTheSignal":true,"reason":"StoreError"}}
+{"kind":"signal","case":"signal true, timeout 0","given":true,"timeout":0,"answer":{"is":"the same","abortedByTheSignal":true,"reason":"StoreError"}}
+{"kind":"signal","case":"signal true, timeout 60000","given":true,"timeout":60000,"answer":{"is":"a new one","abortedByTheSignal":true,"reason":"StoreError"}}
+{"kind":"signal","case":"signal false, timeout undefined","given":false,"timeout":null,"answer":{"is":"none","abortedByTheSignal":null,"reason":null}}
+{"kind":"signal","case":"signal false, timeout 0","given":false,"timeout":0,"answer":{"is":"none","abortedByTheSignal":null,"reason":null}}
+{"kind":"signal","case":"signal false, timeout 60000","given":false,"timeout":60000,"answer":{"is":"a new one","abortedByTheSignal":false,"reason":null}}
+{"kind":"signal passes its time","case":"signal true","given":true,"answer":{"reason":"TimeoutError","theSignalItself":false}}
+{"kind":"signal passes its time","case":"signal false","given":false,"answer":{"reason":"TimeoutError","theSignalItself":null}}
+{"kind":"signal below 0","case":"signal true","given":true,"timeout":-1,"answer":{"thrown":"TypeError"}}
+{"kind":"signal below 0","case":"signal false","given":false,"timeout":-1,"answer":{"thrown":"TypeError"}}
+{"kind":"limiter","case":"one at a time","limit":1,"ends":[0,1,2,3],"answer":{"atFirst":1,"began":[0,1,2,3],"most":1}}
+{"kind":"limiter","case":"two at a time, the second ends first","limit":2,"ends":[1,0,2,4,3],"answer":{"atFirst":2,"began":[0,1,2,3,4],"most":2}}
+{"kind":"limiter","case":"more places than tasks","limit":9,"ends":[2,1,0],"answer":{"atFirst":3,"began":[0,1,2],"most":3}}
+{"kind":"limiter","case":"a task that fails frees its place","limit":1,"ends":[0,-1,2],"answer":{"atFirst":1,"began":[0,1,2],"most":1}}
+{"kind":"difference","case":"a call between a release and the woken waiter","limit":1,"answer":{"began":["first","late","waiter"],"most":2}}
