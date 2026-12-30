@@ -374,3 +374,184 @@ fn a_maker_that_fails_half_way_gives_the_settings_back() {
     );
     assert!((pair.settings)() == before, "other settings");
 }
+
+/// A `destroy` that comes before the `start` of `run_tui`, with signals that the test feeds by hand.
+mod an_early_destroy {
+    use std::ffi::c_int;
+    use std::io;
+    use std::sync::mpsc::Sender;
+
+    use zc_tui::app::TuiApp;
+    use zc_tui::app_keyboard::TuiKeyboardKey;
+    use zc_tui::index::TuiSignals;
+    use zc_tui::theme::TerminalColors;
+    use zc_tui::tui::{TuiEvents, TuiScreen};
+
+    use super::*;
+
+    const ASKED: &[u8] = b"[the source is asked]";
+    const LET_GO: &[u8] = b"[the source is let go]";
+    const DESTROYED: &[u8] = b"[destroy is back]";
+    const END: &[u8] = b"[the end of the test]";
+
+    /// Signals that are none. What happens to them is written on the terminal, which keeps the
+    /// order.
+    struct Source {
+        terminal: File,
+        hand: Sender<()>,
+        sent: Receiver<()>,
+    }
+
+    impl TuiSignals for Source {
+        fn next(&mut self) -> io::Result<Option<c_int>> {
+            self.terminal.write_all(ASKED)?;
+            let _ = self.sent.recv_timeout(LIMIT);
+            Ok(None)
+        }
+
+        fn waker(&self) -> Box<dyn FnOnce() + Send> {
+            let hand = self.hand.clone();
+            Box::new(move || {
+                let _ = hand.send(());
+            })
+        }
+    }
+
+    impl Drop for Source {
+        fn drop(&mut self) {
+            let _ = self.terminal.write_all(LET_GO);
+        }
+    }
+
+    /// Passes every call on and tells when `start` is back.
+    struct Started {
+        renderer: Arc<dyn TuiRenderer>,
+        told: Sender<()>,
+    }
+
+    impl TuiRenderer for Started {
+        fn start(&self, events: TuiEvents) {
+            self.renderer.start(events);
+            let _ = self.told.send(());
+        }
+
+        fn render(&self, screen: TuiScreen<'_>) {
+            self.renderer.render(screen);
+        }
+
+        fn edit(&self, key: &TuiKeyboardKey, app: &TuiApp) {
+            self.renderer.edit(key, app);
+        }
+
+        fn terminal_width(&self) -> f64 {
+            self.renderer.terminal_width()
+        }
+
+        fn set_background_color(&self, color: &str) {
+            self.renderer.set_background_color(color);
+        }
+
+        fn selected_text(&self) -> Option<String> {
+            self.renderer.selected_text()
+        }
+
+        fn clear_selection(&self) {
+            self.renderer.clear_selection();
+        }
+
+        fn destroy(&self) {
+            self.renderer.destroy();
+        }
+
+        fn theme_mode(&self) -> Option<String> {
+            self.renderer.theme_mode()
+        }
+
+        fn wait_for_theme_mode(&self, timeout: Duration) -> Result<Option<String>, String> {
+            self.renderer.wait_for_theme_mode(timeout)
+        }
+
+        fn get_palette(&self, size: usize, timeout: Duration) -> Result<TerminalColors, String> {
+            self.renderer.get_palette(size, timeout)
+        }
+    }
+
+    /// Reads what the terminal was sent until `part` is there.
+    fn read_until(master: &mut File, seen: &mut Vec<u8>, what: &str, part: &[u8]) {
+        for _ in 0..ROUNDS {
+            if holds(seen, part) {
+                return;
+            }
+            let ready = poll_fds(&[(master.as_raw_fd(), Interest::Read)], Some(ROUND));
+            if !ready.expect("the terminal can be asked").is_empty() {
+                let mut bytes = [0; 8192];
+                let count = master.read(&mut bytes).expect("the terminal can be read");
+                seen.extend_from_slice(&bytes[..count]);
+            }
+        }
+        panic!("not within 5 s: {what}");
+    }
+
+    /// All that the terminal was sent. The interface's thread stays behind, idle: nobody tells it
+    /// of an end.
+    fn story() -> Vec<u8> {
+        let mut pair = open_pair();
+        let its_options = options(&pair.slave);
+        let mut terminal = pair.slave.try_clone().expect("a handle of the slave");
+        let (hand, sent) = channel();
+        let source = Source {
+            terminal: pair.slave.try_clone().expect("a handle of the slave"),
+            hand,
+            sent,
+        };
+        let (told, started) = channel();
+        thread::spawn(move || {
+            run_tui(its_options, move |config| {
+                let (input, output) = (config.stdin.as_raw_fd(), config.stdout.as_raw_fd());
+                let renderer = create_tui_renderer_on(
+                    input,
+                    output,
+                    ColorDepth::TrueColor,
+                    config,
+                    Arc::new(FakeClock::new(0)),
+                    Arc::default(),
+                    Some(Box::new(source)),
+                )?;
+                renderer.destroy();
+                let _ = terminal.write_all(DESTROYED);
+                Ok(Arc::new(Started { renderer, told }) as Arc<dyn TuiRenderer>)
+            })
+        });
+        let started = started.recv_timeout(LIMIT);
+        started.expect("not within 5 s: the start");
+        let mut seen = Vec::new();
+        read_until(&mut pair.master, &mut seen, "the source is let go", LET_GO);
+        pair.slave.write_all(END).expect("the end can be written");
+        read_until(&mut pair.master, &mut seen, "the end", END);
+        seen
+    }
+
+    fn at(seen: &[u8], part: &[u8]) -> Option<usize> {
+        seen.windows(part.len()).position(|window| window == part)
+    }
+
+    #[test]
+    fn it_lets_the_signals_go_behind_the_giving_back() {
+        let _one = one_at_a_time();
+        let seen = story();
+        let given_back = at(&seen, seq::ALT_SCREEN_OFF).expect("the terminal is not given back");
+        let let_go = at(&seen, LET_GO).expect("the source is not let go");
+        let destroyed = at(&seen, DESTROYED).expect("destroy is not back");
+        assert!(let_go < destroyed, "the signals stay swallowed");
+        assert!(given_back < let_go, "too early");
+    }
+
+    #[test]
+    fn the_start_behind_it_asks_no_source_and_drops_none_again() {
+        let _one = one_at_a_time();
+        let seen = story();
+        assert!(!holds(&seen, ASKED), "a thread asks the source");
+        let times = seen.windows(LET_GO.len()).filter(|part| *part == LET_GO);
+        assert_eq!(times.count(), 1, "dropped once");
+    }
+}

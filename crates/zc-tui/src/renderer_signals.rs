@@ -12,8 +12,9 @@
 //!
 //! WHAT A SIGNAL DOES: it ends the interface in an orderly way, as a terminal that hangs up does.
 //! `renderer.rs` has the thread that waits: the terminal is given back, `Destroy` is sent, and the
-//! source is dropped last. The drop of [`ProcessSignals`] sets the default again, so that a second
-//! signal ends a program whose own stop hangs.
+//! source is dropped last, also where that thread cannot be started. A `destroy` before `start`
+//! drops the source too, behind the giving back. The drop of [`ProcessSignals`] sets the default
+//! again, so that a second signal ends a program whose own stop hangs.
 //!
 //! OWED: AN EXIT CODE THAT TELLS OF THE SIGNAL. The interface answers 0 for every `Destroy`, also
 //! for this one.

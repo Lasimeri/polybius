@@ -42,8 +42,13 @@
 //! `zc_rt::registry`. It waits with no lock held, until a signal, a failure of the source or the
 //! token `life`. Then the paint thread ends as behind the end of the input, the terminal is given
 //! back and `Destroy` is sent; the thread waits for the giving back, at most the 2 seconds of
-//! `destroy`, and drops the source LAST, so that a second signal finds its default again. Where
-//! the thread cannot be started, the interface ends. Nobody waits for it.
+//! `destroy`, and drops the source LAST, so that a second signal finds its default again. Nobody
+//! waits for the thread.
+//! - ONE ORDER FOR EVERY WAY OUT: the drop of `SignalWatch` holds it, behind the wait, in a panic,
+//!   and where the thread cannot be started. The interface ends then, and THE PRICE IS THAT `start`
+//!   ITSELF WAITS FOR THE GIVING BACK, AT MOST THOSE 2 SECONDS.
+//! - `destroy` BEFORE `start` lets the input and the source go too, behind the giving back, so that
+//!   no claimed signal stays swallowed. A `start` behind it finds neither and starts no thread.
 //! - A SIGNAL ENDS THE INTERFACE WITH THE ANSWER 0, as every `Destroy` does. OWED: an exit code
 //!   that tells of the signal.
 //! - BEHIND A STOP AND A CONTINUE the guard of the raw mode counts and sends SIGWINCH. The paint
@@ -723,17 +728,44 @@ pub fn create_tui_renderer(
 
 impl TuiTerminalRenderer {
     /// From now on a signal of `signals` ends the interface, as the end of the input does.
-    fn watch(&self, mut signals: Box<dyn TuiSignals>) {
-        let core = Arc::clone(&self.core);
-        let end = EndOfInput(Arc::clone(&self.core));
-        // Where the thread cannot be started, `end` is dropped with what it was to run.
-        let _ = Registry::global().try_spawn("tui-signals", move || {
-            wait_for_a_signal(signals.as_mut(), &core.life);
-            drop(end);
-            core.wait_for_the_giving_back();
-            // Last: from here on a second signal does what it does by default.
-            drop(signals);
-        });
+    fn watch(&self, signals: Box<dyn TuiSignals>) {
+        let mut watch = SignalWatch::new(&self.core, signals);
+        // Where the thread cannot be started, `watch` is dropped here with what it was to run.
+        let _ = Registry::global().try_spawn("tui-signals", move || watch.wait());
+    }
+}
+
+/// What the thread of the signals has. Its drop is the one order for every way out: behind the wait,
+/// where the thread cannot be started, and in a panic.
+struct SignalWatch {
+    /// None once the drop has begun.
+    end: Option<EndOfInput>,
+    core: Arc<Core>,
+    /// Dropped by the compiler behind the body of `drop`, so LAST: from there on a second signal
+    /// does what it does by default.
+    signals: Box<dyn TuiSignals>,
+}
+
+impl Drop for SignalWatch {
+    fn drop(&mut self) {
+        drop(self.end.take());
+        // As in `EndOfInput`: a second panic would end the process.
+        let _ = catch_unwind(AssertUnwindSafe(|| self.core.wait_for_the_giving_back()));
+    }
+}
+
+impl SignalWatch {
+    fn new(core: &Arc<Core>, signals: Box<dyn TuiSignals>) -> SignalWatch {
+        SignalWatch {
+            end: Some(EndOfInput(Arc::clone(core))),
+            core: Arc::clone(core),
+            signals,
+        }
+    }
+
+    /// Until a signal, a failure of the source or the end of the renderer.
+    fn wait(&mut self) {
+        wait_for_a_signal(self.signals.as_mut(), &self.core.life);
     }
 }
 
@@ -1034,6 +1066,10 @@ impl TuiTerminalRenderer {
         self.core.life.cancel(CancelReason::Shutdown);
         drop(self.core.take_terminal());
         self.core.wait_for_the_giving_back();
+        // Where no `start` has taken them: the claimed signals find their default again. A
+        // statement of its own, so that the lock is let go before they are dropped.
+        let sources = lock(&self.input).take();
+        drop(sources);
     }
 }
 
@@ -1251,16 +1287,44 @@ mod tests {
 
     /// Has the renderer of `stage` watch a source; the answer sends it a signal.
     fn watched(stage: &Stage) -> impl Fn() + use<> {
-        let (hand, sent) = mpsc::channel();
-        let its_hand = hand.clone();
-        stage.renderer.watch(Box::new(Fed {
-            tape: Arc::clone(&stage.tape),
-            hand: its_hand,
-            sent,
-        }));
+        let source = fed(stage);
+        let hand = source.hand.clone();
+        stage.renderer.watch(Box::new(source));
         move || {
             let _ = hand.send(Some(libc::SIGTERM));
         }
+    }
+
+    fn fed(stage: &Stage) -> Fed {
+        let (hand, sent) = mpsc::channel();
+        Fed {
+            tape: Arc::clone(&stage.tape),
+            hand,
+            sent,
+        }
+    }
+
+    /// What `start` does where the thread of the signals cannot be started.
+    #[test]
+    fn a_watch_that_never_ran_lets_the_signals_go_behind_the_giving_back() {
+        let stage = Stage::begun(write_held);
+        stage.show("one", false);
+        stage.tape.until("the held write", 1, wrote);
+        let watch = SignalWatch::new(&stage.renderer.core, Box::new(fed(&stage)));
+        // In a thread of its own, because the drop waits for a terminal that is held.
+        thread::spawn(move || drop(watch));
+        let (waits, let_go) = (timer(DESTROY_LIMIT), event("source dropped"));
+        stage.tape.until("the wait or the source", 1, |seen| {
+            waits(seen) || let_go(seen)
+        });
+        assert_eq!(stage.tape.count(&let_go), 0, "too early");
+        stage.tape.add(Seen::Opened);
+        stage.tape.until("the source", 1, &let_go);
+        let story = stage.tape.story();
+        let at = |name| story.iter().position(|seen| *seen == name);
+        assert!(at("given back").is_some(), "the giving back");
+        assert!(at("given back") < at("source dropped"), "the order");
+        stage.end();
     }
 
     #[test]

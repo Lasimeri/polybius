@@ -16,16 +16,26 @@ A SCREEN STILL EXISTS IN A TEST ALONE. THE SIX FAULTS OF THE NINTH PIECE ARE CON
 | `continued` answers false | 257 passed, 2 failed | `a_continue_writes_the_same_screen_again_in_full`, `a_new_screen_behind_a_continue_is_written_in_full` |
 | `continued` answers true | 255 passed, 4 failed | `the_same_number_of_continues_writes_nothing` ("one write"), `the_second_screen_is_a_difference_and_a_new_size_a_whole_paint`, `three_screens_in_one_interval_are_one_paint_of_the_last`, `colours_that_arrive_stand_on_the_next_screen` |
 
-TWO EDGES OF THE PIECE, read, not probed; NOTHING OF THEM IS BUILT, both wait for the coordinator:
-1. Where `tui-signals` cannot be started, the closure of `watch` is dropped in the caller's thread. Rust does not specify the order in which a closure drops what it captured by move, and nobody waits for the giving back there. A signal between the drop of the source and the giving back ends the program with the terminal raw.
-2. Behind a `destroy` that comes before `start`, the source stays in `input`: the claimed signals are swallowed until `start` is called or the renderer is dropped.
+BEHIND THAT TABLE RUST CHANGED: TWO EDGES OF THE PIECE ARE CLOSED, by the coordinator's ruling.
+1. ONE ORDER FOR EVERY WAY OUT OF `tui-signals`: the private struct `SignalWatch` of renderer.rs. Its drop lets `end` go, waits for the giving back, and the source goes last: behind the wait, in a panic, and where the thread cannot be started. THE PRICE: there `start` itself waits, at most the 2 seconds of `destroy`.
+2. `destroy` BEFORE `start` LETS THE INPUT AND THE SOURCE GO, behind the giving back. Before, the claimed signals stayed swallowed. `on_cancel` calls back at once on a token that is cancelled already (zc-rt, cancel.rs 119 to 131), so a source that `start` still took would be let go too.
+
+THREE NEW TESTS, each seen to fail against the body as it stood, and again against its planted fault; both faults are out:
+| test | fell against the old body at | planted fault, and what fell |
+|---|---|---|
+| renderer.rs, `a_watch_that_never_ran_lets_the_signals_go_behind_the_giving_back` | "too early" | the source first inside the `Drop`: this one and `the_signals_are_let_go_behind_the_giving_back`, both "too early" |
+| renderer_terminal.rs, `an_early_destroy::it_lets_the_signals_go_behind_the_giving_back` | "the signals stay swallowed" | `destroy` leaves `input` alone: the same words |
+| renderer_terminal.rs, `an_early_destroy::the_start_behind_it_asks_no_source_and_drops_none_again` | "a thread asks the source" | the same fault: the same words |
+
+ASSERTS NOT SEEN TO FAIL: "the giving back" and "the order" of the first test; "too early" of the second; "dropped once" of the third.
+READ AND NOT TESTED: a `try_spawn` that really fails (the test drops a `SignalWatch` that never ran), a panic in the wait, a `start` at the same moment as a `destroy`, and what run 103 names. The three OPEN points in the header of renderer.rs stand: none of them is closed by this.
 
 NEXT, in this order:
-1. The coordinator's answer on the two edges.
-2. The lines of tui_startup_locale.rs, group (b) of the way in (NOT BEGUN).
-3. The ten faults that piece 5 owes (NOT BEGUN).
+1. The lines of tui_startup_locale.rs, group (b) of the way in (NOT BEGUN).
+2. The ten faults that piece 5 owes (NOT BEGUN), the three of its wiring first.
 
-CLOSING RUN: mine 0 errors and 0 warnings, clippy-mine no findings, zc-tui library 259, renderer_terminal.rs 5, 0 failed, none ignored. NOT RUN, for no Rust changed: data_root_names, vendor_hosts, the zc-cli library, headless.rs. NOT OPENED: docs/PORTING.md.
+CLOSING RUN: mine 0 errors and 0 warnings, clippy-mine no findings; zc-tui library 260 (259 before), renderer_terminal.rs 7 (5 before), data_root_names 2, vendor_hosts 3, 0 failed, none ignored. NOT RUN: the zc-cli library, headless.rs. NOT OPENED: docs/PORTING.md.
+RULES THIS RUN BROKE: one turn with two calls, whose search carried `-A0`; one turn without the marks; three edits with one build behind them, twice; two edits beyond the announced number (STATUS.md in the first count, a repair of a `mut` in the second); a fault planted above 300,000 tokens, before the count was known.
 
 ## Run 103: WHERE THE NEXT RUN STARTS
 
