@@ -19,9 +19,12 @@
 //! the port returns.
 //!
 //! Differences:
-//! - The calls block and take no token of their caller, as the original takes no signal:
-//!   [`TopicResourceRelay::cancel`], [`TopicResourceRelay::dispose`] and the limit stop them. The
-//!   clock is handed in.
+//! - The calls block, as the original takes no signal: [`TopicResourceRelay::cancel`],
+//!   [`TopicResourceRelay::dispose`] and the limit stop them. The clock is handed in.
+//! - The token that [`TopicResourceRelay::begin`] takes is the port's own: a caller that cancels
+//!   the key when its token fires finds nothing where the token fires before the transfer is
+//!   entered, a moment that the original's one thread does not have. So `begin` looks at the token
+//!   once, directly behind the entry, and hands it to no port.
 //! - A port that ends with the cancellation of its own token gets the relay's "Topic resource
 //!   transfer closed", which the original's ports pass on as the reason of their signal. Any other
 //!   error of a port is the answer.
@@ -237,10 +240,13 @@ impl TopicResourceRelay {
         Ok(metadata)
     }
 
-    /// Opens a transfer, fetches its attachment and answers what it is.
+    /// Opens a transfer, fetches its attachment and answers what it is. Where `cancel` has fired
+    /// when the transfer is entered, it is closed again and no port is called; later the caller
+    /// closes it by [`TopicResourceRelay::cancel`].
     pub fn begin(
         &self,
         value: &Value,
+        cancel: &CancelToken,
     ) -> Result<TopicResourceRelayMetadata, TopicResourceRelayError> {
         let request: ZCodeTopicResourceRelayRequest =
             parse_as(&zcode_topic_resource_relay_request_schema(), value)
@@ -267,6 +273,11 @@ impl TopicResourceRelay {
                 data: None,
             };
             state.transfers.insert(id, entry);
+        }
+        // Behind the entry: a token that fires from here on finds the transfer.
+        if cancel.is_cancelled() {
+            release(&self.state, &transfer);
+            return Err(TopicResourceRelayError::TransferClosed);
         }
         let (state, timed) = (Arc::downgrade(&self.state), Arc::clone(&transfer));
         let mut timer = Some(self.clock.schedule(
@@ -642,7 +653,7 @@ mod tests {
                         scope.spawn(move || {
                             let value = &step[2];
                             let result = match kind {
-                                "begin" => written(relay.begin(value)),
+                                "begin" => written(relay.begin(value, &CancelToken::new())),
                                 "chunk" => written(relay.chunk(value)),
                                 _ => written(relay.finish(value)),
                             };
@@ -711,6 +722,41 @@ mod tests {
             stage.change(|progress| progress.over = true);
             outcome
         })
+    }
+
+    #[test]
+    fn a_token_that_fired_before_the_entry_closes_the_transfer_and_asks_no_port() {
+        let stage = Arc::new(Stage::default());
+        // A port that is asked all the same fails at once and holds nobody.
+        stage.change(|progress| progress.over = true);
+        let relay = TopicResourceRelay::new(
+            Arc::new(Double(Arc::clone(&stage))),
+            Arc::new(FakeClock::new(1_000_000)),
+        );
+        let request = json!({
+            "requestId": "read-a",
+            "taskId": "task-a",
+            "inputId": "input-a",
+            "authorizationId": "auth-a",
+            "messageId": "message-a",
+            "resourceIndex": 0,
+            "workspacePath": "/work",
+            "workspaceIdentity": "ssh://host/work",
+            "remoteSessionId": "remote-a",
+        });
+        let fired = CancelToken::new();
+        fired.cancel(CancelReason::User);
+        let result = relay.begin(&request, &fired);
+        assert_eq!(stage.lock().calls.len(), 0, "the calls of the ports");
+        assert!(
+            matches!(result, Err(TopicResourceRelayError::TransferClosed)),
+            "the closed answer"
+        );
+        let key = json!({ "requestId": "read-a", "taskId": "task-a" });
+        assert!(
+            relay.cancel(&key).is_ok_and(|found| !found),
+            "the transfer is taken out"
+        );
     }
 
     #[test]

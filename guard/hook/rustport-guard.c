@@ -314,9 +314,58 @@ static int is_alpha(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <=
 /* Kinds of token match: at a word start with any suffix; whole word; word start followed by "::". */
 enum { M_PREFIX, M_WORD, M_PATH, M_UPATH };
 
+static int is_path_ident(char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+}
+
+/* The first segment of a path that belongs to this workspace: the three path keywords, the two
+ * crates with a plain name, and every crate whose name begins with "zc_". The lock check lets no
+ * outside crate into the build, so no outside crate can carry one of these names. */
+static int own_root(const char *b, size_t n)
+{
+    static const char *const w[] = {"crate", "self", "super", "polybius", "xksm"};
+    for (size_t i = 0; i < sizeof w / sizeof w[0]; i++)
+        if (strlen(w[i]) == n && !strncmp(b, w[i], n))
+            return 1;
+    if (n <= 3 || strncmp(b, "zc_", 3))
+        return 0;
+    for (size_t i = 3; i < n; i++)
+        if (!((b[i] >= 'a' && b[i] <= 'z') || (b[i] >= '0' && b[i] <= '9') || b[i] == '_'))
+            return 0;
+    return 1;
+}
+
+/* A path segment below one of this workspace's own roots is a module of the port and not an outside
+ * crate: the port's module of tui.tsx and the command line's modules named after the original's
+ * files carry the name of a banned crate. Walks left from the segment at p over "segment::" pairs
+ * to the first segment of the path. That one must be an own root and must stand free: a path that
+ * begins with "::", or whose first segment hangs on a colon, stays refused. The same rule stands in
+ * guard/git-hooks/pre-commit and guard/gate.sh (OWN_SED). */
+static int below_own_root(const char *s, const char *p)
+{
+    for (;;) {
+        if (p - s < 2 || p[-1] != ':' || p[-2] != ':')
+            return 0;
+        const char *e = p - 2, *b = e;
+        while (b > s && is_path_ident(b[-1]))
+            b--;
+        if (b == e)
+            return 0;
+        if (b - s >= 2 && b[-1] == ':' && b[-2] == ':') {
+            p = b;
+            continue;
+        }
+        if (b > s && b[-1] == ':')
+            return 0;
+        return own_root(b, (size_t)(e - b));
+    }
+}
+
 static int has_token(const char *s, const char *tok, int kind)
 {
     size_t tl = strlen(tok);
+    int port_name = !strcmp(tok, "tui") || !strcmp(tok, "tui_");
     for (const char *p = s; (p = strstr(p, tok)) != NULL; p++) {
         if (p != s && is_ident(p[-1]))
             continue;
@@ -325,14 +374,20 @@ static int has_token(const char *s, const char *tok, int kind)
             return 1;
         if (kind == M_WORD && !is_alpha(after))
             return 1;
-        if (kind == M_PATH && after == ':' && p[tl + 1] == ':')
+        if (kind == M_PATH && after == ':' && p[tl + 1] == ':') {
+            if (port_name && below_own_root(s, p))
+                continue;
             return 1;
+        }
         if (kind == M_UPATH) { /* tok followed by identifier characters and "::" */
             const char *q = p + tl;
             while ((*q >= 0x61 && *q <= 0x7a) || (*q >= 0x30 && *q <= 0x39) || *q == 0x5f)
                 q++;
-            if (q[0] == 0x3a && q[1] == 0x3a)
+            if (q[0] == 0x3a && q[1] == 0x3a) {
+                if (port_name && below_own_root(s, p))
+                    continue;
                 return 1;
+            }
         }
     }
     return 0;
@@ -629,6 +684,22 @@ static int selftest(void)
         /* rule C: lane agents (subagent calls) */
         {"Write", PORT_ROOT, PORT_ROOT "/crates/zc-cli/src/tui_stderr.rs", "//! Port of `apps/zcode-cli/packages/cli/src/tui-stderr.ts`", 1, 0, NULL, NULL},
         {"Write", PORT_ROOT, PORT_ROOT "/crates/x/src/a.rs", "use tui_textarea::TextArea;", 1, 2, NULL, NULL},
+        /* a path segment below the workspace's own roots is a module of the port */
+        {"Write", PORT_ROOT, PORT_ROOT "/crates/zc-tui/src/index.rs", "pub use crate::tui::run_tui;", 1, 0, NULL, NULL},
+        {"Write", PORT_ROOT, PORT_ROOT "/crates/zc-cli/src/run.rs", "use zc_tui::tui::run_tui;\nuse super::super::tui_command::run;", 1, 0, NULL, NULL},
+        {"Write", PORT_ROOT, PORT_ROOT "/crates/zc-cli/src/run.rs", "let q = crate::a::tui::b::tui_c::d(self::tui_x::Y, $crate::tui::Z);", 1, 0, NULL, NULL},
+        {"Write", PORT_ROOT, PORT_ROOT "/crates/polybius/src/main.rs", "fn main() { polybius::tui::go(); xksm::tui_y::z(); }", 1, 0, NULL, NULL},
+        /* the banned crate at the start of a path stays refused, and so does every outside root */
+        {"Write", PORT_ROOT, PORT_ROOT "/crates/x/src/a.rs", "use tui::backend::Backend;", 1, 2, NULL, NULL},
+        {"Write", PORT_ROOT, PORT_ROOT "/crates/x/src/a.rs", "use ::tui::Terminal;", 1, 2, NULL, NULL},
+        {"Write", PORT_ROOT, PORT_ROOT "/crates/x/src/a.rs", "use foo::tui::Terminal;", 1, 2, NULL, NULL},
+        {"Write", PORT_ROOT, PORT_ROOT "/crates/x/src/a.rs", "use foo::zc_x::tui::Terminal;", 1, 2, NULL, NULL},
+        {"Write", PORT_ROOT, PORT_ROOT "/crates/x/src/a.rs", "use zc_tui::{tui::run_tui};", 1, 2, NULL, NULL},
+        {"Write", PORT_ROOT, PORT_ROOT "/crates/x/src/a.rs", "use crate::tui::x; use tui_input::Input;", 1, 2, NULL, NULL},
+        {"Write", PORT_ROOT, PORT_ROOT "/crates/x/src/a.rs", "let t: T = x:crate::tui::y;", 1, 2, NULL, NULL},
+        {"Write", PORT_ROOT, PORT_ROOT "/crates/x/src/a.rs", "use zc_X::tui::y;", 1, 2, NULL, NULL},
+        {"Write", PORT_ROOT, PORT_ROOT "/crates/x/src/a.rs", "use crate::ratatui_shim::tui::x;", 1, 2, NULL, NULL},
+        {"Write", PORT_ROOT, PORT_ROOT "/crates/x/src/a.rs", "use crate::cursive::x;", 1, 2, NULL, NULL},
         {"Write", PORT_ROOT, PORT_ROOT "/crates/x/Cargo.toml", "tui = \"0.19\"", 1, 2, NULL, NULL},
         {"Write", PORT_ROOT, PORT_ROOT "/crates/zc-cli/Cargo.toml", "zc-tui = { path = \"../zc-tui\" }", 1, 0, NULL, NULL},
 #define OWNED "\ncrates/zc-shared/src/a.rs\ncrates/zc-shared/tests/a.rs\n"

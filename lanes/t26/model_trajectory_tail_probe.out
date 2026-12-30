@@ -1,0 +1,89 @@
+{"kind":"meta","node":"v26.15.0","limit":33554432,"note":"open, homedir and getDataBaseDir are doubles: no file was opened for a row"}
+{"kind":"dirs","home":"/invented/home","base":"/invented/base","dirs":["/invented/home/@ROOT@/cli/debug","/invented/home/@ROOT@/cli/rollout","/invented/base/@ROOT@/cli/debug","/invented/base/@ROOT@/cli/rollout"]}
+{"kind":"dirs","home":"/invented/home","base":"/invented/home","dirs":["/invented/home/@ROOT@/cli/debug","/invented/home/@ROOT@/cli/rollout"]}
+{"kind":"dirs","home":"/invented/home","base":"/invented/home/","dirs":["/invented/home/@ROOT@/cli/debug","/invented/home/@ROOT@/cli/rollout"]}
+{"kind":"dirs","home":"/invented/home/","base":"/invented/home","dirs":["/invented/home/@ROOT@/cli/debug","/invented/home/@ROOT@/cli/rollout"]}
+{"kind":"dirs","home":"/invented/home","base":"/invented/x/../home","dirs":["/invented/home/@ROOT@/cli/debug","/invented/home/@ROOT@/cli/rollout"]}
+{"kind":"dirs","home":"/invented//home","base":"/invented/./home","dirs":["/invented/home/@ROOT@/cli/debug","/invented/home/@ROOT@/cli/rollout"]}
+{"kind":"dirs","home":"/invented/home","base":"","dirs":["/invented/home/@ROOT@/cli/debug","/invented/home/@ROOT@/cli/rollout","@ROOT@/cli/debug","@ROOT@/cli/rollout"]}
+{"kind":"dirs","home":"/invented/home","base":"relative/base","dirs":["/invented/home/@ROOT@/cli/debug","/invented/home/@ROOT@/cli/rollout","relative/base/@ROOT@/cli/debug","relative/base/@ROOT@/cli/rollout"]}
+{"kind":"dirs","home":"/invented/home","base":"../base","dirs":["/invented/home/@ROOT@/cli/debug","/invented/home/@ROOT@/cli/rollout","../base/@ROOT@/cli/debug","../base/@ROOT@/cli/rollout"]}
+{"kind":"dirs","home":"/","base":"/","dirs":["/@ROOT@/cli/debug","/@ROOT@/cli/rollout"]}
+{"kind":"dirs","home":"/invented/home","base":"/invented/with blank","dirs":["/invented/home/@ROOT@/cli/debug","/invented/home/@ROOT@/cli/rollout","/invented/with blank/@ROOT@/cli/debug","/invented/with blank/@ROOT@/cli/rollout"]}
+{"kind":"dirs","home":"/invented/home","base":"/invented/\u00e9","dirs":["/invented/home/@ROOT@/cli/debug","/invented/home/@ROOT@/cli/rollout","/invented/\u00e9/@ROOT@/cli/debug","/invented/\u00e9/@ROOT@/cli/rollout"]}
+{"kind":"dirs","home":"/invented/home","base":"/invented/Home","dirs":["/invented/home/@ROOT@/cli/debug","/invented/home/@ROOT@/cli/rollout","/invented/Home/@ROOT@/cli/debug","/invented/Home/@ROOT@/cli/rollout"]}
+{"kind":"segment","value":"session-1","segment":"session-1"}
+{"kind":"segment","value":"","segment":""}
+{"kind":"segment","value":"-","segment":""}
+{"kind":"segment","value":"---","segment":""}
+{"kind":"segment","value":"_","segment":"_"}
+{"kind":"segment","value":"a b","segment":"a-b"}
+{"kind":"segment","value":"--a b/c__d--","segment":"a-b-c__d"}
+{"kind":"segment","value":".","segment":""}
+{"kind":"segment","value":"..","segment":""}
+{"kind":"segment","value":"../x","segment":"x"}
+{"kind":"segment","value":"/","segment":""}
+{"kind":"segment","value":"a/b","segment":"a-b"}
+{"kind":"segment","value":"a\\b","segment":"a-b"}
+{"kind":"segment","value":"a.b","segment":"a-b"}
+{"kind":"segment","value":"a--b","segment":"a--b"}
+{"kind":"segment","value":"a - b","segment":"a---b"}
+{"kind":"segment","value":"\u00e9","segment":""}
+{"kind":"segment","value":"a\u00e9b","segment":"a-b"}
+{"kind":"segment","value":"\ud834\udd1e","segment":""}
+{"kind":"segment","value":"a\ud834\udd1eb","segment":"a-b"}
+{"kind":"segment","value":"\u212a","segment":""}
+{"kind":"segment","value":"a\nb","segment":"a-b"}
+{"kind":"segment","value":"a\u0000b","segment":"a-b"}
+{"kind":"segment","value":" a ","segment":"a"}
+{"kind":"segment","value":"A-Z_09","segment":"A-Z_09"}
+{"kind":"segment","value":"3f2b8c1e-0000-4000-8000-0123456789ab","segment":"3f2b8c1e-0000-4000-8000-0123456789ab"}
+{"kind":"segment","value":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","segment":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+{"kind":"segment","value":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","segment":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+{"kind":"segment","value":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","segment":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+{"kind":"segment","value":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","segment":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+{"kind":"segment","value":"---bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","segment":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+{"kind":"segment","value":"///bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb---","segment":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+{"kind":"segment","value":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/c","segment":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-"}
+{"kind":"segment","value":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb--c","segment":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-"}
+{"kind":"segment","value":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/bbbbb","segment":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-b"}
+{"kind":"segment","value":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb---","segment":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+{"kind":"segment","value":"\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9x","segment":"x"}
+{"kind":"segment","value":"a:b*c?d","segment":"a-b-c-d"}
+{"kind":"tail","name":"plain","size":3,"answer":{"bytesRead":3,"truncated":false,"units":3,"sha256":"9834876dcfb05cb167a5c24953eba58c4ac89b1adf57f28f2f9d09af107ee8f0"},"order":"open stat read close","reads":1,"firstRead":[0,3,0]}
+{"kind":"tail","name":"empty","size":0,"answer":{"bytesRead":0,"truncated":false,"units":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"order":"open stat close","reads":0,"firstRead":null}
+{"kind":"tail","name":"one line","size":4,"put":[[3,"0a"]],"answer":{"bytesRead":4,"truncated":false,"units":4,"sha256":"17e682f060b5f8e47ea04c5c4855908b0a5ad612022260fe50e11ecb0cc0ab76"},"order":"open stat read close","reads":1,"firstRead":[0,4,0]}
+{"kind":"tail","name":"three lines","size":12,"put":[[3,"0a"],[7,"0a"],[11,"0a"]],"answer":{"bytesRead":12,"truncated":false,"units":12,"sha256":"2ee8a14ed004518867b28d64682d55b8c344f3e0a70d998177b43fb2e48d1b76"},"order":"open stat read close","reads":1,"firstRead":[0,12,0]}
+{"kind":"tail","name":"a mark of order in front","size":6,"put":[[0,"efbbbf"]],"answer":{"bytesRead":6,"truncated":false,"units":4,"sha256":"30c32e7dd8a98d2e4dafec53f0cc1913cf6a2f153c3df0babbaf6ede0a79f1da"},"order":"open stat read close","reads":1,"firstRead":[0,6,0]}
+{"kind":"tail","name":"a byte that no text has","size":5,"put":[[2,"ff"]],"answer":{"bytesRead":5,"truncated":false,"units":5,"sha256":"316a68319930a953a6e3410b709560e3c3601208ec8be37fdb75c62ba775d51f"},"order":"open stat read close","reads":1,"firstRead":[0,5,0]}
+{"kind":"tail","name":"a sign cut at the end","size":5,"put":[[3,"e282"]],"answer":{"bytesRead":5,"truncated":false,"units":4,"sha256":"f024417506622485ea63dc643fd50499b7f53e3ada1e7ab786560b603510e64e"},"order":"open stat read close","reads":1,"firstRead":[0,5,0]}
+{"kind":"tail","name":"half a pair","size":6,"put":[[1,"eda080"]],"answer":{"bytesRead":6,"truncated":false,"units":6,"sha256":"f1278b4e1f198b79d69dabb493099aec330b39a64e13ba191f4715e6aeaa7562"},"order":"open stat read close","reads":1,"firstRead":[0,6,0]}
+{"kind":"tail","name":"a longer form","size":5,"put":[[1,"c080"]],"answer":{"bytesRead":5,"truncated":false,"units":5,"sha256":"0a2ce55ce9f972d154188e47bb9c61bf4ee82b92f0461a3c0fb21056f188cd78"},"order":"open stat read close","reads":1,"firstRead":[0,5,0]}
+{"kind":"tail","name":"a sign of four bytes","size":6,"put":[[1,"f09d849e"]],"answer":{"bytesRead":6,"truncated":false,"units":4,"sha256":"fd20599e9fb59fa67b6b21a2dd3ea4151eb82abad09aec8c78aff784fbe67a7d"},"order":"open stat read close","reads":1,"firstRead":[0,6,0]}
+{"kind":"tail","name":"a sign broken by a line break","size":6,"put":[[1,"e282"],[3,"0a"]],"answer":{"bytesRead":6,"truncated":false,"units":5,"sha256":"105b28e0eb3e1778e1d87966270d300597b580cf98430789adff8ec795d6ca09"},"order":"open stat read close","reads":1,"firstRead":[0,6,0]}
+{"kind":"tail","name":"zero bytes and a return","size":6,"put":[[1,"00"],[2,"0d0a"]],"answer":{"bytesRead":6,"truncated":false,"units":6,"sha256":"9f80e5f283fd31afd1da405c66facc8e762d4cf8d9a0b7e89aeff80ac456d5a1"},"order":"open stat read close","reads":1,"firstRead":[0,6,0]}
+{"kind":"tail","name":"pieces of three","size":10,"piece":3,"put":[[4,"e282ac"]],"answer":{"bytesRead":10,"truncated":false,"units":8,"sha256":"4805c1fb4c6f73e0c73ab5ebb4fdad7c717a9e7228b1f64e21dc809a57caf403"},"order":"open stat read close","reads":4,"firstRead":[0,10,0]}
+{"kind":"tail","name":"pieces of one","size":5,"piece":1,"put":[[1,"e282ac"]],"answer":{"bytesRead":5,"truncated":false,"units":3,"sha256":"c9e2eaf757657965bf796457950f30dfbd25ca4d6e1688486bfd614e140d3f45"},"order":"open stat read close","reads":5,"firstRead":[0,5,0]}
+{"kind":"tail","name":"holds less than it says","size":10,"holds":4,"answer":{"bytesRead":4,"truncated":false,"units":4,"sha256":"61be55a8e2f6b4e172338bddf184d6dbee29c98853e0a0485ecee7f27b9af0b4"},"order":"open stat read close","reads":2,"firstRead":[0,10,0]}
+{"kind":"tail","name":"holds nothing","size":10,"holds":0,"answer":{"bytesRead":0,"truncated":false,"units":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"order":"open stat read close","reads":1,"firstRead":[0,10,0]}
+{"kind":"tail","name":"holds more than it says","size":4,"holds":10,"answer":{"bytesRead":4,"truncated":false,"units":4,"sha256":"61be55a8e2f6b4e172338bddf184d6dbee29c98853e0a0485ecee7f27b9af0b4"},"order":"open stat read close","reads":1,"firstRead":[0,4,0]}
+{"kind":"tail","name":"at the limit","size":33554432,"put":[[5,"0a"]],"answer":{"bytesRead":33554432,"truncated":false,"units":33554432,"sha256":"bfe7ec02a32678be72111fe348706582ae95fd49b2be61aba2f20698f3eba034"},"order":"open stat read close","reads":1,"firstRead":[0,33554432,0]}
+{"kind":"tail","name":"one above, a break in the window","size":33554433,"put":[[0,"0a"],[100,"0a"]],"answer":{"bytesRead":33554432,"truncated":true,"units":33554332,"sha256":"e402baa8bdda8a1203b3f2c744c0ab699965063c376c3136204ff9855783688f"},"order":"open stat read close","reads":1,"firstRead":[0,33554432,1]}
+{"kind":"tail","name":"one above, the break in front alone","size":33554433,"put":[[0,"0a"]],"answer":{"bytesRead":33554432,"truncated":true,"units":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"order":"open stat read close","reads":1,"firstRead":[0,33554432,1]}
+{"kind":"tail","name":"one above, the window begins with a break","size":33554433,"put":[[1,"0a"],[9,"0a"]],"answer":{"bytesRead":33554432,"truncated":true,"units":33554431,"sha256":"a2437db87ee033805aa1f8332ffe1833b4d52a4951ea34adff61f54321b82463"},"order":"open stat read close","reads":1,"firstRead":[0,33554432,1]}
+{"kind":"tail","name":"one above, no break","size":33554433,"answer":{"bytesRead":33554432,"truncated":true,"units":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"order":"open stat read close","reads":1,"firstRead":[0,33554432,1]}
+{"kind":"tail","name":"one above, the break last","size":33554433,"put":[[33554432,"0a"]],"answer":{"bytesRead":33554432,"truncated":true,"units":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"order":"open stat read close","reads":1,"firstRead":[0,33554432,1]}
+{"kind":"tail","name":"begins inside a sign, then a break","size":33554433,"put":[[0,"e282ac"],[3,"0a"],[20,"e282ac"]],"answer":{"bytesRead":33554432,"truncated":true,"units":33554427,"sha256":"b911b3bbd6a800594a4c7cf84c908d0c8c1da03b2aeea36125719bcb5cee708c"},"order":"open stat read close","reads":1,"firstRead":[0,33554432,1]}
+{"kind":"tail","name":"begins inside a sign, a break later","size":33554434,"put":[[0,"e282ac"],[50,"0a"]],"answer":{"bytesRead":33554432,"truncated":true,"units":33554383,"sha256":"d608d7487057b544ae117fa3d09ce5a1994aa3c4463e8e5a412a5d7ae2e2d2f9"},"order":"open stat read close","reads":1,"firstRead":[0,33554432,2]}
+{"kind":"tail","name":"begins inside a sign, no break","size":33554433,"put":[[0,"e282ac"]],"answer":{"bytesRead":33554432,"truncated":true,"units":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"order":"open stat read close","reads":1,"firstRead":[0,33554432,1]}
+{"kind":"tail","name":"above, in pieces","size":33558528,"piece":1000003,"put":[[4100,"0a"],[2000006,"e282ac"],[33554432,"ff"]],"answer":{"bytesRead":33554432,"truncated":true,"units":33554425,"sha256":"d9f80702d155a792076dd1645b3d57cafd1e89bce2a7dfc315517a9c7c906737"},"order":"open stat read close","reads":34,"firstRead":[0,33554432,4096]}
+{"kind":"tail","name":"above, the break behind a piece","size":33554442,"piece":1048576,"put":[[1048586,"0a"]],"answer":{"bytesRead":33554432,"truncated":true,"units":32505855,"sha256":"3bd0e1f2bde1c11218ee5e5adc73e44b4cc905df34b3d79ed8418a11bd3b7dad"},"order":"open stat read close","reads":32,"firstRead":[0,33554432,10]}
+{"kind":"tail","name":"above, holds less, a break","size":33554442,"holds":40,"put":[[20,"0a"]],"answer":{"bytesRead":30,"truncated":true,"units":19,"sha256":"a0b4aaab8a966e2193ba172d68162c4656860197f256b5f45f0203397ff3f99c"},"order":"open stat read close","reads":2,"firstRead":[0,33554432,10]}
+{"kind":"tail","name":"above, holds less, no break","size":33554442,"holds":40,"answer":{"bytesRead":30,"truncated":true,"units":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"order":"open stat read close","reads":2,"firstRead":[0,33554432,10]}
+{"kind":"tail","name":"above, ends in front of the window","size":33554442,"holds":5,"answer":{"bytesRead":0,"truncated":true,"units":0,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},"order":"open stat read close","reads":1,"firstRead":[0,33554432,10]}
+{"kind":"failure","name":"open","fails":"open","code":"ENOENT","size":3,"answer":{"error":"ENOENT"},"order":"open","reads":0,"firstRead":null}
+{"kind":"failure","name":"open","fails":"open","code":"EACCES","size":3,"answer":{"error":"EACCES"},"order":"open","reads":0,"firstRead":null}
+{"kind":"failure","name":"stat","fails":"stat","code":"EIO","size":3,"answer":{"error":"EIO"},"order":"open stat close","reads":0,"firstRead":null}
+{"kind":"failure","name":"the first read","fails":"read","at":1,"code":"EISDIR","size":3,"answer":{"error":"EISDIR"},"order":"open stat read close","reads":1,"firstRead":[0,3,0]}
+{"kind":"failure","name":"a later read","fails":"read","at":2,"code":"EIO","size":9,"piece":4,"answer":{"error":"EIO"},"order":"open stat read close","reads":2,"firstRead":[0,9,0]}
+{"kind":"failure","name":"close","fails":"close","code":"EIO","size":3,"answer":{"error":"EIO"},"order":"open stat read close","reads":1,"firstRead":[0,3,0]}

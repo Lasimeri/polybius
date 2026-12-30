@@ -207,7 +207,7 @@ id	class	flags	crate	lines	scc	scc_size	layer	wave	lane	status	ts_path	rust_path
 205	PORT		zc-cli	338	1605	1	0			todo	apps/zcode-cli/packages/cli/src/internal-search/embedded-search-cli.ts	crates/zc-cli/src/internal_search/embedded_search_cli.rs
 206	PORT		zc-cli	242	1606	1	69			todo	apps/zcode-cli/packages/cli/src/commands-command.ts	crates/zc-cli/src/commands_command.rs
 207	PORT		zc-cli	34	1607	1	0			todo	apps/zcode-cli/packages/cli/src/cwd.ts	crates/zc-cli/src/cwd.rs
-208	PORT		zc-cli	154	1608	1	75			todo	apps/zcode-cli/packages/cli/src/login-command.ts	crates/zc-cli/src/login_command.rs
+208	PORT	account	zc-cli	154	1608	1	75			todo	apps/zcode-cli/packages/cli/src/login-command.ts	crates/zc-cli/src/login_command.rs
 209	PORT		zc-cli	72	1609	1	20			todo	apps/zcode-cli/packages/cli/src/dwf-child-command.ts	crates/zc-cli/src/dwf_child_command.rs
 210	PORT		zc-cli	662	1644	1	76			todo	apps/zcode-cli/packages/cli/src/prompt-command.ts	crates/zc-cli/src/prompt_command.rs
 211	PORT		zc-cli	400	1599	1	72			todo	apps/zcode-cli/packages/cli/src/plugins-command.ts	crates/zc-cli/src/plugins_command.rs
@@ -705,8 +705,8 @@ id	class	flags	crate	lines	scc	scc_size	layer	wave	lane	status	ts_path	rust_path
 703	PORT		zc-cli	63	1648	1	20			todo	apps/zcode-cli/packages/cli/src/tui-session-event-relay.ts	crates/zc-cli/src/tui_session_event_relay.rs
 704	PORT		zc-cli	78	1650	1	75			todo	apps/zcode-cli/packages/cli/src/tui-prompt-handler-queries.ts	crates/zc-cli/src/tui_prompt_handler_queries.rs
 705	PORT		zc-cli	95	1651	1	76			todo	apps/zcode-cli/packages/cli/src/tui-prompt-handler-runtime.ts	crates/zc-cli/src/tui_prompt_handler_runtime.rs
-706	PORT		zc-cli	90	1652	1	75			todo	apps/zcode-cli/packages/cli/src/tui-auth.ts	crates/zc-cli/src/tui_auth.rs
-707	PORT		zc-cli	17	1637	3	41			todo	apps/zcode-cli/packages/cli/src/tui-login-state.ts	crates/zc-cli/src/tui_login_state.rs
+706	PORT	account	zc-cli	90	1652	1	75			todo	apps/zcode-cli/packages/cli/src/tui-auth.ts	crates/zc-cli/src/tui_auth.rs
+707	PORT	account	zc-cli	17	1637	3	41			todo	apps/zcode-cli/packages/cli/src/tui-login-state.ts	crates/zc-cli/src/tui_login_state.rs
 708	PORT		zc-cli	20	1653	1	42			todo	apps/zcode-cli/packages/cli/src/tui-submit-metadata.ts	crates/zc-cli/src/tui_submit_metadata.rs
 709	PORT		zc-tui	166	1594	1	35			todo	apps/zcode-cli/packages/tui/src/tui.tsx	crates/zc-tui/src/tui.rs
 710	PORT		zc-tui	355	1505	1	20			todo	apps/zcode-cli/packages/tui/src/types.ts	crates/zc-tui/src/types.rs
@@ -1071,7 +1071,7 @@ id	class	flags	crate	lines	scc	scc_size	layer	wave	lane	status	ts_path	rust_path
 1069	PORT		zc-cli	24	1633	1	39			todo	apps/zcode-cli/packages/cli/src/command-center/history.ts	crates/zc-cli/src/command_center/history.rs
 1070	PORT		zc-cli	22	1614	1	39			todo	apps/zcode-cli/packages/cli/src/command-center/metadata.ts	crates/zc-cli/src/command_center/metadata.rs
 1071	PORT		zc-cli	96	1630	1	39			todo	apps/zcode-cli/packages/cli/src/command-center/selections.ts	crates/zc-cli/src/command_center/selections.rs
-1072	PORT		zc-cli	159	1636	1	39			todo	apps/zcode-cli/packages/cli/src/command-center/login-flow.ts	crates/zc-cli/src/command_center/login_flow.rs
+1072	PORT	account	zc-cli	159	1636	1	39			todo	apps/zcode-cli/packages/cli/src/command-center/login-flow.ts	crates/zc-cli/src/command_center/login_flow.rs
 1073	PORT		zc-cli	4	1634	1	14			todo	apps/zcode-cli/packages/cli/src/command-center/slash-command-help.ts	crates/zc-cli/src/command_center/slash_command_help.rs
 1074	PORT		zc-cli	23	1616	1	0			todo	apps/zcode-cli/packages/cli/src/command-center/utils.ts	crates/zc-cli/src/command_center/utils.rs
 1075	PORT		zc-cli	105	1610	1	20			todo	apps/zcode-cli/packages/cli/src/custom-command-expand.ts	crates/zc-cli/src/custom_command_expand.rs
@@ -1854,11 +1854,11 @@ id	class	flags	crate	lines	scc	scc_size	layer	wave	lane	status	ts_path	rust_path
 1852	PORT		zc-services	54	1835	1	83			todo	packages/services/src/broadcast/broadcast.ts	crates/zc-services/src/broadcast/broadcast.rs
 1853	PORT		zc-services	265	1933	1	84			todo	packages/services/src/broadcast/broadcastService.ts	crates/zc-services/src/broadcast/broadcast_service.rs
 1854	PORT		zc-services	15	1836	1	83			todo	packages/services/src/client-config/clientConfig.ts	crates/zc-services/src/client_config/client_config.rs
-1855	PORT		zc-services	95	1934	1	84			todo	packages/services/src/client-config/clientConfigService.ts	crates/zc-services/src/client_config/client_config_service.rs
+1855	PORT	account	zc-services	95	1934	1	84			todo	packages/services/src/client-config/clientConfigService.ts	crates/zc-services/src/client_config/client_config_service.rs
 1856	PORT		zc-services	65	1837	1	83			todo	packages/services/src/client-scenes/clientScenes.ts	crates/zc-services/src/client_scenes/client_scenes.rs
 1857	PORT		zc-services	9	1935	1	84			todo	packages/services/src/client-scenes/clientScenesService.ts	crates/zc-services/src/client_scenes/client_scenes_service.rs
 1858	PORT		zc-services	48	1839	1	83			todo	packages/services/src/collection.ts	crates/zc-services/src/collection.rs
-1859	PORT		zc-services	212	1844	1	83			todo	packages/services/src/device/deviceMid.ts	crates/zc-services/src/device/device_mid.rs
+1859	PORT	account	zc-services	212	1844	1	83			todo	packages/services/src/device/deviceMid.ts	crates/zc-services/src/device/device_mid.rs
 1860	PORT		zc-services	47	1862	1	83			todo	packages/services/src/mcp-sync/mcpSync.ts	crates/zc-services/src/mcp_sync/mcp_sync.rs
 1861	PORT		zc-services	826	1953	1	84			todo	packages/services/src/mcp-sync/mcpSyncService.ts	crates/zc-services/src/mcp_sync/mcp_sync_service.rs
 1862	PORT		zc-services	7	2055	1	86			todo	packages/services/src/memory/index.ts	crates/zc-services/src/memory/index.rs
@@ -1964,11 +1964,11 @@ id	class	flags	crate	lines	scc	scc_size	layer	wave	lane	status	ts_path	rust_path
 1962	PORT		zc-services	22	1751	1	82			todo	packages/services/src/providers/api/apiKeyHeaders.ts	crates/zc-services/src/providers/api/api_key_headers.rs
 1963	PORT		zc-services	10	2032	1	85			todo	packages/services/src/providers/api/index.ts	crates/zc-services/src/providers/api/index.rs
 1964	PORT		zc-services	88	1752	1	82			todo	packages/services/src/providers/api/networkErrorClassifier.ts	crates/zc-services/src/providers/api/network_error_classifier.rs
-1965	PORT		zc-services	422	1981	1	84			todo	packages/services/src/providers/api/nodeApiClient.ts	crates/zc-services/src/providers/api/node_api_client.rs
+1965	PORT	account	zc-services	422	1981	1	84			todo	packages/services/src/providers/api/nodeApiClient.ts	crates/zc-services/src/providers/api/node_api_client.rs
 1966	PORT		zc-services	252	1753	1	82			todo	packages/services/src/providers/api/nodeApiNetwork.ts	crates/zc-services/src/providers/api/node_api_network.rs
 1967	PORT		zc-services	36	1754	1	82			todo	packages/services/src/providers/api/requestIdHeaders.ts	crates/zc-services/src/providers/api/request_id_headers.rs
 1968	PORT		zc-services	233	1755	1	82			todo	packages/services/src/providers/codexConfigToml.ts	crates/zc-services/src/providers/codex_config_toml.rs
-1969	PORT		zc-services	90	1891	1	83			todo	packages/services/src/providers/sourceHeaders.ts	crates/zc-services/src/providers/source_headers.rs
+1969	PORT	account	zc-services	90	1891	1	83			todo	packages/services/src/providers/sourceHeaders.ts	crates/zc-services/src/providers/source_headers.rs
 1970	PORT		zc-services	343	2000	1	84			todo	packages/services/src/subagents/subagentConfigScope.ts	crates/zc-services/src/subagents/subagent_config_scope.rs
 1971	PORT		zc-services	435	1798	1	82			todo	packages/services/src/subagents/subagentMarkdown.ts	crates/zc-services/src/subagents/subagent_markdown.rs
 1972	PORT		zc-services	13	1799	1	82			todo	packages/services/src/subagents/subagentModelSelection.ts	crates/zc-services/src/subagents/subagent_model_selection.rs
@@ -1981,19 +1981,19 @@ id	class	flags	crate	lines	scc	scc_size	layer	wave	lane	status	ts_path	rust_path
 1979	PORT		zc-services	367	1922	1	83			todo	packages/services/src/terminal/terminalProfileMacOs.ts	crates/zc-services/src/terminal/terminal_profile_mac_os.rs
 1980	PORT		zc-services	32	1808	1	82			todo	packages/services/src/terminal/terminalProfileTypes.ts	crates/zc-services/src/terminal/terminal_profile_types.rs
 1981	PORT		zc-services	497	2046	1	85			todo	packages/services/src/terminal/terminalService.ts	crates/zc-services/src/terminal/terminal_service.rs
-1982	PORT		zc-services	19	1858	1	83			todo	packages/services/src/highspeed/highspeedCard.ts	crates/zc-services/src/highspeed/highspeed_card.rs
+1982	PORT	account	zc-services	19	1858	1	83			todo	packages/services/src/highspeed/highspeedCard.ts	crates/zc-services/src/highspeed/highspeed_card.rs
 1983	PORT	zai?	zc-services	391	1950	2	84			todo	packages/services/src/highspeed/highspeedCardService.ts	crates/zc-services/src/highspeed/highspeed_card_service.rs
 1984	PORT		zc-services	305	1950	2	84			todo	packages/services/src/highspeed/highspeedHttpTransport.ts	crates/zc-services/src/highspeed/highspeed_http_transport.rs
 1985	PORT		zc-services	64	2016	1	85			todo	packages/services/src/highspeed/highspeedMockTransport.ts	crates/zc-services/src/highspeed/highspeed_mock_transport.rs
-1986	PORT		zc-services	119	1720	1	82			todo	packages/services/src/marketing-touch/marketingAssetRegistry.ts	crates/zc-services/src/marketing_touch/marketing_asset_registry.rs
+1986	PORT	account	zc-services	119	1720	1	82			todo	packages/services/src/marketing-touch/marketingAssetRegistry.ts	crates/zc-services/src/marketing_touch/marketing_asset_registry.rs
 1987	PORT		zc-services	15	1861	1	83			todo	packages/services/src/marketing-touch/marketingTouch.ts	crates/zc-services/src/marketing_touch/marketing_touch.rs
-1988	PORT		zc-services	80	1952	1	84			todo	packages/services/src/marketing-touch/marketingTouchService.ts	crates/zc-services/src/marketing_touch/marketing_touch_service.rs
+1988	PORT	account	zc-services	80	1952	1	84			todo	packages/services/src/marketing-touch/marketingTouchService.ts	crates/zc-services/src/marketing_touch/marketing_touch_service.rs
 1989	PORT		zc-services	94	1954	1	84			todo	packages/services/src/media-preview/mediaPreview.ts	crates/zc-services/src/media_preview/media_preview.rs
 1990	PORT		zc-services	13	1838	1	83			todo	packages/services/src/cloud-content/cloudContent.ts	crates/zc-services/src/cloud_content/cloud_content.rs
 1991	PORT		zc-services	149	1936	1	84			todo	packages/services/src/cloud-content/cloudContentService.ts	crates/zc-services/src/cloud_content/cloud_content_service.rs
 1992	PORT		zc-services	318	1701	1	82			todo	packages/services/src/cloud-content/contentBundleCache.ts	crates/zc-services/src/cloud_content/content_bundle_cache.rs
 1993	PORT		zc-services	58	1956	1	84			todo	packages/services/src/model-provider/accountProjectTokenClient.ts	crates/zc-services/src/model_provider/account_project_token_client.rs
-1994	PORT	zai?	zc-services	34	1864	1	83			todo	packages/services/src/model-provider/accountProviderApiClient.ts	crates/zc-services/src/model_provider/account_provider_api_client.rs
+1994	PORT	zai?,account	zc-services	34	1864	1	83			todo	packages/services/src/model-provider/accountProviderApiClient.ts	crates/zc-services/src/model_provider/account_provider_api_client.rs
 1995	PORT	zai?	zc-services	97	1957	1	84			todo	packages/services/src/model-provider/accountProviderApiKeyResolver.ts	crates/zc-services/src/model_provider/account_provider_api_key_resolver.rs
 1996	PORT	zai?	zc-services	38	1722	1	82			todo	packages/services/src/model-provider/accountProviderApiTypes.ts	crates/zc-services/src/model_provider/account_provider_api_types.rs
 1997	PORT	zai?	zc-services	361	2019	1	85			todo	packages/services/src/model-provider/accountProviderConnectionResolver.ts	crates/zc-services/src/model_provider/account_provider_connection_resolver.rs
@@ -2006,26 +2006,26 @@ id	class	flags	crate	lines	scc	scc_size	layer	wave	lane	status	ts_path	rust_path
 2004	PORT		zc-services	42	1865	1	83			todo	packages/services/src/model-provider/accountRequestAuthService.ts	crates/zc-services/src/model_provider/account_request_auth_service.rs
 2005	PORT	zai?	zc-services	568	1960	1	84			todo	packages/services/src/model-provider/codingPlanProviderAvailability.ts	crates/zc-services/src/model_provider/coding_plan_provider_availability.rs
 2006	PORT		zc-services	881	1727	1	82			todo	packages/services/src/model-provider/legacyModelProviderSerialized.ts	crates/zc-services/src/model_provider/legacy_model_provider_serialized.rs
-2007	PORT	zai?	zc-services	147	1866	1	83			todo	packages/services/src/model-provider/legacyPersonalProviderConfigImporter.ts	crates/zc-services/src/model_provider/legacy_personal_provider_config_importer.rs
-2008	PORT	zai?	zc-services	53	1867	1	83			todo	packages/services/src/model-provider/legacyTeamOrganizationResolver.ts	crates/zc-services/src/model_provider/legacy_team_organization_resolver.rs
-2009	PORT	zai?	zc-services	1005	1868	1	83			todo	packages/services/src/model-provider/legacyZCodeConfigProviderReader.ts	crates/zc-services/src/model_provider/legacy_z_code_config_provider_reader.rs
+2007	PORT	zai?,account	zc-services	147	1866	1	83			todo	packages/services/src/model-provider/legacyPersonalProviderConfigImporter.ts	crates/zc-services/src/model_provider/legacy_personal_provider_config_importer.rs
+2008	PORT	zai?,account	zc-services	53	1867	1	83			todo	packages/services/src/model-provider/legacyTeamOrganizationResolver.ts	crates/zc-services/src/model_provider/legacy_team_organization_resolver.rs
+2009	PORT	zai?,account	zc-services	1005	1868	1	83			todo	packages/services/src/model-provider/legacyZCodeConfigProviderReader.ts	crates/zc-services/src/model_provider/legacy_z_code_config_provider_reader.rs
 2010	PORT		zc-services	19	1728	1	82			todo	packages/services/src/model-provider/offPeakModelSelectionView.ts	crates/zc-services/src/model_provider/off_peak_model_selection_view.rs
 2011	PORT		zc-services	96	1961	1	84			todo	packages/services/src/model-provider/providerConfigRuntime.ts	crates/zc-services/src/model_provider/provider_config_runtime.rs
 2012	PORT		zc-services	284	1962	1	84			todo	packages/services/src/model-provider/providerFacadeServices.ts	crates/zc-services/src/model_provider/provider_facade_services.rs
-2013	PORT		zc-services	13	1869	1	83			todo	packages/services/src/model-provider/providerProvisioning.ts	crates/zc-services/src/model_provider/provider_provisioning.rs
+2013	PORT	account	zc-services	13	1869	1	83			todo	packages/services/src/model-provider/providerProvisioning.ts	crates/zc-services/src/model_provider/provider_provisioning.rs
 2014	PORT	zai?	zc-services	176	1963	1	84			todo	packages/services/src/model-provider/providerProvisioningSource.ts	crates/zc-services/src/model_provider/provider_provisioning_source.rs
 2015	PORT		zc-services	399	2056	1	86			todo	packages/services/src/model-provider/providerProvisioningTarget.ts	crates/zc-services/src/model_provider/provider_provisioning_target.rs
 2016	PORT		zc-services	228	2020	1	85			todo	packages/services/src/model-provider/providerRuntime.ts	crates/zc-services/src/model_provider/provider_runtime.rs
 2017	PORT		zc-services	44	2021	1	85			todo	packages/services/src/model-provider/providerSettingsConnectivity.ts	crates/zc-services/src/model_provider/provider_settings_connectivity.rs
 2018	PORT		zc-services	108	1729	1	82			todo	packages/services/src/model-provider/remoteModelCatalog.ts	crates/zc-services/src/model_provider/remote_model_catalog.rs
 2019	PORT		zc-services	23	1730	1	82			todo	packages/services/src/model-provider/zcodeBuiltinRemoteConfig.ts	crates/zc-services/src/model_provider/zcode_builtin_remote_config.rs
-2020	PORT		zc-services	208	1871	1	83			todo	packages/services/src/orcarouter/catalog.ts	crates/zc-services/src/orcarouter/catalog.rs
-2021	PORT		zc-services	353	1872	1	83			todo	packages/services/src/orcarouter/connect.ts	crates/zc-services/src/orcarouter/connect.rs
-2022	PORT		zc-services	178	1733	1	82			todo	packages/services/src/orcarouter/credentialStore.ts	crates/zc-services/src/orcarouter/credential_store.rs
-2023	PORT		zc-services	96	1873	1	83			todo	packages/services/src/orcarouter/credentials.ts	crates/zc-services/src/orcarouter/credentials.rs
-2024	PORT		zc-services	49	2080	1	87			todo	packages/services/src/orcarouter/index.ts	crates/zc-services/src/orcarouter/index.rs
-2025	PORT		zc-services	94	2022	1	85			todo	packages/services/src/orcarouter/providerOverlay.ts	crates/zc-services/src/orcarouter/provider_overlay.rs
-2026	PORT		zc-services	289	2057	1	86			todo	packages/services/src/orcarouter/service.ts	crates/zc-services/src/orcarouter/service.rs
+2020	PORT	account	zc-services	208	1871	1	83			todo	packages/services/src/orcarouter/catalog.ts	crates/zc-services/src/orcarouter/catalog.rs
+2021	PORT	account	zc-services	353	1872	1	83			todo	packages/services/src/orcarouter/connect.ts	crates/zc-services/src/orcarouter/connect.rs
+2022	PORT	account	zc-services	178	1733	1	82			todo	packages/services/src/orcarouter/credentialStore.ts	crates/zc-services/src/orcarouter/credential_store.rs
+2023	PORT	account	zc-services	96	1873	1	83			todo	packages/services/src/orcarouter/credentials.ts	crates/zc-services/src/orcarouter/credentials.rs
+2024	PORT	account	zc-services	49	2080	1	87			todo	packages/services/src/orcarouter/index.ts	crates/zc-services/src/orcarouter/index.rs
+2025	PORT	account	zc-services	94	2022	1	85			todo	packages/services/src/orcarouter/providerOverlay.ts	crates/zc-services/src/orcarouter/provider_overlay.rs
+2026	PORT	account	zc-services	289	2057	1	86			todo	packages/services/src/orcarouter/service.ts	crates/zc-services/src/orcarouter/service.rs
 2027	PORT		zc-services	13	1884	1	83			todo	packages/services/src/project-storage/contract.example.ts	crates/zc-services/src/project_storage/contract_example.rs
 2028	PORT		zc-services	112	1744	1	82			todo	packages/services/src/project-storage/contract.ts	crates/zc-services/src/project_storage/contract.rs
 2029	PORT		zc-services	30	1885	1	83			todo	packages/services/src/project-storage/default-workspace/migration.ts	crates/zc-services/src/project_storage/default_workspace/migration.rs
@@ -2124,11 +2124,11 @@ id	class	flags	crate	lines	scc	scc_size	layer	wave	lane	status	ts_path	rust_path
 2122	PORT		zc-services	5845	2095	1	88			todo	packages/services/src/zcode-agent/zcodeTaskServiceAdapter.ts	crates/zc-services/src/zcode_agent/zcode_task_service_adapter.rs
 2123	PORT		zc-services	164	1824	1	82			todo	packages/services/src/zcode-agent/zcodeV4HostCommand.ts	crates/zc-services/src/zcode_agent/zcode_v4_host_command.rs
 2124	PORT		zc-services	28	2050	1	86			todo	packages/services/src/conversation-telemetry/conversationTelemetry.ts	crates/zc-services/src/conversation_telemetry/conversation_telemetry.rs
-2125	PORT		zc-services	33	1845	1	83			todo	packages/services/src/feedback/compactLogArchive.ts	crates/zc-services/src/feedback/compact_log_archive.rs
+2125	PORT	account	zc-services	33	1845	1	83			todo	packages/services/src/feedback/compactLogArchive.ts	crates/zc-services/src/feedback/compact_log_archive.rs
 2126	PORT		zc-services	67	1846	1	83			todo	packages/services/src/feedback/feedback.ts	crates/zc-services/src/feedback/feedback.rs
 2127	PORT		zc-services	1091	1942	1	84			todo	packages/services/src/feedback/feedbackHttpClient.ts	crates/zc-services/src/feedback/feedback_http_client.rs
-2128	PORT		zc-services	115	1847	1	83			todo	packages/services/src/feedback/feedbackLocalTicketStore.ts	crates/zc-services/src/feedback/feedback_local_ticket_store.rs
-2129	PORT		zc-services	318	1709	1	82			todo	packages/services/src/feedback/feedbackLogArchive.ts	crates/zc-services/src/feedback/feedback_log_archive.rs
+2128	PORT	account	zc-services	115	1847	1	83			todo	packages/services/src/feedback/feedbackLocalTicketStore.ts	crates/zc-services/src/feedback/feedback_local_ticket_store.rs
+2129	PORT	account	zc-services	318	1709	1	82			todo	packages/services/src/feedback/feedbackLogArchive.ts	crates/zc-services/src/feedback/feedback_log_archive.rs
 2130	PORT		zc-services	279	2012	1	85			todo	packages/services/src/feedback/feedbackService.ts	crates/zc-services/src/feedback/feedback_service.rs
 2131	PORT		zc-services	65	1737	1	82			todo	packages/services/src/plugins/installedPluginRoots.ts	crates/zc-services/src/plugins/installed_plugin_roots.rs
 2132	PORT		zc-services	69	1738	1	82			todo	packages/services/src/plugins/officialPluginCache.ts	crates/zc-services/src/plugins/official_plugin_cache.rs
@@ -2173,7 +2173,7 @@ id	class	flags	crate	lines	scc	scc_size	layer	wave	lane	status	ts_path	rust_path
 2171	PORT		zc-services	107	1792	1	82			todo	packages/services/src/skills/skillDiscoveryWalk.ts	crates/zc-services/src/skills/skill_discovery_walk.rs
 2172	PORT		zc-services	48	1907	1	83			todo	packages/services/src/skills/skills.ts	crates/zc-services/src/skills/skills.rs
 2173	PORT		zc-services	1245	1996	1	84			todo	packages/services/src/skills/skillsService.ts	crates/zc-services/src/skills/skills_service.rs
-2174	PORT		zc-services	50	1825	1	83			todo	packages/services/src/bots/astrbotBridgePort.ts	crates/zc-services/src/bots/astrbot_bridge_port.rs
+2174	PORT	account	zc-services	50	1825	1	83			todo	packages/services/src/bots/astrbotBridgePort.ts	crates/zc-services/src/bots/astrbot_bridge_port.rs
 2175	PORT	zai?	zc-services	136	1826	1	83			todo	packages/services/src/bots/astrbotSelectionPayload.ts	crates/zc-services/src/bots/astrbot_selection_payload.rs
 2176	PORT	zai?	zc-services	127	1827	1	83			todo	packages/services/src/bots/botConfigHelpers.ts	crates/zc-services/src/bots/bot_config_helpers.rs
 2177	PORT	zai?	zc-services	228	2049	1	86			todo	packages/services/src/bots/bots.ts	crates/zc-services/src/bots/bots.rs

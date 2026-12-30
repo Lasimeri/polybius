@@ -11,6 +11,9 @@
 //!   the calls that were made before it was given, as after an `await`.
 //! - `useSyncExternalStore` and the listeners of the screen are gone: the root is the only place
 //!   that knows which screen is shown, and draws it.
+//! - [`TuiRendererEvent::NextFrame`] is the port's own: in the original the two hooks of the
+//!   animated components have an interval timer each, and `app_motion.rs` gives that clock to the
+//!   host, so the renderer says when the next frame is due.
 //! - Once the end is asked for, whatever still stands in the queue is dropped (`destroyed`).
 //! - A field of [`TuiStartupOptions`] that is `None` keeps the option it had; the original would
 //!   put an explicit `undefined` in its place (its one caller does so only where nothing was).
@@ -59,7 +62,8 @@ pub enum TuiScreen<'a> {
 pub trait TuiRenderer: Send + Sync {
     /// From now on what happens in the terminal is sent to `events`.
     fn start(&self, events: TuiEvents);
-    /// Paints `screen`, then sends [`TuiRendererEvent::Frame`]. Must not call the application.
+    /// Has `screen` painted, with [`TuiRendererEvent::Frame`] sent behind the paint, and returns
+    /// before it. Must not call the application.
     fn render(&self, screen: TuiScreen<'_>);
     /// A key the application did not use up: it belongs to the editor of the input box.
     fn edit(&self, key: &TuiKeyboardKey, app: &TuiApp);
@@ -98,6 +102,9 @@ pub enum TuiRendererEvent {
     App(TuiAppCall),
     /// The terminal has another size.
     Resize,
+    /// The screen is to be drawn anew: an animation on it is due for its next frame, the colours
+    /// of a patch have arrived, or the background has changed and no newer screen has come.
+    NextFrame,
 }
 
 enum Event {
@@ -261,7 +268,7 @@ impl TuiRoot {
                     call(app);
                 }
             }
-            Event::Renderer(TuiRendererEvent::Resize) => self.draw(),
+            Event::Renderer(TuiRendererEvent::Resize | TuiRendererEvent::NextFrame) => self.draw(),
             Event::Redraw => {
                 self.redraw_waits.store(false, Ordering::SeqCst);
                 self.draw();
@@ -1084,6 +1091,26 @@ mod tests {
         renderer.start(events.clone());
         let spawn = |job: TuiAppJob| drop(thread::spawn(job));
         TuiRoot::new(options, renderer, events, Arc::new(spawn), |_| {}).run(&queue)
+    }
+
+    /// The root in this thread alone, handed one event.
+    #[test]
+    fn a_next_frame_draws_the_screen_once() {
+        let trace = Arc::new(Mutex::new(Vec::new()));
+        let (sender, _queue) = channel();
+        let events = TuiEvents(sender);
+        let renderer = Arc::new(Player {
+            trace: Arc::clone(&trace),
+            events: Mutex::new(Some(events.clone())),
+            leaves_at: "",
+            background: Mutex::default(),
+            left: AtomicBool::new(false),
+        });
+        let spawn = |_: TuiAppJob| panic!("nothing is started");
+        let mut root = TuiRoot::new(tui_options(), renderer, events, Arc::new(spawn), |_| {});
+        assert!(trace.lock().unwrap().is_empty(), "drawn before the event");
+        root.handle(Event::Renderer(TuiRendererEvent::NextFrame));
+        assert_eq!(*trace.lock().unwrap(), ["startup"]);
     }
 
     /// The load and the theme's answer race each other here; whichever comes first, the

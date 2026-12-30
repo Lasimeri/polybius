@@ -38,6 +38,7 @@ pub mod resume;
 pub mod run;
 pub mod runtime_event_subscriber;
 pub mod runtime_warnings;
+pub mod script_engine;
 pub mod sea_playwright_runtime;
 pub mod sea_runtime_tools;
 pub mod shutdown;

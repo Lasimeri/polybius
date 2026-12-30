@@ -411,6 +411,8 @@ pub struct AppViewState<'a> {
     pub logo: &'a EmptyTranscriptLogoView,
     /// How long the spinner of a running turn has been shown, in milliseconds.
     pub spinner_ms: f64,
+    /// The editor of the input box. Where it is not there the box shows the draft as a label.
+    pub editor: &'a crate::renderer_editor::TuiInputEditor,
 }
 
 /// The element tree of the screen, to be laid out over the whole terminal.
@@ -583,7 +585,8 @@ fn composer_part_node(
             .map(queued_input_panel_node),
         ComposerPart::Input { props, .. } => {
             let pane = input_pane(props, copy);
-            let editor = input_pane_editor_node(&pane, props.value);
+            let editor = state.editor.node(&pane);
+            let editor = editor.unwrap_or_else(|| input_pane_editor_node(&pane, props.value));
             Some(input_pane_node(&pane, editor))
         }
         ComposerPart::ActiveStatus {
@@ -1347,6 +1350,7 @@ pub(crate) mod tests {
     /// The element tree with the views of the main transcript's parts and of the subagent's.
     fn node_with_views(view: &AppView<'_>, transcript: &PartViews, subagent: &PartViews) -> Node {
         let state = AppViewState {
+            editor: &crate::renderer_editor::TuiInputEditor::default(),
             transcript_scroll: &ScrollState::following(),
             transcript_thoughts: &transcript.thoughts,
             subagent_scroll: &ScrollState::following(),

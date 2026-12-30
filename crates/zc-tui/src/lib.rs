@@ -84,10 +84,16 @@ pub mod app_workflow_events;
 pub mod app_workflow_mirror;
 pub mod app_workflow_seed;
 pub mod index;
+pub mod renderer;
+pub mod renderer_editor;
+pub mod renderer_frames;
+pub mod renderer_input;
+pub mod renderer_mouse;
+pub mod renderer_screen;
+pub mod renderer_signals;
 pub mod state;
 pub mod theme;
 pub mod tui;
 pub mod types;
 
-#[allow(unused_imports)] // empty until the lane ports index.rs
 pub use index::*;

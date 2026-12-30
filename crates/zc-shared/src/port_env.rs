@@ -28,6 +28,7 @@ pub const OWN_VARIABLES: &[&str] = &[
     "API_KEY",
     "AUTO_COMPACT",
     "BASE_URL",
+    "BUN",
     "CONTEXT_WINDOW",
     "DEFAULT_BASE_URL",
     "MEMORY",

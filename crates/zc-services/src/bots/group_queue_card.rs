@@ -71,6 +71,12 @@ impl KeyTurns {
             number,
         }
     }
+
+    /// How many calls stand in the line of a key, the running one among them.
+    #[cfg(test)]
+    pub(crate) fn standing(&self, key: &str) -> usize {
+        self.0.lock().waiting.get(key).map_or(0, VecDeque::len)
+    }
 }
 
 /// A place in the line of a key.

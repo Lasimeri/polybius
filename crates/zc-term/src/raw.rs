@@ -193,8 +193,10 @@ fn enable_bytes(modes: u16, mouse: MouseMode) -> Vec<u8> {
     out
 }
 
-/// True when `signo` has its default disposition right now.
-fn is_default(signo: c_int) -> bool {
+/// True when `signo` has its default disposition right now. It only asks: nothing is changed.
+/// Public for a caller that claims a signal before a raw mode is entered, so that the guard of
+/// this file then leaves that signal alone.
+pub fn is_default(signo: c_int) -> bool {
     // SAFETY: `sigaction` is a plain C struct for which the all-zero value is valid.
     let mut current: libc::sigaction = unsafe { std::mem::zeroed() };
     // SAFETY: a null new action only queries; `current` is a live struct the call fills in.

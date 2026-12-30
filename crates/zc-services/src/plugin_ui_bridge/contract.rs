@@ -222,9 +222,10 @@ pub trait IPluginUiBridgeService: Send + Sync {
     fn close_instance(&self, params: &PluginUiPluginScope) -> Result<(), SharedError>;
 
     /// The window, the workspace, the session, the plugin and the scope name a sandbox: the same
-    /// five give the same `sandbox_id` again with a higher `init_id`. Calls at the same time share
-    /// only the reading of the resource and are registered one by one, each with its own `init_id`;
-    /// calls one after the other read it again, so that the newest page is shown. The
+    /// five give the same `sandbox_id` again with a higher `init_id`. Calls at the same time for one
+    /// instance and one resource share the reading, the registration and its `init_id`, also where
+    /// their scopes differ (the original's comment says otherwise, its rows show this); calls one
+    /// after the other read it again, so that the newest page is shown. The
     /// `resource_meta` of the handle holds what the resource says of its border and its height.
     fn prepare_sandbox(
         &self,

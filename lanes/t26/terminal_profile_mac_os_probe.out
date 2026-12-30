@@ -1,0 +1,794 @@
+{"kind":"meta","engine":"node 26.15.0","doubled":["node:child_process","node:fs","node:os"],"detectors":[{"id":"iterm2","platforms":["darwin"]},{"id":"macos-terminal","platforms":["darwin"]}],"note":"no program was started and no file was read; paths, fonts and plists are invented"}
+{"kind":"detect","name":"platform","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"platform","detector":"iterm2","platform":"linux","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":null,"calls":[]}
+{"kind":"detect","name":"platform","detector":"iterm2","platform":"win32","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":null,"calls":[]}
+{"kind":"detect","name":"platform","detector":"iterm2","platform":"freebsd","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":null,"calls":[]}
+{"kind":"detect","name":"no-file","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":false,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"}]}
+{"kind":"detect","name":"program-fails","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"fails":"the double's"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"platform","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"FontName\":\"Fixture\"}}"},"value":{"fontFamily":"Fixture"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"platform","detector":"macos-terminal","platform":"linux","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"FontName\":\"Fixture\"}}"},"value":null,"calls":[]}
+{"kind":"detect","name":"platform","detector":"macos-terminal","platform":"win32","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"FontName\":\"Fixture\"}}"},"value":null,"calls":[]}
+{"kind":"detect","name":"platform","detector":"macos-terminal","platform":"freebsd","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"FontName\":\"Fixture\"}}"},"value":null,"calls":[]}
+{"kind":"detect","name":"no-file","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":false,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"FontName\":\"Fixture\"}}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"}]}
+{"kind":"detect","name":"program-fails","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"fails":"the double's"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"trimmed","detector":"iterm2","platform":"darwin","env":{"HOME":" /fixture/user\n"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"trimmed-no-break-space","detector":"iterm2","platform":"darwin","env":{"HOME":"\u00a0/fixture/user\ufeff"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"next-line-stays","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user\u0085"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user\u0085/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user\u0085/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"empty-home","detector":"iterm2","platform":"darwin","env":{"HOME":"","USERPROFILE":"/fixture/profile"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"/fixture/profile/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/profile/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"blank-home","detector":"iterm2","platform":"darwin","env":{"HOME":" \t","USERPROFILE":" /fixture/profile "},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"/fixture/profile/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/profile/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"home-before-profile","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user","USERPROFILE":"/fixture/profile"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"none","detector":"iterm2","platform":"darwin","env":{},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"homedir"},{"call":"exists","path":"/fixture/system/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/system/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"both-blank","detector":"iterm2","platform":"darwin","env":{"HOME":" ","USERPROFILE":""},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"homedir"},{"call":"exists","path":"/fixture/system/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/system/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"begins-with-a-dash","detector":"iterm2","platform":"darwin","env":{"HOME":"-o"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"-o/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","-o/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"begins-with-two-dashes","detector":"iterm2","platform":"darwin","env":{"HOME":"--/x"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"--/x/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","--/x/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"a-dash-behind-a-dot","detector":"iterm2","platform":"darwin","env":{"HOME":"./-o"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"-o/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","-o/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"a-dash-behind-a-step-up","detector":"iterm2","platform":"darwin","env":{"HOME":"a/../-o"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"-o/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","-o/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"relative","detector":"iterm2","platform":"darwin","env":{"HOME":"fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"dot","detector":"iterm2","platform":"darwin","env":{"HOME":"."},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"root","detector":"iterm2","platform":"darwin","env":{"HOME":"/"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"not-plain","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture//a/../user/"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-empty","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":""},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-no-json","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-array","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"[]"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-null","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"null"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-number","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"1"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-string","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"\"a\""},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-byte-order-mark","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"\ufeff{}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-trailing-blank","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"F 13\"}]}\n"},"value":{"fontFamily":"F","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-member-twice","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[],\"New Bookmarks\":[{\"Normal Font\":\"F 13\"}]}"},"value":{"fontFamily":"F","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-infinite-color","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"F\",\"Foreground Color\":{\"red\":1e999,\"green\":1,\"blue\":1}}]}"},"value":{"fontFamily":"F"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-infinite-alpha","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Foreground Color\":{\"red\":1,\"green\":1,\"blue\":1,\"alpha\":1e999}}]}"},"value":{"theme":{"foreground":"#ffffff"}},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-minus-zero","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Foreground Color\":{\"red\":-0,\"green\":-0.0,\"blue\":1,\"alpha\":-0}}]}"},"value":{"theme":{"foreground":"rgba(0, 0, 255, 0)"}},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-minus-zero-font","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":-0}]}"},"value":{"fontFamily":"0"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-long-float","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":0.1000000000000000055511151231257827}]}"},"value":{"fontFamily":"0.1"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"text-big-number","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":12345678901234567890}]}"},"value":{"fontFamily":"12345678901234567000"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"no-list","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":{\"Normal Font\":\"Fixture-Mono 13\"}}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"list-empty","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[]}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"default-second","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Other 14\"},{\"Normal Font\":\"Fixture-Mono 13\",\"Default Bookmark\":true}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"default-twice","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Other 14\"},{\"Normal Font\":\"Fixture-Mono 13\",\"Default Bookmark\":true},{\"Normal Font\":\"Third 15\",\"Default Bookmark\":true}]}"},"value":{"fontFamily":"Fixture Mono","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"default-is-a-text","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Other 14\"},{\"Normal Font\":\"Fixture-Mono 13\",\"Default Bookmark\":\"Yes\"}]}"},"value":{"fontFamily":"Other","fontSize":14},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"default-is-one","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Other 14\"},{\"Normal Font\":\"Fixture-Mono 13\",\"Default Bookmark\":1}]}"},"value":{"fontFamily":"Other","fontSize":14},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"default-says-nothing","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{},{\"Normal Font\":\"Other 14\"},{\"Default Bookmark\":true},{\"Normal Font\":\"Fixture-Mono 13\"}]}"},"value":{"fontFamily":"Other","fontSize":14},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"no-objects","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[null,\"a\",1,[{\"Normal Font\":\"Fixture-Mono 13\"}],{\"Normal Font\":\"Other 14\"}]}"},"value":{"fontFamily":"Other","fontSize":14},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"nothing-in-any","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{},{\"Normal Font\":\" \"},{\"Foreground Color\":\"red\"}]}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"throws-before-a-good-one","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":{\"toString\":1}},{\"Normal Font\":\"Other 14\"}]}"},"throws":"TypeError","calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"throws-behind-a-good-one","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Normal Font\":\"Other 14\"},{\"Normal Font\":{\"toString\":1}}]}"},"value":{"fontFamily":"Other","fontSize":14},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"colors-all","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"Foreground Color\":\"#000040\",\"Background Color\":\"#000041\",\"Cursor Color\":\"#000042\",\"Cursor Text Color\":\"#000043\",\"Selection Color\":\"#000044\",\"Bold Color\":\"#000045\",\"Ansi 0 Color\":\"#000020\",\"Ansi 1 Color\":\"#000021\",\"Ansi 2 Color\":\"#000022\",\"Ansi 3 Color\":\"#000023\",\"Ansi 4 Color\":\"#000024\",\"Ansi 5 Color\":\"#000025\",\"Ansi 6 Color\":\"#000026\",\"Ansi 7 Color\":\"#000027\",\"Ansi 8 Color\":\"#000028\",\"Ansi 9 Color\":\"#000029\",\"Ansi 10 Color\":\"#00002a\",\"Ansi 11 Color\":\"#00002b\",\"Ansi 12 Color\":\"#00002c\",\"Ansi 13 Color\":\"#00002d\",\"Ansi 14 Color\":\"#00002e\",\"Ansi 15 Color\":\"#00002f\",\"Ansi 16 Color\":\"#000030\"}]}"},"value":{"theme":{"foreground":"#000040","background":"#000041","cursor":"#000042","cursorAccent":"#000043","selectionBackground":"#000044","black":"#000020","red":"#000021","green":"#000022","yellow":"#000023","blue":"#000024","magenta":"#000025","cyan":"#000026","white":"#000027","brightBlack":"#000028","brightRed":"#000029","brightGreen":"#00002a","brightYellow":"#00002b","brightBlue":"#00002c","brightMagenta":"#00002d","brightCyan":"#00002e","brightWhite":"#00002f"}},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"colors-upper","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"ANSI 0 Color\":\"#000000\",\"ANSI 1 Color\":\"#000001\",\"ANSI 2 Color\":\"#000002\",\"ANSI 3 Color\":\"#000003\",\"ANSI 4 Color\":\"#000004\",\"ANSI 5 Color\":\"#000005\",\"ANSI 6 Color\":\"#000006\",\"ANSI 7 Color\":\"#000007\",\"ANSI 8 Color\":\"#000008\",\"ANSI 9 Color\":\"#000009\",\"ANSI 10 Color\":\"#00000a\",\"ANSI 11 Color\":\"#00000b\",\"ANSI 12 Color\":\"#00000c\",\"ANSI 13 Color\":\"#00000d\",\"ANSI 14 Color\":\"#00000e\",\"ANSI 15 Color\":\"#00000f\",\"ANSI 16 Color\":\"#000010\"}]}"},"value":{"theme":{"black":"#000000","red":"#000001","green":"#000002","yellow":"#000003","blue":"#000004","magenta":"#000005","cyan":"#000006","white":"#000007","brightBlack":"#000008","brightRed":"#000009","brightGreen":"#00000a","brightYellow":"#00000b","brightBlue":"#00000c","brightMagenta":"#00000d","brightCyan":"#00000e","brightWhite":"#00000f"}},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"colors-both","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"ANSI 0 Color\":\"#000000\",\"ANSI 1 Color\":\"#000001\",\"ANSI 2 Color\":\"#000002\",\"ANSI 3 Color\":\"#000003\",\"ANSI 4 Color\":\"#000004\",\"ANSI 5 Color\":\"#000005\",\"ANSI 6 Color\":\"#000006\",\"ANSI 7 Color\":\"#000007\",\"ANSI 8 Color\":\"#000008\",\"ANSI 9 Color\":\"#000009\",\"ANSI 10 Color\":\"#00000a\",\"ANSI 11 Color\":\"#00000b\",\"ANSI 12 Color\":\"#00000c\",\"ANSI 13 Color\":\"#00000d\",\"ANSI 14 Color\":\"#00000e\",\"ANSI 15 Color\":\"#00000f\",\"ANSI 16 Color\":\"#000010\",\"Ansi 0 Color\":\"#000020\",\"Ansi 1 Color\":\"#000021\",\"Ansi 2 Color\":\"#000022\",\"Ansi 3 Color\":\"#000023\",\"Ansi 4 Color\":\"#000024\",\"Ansi 5 Color\":\"#000025\",\"Ansi 6 Color\":\"#000026\",\"Ansi 7 Color\":\"#000027\",\"Ansi 8 Color\":\"#000028\",\"Ansi 9 Color\":\"#000029\",\"Ansi 10 Color\":\"#00002a\",\"Ansi 11 Color\":\"#00002b\",\"Ansi 12 Color\":\"#00002c\",\"Ansi 13 Color\":\"#00002d\",\"Ansi 14 Color\":\"#00002e\",\"Ansi 15 Color\":\"#00002f\",\"Ansi 16 Color\":\"#000030\"}]}"},"value":{"theme":{"black":"#000020","red":"#000021","green":"#000022","yellow":"#000023","blue":"#000024","magenta":"#000025","cyan":"#000026","white":"#000027","brightBlack":"#000028","brightRed":"#000029","brightGreen":"#00002a","brightYellow":"#00002b","brightBlue":"#00002c","brightMagenta":"#00002d","brightCyan":"#00002e","brightWhite":"#00002f"}},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"colors-first-spelling-null","detector":"iterm2","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"New Bookmarks\":[{\"ANSI 0 Color\":\"#000000\",\"ANSI 1 Color\":\"#000001\",\"ANSI 2 Color\":\"#000002\",\"ANSI 3 Color\":\"#000003\",\"ANSI 4 Color\":\"#000004\",\"ANSI 5 Color\":\"#000005\",\"ANSI 6 Color\":\"#000006\",\"ANSI 7 Color\":\"#000007\",\"ANSI 8 Color\":\"#000008\",\"ANSI 9 Color\":\"#000009\",\"ANSI 10 Color\":\"#00000a\",\"ANSI 11 Color\":\"#00000b\",\"ANSI 12 Color\":\"#00000c\",\"ANSI 13 Color\":\"#00000d\",\"ANSI 14 Color\":\"#00000e\",\"ANSI 15 Color\":\"#00000f\",\"ANSI 16 Color\":\"#000010\",\"Ansi 3 Color\":null,\"Ansi 4 Color\":\"red\"}]}"},"value":{"theme":{"black":"#000000","red":"#000001","green":"#000002","yellow":"#000003","blue":"#000004","magenta":"#000005","cyan":"#000006","white":"#000007","brightBlack":"#000008","brightRed":"#000009","brightGreen":"#00000a","brightYellow":"#00000b","brightBlue":"#00000c","brightMagenta":"#00000d","brightCyan":"#00000e","brightWhite":"#00000f"}},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.googlecode.iterm2.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"terminal-colors-all","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"TextColor\":\"#000000\",\"BackgroundColor\":\"#000001\",\"CursorColor\":\"#000002\",\"SelectionColor\":\"#000003\",\"CursorTextColor\":\"#000004\",\"ANSIBlackColor\":\"#000005\",\"ANSIRedColor\":\"#000006\",\"ANSIGreenColor\":\"#000007\",\"ANSIYellowColor\":\"#000008\",\"ANSIBlueColor\":\"#000009\",\"ANSIMagentaColor\":\"#00000a\",\"ANSICyanColor\":\"#00000b\",\"ANSIWhiteColor\":\"#00000c\",\"ANSIBrightBlackColor\":\"#00000d\",\"ANSIBrightRedColor\":\"#00000e\",\"ANSIBrightGreenColor\":\"#00000f\",\"ANSIBrightYellowColor\":\"#000010\",\"ANSIBrightBlueColor\":\"#000011\",\"ANSIBrightMagentaColor\":\"#000012\",\"ANSIBrightCyanColor\":\"#000013\",\"ANSIBrightWhiteColor\":\"#000014\"}}"},"value":{"theme":{"foreground":"#000000","background":"#000001","cursor":"#000002","selectionBackground":"#000003","black":"#000005","red":"#000006","green":"#000007","yellow":"#000008","blue":"#000009","magenta":"#00000a","cyan":"#00000b","white":"#00000c","brightBlack":"#00000d","brightRed":"#00000e","brightGreen":"#00000f","brightYellow":"#000010","brightBlue":"#000011","brightMagenta":"#000012","brightCyan":"#000013","brightWhite":"#000014"}},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"startup-alone","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Startup Window Settings\":\"A\",\"A\":{\"FontName\":\"A\"}}"},"value":{"fontFamily":"A"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"default-alone","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"B\",\"B\":{\"FontName\":\"B\"}}"},"value":{"fontFamily":"B"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"startup-first","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Startup Window Settings\":\"A\",\"Default Window Settings\":\"B\",\"A\":{\"FontName\":\"A\"},\"B\":{\"FontName\":\"B\"}}"},"value":{"fontFamily":"A"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"startup-missing","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Startup Window Settings\":\"A\",\"Default Window Settings\":\"B\",\"B\":{\"FontName\":\"B\"}}"},"value":{"fontFamily":"B"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"startup-says-nothing","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Startup Window Settings\":\"A\",\"Default Window Settings\":\"B\",\"A\":{},\"B\":{\"FontName\":\"B\"}}"},"value":{"fontFamily":"B"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"startup-is-a-list","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Startup Window Settings\":\"A\",\"Default Window Settings\":\"B\",\"A\":[{\"FontName\":\"A\"}],\"B\":{\"FontName\":\"B\"}}"},"value":{"fontFamily":"B"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"startup-is-null","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Startup Window Settings\":\"A\",\"Default Window Settings\":\"B\",\"A\":null,\"B\":{\"FontName\":\"B\"}}"},"value":{"fontFamily":"B"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"startup-throws","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Startup Window Settings\":\"A\",\"Default Window Settings\":\"B\",\"A\":{\"Font\":{\"toString\":1}},\"B\":{\"FontName\":\"B\"}}"},"throws":"TypeError","calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"name-trimmed","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\" B \",\"B\":{\"FontName\":\"B\"},\" B \":{\"FontName\":\"A\"}}"},"value":{"fontFamily":"B"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"name-blank","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\" \",\" \":{\"FontName\":\"A\"}}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"name-is-a-number","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"1\":{\"FontName\":\"A\"},\"Default Window Settings\":1}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"name-of-the-prototype","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Startup Window Settings\":\"__proto__\",\"Default Window Settings\":\"B\",\"B\":{\"FontName\":\"B\"}}"},"value":{"fontFamily":"B"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"name-constructor","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Startup Window Settings\":\"constructor\",\"Default Window Settings\":\"B\",\"B\":{\"FontName\":\"B\"}}"},"value":{"fontFamily":"B"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"no-names","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"A\":{\"FontName\":\"A\"}}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-name-as-it-is","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"FontName\":\" A-B 12 \",\"Font\":\"C 13\"}}"},"value":{"fontFamily":"A-B 12","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-name-blank","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"FontName\":\" \",\"Font\":\"C-D 13\"}}"},"value":{"fontFamily":"C D","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-name-is-a-number","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"FontName\":5,\"Font\":\"C-D 13\"}}"},"value":{"fontFamily":"C D","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-blank","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":\" \"}}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-only-dashes","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":\"-- 13\"}}"},"value":{"fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-a-dash","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":\"-\"}}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-archived","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":{\"NS\":\"AGFNZW5sbwA=\"}}}"},"value":{"fontFamily":"aMenlo"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-archived-with-size","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":{\"NS\":\"AGFNZW5sbwA=\"},\"FontSize\":13}}"},"value":{"fontFamily":"aMenlo","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-archived-blank","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":{\"NS\":\" \"}}}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-archived-null","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":{\"NS\":null}}}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-archived-a-number","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":{\"NS\":12345678}}}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-archived-a-list","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":{\"NS\":[\"AGFNZW5sbwA=\"]}}}"},"value":{"fontFamily":"aMenlo"},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-archived-an-object","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":{\"NS\":{}}}}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-archived-throws","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":{\"NS\":{\"toString\":1}}}}"},"throws":"TypeError","calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-no-archive","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":{}}}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-is-a-list","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":[\"AGFNZW5sbwA=\"]}}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-is-a-list-with-a-size","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":[\"C 13\"]}}"},"value":{"fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-is-a-number","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":13}}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-is-true","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":true}}"},"value":null,"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-throws","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"Font\":{\"toString\":1}}}"},"throws":"TypeError","calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-throws-behind-a-name","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"FontName\":\"A\",\"Font\":{\"toString\":1}}}"},"throws":"TypeError","calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"font-throws-behind-a-size","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"FontName\":\"A\",\"FontSize\":13,\"Font\":{\"toString\":1}}}"},"value":{"fontFamily":"A","fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"detect","name":"size-alone","detector":"macos-terminal","platform":"darwin","env":{"HOME":"/fixture/user"},"given":{"present":true,"text":"{\"Default Window Settings\":\"S\",\"S\":{\"FontSize\":13}}"},"value":{"fontSize":13},"calls":[{"call":"exists","path":"/fixture/user/Library/Preferences/com.apple.Terminal.plist"},{"call":"run","program":"plutil","args":["-convert","json","-o","-","/fixture/user/Library/Preferences/com.apple.Terminal.plist"],"options":{"encoding":"utf8","windowsHide":true,"timeout":2000,"maxBuffer":2097152}}]}
+{"kind":"named","font":"","value":null}
+{"kind":"named","font":" ","value":null}
+{"kind":"named","font":"12","value":{"fontFamily":"12"}}
+{"kind":"named","font":" 12","value":{"fontFamily":"12","fontSize":12}}
+{"kind":"named","font":"Monaco","value":{"fontFamily":"Monaco"}}
+{"kind":"named","font":"Monaco 12","value":{"fontFamily":"Monaco","fontSize":12}}
+{"kind":"named","font":"Monaco 12 ","value":{"fontFamily":"Monaco"}}
+{"kind":"named","font":"Monaco-Regular 12.5","value":{"fontFamily":"Monaco Regular","fontSize":12.5}}
+{"kind":"named","font":"Fira  Code-Retina  14","value":{"fontFamily":"Fira  Code Retina","fontSize":14}}
+{"kind":"named","font":"F 5","value":{"fontFamily":"F"}}
+{"kind":"named","font":"F 5.99","value":{"fontFamily":"F"}}
+{"kind":"named","font":"F 6","value":{"fontFamily":"F","fontSize":6}}
+{"kind":"named","font":"F 72","value":{"fontFamily":"F","fontSize":72}}
+{"kind":"named","font":"F 72.0","value":{"fontFamily":"F","fontSize":72}}
+{"kind":"named","font":"F 72.01","value":{"fontFamily":"F"}}
+{"kind":"named","font":"F 73","value":{"fontFamily":"F"}}
+{"kind":"named","font":"F 007","value":{"fontFamily":"F","fontSize":7}}
+{"kind":"named","font":"F 12.","value":{"fontFamily":"F 12."}}
+{"kind":"named","font":"F .5","value":{"fontFamily":"F .5"}}
+{"kind":"named","font":"F 1.2.3","value":{"fontFamily":"F 1.2.3"}}
+{"kind":"named","font":"F 1 2","value":{"fontFamily":"F 1"}}
+{"kind":"named","font":"F -12","value":{"fontFamily":"F  12"}}
+{"kind":"named","font":"F +12","value":{"fontFamily":"F +12"}}
+{"kind":"named","font":"F 1e1","value":{"fontFamily":"F 1e1"}}
+{"kind":"named","font":"F\n12","value":{"fontFamily":"F","fontSize":12}}
+{"kind":"named","font":"F\t12\n","value":{"fontFamily":"F"}}
+{"kind":"named","font":"F\u00a012","value":{"fontFamily":"F","fontSize":12}}
+{"kind":"named","font":"F\ufeff12","value":{"fontFamily":"F","fontSize":12}}
+{"kind":"named","font":"F\u008512","value":{"fontFamily":"F\u008512"}}
+{"kind":"named","font":"F\u200b12","value":{"fontFamily":"F\u200b12"}}
+{"kind":"named","font":"F \u0661\u0662","value":{"fontFamily":"F \u0661\u0662"}}
+{"kind":"named","font":"\u00a0F-G\u3000","value":{"fontFamily":"F G"}}
+{"kind":"named","font":"\u0085F 12","value":{"fontFamily":"\u0085F","fontSize":12}}
+{"kind":"named","font":"- 12","value":{"fontSize":12}}
+{"kind":"named","font":"A--B","value":{"fontFamily":"A  B"}}
+{"kind":"named","font":"\u00c9-\u4e2d 12","value":{"fontFamily":"\u00c9 \u4e2d","fontSize":12}}
+{"kind":"named","font":" ","value":null}
+{"kind":"named","font":"12","value":{"fontFamily":"12"}}
+{"kind":"named","font":".5","value":{"fontFamily":".5"}}
+{"kind":"named","font":"-","value":null}
+{"kind":"named","font":"A","value":{"fontFamily":"A"}}
+{"kind":"named","font":"  ","value":null}
+{"kind":"named","font":" 12","value":{"fontFamily":"12","fontSize":12}}
+{"kind":"named","font":" .5","value":{"fontFamily":".5"}}
+{"kind":"named","font":" -","value":null}
+{"kind":"named","font":" A","value":{"fontFamily":"A"}}
+{"kind":"named","font":"12 ","value":{"fontFamily":"12"}}
+{"kind":"named","font":"1212","value":{"fontFamily":"1212"}}
+{"kind":"named","font":"12.5","value":{"fontFamily":"12.5"}}
+{"kind":"named","font":"12-","value":{"fontFamily":"12"}}
+{"kind":"named","font":"12A","value":{"fontFamily":"12A"}}
+{"kind":"named","font":".5 ","value":{"fontFamily":".5"}}
+{"kind":"named","font":".512","value":{"fontFamily":".512"}}
+{"kind":"named","font":".5.5","value":{"fontFamily":".5.5"}}
+{"kind":"named","font":".5-","value":{"fontFamily":".5"}}
+{"kind":"named","font":".5A","value":{"fontFamily":".5A"}}
+{"kind":"named","font":"- ","value":null}
+{"kind":"named","font":"-12","value":{"fontFamily":"12"}}
+{"kind":"named","font":"-.5","value":{"fontFamily":".5"}}
+{"kind":"named","font":"--","value":null}
+{"kind":"named","font":"-A","value":{"fontFamily":"A"}}
+{"kind":"named","font":"A ","value":{"fontFamily":"A"}}
+{"kind":"named","font":"A12","value":{"fontFamily":"A12"}}
+{"kind":"named","font":"A.5","value":{"fontFamily":"A.5"}}
+{"kind":"named","font":"A-","value":{"fontFamily":"A"}}
+{"kind":"named","font":"AA","value":{"fontFamily":"AA"}}
+{"kind":"named","font":"   ","value":null}
+{"kind":"named","font":"  12","value":{"fontFamily":"12","fontSize":12}}
+{"kind":"named","font":"  .5","value":{"fontFamily":".5"}}
+{"kind":"named","font":"  -","value":null}
+{"kind":"named","font":"  A","value":{"fontFamily":"A"}}
+{"kind":"named","font":" 12 ","value":{"fontFamily":"12"}}
+{"kind":"named","font":" 1212","value":{"fontFamily":"1212"}}
+{"kind":"named","font":" 12.5","value":{"fontFamily":"12.5","fontSize":12.5}}
+{"kind":"named","font":" 12-","value":{"fontFamily":"12"}}
+{"kind":"named","font":" 12A","value":{"fontFamily":"12A"}}
+{"kind":"named","font":" .5 ","value":{"fontFamily":".5"}}
+{"kind":"named","font":" .512","value":{"fontFamily":".512"}}
+{"kind":"named","font":" .5.5","value":{"fontFamily":".5.5"}}
+{"kind":"named","font":" .5-","value":{"fontFamily":".5"}}
+{"kind":"named","font":" .5A","value":{"fontFamily":".5A"}}
+{"kind":"named","font":" - ","value":null}
+{"kind":"named","font":" -12","value":{"fontFamily":"12"}}
+{"kind":"named","font":" -.5","value":{"fontFamily":".5"}}
+{"kind":"named","font":" --","value":null}
+{"kind":"named","font":" -A","value":{"fontFamily":"A"}}
+{"kind":"named","font":" A ","value":{"fontFamily":"A"}}
+{"kind":"named","font":" A12","value":{"fontFamily":"A12"}}
+{"kind":"named","font":" A.5","value":{"fontFamily":"A.5"}}
+{"kind":"named","font":" A-","value":{"fontFamily":"A"}}
+{"kind":"named","font":" AA","value":{"fontFamily":"AA"}}
+{"kind":"named","font":"12  ","value":{"fontFamily":"12"}}
+{"kind":"named","font":"12 12","value":{"fontFamily":"12","fontSize":12}}
+{"kind":"named","font":"12 .5","value":{"fontFamily":"12 .5"}}
+{"kind":"named","font":"12 -","value":{"fontFamily":"12"}}
+{"kind":"named","font":"12 A","value":{"fontFamily":"12 A"}}
+{"kind":"named","font":"1212 ","value":{"fontFamily":"1212"}}
+{"kind":"named","font":"121212","value":{"fontFamily":"121212"}}
+{"kind":"named","font":"1212.5","value":{"fontFamily":"1212.5"}}
+{"kind":"named","font":"1212-","value":{"fontFamily":"1212"}}
+{"kind":"named","font":"1212A","value":{"fontFamily":"1212A"}}
+{"kind":"named","font":"12.5 ","value":{"fontFamily":"12.5"}}
+{"kind":"named","font":"12.512","value":{"fontFamily":"12.512"}}
+{"kind":"named","font":"12.5.5","value":{"fontFamily":"12.5.5"}}
+{"kind":"named","font":"12.5-","value":{"fontFamily":"12.5"}}
+{"kind":"named","font":"12.5A","value":{"fontFamily":"12.5A"}}
+{"kind":"named","font":"12- ","value":{"fontFamily":"12"}}
+{"kind":"named","font":"12-12","value":{"fontFamily":"12 12"}}
+{"kind":"named","font":"12-.5","value":{"fontFamily":"12 .5"}}
+{"kind":"named","font":"12--","value":{"fontFamily":"12"}}
+{"kind":"named","font":"12-A","value":{"fontFamily":"12 A"}}
+{"kind":"named","font":"12A ","value":{"fontFamily":"12A"}}
+{"kind":"named","font":"12A12","value":{"fontFamily":"12A12"}}
+{"kind":"named","font":"12A.5","value":{"fontFamily":"12A.5"}}
+{"kind":"named","font":"12A-","value":{"fontFamily":"12A"}}
+{"kind":"named","font":"12AA","value":{"fontFamily":"12AA"}}
+{"kind":"named","font":".5  ","value":{"fontFamily":".5"}}
+{"kind":"named","font":".5 12","value":{"fontFamily":".5","fontSize":12}}
+{"kind":"named","font":".5 .5","value":{"fontFamily":".5 .5"}}
+{"kind":"named","font":".5 -","value":{"fontFamily":".5"}}
+{"kind":"named","font":".5 A","value":{"fontFamily":".5 A"}}
+{"kind":"named","font":".512 ","value":{"fontFamily":".512"}}
+{"kind":"named","font":".51212","value":{"fontFamily":".51212"}}
+{"kind":"named","font":".512.5","value":{"fontFamily":".512.5"}}
+{"kind":"named","font":".512-","value":{"fontFamily":".512"}}
+{"kind":"named","font":".512A","value":{"fontFamily":".512A"}}
+{"kind":"named","font":".5.5 ","value":{"fontFamily":".5.5"}}
+{"kind":"named","font":".5.512","value":{"fontFamily":".5.512"}}
+{"kind":"named","font":".5.5.5","value":{"fontFamily":".5.5.5"}}
+{"kind":"named","font":".5.5-","value":{"fontFamily":".5.5"}}
+{"kind":"named","font":".5.5A","value":{"fontFamily":".5.5A"}}
+{"kind":"named","font":".5- ","value":{"fontFamily":".5"}}
+{"kind":"named","font":".5-12","value":{"fontFamily":".5 12"}}
+{"kind":"named","font":".5-.5","value":{"fontFamily":".5 .5"}}
+{"kind":"named","font":".5--","value":{"fontFamily":".5"}}
+{"kind":"named","font":".5-A","value":{"fontFamily":".5 A"}}
+{"kind":"named","font":".5A ","value":{"fontFamily":".5A"}}
+{"kind":"named","font":".5A12","value":{"fontFamily":".5A12"}}
+{"kind":"named","font":".5A.5","value":{"fontFamily":".5A.5"}}
+{"kind":"named","font":".5A-","value":{"fontFamily":".5A"}}
+{"kind":"named","font":".5AA","value":{"fontFamily":".5AA"}}
+{"kind":"named","font":"-  ","value":null}
+{"kind":"named","font":"- 12","value":{"fontSize":12}}
+{"kind":"named","font":"- .5","value":{"fontFamily":".5"}}
+{"kind":"named","font":"- -","value":null}
+{"kind":"named","font":"- A","value":{"fontFamily":"A"}}
+{"kind":"named","font":"-12 ","value":{"fontFamily":"12"}}
+{"kind":"named","font":"-1212","value":{"fontFamily":"1212"}}
+{"kind":"named","font":"-12.5","value":{"fontFamily":"12.5"}}
+{"kind":"named","font":"-12-","value":{"fontFamily":"12"}}
+{"kind":"named","font":"-12A","value":{"fontFamily":"12A"}}
+{"kind":"named","font":"-.5 ","value":{"fontFamily":".5"}}
+{"kind":"named","font":"-.512","value":{"fontFamily":".512"}}
+{"kind":"named","font":"-.5.5","value":{"fontFamily":".5.5"}}
+{"kind":"named","font":"-.5-","value":{"fontFamily":".5"}}
+{"kind":"named","font":"-.5A","value":{"fontFamily":".5A"}}
+{"kind":"named","font":"-- ","value":null}
+{"kind":"named","font":"--12","value":{"fontFamily":"12"}}
+{"kind":"named","font":"--.5","value":{"fontFamily":".5"}}
+{"kind":"named","font":"---","value":null}
+{"kind":"named","font":"--A","value":{"fontFamily":"A"}}
+{"kind":"named","font":"-A ","value":{"fontFamily":"A"}}
+{"kind":"named","font":"-A12","value":{"fontFamily":"A12"}}
+{"kind":"named","font":"-A.5","value":{"fontFamily":"A.5"}}
+{"kind":"named","font":"-A-","value":{"fontFamily":"A"}}
+{"kind":"named","font":"-AA","value":{"fontFamily":"AA"}}
+{"kind":"named","font":"A  ","value":{"fontFamily":"A"}}
+{"kind":"named","font":"A 12","value":{"fontFamily":"A","fontSize":12}}
+{"kind":"named","font":"A .5","value":{"fontFamily":"A .5"}}
+{"kind":"named","font":"A -","value":{"fontFamily":"A"}}
+{"kind":"named","font":"A A","value":{"fontFamily":"A A"}}
+{"kind":"named","font":"A12 ","value":{"fontFamily":"A12"}}
+{"kind":"named","font":"A1212","value":{"fontFamily":"A1212"}}
+{"kind":"named","font":"A12.5","value":{"fontFamily":"A12.5"}}
+{"kind":"named","font":"A12-","value":{"fontFamily":"A12"}}
+{"kind":"named","font":"A12A","value":{"fontFamily":"A12A"}}
+{"kind":"named","font":"A.5 ","value":{"fontFamily":"A.5"}}
+{"kind":"named","font":"A.512","value":{"fontFamily":"A.512"}}
+{"kind":"named","font":"A.5.5","value":{"fontFamily":"A.5.5"}}
+{"kind":"named","font":"A.5-","value":{"fontFamily":"A.5"}}
+{"kind":"named","font":"A.5A","value":{"fontFamily":"A.5A"}}
+{"kind":"named","font":"A- ","value":{"fontFamily":"A"}}
+{"kind":"named","font":"A-12","value":{"fontFamily":"A 12"}}
+{"kind":"named","font":"A-.5","value":{"fontFamily":"A .5"}}
+{"kind":"named","font":"A--","value":{"fontFamily":"A"}}
+{"kind":"named","font":"A-A","value":{"fontFamily":"A A"}}
+{"kind":"named","font":"AA ","value":{"fontFamily":"AA"}}
+{"kind":"named","font":"AA12","value":{"fontFamily":"AA12"}}
+{"kind":"named","font":"AA.5","value":{"fontFamily":"AA.5"}}
+{"kind":"named","font":"AA-","value":{"fontFamily":"AA"}}
+{"kind":"named","font":"AAA","value":{"fontFamily":"AAA"}}
+{"kind":"named","font":null,"value":null}
+{"kind":"named","font":true,"value":{"fontFamily":"true"}}
+{"kind":"named","font":false,"value":{"fontFamily":"false"}}
+{"kind":"named","font":0,"value":{"fontFamily":"0"}}
+{"kind":"named","font":12,"value":{"fontFamily":"12"}}
+{"kind":"named","font":12.5,"value":{"fontFamily":"12.5"}}
+{"kind":"named","font":1e+21,"value":{"fontFamily":"1e+21"}}
+{"kind":"named","font":1e-7,"value":{"fontFamily":"1e 7"}}
+{"kind":"named","font":[],"value":null}
+{"kind":"named","font":["M-N 12"],"value":{"fontFamily":"M N","fontSize":12}}
+{"kind":"named","font":["A","B 13"],"value":{"fontFamily":"A,B","fontSize":13}}
+{"kind":"named","font":[null,1],"value":{"fontFamily":",1"}}
+{"kind":"named","font":[[1,2],3],"value":{"fontFamily":"1,2,3"}}
+{"kind":"named","font":[true],"value":{"fontFamily":"true"}}
+{"kind":"named","font":[{}],"value":{"fontFamily":"[object Object]"}}
+{"kind":"named","font":[1.5,"x 14"],"value":{"fontFamily":"1.5,x","fontSize":14}}
+{"kind":"named","font":{},"value":{"fontFamily":"[object Object]"}}
+{"kind":"named","font":{"a":1},"value":{"fontFamily":"[object Object]"}}
+{"kind":"named","font":{"NS":"A 12"},"value":{"fontFamily":"[object Object]"}}
+{"kind":"named","font":{"toString":1},"throws":"TypeError"}
+{"kind":"named","font":{"toString":null},"throws":"TypeError"}
+{"kind":"named","font":{"toString":"a"},"throws":"TypeError"}
+{"kind":"named","font":{"toString":{}},"throws":"TypeError"}
+{"kind":"named","font":[{"toString":1}],"throws":"TypeError"}
+{"kind":"named","font":[[{"toString":1}]],"throws":"TypeError"}
+{"kind":"named","font":{"join":1},"value":{"fontFamily":"[object Object]"}}
+{"kind":"named","font":{"valueOf":1},"value":{"fontFamily":"[object Object]"}}
+{"kind":"named","font":{"a":{"toString":1}},"value":{"fontFamily":"[object Object]"}}
+{"kind":"size","size":null,"value":{"fontFamily":"F","fontSize":20}}
+{"kind":"size","size":true,"value":{"fontFamily":"F","fontSize":20}}
+{"kind":"size","size":5.999,"value":{"fontFamily":"F","fontSize":20}}
+{"kind":"size","size":6,"value":{"fontFamily":"F","fontSize":6}}
+{"kind":"size","size":13,"value":{"fontFamily":"F","fontSize":13}}
+{"kind":"size","size":13.5,"value":{"fontFamily":"F","fontSize":13.5}}
+{"kind":"size","size":72,"value":{"fontFamily":"F","fontSize":72}}
+{"kind":"size","size":72.001,"value":{"fontFamily":"F","fontSize":20}}
+{"kind":"size","size":-13,"value":{"fontFamily":"F","fontSize":20}}
+{"kind":"size","size":"13","value":{"fontFamily":"F","fontSize":13}}
+{"kind":"size","size":" 13 ","value":{"fontFamily":"F","fontSize":13}}
+{"kind":"size","size":"13pt","value":{"fontFamily":"F","fontSize":13}}
+{"kind":"size","size":"0x10","value":{"fontFamily":"F","fontSize":20}}
+{"kind":"size","size":"Infinity","value":{"fontFamily":"F","fontSize":20}}
+{"kind":"size","size":"1e1","value":{"fontFamily":"F","fontSize":10}}
+{"kind":"size","size":".7e1","value":{"fontFamily":"F","fontSize":7}}
+{"kind":"size","size":"","value":{"fontFamily":"F","fontSize":20}}
+{"kind":"size","size":"abc","value":{"fontFamily":"F","fontSize":20}}
+{"kind":"size","size":"13,5","value":{"fontFamily":"F","fontSize":13}}
+{"kind":"size","size":"\u008513","value":{"fontFamily":"F","fontSize":20}}
+{"kind":"size","size":"\u00a013","value":{"fontFamily":"F","fontSize":13}}
+{"kind":"size","size":[13],"value":{"fontFamily":"F","fontSize":20}}
+{"kind":"size","size":{"a":1},"value":{"fontFamily":"F","fontSize":20}}
+{"kind":"color","color":"#abc","value":{"theme":{"foreground":"#abc"}}}
+{"kind":"color","color":"#ABCDEF","value":{"theme":{"foreground":"#ABCDEF"}}}
+{"kind":"color","color":"#abcd","value":null}
+{"kind":"color","color":"#abcde","value":{"theme":{"foreground":"#abcde"}}}
+{"kind":"color","color":"#abcdef12","value":{"theme":{"foreground":"#abcdef12"}}}
+{"kind":"color","color":"#abcdef1","value":null}
+{"kind":"color","color":"#ab","value":null}
+{"kind":"color","color":"#ggg","value":null}
+{"kind":"color","color":" #abc\n","value":{"theme":{"foreground":"#abc"}}}
+{"kind":"color","color":"#abc #abc","value":null}
+{"kind":"color","color":"abc","value":null}
+{"kind":"color","color":"rgb(1,2,3)","value":{"theme":{"foreground":"rgb(1,2,3)"}}}
+{"kind":"color","color":"RGBA(1","value":{"theme":{"foreground":"RGBA(1"}}}
+{"kind":"color","color":" rgba(","value":{"theme":{"foreground":"rgba("}}}
+{"kind":"color","color":"rgb (1,2,3)","value":null}
+{"kind":"color","color":"rgbb(1)","value":null}
+{"kind":"color","color":"xrgb(1)","value":null}
+{"kind":"color","color":"red","value":null}
+{"kind":"color","color":"","value":null}
+{"kind":"color","color":"\u0085#abc","value":null}
+{"kind":"color","color":null,"value":null}
+{"kind":"color","color":1,"value":null}
+{"kind":"color","color":true,"value":null}
+{"kind":"color","color":[],"value":null}
+{"kind":"color","color":{},"value":null}
+{"kind":"color","color":{"Red Component":0,"Green Component":0.5,"Blue Component":1},"value":{"theme":{"foreground":"#0080ff"}}}
+{"kind":"color","color":{"Red Component":1.0001,"Green Component":2,"Blue Component":255},"value":{"theme":{"foreground":"#0102ff"}}}
+{"kind":"color","color":{"Red Component":255.5,"Green Component":256,"Blue Component":65535},"value":{"theme":{"foreground":"#0101ff"}}}
+{"kind":"color","color":{"Red Component":65535.5,"Green Component":0,"Blue Component":0},"value":null}
+{"kind":"color","color":{"Red Component":-0.1,"Green Component":0,"Blue Component":0},"value":null}
+{"kind":"color","color":{"Red Component":"0.5","Green Component":" 1 ","Blue Component":"128px"},"value":{"theme":{"foreground":"#80ff80"}}}
+{"kind":"color","color":{"Red Component":"","Green Component":0,"Blue Component":0},"value":null}
+{"kind":"color","color":{"Red Component":"1e2","Green Component":"-1e2","Blue Component":0},"value":null}
+{"kind":"color","color":{"Red Component":"1e2","Green Component":".5","Blue Component":"0x9"},"value":{"theme":{"foreground":"#648000"}}}
+{"kind":"color","color":{"Red Component":"-0","Green Component":"Infinity","Blue Component":0},"value":null}
+{"kind":"color","color":{"Red Component":true,"Green Component":0,"Blue Component":0},"value":null}
+{"kind":"color","color":{"Red Component":[1],"Green Component":0,"Blue Component":0},"value":null}
+{"kind":"color","color":{"Red Component":0,"Green Component":0},"value":null}
+{"kind":"color","color":{"Red Component":0,"Green Component":null,"Blue Component":0},"value":null}
+{"kind":"color","color":{"Red Component":0.001,"Green Component":0.002,"Blue Component":0.00196078431372549},"value":{"theme":{"foreground":"#000101"}}}
+{"kind":"color","color":{"Red Component":0.0137254901960784,"Green Component":0.4980392156862745,"Blue Component":0.99803921568},"value":{"theme":{"foreground":"#037ffe"}}}
+{"kind":"color","color":{"Red Component":0.1,"Green Component":0.3,"Blue Component":0.7},"value":{"theme":{"foreground":"#1a4db3"}}}
+{"kind":"color","color":{"red":1,"green":0,"blue":0},"value":{"theme":{"foreground":"#ff0000"}}}
+{"kind":"color","color":{"Red":1,"Green":0,"Blue":0},"value":{"theme":{"foreground":"#ff0000"}}}
+{"kind":"color","color":{"red":1,"Green":0,"Blue Component":0},"value":{"theme":{"foreground":"#ff0000"}}}
+{"kind":"color","color":{"Red Component":null,"red":1,"green":0,"blue":0},"value":null}
+{"kind":"color","color":{"Red Component":"x","red":1,"green":0,"blue":0},"value":null}
+{"kind":"color","color":{"red":0,"Red":1,"green":0,"blue":0},"value":{"theme":{"foreground":"#000000"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":0},"value":{"theme":{"foreground":"rgba(255, 0, 0, 0)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":0.12345},"value":{"theme":{"foreground":"rgba(255, 0, 0, 0.123)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":0.0005},"value":{"theme":{"foreground":"rgba(255, 0, 0, 0.001)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":0.0004},"value":{"theme":{"foreground":"rgba(255, 0, 0, 0)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":0.5},"value":{"theme":{"foreground":"rgba(255, 0, 0, 0.5)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":0.9994},"value":{"theme":{"foreground":"rgba(255, 0, 0, 0.999)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":0.9995},"value":{"theme":{"foreground":"rgba(255, 0, 0, 1)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":0.9996},"value":{"theme":{"foreground":"rgba(255, 0, 0, 1)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":1},"value":{"theme":{"foreground":"#ff0000"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":1.5},"value":{"theme":{"foreground":"rgba(255, 0, 0, 0.006)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":128},"value":{"theme":{"foreground":"rgba(255, 0, 0, 0.502)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":254.99},"value":{"theme":{"foreground":"rgba(255, 0, 0, 1)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":255},"value":{"theme":{"foreground":"#ff0000"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":300},"value":{"theme":{"foreground":"rgba(255, 0, 0, 0.005)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":65535},"value":{"theme":{"foreground":"#ff0000"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":70000},"value":{"theme":{"foreground":"#ff0000"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":-1},"value":{"theme":{"foreground":"#ff0000"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":null},"value":{"theme":{"foreground":"#ff0000"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":"0.25"},"value":{"theme":{"foreground":"rgba(255, 0, 0, 0.25)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":"x"},"value":{"theme":{"foreground":"#ff0000"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":true},"value":{"theme":{"foreground":"#ff0000"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"alpha":0.5},"value":{"theme":{"foreground":"rgba(255, 0, 0, 0.5)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha":0.5},"value":{"theme":{"foreground":"rgba(255, 0, 0, 0.5)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Opacity":0.5},"value":{"theme":{"foreground":"rgba(255, 0, 0, 0.5)"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Alpha Component":null,"alpha":0.5},"value":{"theme":{"foreground":"#ff0000"}}}
+{"kind":"color","color":{"Red Component":1,"Green Component":0,"Blue Component":0,"Opacity":0.2,"alpha":0.5},"value":{"theme":{"foreground":"rgba(255, 0, 0, 0.5)"}}}
+{"kind":"archived","text":"Mono","data":"TW9ubw==","value":null}
+{"kind":"archived","text":"Mono-Regular","data":"TW9uby1SZWd1bGFy","value":null}
+{"kind":"archived","text":"aMono","data":"YU1vbm8=","value":{"fontFamily":"aMono"}}
+{"kind":"archived","text":"x MONO 1","data":"eCBNT05PIDE=","value":{"fontFamily":"x MONO"}}
+{"kind":"archived","text":"Zmono","data":"Wm1vbm8=","value":{"fontFamily":"Zmono"}}
+{"kind":"archived","text":"Code","data":"Q29kZQ==","value":null}
+{"kind":"archived","text":"Code-Regular","data":"Q29kZS1SZWd1bGFy","value":null}
+{"kind":"archived","text":"aCode","data":"YUNvZGU=","value":{"fontFamily":"aCode"}}
+{"kind":"archived","text":"x CODE 1","data":"eCBDT0RFIDE=","value":{"fontFamily":"x CODE"}}
+{"kind":"archived","text":"Zcode","data":"WmNvZGU=","value":{"fontFamily":"Zcode"}}
+{"kind":"archived","text":"Nerd","data":"TmVyZA==","value":null}
+{"kind":"archived","text":"Nerd-Regular","data":"TmVyZC1SZWd1bGFy","value":null}
+{"kind":"archived","text":"aNerd","data":"YU5lcmQ=","value":{"fontFamily":"aNerd"}}
+{"kind":"archived","text":"x NERD 1","data":"eCBORVJEIDE=","value":{"fontFamily":"x NERD"}}
+{"kind":"archived","text":"Znerd","data":"Wm5lcmQ=","value":{"fontFamily":"Znerd"}}
+{"kind":"archived","text":"Powerline","data":"UG93ZXJsaW5l","value":null}
+{"kind":"archived","text":"Powerline-Regular","data":"UG93ZXJsaW5lLVJlZ3VsYXI=","value":null}
+{"kind":"archived","text":"aPowerline","data":"YVBvd2VybGluZQ==","value":{"fontFamily":"aPowerline"}}
+{"kind":"archived","text":"x POWERLINE 1","data":"eCBQT1dFUkxJTkUgMQ==","value":{"fontFamily":"x POWERLINE"}}
+{"kind":"archived","text":"Zpowerline","data":"WnBvd2VybGluZQ==","value":{"fontFamily":"Zpowerline"}}
+{"kind":"archived","text":"Console","data":"Q29uc29sZQ==","value":null}
+{"kind":"archived","text":"Console-Regular","data":"Q29uc29sZS1SZWd1bGFy","value":null}
+{"kind":"archived","text":"aConsole","data":"YUNvbnNvbGU=","value":{"fontFamily":"aConsole"}}
+{"kind":"archived","text":"x CONSOLE 1","data":"eCBDT05TT0xFIDE=","value":{"fontFamily":"x CONSOLE"}}
+{"kind":"archived","text":"Zconsole","data":"WmNvbnNvbGU=","value":{"fontFamily":"Zconsole"}}
+{"kind":"archived","text":"Menlo","data":"TWVubG8=","value":null}
+{"kind":"archived","text":"Menlo-Regular","data":"TWVubG8tUmVndWxhcg==","value":null}
+{"kind":"archived","text":"aMenlo","data":"YU1lbmxv","value":{"fontFamily":"aMenlo"}}
+{"kind":"archived","text":"x MENLO 1","data":"eCBNRU5MTyAx","value":{"fontFamily":"x MENLO"}}
+{"kind":"archived","text":"Zmenlo","data":"Wm1lbmxv","value":{"fontFamily":"Zmenlo"}}
+{"kind":"archived","text":"Monaco","data":"TW9uYWNv","value":null}
+{"kind":"archived","text":"Monaco-Regular","data":"TW9uYWNvLVJlZ3VsYXI=","value":null}
+{"kind":"archived","text":"aMonaco","data":"YU1vbmFjbw==","value":{"fontFamily":"aMonaco"}}
+{"kind":"archived","text":"x MONACO 1","data":"eCBNT05BQ08gMQ==","value":{"fontFamily":"x MONACO"}}
+{"kind":"archived","text":"Zmonaco","data":"Wm1vbmFjbw==","value":{"fontFamily":"Zmonaco"}}
+{"kind":"archived","text":"Courier","data":"Q291cmllcg==","value":null}
+{"kind":"archived","text":"Courier-Regular","data":"Q291cmllci1SZWd1bGFy","value":null}
+{"kind":"archived","text":"aCourier","data":"YUNvdXJpZXI=","value":{"fontFamily":"aCourier"}}
+{"kind":"archived","text":"x COURIER 1","data":"eCBDT1VSSUVSIDE=","value":{"fontFamily":"x COURIER"}}
+{"kind":"archived","text":"Zcourier","data":"WmNvdXJpZXI=","value":{"fontFamily":"Zcourier"}}
+{"kind":"archived","text":"Cascadia","data":"Q2FzY2FkaWE=","value":null}
+{"kind":"archived","text":"Cascadia-Regular","data":"Q2FzY2FkaWEtUmVndWxhcg==","value":null}
+{"kind":"archived","text":"aCascadia","data":"YUNhc2NhZGlh","value":{"fontFamily":"aCascadia"}}
+{"kind":"archived","text":"x CASCADIA 1","data":"eCBDQVNDQURJQSAx","value":{"fontFamily":"x CASCADIA"}}
+{"kind":"archived","text":"Zcascadia","data":"WmNhc2NhZGlh","value":{"fontFamily":"Zcascadia"}}
+{"kind":"archived","text":"Consolas","data":"Q29uc29sYXM=","value":null}
+{"kind":"archived","text":"Consolas-Regular","data":"Q29uc29sYXMtUmVndWxhcg==","value":null}
+{"kind":"archived","text":"aConsolas","data":"YUNvbnNvbGFz","value":{"fontFamily":"aConsolas"}}
+{"kind":"archived","text":"x CONSOLAS 1","data":"eCBDT05TT0xBUyAx","value":{"fontFamily":"x CONSOLAS"}}
+{"kind":"archived","text":"Zconsolas","data":"WmNvbnNvbGFz","value":{"fontFamily":"Zconsolas"}}
+{"kind":"archived","text":"Hack","data":"SGFjaw==","value":null}
+{"kind":"archived","text":"Hack-Regular","data":"SGFjay1SZWd1bGFy","value":null}
+{"kind":"archived","text":"aHack","data":"YUhhY2s=","value":{"fontFamily":"aHack"}}
+{"kind":"archived","text":"x HACK 1","data":"eCBIQUNLIDE=","value":{"fontFamily":"x HACK"}}
+{"kind":"archived","text":"Zhack","data":"WmhhY2s=","value":{"fontFamily":"Zhack"}}
+{"kind":"archived","text":"Meslo","data":"TWVzbG8=","value":null}
+{"kind":"archived","text":"Meslo-Regular","data":"TWVzbG8tUmVndWxhcg==","value":null}
+{"kind":"archived","text":"aMeslo","data":"YU1lc2xv","value":{"fontFamily":"aMeslo"}}
+{"kind":"archived","text":"x MESLO 1","data":"eCBNRVNMTyAx","value":{"fontFamily":"x MESLO"}}
+{"kind":"archived","text":"Zmeslo","data":"Wm1lc2xv","value":{"fontFamily":"Zmeslo"}}
+{"kind":"archived","text":"","data":"","value":null}
+{"kind":"archived","text":"Arial","data":"QXJpYWw=","value":null}
+{"kind":"archived","text":"Menlo Mono","data":"TWVubG8gTW9ubw==","value":{"fontFamily":"Menlo Mono"}}
+{"kind":"archived","text":"MenloMenlo","data":"TWVubG9NZW5sbw==","value":{"fontFamily":"MenloMenlo"}}
+{"kind":"archived","text":"Menlo-Regular;Fira Code","data":"TWVubG8tUmVndWxhcjtGaXJhIENvZGU=","value":{"fontFamily":"Fira Code"}}
+{"kind":"archived","text":"Fira Code;SF Mono","data":"RmlyYSBDb2RlO1NGIE1vbm8=","value":{"fontFamily":"Fira Code"}}
+{"kind":"archived","text":"Arial;SF Mono","data":"QXJpYWw7U0YgTW9ubw==","value":{"fontFamily":"SF Mono"}}
+{"kind":"archived","text":"Mono;Code;aHack","data":"TW9ubztDb2RlO2FIYWNr","value":{"fontFamily":"aHack"}}
+{"kind":"archived","text":"1Menlo","data":"MU1lbmxv","value":null}
+{"kind":"archived","text":"1aMenlo","data":"MWFNZW5sbw==","value":{"fontFamily":"aMenlo"}}
+{"kind":"archived","text":"-.a Menlo","data":"LS5hIE1lbmxv","value":{"fontFamily":"a Menlo"}}
+{"kind":"archived","text":"MMono","data":"TU1vbm8=","value":{"fontFamily":"MMono"}}
+{"kind":"archived","text":"MonoMono","data":"TW9ub01vbm8=","value":{"fontFamily":"MonoMono"}}
+{"kind":"archived","text":"aMon\u00f3o","data":"YU1vbvNv","value":null}
+{"kind":"archived","text":"\u00e9Menlo","data":"6U1lbmxv","value":null}
+{"kind":"archived","text":"\u00e9aMenlo\u00e9b","data":"6WFNZW5sb+li","value":{"fontFamily":"aMenlo"}}
+{"kind":"archived","text":"a\nMenlo","data":"YQpNZW5sbw==","value":null}
+{"kind":"archived","text":"a/Menlo;bHack","data":"YS9NZW5sbztiSGFjaw==","value":{"fontFamily":"bHack"}}
+{"kind":"archived","text":"SF Mono 12","data":"U0YgTW9ubyAxMg==","value":{"fontFamily":"SF Mono"}}
+{"kind":"archived","text":"SF-Mono_x.y-12.5","data":"U0YtTW9ub194LnktMTIuNQ==","value":{"fontFamily":"SF Mono_x.y 12.5"}}
+{"kind":"archived","text":"a--Menlo--","data":"YS0tTWVubG8tLQ==","value":{"fontFamily":"a  Menlo"}}
+{"kind":"archived","text":"bplist00\u0010\u0001NSFontName_SFMono-Regular\u0000X$classes","data":"YnBsaXN0MDAQAU5TRm9udE5hbWVfU0ZNb25vLVJlZ3VsYXIAWCRjbGFzc2Vz","value":{"fontFamily":"NSFontName_SFMono Regular"}}
+{"kind":"archived","text":"ConsoleConsolas","data":"Q29uc29sZUNvbnNvbGFz","value":{"fontFamily":"ConsoleConsolas"}}
+{"kind":"archived","text":"\u017fMono","data":"f01vbm8=","value":null}
+{"kind":"archived","text":"aMesloaMesloaMeslo","data":"YU1lc2xvYU1lc2xvYU1lc2xv","value":{"fontFamily":"aMesloaMesloaMeslo"}}
+{"kind":"archived","text":" aHack ","data":"IGFIYWNrIA==","value":{"fontFamily":"aHack"}}
+{"kind":"archived","text":"aHack 12 ","data":"YUhhY2sgMTIg","value":{"fontFamily":"aHack"}}
+{"kind":"archived","text":"aHack 12\u0000","data":"YUhhY2sgMTIA","value":{"fontFamily":"aHack"}}
+{"kind":"archived","text":"Mono","data":"TW9ubw==","value":null}
+{"kind":"archived","text":"hack","data":"aGFjaw==","value":null}
+{"kind":"archived","text":"x","data":"eA==","value":null}
+{"kind":"archived","text":"-","data":"LQ==","value":null}
+{"kind":"archived","text":"1","data":"MQ==","value":null}
+{"kind":"archived","text":";","data":"Ow==","value":null}
+{"kind":"archived","text":"MonoMono","data":"TW9ub01vbm8=","value":{"fontFamily":"MonoMono"}}
+{"kind":"archived","text":"Monohack","data":"TW9ub2hhY2s=","value":{"fontFamily":"Monohack"}}
+{"kind":"archived","text":"Monox","data":"TW9ub3g=","value":null}
+{"kind":"archived","text":"Mono-","data":"TW9uby0=","value":null}
+{"kind":"archived","text":"Mono1","data":"TW9ubzE=","value":null}
+{"kind":"archived","text":"Mono;","data":"TW9ubzs=","value":null}
+{"kind":"archived","text":"hackMono","data":"aGFja01vbm8=","value":{"fontFamily":"hackMono"}}
+{"kind":"archived","text":"hackhack","data":"aGFja2hhY2s=","value":{"fontFamily":"hackhack"}}
+{"kind":"archived","text":"hackx","data":"aGFja3g=","value":null}
+{"kind":"archived","text":"hack-","data":"aGFjay0=","value":null}
+{"kind":"archived","text":"hack1","data":"aGFjazE=","value":null}
+{"kind":"archived","text":"hack;","data":"aGFjazs=","value":null}
+{"kind":"archived","text":"xMono","data":"eE1vbm8=","value":{"fontFamily":"xMono"}}
+{"kind":"archived","text":"xhack","data":"eGhhY2s=","value":{"fontFamily":"xhack"}}
+{"kind":"archived","text":"xx","data":"eHg=","value":null}
+{"kind":"archived","text":"x-","data":"eC0=","value":null}
+{"kind":"archived","text":"x1","data":"eDE=","value":null}
+{"kind":"archived","text":"x;","data":"eDs=","value":null}
+{"kind":"archived","text":"-Mono","data":"LU1vbm8=","value":null}
+{"kind":"archived","text":"-hack","data":"LWhhY2s=","value":null}
+{"kind":"archived","text":"-x","data":"LXg=","value":null}
+{"kind":"archived","text":"--","data":"LS0=","value":null}
+{"kind":"archived","text":"-1","data":"LTE=","value":null}
+{"kind":"archived","text":"-;","data":"LTs=","value":null}
+{"kind":"archived","text":"1Mono","data":"MU1vbm8=","value":null}
+{"kind":"archived","text":"1hack","data":"MWhhY2s=","value":null}
+{"kind":"archived","text":"1x","data":"MXg=","value":null}
+{"kind":"archived","text":"1-","data":"MS0=","value":null}
+{"kind":"archived","text":"11","data":"MTE=","value":null}
+{"kind":"archived","text":"1;","data":"MTs=","value":null}
+{"kind":"archived","text":";Mono","data":"O01vbm8=","value":null}
+{"kind":"archived","text":";hack","data":"O2hhY2s=","value":null}
+{"kind":"archived","text":";x","data":"O3g=","value":null}
+{"kind":"archived","text":";-","data":"Oy0=","value":null}
+{"kind":"archived","text":";1","data":"OzE=","value":null}
+{"kind":"archived","text":";;","data":"Ozs=","value":null}
+{"kind":"archived","text":"MonoMonoMono","data":"TW9ub01vbm9Nb25v","value":{"fontFamily":"MonoMonoMono"}}
+{"kind":"archived","text":"MonoMonohack","data":"TW9ub01vbm9oYWNr","value":{"fontFamily":"MonoMonohack"}}
+{"kind":"archived","text":"MonoMonox","data":"TW9ub01vbm94","value":{"fontFamily":"MonoMonox"}}
+{"kind":"archived","text":"MonoMono-","data":"TW9ub01vbm8t","value":{"fontFamily":"MonoMono"}}
+{"kind":"archived","text":"MonoMono1","data":"TW9ub01vbm8x","value":{"fontFamily":"MonoMono1"}}
+{"kind":"archived","text":"MonoMono;","data":"TW9ub01vbm87","value":{"fontFamily":"MonoMono"}}
+{"kind":"archived","text":"MonohackMono","data":"TW9ub2hhY2tNb25v","value":{"fontFamily":"MonohackMono"}}
+{"kind":"archived","text":"Monohackhack","data":"TW9ub2hhY2toYWNr","value":{"fontFamily":"Monohackhack"}}
+{"kind":"archived","text":"Monohackx","data":"TW9ub2hhY2t4","value":{"fontFamily":"Monohackx"}}
+{"kind":"archived","text":"Monohack-","data":"TW9ub2hhY2st","value":{"fontFamily":"Monohack"}}
+{"kind":"archived","text":"Monohack1","data":"TW9ub2hhY2sx","value":{"fontFamily":"Monohack1"}}
+{"kind":"archived","text":"Monohack;","data":"TW9ub2hhY2s7","value":{"fontFamily":"Monohack"}}
+{"kind":"archived","text":"MonoxMono","data":"TW9ub3hNb25v","value":{"fontFamily":"MonoxMono"}}
+{"kind":"archived","text":"Monoxhack","data":"TW9ub3hoYWNr","value":{"fontFamily":"Monoxhack"}}
+{"kind":"archived","text":"Monoxx","data":"TW9ub3h4","value":null}
+{"kind":"archived","text":"Monox-","data":"TW9ub3gt","value":null}
+{"kind":"archived","text":"Monox1","data":"TW9ub3gx","value":null}
+{"kind":"archived","text":"Monox;","data":"TW9ub3g7","value":null}
+{"kind":"archived","text":"Mono-Mono","data":"TW9uby1Nb25v","value":{"fontFamily":"Mono Mono"}}
+{"kind":"archived","text":"Mono-hack","data":"TW9uby1oYWNr","value":{"fontFamily":"Mono hack"}}
+{"kind":"archived","text":"Mono-x","data":"TW9uby14","value":null}
+{"kind":"archived","text":"Mono--","data":"TW9uby0t","value":null}
+{"kind":"archived","text":"Mono-1","data":"TW9uby0x","value":null}
+{"kind":"archived","text":"Mono-;","data":"TW9uby07","value":null}
+{"kind":"archived","text":"Mono1Mono","data":"TW9ubzFNb25v","value":{"fontFamily":"Mono1Mono"}}
+{"kind":"archived","text":"Mono1hack","data":"TW9ubzFoYWNr","value":{"fontFamily":"Mono1hack"}}
+{"kind":"archived","text":"Mono1x","data":"TW9ubzF4","value":null}
+{"kind":"archived","text":"Mono1-","data":"TW9ubzEt","value":null}
+{"kind":"archived","text":"Mono11","data":"TW9ubzEx","value":null}
+{"kind":"archived","text":"Mono1;","data":"TW9ubzE7","value":null}
+{"kind":"archived","text":"Mono;Mono","data":"TW9ubztNb25v","value":null}
+{"kind":"archived","text":"Mono;hack","data":"TW9ubztoYWNr","value":null}
+{"kind":"archived","text":"Mono;x","data":"TW9ubzt4","value":null}
+{"kind":"archived","text":"Mono;-","data":"TW9ubzst","value":null}
+{"kind":"archived","text":"Mono;1","data":"TW9ubzsx","value":null}
+{"kind":"archived","text":"Mono;;","data":"TW9ubzs7","value":null}
+{"kind":"archived","text":"hackMonoMono","data":"aGFja01vbm9Nb25v","value":{"fontFamily":"hackMonoMono"}}
+{"kind":"archived","text":"hackMonohack","data":"aGFja01vbm9oYWNr","value":{"fontFamily":"hackMonohack"}}
+{"kind":"archived","text":"hackMonox","data":"aGFja01vbm94","value":{"fontFamily":"hackMonox"}}
+{"kind":"archived","text":"hackMono-","data":"aGFja01vbm8t","value":{"fontFamily":"hackMono"}}
+{"kind":"archived","text":"hackMono1","data":"aGFja01vbm8x","value":{"fontFamily":"hackMono1"}}
+{"kind":"archived","text":"hackMono;","data":"aGFja01vbm87","value":{"fontFamily":"hackMono"}}
+{"kind":"archived","text":"hackhackMono","data":"aGFja2hhY2tNb25v","value":{"fontFamily":"hackhackMono"}}
+{"kind":"archived","text":"hackhackhack","data":"aGFja2hhY2toYWNr","value":{"fontFamily":"hackhackhack"}}
+{"kind":"archived","text":"hackhackx","data":"aGFja2hhY2t4","value":{"fontFamily":"hackhackx"}}
+{"kind":"archived","text":"hackhack-","data":"aGFja2hhY2st","value":{"fontFamily":"hackhack"}}
+{"kind":"archived","text":"hackhack1","data":"aGFja2hhY2sx","value":{"fontFamily":"hackhack1"}}
+{"kind":"archived","text":"hackhack;","data":"aGFja2hhY2s7","value":{"fontFamily":"hackhack"}}
+{"kind":"archived","text":"hackxMono","data":"aGFja3hNb25v","value":{"fontFamily":"hackxMono"}}
+{"kind":"archived","text":"hackxhack","data":"aGFja3hoYWNr","value":{"fontFamily":"hackxhack"}}
+{"kind":"archived","text":"hackxx","data":"aGFja3h4","value":null}
+{"kind":"archived","text":"hackx-","data":"aGFja3gt","value":null}
+{"kind":"archived","text":"hackx1","data":"aGFja3gx","value":null}
+{"kind":"archived","text":"hackx;","data":"aGFja3g7","value":null}
+{"kind":"archived","text":"hack-Mono","data":"aGFjay1Nb25v","value":{"fontFamily":"hack Mono"}}
+{"kind":"archived","text":"hack-hack","data":"aGFjay1oYWNr","value":{"fontFamily":"hack hack"}}
+{"kind":"archived","text":"hack-x","data":"aGFjay14","value":null}
+{"kind":"archived","text":"hack--","data":"aGFjay0t","value":null}
+{"kind":"archived","text":"hack-1","data":"aGFjay0x","value":null}
+{"kind":"archived","text":"hack-;","data":"aGFjay07","value":null}
+{"kind":"archived","text":"hack1Mono","data":"aGFjazFNb25v","value":{"fontFamily":"hack1Mono"}}
+{"kind":"archived","text":"hack1hack","data":"aGFjazFoYWNr","value":{"fontFamily":"hack1hack"}}
+{"kind":"archived","text":"hack1x","data":"aGFjazF4","value":null}
+{"kind":"archived","text":"hack1-","data":"aGFjazEt","value":null}
+{"kind":"archived","text":"hack11","data":"aGFjazEx","value":null}
+{"kind":"archived","text":"hack1;","data":"aGFjazE7","value":null}
+{"kind":"archived","text":"hack;Mono","data":"aGFjaztNb25v","value":null}
+{"kind":"archived","text":"hack;hack","data":"aGFjaztoYWNr","value":null}
+{"kind":"archived","text":"hack;x","data":"aGFjazt4","value":null}
+{"kind":"archived","text":"hack;-","data":"aGFjazst","value":null}
+{"kind":"archived","text":"hack;1","data":"aGFjazsx","value":null}
+{"kind":"archived","text":"hack;;","data":"aGFjazs7","value":null}
+{"kind":"archived","text":"xMonoMono","data":"eE1vbm9Nb25v","value":{"fontFamily":"xMonoMono"}}
+{"kind":"archived","text":"xMonohack","data":"eE1vbm9oYWNr","value":{"fontFamily":"xMonohack"}}
+{"kind":"archived","text":"xMonox","data":"eE1vbm94","value":{"fontFamily":"xMonox"}}
+{"kind":"archived","text":"xMono-","data":"eE1vbm8t","value":{"fontFamily":"xMono"}}
+{"kind":"archived","text":"xMono1","data":"eE1vbm8x","value":{"fontFamily":"xMono1"}}
+{"kind":"archived","text":"xMono;","data":"eE1vbm87","value":{"fontFamily":"xMono"}}
+{"kind":"archived","text":"xhackMono","data":"eGhhY2tNb25v","value":{"fontFamily":"xhackMono"}}
+{"kind":"archived","text":"xhackhack","data":"eGhhY2toYWNr","value":{"fontFamily":"xhackhack"}}
+{"kind":"archived","text":"xhackx","data":"eGhhY2t4","value":{"fontFamily":"xhackx"}}
+{"kind":"archived","text":"xhack-","data":"eGhhY2st","value":{"fontFamily":"xhack"}}
+{"kind":"archived","text":"xhack1","data":"eGhhY2sx","value":{"fontFamily":"xhack1"}}
+{"kind":"archived","text":"xhack;","data":"eGhhY2s7","value":{"fontFamily":"xhack"}}
+{"kind":"archived","text":"xxMono","data":"eHhNb25v","value":{"fontFamily":"xxMono"}}
+{"kind":"archived","text":"xxhack","data":"eHhoYWNr","value":{"fontFamily":"xxhack"}}
+{"kind":"archived","text":"xxx","data":"eHh4","value":null}
+{"kind":"archived","text":"xx-","data":"eHgt","value":null}
+{"kind":"archived","text":"xx1","data":"eHgx","value":null}
+{"kind":"archived","text":"xx;","data":"eHg7","value":null}
+{"kind":"archived","text":"x-Mono","data":"eC1Nb25v","value":{"fontFamily":"x Mono"}}
+{"kind":"archived","text":"x-hack","data":"eC1oYWNr","value":{"fontFamily":"x hack"}}
+{"kind":"archived","text":"x-x","data":"eC14","value":null}
+{"kind":"archived","text":"x--","data":"eC0t","value":null}
+{"kind":"archived","text":"x-1","data":"eC0x","value":null}
+{"kind":"archived","text":"x-;","data":"eC07","value":null}
+{"kind":"archived","text":"x1Mono","data":"eDFNb25v","value":{"fontFamily":"x1Mono"}}
+{"kind":"archived","text":"x1hack","data":"eDFoYWNr","value":{"fontFamily":"x1hack"}}
+{"kind":"archived","text":"x1x","data":"eDF4","value":null}
+{"kind":"archived","text":"x1-","data":"eDEt","value":null}
+{"kind":"archived","text":"x11","data":"eDEx","value":null}
+{"kind":"archived","text":"x1;","data":"eDE7","value":null}
+{"kind":"archived","text":"x;Mono","data":"eDtNb25v","value":null}
+{"kind":"archived","text":"x;hack","data":"eDtoYWNr","value":null}
+{"kind":"archived","text":"x;x","data":"eDt4","value":null}
+{"kind":"archived","text":"x;-","data":"eDst","value":null}
+{"kind":"archived","text":"x;1","data":"eDsx","value":null}
+{"kind":"archived","text":"x;;","data":"eDs7","value":null}
+{"kind":"archived","text":"-MonoMono","data":"LU1vbm9Nb25v","value":{"fontFamily":"MonoMono"}}
+{"kind":"archived","text":"-Monohack","data":"LU1vbm9oYWNr","value":{"fontFamily":"Monohack"}}
+{"kind":"archived","text":"-Monox","data":"LU1vbm94","value":null}
+{"kind":"archived","text":"-Mono-","data":"LU1vbm8t","value":null}
+{"kind":"archived","text":"-Mono1","data":"LU1vbm8x","value":null}
+{"kind":"archived","text":"-Mono;","data":"LU1vbm87","value":null}
+{"kind":"archived","text":"-hackMono","data":"LWhhY2tNb25v","value":{"fontFamily":"hackMono"}}
+{"kind":"archived","text":"-hackhack","data":"LWhhY2toYWNr","value":{"fontFamily":"hackhack"}}
+{"kind":"archived","text":"-hackx","data":"LWhhY2t4","value":null}
+{"kind":"archived","text":"-hack-","data":"LWhhY2st","value":null}
+{"kind":"archived","text":"-hack1","data":"LWhhY2sx","value":null}
+{"kind":"archived","text":"-hack;","data":"LWhhY2s7","value":null}
+{"kind":"archived","text":"-xMono","data":"LXhNb25v","value":{"fontFamily":"xMono"}}
+{"kind":"archived","text":"-xhack","data":"LXhoYWNr","value":{"fontFamily":"xhack"}}
+{"kind":"archived","text":"-xx","data":"LXh4","value":null}
+{"kind":"archived","text":"-x-","data":"LXgt","value":null}
+{"kind":"archived","text":"-x1","data":"LXgx","value":null}
+{"kind":"archived","text":"-x;","data":"LXg7","value":null}
+{"kind":"archived","text":"--Mono","data":"LS1Nb25v","value":null}
+{"kind":"archived","text":"--hack","data":"LS1oYWNr","value":null}
+{"kind":"archived","text":"--x","data":"LS14","value":null}
+{"kind":"archived","text":"---","data":"LS0t","value":null}
+{"kind":"archived","text":"--1","data":"LS0x","value":null}
+{"kind":"archived","text":"--;","data":"LS07","value":null}
+{"kind":"archived","text":"-1Mono","data":"LTFNb25v","value":null}
+{"kind":"archived","text":"-1hack","data":"LTFoYWNr","value":null}
+{"kind":"archived","text":"-1x","data":"LTF4","value":null}
+{"kind":"archived","text":"-1-","data":"LTEt","value":null}
+{"kind":"archived","text":"-11","data":"LTEx","value":null}
+{"kind":"archived","text":"-1;","data":"LTE7","value":null}
+{"kind":"archived","text":"-;Mono","data":"LTtNb25v","value":null}
+{"kind":"archived","text":"-;hack","data":"LTtoYWNr","value":null}
+{"kind":"archived","text":"-;x","data":"LTt4","value":null}
+{"kind":"archived","text":"-;-","data":"LTst","value":null}
+{"kind":"archived","text":"-;1","data":"LTsx","value":null}
+{"kind":"archived","text":"-;;","data":"LTs7","value":null}
+{"kind":"archived","text":"1MonoMono","data":"MU1vbm9Nb25v","value":{"fontFamily":"MonoMono"}}
+{"kind":"archived","text":"1Monohack","data":"MU1vbm9oYWNr","value":{"fontFamily":"Monohack"}}
+{"kind":"archived","text":"1Monox","data":"MU1vbm94","value":null}
+{"kind":"archived","text":"1Mono-","data":"MU1vbm8t","value":null}
+{"kind":"archived","text":"1Mono1","data":"MU1vbm8x","value":null}
+{"kind":"archived","text":"1Mono;","data":"MU1vbm87","value":null}
+{"kind":"archived","text":"1hackMono","data":"MWhhY2tNb25v","value":{"fontFamily":"hackMono"}}
+{"kind":"archived","text":"1hackhack","data":"MWhhY2toYWNr","value":{"fontFamily":"hackhack"}}
+{"kind":"archived","text":"1hackx","data":"MWhhY2t4","value":null}
+{"kind":"archived","text":"1hack-","data":"MWhhY2st","value":null}
+{"kind":"archived","text":"1hack1","data":"MWhhY2sx","value":null}
+{"kind":"archived","text":"1hack;","data":"MWhhY2s7","value":null}
+{"kind":"archived","text":"1xMono","data":"MXhNb25v","value":{"fontFamily":"xMono"}}
+{"kind":"archived","text":"1xhack","data":"MXhoYWNr","value":{"fontFamily":"xhack"}}
+{"kind":"archived","text":"1xx","data":"MXh4","value":null}
+{"kind":"archived","text":"1x-","data":"MXgt","value":null}
+{"kind":"archived","text":"1x1","data":"MXgx","value":null}
+{"kind":"archived","text":"1x;","data":"MXg7","value":null}
+{"kind":"archived","text":"1-Mono","data":"MS1Nb25v","value":null}
+{"kind":"archived","text":"1-hack","data":"MS1oYWNr","value":null}
+{"kind":"archived","text":"1-x","data":"MS14","value":null}
+{"kind":"archived","text":"1--","data":"MS0t","value":null}
+{"kind":"archived","text":"1-1","data":"MS0x","value":null}
+{"kind":"archived","text":"1-;","data":"MS07","value":null}
+{"kind":"archived","text":"11Mono","data":"MTFNb25v","value":null}
+{"kind":"archived","text":"11hack","data":"MTFoYWNr","value":null}
+{"kind":"archived","text":"11x","data":"MTF4","value":null}
+{"kind":"archived","text":"11-","data":"MTEt","value":null}
+{"kind":"archived","text":"111","data":"MTEx","value":null}
+{"kind":"archived","text":"11;","data":"MTE7","value":null}
+{"kind":"archived","text":"1;Mono","data":"MTtNb25v","value":null}
+{"kind":"archived","text":"1;hack","data":"MTtoYWNr","value":null}
+{"kind":"archived","text":"1;x","data":"MTt4","value":null}
+{"kind":"archived","text":"1;-","data":"MTst","value":null}
+{"kind":"archived","text":"1;1","data":"MTsx","value":null}
+{"kind":"archived","text":"1;;","data":"MTs7","value":null}
+{"kind":"archived","text":";MonoMono","data":"O01vbm9Nb25v","value":{"fontFamily":"MonoMono"}}
+{"kind":"archived","text":";Monohack","data":"O01vbm9oYWNr","value":{"fontFamily":"Monohack"}}
+{"kind":"archived","text":";Monox","data":"O01vbm94","value":null}
+{"kind":"archived","text":";Mono-","data":"O01vbm8t","value":null}
+{"kind":"archived","text":";Mono1","data":"O01vbm8x","value":null}
+{"kind":"archived","text":";Mono;","data":"O01vbm87","value":null}
+{"kind":"archived","text":";hackMono","data":"O2hhY2tNb25v","value":{"fontFamily":"hackMono"}}
+{"kind":"archived","text":";hackhack","data":"O2hhY2toYWNr","value":{"fontFamily":"hackhack"}}
+{"kind":"archived","text":";hackx","data":"O2hhY2t4","value":null}
+{"kind":"archived","text":";hack-","data":"O2hhY2st","value":null}
+{"kind":"archived","text":";hack1","data":"O2hhY2sx","value":null}
+{"kind":"archived","text":";hack;","data":"O2hhY2s7","value":null}
+{"kind":"archived","text":";xMono","data":"O3hNb25v","value":{"fontFamily":"xMono"}}
+{"kind":"archived","text":";xhack","data":"O3hoYWNr","value":{"fontFamily":"xhack"}}
+{"kind":"archived","text":";xx","data":"O3h4","value":null}
+{"kind":"archived","text":";x-","data":"O3gt","value":null}
+{"kind":"archived","text":";x1","data":"O3gx","value":null}
+{"kind":"archived","text":";x;","data":"O3g7","value":null}
+{"kind":"archived","text":";-Mono","data":"Oy1Nb25v","value":null}
+{"kind":"archived","text":";-hack","data":"Oy1oYWNr","value":null}
+{"kind":"archived","text":";-x","data":"Oy14","value":null}
+{"kind":"archived","text":";--","data":"Oy0t","value":null}
+{"kind":"archived","text":";-1","data":"Oy0x","value":null}
+{"kind":"archived","text":";-;","data":"Oy07","value":null}
+{"kind":"archived","text":";1Mono","data":"OzFNb25v","value":null}
+{"kind":"archived","text":";1hack","data":"OzFoYWNr","value":null}
+{"kind":"archived","text":";1x","data":"OzF4","value":null}
+{"kind":"archived","text":";1-","data":"OzEt","value":null}
+{"kind":"archived","text":";11","data":"OzEx","value":null}
+{"kind":"archived","text":";1;","data":"OzE7","value":null}
+{"kind":"archived","text":";;Mono","data":"OztNb25v","value":null}
+{"kind":"archived","text":";;hack","data":"OztoYWNr","value":null}
+{"kind":"archived","text":";;x","data":"Ozt4","value":null}
+{"kind":"archived","text":";;-","data":"Ozst","value":null}
+{"kind":"archived","text":";;1","data":"Ozsx","value":null}
+{"kind":"archived","text":";;;","data":"Ozs7","value":null}
+{"kind":"decode","text":"","hex":""}
+{"kind":"decode","text":"T","hex":""}
+{"kind":"decode","text":"TW","hex":"4d"}
+{"kind":"decode","text":"TWU","hex":"4d65"}
+{"kind":"decode","text":"TWVu","hex":"4d656e"}
+{"kind":"decode","text":"TWVub","hex":"4d656e"}
+{"kind":"decode","text":"TWVubG8","hex":"4d656e6c6f"}
+{"kind":"decode","text":"TWVubG8=","hex":"4d656e6c6f"}
+{"kind":"decode","text":"TWVubG8==","hex":"4d656e6c6f"}
+{"kind":"decode","text":"TWVubA","hex":"4d656e6c"}
+{"kind":"decode","text":"TWVubA=","hex":"4d656e6c"}
+{"kind":"decode","text":"TWVubA==","hex":"4d656e6c"}
+{"kind":"decode","text":"TWVubA===","hex":"4d656e6c"}
+{"kind":"decode","text":"TW Vu\nbG8=","hex":"4d656e6c6f"}
+{"kind":"decode","text":"TW!Vu*bG8","hex":"4d656e6c6f"}
+{"kind":"decode","text":"TWVu=bG8","hex":"4d656e"}
+{"kind":"decode","text":"TWVu==bG8","hex":"4d656e"}
+{"kind":"decode","text":"TW==VubG8","hex":"4d"}
+{"kind":"decode","text":"T=WVu","hex":""}
+{"kind":"decode","text":"=TWVu","hex":""}
+{"kind":"decode","text":"====","hex":""}
+{"kind":"decode","text":"-_-_","hex":"fbffbf"}
+{"kind":"decode","text":"+/+/","hex":"fbffbf"}
+{"kind":"decode","text":"-/_+","hex":"fbfffe"}
+{"kind":"decode","text":"TWVu.bG8","hex":"4d656e6c6f"}
+{"kind":"decode","text":"TWV\u0141bG8","hex":"4d655b1b"}
+{"kind":"decode","text":"TWVu\u4e2dbG8","hex":"4d656e6c6f"}
+{"kind":"decode","text":"\u0154WVu","hex":"595b"}
+{"kind":"decode","text":"TWVu\u0000bG8","hex":"4d656e6c6f"}
+{"kind":"decode","text":"TWVubG9","hex":"4d656e6c6f"}
+{"kind":"decode","text":"TWVubB","hex":"4d656e6c"}
+{"kind":"decode","text":"[object Object]","hex":"a1b8de72d39b8de72d"}
+{"kind":"decode","text":"12345678","hex":"d76df8e7aefc"}
+{"kind":"decode","text":"\u00d4WVu","hex":"595b"}
+{"kind":"decode","text":"TWVu\ud834\udd1ebG8","hex":"4d656e6c6f"}

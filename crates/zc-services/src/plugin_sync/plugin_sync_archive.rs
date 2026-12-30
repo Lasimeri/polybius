@@ -19,11 +19,10 @@
 //!
 //! ITS TWIN IS skill_sync/skill_sync_archive.rs. The original has these functions twice, so does
 //! the port. A CHANGE OF ONE OF THESE GUARDS IS CARRIED TO THE OTHER FILE: no link is followed, a
-//! source is a regular file, an unpacking has a bound, a header's checksum is judged, a size is
-//! plain octal digits, a path is checked before any join, a target that stands is refused. NOT the
-//! same there: the bound, the order of the checks, the rights of a file, the end of a tar, and when
-//! a source of 8 GiB or more is refused: there before it is read, here when its header is made,
-//! with the whole source in memory (read, not probed).
+//! source is a regular file and its size is judged before it is read, an unpacking has a bound, a
+//! header's checksum is judged, a size is plain octal digits, a path is checked before any join, a
+//! target that stands is refused. NOT the same there: the bound, the order of the checks, the
+//! rights of a file, the end of a tar.
 //!
 //! No error holds an absolute path or content. A path inside the archive is shown by
 //! `escape_debug`, cut at 256 characters. No Debug: [`PluginSyncArchiveEntry`] (the content of a
@@ -54,8 +53,9 @@
 //!
 //! AS IN THE ORIGINAL: the mode of a directory entry is ignored; only the sizes of files count
 //! toward the limit; a later entry of one path overwrites the earlier; a link or any other
-//! non-file below a source refuses the whole archive; there is no bound on a source's size, on the
-//! number of its files or on its depth (a path of more than 256 bytes ends the walk).
+//! non-file below a source refuses the whole archive; there is no bound on the size of a source
+//! below 8 GiB, which a header no longer holds, on the number of its files or on its depth (a path
+//! of more than 256 bytes ends the walk).
 //!
 //! NOT TESTED: a FIFO or a link that takes the place of a source between the question and the open
 //! (a test cannot make the first without `unsafe` or a program, nor time the second); a directory
@@ -408,9 +408,15 @@ fn read_source(
             path: shown(archive_path),
         });
     }
+    size_field(stat.len())?;
     let mut content = Vec::new();
     io::Read::read_to_end(&mut file, &mut content).map_err(refused)?;
     Ok((content, stat))
+}
+
+/// A size as a header holds it; one of 8 GiB or more is refused.
+fn size_field(size: u64) -> Result<String, PluginSyncArchiveError> {
+    tar_octal(i64::try_from(size).unwrap_or(i64::MAX), 12)
 }
 
 /// Opens a source for reading: a link is refused, and something that would make an open wait does
@@ -453,8 +459,7 @@ fn create_tar_header(options: &TarHeader) -> Result<[u8; TAR_BLOCK_SIZE], Plugin
     write(&tar_octal(i64::from(options.mode & 0o777), 8)?, 100);
     write(&tar_octal(0, 8)?, 108);
     write(&tar_octal(0, 8)?, 116);
-    let size = i64::try_from(options.size).unwrap_or(i64::MAX);
-    write(&tar_octal(size, 12)?, 124);
+    write(&size_field(options.size as u64)?, 124);
     write(&tar_octal(options.mtime_seconds, 12)?, 136);
     write("ustar", 257);
     write("00", 263);
@@ -711,6 +716,21 @@ mod tests {
         assert_eq!(max_tar_bytes(Some(3)), 3 + 1024 + 262_144);
         assert_eq!(max_tar_bytes(Some(u64::MAX)), usize::MAX);
         assert_eq!(max_tar_bytes(None), 52_428_800);
+    }
+
+    /// The file has no block on the disk. 8 TiB and not 8 GiB: a body that reads before it judges
+    /// fails here at its reservation of memory and reads nothing either.
+    #[test]
+    fn the_size_of_a_source_is_judged_before_it_is_read() {
+        let scratch = Scratch::new("size");
+        let path = scratch.0.join("sparse");
+        let file = fs::File::create(&path).expect("made");
+        file.set_len(1 << 43).expect("a sparse file");
+        let refused = matches!(
+            read_source(&path, "p"),
+            Err(PluginSyncArchiveError::HeaderValueTooLong { value }) if value == "200000000000000"
+        );
+        assert!(refused, "a source of 8 TiB is refused by its size");
     }
 
     #[test]

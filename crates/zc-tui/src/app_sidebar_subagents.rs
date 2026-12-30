@@ -207,6 +207,7 @@ pub fn subagents_section_node(view: &SubagentsSectionView, scroll: &ScrollState)
         });
         let (track, thumb) = SCROLL_BAR_COLORS;
         Node::scroll(scroll, Node::column(items.collect()))
+            .id(crate::renderer_mouse::DIRECTORY_ID)
             .scrollbar(background(track), foreground(thumb))
             .bar_without_arrows()
             .h(cells(list.height))

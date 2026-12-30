@@ -212,6 +212,7 @@ pub fn content_pane_node<'a>(
     let fill = background(view.background_color);
     let (track, thumb) = SCROLL_BAR_COLORS;
     let pane = Node::scroll(scroll, Node::column(children).pad(1).fill(fill))
+        .id(crate::renderer_mouse::CONTENT_PANE_ID)
         .scrollbar(background(track), foreground(thumb))
         .flex(1)
         .min_height(CONTENT_PANE_MIN_HEIGHT)

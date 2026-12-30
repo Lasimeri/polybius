@@ -1,11 +1,14 @@
 //! Port of `apps/zcode-cli/packages/tui/src/index.ts` (39 lines): what the package shows to the
 //! others, `runTui` and 36 types.
 //!
-//! NOT WRITTEN: the re-export of `run_tui` (line 1 of index.ts, `export { runTui } from
-//! "./tui.js"`). The function is there, in `tui.rs`, but the repository's guard refuses every path
-//! into that module: its name is also that of a banned terminal crate. The owner decides how the
-//! two are told apart; until then this file is partial by that one export.
+//! `run_tui` asks its caller for the maker of its renderer, which `runTui` makes itself: the types
+//! of that argument (`TuiRenderer`, `TuiRendererConfig`) are named through their own module. The two
+//! makers below, `create_tui_renderer` and `create_tui_renderer_on`, are the port's own.
 
+pub use crate::renderer::{create_tui_renderer, create_tui_renderer_on};
+/// The port's own too: what [`create_tui_renderer_on`] takes for the signals that end it.
+pub use crate::renderer_signals::TuiSignals;
+pub use crate::tui::run_tui;
 pub use crate::types::{
     TuiClipboardImage, TuiEffortOption, TuiGetMainSessionId, TuiImageMediaType, TuiListMcpServers,
     TuiListWorkflowRuns, TuiListWorkspacePathSuggestions, TuiModelOption, TuiOptions,

@@ -20,6 +20,13 @@ HOOKBIN=$HOME/.claude/hooks/rustport-guard
 SETTINGS=$HOME/.claude/settings.json
 BAN_RS='(?<![A-Za-z0-9_-])(ratatui|crossterm|termion|termwiz)|(?<![A-Za-z0-9_-])termina(?![A-Za-z])|(?<![A-Za-z0-9_-])(cursive|tui|tui_[a-z0-9_]+)::'
 BAN_TOML='(?<![A-Za-z0-9_/.-])(tui-[a-z0-9-]*|tui|cursive[a-z0-9_-]*)"?\s*=|"(tui|tui-[a-z0-9-]*|cursive[a-z0-9_-]*)"'
+# A path segment below one of this workspace's own roots (crate, self, super, polybius, xksm, zc_*)
+# is a module of the port and not an outside crate: OWN_SED takes its name out of a line before
+# BAN_RS is asked. It is the rule of below_own_root in guard/hook/rustport-guard.c; a path that
+# begins at a banned name, or at any outside root, stays refused.
+OWN_SED=':a
+s/(^|[^A-Za-z0-9_:])((crate|self|super|polybius|xksm|zc_[a-z0-9_]+)(::[A-Za-z0-9_]+)*)::tui(_[a-z0-9_]+)?::/\1\2::PORT_MODULE::/
+ta'
 COORD_CRATES='zc-term polybius xksm'
 
 guard_hashes() { # $1 = tree; prints "<sha256>  <relative path>" for every guard file, sorted
@@ -83,7 +90,7 @@ manbad=$(cd "$tree" && grep -nHP '^\s*\[(patch|replace)|\bgit\s*=|\bpackage\s*=|
 if [ -z "$manbad" ]; then ok "manifests: no git, patch, replace, rename or outside-path dependency"; else bad "manifests:"; echo "$manbad"; fi
 
 # 5. no banned terminal crate name in manifests or Rust files
-tokbad=$(cd "$tree" && { grep -rnP "$BAN_RS" --include='*.rs' crates 2>/dev/null || true; grep -nHP "$BAN_RS|$BAN_TOML" Cargo.toml Cargo.lock crates/*/Cargo.toml 2>/dev/null || true; } | head -20)
+tokbad=$(cd "$tree" && { grep -rnP "$BAN_RS" --include='*.rs' crates 2>/dev/null | sed -E "$OWN_SED" | grep -P "$BAN_RS" || true; grep -nHP "$BAN_RS|$BAN_TOML" Cargo.toml Cargo.lock crates/*/Cargo.toml 2>/dev/null || true; } | head -20)
 if [ -z "$tokbad" ]; then ok "no banned terminal crate name in manifests, lock or Rust files"; else bad "banned terminal crate name:"; echo "$tokbad"; fi
 
 # 6. build scripts, include! and #[path] only in coordinator crates

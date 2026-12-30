@@ -10,12 +10,17 @@
 //! - The methods block and answer a `Result`, where the original's answer a promise that can be
 //!   rejected.
 //! - `removeSubagentIndexRow` answers an unknown value in the original; here it answers nothing.
+//! - What waits on the agent's process takes a cancel token, which the original has not: both
+//!   methods of [`TaskFactSource`], `list_sessions` of [`SubagentIndexAgentService`], and
+//!   `refresh`, `mutate` and `reconcile` of [`TaskFactsContract`]. `ingest`, `removed`, the store
+//!   and the index of tasks take none.
 //!
 //! Types only, proven by the files that use them.
 
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use zc_rt::CancelToken;
 use zc_shared::errors::SharedError;
 use zc_shared::zcode_protocol_v4::sessions_index::{SessionSummary, SessionsIndexReconcileResult};
 use zc_shared::zcode_task_types::ZCodeWorkspaceTaskListChangedReason;
@@ -80,7 +85,8 @@ pub struct CliTaskFacts {
 pub struct TaskReconciliationRow {
     /// The task.
     pub meta: ZCodeTaskMeta,
-    /// The number of handoffs that wait.
+    /// What the agent has not been told yet, as bits: 1 is a deletion, 2 a rename. The other bits
+    /// are not this directory's.
     pub handoff_pending: u64,
 }
 
@@ -113,6 +119,7 @@ pub trait TaskFactSource: Send + Sync {
         &self,
         target: &TaskWorkspace,
         session_ids: &[String],
+        cancel: &CancelToken,
     ) -> Result<SessionsIndexReconcileResult, SharedError>;
 
     /// Has a change made.
@@ -120,6 +127,7 @@ pub trait TaskFactSource: Send + Sync {
         &self,
         target: &TaskFactTarget,
         intent: &TaskFactMutation,
+        cancel: &CancelToken,
     ) -> Result<(), SharedError>;
 }
 
@@ -147,13 +155,18 @@ pub trait TaskFactsContract: Send + Sync {
     fn removed(&self, target: &TaskFactTarget) -> Result<(), SharedError>;
 
     /// Asks for a task anew.
-    fn refresh(&self, target: &TaskFactTarget) -> Result<Option<ZCodeTaskMeta>, SharedError>;
+    fn refresh(
+        &self,
+        target: &TaskFactTarget,
+        cancel: &CancelToken,
+    ) -> Result<Option<ZCodeTaskMeta>, SharedError>;
 
     /// Changes a task.
     fn mutate(
         &self,
         target: &TaskFactTarget,
         intent: &TaskFactMutation,
+        cancel: &CancelToken,
     ) -> Result<Option<ZCodeTaskMeta>, SharedError>;
 
     /// Brings the index in line with the sessions that are present, for as long as `still_current`
@@ -163,6 +176,7 @@ pub trait TaskFactsContract: Send + Sync {
         target: &TaskWorkspace,
         present_session_ids: &HashSet<String>,
         still_current: &(dyn Fn() -> bool + Send + Sync),
+        cancel: &CancelToken,
     ) -> Result<(), SharedError>;
 }
 
@@ -201,6 +215,7 @@ pub trait SubagentIndexAgentService: Send + Sync {
     fn list_sessions(
         &self,
         query: &SubagentSessionQuery,
+        cancel: &CancelToken,
     ) -> Result<Vec<SubagentSessionIdentity>, SharedError>;
 }
 

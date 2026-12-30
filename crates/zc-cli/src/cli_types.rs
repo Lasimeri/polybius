@@ -31,6 +31,19 @@ use crate::shutdown::{CliShutdownProcess, ExitProcess};
 /// `CliPermissionMode`: build, plan, edit, yolo or guarded.
 pub type CliPermissionMode = CollaborationMode;
 
+/// `CliRuntimeMode`: a permission mode or auto. `CollaborationMode` holds auto too, so both names
+/// stand for one type and the port does not refuse an override of auto.
+pub type CliRuntimeMode = CollaborationMode;
+
+/// `CliModeState`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CliModeState {
+    /// `current`: the mode of the session.
+    pub current: Option<CliRuntimeMode>,
+    /// `override`: the mode the command line named.
+    pub override_: Option<CliPermissionMode>,
+}
+
 /// `CliTargetRequest`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CliTargetRequest {

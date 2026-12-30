@@ -24,11 +24,13 @@ use std::sync::{Arc, Mutex, Once};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
+use zc_bootstrap::app::create_app::{ZCodeAppObject, create_zcode_app};
 use zc_bootstrap::app::process_provider_registry_runtime::{
     ProcessProviderRegistryRuntime, ProcessProviderRegistryRuntimeOptions,
     ProcessProviderRegistryStandaloneOptions, start_process_provider_registry_runtime,
 };
 use zc_bootstrap::app::session_facade::SetTargetOptions;
+use zc_bootstrap::app::types::ZCodeApp;
 use zc_bootstrap::app::types::{PromptInput, SubmitPromptOptions, UserPromptInput};
 use zc_bootstrap::app::workflow_methods::{WorkflowOptions, WorkflowStartInput};
 use zc_bootstrap::custom_commands::{
@@ -59,13 +61,12 @@ use zc_core::runtime::types::{
 use zc_core::workflow::expert::types::ExpertWorkflowCommandResult;
 use zc_json::Maybe;
 use zc_json::number::is_js_whitespace;
-use zc_rt::{CancelReason, CancelToken};
+use zc_rt::{CancelReason, CancelToken, SystemClock};
 use zc_shared::dynamic_workflow_feature::DynamicWorkflowMode;
 use zc_shared::runtime_env::EnvRecord;
 use zc_shared_types::index::{GlobalOptions, GlobalOutputFormat};
 use zc_tui::types::{TuiPromptInput, TuiSubmitPromptOptions, TuiSubmitPromptResult};
 
-use crate::bootstrap_loader::{CreateZCodeAppInput, ZCodeApp, create_zcode_app};
 use crate::cli_types::{CliContext, CliPermissionMode, CliResumeRequest, RunDependencies};
 use crate::command_center::create::create_command_center;
 use crate::command_center::slash_command_types::{KnownSlashCommand, SlashCommand};
@@ -87,8 +88,13 @@ use crate::headless_workflow::{
     HeadlessSessionObserverInput, RuntimeFacts, create_headless_permission_broker,
     create_headless_session_observer, wait_for_headless_workflow_settle,
 };
+use crate::prompt_command::app_parts::CreateZCodeAppInput;
+use crate::prompt_command::app_parts::{
+    PromptAppHostFacts, PromptAppLocales, prompt_app_host, prompt_app_options,
+};
 use crate::resume::resolve_resume_session;
 use crate::runtime_event_subscriber::{DetachEvents, subscribe_runtime_events};
+use crate::script_engine::script_engine_parts;
 use crate::shutdown::{
     CliShutdownOptions, DEFAULT_CLI_CLEANUP_TIMEOUT_MS, register_cli_shutdown_handlers,
     run_cli_cleanup_with_timeout,
@@ -149,7 +155,7 @@ fn wants_event_stream(options: &GlobalOptions) -> bool {
 /// What the main path and the signal thread close, once.
 #[derive(Default)]
 struct OpenApp {
-    app: Mutex<Option<Arc<ZCodeApp>>>,
+    app: Mutex<Option<Arc<ZCodeAppObject>>>,
     registry: Mutex<Option<Arc<ProcessProviderRegistryRuntime>>>,
     closed: Once,
 }
@@ -317,7 +323,21 @@ fn submit(
     create_cli_headless_browser_runtime(options)?;
     let workflow = resolve_workflow_mode_runtime_config(input.workflow_mode);
     let memory_bench = options.memory_bench == Some(true);
-    let app = Arc::new(create_zcode_app(CreateZCodeAppInput {
+    // The engine and its child's environment come from the list of the process. `env` holds the
+    // `.env` file of the workspace by now, and a repository must not name the program that this
+    // program starts.
+    let engine = script_engine_parts(&deps.env, Arc::new(SystemClock::new()));
+    let host = prompt_app_host(PromptAppHostFacts {
+        env: env.clone(),
+        home: deps.home.clone(),
+        cwd: working_directory.clone(),
+        available_parallelism: std::thread::available_parallelism()
+            .map_or(1, |count| i64::try_from(count.get()).unwrap_or(i64::MAX)),
+        plugins_host: Arc::new(custom_commands.host.clone()),
+        child_starter: engine.child_starter,
+        meta_evaluator: engine.meta_evaluator,
+    });
+    let app_input = CreateZCodeAppInput {
         env: &env,
         home: &deps.home,
         permission_broker: create_headless_permission_broker(),
@@ -346,7 +366,10 @@ fn submit(
         },
         session_id,
         version: input.version.to_string(),
-    })?);
+    };
+    let app_options = prompt_app_options(&app_input, PromptAppLocales::default());
+    let app = create_zcode_app(&app_options, &host).map_err(|error| error.to_string())?;
+    let app = Arc::new(app);
     let aborted = || match cancel.reason() {
         Some(reason) => Err(reason.to_string()),
         None => Ok(()),
@@ -543,7 +566,7 @@ fn is_resolvable_custom_command(
 fn run_prompt_command_center_command(
     ctx: &CliContext,
     input: &RunPromptInput<'_>,
-    app: &Arc<ZCodeApp>,
+    app: &Arc<ZCodeAppObject>,
     custom_commands: CustomCommands,
     cancel: &CancelToken,
     trace_id: &mut Option<String>,
@@ -615,7 +638,9 @@ fn run_prompt_command_center_command(
 }
 
 /// `setLocale` of the command center: the session's.
-fn resolved_set_locale(app: &Arc<ZCodeApp>) -> Option<Call<UiLocale, CommandCenterLocaleResult>> {
+fn resolved_set_locale(
+    app: &Arc<ZCodeAppObject>,
+) -> Option<Call<UiLocale, CommandCenterLocaleResult>> {
     let app = app.clone();
     Some(Arc::new(move |locale| {
         let result = app.set_locale(locale).map_err(|error| error.to_string())?;
@@ -630,7 +655,7 @@ fn resolved_set_locale(app: &Arc<ZCodeApp>) -> Option<Call<UiLocale, CommandCent
 
 /// The application as the command center sees it (`app as unknown as CommandCenterApp`): the
 /// members the headless commands reach.
-fn command_center_app(app: &Arc<ZCodeApp>) -> CommandCenterApp {
+fn command_center_app(app: &Arc<ZCodeAppObject>) -> CommandCenterApp {
     fn goal(target: SessionGoal) -> CommandCenterTarget {
         CommandCenterTarget {
             objective: target.objective,
@@ -908,13 +933,17 @@ fn infer_attachment_type_from_path(path: &str) -> &'static str {
     }
 }
 
-/// What the switch to zc-bootstrap's `create_zcode_app` needs of this command: the options of the
-/// app (the literal at lines 229 to 262 of the original), made from what the stand-in of
-/// bootstrap_loader.rs takes today. NOTHING CALLS IT until the stand-in goes.
+/// What zc-bootstrap's `create_zcode_app` needs of this command: the options of the app (the
+/// literal at lines 229 to 262 of the original), made from [`CreateZCodeAppInput`], and its host.
+/// [`submit`] calls both.
 ///
 /// `home` and `plugins_host` of that input are no options of the app: they belong to its host.
 ///
-/// The members that nothing of today's input decides, each absent:
+/// WHICH ENGINE a script workflow starts and what its child sees of the environment is said by
+/// script_engine.rs, over the list of the process and never over the one that holds the `.env` file
+/// of the workspace.
+///
+/// The members that nothing of the input decides, each absent:
 /// - `skip_user_config`, `user_config_path`: the original hands neither to the app, so a command
 ///   line that skips or moves the user's configuration does so for the provider registry alone
 ///   (read, not probed).
@@ -936,18 +965,44 @@ pub mod app_parts {
     use std::sync::Arc;
 
     use zc_bootstrap::app::create_app::ZCodeAppHost;
+    use zc_bootstrap::app::process_provider_registry_runtime::ProcessProviderRegistryRuntime;
     use zc_bootstrap::app::script_workflow_meta::MetaEvaluator;
     use zc_bootstrap::app::script_workflow_process::ScriptWorkflowChildStarter;
-    use zc_bootstrap::app::types::{ModelSelectionMode, ZCodeAppOptions};
+    use zc_bootstrap::app::types::{
+        ModelSelectionMode, ZCodeAppOptions, ZCodeAppRuntimeConfigInput,
+    };
     use zc_bootstrap::plugins::ZCodePluginsHost;
     use zc_bootstrap::startup_logging::startup_now;
     use zc_contracts::config::index::UiLocale;
+    use zc_contracts::interfaces::permission_port::PermissionBrokerPort;
     use zc_rt::SystemClock;
     use zc_rt::registry::Registry;
     use zc_shared::runtime_env::EnvRecord;
 
-    use crate::bootstrap_loader::CreateZCodeAppInput;
     use crate::locale::INTL_LOCALE;
+
+    /// What this command says of its app: the members of the original's literal that it fills. It
+    /// holds an environment: no debug text.
+    pub struct CreateZCodeAppInput<'a> {
+        /// `env`.
+        pub env: &'a EnvRecord,
+        /// The home directory (`os.homedir()`).
+        pub home: &'a str,
+        /// `permissionBroker`.
+        pub permission_broker: Arc<dyn PermissionBrokerPort>,
+        /// What the custom commands of plugins take from this run.
+        pub plugins_host: ZCodePluginsHost,
+        /// The process provider registry (`providerRegistry`, `configuredDefaultModelSelection`).
+        pub provider_registry: &'a ProcessProviderRegistryRuntime,
+        /// `resume`.
+        pub resume: bool,
+        /// `runtimeConfig`.
+        pub runtime_config: ZCodeAppRuntimeConfigInput,
+        /// `sessionId`.
+        pub session_id: Option<String>,
+        /// `version`.
+        pub version: String,
+    }
 
     /// What the command line knows of its process and the app cannot find by itself. It holds an
     /// environment: no debug text.

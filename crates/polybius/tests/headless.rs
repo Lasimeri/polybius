@@ -591,6 +591,86 @@ fn every_recorded_case_has_a_test() {
     );
 }
 
+/// Runs one prompt under a configuration of the port's own and answers what the user gets, with
+/// the number of connections that reached the one address that the configuration names: a listener
+/// of this function's own, which closes every connection at once. The scripted server of the suite
+/// stands beside it and is named nowhere.
+fn run_and_count_arrivals(case: &str, config: impl FnOnce(&str) -> Value) -> (Row, usize) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
+    let address = listener.local_addr().expect("the bound address");
+    let (tell, told) = std::sync::mpsc::channel();
+    let counter = std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            if tell.send(stream.peer_addr().ok()).is_err() {
+                return;
+            }
+        }
+    });
+    let server = Server::start();
+    let place = Place::new(case, 0, &server);
+    let file = place.dir.join("home").join(ZCODE_DATA_ROOT_DIR_NAME);
+    let config = config(&format!("http://{address}/v1"));
+    std::fs::write(file.join("cli/config.json"), config.to_string()).expect("the user file");
+    let mut row = place.run(&server, &["-p".to_string(), "say hello".to_string()]);
+    let scratch = place.dir.display().to_string();
+    for text in [&mut row.stdout, &mut row.stderr] {
+        *text = mask(&text.replace(&scratch, "SCRATCH"));
+    }
+    // Connections are accepted in their order, so whatever the program opened stands before this.
+    let last = TcpStream::connect(address).expect("the listener stands");
+    let last = last.local_addr().ok();
+    let mut arrived = 0;
+    while told
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the listener tells of a connection within 5 seconds")
+        != last
+    {
+        arrived += 1;
+    }
+    // With nobody to tell, the next connection ends the thread.
+    drop(told);
+    let _ = TcpStream::connect(address);
+    counter.join().expect("the listener's thread");
+    (row, arrived)
+}
+
+/// A case of the port's own: no record of the original stands behind it.
+#[test]
+fn the_ports_own_case_of_a_configuration_with_no_model() {
+    let (row, arrived) = run_and_count_arrivals("own-no-model", |base_url| {
+        json!({"provider": {"local": {
+            "kind": "openai-compatible",
+            "options": {"baseURL": base_url, "apiKey": "k-test"},
+            "models": {},
+        }}})
+    });
+    assert_eq!(
+        (row.exit, row.stdout.as_str(), row.stderr.as_str()),
+        (1, "", "Error: Model creation failed (traceId: <uuid>)\n")
+    );
+    assert_eq!((row.requests, arrived), (Vec::new(), 0));
+}
+
+/// A case of the port's own: no record of the original stands behind it.
+#[test]
+fn the_ports_own_case_of_a_provider_that_lacks_its_key() {
+    let (row, arrived) = run_and_count_arrivals("own-no-key", |base_url| {
+        json!({
+            "provider": {"local": {
+                "kind": "openai-compatible",
+                "options": {"baseURL": base_url},
+                "models": {"m": {}},
+            }},
+            "model": "local/m",
+        })
+    });
+    assert_eq!(
+        (row.exit, row.stdout.as_str(), row.stderr.as_str()),
+        (1, "", "Error: Model creation failed (traceId: <uuid>)\n")
+    );
+    assert_eq!((row.requests, arrived), (Vec::new(), 0));
+}
+
 #[test]
 fn text() {
     check("text");

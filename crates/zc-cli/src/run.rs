@@ -398,3 +398,86 @@ fn route(ctx: &CliContext, deps: &RunDependencies) -> Result<i32, String> {
         },
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs::File;
+    use std::sync::Arc;
+
+    use zc_tui::{TuiOptions, run_tui};
+
+    /// The entry of the ported interface is reached from this crate by the name its package gives
+    /// it. Plain files stand in the place of the streams, so no terminal is opened: the entry says
+    /// so on stderr, answers 1 and never asks for a renderer.
+    #[test]
+    fn the_entry_of_the_interface_refuses_streams_that_are_no_terminal() {
+        let dir = std::env::current_exe()
+            .expect("the test executable")
+            .parent()
+            .expect("its directory")
+            .join(format!("t23-run-{}-entry", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a scratch directory");
+        let stream = |name: &str| Arc::new(File::create(dir.join(name)).expect("a stream"));
+        let options = TuiOptions {
+            load_startup_options: None,
+            initial_mode: None,
+            initial_model: None,
+            initial_result: None,
+            initial_thought_level: None,
+            login_required: None,
+            locale: None,
+            theme: None,
+            initial_theme_mode: None,
+            developer_mode: None,
+            version: None,
+            workspace_directory: None,
+            workspace_git_branch: None,
+            no_color: true,
+            stderr: stream("stderr"),
+            stdin: stream("stdin"),
+            stdout: stream("stdout"),
+            cancel_background_task: None,
+            read_subagents: None,
+            read_subagent_transcript: None,
+            list_workspace_path_suggestions: None,
+            list_mcp_servers: None,
+            list_workflow_runs: None,
+            replay_workflow_runs: None,
+            get_main_session_id: None,
+            read_clipboard_image: None,
+            recall_previous_input: None,
+            send_input: None,
+            set_mode: None,
+            effort_options: None,
+            model_options: None,
+            list_model_options: None,
+            slash_commands: None,
+            submit_prompt: Arc::new(|_, _| Err("no prompt is sent here".to_string())),
+            subscribe_session_events: None,
+            subscribe_theme_mode: None,
+            set_terminal_background_color: None,
+            write_clipboard_text: None,
+        };
+        let mut asked = false;
+        let code = run_tui(options, |_| {
+            asked = true;
+            Err("no renderer is made here".to_string())
+        });
+        let told = std::fs::read_to_string(dir.join("stderr")).expect("what stderr got");
+        std::fs::remove_dir_all(&dir).expect("the scratch directory goes");
+
+        let copy = zc_i18n::get_zcode_copy(None, None);
+        let line = format!("{}\n", copy.tui.terminal.requires_interactive);
+        let mut wrong = Vec::new();
+        if code != Ok(1) {
+            wrong.push("the exit code");
+        }
+        if told != line {
+            wrong.push("the line on stderr");
+        }
+        if asked {
+            wrong.push("a renderer was asked for");
+        }
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
+}

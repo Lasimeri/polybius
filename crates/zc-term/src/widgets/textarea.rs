@@ -38,9 +38,9 @@
 //! and scroll row are remembered in a shared cell (that is how up/down know the wrap width after
 //! the first frame). [`TextArea::lines_for_render`] gives the wrapped rows for any other use.
 
-use std::cell::Cell;
 use std::ops::Range;
-use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::cell::Style;
 use crate::event::{Event, KeyCode, KeyEvent, Mods};
@@ -305,9 +305,9 @@ enum Action {
 
 #[derive(Debug, Default)]
 struct View {
-    width: Cell<usize>,
-    height: Cell<usize>,
-    top: Cell<usize>,
+    width: AtomicUsize,
+    height: AtomicUsize,
+    top: AtomicUsize,
 }
 
 /// The end position of `text` inserted at `at`.
@@ -420,7 +420,7 @@ pub struct TextArea {
     action: Action,
     ring: Vec<String>,
     yank: Option<(Pos, usize)>,
-    view: Rc<View>,
+    view: Arc<View>,
 }
 
 impl Clone for TextArea {
@@ -434,10 +434,10 @@ impl Clone for TextArea {
             action: self.action,
             ring: self.ring.clone(),
             yank: self.yank,
-            view: Rc::new(View {
-                width: Cell::new(self.view.width.get()),
-                height: Cell::new(self.view.height.get()),
-                top: Cell::new(self.view.top.get()),
+            view: Arc::new(View {
+                width: AtomicUsize::new(self.view.width.load(Ordering::Relaxed)),
+                height: AtomicUsize::new(self.view.height.load(Ordering::Relaxed)),
+                top: AtomicUsize::new(self.view.top.load(Ordering::Relaxed)),
             }),
         }
     }
@@ -468,7 +468,7 @@ impl TextArea {
             action: Action::None,
             ring: Vec::new(),
             yank: None,
-            view: Rc::new(View::default()),
+            view: Arc::new(View::default()),
         }
     }
 
@@ -500,8 +500,8 @@ impl TextArea {
     /// Tells the editor the size of the area it is drawn in (drawing does this by itself every
     /// frame); up, down and the page keys wrap and page by it.
     pub fn set_view_size(&self, width: usize, height: usize) {
-        self.view.width.set(width);
-        self.view.height.set(height);
+        self.view.width.store(width, Ordering::Relaxed);
+        self.view.height.store(height, Ordering::Relaxed);
     }
 
     // ---- reading ----
@@ -593,7 +593,7 @@ impl TextArea {
         self.redo.clear();
         self.run = None;
         self.action = Action::None;
-        self.view.top.set(0);
+        self.view.top.store(0, Ordering::Relaxed);
     }
 
     /// Moves the cursor (clamped to the text and to a grapheme boundary) and drops the selection.
@@ -1144,12 +1144,12 @@ impl TextArea {
     }
 
     fn wrap_width(&self) -> usize {
-        let width = self.view.width.get();
+        let width = self.view.width.load(Ordering::Relaxed);
         effective_width(if width == 0 { DEFAULT_WIDTH } else { width })
     }
 
     fn page_rows(&self) -> usize {
-        match self.view.height.get() {
+        match self.view.height.load(Ordering::Relaxed) {
             0 => DEFAULT_PAGE,
             height => height.saturating_sub(1).max(1),
         }
@@ -1240,7 +1240,7 @@ impl TextArea {
     pub fn click(&mut self, col: usize, row: usize, extend: bool) {
         let eff = self.wrap_width();
         let tab = self.doc.tab_width;
-        let wanted = self.view.top.get() + row;
+        let wanted = self.view.top.load(Ordering::Relaxed) + row;
         let mut seen = 0usize;
         for (index, line) in self.doc.lines.iter().enumerate() {
             let rows = soft_rows(line, eff, tab);
@@ -1470,22 +1470,22 @@ impl TextArea {
         let view = self.view.clone();
         Node::custom(move |canvas| {
             let (width, height) = (canvas.width(), canvas.height());
-            view.width.set(width);
-            view.height.set(height);
+            view.width.store(width, Ordering::Relaxed);
+            view.height.store(height, Ordering::Relaxed);
             if width == 0 || height == 0 {
                 return;
             }
             canvas.fill(0, 0, width as i32, height as i32, doc.styles.text);
             let all = doc.lines(width);
             let (cursor_col, cursor_row) = doc.cursor_cell(width);
-            let mut top = view.top.get();
+            let mut top = view.top.load(Ordering::Relaxed);
             if cursor_row < top {
                 top = cursor_row;
             } else if cursor_row >= top + height {
                 top = cursor_row + 1 - height;
             }
             top = top.min(all.len().saturating_sub(height));
-            view.top.set(top);
+            view.top.store(top, Ordering::Relaxed);
             for (y, line) in all.iter().skip(top).take(height).enumerate() {
                 let mut x = 0i32;
                 for span in &line.spans {
@@ -2083,8 +2083,8 @@ mod tests {
         assert_eq!(grid.text_lines(), vec!["hello", "world foo", ""]);
         assert_eq!(grid.cursor(), Some((9, 1)));
         assert_eq!(render(&area, 10, 3, false).cursor(), None);
-        assert_eq!(area.view.width.get(), 10);
-        assert_eq!(area.view.height.get(), 3);
+        assert_eq!(area.view.width.load(Ordering::Relaxed), 10);
+        assert_eq!(area.view.height.load(Ordering::Relaxed), 3);
     }
 
     #[test]
@@ -2143,8 +2143,8 @@ mod tests {
         let area = TextArea::with_text("x");
         let copy = area.clone();
         let _ = render(&area, 9, 2, true);
-        assert_eq!(copy.view.width.get(), 0);
-        assert_eq!(area.view.width.get(), 9);
+        assert_eq!(copy.view.width.load(Ordering::Relaxed), 0);
+        assert_eq!(area.view.width.load(Ordering::Relaxed), 9);
         assert_eq!(copy.text(), "x");
     }
 
@@ -2365,5 +2365,12 @@ mod tests {
             }
             assert_eq!(area.text(), final_text, "seed {seed}: redo forward again");
         }
+    }
+
+    /// The interface hands its editor to another thread: the area must be able to go there.
+    #[test]
+    fn the_area_can_be_sent_to_another_thread() {
+        fn sent<T: Send>() {}
+        sent::<TextArea>();
     }
 }

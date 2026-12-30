@@ -662,6 +662,7 @@ crates/zc-cli/src/resume.rs
 crates/zc-cli/src/run.rs
 crates/zc-cli/src/runtime_event_subscriber.rs
 crates/zc-cli/src/runtime_warnings.rs
+crates/zc-cli/src/script_engine.rs
 crates/zc-cli/src/sea_playwright_runtime.rs
 crates/zc-cli/src/sea_runtime_tools.rs
 crates/zc-cli/src/shutdown.rs
@@ -2521,6 +2522,15 @@ crates/zc-tui/src/app_workflow_mirror.rs
 crates/zc-tui/src/app_workflow_seed.rs
 crates/zc-tui/src/index.rs
 crates/zc-tui/src/lib.rs
+crates/zc-tui/src/renderer.rs
+crates/zc-tui/src/renderer_editor.rs
+crates/zc-tui/src/renderer_frames.rs
+crates/zc-tui/src/renderer_input.rs
+crates/zc-tui/src/renderer_mouse.rs
+crates/zc-tui/src/renderer_questions.rs
+crates/zc-tui/src/renderer_screen.rs
+crates/zc-tui/src/renderer_selection.rs
+crates/zc-tui/src/renderer_signals.rs
 crates/zc-tui/src/state.rs
 crates/zc-tui/src/theme/defaults.rs
 crates/zc-tui/src/theme/index.rs
@@ -2531,3 +2541,4 @@ crates/zc-tui/src/theme/terminal.rs
 crates/zc-tui/src/theme/types.rs
 crates/zc-tui/src/tui.rs
 crates/zc-tui/src/types.rs
+crates/zc-tui/tests/renderer_terminal.rs

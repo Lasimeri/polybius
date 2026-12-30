@@ -25,9 +25,10 @@
 //!
 //! ITS TWIN IS plugin_sync/plugin_sync_archive.rs. The original has these functions twice, so does
 //! the port. A CHANGE OF ONE OF THESE GUARDS IS CARRIED TO THE OTHER FILE: no link is followed, a
-//! source is a regular file, an unpacking has a bound, a header's checksum is judged, a size is
-//! plain octal digits, a path is checked before any join, a target that stands is refused. NOT the
-//! same there: the bound, the order of the checks, the rights of a file, the end of a tar.
+//! source is a regular file and its size is judged before it is read, an unpacking has a bound, a
+//! header's checksum is judged, a size is plain octal digits, a path is checked before any join, a
+//! target that stands is refused. NOT the same there: the bound, the order of the checks, the
+//! rights of a file, the end of a tar.
 //!
 //! No error holds an absolute path or content. A path inside the archive is shown by
 //! `escape_debug`, cut at 256 characters. No Debug: [`SkillSyncArchiveEntry`] (a place in a user's
